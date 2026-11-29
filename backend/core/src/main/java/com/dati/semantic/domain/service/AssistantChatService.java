@@ -38,6 +38,7 @@ import java.util.Map;
 @Service
 public class AssistantChatService {
 
+    private static final java.util.Set<String> INFLIGHT = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final int MAX_HISTORY = 20;
     private static final int MAX_TITLE = 60;
 
@@ -95,7 +96,18 @@ public class AssistantChatService {
             throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "message must not be blank");
         }
         AssistantSessionPO session = resolveSession(sessionId, message);
+        if (!INFLIGHT.add(session.getId())) {
+            throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT,
+                "a turn is already in progress for this conversation");
+        }
+        try {
+            return runTurn(session, message);
+        } finally {
+            INFLIGHT.remove(session.getId());
+        }
+    }
 
+    private ChatOutcome runTurn(AssistantSessionPO session, String message) {
         List<AssistantMessagePO> stored = messageDAO.findBySessionIdOrderByCreatedAtAsc(session.getId());
         List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt()));
@@ -104,8 +116,10 @@ public class AssistantChatService {
             messages.add(Map.of("role", msg.getRole(), "content", msg.getContent() == null ? "" : msg.getContent()));
         }
         messages.add(Map.of("role", "user", "content", message));
-        persistMessage(session.getId(), "user", message, null);
+        String userMessageId = persistMessage(session.getId(), "user", message, null);
+        boolean freshSession = stored.isEmpty();
 
+        try {
         AssistantConfigService.BehaviorSettings behavior = configService.behavior();
         List<Proposal> proposals = new ArrayList<>();
         String reply = null;
@@ -130,6 +144,19 @@ public class AssistantChatService {
         }
         persistMessage(session.getId(), "assistant", reply, proposals);
         return new ChatOutcome(session.getId(), reply, proposals, true);
+        } catch (RuntimeException e) {
+            // A failed turn must not leave an unanswered prompt behind: remove the
+            // user message again, and the session too when this was its first turn.
+            try {
+                messageDAO.deleteById(userMessageId);
+                if (freshSession) {
+                    sessionDAO.delete(session);
+                }
+            } catch (RuntimeException cleanupError) {
+                log.warn("failed to clean up unsuccessful turn: {}", cleanupError.getMessage());
+            }
+            throw e;
+        }
     }
 
     private AssistantSessionPO resolveSession(String sessionId, String firstMessage) {
@@ -149,7 +176,7 @@ public class AssistantChatService {
         return sessionDAO.save(session);
     }
 
-    private void persistMessage(String sessionId, String role, String content, List<Proposal> proposals) {
+    private String persistMessage(String sessionId, String role, String content, List<Proposal> proposals) {
         sessionDAO.findById(sessionId).ifPresent(session -> {
             // Dirtying the row lets @UpdateTimestamp float a resumed chat to the top.
             session.setUpdatedAt(Instant.now());
@@ -172,8 +199,7 @@ public class AssistantChatService {
                 return map;
             }).toList());
         }
-        messageDAO.save(po);
-        sessionDAO.findById(sessionId).ifPresent(sessionDAO::save);
+        return messageDAO.save(po).getId();
     }
 
     /** Lists the current user's sessions, most recent first. */
