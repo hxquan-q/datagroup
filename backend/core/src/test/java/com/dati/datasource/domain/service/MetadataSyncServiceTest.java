@@ -1,0 +1,156 @@
+package com.dati.datasource.domain.service;
+
+import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.datasource.repository.dao.DataSourceDAO;
+import com.dati.datasource.repository.dao.MetadataSyncLogDAO;
+import com.dati.datasource.repository.dao.TableInfoDAO;
+import com.dati.datasource.repository.po.ColumnInfoPO;
+import com.dati.datasource.repository.po.DataSourcePO;
+import com.dati.datasource.repository.po.MetadataSyncLogPO;
+import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.permission.domain.service.PermissionService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.sql.SQLException;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("MetadataSyncService unit tests")
+class MetadataSyncServiceTest {
+
+    @Mock
+    private DataSourceDAO dataSourceDAO;
+    @Mock
+    private TableInfoDAO tableInfoDAO;
+    @Mock
+    private ColumnInfoDAO columnInfoDAO;
+    @Mock
+    private ColumnService columnService;
+    @Mock
+    private MetadataSyncLogDAO metadataSyncLogDAO;
+    @Mock
+    private PermissionService permissionService;
+
+    @InjectMocks
+    private MetadataSyncService metadataSyncService;
+
+    private DataSourcePO dataSource;
+    private TableInfoPO table;
+
+    @BeforeEach
+    void setUp() {
+        dataSource = new DataSourcePO();
+        dataSource.setId("ds-1");
+        dataSource.setName("mes");
+        table = new TableInfoPO();
+        table.setId("t-1");
+        table.setDataSourceId("ds-1");
+        table.setName("production_order");
+    }
+
+    private ColumnInfoPO column(String name, String type) {
+        ColumnInfoPO po = new ColumnInfoPO();
+        po.setName(name);
+        po.setColumnType(type);
+        return po;
+    }
+
+    @Test
+    @DisplayName("sync detects added, removed and type-changed columns")
+    void detectsColumnDrift() throws SQLException {
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(table));
+        when(columnInfoDAO.findByTableId("t-1"))
+            .thenReturn(List.of(column("id", "INT"), column("qty", "INT"), column("legacy", "VARCHAR")))
+            .thenReturn(List.of(column("id", "INT"), column("qty", "BIGINT"), column("new_col", "VARCHAR")));
+
+        MetadataSyncLogPO log = metadataSyncService.syncDataSource(dataSource);
+
+        verify(columnService).syncColumnsSystem("ds-1", "t-1", false);
+        assertThat(log.getStatus()).isEqualTo("CHANGED");
+        assertThat(log.getChangeCount()).isEqualTo(3);
+        assertThat(log.getChangesJson()).contains("COLUMN_ADDED", "new_col");
+        assertThat(log.getChangesJson()).contains("COLUMN_REMOVED", "legacy");
+        assertThat(log.getChangesJson()).contains("COLUMN_TYPE_CHANGED", "qty");
+        verify(metadataSyncLogDAO).save(any(MetadataSyncLogPO.class));
+    }
+
+    @Test
+    @DisplayName("unchanged schema produces UNCHANGED log with zero changes")
+    void unchangedSchema() throws SQLException {
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(table));
+        List<ColumnInfoPO> same = List.of(column("id", "INT"));
+        when(columnInfoDAO.findByTableId("t-1")).thenReturn(same).thenReturn(same);
+
+        MetadataSyncLogPO log = metadataSyncService.syncDataSource(dataSource);
+
+        assertThat(log.getStatus()).isEqualTo("UNCHANGED");
+        assertThat(log.getChangeCount()).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("failing table does not stop other tables and is recorded")
+    void tableFailureIsIsolated() throws SQLException {
+        TableInfoPO table2 = new TableInfoPO();
+        table2.setId("t-2");
+        table2.setDataSourceId("ds-1");
+        table2.setName("work_center");
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(table, table2));
+        doThrow(new SQLException("table not found")).when(columnService).syncColumnsSystem("ds-1", "t-1", false);
+        List<ColumnInfoPO> same = List.of(column("id", "INT"));
+        when(columnInfoDAO.findByTableId("t-1")).thenReturn(same);
+        when(columnInfoDAO.findByTableId("t-2")).thenReturn(same).thenReturn(same);
+
+        MetadataSyncLogPO log = metadataSyncService.syncDataSource(dataSource);
+
+        verify(columnService).syncColumnsSystem("ds-1", "t-2", false);
+        assertThat(log.getStatus()).isEqualTo("PARTIAL");
+        assertThat(log.getChangesJson()).contains("TABLE_SYNC_FAILED", "production_order");
+    }
+
+    @Test
+    @DisplayName("all tables failing marks the run FAILED")
+    void allTablesFailing() throws SQLException {
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(table));
+        when(columnInfoDAO.findByTableId("t-1")).thenReturn(List.of(column("id", "INT")));
+        doThrow(new SQLException("connection refused")).when(columnService).syncColumnsSystem(anyString(), anyString(), anyBoolean());
+
+        MetadataSyncLogPO log = metadataSyncService.syncDataSource(dataSource);
+
+        assertThat(log.getStatus()).isEqualTo("FAILED");
+        assertThat(log.getErrorMessage()).contains("connection refused");
+    }
+
+    @Test
+    @DisplayName("scheduled sync iterates non-deleted datasources and isolates failures")
+    void scheduledSyncIsolatesDataSources() {
+        DataSourcePO deleted = new DataSourcePO();
+        deleted.setId("ds-deleted");
+        deleted.setDeleted(true);
+        DataSourcePO broken = new DataSourcePO();
+        broken.setId("ds-broken");
+        when(dataSourceDAO.findAll()).thenReturn(List.of(dataSource, deleted, broken));
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of());
+        when(tableInfoDAO.findByDataSourceId("ds-broken")).thenThrow(new RuntimeException("db down"));
+
+        metadataSyncService.scheduledSync();
+
+        verify(tableInfoDAO).findByDataSourceId("ds-1");
+        verify(tableInfoDAO).findByDataSourceId("ds-broken");
+        verify(tableInfoDAO, never()).findByDataSourceId("ds-deleted");
+        verify(metadataSyncLogDAO, times(2)).save(any(MetadataSyncLogPO.class));
+    }
+}

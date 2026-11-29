@@ -142,8 +142,19 @@ public class ColumnService {
     public void syncColumns(String datasourceId, String tableId, boolean overwriteExisting) throws SQLException {
         TableInfoPO tablePO = requireTableInPath(datasourceId, tableId);
         permissionService.requireDataSource(tablePO.getDataSourceId(), Permission.EDIT);
+        doSyncColumns(datasourceId, tableId, tablePO, overwriteExisting);
+    }
+
+    /** Synchronizes columns without a permission check; reserved for system-initiated scheduled metadata refresh. */
+    @Transactional
+    public void syncColumnsSystem(String datasourceId, String tableId, boolean overwriteExisting) throws SQLException {
+        TableInfoPO tablePO = requireTableInPath(datasourceId, tableId);
+        doSyncColumns(datasourceId, tableId, tablePO, overwriteExisting);
+    }
+
+    private void doSyncColumns(String datasourceId, String tableId, TableInfoPO tablePO, boolean overwriteExisting) throws SQLException {
         TableInfo tableInfo = TableMapper.toTableInfo(tablePO);
-        
+
         Map<String, ColumnInfoPO> existingColumns = columnInfoDAO.findByTableId(tableId)
                 .stream()
                 .collect(Collectors.toMap(ColumnInfoPO::getName, Function.identity()));

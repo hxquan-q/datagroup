@@ -79,6 +79,7 @@ declare module 'vue' {
     McpServiceDialog: typeof import('./components/mcp-service/McpServiceDialog.vue')['default']
     McpServiceForm: typeof import('./components/mcp-service/McpServiceForm.vue')['default']
     McpServiceTable: typeof import('./components/mcp-service/McpServiceTable.vue')['default']
+    MetadataSyncLogDrawer: typeof import('./components/datasource/MetadataSyncLogDrawer.vue')['default']
     MetadataUpdateResult: typeof import('./components/mcp-service/tool-test/results/MetadataUpdateResult.vue')['default']
     MetricExecutionResult: typeof import('./components/mcp-service/tool-test/results/MetricExecutionResult.vue')['default']
     MetricInspectionResult: typeof import('./components/mcp-service/tool-test/results/MetricInspectionResult.vue')['default']

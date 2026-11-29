@@ -1,0 +1,170 @@
+<script setup lang="ts">
+import { ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { listMetadataSyncLogs, triggerMetadataSync, type MetadataSyncLogVO } from "~/api/metadata-sync";
+import { formatDateTime } from "~/composables";
+import { notifyError } from "~/api/http";
+
+const props = defineProps<{
+  modelValue: boolean;
+  datasourceId: string;
+}>();
+
+const emit = defineEmits<{
+  "update:modelValue": [value: boolean];
+}>();
+
+const { t } = useI18n();
+
+const visible = ref(false);
+const loading = ref(false);
+const logs = ref<MetadataSyncLogVO[]>([]);
+const page = ref(1);
+const pageSize = ref(10);
+const total = ref(0);
+const syncing = ref(false);
+
+watch(
+  () => props.modelValue,
+  (value) => {
+    visible.value = value;
+    if (value) {
+      page.value = 1;
+      loadLogs();
+    }
+  },
+);
+
+function handleClose() {
+  emit("update:modelValue", false);
+}
+
+async function loadLogs() {
+  loading.value = true;
+  try {
+    const resp = await listMetadataSyncLogs(props.datasourceId, page.value, pageSize.value);
+    logs.value = resp.data ?? [];
+    total.value = resp.total ?? 0;
+  } catch (error) {
+    notifyError(error, t("common.loadFailed"));
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function handleSyncNow() {
+  syncing.value = true;
+  try {
+    await triggerMetadataSync(props.datasourceId);
+    page.value = 1;
+    await loadLogs();
+  } catch (error) {
+    notifyError(error, t("metadataSync.syncFailed"));
+  } finally {
+    syncing.value = false;
+  }
+}
+
+function handlePageChange(next: number) {
+  page.value = next;
+  loadLogs();
+}
+
+function statusType(status: string): "success" | "warning" | "danger" | "info" {
+  switch (status) {
+    case "CHANGED":
+      return "warning";
+    case "UNCHANGED":
+      return "success";
+    case "PARTIAL":
+      return "danger";
+    case "FAILED":
+      return "danger";
+    default:
+      return "info";
+  }
+}
+
+function changeTypeLabel(changeType: string): string {
+  return t(`metadataSync.changeType.${changeType}`, changeType);
+}
+</script>
+
+<template>
+  <el-drawer
+    v-model="visible"
+    :title="t('metadataSync.title')"
+    size="min(720px, 100vw)"
+    @close="handleClose"
+  >
+    <div v-loading="loading" class="flex flex-col gap-4">
+      <div class="flex justify-end">
+        <el-button type="primary" :loading="syncing" @click="handleSyncNow">
+          {{ t("metadataSync.syncNow") }}
+        </el-button>
+      </div>
+      <el-empty v-if="!loading && logs.length === 0" :description="t('metadataSync.empty')" />
+      <div v-for="log in logs" :key="log.id" class="sync-log-entry">
+        <div class="sync-log-header">
+          <el-tag :type="statusType(log.status)" size="small">{{ t(`metadataSync.status.${log.status}`, log.status) }}</el-tag>
+          <span class="sync-log-time">{{ formatDateTime(log.created_at) }}</span>
+          <span class="sync-log-meta">{{ t("metadataSync.duration", { ms: log.duration_ms }) }}</span>
+          <span v-if="log.change_count > 0" class="sync-log-meta">{{ t("metadataSync.changeCount", { count: log.change_count }) }}</span>
+        </div>
+        <div v-if="log.error_message" class="sync-log-error">{{ log.error_message }}</div>
+        <el-table v-if="log.changes && log.changes.length > 0" :data="log.changes" size="small" class="sync-log-changes">
+          <el-table-column prop="table_name" :label="t('metadataSync.table')" min-width="140" show-overflow-tooltip />
+          <el-table-column :label="t('metadataSync.change')" min-width="150">
+            <template #default="{ row }">
+              {{ changeTypeLabel(row.change_type) }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="detail" :label="t('metadataSync.detail')" min-width="180" show-overflow-tooltip />
+        </el-table>
+      </div>
+      <el-pagination
+        v-if="total > pageSize"
+        layout="prev, pager, next"
+        :total="total"
+        :page-size="pageSize"
+        :current-page="page"
+        class="justify-end"
+        @current-change="handlePageChange"
+      />
+    </div>
+  </el-drawer>
+</template>
+
+<style scoped>
+.sync-log-entry {
+  border: 1px solid var(--ep-border-color-lighter);
+  border-radius: 8px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sync-log-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sync-log-time {
+  font-size: 13px;
+  color: var(--ep-text-color-primary);
+}
+
+.sync-log-meta {
+  font-size: 12px;
+  color: var(--ep-text-color-secondary);
+}
+
+.sync-log-error {
+  font-size: 12px;
+  color: var(--ep-color-danger);
+  word-break: break-all;
+}
+</style>
