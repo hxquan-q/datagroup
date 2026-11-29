@@ -186,6 +186,7 @@ public class AssistantChatService {
     }
 
     /** Deletes a session and its messages; only the owner may delete. */
+    @org.springframework.transaction.annotation.Transactional
     public void deleteSession(String sessionId) {
         AssistantSessionPO session = sessionDAO.findById(sessionId)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "session not found"));
@@ -392,6 +393,9 @@ public class AssistantChatService {
             if (metricField(po, proposal.field()).equals(proposal.proposedValue())) {
                 return "already_applied";
             }
+            if (!metricField(po, proposal.field()).equals(proposal.currentValue())) {
+                return "conflict";
+            }
             Metric patch = new Metric();
             // Patch semantics: null means keep the stored value. The model initializes
             // collections and limits with defaults, so anything not explicitly patched
@@ -419,6 +423,9 @@ public class AssistantChatService {
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_TERM_NOT_FOUND, proposal.targetId()));
             if (termField(po, proposal.field()).equals(proposal.proposedValue())) {
                 return "already_applied";
+            }
+            if (!termField(po, proposal.field()).equals(proposal.currentValue())) {
+                return "conflict";
             }
             Term patch = new Term();
             patch.setAliases(null);

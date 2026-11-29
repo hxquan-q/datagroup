@@ -321,6 +321,7 @@ export default {
     settings: "Assistant settings",
     noSessions: "No conversations yet",
     untitled: "Untitled",
+    conflict: "stale (edited since)",
     close: "Close",
     empty: "Ask me anything about business semantics: explain a metric definition, or revise descriptions and aliases. Every change requires your confirmation before it is saved.",
     placeholder: "Type a message, Enter to send",

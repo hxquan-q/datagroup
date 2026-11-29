@@ -39,7 +39,7 @@ class AssistantConfigServiceTest {
         model.setProviderId("p1");
         model.setModelName("db-model");
         model.setEnabled(true);
-        when(modelDAO.findByIsDefaultTrueAndDeletedFalse()).thenReturn(Optional.of(model));
+        when(modelDAO.findFirstByIsDefaultTrueAndDeletedFalseOrderByCreatedAtAsc()).thenReturn(Optional.of(model));
         AssistantProviderPO provider = new AssistantProviderPO();
         provider.setBaseUrl("https://db.example.com/v1");
         provider.setApiKey("db-key");
@@ -57,7 +57,7 @@ class AssistantConfigServiceTest {
     @Test
     @DisplayName("environment config is the fallback")
     void envFallback() {
-        when(modelDAO.findByIsDefaultTrueAndDeletedFalse()).thenReturn(Optional.empty());
+        when(modelDAO.findFirstByIsDefaultTrueAndDeletedFalseOrderByCreatedAtAsc()).thenReturn(Optional.empty());
 
         AssistantConfigService.EffectiveConfig config = service.resolve();
 
@@ -72,7 +72,7 @@ class AssistantConfigServiceTest {
         AssistantModelPO model = new AssistantModelPO();
         model.setProviderId("p1");
         model.setEnabled(true);
-        when(modelDAO.findByIsDefaultTrueAndDeletedFalse()).thenReturn(Optional.of(model));
+        when(modelDAO.findFirstByIsDefaultTrueAndDeletedFalseOrderByCreatedAtAsc()).thenReturn(Optional.of(model));
         AssistantProviderPO provider = new AssistantProviderPO();
         provider.setEnabled(false);
         when(providerDAO.findById("p1")).thenReturn(Optional.of(provider));

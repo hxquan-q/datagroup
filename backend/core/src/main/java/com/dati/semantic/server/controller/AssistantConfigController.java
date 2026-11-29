@@ -111,11 +111,15 @@ public class AssistantConfigController {
         if (request.name() != null) {
             po.setName(request.name());
         }
+        boolean urlChanged = request.base_url() != null && !request.base_url().equals(po.getBaseUrl());
         if (request.base_url() != null) {
             po.setBaseUrl(request.base_url());
         }
         if (request.api_key() != null && !request.api_key().isBlank()) {
             po.setApiKey(EncryptionUtils.encrypt(request.api_key()));
+        } else if (urlChanged) {
+            // A stored key must never be replayed against a different host.
+            po.setApiKey(null);
         }
         if (request.enabled() != null) {
             po.setEnabled(request.enabled());
@@ -206,6 +210,7 @@ public class AssistantConfigController {
     public void updateSettings(@RequestBody SettingsRequest request) {
         requireAdmin();
         AssistantSettingsPO po = configService.loadOrCreateSettings();
+        po.setId("default");
         po.setSystemPrompt(request.system_prompt());
         po.setMaxRounds(request.max_rounds());
         po.setTimeoutSeconds(request.timeout_seconds());

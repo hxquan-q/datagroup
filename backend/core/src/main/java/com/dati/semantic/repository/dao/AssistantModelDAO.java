@@ -13,5 +13,5 @@ public interface AssistantModelDAO extends JpaRepository<AssistantModelPO, Strin
 
     List<AssistantModelPO> findByDeletedFalse();
 
-    Optional<AssistantModelPO> findByIsDefaultTrueAndDeletedFalse();
+    Optional<AssistantModelPO> findFirstByIsDefaultTrueAndDeletedFalseOrderByCreatedAtAsc();
 }

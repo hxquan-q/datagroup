@@ -42,7 +42,7 @@ const messages = ref<DisplayMessage[]>([]);
 const sessionId = ref<string | null>(null);
 const sessions = ref<SessionVO[]>([]);
 const showHistory = ref(false);
-const applyStates = ref<Record<string, "applying" | "applied" | "already_applied">>({});
+const applyStates = ref<Record<string, "applying" | "applied" | "already_applied" | "conflict">>({});
 
 const isAdmin = computed(() => authStore.user?.name === "admin" || (authStore.user as { roles?: string[] } | null)?.roles?.includes("admin"));
 
@@ -132,7 +132,7 @@ async function confirmProposal(proposal: AssistantProposal) {
   applyStates.value[key] = "applying";
   try {
     const result = await applyAssistantProposal(proposal);
-    applyStates.value[key] = result.result === "applied" ? "applied" : "already_applied";
+    applyStates.value[key] = result.result === "applied" ? "applied" : result.result === "conflict" ? "conflict" : "already_applied";
   } catch (error) {
     delete applyStates.value[key];
     notifyError(error, t("common.operationFailed"));
@@ -242,170 +242,7 @@ function openSettings() {
                       <el-tag v-else-if="applyStates[proposalKey(p)] === 'applied'" type="success" size="small">
                         {{ t("assistantChat.applied") }}
                       </el-tag>
-                      <el-tag v-else-if="applyStates[proposalKey(p)] === 'already_applied'" type="info" size="small">
-                        {{ t("assistantChat.done") }}
+                      <el-tag v-if="applyStates[proposalKey(p)] === 'conflict'" type="warning" size="small">
+                        {{ t("assistantChat.conflict") }}
                       </el-tag>
-                      <el-tag v-else type="warning" size="small">{{ t("assistantChat.applying") }}</el-tag>
-                    </div>
-                  </div>
-                </template>
-              </template>
-
-              <Message v-if="loading" from="assistant">
-                <MessageContent>
-                  <Loader :size="16" />
-                </MessageContent>
-              </Message>
-            </ConversationContent>
-            <ConversationScrollButton />
-          </Conversation>
-
-          <PromptInput class="chat-input" @submit="onSubmit">
-            <PromptInputBody>
-              <PromptInputTextarea :placeholder="'assistantChat.placeholder'" />
-            </PromptInputBody>
-            <PromptInputFooter>
-              <span />
-              <PromptInputSubmit :status="loading ? 'submitted' : 'ready'" />
-            </PromptInputFooter>
-          </PromptInput>
-        </template>
-      </div>
-    </transition>
-
-    <button
-      class="fab"
-      :aria-label="'assistantChat.title'"
-      @click="open = !open"
-    >
-      <MessageCircleMore :size="22" />
-    </button>
-  </div>
-</template>
-
-<style scoped>
-.floating-assistant {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 2000;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.fab {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  border: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  background: var(--xiaoai-blue, #2563eb);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
-  transition: transform 0.15s ease;
-}
-
-.fab:hover {
-  transform: scale(1.06);
-}
-
-.chat-panel {
-  width: 400px;
-  max-width: calc(100vw - 48px);
-  height: 600px;
-  max-height: calc(100vh - 140px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--background);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
-}
-
-.chat-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-.history-panel {
-  flex: 1;
-  overflow-y: auto;
-  padding: 8px;
-}
-
-.history-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.history-row:hover {
-  background: var(--accent);
-}
-
-.chat-input {
-  border-top: 1px solid var(--border);
-}
-
-.chat-input :deep(form) {
-  border: none;
-  box-shadow: none;
-}
-
-.proposal-card {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px;
-  margin-left: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: var(--muted);
-}
-
-.proposal-diff {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.diff-row {
-  display: flex;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.diff-label {
-  flex-shrink: 0;
-  width: 64px;
-  color: var(--muted-foreground);
-}
-
-.diff-value {
-  word-break: break-all;
-  color: var(--foreground);
-}
-
-.fade-scale-enter-active,
-.fade-scale-leave-active {
-  transition: opacity 0.15s ease, transform 0.15s ease;
-}
-
-.fade-scale-enter-from,
-.fade-scale-leave-to {
-  opacity: 0;
-  transform: translateY(8px) scale(0.98);
-}
-</style>
+                      <el-tag v-else-if="applyStates[proposalKey(p)] === 'already_applied'" type="info" size="small">

@@ -35,7 +35,8 @@ public class AssistantConfigService {
     /** Effective model configuration: where to call, with what key, which model. */
     public record EffectiveConfig(String baseUrl, String apiKey, String model, String source) {
         public boolean usable() {
-            return apiKey != null && !apiKey.isBlank() && model != null && !model.isBlank();
+            // The key is optional: local OpenAI-compatible servers often need none.
+            return baseUrl != null && !baseUrl.isBlank() && model != null && !model.isBlank();
         }
     }
 
@@ -69,7 +70,7 @@ public class AssistantConfigService {
 
     /** Resolves the effective config: default model's provider first, env fallback. */
     public EffectiveConfig resolve() {
-        AssistantModelPO model = modelDAO.findByIsDefaultTrueAndDeletedFalse().orElse(null);
+        AssistantModelPO model = modelDAO.findFirstByIsDefaultTrueAndDeletedFalseOrderByCreatedAtAsc().orElse(null);
         if (model != null && Boolean.TRUE.equals(model.getEnabled())) {
             AssistantProviderPO provider = providerDAO.findById(model.getProviderId()).orElse(null);
             if (provider != null && Boolean.TRUE.equals(provider.getEnabled())
