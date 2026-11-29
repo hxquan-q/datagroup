@@ -105,8 +105,6 @@ public class AssistantConversationService {
             turn = last.orElseThrow(this::notFound);
             if (message != null) throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "retry cannot include a message");
             context = turn.getContext() == null ? null : JsonUtils.fromJson(turn.getContext(), AssistantPageContext.class);
-            proposals.transitionTurnProposals(turn.getId(), AssistantProposalPO.Status.PENDING,
-                AssistantProposalPO.Status.SUPERSEDED);
         } else {
             if (message == null || message.isBlank() || message.length() > 8_000) {
                 throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "invalid assistant message");
@@ -122,8 +120,6 @@ public class AssistantConversationService {
             }
         }
         turn.setStatus(RUNNING);
-        turn.setReply(null);
-        turn.setArtifacts(null);
         turn.setStartedAt(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
         conversation.setLastActivity(turn.getStartedAt());
         turns.save(turn);
@@ -142,11 +138,18 @@ public class AssistantConversationService {
     public TurnResult finish(String userId, StartedTurn started, ChatReply reply) {
         var conversation = lock(userId, started.conversationId());
         var turn = running(started);
+        conversation.setLastActivity(Instant.now());
+        if (!reply.llmConfigured()) {
+            turn.setStatus(failureStatus(turn));
+            return new TurnResult(view(turn, currentProposals(turn)), false);
+        }
+        if (turn.getArtifacts() != null) {
+            proposals.transitionTurnProposals(turn.getId(), AssistantProposalPO.Status.PENDING,
+                AssistantProposalPO.Status.SUPERSEDED);
+        }
         turn.setReply(reply.reply());
         turn.setArtifacts(reply.artifacts());
-        turn.setStatus(reply.llmConfigured() ? SUCCEEDED : FAILED);
-        conversation.setLastActivity(Instant.now());
-        List<SavedProposal> saved = new ArrayList<>();
+        turn.setStatus(SUCCEEDED);
         for (Proposal draft : reply.proposals()) {
             var proposal = new AssistantProposalPO();
             proposal.setCreatedBy(userId);
@@ -154,16 +157,16 @@ public class AssistantConversationService {
             proposal.setTurnId(turn.getId());
             proposal.setStatus(AssistantProposalPO.Status.PENDING);
             proposal.setDraft(JsonUtils.toJson(draft));
-            saved.add(view(proposals.save(proposal)));
+            proposals.save(proposal);
         }
-        return new TurnResult(view(turn, saved), reply.llmConfigured());
+        return new TurnResult(view(turn, currentProposals(turn)), true);
     }
 
     @Transactional
     public void fail(String userId, StartedTurn started) {
         if (conversations.lockOwned(started.conversationId(), userId).isEmpty()) return;
         turns.findById(started.turnId()).filter(turn -> sameAttempt(turn, started))
-            .ifPresent(turn -> turn.setStatus(FAILED));
+            .ifPresent(turn -> turn.setStatus(failureStatus(turn)));
     }
 
     private AssistantTurnPO running(StartedTurn started) {
@@ -180,6 +183,15 @@ public class AssistantConversationService {
             .plus(AssistantChatService.TURN_TIMEOUT).plusSeconds(5).isAfter(Instant.now());
     }
 
+    private AssistantTurnPO.Status failureStatus(AssistantTurnPO turn) {
+        return turn.getArtifacts() == null ? FAILED : SUCCEEDED;
+    }
+
+    private List<SavedProposal> currentProposals(AssistantTurnPO turn) {
+        return proposals.findByTurnIdAndStatusNotOrderByCreatedAtAsc(turn.getId(), AssistantProposalPO.Status.SUPERSEDED)
+            .stream().map(this::view).toList();
+    }
+
     private AssistantConversationPO lock(String userId, String id) {
         return conversations.lockOwned(id, userId).orElseThrow(this::notFound);
     }
@@ -193,7 +205,7 @@ public class AssistantConversationService {
     }
 
     private Turn view(AssistantTurnPO turn, List<SavedProposal> saved) {
-        var status = turn.getStatus() == RUNNING && !active(turn) ? FAILED : turn.getStatus();
+        var status = turn.getStatus() == RUNNING && !active(turn) ? failureStatus(turn) : turn.getStatus();
         return new Turn(turn.getId(), turn.getPrompt(), turn.getReply(), status, saved,
             turn.getArtifacts() == null ? AssistantArtifacts.EMPTY : turn.getArtifacts());
     }

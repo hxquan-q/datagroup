@@ -13,6 +13,8 @@ import java.util.Optional;
 public interface AssistantProposalDAO extends JpaRepository<AssistantProposalPO, String> {
     List<AssistantProposalPO> findByConversationIdOrderByCreatedAtAsc(String conversationId);
 
+    List<AssistantProposalPO> findByTurnIdAndStatusNotOrderByCreatedAtAsc(String turnId, AssistantProposalPO.Status status);
+
     @Modifying(flushAutomatically = true)
     @Query("UPDATE AssistantProposalPO p SET p.status = :replacement WHERE p.turnId = :turnId AND p.status = :expected")
     int transitionTurnProposals(String turnId, AssistantProposalPO.Status expected, AssistantProposalPO.Status replacement);

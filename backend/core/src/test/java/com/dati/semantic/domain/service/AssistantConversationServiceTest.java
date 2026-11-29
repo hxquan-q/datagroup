@@ -78,6 +78,36 @@ class AssistantConversationServiceTest {
     }
 
     @Test
+    void aFailedReplacementKeepsTheAnswerAndProposalsUntilASuccessfulRetry() {
+        var conversation = service.create("alice");
+        var first = service.start("alice", conversation.id(), "Find yield", false, null);
+        var draft = new Proposal("metric", "m1", "FPY", "description", "old", "new", "test", "v1");
+        var original = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")), List.of());
+        var result = service.finish("alice", first, new ChatReply("Original", List.of(draft, draft, draft), true, original));
+        var pending = result.turn().proposals().get(0).id();
+        var applied = result.turn().proposals().get(1).id();
+        var rejected = result.turn().proposals().get(2).id();
+        proposalService.decide("alice", applied, true);
+        proposalService.decide("alice", rejected, false);
+
+        var retry = service.start("alice", conversation.id(), null, true, null);
+        service.fail("alice", retry);
+        assertThat(service.read("alice", conversation.id()).turns()).singleElement().satisfies(turn -> {
+            assertThat(turn.reply()).isEqualTo("Original");
+            assertThat(turn.artifacts()).isEqualTo(original);
+            assertThat(turn.proposals()).hasSize(3);
+        });
+
+        var replacement = service.start("alice", conversation.id(), null, true, null);
+        var replaced = service.finish("alice", replacement, new ChatReply("Replacement", List.of(), true, AssistantArtifacts.EMPTY));
+        assertThat(replaced.turn().reply()).isEqualTo("Replacement");
+        assertThat(replaced.turn().proposals()).extracting(proposal -> proposal.id()).containsExactlyInAnyOrder(applied, rejected);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(proposals.findById(pending).orElseThrow().getStatus().name()).isEqualTo("SUPERSEDED");
+    }
+
+    @Test
     void retryReusesTheLastPromptWithoutAddingADuplicateTurn() {
         var conversation = service.create("alice");
         var first = service.start("alice", conversation.id(), "Find yield", false, null);
