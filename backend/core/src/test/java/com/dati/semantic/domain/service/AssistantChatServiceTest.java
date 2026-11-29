@@ -74,6 +74,7 @@ class AssistantChatServiceTest {
         metric.setId("m1");
         metric.setSubjectId("s1");
         metric.setName("First Pass Yield");
+        metric.setCode("quality_fpy");
         metric.setNumeratorExpression("count_first_pass");
         when(metricDAO.findBySubjectId("s1")).thenReturn(List.of(metric));
         when(metricDAO.findById("m1")).thenReturn(Optional.of(metric));
@@ -121,6 +122,16 @@ class AssistantChatServiceTest {
             assertThat(source.id()).isEqualTo("m1");
             assertThat(source.subjectId()).isEqualTo("s1");
         });
+    }
+
+    @Test
+    void searchFindsMetricByCode() {
+        seedCatalog();
+        when(llmClient.chat(anyList(), anyList(), any(), any()))
+            .thenReturn(toolCallResult("search_metrics", "{\"keyword\":\"QUALITY_FPY\"}"))
+            .thenReturn(finalReply("Found the metric"));
+        assertThat(service.chat(List.of(), null, ignored -> {}).artifacts().sources())
+            .extracting(source -> source.id()).containsExactly("m1");
     }
 
     @Test

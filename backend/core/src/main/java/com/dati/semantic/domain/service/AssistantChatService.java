@@ -195,7 +195,7 @@ public class AssistantChatService {
                 continue;
             }
             for (MetricPO po : metricDAO.findBySubjectId(subject.getId())) {
-                String haystack = (nullSafe(po.getName()) + " " + nullSafe(po.getDescription()) + " "
+                String haystack = (nullSafe(po.getCode()) + " " + nullSafe(po.getName()) + " " + nullSafe(po.getDescription()) + " "
                     + String.join(" ", po.getAliases() == null ? List.of() : po.getAliases())).toLowerCase();
                 if (!kw.isBlank() && !haystack.contains(kw)) {
                     continue;
@@ -447,7 +447,7 @@ public class AssistantChatService {
         List<Map<String, Object>> tools = new ArrayList<>();
         tools.add(tool("list_subjects", "List subjects the current user can view",
             Map.of("type", "object", "properties", Map.of())));
-        tools.add(tool("search_metrics", "Search metrics by keyword in name, aliases, or description",
+        tools.add(tool("search_metrics", "Search metrics by keyword in code, name, aliases, or description",
             Map.of("type", "object", "properties", Map.of(
                 "keyword", Map.of("type", "string"),
                 "subject_id", Map.of("type", "string", "description", "optional subject filter")))));
