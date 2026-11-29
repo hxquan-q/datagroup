@@ -70,6 +70,11 @@ public class AssistantChatController {
                 chatService.chatStream(request.session_id(), request.message(),
                     new AssistantChatService.StreamListener() {
                         @Override
+                        public void onStatus(String status) {
+                            send(emitter, "status", status);
+                        }
+
+                        @Override
                         public void onDelta(String token) {
                             send(emitter, "delta", token);
                         }

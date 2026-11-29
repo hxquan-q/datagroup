@@ -111,7 +111,7 @@ public class AssistantChatService {
                 "a turn is already in progress for this conversation");
         }
         try {
-            return runTurn(session, message, null);
+            return runTurn(session, message, null, null);
         } finally {
             INFLIGHT.remove(session.getId());
         }
@@ -135,7 +135,7 @@ public class AssistantChatService {
                 "a turn is already in progress for this conversation");
         }
         try {
-            ChatOutcome outcome = runTurn(session, message, listener::onDelta);
+            ChatOutcome outcome = runTurn(session, message, listener::onDelta, listener::onStatus);
             listener.onDone(outcome);
         } catch (RuntimeException e) {
             listener.onError(e);
@@ -146,13 +146,16 @@ public class AssistantChatService {
 
     /** Events of one streaming conversation turn. */
     public interface StreamListener {
+        default void onStatus(String status) {
+        }
         void onDelta(String token);
         void onDone(ChatOutcome outcome);
         void onError(RuntimeException error);
     }
 
     private ChatOutcome runTurn(AssistantSessionPO session, String message,
-                                java.util.function.Consumer<String> deltaConsumer) {
+                                java.util.function.Consumer<String> deltaConsumer,
+                                java.util.function.Consumer<String> statusConsumer) {
         List<AssistantMessagePO> stored = messageDAO.findBySessionIdOrderByCreatedAtAsc(session.getId());
         List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt()));
@@ -176,6 +179,9 @@ public class AssistantChatService {
                 break;
             }
             for (AssistantChatLlmClient.ToolCall call : result.toolCalls()) {
+                if (statusConsumer != null) {
+                    statusConsumer.accept(call.name());
+                }
                 String toolResult = executeTool(call, proposals);
                 Map<String, Object> toolMessage = new LinkedHashMap<>();
                 toolMessage.put("role", "tool");

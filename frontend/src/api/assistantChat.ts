@@ -126,6 +126,7 @@ export function assistantAccess() {
 }
 
 export interface StreamCallbacks {
+  onStatus?: (status: string) => void;
   onDelta: (token: string) => void;
   onDone: (outcome: ChatOutcome) => void;
   onError: (message: string) => void;
@@ -163,7 +164,8 @@ export async function streamAssistantChat(sessionId: string | null, message: str
       }
       const data = dataLines.join("\n");
       if (!data) continue;
-      if (name === "delta") callbacks.onDelta(data);
+      if (name === "status") callbacks.onStatus?.(data);
+      else if (name === "delta") callbacks.onDelta(data);
       else if (name === "done") callbacks.onDone(JSON.parse(data));
       else if (name === "error") callbacks.onError(data);
     }
