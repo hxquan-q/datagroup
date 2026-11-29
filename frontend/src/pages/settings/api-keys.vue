@@ -177,6 +177,7 @@ onMounted(loadKeys);
           </template>
         </el-table-column>
 
+        <!-- @vue-generic {ApiKey} -->
         <el-table-column :label="t('common.actions')" min-width="100" align="right" fixed="right">
           <template #default="{ row }">
             <div class="table-actions">

@@ -43,6 +43,25 @@ public interface SemanticSearchDAO extends ElasticsearchRepository<SemanticSearc
     @Query("""
         {
           "bool": {
+            "filter": [
+              { "nested": {
+                  "path": "entity",
+                  "query": { "bool": { "filter": [
+                    { "term": { "entity.tableId": "?0" } },
+                    { "term": { "entity.field": "?1" } }
+                  ] } }
+              }},
+              { "term": { "type": "?2" } }
+            ]
+          }
+        }
+        """)
+    Page<SemanticSearchDocument> findByTableFieldAndType(
+            String tableId, String field, String type, Pageable pageable);
+
+    @Query("""
+        {
+          "bool": {
             "must": [
               { "nested": {
                   "path": "entity",

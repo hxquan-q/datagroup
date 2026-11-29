@@ -2,11 +2,14 @@ package com.dati.mcp.domain.service;
 
 import com.dati.datasource.domain.model.DataSource;
 import com.dati.datasource.domain.service.DataSourceService;
+import com.dati.datasource.repository.dao.TableInfoDAO;
+import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.db.HikariPoolManager;
 import com.dati.db.analysis.SqlOperationType;
 import com.dati.db.JdbcConnector;
 import com.dati.db.analysis.SqlAnalysisResult;
 import com.dati.db.analysis.SqlAnalyzer;
+import com.dati.db.analysis.TableRef;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.SqlPolicy;
 import com.dati.mcp.domain.model.ToolConfig.ExecuteSqlConfig;
@@ -22,7 +25,13 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -31,12 +40,12 @@ public class ExecuteSqlExecutor implements ToolExecutor {
     private final ScopeValidator scopeValidator;
     private final DataSourceService dataSourceService;
     private final TableAutoRegistrationService tableAutoRegistrationService;
-    private final com.dati.datasource.repository.dao.TableInfoDAO tableInfoDAO;
+    private final TableInfoDAO tableInfoDAO;
 
     public ExecuteSqlExecutor(ScopeValidator scopeValidator,
                               DataSourceService dataSourceService,
                               TableAutoRegistrationService tableAutoRegistrationService,
-                              com.dati.datasource.repository.dao.TableInfoDAO tableInfoDAO) {
+                              TableInfoDAO tableInfoDAO) {
         this.scopeValidator = scopeValidator;
         this.dataSourceService = dataSourceService;
         this.tableAutoRegistrationService = tableAutoRegistrationService;
@@ -58,26 +67,35 @@ public class ExecuteSqlExecutor implements ToolExecutor {
 
         SqlPolicy policy = config.getSqlPolicy();
 
-        SqlAnalysisResult analysis = SqlAnalyzer.analyze(sql);
+        SqlAnalyzer.ParsedSql parsed = SqlAnalyzer.parse(sql);
+        SqlAnalysisResult analysis = parsed.analysis();
 
         policy.validate(analysis);
 
         DataSource dataSource = dataSourceService.getDataSourceInternal(dsId)
             .orElseThrow(() -> new ToolExecuteException(ToolError.DATA_SOURCE_NOT_FOUND, dsId));
 
+        var referencedTables = analysis.referencedTables();
         scopeValidator.validate(ctx.scopeItems(), dsId,
-            analysis.referencedTables(), analysis.createdTables(),
+            referencedTables, analysis.createdTables(),
             dataSource.getDefaultSchema());
 
-        enforceBlockedTables(analysis, dsId);
+        TableRules rules = loadTableRules(referencedTables, dsId);
+        if (!rules.blocked().isEmpty()) {
+            throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR,
+                "Free SQL is not allowed on large tables: " + String.join(", ", rules.blocked())
+                    + ". Use the service's parameterized tools or query a narrower aggregation instead.");
+        }
 
         JdbcConnector connector = new JdbcConnector(dataSource);
         List<StatementResult> results;
         try (Connection conn = HikariPoolManager.getConnection(connector)) {
             List<Object> params = args.params() != null ? args.params() : List.of();
-            String validationSql = params.isEmpty() ? sql : inlineBindValues(sql, params);
-            enforceTimeWindows(validationSql, analysis, dsId);
-            enforcePlanGuardrail(conn, sql, params, analysis, config, dataSource.getType());
+            var violations = TimeWindowEnforcer.check(parsed.statements(), params, rules.windows());
+            if (!violations.isEmpty()) {
+                throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR, TimeWindowEnforcer.rejectionMessage(violations));
+            }
+            enforcePlanGuardrail(conn, sql, params, parsed, config, dataSource.getType());
             sql = applyServerSideTimeout(sql, analysis, dataSource.getType(), config.getTimeout());
             if (!params.isEmpty()) {
                 if (analysis.type() == SqlOperationType.MULTI) {
@@ -110,213 +128,61 @@ public class ExecuteSqlExecutor implements ToolExecutor {
         return new SqlExecution(sql, results, null);
     }
 
-    /**
-     * Replaces {@code ?} placeholders outside string literals and comments with their escaped
-     * bind values, producing SQL used only for validation (plan and time-window checks);
-     * execution always uses the PreparedStatement with real binding.
-     */
-    static String inlineBindValues(String sql, List<Object> params) {
-        StringBuilder out = new StringBuilder(sql.length() + 16 * params.size());
-        int paramIndex = 0;
-        boolean inSingle = false;
-        boolean inDouble = false;
-        boolean inBacktick = false;
-        boolean inLineComment = false;
-        boolean inBlockComment = false;
-        for (int i = 0; i < sql.length(); i++) {
-            char c = sql.charAt(i);
-            if (inLineComment) {
-                out.append(c);
-                if (c == '\n') {
-                    inLineComment = false;
-                }
-                continue;
-            }
-            if (inSingle) {
-                out.append(c);
-                if (c == '\'' ) {
-                    inSingle = false;
-                }
-                continue;
-            }
-            if (inDouble) {
-                out.append(c);
-                if (c == '"') {
-                    inDouble = false;
-                }
-                continue;
-            }
-            if (inBacktick) {
-                out.append(c);
-                if (c == '`') {
-                    inBacktick = false;
-                }
-                continue;
-            }
-            if (inBlockComment) {
-                out.append(c);
-                if (c == '*' && i + 1 < sql.length() && sql.charAt(i + 1) == '/') {
-                    out.append('/');
-                    i++;
-                    inBlockComment = false;
-                }
-                continue;
-            }
-            if (c == '/' && i + 1 < sql.length() && sql.charAt(i + 1) == '*') {
-                inBlockComment = true;
-                out.append(c);
-                continue;
-            }
-            if (c == '-' && i + 1 < sql.length() && sql.charAt(i + 1) == '-') {
-                inLineComment = true;
-                out.append(c);
-                continue;
-            }
-            if (c == '\'') {
-                inSingle = true;
-                out.append(c);
-                continue;
-            }
-            if (c == '"') {
-                inDouble = true;
-                out.append(c);
-                continue;
-            }
-            if (c == '`') {
-                inBacktick = true;
-                out.append(c);
-                continue;
-            }
-            if (c == '?' && paramIndex < params.size()) {
-                out.append(literalOf(params.get(paramIndex++)));
-                continue;
-            }
-            out.append(c);
+    private TableRules loadTableRules(Set<TableRef> references, String dsId) {
+        if (references.isEmpty()) {
+            return new TableRules(List.of(), Map.of());
         }
-        return out.toString();
-    }
-
-    private static String literalOf(Object value) {
-        if (value == null) {
-            return "NULL";
-        }
-        if (value instanceof Number || value instanceof Boolean) {
-            return value.toString();
-        }
-        return "'" + value.toString().replace("'", "''") + "'";
-    }
-
-    /** Rejects free SQL on tables closed to it; they are reachable only through parameterized tools. */
-    private void enforceBlockedTables(SqlAnalysisResult analysis, String dsId) {
-        if (analysis.referencedTables().isEmpty()) {
-            return;
-        }
-        java.util.List<com.dati.datasource.repository.po.TableInfoPO> registered =
-            tableInfoDAO.findByDataSourceId(dsId);
-        java.util.List<com.dati.datasource.repository.po.TableInfoPO> blockedTables = new java.util.ArrayList<>();
-        for (com.dati.datasource.repository.po.TableInfoPO po : registered) {
-            if (po.isSqlBlocked()) {
-                blockedTables.add(po);
-            }
-        }
-        if (blockedTables.isEmpty()) {
-            return;
-        }
-        java.util.List<String> hits = new java.util.ArrayList<>();
-        for (com.dati.db.analysis.TableRef ref : analysis.referencedTables()) {
+        var registered = tableInfoDAO.findByDataSourceId(dsId).stream()
+            .filter(table -> table.isSqlBlocked() || table.isTimeWindowRequired())
+            .collect(Collectors.groupingBy(table -> table.getName().toLowerCase(Locale.ROOT)));
+        List<String> blocked = new ArrayList<>();
+        Map<String, TimeWindowEnforcer.Rule> windows = new HashMap<>();
+        for (TableRef ref : references) {
             if (ref.name() == null) {
                 continue;
             }
-            for (com.dati.datasource.repository.po.TableInfoPO po : blockedTables) {
-                if (!po.getName().equalsIgnoreCase(ref.name())) {
+            String key = ref.name().toLowerCase(Locale.ROOT);
+            boolean blockedMatch = false;
+            for (TableInfoPO table : registered.getOrDefault(key, List.of())) {
+                if (ref.schema() != null && table.getSchema() != null
+                        && !table.getSchema().equalsIgnoreCase(ref.schema())) {
                     continue;
                 }
-                if (ref.schema() != null && po.getSchema() != null
-                        && !po.getSchema().equalsIgnoreCase(ref.schema())) {
-                    continue;
+                blockedMatch |= table.isSqlBlocked();
+                if (table.isTimeWindowRequired() && table.getTimeColumn() != null && !table.getTimeColumn().isBlank()) {
+                    windows.putIfAbsent(key, new TimeWindowEnforcer.Rule(
+                        table.getName(), table.getTimeColumn(), table.getMaxRangeDays()));
                 }
-                hits.add(ref.name());
-                break;
+            }
+            if (blockedMatch) {
+                blocked.add(ref.name());
             }
         }
-        if (!hits.isEmpty()) {
-            throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR,
-                "Free SQL is not allowed on large tables: " + String.join(", ", hits)
-                    + ". Use the service's parameterized tools or query a narrower aggregation instead.");
-        }
+        return new TableRules(blocked, windows);
     }
 
-    /**
-     * Rejects queries on tables marked as requiring a time window when the SQL
-     * lacks a bounded filter on the table's configured time column.
-     */
-    private void enforceTimeWindows(String sql, SqlAnalysisResult analysis, String dsId) {
-        if (analysis.referencedTables().isEmpty()) {
-            return;
-        }
-        java.util.List<com.dati.datasource.repository.po.TableInfoPO> registered =
-            tableInfoDAO.findByDataSourceId(dsId);
-        java.util.Map<String, TimeWindowEnforcer.Rule> rules = new java.util.HashMap<>();
-        for (com.dati.db.analysis.TableRef ref : analysis.referencedTables()) {
-            if (ref.name() == null) {
-                continue;
-            }
-            for (com.dati.datasource.repository.po.TableInfoPO po : registered) {
-                if (!po.isTimeWindowRequired() || po.getTimeColumn() == null || po.getTimeColumn().isBlank()) {
-                    continue;
-                }
-                if (!po.getName().equalsIgnoreCase(ref.name())) {
-                    continue;
-                }
-                if (ref.schema() != null && po.getSchema() != null
-                        && !po.getSchema().equalsIgnoreCase(ref.schema())) {
-                    continue;
-                }
-                rules.putIfAbsent(po.getName().toLowerCase(java.util.Locale.ROOT),
-                    new TimeWindowEnforcer.Rule(po.getName(), po.getTimeColumn(), po.getMaxRangeDays()));
-            }
-        }
-        if (rules.isEmpty()) {
-            return;
-        }
-        java.util.List<TimeWindowEnforcer.Violation> violations = TimeWindowEnforcer.check(sql, rules);
-        if (!violations.isEmpty()) {
-            throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR,
-                TimeWindowEnforcer.rejectionMessage(violations));
-        }
-    }
+    private record TableRules(List<String> blocked, Map<String, TimeWindowEnforcer.Rule> windows) {}
 
     private void enforcePlanGuardrail(Connection conn, String sql, java.util.List<Object> params,
-                                      SqlAnalysisResult analysis,
+                                      SqlAnalyzer.ParsedSql parsed,
                                       ExecuteSqlConfig config, com.dati.db.DbType dbType) {
         if (config.getMaxExplainRows() <= 0 || !ExplainGuardrail.supports(dbType)) {
             return;
         }
         try {
-            if (analysis.type() == SqlOperationType.SELECT) {
+            if (parsed.analysis().type() == SqlOperationType.SELECT) {
                 runExplain(conn, sql, params, config);
-            } else if (analysis.type() == SqlOperationType.MULTI) {
-                explainSelectStatements(conn, sql, config);
+            } else if (parsed.analysis().type() == SqlOperationType.MULTI) {
+                for (var statement : parsed.statements()) {
+                    if (statement instanceof net.sf.jsqlparser.statement.select.Select) {
+                        runExplain(conn, statement.toString(), List.of(), config);
+                    }
+                }
             }
         } catch (ToolExecuteException e) {
             throw e;
         } catch (Exception e) {
             log.debug("EXPLAIN guardrail skipped: {}", e.getMessage());
-        }
-    }
-
-    private void explainSelectStatements(Connection conn, String sql, ExecuteSqlConfig config) throws SQLException {
-        net.sf.jsqlparser.statement.Statements statements;
-        try {
-            statements = net.sf.jsqlparser.parser.CCJSqlParserUtil.parseStatements(sql);
-        } catch (net.sf.jsqlparser.JSQLParserException e) {
-            log.debug("EXPLAIN guardrail skipped unparseable multi-statement: {}", e.getMessage());
-            return;
-        }
-        for (net.sf.jsqlparser.statement.Statement statement : statements.getStatements()) {
-            if (statement instanceof net.sf.jsqlparser.statement.select.Select) {
-                runExplain(conn, statement.toString(), java.util.List.of(), config);
-            }
         }
     }
 

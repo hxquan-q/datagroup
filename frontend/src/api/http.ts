@@ -100,17 +100,17 @@ http.interceptors.response.use(
 
 // 统一导出带类型的方法
 export async function get<T>(url: string, params?: Record<string, any>, signal?: AbortSignal): Promise<T> {
-  return http.get(url, { params, signal });
+  return http.get<unknown, T>(url, { params, signal }) as Promise<T>;
 }
 
 export async function post<T, B = any>(url: string, body?: B, signal?: AbortSignal, timeoutMs?: number): Promise<T> {
-  return http.post(url, body, { signal, timeout: timeoutMs });
+  return http.post<unknown, T, B>(url, body, { signal, timeout: timeoutMs }) as Promise<T>;
 }
 
 export async function put<T, B = any>(url: string, body?: B, signal?: AbortSignal): Promise<T> {
-  return http.put(url, body, { signal });
+  return http.put<unknown, T, B>(url, body, { signal }) as Promise<T>;
 }
 
 export async function del<T>(url: string, params?: Record<string, any>, signal?: AbortSignal): Promise<T> {
-  return http.delete(url, { params, signal });
+  return http.delete<unknown, T>(url, { params, signal }) as Promise<T>;
 }

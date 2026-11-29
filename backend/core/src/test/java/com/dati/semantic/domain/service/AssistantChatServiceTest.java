@@ -22,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.data.domain.PageRequest;
 
 import java.util.List;
 import java.util.Map;
@@ -103,7 +104,8 @@ class AssistantChatServiceTest {
         metric.setSubjectId("s1");
         metric.setName("First Pass Yield");
         metric.setNumeratorExpression("count_first_pass");
-        when(metricDAO.findBySubjectId("s1")).thenReturn(List.of(metric));
+        when(metricDAO.searchAssistantCatalog(List.of("s1"), "yield", PageRequest.of(0, 100)))
+            .thenReturn(List.of(metric));
         when(metricDAO.findById("m1")).thenReturn(Optional.of(metric));
     }
 
@@ -132,6 +134,8 @@ class AssistantChatServiceTest {
         assertThat(outcome.sessionId()).isEqualTo("sess1");
         assertThat(outcome.reply()).isEqualTo("Found the FPY metric");
         verify(messageDAO, org.mockito.Mockito.times(2)).save(any(AssistantMessagePO.class));
+        verify(metricDAO).searchAssistantCatalog(List.of("s1"), "yield", PageRequest.of(0, 100));
+        verify(metricDAO, never()).findBySubjectId(any());
     }
 
     @Test

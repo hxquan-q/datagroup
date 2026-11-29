@@ -27,6 +27,7 @@ defineEmits<Emits>()
       stripe
       style="width: 100%"
     >
+      <!-- @vue-generic {DatasourceVO} -->
       <el-table-column prop="name" :label="t('common.name')" min-width="180">
         <template #default="{ row }">
           <div class="flex flex-col gap-0.5 min-w-0">
@@ -52,6 +53,7 @@ defineEmits<Emits>()
           {{ formatDateTime(row.updated_at) }}
         </template>
       </el-table-column>
+      <!-- @vue-generic {DatasourceVO} -->
       <el-table-column :label="t('common.actions')" min-width="200" fixed="right" align="right">
         <template #default="{ row }">
           <div class="table-actions">

@@ -4,7 +4,7 @@ import com.dati.auth.authentication.User;
 import com.dati.auth.domain.model.LoginName;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
-import com.dati.semantic.repository.dao.SemanticSearchDAO;
+import com.dati.semantic.domain.service.SemanticIndexService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,7 +41,7 @@ class AuthenticationErrorResponseTest {
     private MockMvc mockMvc;
 
     @MockitoBean
-    private SemanticSearchDAO semanticSearchDAO;
+    private SemanticIndexService semanticIndexService;
 
     @Autowired
     private UserRepository userRepository;

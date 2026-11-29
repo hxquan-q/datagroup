@@ -5,11 +5,9 @@ import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpServiceStatus;
+import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.repository.dao.McpServiceDAO;
-import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
-import com.dati.mcp.repository.mapper.McpServiceSnapshotMapper;
 import com.dati.mcp.repository.po.McpServicePO;
-import com.dati.mcp.repository.po.McpServiceSnapshotPO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
@@ -25,7 +23,6 @@ import org.springframework.stereotype.Service;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -40,7 +37,7 @@ import java.util.stream.Collectors;
 public class McpEndpointService {
 
     private final McpServiceDAO mcpServiceDAO;
-    private final McpServiceSnapshotDAO snapshotDAO;
+    private final McpActiveSnapshotCache activeSnapshotCache;
     private final McpProtocolHandler protocolHandler;
     private final PermissionService permissionService;
     private final McpUsageCollector usageCollector;
@@ -48,13 +45,13 @@ public class McpEndpointService {
     private final McpJsonMapper jsonMapper = McpJsonDefaults.getMapper();
 
     public McpEndpointService(McpServiceDAO mcpServiceDAO,
-                              McpServiceSnapshotDAO snapshotDAO,
+                              McpActiveSnapshotCache activeSnapshotCache,
                               McpProtocolHandler protocolHandler,
                               PermissionService permissionService,
                               McpUsageCollector usageCollector,
                               @Value("${dati.mcp.allowed-origins:}") String allowedOrigins) {
         this.mcpServiceDAO = mcpServiceDAO;
-        this.snapshotDAO = snapshotDAO;
+        this.activeSnapshotCache = activeSnapshotCache;
         this.protocolHandler = protocolHandler;
         this.permissionService = permissionService;
         this.usageCollector = usageCollector;
@@ -96,7 +93,7 @@ public class McpEndpointService {
             return new McpEndpointResult(HttpStatus.BAD_REQUEST, null);
         }
         // 3. Active snapshot only (version isolation: drafts are never exposed)
-        McpServiceSnapshot.SnapshotContent content = loadActiveSnapshot(service);
+        McpServiceSnapshot.SnapshotContent content = activeSnapshotCache.get(service.getId(), service.getActiveVersionId());
         if (content == null) {
             return new McpEndpointResult(HttpStatus.INTERNAL_SERVER_ERROR, null);
         }
@@ -319,15 +316,4 @@ public class McpEndpointService {
         }
     }
 
-    private McpServiceSnapshot.SnapshotContent loadActiveSnapshot(McpServicePO service) {
-        if (service.getActiveVersionId() == null) {
-            return null;
-        }
-        Optional<McpServiceSnapshotPO> po = snapshotDAO.findById(service.getActiveVersionId());
-        if (po.isEmpty()) {
-            return null;
-        }
-        McpServiceSnapshot snapshot = McpServiceSnapshotMapper.toModel(po.get());
-        return snapshot.getContent();
-    }
 }
