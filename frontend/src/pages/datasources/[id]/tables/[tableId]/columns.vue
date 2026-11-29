@@ -689,14 +689,11 @@ onMounted(async () => {
         />
         <template v-if="section === 'structure'">
           <el-table-column prop="column_type" :label="t('column.type')" min-width="120" />
-          <el-table-column :label="t('column.sections.nullable')" min-width="100">
-            <template #default="{ row }">{{ row.nullable == null ? "—" : t(row.nullable ? "column.sections.yes" : "column.sections.no") }}</template>
-          </el-table-column>
           <el-table-column :label="t('column.sections.primaryKey')" min-width="110">
             <template #default="{ row }">{{ row.primary_key == null ? "—" : t(row.primary_key ? "column.sections.yes" : "column.sections.no") }}</template>
           </el-table-column>
-          <el-table-column :label="t('column.sections.defaultValue')" min-width="140" show-overflow-tooltip>
-            <template #default="{ row }"><code>{{ row.default_value ?? "—" }}</code></template>
+          <el-table-column :label="t('column.sections.uniqueKey')" min-width="110">
+            <template #default="{ row }">{{ row.unique_key == null ? "—" : t(row.unique_key ? "column.sections.yes" : "column.sections.no") }}</template>
           </el-table-column>
         </template>
         <el-table-column v-if="section === 'governance'" :label="t('common.aliases')" min-width="220">

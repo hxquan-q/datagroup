@@ -559,8 +559,8 @@ export default {
 
   column: {
     sections: {
-      structure: "Structure", governance: "Field governance", nullable: "Nullable",
-      primaryKey: "Primary key", defaultValue: "Default value", yes: "Yes", no: "No",
+      structure: "Structure", governance: "Field governance", 
+      primaryKey: "Primary key", uniqueKey: "Unique key", yes: "Yes", no: "No",
     },
     // Column Names
     columnName: "Column Name",

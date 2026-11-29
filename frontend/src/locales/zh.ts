@@ -559,8 +559,8 @@ export default {
 
   column: {
     sections: {
-      structure: "结构", governance: "字段治理", nullable: "允许空值",
-      primaryKey: "主键", defaultValue: "默认值", yes: "是", no: "否",
+      structure: "结构", governance: "字段治理", 
+      primaryKey: "主键", uniqueKey: "唯一键", yes: "是", no: "否",
     },
     // 列名
     columnName: "列名",
