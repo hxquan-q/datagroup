@@ -51,22 +51,28 @@ public final class SqlAnalyzer {
      * @return analysis result; empty statements and type=OTHER on blank input or parse failure
      */
     public static SqlAnalysisResult analyze(String sql) {
+        return parse(sql).analysis();
+    }
+
+    public record ParsedSql(SqlAnalysisResult analysis, List<Statement> statements) {}
+
+    public static ParsedSql parse(String sql) {
         if (sql == null || sql.isBlank()) {
-            return emptyResult();
+            return new ParsedSql(emptyResult(), List.of());
         }
 
         try {
             Statements stmts = CCJSqlParserUtil.parseStatements(sql);
-            return analyzeStatements(stmts);
+            return new ParsedSql(analyzeStatements(stmts), stmts.stream().filter(Objects::nonNull).toList());
         } catch (JSQLParserException e) {
             try {
                 Statement stmt = CCJSqlParserUtil.parse(sql);
-                return analyzeSingleStatement(stmt);
+                return new ParsedSql(analyzeSingleStatement(stmt), List.of());
             } catch (JSQLParserException ex) {
                 if (containsBeginOrStart(sql)) {
-                    return transactionPreScan(sql);
+                    return new ParsedSql(transactionPreScan(sql), List.of());
                 }
-                return emptyResult();
+                return new ParsedSql(emptyResult(), List.of());
             }
         }
     }

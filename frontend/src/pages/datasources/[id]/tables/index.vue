@@ -6,6 +6,7 @@ meta:
 <script setup lang="ts">
 import { nextTick, onMounted, ref, computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { InputInstance } from "element-plus";
 import { Plus, Search, RefreshCw as Refresh, MoreHorizontal as MoreFilled, Copy as CopyDocument, History } from "@lucide/vue";
@@ -32,7 +33,7 @@ const pageSize = ref(10);
 const total = ref(0);
 
 const breadcrumbs = computed(() => [
-  { label: t("layout.side.dataSources"), to: "/datasources" },
+  { label: t("layout.side.dataSources"), to: workspaceListLocation("/datasources", route.query) },
   { label: datasourceName.value || datasourceId.value },
   { label: t("tableInfo.title") },
 ]);
@@ -258,7 +259,7 @@ const removeAlias = (alias: string) => {
 const handleColumnManage = (table: TableInfoVO) => {
   router.push({
     path: `/datasources/${table.datasource_id}/tables/${table.id}/columns`,
-    query: { tableName: table.name },
+    query: { ...route.query, tableName: table.name },
   });
 };
 
@@ -362,6 +363,7 @@ onMounted(async () => {
       </div>
       </template>
       <el-table :data="tableList" stripe style="width: 100%">
+        <!-- @vue-generic {TableInfoVO} -->
         <el-table-column
           prop="name"
           :label="t('common.tableName')"
@@ -418,6 +420,7 @@ onMounted(async () => {
             {{ formatDateTime(row.updated_at) }}
           </template>
         </el-table-column>
+        <!-- @vue-generic {TableInfoVO} -->
         <el-table-column
           :label="t('common.actions')"
           min-width="200"

@@ -28,7 +28,7 @@ public class DataSourcePO extends BaseResourcePO {
     @Column(length = 64)
     private String userName;
 
-    @Column(length = 512)
+    @Column(length = 2048)
     private String encryptedPassword;
 
     @Column(length = 256)

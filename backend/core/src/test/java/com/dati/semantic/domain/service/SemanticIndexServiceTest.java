@@ -17,6 +17,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
+import org.springframework.data.elasticsearch.core.SearchHits;
+import org.springframework.data.elasticsearch.core.query.Query;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -28,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.anyList;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -40,11 +44,32 @@ class SemanticIndexServiceTest {
     @Mock
     private SemanticSearchDAO semanticSearchDAO;
 
+    @Mock
+    private ElasticsearchOperations elasticsearchOperations;
+
     @InjectMocks
     private SemanticIndexService semanticIndexService;
 
     @Captor
     ArgumentCaptor<List<SemanticSearchDocument>> captor;
+
+    @Captor
+    ArgumentCaptor<List<? extends Query>> queries;
+
+    @Test
+    @DisplayName("Batches independent subject and endpoint limits in one Elasticsearch request")
+    void batchesScopedMetadataQueries(@Mock SearchHits<SemanticSearchDocument> subjectHits,
+                                       @Mock SearchHits<SemanticSearchDocument> endpointHits) {
+        when(elasticsearchOperations.multiSearch(anyList(), eq(SemanticSearchDocument.class)))
+                .thenReturn(List.of(subjectHits, endpointHits));
+
+        assertThat(semanticIndexService.searchRelationEndpoints(List.of("Buyer"),
+                List.of("subject-1"), List.of("table-1")))
+                .containsExactly(List.of(), List.of());
+        verify(elasticsearchOperations).multiSearch(queries.capture(), eq(SemanticSearchDocument.class));
+        assertThat(queries.getValue()).extracting(query -> query.getPageable().getPageSize())
+                .containsExactly(100, 200);
+    }
 
     @Test
     @DisplayName("Save document - timestamps are written in UTC")
@@ -310,27 +335,39 @@ class SemanticIndexServiceTest {
     }
 
     @Test
+    @DisplayName("Deletes multiple value IDs with one repository call")
+    void deleteByIdsBatchesValues() {
+        var ids = List.of("first", "second");
+
+        semanticIndexService.deleteByIds(ids);
+
+        verify(semanticSearchDAO).deleteAllById(ids);
+        org.mockito.Mockito.verifyNoMoreInteractions(semanticSearchDAO);
+    }
+
+    @Test
     @DisplayName("Paged query documents - null keyword calls no-keyword query")
     void findByTableFieldAndTypePaginated_withNullKeyword_shouldCallQueryWithoutKeyword() {
         // given
         String tableId = "table1";
         String field = "status";
-        Pageable pageable = PageRequest.of(0, 10);
+        Pageable pageable = PageRequest.of(1, 10);
         SemanticSearchDocument doc = SemanticSearchDocument.builder()
                 .id("doc1")
                 .keywords(List.of("active"))
                 .type(SemanticEntityType.FIELD_VALUE)
                 .build();
-        when(semanticSearchDAO.findByEntity_TableIdAndEntity_FieldAndType(tableId, field, SemanticEntityType.FIELD_VALUE))
-                .thenReturn(List.of(doc));
+        when(semanticSearchDAO.findByTableFieldAndType(tableId, field, "FIELD_VALUE", pageable))
+                .thenReturn(new PageImpl<>(List.of(doc), pageable, 11));
 
         // when
         Page<SemanticSearchDocument> result = semanticIndexService.findByTableFieldAndTypePaginated(
                 tableId, field, SemanticEntityType.FIELD_VALUE, null, pageable);
 
         // then
-        verify(semanticSearchDAO).findByEntity_TableIdAndEntity_FieldAndType(tableId, field, SemanticEntityType.FIELD_VALUE);
+        verify(semanticSearchDAO).findByTableFieldAndType(tableId, field, "FIELD_VALUE", pageable);
         assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getTotalElements()).isEqualTo(11);
         assertThat(result.getContent().getFirst().getKeywords()).containsExactly("active");
     }
 
@@ -346,15 +383,15 @@ class SemanticIndexServiceTest {
                 .keywords(List.of("active"))
                 .type(SemanticEntityType.FIELD_VALUE)
                 .build();
-        when(semanticSearchDAO.findByEntity_TableIdAndEntity_FieldAndType(tableId, field, SemanticEntityType.FIELD_VALUE))
-                .thenReturn(List.of(doc));
+        when(semanticSearchDAO.findByTableFieldAndType(tableId, field, "FIELD_VALUE", pageable))
+                .thenReturn(new PageImpl<>(List.of(doc)));
 
         // when
         Page<SemanticSearchDocument> result = semanticIndexService.findByTableFieldAndTypePaginated(
                 tableId, field, SemanticEntityType.FIELD_VALUE, "", pageable);
 
         // then
-        verify(semanticSearchDAO).findByEntity_TableIdAndEntity_FieldAndType(tableId, field, SemanticEntityType.FIELD_VALUE);
+        verify(semanticSearchDAO).findByTableFieldAndType(tableId, field, "FIELD_VALUE", pageable);
         assertThat(result.getContent()).hasSize(1);
     }
 

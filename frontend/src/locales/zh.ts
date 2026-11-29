@@ -1,5 +1,11 @@
 export default {
   home: {
+    taskFlow: {
+      title: "工作台概览", setup: "配置流程", connect: "连接数据源",
+      model: "配置语义", publish: "测试并发布",
+      publishDetail: "运行验证并发布 MCP 服务，供 AI 客户端使用。",
+      progress: "已完成 {count} / 3 步", activity: "最近活动", noActivity: "暂无工作台活动",
+    },
     heroTitle: "为 Agent 接入数据库",
     heroDesc: "将数据库转为安全、语义增强的 MCP 服务，让 Agent 灵活分析与维护数据。",
     brandTagline: "小爱智能问数平台",
@@ -102,6 +108,10 @@ export default {
     modified: "有变动",
     rollback: "回滚",
     unsavedChanges: "存在未保存的修改",
+    discardChanges: "离开此页面并放弃未保存的修改？",
+    discard: "放弃修改",
+    breadcrumbs: "面包屑导航",
+    noSearchResults: "没有符合搜索条件的结果",
     lastModifiedAt: "最后修改于：{time}",
 
     // 通用字段
@@ -270,6 +280,12 @@ export default {
   },
 
   assistant: {
+    dictionary: "导入字段字典",
+    field: "字段",
+    dictionaryDescription: "上传 XLSX 字段字典，预览变更，并逐项应用认可的建议。",
+    invalidDictionary: "请选择 XLSX 文件。",
+    reviewStatus: "审核状态",
+    confirmChange: "应用此项修改并替换当前值？",
     tab: "AI 助手",
     title: "AI 辅助配置",
     instructionsPlaceholder: "补充业务口径说明（可选），例如：result 为 PASS 表示检验合格",
@@ -284,8 +300,44 @@ export default {
     done: "已完成",
     llmMissing: "未配置模型 API Key，仅生成字典直连建议",
   },
+  assistantSettings: {
+    title: "AI 助手设置",
+    subtitle: "管理模型提供商、默认模型与助手行为。配置保存在数据库，优先于环境变量。",
+    effective: "当前生效",
+    notConfigured: "未配置",
+    sourceDb: "来自数据库配置",
+    sourceEnv: "来自环境变量",
+    tab_providers: "模型提供商",
+    tab_behavior: "助手行为",
+    addProvider: "添加提供商",
+    editProvider: "编辑提供商",
+    addModel: "添加模型",
+    providerName: "提供商名称",
+    providerDesc: "备注（可选）",
+    apiKeyKeep: "留空则保持原密钥不变",
+    enabled: "已启用",
+    disabled: "已禁用",
+    enable: "启用",
+    disable: "禁用",
+    test: "测试连接",
+    testSuccess: "连接成功，发现 {count} 个模型",
+    testFailed: "连接测试失败",
+    noModels: "尚未添加模型",
+    emptyProviders: "尚未配置模型提供商。添加后助手将使用数据库配置。",
+    deleteProviderConfirm: "删除提供商将同时删除其下所有模型，确认删除？",
+    systemPrompt: "自定义系统提示词",
+    systemPromptPlaceholder: "附加在助手内置提示词之后的运营指令，例如回答风格、禁止的操作",
+    maxRounds: "最大工具调用轮次",
+    timeout: "请求超时（秒）",
+  },
   assistantChat: {
     title: "AI 语义助手",
+    newChat: "新会话",
+    history: "历史会话",
+    settings: "助手设置",
+    noSessions: "暂无历史会话",
+    untitled: "未命名会话",
+    conflict: "已过期（口径已被他人修改）",
     close: "关闭",
     empty: "问我任何业务口径问题，例如解释指标口径、修改指标描述或别名。所有修改都需要你确认后才会保存。",
     placeholder: "输入消息，回车发送",
@@ -542,6 +594,10 @@ export default {
   },
 
   column: {
+    sections: {
+      structure: "结构", governance: "字段治理", 
+      primaryKey: "主键", uniqueKey: "唯一键", yes: "是", no: "否",
+    },
     // 列名
     columnName: "列名",
     description: "描述",
@@ -1062,6 +1118,7 @@ export default {
   },
 
   apiKeys: {
+    searchPlaceholder: "搜索 API 密钥名称",
     title: "API Key 管理",
     subtitle: "创建和管理用于 API 接口及 MCP 服务访问的个人 API Key",
     create: "创建 API Key",
@@ -1088,4 +1145,3 @@ export default {
     emptyList: "暂无 API Key，点击右上角创建",
   },
 };
-

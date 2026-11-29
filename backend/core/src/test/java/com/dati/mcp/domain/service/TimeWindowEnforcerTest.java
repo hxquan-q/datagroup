@@ -2,6 +2,7 @@ package com.dati.mcp.domain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dati.db.analysis.SqlAnalyzer;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -99,30 +100,30 @@ class TimeWindowEnforcerTest {
     }
 
     @Test
-    @DisplayName("inline bind values substitute placeholders outside literals")
-    void inlineBindValues() {
-        String inlined = ExecuteSqlExecutor.inlineBindValues(
-            "SELECT * FROM t WHERE a >= ? AND b < ? AND c = '?not-param'",
-            java.util.List.of("2025-09-01", 5));
-        org.assertj.core.api.Assertions.assertThat(inlined)
-            .isEqualTo("SELECT * FROM t WHERE a >= '2025-09-01' AND b < 5 AND c = '?not-param'");
+    @DisplayName("Placeholder indexes exclude question marks in string literals")
+    void ignoresLiteralQuestionMarks() {
+        var parsed = SqlAnalyzer.parse(
+            "SELECT '?' FROM t_barcode WHERE FCreateTime >= ? AND FCreateTime < ?");
+        assertThat(TimeWindowEnforcer.check(parsed.statements(), List.of("2025-09-01", "2025-09-05"), RULES))
+            .isEmpty();
     }
 
     @Test
-    @DisplayName("rejects wide ranges even when bounds arrive as inlined parameters")
-    void rejectsWideInlinedRange() {
-        String sql = ExecuteSqlExecutor.inlineBindValues(
-            "SELECT * FROM t_barcode WHERE FCreateTime >= ? AND FCreateTime < ?",
-            java.util.List.of("2025-01-01", "2025-12-01"));
-        assertThat(TimeWindowEnforcer.check(sql, RULES)).hasSize(1);
+    @DisplayName("Rejects wide ranges when bounds arrive as parameters")
+    void rejectsWideBoundRange() {
+        var parsed = SqlAnalyzer.parse(
+            "SELECT * FROM t_barcode WHERE FCreateTime >= ? AND FCreateTime < ?");
+        assertThat(TimeWindowEnforcer.check(parsed.statements(), List.of("2025-01-01", "2025-12-01"), RULES))
+            .hasSize(1);
     }
 
     @Test
-    @DisplayName("escapes single quotes in inlined string parameters")
-    void escapesQuotes() {
-        String inlined = ExecuteSqlExecutor.inlineBindValues("SELECT * FROM t WHERE a = ?",
-            java.util.List.of("x'; DROP TABLE u; --"));
-        org.assertj.core.api.Assertions.assertThat(inlined).contains("'x''; DROP TABLE u; --'");
+    @DisplayName("Quoted bound text does not affect time-window validation")
+    void ignoresQuotedBoundText() {
+        var parsed = SqlAnalyzer.parse(
+            "SELECT * FROM t_barcode WHERE FType = ? AND FCreateTime BETWEEN ? AND ?");
+        assertThat(TimeWindowEnforcer.check(parsed.statements(), List.of("O'Reilly", "2025-01-01", "2025-12-01"), RULES))
+            .hasSize(1);
     }
 
     @Test

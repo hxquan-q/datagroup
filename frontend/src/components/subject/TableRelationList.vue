@@ -282,6 +282,7 @@ onMounted(() => { loadTables(); loadRelations(); loadGraphRelations(); loadRecom
       <el-table-column :label="t('common.updatedAt')" width="165">
         <template #default="{ row }">{{ row.updated_at ? formatDateTime(row.updated_at) : "-" }}</template>
       </el-table-column>
+      <!-- @vue-generic {TableRelationVO} -->
       <el-table-column :label="t('common.actions')" width="140" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link @click="openEdit(row)">{{ t("common.edit") }}</el-button>
@@ -341,6 +342,7 @@ onMounted(() => { loadTables(); loadRelations(); loadGraphRelations(); loadRecom
             </el-select>
           </template>
         </el-table-column>
+        <!-- @vue-generic {TableRelationRecommendationVO} -->
         <el-table-column :label="t('common.actions')" width="105" align="center">
           <template #default="{ row }">
             <el-button type="primary" link :loading="confirmingKey === recommendationKey(row)" @click="confirmRecommendation(row)">{{ t("relation.confirm") }}</el-button>

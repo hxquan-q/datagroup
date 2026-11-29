@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RotateCcw, Search, Sparkles } from "@lucide/vue";
 import type { ElkNode } from "elkjs";
+import ELK, { type ELK as ElkEngine } from "elkjs/lib/elk-api.js";
+import workerUrl from "elkjs/lib/elk-worker.min.js?url";
 import { Background, Controls, Handle, MiniMap, Position, VueFlow} from "@xyflow/vue";
 import "@xyflow/vue/dist/style.css";
 import type { TableInfoVO } from "~/api/subject";
@@ -44,16 +46,13 @@ const flowEdges = ref<RelationFlowEdge[]>([]);
 const layoutLoading = ref(false);
 const layoutNonce = ref(0);
 const instance = ref<{ fitView: (options?: Record<string, unknown>) => unknown; setCenter?: (x: number, y: number, options?: Record<string, unknown>) => unknown } | null>(null);
-let elkInstance: { layout: (graph: ElkNode) => Promise<ElkNode> } | null = null;
+let elkInstance: ElkEngine | undefined;
 let layoutRun = 0;
 let userClearedFocus = false;
-async function getElk() {
-  if (!elkInstance) {
-    const module = await import("elkjs/lib/elk.bundled.js");
-    elkInstance = new module.default();
-  }
-  return elkInstance;
-}
+onBeforeUnmount(() => {
+  layoutRun += 1;
+  elkInstance?.terminateWorker();
+});
 
 function keyOf(x: { factTableId: string; factColumn: string; dimensionTableId: string; dimensionColumn: string }) {
   return `${x.factTableId}|${x.factColumn}|${x.dimensionTableId}|${x.dimensionColumn}`;
@@ -247,8 +246,8 @@ async function rebuildLayout() {
     };
     let positions = focusedTableId.value ? focusedRadialPositions(tables, edges, focusedTableId.value) : new Map<string, { x: number; y: number }>();
     if (!positions.size) {
-      const elk = await getElk();
-      const result = await elk.layout(graph);
+      elkInstance ??= new ELK({ workerUrl, algorithms: ["force"] });
+      const result = await elkInstance.layout(graph);
       positions = new Map((result.children || []).map((item) => [item.id, { x: item.x || 0, y: item.y || 0 }]));
     }
     if (run !== layoutRun) return;
@@ -277,6 +276,7 @@ async function rebuildLayout() {
     await nextTick();
     centerGraph();
   } catch {
+    if (run !== layoutRun) return;
     flowNodes.value = tables.map((table, index) => ({
       id: table.id,
       type: "table",

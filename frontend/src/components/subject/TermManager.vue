@@ -666,6 +666,7 @@ onMounted(() => {
           :label="t('common.name')"
           width="170"
         />
+        <!-- @vue-generic {TermVO} -->
         <el-table-column :label="t('common.aliases')" min-width="260">
           <template #default="{ row }">
             <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" editable @edit="handleOpenTermDialog(row)" />
@@ -677,6 +678,7 @@ onMounted(() => {
           min-width="220"
           show-overflow-tooltip
         />
+        <!-- @vue-generic {TermVO} -->
         <el-table-column :label="t('subject.linkedEntities')" width="300">
           <template #default="{ row }">
             <template v-if="getTermRelations(row).length > 0">
@@ -754,6 +756,7 @@ onMounted(() => {
             >
           </template>
         </el-table-column>
+        <!-- @vue-generic {TermVO} -->
         <el-table-column
           :label="t('common.actions')"
           min-width="180"

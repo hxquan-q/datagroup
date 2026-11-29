@@ -63,10 +63,7 @@ public class ColumnValueService {
         String columnName = columnPO.getName();
 
         if (overwrite) {
-            List<ValueItem> existing = getAllValuesForExtract(columnPO);
-            for (ValueItem item : existing) {
-                semanticIndexService.deleteById(item.getId());
-            }
+            semanticIndexService.deleteByIds(getAllValuesForExtract(columnPO).stream().map(ValueItem::getId).toList());
         }
 
         Integer sampleLimit = columnValueConfig.getColumnValueSampleLimit();
@@ -139,9 +136,7 @@ public class ColumnValueService {
         permissionService.requireDataSource(actualDatasourceId, Permission.EDIT);
 
         if (deletedIds != null && !deletedIds.isEmpty()) {
-            for (String id : deletedIds) {
-                semanticIndexService.deleteById(id);
-            }
+            semanticIndexService.deleteByIds(deletedIds);
         }
 
         if (values != null && !values.isEmpty()) {

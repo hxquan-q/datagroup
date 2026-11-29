@@ -4,7 +4,7 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -25,16 +25,10 @@ import DiffSummaryList from "~/components/mcp-service/DiffSummaryList.vue";
 import PublishHealthCheck from "~/components/mcp-service/PublishHealthCheck.vue";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
 import { formatDateTime } from "~/composables";
-
-const DataScopeTab = defineAsyncComponent(() => import("~/components/mcp-service/DataScopeTab.vue"));
-const DebugPublishTab = defineAsyncComponent(() => import("~/components/mcp-service/DebugPublishTab.vue"));
-const PromptsTab = defineAsyncComponent(() => import("~/components/mcp-service/PromptsTab.vue"));
-const ToolsTab = defineAsyncComponent(() => import("~/components/mcp-service/ToolsTab.vue"));
-const UsageStatsTab = defineAsyncComponent(() => import("~/components/mcp-service/UsageStatsTab.vue"));
-const PlaygroundTab = defineAsyncComponent(() => import("~/components/mcp-service/PlaygroundTab.vue"));
+import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
-const route = useRoute("/mcp-services/[id]/");
+const route = useRoute("/mcp-services/[id]");
 
 const serviceId = route.params.id;
 const loading = ref(false);
@@ -51,8 +45,6 @@ const formData = ref({
   description: "",
 });
 
-const activeTab = ref("basic");
-
 const promptCount = ref(0);
 
 const tabs = computed(() => [
@@ -66,7 +58,7 @@ const tabs = computed(() => [
 ]);
 
 const breadcrumbs = computed(() => [
-  { label: t("mcpService.title"), to: "/mcp-services" },
+  { label: t("mcpService.title"), to: workspaceListLocation("/mcp-services", route.query) },
   { label: service.value?.name || serviceId },
 ]);
 
@@ -88,6 +80,12 @@ const isDirty = computed(() =>
   (formData.value.name !== service.value.name ||
     formData.value.description.trim() !== (service.value.description || "")),
 );
+
+const activeTab = useDetailTabs("/mcp-services", isDirty, () => {
+  if (service.value) {
+    formData.value = { name: service.value.name, description: service.value.description || "" };
+  }
+});
 
 /** 变更摘要（右上角 popover + 发布弹窗共用） */
 const diffSummary = computed(() => {
@@ -430,27 +428,10 @@ const handleSave = async () => {
         <McpAccessConfigCard :service="service" />
       </div>
 
-      <div v-else-if="activeTab === 'scope'" class="scope-panel p-5 shadow-sm">
-        <DataScopeTab :service-id="serviceId" @refresh="refreshAll" />
-      </div>
-      <div v-else-if="activeTab === 'tools'" class="scope-panel p-5 shadow-sm">
-        <ToolsTab :service-id="serviceId" @refresh="refreshAll" />
-      </div>
-      <div v-else-if="activeTab === 'prompts'" class="scope-panel p-5 shadow-sm">
-        <PromptsTab :service-id="serviceId" @refresh="refreshAll" />
-      </div>
-      <div v-else-if="activeTab === 'version'" class="scope-panel p-[20px] shadow-sm">
-        <DebugPublishTab
-          :service-id="serviceId"
-          :service="service"
-          @refresh="refreshAll"
-        />
-      </div>
-      <div v-else-if="activeTab === 'stats'" class="scope-panel p-5 shadow-sm">
-        <UsageStatsTab :service-id="serviceId" />
-      </div>
-      <div v-else-if="activeTab === 'playground'" class="scope-panel p-5 shadow-sm">
-        <PlaygroundTab :service-id="serviceId" />
+      <div v-else class="scope-panel p-5 shadow-sm">
+        <RouterView v-slot="{ Component }">
+          <component :is="Component" :service-id="serviceId" :service="service" @refresh="refreshAll" />
+        </RouterView>
       </div>
     </main>
 

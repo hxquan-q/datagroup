@@ -27,6 +27,18 @@ public interface MetricDAO extends JpaRepository<MetricPO, String> {
 
     @Query("""
             SELECT m FROM MetricPO m
+            WHERE m.subjectId IN :subjectIds
+            AND (:token = '' OR locate(:token, lower(m.name)) > 0
+                 OR locate(:token, lower(m.description)) > 0
+                 OR locate(:token, lower(cast(m.aliases as String))) > 0)
+            ORDER BY m.subjectId, m.id
+            """)
+    List<MetricPO> searchAssistantCatalog(@Param("subjectIds") Collection<String> subjectIds,
+                                          @Param("token") String token,
+                                          Pageable pageable);
+
+    @Query("""
+            SELECT m FROM MetricPO m
             WHERE m.subjectId = :subjectId
             AND (locate(lower(:keyword), lower(m.name)) > 0
                  OR locate(lower(:keyword), lower(m.code)) > 0

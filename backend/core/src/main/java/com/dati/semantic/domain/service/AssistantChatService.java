@@ -2,25 +2,38 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.base.pojo.BaseResourcePO;
 import com.dati.common.JsonUtils;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.Term;
+import com.dati.base.RequestContext;
+import com.dati.semantic.repository.dao.AssistantMessageDAO;
+import com.dati.semantic.repository.dao.AssistantSessionDAO;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.TermDAO;
+import com.dati.semantic.repository.po.AssistantMessagePO;
+import com.dati.semantic.repository.po.AssistantSessionPO;
 import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.TermPO;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Conversational semantic assistant. The model can read the catalog and draft
@@ -32,15 +45,19 @@ import java.util.Map;
 @Service
 public class AssistantChatService {
 
-    private static final int MAX_ROUNDS = 6;
+    private static final java.util.Set<String> INFLIGHT = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final int MAX_HISTORY = 20;
+    private static final int MAX_TITLE = 60;
+    private static final int CATALOG_PAGE_SIZE = 100;
+    private static final int MAX_CATALOG_RESULTS = 20;
+    private static final Pattern CATALOG_TOKEN = Pattern.compile("[\\p{L}\\p{N}]+");
 
     /** A change the user still has to confirm. */
     public record Proposal(String kind, String targetId, String targetName, String field,
                            String currentValue, String proposedValue, String reason) {
     }
 
-    public record ChatReply(String reply, List<Proposal> proposals, boolean llmConfigured) {
+    public record ChatOutcome(String sessionId, String reply, List<Proposal> proposals, boolean llmConfigured) {
     }
 
     private static final List<String> METRIC_FIELDS = List.of(
@@ -54,11 +71,16 @@ public class AssistantChatService {
     private final MetricService metricService;
     private final TermService termService;
     private final PermissionService permissionService;
+    private final AssistantConfigService configService;
+    private final AssistantSessionDAO sessionDAO;
+    private final AssistantMessageDAO messageDAO;
 
     public AssistantChatService(AssistantChatLlmClient llmClient, SubjectDAO subjectDAO,
                                 MetricDAO metricDAO, TermDAO termDAO,
                                 MetricService metricService, TermService termService,
-                                PermissionService permissionService) {
+                                PermissionService permissionService,
+                                AssistantConfigService configService,
+                                AssistantSessionDAO sessionDAO, AssistantMessageDAO messageDAO) {
         this.llmClient = llmClient;
         this.subjectDAO = subjectDAO;
         this.metricDAO = metricDAO;
@@ -66,34 +88,55 @@ public class AssistantChatService {
         this.metricService = metricService;
         this.termService = termService;
         this.permissionService = permissionService;
+        this.configService = configService;
+        this.sessionDAO = sessionDAO;
+        this.messageDAO = messageDAO;
     }
 
     /**
-     * Runs the chat loop: the model may call read-only catalog tools and draft
-     * proposals; the loop executes them server-side and feeds results back until
-     * the model produces a final reply.
+     * Runs one conversation turn: the user message is appended to the session,
+     * the model may call read-only catalog tools and draft proposals, and the
+     * final reply is persisted. Sessions are owned by their creator.
      */
-    public ChatReply chat(List<Map<String, String>> history) {
+    public ChatOutcome chat(String sessionId, String message) {
         if (!llmClient.configured()) {
-            return new ChatReply(null, List.of(), false);
+            return new ChatOutcome(sessionId, null, List.of(), false);
         }
+        if (message == null || message.isBlank()) {
+            throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "message must not be blank");
+        }
+        AssistantSessionPO session = resolveSession(sessionId, message);
+        if (!INFLIGHT.add(session.getId())) {
+            throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT,
+                "a turn is already in progress for this conversation");
+        }
+        try {
+            return runTurn(session, message);
+        } finally {
+            INFLIGHT.remove(session.getId());
+        }
+    }
+
+    private ChatOutcome runTurn(AssistantSessionPO session, String message) {
+        List<AssistantMessagePO> stored = messageDAO.findBySessionIdOrderByCreatedAtAsc(session.getId());
         List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt()));
-        int start = Math.max(0, history.size() - MAX_HISTORY);
-        for (Map<String, String> msg : history.subList(start, history.size())) {
-            String role = msg.get("role");
-            if (!"user".equals(role) && !"assistant".equals(role)) {
-                continue;
-            }
-            messages.add(Map.of("role", role, "content", msg.getOrDefault("content", "")));
+        int start = Math.max(0, stored.size() - MAX_HISTORY);
+        for (AssistantMessagePO msg : stored.subList(start, stored.size())) {
+            messages.add(Map.of("role", msg.getRole(), "content", msg.getContent() == null ? "" : msg.getContent()));
         }
-
+        messages.add(Map.of("role", "user", "content", message));
+        String userMessageId = persistMessage(session.getId(), "user", message, null);
+        try {
+        AssistantConfigService.BehaviorSettings behavior = configService.behavior();
         List<Proposal> proposals = new ArrayList<>();
-        for (int round = 0; round < MAX_ROUNDS; round++) {
+        String reply = null;
+        for (int round = 0; round < behavior.maxRounds(); round++) {
             AssistantChatLlmClient.ChatResult result = llmClient.chat(messages, toolSchemas());
             messages.add(result.rawAssistantMessage());
             if (result.toolCalls().isEmpty()) {
-                return new ChatReply(result.content(), proposals, true);
+                reply = result.content();
+                break;
             }
             for (AssistantChatLlmClient.ToolCall call : result.toolCalls()) {
                 String toolResult = executeTool(call, proposals);
@@ -104,8 +147,92 @@ public class AssistantChatService {
                 messages.add(toolMessage);
             }
         }
-        return new ChatReply("Reached the maximum number of reasoning rounds; please narrow the request.",
-            proposals, true);
+        if (reply == null) {
+            reply = "Reached the maximum number of reasoning rounds; please narrow the request.";
+        }
+        persistMessage(session.getId(), "assistant", reply, proposals);
+        return new ChatOutcome(session.getId(), reply, proposals, true);
+        } catch (RuntimeException e) {
+            // A failed turn must not leave an unanswered prompt behind: remove the
+            // user message again, and the session too when this was its first turn.
+            try {
+                messageDAO.deleteById(userMessageId);
+            } catch (RuntimeException cleanupError) {
+                log.warn("failed to clean up unsuccessful turn: {}", cleanupError.getMessage());
+            }
+            throw e;
+        }
+    }
+
+    private AssistantSessionPO resolveSession(String sessionId, String firstMessage) {
+        String userName = RequestContext.getUser().getName();
+        if (sessionId != null && !sessionId.isBlank()) {
+            AssistantSessionPO session = sessionDAO.findById(sessionId)
+                .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "session not found"));
+            if (!userName.equals(session.getCreatedBy())) {
+                throw new DatiException(ErrorCode.PERMISSION_DENIED);
+            }
+            return session;
+        }
+        AssistantSessionPO session = new AssistantSessionPO();
+        String title = firstMessage.length() > MAX_TITLE ? firstMessage.substring(0, MAX_TITLE) : firstMessage;
+        session.setTitle(title);
+        session.setCreatedBy(userName);
+        return sessionDAO.save(session);
+    }
+
+    private String persistMessage(String sessionId, String role, String content, List<Proposal> proposals) {
+        sessionDAO.findById(sessionId).ifPresent(session -> {
+            // Dirtying the row lets @UpdateTimestamp float a resumed chat to the top.
+            session.setUpdatedAt(Instant.now());
+            sessionDAO.save(session);
+        });
+        AssistantMessagePO po = new AssistantMessagePO();
+        po.setSessionId(sessionId);
+        po.setRole(role);
+        po.setContent(content);
+        if (proposals != null && !proposals.isEmpty()) {
+            po.setProposals(proposals.stream().map(p -> {
+                Map<String, Object> map = new LinkedHashMap<String, Object>();
+                map.put("kind", p.kind());
+                map.put("target_id", p.targetId());
+                map.put("target_name", p.targetName());
+                map.put("field", p.field());
+                map.put("current_value", p.currentValue());
+                map.put("proposed_value", p.proposedValue());
+                map.put("reason", p.reason());
+                return map;
+            }).toList());
+        }
+        return messageDAO.save(po).getId();
+    }
+
+    /** Lists the current user's non-empty sessions, most recent first. Sessions
+     *  whose only turn failed before any reply hold no messages and are hidden. */
+    public List<AssistantSessionPO> listSessions() {
+        return sessionDAO.findNonEmptyByCreatedByOrderByUpdatedAtDesc(RequestContext.getUser().getName());
+    }
+
+    /** Loads the messages of a session owned by the current user. */
+    public List<AssistantMessagePO> sessionMessages(String sessionId) {
+        AssistantSessionPO session = sessionDAO.findById(sessionId)
+            .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "session not found"));
+        if (!RequestContext.getUser().getName().equals(session.getCreatedBy())) {
+            throw new DatiException(ErrorCode.PERMISSION_DENIED);
+        }
+        return messageDAO.findBySessionIdOrderByCreatedAtAsc(sessionId);
+    }
+
+    /** Deletes a session and its messages; only the owner may delete. */
+    @org.springframework.transaction.annotation.Transactional
+    public void deleteSession(String sessionId) {
+        AssistantSessionPO session = sessionDAO.findById(sessionId)
+            .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "session not found"));
+        if (!RequestContext.getUser().getName().equals(session.getCreatedBy())) {
+            throw new DatiException(ErrorCode.PERMISSION_DENIED);
+        }
+        messageDAO.deleteBySessionId(sessionId);
+        sessionDAO.delete(session);
     }
 
     private String executeTool(AssistantChatLlmClient.ToolCall call, List<Proposal> proposals) {
@@ -154,49 +281,60 @@ public class AssistantChatService {
     }
 
     private String searchMetrics(String keyword, String subjectId) {
-        String kw = keyword == null ? "" : keyword.toLowerCase();
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (SubjectPO subject : accessibleSubjects()) {
-            if (subjectId != null && !subjectId.isBlank() && !subject.getId().equals(subjectId)) {
-                continue;
-            }
-            for (MetricPO po : metricDAO.findBySubjectId(subject.getId())) {
-                String haystack = (nullSafe(po.getName()) + " " + nullSafe(po.getDescription()) + " "
-                    + String.join(" ", po.getAliases() == null ? List.of() : po.getAliases())).toLowerCase();
-                if (!kw.isBlank() && !haystack.contains(kw)) {
-                    continue;
-                }
-                rows.add(Map.of("id", po.getId(), "code", nullSafe(po.getCode()), "name", nullSafe(po.getName()),
-                    "subject_id", subject.getId(), "subject_name", nullSafe(subject.getName())));
-                if (rows.size() >= 20) {
-                    return JsonUtils.toJson(Map.of("metrics", rows, "truncated", true));
-                }
-            }
-        }
-        return JsonUtils.toJson(Map.of("metrics", rows));
+        var subjects = catalogSubjects(subjectId);
+        var ids = List.copyOf(subjects.keySet());
+        return searchCatalog("metrics", keyword, ids, (token, page) -> metricDAO.searchAssistantCatalog(ids, token, page),
+            MetricPO::getAliases, po -> Map.of("id", po.getId(), "code", nullSafe(po.getCode()),
+                "name", nullSafe(po.getName()), "subject_id", po.getSubjectId(), "subject_name",
+                nullSafe(subjects.get(po.getSubjectId()).getName())));
     }
 
     private String searchTerms(String keyword, String subjectId) {
-        String kw = keyword == null ? "" : keyword.toLowerCase();
+        var subjects = catalogSubjects(subjectId);
+        var ids = List.copyOf(subjects.keySet());
+        return searchCatalog("terms", keyword, ids, (token, page) -> termDAO.searchAssistantCatalog(ids, token, page),
+            TermPO::getAliases, po -> Map.of("id", po.getId(), "name", nullSafe(po.getName()),
+                "subject_id", po.getSubjectId(), "subject_name", nullSafe(subjects.get(po.getSubjectId()).getName())));
+    }
+
+    private Map<String, SubjectPO> catalogSubjects(String subjectId) {
+        if (subjectId != null && !subjectId.isBlank()) {
+            return subjectDAO.findById(subjectId).filter(subject -> canAccess(subject.getId()))
+                .map(subject -> Map.of(subject.getId(), subject)).orElseGet(Map::of);
+        }
+        Map<String, SubjectPO> subjects = new LinkedHashMap<>();
+        accessibleSubjects().forEach(subject -> subjects.put(subject.getId(), subject));
+        return subjects;
+    }
+
+    private <T extends BaseResourcePO> String searchCatalog(
+            String kind, String keyword, List<String> subjectIds, BiFunction<String, Pageable, List<T>> query,
+            Function<T, List<String>> aliases, Function<T, Map<String, Object>> row) {
+        if (subjectIds.isEmpty()) {
+            return JsonUtils.toJson(Map.of(kind, List.of()));
+        }
+        String kw = nullSafe(keyword).toLowerCase(Locale.ROOT);
+        var tokenMatch = CATALOG_TOKEN.matcher(kw);
+        String token = tokenMatch.find() ? tokenMatch.group() : "";
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (SubjectPO subject : accessibleSubjects()) {
-            if (subjectId != null && !subjectId.isBlank() && !subject.getId().equals(subjectId)) {
-                continue;
-            }
-            for (TermPO po : termDAO.findBySubjectId(subject.getId())) {
+        for (int page = 0; ; page++) {
+            var candidates = query.apply(token, PageRequest.of(page, CATALOG_PAGE_SIZE));
+            for (T po : candidates) {
+                var names = aliases.apply(po);
                 String haystack = (nullSafe(po.getName()) + " " + nullSafe(po.getDescription()) + " "
-                    + String.join(" ", po.getAliases() == null ? List.of() : po.getAliases())).toLowerCase();
+                    + String.join(" ", names == null ? List.of() : names)).toLowerCase(Locale.ROOT);
                 if (!kw.isBlank() && !haystack.contains(kw)) {
                     continue;
                 }
-                rows.add(Map.of("id", po.getId(), "name", nullSafe(po.getName()),
-                    "subject_id", subject.getId(), "subject_name", nullSafe(subject.getName())));
-                if (rows.size() >= 20) {
-                    return JsonUtils.toJson(Map.of("terms", rows, "truncated", true));
+                rows.add(row.apply(po));
+                if (rows.size() >= MAX_CATALOG_RESULTS) {
+                    return JsonUtils.toJson(Map.of(kind, rows, "truncated", true));
                 }
             }
+            if (candidates.size() < CATALOG_PAGE_SIZE) {
+                return JsonUtils.toJson(Map.of(kind, rows));
+            }
         }
-        return JsonUtils.toJson(Map.of("terms", rows));
     }
 
     private String metricDetail(String id) {
@@ -304,8 +442,19 @@ public class AssistantChatService {
             if (metricField(po, proposal.field()).equals(proposal.proposedValue())) {
                 return "already_applied";
             }
+            if (!metricField(po, proposal.field()).equals(proposal.currentValue())) {
+                return "conflict";
+            }
             Metric patch = new Metric();
-            switch (proposal.field()) {
+            // Patch semantics: null means keep the stored value. The model initializes
+            // collections and limits with defaults, so anything not explicitly patched
+            // must be nulled out or the update would wipe stored values.
+            patch.setAliases(null);
+            patch.setAllowedDimensions(null);
+            patch.setDimensionMappings(null);
+            patch.setParameters(null);
+            patch.setTimeout(null);
+            patch.setMaxRows(null);            switch (proposal.field()) {
                 case "description" -> patch.setDescription(proposal.proposedValue());
                 case "aliases" -> patch.setAliases(splitAliases(proposal.proposedValue()));
                 case "grain" -> patch.setGrain(proposal.proposedValue());
@@ -324,7 +473,12 @@ public class AssistantChatService {
             if (termField(po, proposal.field()).equals(proposal.proposedValue())) {
                 return "already_applied";
             }
+            if (!termField(po, proposal.field()).equals(proposal.currentValue())) {
+                return "conflict";
+            }
             Term patch = new Term();
+            patch.setAliases(null);
+            patch.setRelations(null);
             if ("description".equals(proposal.field())) {
                 patch.setDescription(proposal.proposedValue());
             } else if ("aliases".equals(proposal.field())) {
@@ -355,7 +509,8 @@ public class AssistantChatService {
     }
 
     private String systemPrompt() {
-        return """
+        String override = configService.behavior().systemPrompt();
+        String base = """
             You are a semantic modeling assistant inside XIAOAI, an enterprise data governance
             platform. You help users understand, configure, and revise business semantics
             (metrics and business terms). Reply in the user's language.
@@ -371,6 +526,10 @@ public class AssistantChatService {
               time_field, numerator_expression, denominator_expression. For terms: description, aliases.
             - If the user's request is ambiguous, ask one focused clarifying question.
             """;
+        if (override != null && !override.isBlank()) {
+            return base + "\nAdditional operator instructions:\n" + override;
+        }
+        return base;
     }
 
     private List<Map<String, Object>> toolSchemas() {

@@ -2,12 +2,15 @@
 import type { SubjectVO } from '~/api/subject'
 import { formatDateTime } from '~/composables'
 import { useI18n } from 'vue-i18n'
-import { MoreHorizontal as MoreFilled } from '@lucide/vue'
+import { useMediaQuery } from "@vueuse/core";
+import ListRowActions from "~/components/common/ListRowActions.vue";
 
 const { t } = useI18n()
+const mobile = useMediaQuery("(max-width: 768px)");
 
 interface Props {
   data: SubjectVO[]
+  hasFilter?: boolean
 }
 
 interface Emits {
@@ -28,6 +31,7 @@ defineEmits<Emits>()
     style="width: 100%"
     @row-click="(row: SubjectVO) => $emit('detail', row)"
   >
+    <!-- @vue-generic {SubjectVO} -->
     <el-table-column prop="name" :label="t('common.name')" min-width="180">
       <template #default="{ row }">
         <div class="flex flex-col gap-0.5 min-w-0" @click.stop>
@@ -45,6 +49,7 @@ defineEmits<Emits>()
         </div>
       </template>
     </el-table-column>
+    <!-- @vue-generic {SubjectVO} -->
     <el-table-column :label="t('common.aliases')" min-width="210">
       <template #default="{ row }">
         <div @click.stop>
@@ -64,33 +69,19 @@ defineEmits<Emits>()
         {{ formatDateTime(row.updated_at) }}
       </template>
     </el-table-column>
-    <el-table-column :label="t('common.actions')" min-width="180" fixed="right" align="right">
+    <!-- @vue-generic {SubjectVO} -->
+    <el-table-column :label="t('common.actions')" :width="mobile ? 76 : 180" fixed="right" align="right">
       <template #default="{ row }">
-        <div class="table-actions">
-          <el-button type="primary" link @click.stop="$emit('detail', row)">
-            {{ t('common.detail') }}
-          </el-button>
-          <el-button type="primary" link @click.stop="$emit('edit', row)">
-            {{ t('common.edit') }}
-          </el-button>
-          <el-dropdown trigger="click">
-            <el-button link :icon="MoreFilled" :aria-label="t('common.actions')" @click.stop />
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item @click="$emit('authorize', row)">
-                  {{ t('permission.button') }}
-                </el-dropdown-item>
-                <el-dropdown-item @click="$emit('delete', row)">
-                  <span class="text-[var(--ep-color-danger)]">{{ t('common.delete') }}</span>
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
+        <ListRowActions :actions="[
+          { label: t('common.detail'), run: () => $emit('detail', row), inline: true },
+          { label: t('common.edit'), run: () => $emit('edit', row), inline: true },
+          { label: t('permission.button'), run: () => $emit('authorize', row) },
+          { label: t('common.delete'), run: () => $emit('delete', row), danger: true },
+        ]" />
       </template>
     </el-table-column>
     <template #empty>
-      <el-empty :description="t('subject.noSubject')" />
+      <el-empty :description="t(hasFilter ? 'common.noSearchResults' : 'subject.noSubject')" />
     </template>
   </el-table>
 </template>

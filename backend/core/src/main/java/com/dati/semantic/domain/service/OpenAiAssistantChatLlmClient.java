@@ -4,7 +4,6 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -26,29 +25,26 @@ import java.util.Map;
 @Component
 public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
 
-    private final String baseUrl;
-    private final String apiKey;
-    private final String model;
+    private final AssistantConfigService configService;
     private final HttpClient httpClient;
 
-    public OpenAiAssistantChatLlmClient(@Value("${dati.llm.base-url:https://api.openai.com/v1}") String baseUrl,
-                                        @Value("${dati.llm.api-key:}") String apiKey,
-                                        @Value("${dati.llm.model:gpt-4o-mini}") String model) {
-        this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        this.apiKey = apiKey;
-        this.model = model;
+    public OpenAiAssistantChatLlmClient(AssistantConfigService configService) {
+        this.configService = configService;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
     @Override
     public boolean configured() {
-        return apiKey != null && !apiKey.isBlank();
+        return configService.resolve().usable();
     }
 
     @Override
     public ChatResult chat(List<Map<String, Object>> messages, List<Map<String, Object>> tools) {
+        AssistantConfigService.EffectiveConfig config = configService.resolve();
+        String baseUrl = config.baseUrl().endsWith("/")
+            ? config.baseUrl().substring(0, config.baseUrl().length() - 1) : config.baseUrl();
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("model", model);
+        payload.put("model", config.model());
         payload.put("messages", messages);
         if (tools != null && !tools.isEmpty()) {
             payload.put("tools", tools);
@@ -56,9 +52,9 @@ public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
 
         HttpRequest request = HttpRequest.newBuilder()
             .uri(URI.create(baseUrl + "/chat/completions"))
-            .timeout(Duration.ofSeconds(120))
+            .timeout(Duration.ofSeconds(configService.behavior().timeoutSeconds()))
             .header("Content-Type", "application/json")
-            .header("Authorization", "Bearer " + apiKey)
+            .header("Authorization", "Bearer " + config.apiKey())
             .POST(HttpRequest.BodyPublishers.ofString(JsonUtils.toJson(payload)))
             .build();
 

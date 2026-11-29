@@ -281,6 +281,7 @@ onMounted(() => {
           min-width="150"
           show-overflow-tooltip
         />
+        <!-- @vue-generic {TableInfoVO} -->
         <el-table-column
           :label="t('common.actions')"
           min-width="100"

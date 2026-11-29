@@ -172,7 +172,7 @@ class ColumnValueServiceTest {
 
             columnValueService.extractValues("ds1", "table1", "col1", true);
 
-            verify(semanticIndexService).deleteById("existing_id");
+            verify(semanticIndexService).deleteByIds(List.of("existing_id"));
             verify(semanticIndexService).saveBatch(anyList());
         }
 
@@ -225,12 +225,11 @@ class ColumnValueServiceTest {
         }
 
         @Test
-        @DisplayName("delete values: calls deleteById with deletedIds")
+        @DisplayName("Deletes selected values in a single batch")
         void saveValues_deleteValues() {
             columnValueService.saveValues("ds1", "table1", "col1", null, List.of("id1", "id2"));
 
-            verify(semanticIndexService).deleteById("id1");
-            verify(semanticIndexService).deleteById("id2");
+            verify(semanticIndexService).deleteByIds(List.of("id1", "id2"));
             verify(semanticIndexService, never()).saveBatch(anyList());
         }
 
@@ -247,7 +246,7 @@ class ColumnValueServiceTest {
 
             columnValueService.saveValues("ds1", "table1", "col1", List.of(newItem), List.of("id_to_delete"));
 
-            verify(semanticIndexService).deleteById("id_to_delete");
+            verify(semanticIndexService).deleteByIds(List.of("id_to_delete"));
             verify(semanticIndexService).saveBatch(anyList());
         }
 
@@ -257,7 +256,7 @@ class ColumnValueServiceTest {
             columnValueService.saveValues("ds1", "table1", "col1", null, null);
 
             verify(semanticIndexService, never()).saveBatch(anyList());
-            verify(semanticIndexService, never()).deleteById(anyString());
+            verify(semanticIndexService, never()).deleteByIds(anyList());
         }
 
         @Test
