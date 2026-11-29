@@ -9,13 +9,40 @@ import { notifyError } from "~/api/http";
 import { createApiKey, deleteApiKey, listApiKeys } from "~/api/auth";
 import type { ApiKey, ApiKeyCreated } from "~/api/types";
 import DataTableShell from "~/components/common/DataTableShell.vue";
+import ListToolbar from "~/components/common/ListToolbar.vue";
+import ListRowActions from "~/components/common/ListRowActions.vue";
 import { useAuthStore } from "~/stores/auth";
+import { useListRoute } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
 const authStore = useAuthStore();
 
 const loading = ref(false);
 const keys = ref<ApiKey[]>([]);
+const listRoute = useListRoute();
+const keyword = ref(listRoute.initial.keyword);
+const appliedKeyword = ref(listRoute.initial.keyword);
+const page = ref(listRoute.initial.page);
+const pageSize = ref(listRoute.initial.size);
+const matchedKeys = computed(() => keys.value.filter((key) =>
+  key.name.toLocaleLowerCase().includes(appliedKeyword.value.toLocaleLowerCase()),
+));
+const visibleKeys = computed(() => matchedKeys.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
+
+function changePage(next: number) {
+  page.value = next;
+  listRoute.sync(appliedKeyword.value, page.value, pageSize.value);
+}
+
+function changePageSize(size: number) {
+  pageSize.value = size;
+  changePage(1);
+}
+
+function searchKeys() {
+  appliedKeyword.value = keyword.value.trim();
+  changePage(1);
+}
 
 const dialogVisible = ref(false);
 const creating = ref(false);
@@ -45,6 +72,8 @@ async function loadKeys() {
   loading.value = true;
   try {
     keys.value = await listApiKeys();
+    const lastPage = Math.max(1, Math.ceil(matchedKeys.value.length / pageSize.value));
+    if (page.value > lastPage) changePage(lastPage);
   } catch (error) {
     console.error("Failed to load API keys:", error);
     notifyError(error, t("common.loadFailed"));
@@ -137,8 +166,12 @@ onMounted(loadKeys);
     </div>
 
     <!-- Data Table Shell -->
-    <DataTableShell :total="keys.length" :page="1" :page-size="100">
-      <el-table v-loading="loading" :data="keys" class="w-full" stripe>
+    <DataTableShell :total="matchedKeys.length" :page="page" :page-size="pageSize" :loading="loading"
+      @page-change="changePage" @page-size-change="changePageSize">
+      <template #toolbar>
+        <ListToolbar v-model="keyword" :placeholder="t('apiKeys.searchPlaceholder')" @search="searchKeys" @clear="searchKeys" />
+      </template>
+      <el-table :data="visibleKeys" class="w-full">
         <el-table-column prop="name" :label="t('apiKeys.name')" min-width="160">
           <template #default="{ row }">
             <span class="font-medium text-[var(--ep-text-color-primary)]">{{ row.name }}</span>
@@ -179,16 +212,12 @@ onMounted(loadKeys);
 
         <el-table-column :label="t('common.actions')" min-width="100" align="right" fixed="right">
           <template #default="{ row }">
-            <div class="table-actions">
-              <el-button type="danger" link @click="removeKey(row)">
-                {{ t("common.delete") }}
-              </el-button>
-            </div>
+            <ListRowActions :actions="[{ label: t('common.delete'), run: () => removeKey(row), inline: true, danger: true }]" />
           </template>
         </el-table-column>
 
         <template #empty>
-          <el-empty :description="t('apiKeys.emptyList')" />
+          <el-empty :description="t(appliedKeyword ? 'common.noSearchResults' : 'apiKeys.emptyList')" />
         </template>
       </el-table>
     </DataTableShell>
@@ -291,4 +320,3 @@ onMounted(loadKeys);
   gap: 10px;
 }
 </style>
-

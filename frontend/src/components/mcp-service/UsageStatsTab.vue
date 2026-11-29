@@ -339,7 +339,7 @@ watch(
         <div v-if="!stats?.daily_trend?.length" class="py-6">
           <el-empty :description="t('mcpService.stats.emptyStats')" :image-size="60" />
         </div>
-        <BaseChart v-else :option="trendOption" height="280px" />
+        <BaseChart v-else :option="trendOption" variant="bar-line" height="280px" />
       </div>
 
       <!-- Tool Distribution -->
@@ -352,7 +352,7 @@ watch(
         <div v-if="!stats?.tool_distribution?.length" class="py-6">
           <el-empty :description="t('mcpService.stats.emptyStats')" :image-size="60" />
         </div>
-        <BaseChart v-else :option="toolDistributionOption" height="280px" />
+        <BaseChart v-else :option="toolDistributionOption" variant="bar" height="280px" />
         <details v-if="stats?.tool_distribution?.length" class="chart-data-details">
           <summary>{{ t("mcpService.stats.chartData") }}</summary>
           <table>

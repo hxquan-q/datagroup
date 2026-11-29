@@ -7,9 +7,11 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/vue-query"
 import type { DatasourceVO } from "~/api/datasource";
 import { deleteDataSource, listDataSources } from "~/api/datasource";
 import { datasourceKeys } from "~/api/query-keys";
-import { Plus, Search, RefreshCw as Refresh } from "@lucide/vue";
+import { Plus, RefreshCw as Refresh } from "@lucide/vue";
 import AuthDialog from "~/components/common/AuthDialog.vue";
+import ListToolbar from "~/components/common/ListToolbar.vue";
 import { notifyError } from "~/api/http";
+import { useListRoute } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
 const router = useRouter();
@@ -17,10 +19,11 @@ const queryClient = useQueryClient();
 
 const dialogVisible = ref(false);
 const currentDatasource = ref<DatasourceVO | null>(null);
-const searchKeyword = ref("");
-const appliedKeyword = ref("");
-const page = ref(1);
-const pageSize = ref(10);
+const listRoute = useListRoute();
+const searchKeyword = ref(listRoute.initial.keyword);
+const appliedKeyword = ref(listRoute.initial.keyword);
+const page = ref(listRoute.initial.page);
+const pageSize = ref(listRoute.initial.size);
 
 const authDialogVisible = ref(false);
 const authResourceId = ref("");
@@ -58,6 +61,7 @@ const handleSearch = () => {
     appliedKeyword.value === searchKeyword.value && page.value === 1;
   appliedKeyword.value = searchKeyword.value;
   page.value = 1;
+  listRoute.sync(appliedKeyword.value, page.value, pageSize.value);
   if (isSameQuery) {
     void refetch();
   }
@@ -67,15 +71,18 @@ const handleClearSearch = () => {
   searchKeyword.value = "";
   appliedKeyword.value = "";
   page.value = 1;
+  listRoute.sync("", 1, pageSize.value);
 };
 
 const handlePageChange = (p: number) => {
   page.value = p;
+  listRoute.sync(appliedKeyword.value, p, pageSize.value);
 };
 
 const handlePageSizeChange = (ps: number) => {
   pageSize.value = ps;
   page.value = 1;
+  listRoute.sync(appliedKeyword.value, 1, pageSize.value);
 };
 
 const handleRefresh = () => {
@@ -93,9 +100,7 @@ const handleEdit = (datasource: DatasourceVO) => {
 };
 
 const handleTableManage = (datasource: DatasourceVO) => {
-  router.push({
-    path: `/datasources/${datasource.id}/tables`,
-  });
+  router.push(listRoute.toDetail(`/datasources/${datasource.id}/tables`, appliedKeyword.value, page.value, pageSize.value));
 };
 
 const handleDelete = async (datasource: DatasourceVO) => {
@@ -153,28 +158,11 @@ const handleDialogSuccess = () => {
       @page-size-change="handlePageSizeChange"
     >
       <template #toolbar>
-      <div class="toolbar toolbar--compact">
-        <div class="toolbar-fields">
-          <el-input
-            v-model="searchKeyword"
-            :placeholder="t('datasource.searchPlaceholder')"
-            clearable
-            class="toolbar-search"
-            @keyup.enter="handleSearch"
-            @clear="handleClearSearch"
-          >
-            <template #prefix>
-              <el-icon><Search /></el-icon>
-            </template>
-          </el-input>
-          <el-button type="primary" plain :icon="Search" @click="handleSearch">
-            {{ t("common.search") }}
-          </el-button>
-        </div>
-      </div>
+        <ListToolbar v-model="searchKeyword" :placeholder="t('datasource.searchPlaceholder')" @search="handleSearch" @clear="handleClearSearch" />
       </template>
       <DatasourceTable
         :data="datasourceList"
+        :has-filter="!!appliedKeyword"
         @edit="handleEdit"
         @delete="handleDelete"
         @table-manage="handleTableManage"

@@ -17,6 +17,17 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(process.env.VITE_APP_VERSION || pkg.version),
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "chart-renderer", test: /node_modules[\\/]zrender[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   server: {
     allowedHosts: ['.trycloudflare.com', '.preview.devinapps.com'],
     warmup: {

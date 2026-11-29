@@ -4,7 +4,7 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -14,12 +14,7 @@ import { getSubject, updateSubject } from "~/api/subject";
 import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables";
 import AuthDialog from "~/components/common/AuthDialog.vue";
-
-const MetricList = defineAsyncComponent(() => import("~/components/subject/MetricList.vue"));
-const SubjectTableList = defineAsyncComponent(() => import("~/components/subject/SubjectTableList.vue"));
-const TableRelationList = defineAsyncComponent(() => import("~/components/subject/TableRelationList.vue"));
-const TermManager = defineAsyncComponent(() => import("~/components/subject/TermManager.vue"));
-const ValidationCaseList = defineAsyncComponent(() => import("~/components/subject/ValidationCaseList.vue"));
+import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
 const route = useRoute("/subjects/[id]");
@@ -36,9 +31,8 @@ const newAlias = ref("");
 const newAliasInputVisible = ref(false);
 const newAliasInputRef = ref();
 
-const activeTab = ref("basic");
 const breadcrumbs = computed(() => [
-  { label: t("subject.title"), to: "/subjects" },
+  { label: t("subject.title"), to: workspaceListLocation("/subjects", route.query) },
   { label: subject.value?.name || subjectId.value },
 ]);
 
@@ -47,6 +41,7 @@ const tabs = computed(() => [
   { key: "tables", label: t("subject.tableManagement") },
   { key: "relations", label: t("relation.title") },
   { key: "terms", label: t("subject.termManagement") },
+  { key: "dictionary", label: t("assistant.dictionary") },
   { key: "metrics", label: t("metric.title") },
   { key: "validation", label: t("subject.validationTab") },
 ]);
@@ -61,16 +56,22 @@ const isDirty = computed(() => {
   );
 });
 
+function resetForm(s: SubjectVO) {
+  formData.value = { name: s.name, description: s.description || undefined, aliases: [...(s.aliases || [])] };
+  newAliasInputVisible.value = false;
+  newAlias.value = "";
+}
+
+const activeTab = useDetailTabs("/subjects", isDirty, () => {
+  if (subject.value) resetForm(subject.value);
+});
+
 const loadSubject = async () => {
   try {
     loading.value = true;
     const s = await getSubject(subjectId.value);
     subject.value = s;
-    formData.value = {
-      name: s.name,
-      description: s.description || undefined,
-      aliases: s.aliases ? [...s.aliases] : [],
-    };
+    resetForm(s);
   } catch (error) {
     console.error("Failed to load subject:", error);
     notifyError(error, t("common.loadFailed"));
@@ -220,33 +221,10 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Tab 2: Table Management -->
-      <div v-else-if="activeTab === 'tables'" class="scope-panel">
-        <SubjectTableList
-          v-if="subject?.datasource_id"
-          :subject-id="subjectId"
-          :datasource-id="subject.datasource_id"
-          @refresh="loadSubject"
-        />
-      </div>
-
-      <div v-else-if="activeTab === 'relations'" class="scope-panel">
-        <TableRelationList v-if="subject?.datasource_id" :subject-id="subjectId" :datasource-id="subject.datasource_id" />
-      </div>
-
-      <!-- Tab 3: Term Management -->
-      <div v-else-if="activeTab === 'terms'" class="scope-panel">
-        <TermManager :subject-id="subjectId" />
-      </div>
-
-      <!-- Tab 4: Governed Metrics -->
-      <div v-else-if="activeTab === 'metrics'" class="scope-panel">
-        <MetricList :subject-id="subjectId" />
-      </div>
-
-      <!-- Tab 5: Validation Examples -->
-      <div v-else-if="activeTab === 'validation'" class="scope-panel validation-panel">
-        <ValidationCaseList :subject-id="subjectId" />
+      <div v-else class="scope-panel" :class="{ 'validation-panel': activeTab === 'validation' }">
+        <RouterView v-slot="{ Component }">
+          <component :is="Component" :subject-id="subjectId" :datasource-id="subject?.datasource_id" @refresh="loadSubject" />
+        </RouterView>
       </div>
     </main>
 

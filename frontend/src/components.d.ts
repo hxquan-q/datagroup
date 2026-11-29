@@ -9,7 +9,6 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AliasOverflowCell: typeof import('./components/common/AliasOverflowCell.vue')['default']
-    AssistantPanel: typeof import('./components/subject/AssistantPanel.vue')['default']
     AuthDialog: typeof import('./components/common/AuthDialog.vue')['default']
     AuthShell: typeof import('./components/common/AuthShell.vue')['default']
     BaseChart: typeof import('./components/common/BaseChart.vue')['default']
@@ -76,7 +75,9 @@ declare module 'vue' {
     GetSampleDataParams: typeof import('./components/mcp-service/tool-test/params/GetSampleDataParams.vue')['default']
     GetTableInfoParams: typeof import('./components/mcp-service/tool-test/params/GetTableInfoParams.vue')['default']
     InspectMetricParams: typeof import('./components/mcp-service/tool-test/params/InspectMetricParams.vue')['default']
+    ListRowActions: typeof import('./components/common/ListRowActions.vue')['default']
     ListTablesParams: typeof import('./components/mcp-service/tool-test/params/ListTablesParams.vue')['default']
+    ListToolbar: typeof import('./components/common/ListToolbar.vue')['default']
     McpAccessConfigCard: typeof import('./components/mcp-service/McpAccessConfigCard.vue')['default']
     McpServiceDialog: typeof import('./components/mcp-service/McpServiceDialog.vue')['default']
     McpServiceForm: typeof import('./components/mcp-service/McpServiceForm.vue')['default']

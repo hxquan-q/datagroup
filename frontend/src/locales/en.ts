@@ -1,5 +1,11 @@
 export default {
   home: {
+    taskFlow: {
+      title: "Workspace overview", setup: "Setup workflow", connect: "Connect a data source",
+      model: "Configure semantics", publish: "Test and publish",
+      publishDetail: "Run validation and publish an MCP service for AI clients.",
+      progress: "{count} of 3 complete", activity: "Recent activity", noActivity: "No workspace activity yet",
+    },
     heroTitle: "Bring Databases to AI Agents",
     heroDesc: "Turn databases into secure, semantically enriched MCP servers — enabling agents to flexibly analyze and maintain data.",
     brandTagline: "Intelligent Data Q&A Platform",
@@ -102,6 +108,10 @@ export default {
     modified: "Modified",
     rollback: "Rollback",
     unsavedChanges: "Unsaved changes",
+    discardChanges: "Leave this page and discard unsaved changes?",
+    discard: "Discard changes",
+    breadcrumbs: "Breadcrumb",
+    noSearchResults: "No results match your search",
     lastModifiedAt: "Last modified: {time}",
 
     // Common Fields
@@ -270,6 +280,12 @@ export default {
   },
 
   assistant: {
+    dictionary: "Import dictionary",
+    field: "Field",
+    dictionaryDescription: "Upload an XLSX field dictionary, preview changes, and apply each suggestion you approve.",
+    invalidDictionary: "Choose an XLSX file.",
+    reviewStatus: "Review status",
+    confirmChange: "Apply this change and replace the current value?",
     tab: "AI Assistant",
     title: "AI-assisted configuration",
     instructionsPlaceholder: "Add business context (optional), e.g. result = PASS means inspection passed",
@@ -542,6 +558,10 @@ export default {
   },
 
   column: {
+    sections: {
+      structure: "Structure", governance: "Field governance", nullable: "Nullable",
+      primaryKey: "Primary key", defaultValue: "Default value", yes: "Yes", no: "No",
+    },
     // Column Names
     columnName: "Column Name",
     description: "Description",
@@ -1048,6 +1068,7 @@ export default {
   },
 
   apiKeys: {
+    searchPlaceholder: "Search API key names",
     title: "API Keys",
     subtitle: "Create and manage personal API Keys for API and MCP service access",
     create: "Create API Key",
