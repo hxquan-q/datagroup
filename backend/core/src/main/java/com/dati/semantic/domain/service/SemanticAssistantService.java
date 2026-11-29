@@ -131,7 +131,7 @@ public class SemanticAssistantService {
             status = "needs_confirmation";
         }
         Map<String, Object> target = new LinkedHashMap<>();
-        target.put("datasource_id", ref.table().getDatasourceId());
+        target.put("datasource_id", ref.table().getDataSourceId());
         target.put("table_id", ref.table().getId());
         target.put("table_name", ref.table().getName());
         target.put("column_id", ref.po().getId());
