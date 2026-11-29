@@ -123,7 +123,9 @@ public class MetadataSyncService {
         logEntry.setChangeCount(driftCount);
         if (!failures.isEmpty()) {
             logEntry.setStatus(syncedTables > 0 || driftCount > 0 ? "PARTIAL" : "FAILED");
-            logEntry.setErrorMessage(String.join("; ", failures));
+            String joined = String.join("; ", failures);
+            // errorMessage column holds at most 2048 chars; bulk failures are truncated, not dropped
+            logEntry.setErrorMessage(joined.length() > 2048 ? joined.substring(0, 2048) : joined);
         } else {
             logEntry.setStatus(driftCount > 0 ? "CHANGED" : "UNCHANGED");
         }
