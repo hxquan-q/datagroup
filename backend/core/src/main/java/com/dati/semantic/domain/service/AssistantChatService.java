@@ -117,8 +117,6 @@ public class AssistantChatService {
         }
         messages.add(Map.of("role", "user", "content", message));
         String userMessageId = persistMessage(session.getId(), "user", message, null);
-        boolean freshSession = stored.isEmpty();
-
         try {
         AssistantConfigService.BehaviorSettings behavior = configService.behavior();
         List<Proposal> proposals = new ArrayList<>();
@@ -149,9 +147,6 @@ public class AssistantChatService {
             // user message again, and the session too when this was its first turn.
             try {
                 messageDAO.deleteById(userMessageId);
-                if (freshSession) {
-                    sessionDAO.delete(session);
-                }
             } catch (RuntimeException cleanupError) {
                 log.warn("failed to clean up unsuccessful turn: {}", cleanupError.getMessage());
             }
