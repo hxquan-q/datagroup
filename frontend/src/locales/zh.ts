@@ -337,6 +337,7 @@ export default {
     settings: "助手设置",
     noSessions: "暂无历史会话",
     untitled: "未命名会话",
+    callingTool: "正在调用 {tool}…",
     conflict: "已过期（口径已被他人修改）",
     close: "关闭",
     empty: "问我任何业务口径问题，例如解释指标口径、修改指标描述或别名。所有修改都需要你确认后才会保存。",

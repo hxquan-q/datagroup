@@ -53,6 +53,67 @@ public class AssistantChatController {
         return chatService.chat(request.session_id(), request.message());
     }
 
+    /**
+     * Streaming chat over SSE: emits `delta` events with raw tokens as the model
+     * generates, one `done` event with the final ChatOutcome JSON, or `error`.
+     */
+    @PostMapping(value = "/chat/stream", produces = org.springframework.http.MediaType.TEXT_EVENT_STREAM_VALUE)
+    public org.springframework.web.servlet.mvc.method.annotation.SseEmitter chatStream(@RequestBody ChatRequest request) {
+        org.springframework.web.servlet.mvc.method.annotation.SseEmitter emitter =
+            new org.springframework.web.servlet.mvc.method.annotation.SseEmitter(300_000L);
+        // The turn runs on a worker thread, so the authenticated user is captured
+        // on the request thread and propagated into the worker's RequestContext.
+        com.dati.auth.authentication.User user = com.dati.base.RequestContext.getUser();
+        STREAM_EXECUTOR.execute(() -> {
+            com.dati.base.RequestContext.setUser(user);
+            try {
+                chatService.chatStream(request.session_id(), request.message(),
+                    new AssistantChatService.StreamListener() {
+                        @Override
+                        public void onStatus(String status) {
+                            send(emitter, "status", status);
+                        }
+
+                        @Override
+                        public void onDelta(String token) {
+                            send(emitter, "delta", token);
+                        }
+
+                        @Override
+                        public void onDone(ChatOutcome outcome) {
+                            send(emitter, "done", com.dati.common.JsonUtils.toJson(outcome));
+                            emitter.complete();
+                        }
+
+                        @Override
+                        public void onError(RuntimeException error) {
+                            send(emitter, "error", error.getMessage() == null ? "chat failed" : error.getMessage());
+                            emitter.complete();
+                        }
+                    });
+            } catch (RuntimeException e) {
+                send(emitter, "error", e.getMessage() == null ? "chat failed" : e.getMessage());
+                emitter.complete();
+            } finally {
+                com.dati.base.RequestContext.clear();
+            }
+        });
+        return emitter;
+    }
+
+    private static final java.util.concurrent.ExecutorService STREAM_EXECUTOR =
+        java.util.concurrent.Executors.newCachedThreadPool();
+
+    private static void send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter emitter,
+                             String event, String data) {
+        try {
+            emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event()
+                .name(event).data(data));
+        } catch (Exception ignored) {
+            // Client disconnected mid-stream; the turn finishes regardless.
+        }
+    }
+
     @GetMapping("/sessions")
     public List<SessionVO> sessions() {
         return chatService.listSessions().stream()

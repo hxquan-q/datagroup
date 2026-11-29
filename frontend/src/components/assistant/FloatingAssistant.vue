@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { Check, History, MessageCircleMore, Plus, Settings, Trash2, X } from "@lucide/vue";
-import { assistantAccess,
-  assistantChat,
+import { streamAssistantChat, assistantAccess,
   applyAssistantProposal,
   deleteAssistantSession,
   getSessionMessages,
@@ -36,6 +35,7 @@ const router = useRouter();
 
 const open = ref(false);
 const loading = ref(false);
+const toolStatus = ref<string | null>(null);
 const messages = ref<DisplayMessage[]>([]);
 const sessionId = ref<string | null>(null);
 const sessions = ref<SessionVO[]>([]);
@@ -106,22 +106,45 @@ async function onSubmit({ text }: { text: string }) {
   loading.value = true;
   await nextTick();
   try {
-    const outcome = await assistantChat(sessionId.value, value);
-    if (!outcome.llm_configured) {
-      messages.value.push({ role: "assistant", content: t("assistantChat.notConfigured") });
-    } else {
-      sessionId.value = outcome.session_id;
-      messages.value.push({
-        role: "assistant",
-        content: outcome.reply || "",
-        proposals: outcome.proposals?.length ? outcome.proposals : undefined,
-      });
-      loadSessions();
-    }
+    const streamingMsg = reactive({ role: "assistant" as const, content: "", proposals: undefined as AssistantProposal[] | undefined });
+    let added = false;
+    toolStatus.value = null;
+    await streamAssistantChat(sessionId.value, value, {
+      onStatus: (tool) => {
+        toolStatus.value = tool;
+      },
+      onDelta: (token) => {
+        toolStatus.value = null;
+        if (!added) {
+          messages.value.push(streamingMsg);
+          added = true;
+        }
+        streamingMsg.content += token;
+      },
+      onDone: (outcome) => {
+        if (!outcome.llm_configured) {
+          if (added) messages.value.splice(messages.value.indexOf(streamingMsg), 1);
+          messages.value.push({ role: "assistant", content: t("assistantChat.notConfigured") });
+          return;
+        }
+        sessionId.value = outcome.session_id;
+        if (!added) {
+          messages.value.push(streamingMsg);
+          added = true;
+        }
+        streamingMsg.content = outcome.reply || streamingMsg.content;
+        streamingMsg.proposals = outcome.proposals?.length ? outcome.proposals : undefined;
+        loadSessions();
+      },
+      onError: (message) => {
+        notifyError(new Error(message), t("common.operationFailed"));
+      },
+    });
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
     loading.value = false;
+    toolStatus.value = null;
   }
 }
 
@@ -155,22 +178,22 @@ assistantAccess().then((r) => (isAdmin.value = r.admin)).catch(() => {});
 <template>
   <div class="floating-assistant">
     <transition name="fade-scale">
-      <div v-if="open" class="chat-panel" role="dialog" :aria-label="'assistantChat.title'">
+      <div v-if="open" class="chat-panel" role="dialog" :aria-label="t('assistantChat.title')">
         <div class="chat-header">
           <div class="flex items-center gap-2 text-foreground">
             <span class="font-semibold text-[15px]">{{ t("assistantChat.title") }}</span>
           </div>
           <div class="flex items-center gap-1">
-            <el-button link :aria-label="'assistantChat.newChat'" @click="newSession">
+            <el-button link :aria-label="t('assistantChat.newChat')" @click="newSession">
               <Plus :size="16" />
             </el-button>
-            <el-button link :aria-label="'assistantChat.history'" @click="showHistory = !showHistory; loadSessions()">
+            <el-button link :aria-label="t('assistantChat.history')" @click="showHistory = !showHistory; loadSessions()">
               <History :size="16" />
             </el-button>
-            <el-button v-if="isAdmin" link :aria-label="'assistantChat.settings'" @click="openSettings">
+            <el-button v-if="isAdmin" link :aria-label="t('assistantChat.settings')" @click="openSettings">
               <Settings :size="16" />
             </el-button>
-            <el-button link :aria-label="'assistantChat.close'" @click="open = false">
+            <el-button link :aria-label="t('assistantChat.close')" @click="open = false">
               <X :size="16" />
             </el-button>
           </div>
@@ -185,7 +208,7 @@ assistantAccess().then((r) => (isAdmin.value = r.admin)).catch(() => {});
             @click="openSession(s.id)"
           >
             <span class="flex-1 truncate text-[13px] text-foreground">{{ s.title || t("assistantChat.untitled") }}</span>
-            <el-button link size="small" :aria-label="'common.delete'" @click="removeSession(s.id, $event)">
+            <el-button link size="small" :aria-label="t('common.delete')" @click="removeSession(s.id, $event)">
               <Trash2 :size="13" />
             </el-button>
           </div>
@@ -255,7 +278,12 @@ assistantAccess().then((r) => (isAdmin.value = r.admin)).catch(() => {});
 
               <Message v-if="loading" from="assistant">
                 <MessageContent>
-                  <Loader :size="16" />
+                  <div class="flex items-center gap-2">
+                    <Loader :size="16" />
+                    <span v-if="toolStatus" class="text-xs text-muted-foreground">
+                      {{ t("assistantChat.callingTool", { tool: toolStatus }) }}
+                    </span>
+                  </div>
                 </MessageContent>
               </Message>
             </ConversationContent>
@@ -264,7 +292,7 @@ assistantAccess().then((r) => (isAdmin.value = r.admin)).catch(() => {});
 
           <PromptInput class="chat-input" @submit="onSubmit">
             <PromptInputBody>
-              <PromptInputTextarea :placeholder="'assistantChat.placeholder'" />
+              <PromptInputTextarea :placeholder="t('assistantChat.placeholder')" />
             </PromptInputBody>
             <PromptInputFooter>
               <span />
@@ -277,7 +305,7 @@ assistantAccess().then((r) => (isAdmin.value = r.admin)).catch(() => {});
 
     <button
       class="fab"
-      :aria-label="'assistantChat.title'"
+      :aria-label="t('assistantChat.title')"
       @click="open = !open"
     >
       <MessageCircleMore :size="22" />
