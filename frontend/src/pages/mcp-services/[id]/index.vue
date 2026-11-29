@@ -31,6 +31,7 @@ const DebugPublishTab = defineAsyncComponent(() => import("~/components/mcp-serv
 const PromptsTab = defineAsyncComponent(() => import("~/components/mcp-service/PromptsTab.vue"));
 const ToolsTab = defineAsyncComponent(() => import("~/components/mcp-service/ToolsTab.vue"));
 const UsageStatsTab = defineAsyncComponent(() => import("~/components/mcp-service/UsageStatsTab.vue"));
+const PlaygroundTab = defineAsyncComponent(() => import("~/components/mcp-service/PlaygroundTab.vue"));
 
 const { t } = useI18n();
 const route = useRoute("/mcp-services/[id]/");
@@ -61,6 +62,7 @@ const tabs = computed(() => [
   { key: "prompts", label: t("mcpService.tab.prompts"), badge: promptCount.value },
   { key: "version", label: t("mcpService.tab.version") },
   { key: "stats", label: t("mcpService.tab.usageStats") },
+  { key: "playground", label: t("mcpService.tab.playground") },
 ]);
 
 const breadcrumbs = computed(() => [
@@ -446,6 +448,9 @@ const handleSave = async () => {
       </div>
       <div v-else-if="activeTab === 'stats'" class="scope-panel p-5 shadow-sm">
         <UsageStatsTab :service-id="serviceId" />
+      </div>
+      <div v-else-if="activeTab === 'playground'" class="scope-panel p-5 shadow-sm">
+        <PlaygroundTab :service-id="serviceId" />
       </div>
     </main>
 

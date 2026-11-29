@@ -71,3 +71,10 @@ dati:
       flush-interval-seconds: ${MCP_STATS_FLUSH_INTERVAL_SECONDS:10}
       batch-size: ${MCP_STATS_BATCH_SIZE:100}
       retention-days: ${MCP_STATS_RETENTION_DAYS:15}
+
+  # 试玩台 LLM（OpenAI 兼容协议）：配置 LLM_API_KEY 后启用
+  llm:
+    base-url: ${LLM_BASE_URL:https://api.openai.com/v1}
+    api-key: ${LLM_API_KEY:}
+    model: ${LLM_MODEL:gpt-4o-mini}
+    max-rounds: ${LLM_MAX_ROUNDS:6}

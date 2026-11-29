@@ -1,0 +1,201 @@
+package com.dati.mcp.domain.service;
+
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
+import com.dati.common.JsonUtils;
+import com.dati.mcp.domain.model.McpServiceSnapshot;
+import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.repository.dao.McpServiceDAO;
+import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
+import com.dati.mcp.repository.mapper.McpServiceSnapshotMapper;
+import com.dati.mcp.repository.po.McpServicePO;
+import com.dati.mcp.repository.po.McpServiceSnapshotPO;
+import com.dati.mcp.server.converter.ToolDefinitionConverter;
+import com.dati.mcp.server.resolver.SnapshotToolResolver;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.model.ResourceType;
+import com.dati.permission.domain.service.PermissionService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.modelcontextprotocol.spec.McpSchema;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Orchestrates playground conversations for a published MCP service: the model decides
+ * which governed tools to call, this service executes them through the same pipeline the
+ * MCP endpoint uses, feeds results back, and repeats until the model answers. All rounds
+ * happen inside one request; the caller receives the final reply plus the full tool trace.
+ */
+@Slf4j
+@Service
+public class PlaygroundChatService {
+
+    private static final int MAX_TOOL_RESULT_CHARS = 4000;
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    /** One executed tool call in the trace returned to the UI. */
+    public record ToolTrace(String name, Map<String, Object> arguments, boolean success, String resultPreview) {
+    }
+
+    /** Playground round outcome: final assistant reply plus every tool call executed. */
+    public record PlaygroundResult(String reply, List<ToolTrace> toolCalls) {
+    }
+
+    private final LlmChatClient llmClient;
+    private final McpServiceDAO mcpServiceDAO;
+    private final McpServiceSnapshotDAO snapshotDAO;
+    private final ToolDefinitionConverter toolDefinitionConverter;
+    private final SnapshotToolResolver snapshotToolResolver;
+    private final ToolParameterBinder parameterBinder;
+    private final Map<McpToolType, ToolExecutor> executorMap;
+    private final PermissionService permissionService;
+    private final int maxRounds;
+
+    public PlaygroundChatService(LlmChatClient llmClient,
+                                 McpServiceDAO mcpServiceDAO,
+                                 McpServiceSnapshotDAO snapshotDAO,
+                                 ToolDefinitionConverter toolDefinitionConverter,
+                                 SnapshotToolResolver snapshotToolResolver,
+                                 ToolParameterBinder parameterBinder,
+                                 List<ToolExecutor> executors,
+                                 PermissionService permissionService,
+                                 @Value("${dati.llm.max-rounds:6}") int maxRounds) {
+        this.llmClient = llmClient;
+        this.mcpServiceDAO = mcpServiceDAO;
+        this.snapshotDAO = snapshotDAO;
+        this.toolDefinitionConverter = toolDefinitionConverter;
+        this.snapshotToolResolver = snapshotToolResolver;
+        this.parameterBinder = parameterBinder;
+        this.executorMap = new HashMap<>();
+        for (ToolExecutor executor : executors) {
+            this.executorMap.put(executor.getToolType(), executor);
+        }
+        this.permissionService = permissionService;
+        this.maxRounds = maxRounds;
+    }
+
+    public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message) {
+        if (!llmClient.configured()) {
+            throw new DatiException(ErrorCode.MS_LLM_NOT_CONFIGURED);
+        }
+        McpServicePO service = mcpServiceDAO.findById(serviceId)
+            .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND));
+        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.VIEW, service.getCreatedBy());
+
+        McpServiceSnapshot.SnapshotContent content = loadActiveSnapshot(service);
+        if (content == null) {
+            throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
+        }
+
+        List<LlmChatClient.ToolSpec> tools = toToolSpecs(toolDefinitionConverter.convert(content));
+        if (tools.isEmpty()) {
+            throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
+        }
+
+        List<Map<String, Object>> messages = new ArrayList<>();
+        messages.add(Map.of("role", "system", "content", systemPrompt(service)));
+        if (history != null) {
+            for (Map<String, String> entry : history) {
+                messages.add(Map.of("role", entry.get("role"), "content", entry.get("content")));
+            }
+        }
+        messages.add(Map.of("role", "user", "content", message));
+
+        List<ToolTrace> traces = new ArrayList<>();
+        for (int round = 0; round < maxRounds; round++) {
+            LlmChatClient.ChatOutcome outcome = llmClient.chat(messages, tools);
+            if (outcome.toolCalls().isEmpty()) {
+                String reply = outcome.content() == null || outcome.content().isBlank()
+                    ? "" : outcome.content();
+                return new PlaygroundResult(reply, traces);
+            }
+
+            // Echo the assistant turn with its raw tool calls, then append each tool result.
+            List<Map<String, Object>> rawCalls = new ArrayList<>();
+            for (LlmChatClient.ToolCall call : outcome.toolCalls()) {
+                rawCalls.add(Map.of(
+                    "id", call.id(),
+                    "type", "function",
+                    "function", Map.of("name", call.name(), "arguments", JsonUtils.toJson(call.arguments()))));
+            }
+            Map<String, Object> assistantMessage = new HashMap<>();
+            assistantMessage.put("role", "assistant");
+            assistantMessage.put("content", outcome.content() == null ? "" : outcome.content());
+            assistantMessage.put("tool_calls", rawCalls);
+            messages.add(assistantMessage);
+
+            for (LlmChatClient.ToolCall call : outcome.toolCalls()) {
+                ToolTrace trace = executeTool(serviceId, content, call);
+                traces.add(trace);
+                messages.add(Map.of(
+                    "role", "tool",
+                    "tool_call_id", call.id(),
+                    "content", trace.resultPreview()));
+            }
+        }
+        throw new DatiException(ErrorCode.MS_LLM_ROUNDS_EXCEEDED);
+    }
+
+    private ToolTrace executeTool(String serviceId, McpServiceSnapshot.SnapshotContent content,
+                                  LlmChatClient.ToolCall call) {
+        SnapshotToolResolver.ResolvedTool tool = snapshotToolResolver.resolve(content, call.name()).orElse(null);
+        if (tool == null) {
+            return new ToolTrace(call.name(), call.arguments(), false, "Unknown tool: " + call.name());
+        }
+        ToolExecutor executor = executorMap.get(tool.toolType());
+        if (executor == null) {
+            return new ToolTrace(call.name(), call.arguments(), false, "No executor for tool type: " + tool.toolType());
+        }
+        try {
+            Object data = executor.execute(new ToolExecutionContext(
+                serviceId, tool.toolType(), tool.config(),
+                parameterBinder.bind(tool.toolType().getParameterType(), call.arguments()),
+                snapshotToolResolver.buildScopeItems(serviceId, content),
+                content.getMetrics() == null ? List.of() : content.getMetrics(),
+                content.getRelations() == null ? List.of() : content.getRelations()));
+            return new ToolTrace(call.name(), call.arguments(), true, truncate(JsonUtils.toJson(data)));
+        } catch (Exception e) {
+            log.warn("Playground tool {} failed: {}", call.name(), e.getMessage());
+            String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            return new ToolTrace(call.name(), call.arguments(), false, truncate("Error: " + message));
+        }
+    }
+
+    private List<LlmChatClient.ToolSpec> toToolSpecs(List<McpSchema.Tool> tools) {
+        List<LlmChatClient.ToolSpec> specs = new ArrayList<>();
+        for (McpSchema.Tool tool : tools) {
+            Map<String, Object> parameters = MAPPER.convertValue(tool.inputSchema(), Map.class);
+            specs.add(new LlmChatClient.ToolSpec(tool.name(), tool.description(), parameters));
+        }
+        return specs;
+    }
+
+    private McpServiceSnapshot.SnapshotContent loadActiveSnapshot(McpServicePO service) {
+        if (service.getActiveVersionId() == null) {
+            return null;
+        }
+        Optional<McpServiceSnapshotPO> po = snapshotDAO.findById(service.getActiveVersionId());
+        return po.map(snapshotPO -> McpServiceSnapshotMapper.toModel(snapshotPO).getContent()).orElse(null);
+    }
+
+    private String systemPrompt(McpServicePO service) {
+        return "You are a data Q&A assistant embedded in the XIAOAI console, answering questions "
+            + "about the data published through the MCP service \"" + service.getName() + "\". "
+            + "Use the provided tools to look up metadata and query data before answering; never invent rows or columns. "
+            + "Keep answers concise, cite concrete numbers from tool results, and answer in the user's language.";
+    }
+
+    private String truncate(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.length() <= MAX_TOOL_RESULT_CHARS ? text : text.substring(0, MAX_TOOL_RESULT_CHARS) + "…";
+    }
+}
