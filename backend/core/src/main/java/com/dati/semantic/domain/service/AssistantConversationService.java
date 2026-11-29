@@ -105,9 +105,8 @@ public class AssistantConversationService {
             turn = last.orElseThrow(this::notFound);
             if (message != null) throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "retry cannot include a message");
             context = turn.getContext() == null ? null : JsonUtils.fromJson(turn.getContext(), AssistantPageContext.class);
-            for (var proposal : proposals.findByTurnIdAndStatus(turn.getId(), AssistantProposalPO.Status.PENDING)) {
-                proposal.setStatus(AssistantProposalPO.Status.SUPERSEDED);
-            }
+            proposals.transitionTurnProposals(turn.getId(), AssistantProposalPO.Status.PENDING,
+                AssistantProposalPO.Status.SUPERSEDED);
         } else {
             if (message == null || message.isBlank() || message.length() > 8_000) {
                 throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "invalid assistant message");
