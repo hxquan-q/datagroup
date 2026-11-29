@@ -60,7 +60,7 @@ export interface MetricPayload {
   permission_dimension?: string;
   fact_schema?: string;
   fact_table_name?: string;
-  sql_template: string;
+  sql_template?: string;
   parameters?: MetricParameter[];
   timeout?: number;
   max_rows?: number;

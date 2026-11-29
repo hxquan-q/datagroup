@@ -55,7 +55,12 @@ public class QueryMetricExecutor implements ToolExecutor {
         String sqlTemplate = metric.sqlTemplate();
         boolean structured = StructuredMetricSqlBuilder.isStructured(metric);
         Map<String, Object> argumentsWithDefaults = new HashMap<>(args.arguments());
+        // Defaults never apply to the permission dimension: row grants are authoritative,
+        // so a default outside the caller's grants must not deny or narrow the query.
         metric.parameters().forEach(parameter -> {
+            if (parameter.getName().equals(metric.permissionDimension())) {
+                return;
+            }
             if (parameter.getDefaultValue() != null && argumentsWithDefaults.get(parameter.getName()) == null) {
                 argumentsWithDefaults.put(parameter.getName(), parameter.getDefaultValue());
             }

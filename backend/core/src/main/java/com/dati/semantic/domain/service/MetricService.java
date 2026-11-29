@@ -225,6 +225,10 @@ public class MetricService {
                 "ratio metrics and permission dimensions require a structured metric definition");
         }
         if (permissionDimension != null && !permissionDimension.isBlank()) {
+            if (java.util.Set.of("dimensions", "_date", "_now").contains(permissionDimension)) {
+                throw new DatiException(ErrorCode.INVALID_PARAMETER,
+                    "permissionDimension must not use a reserved parameter name: " + permissionDimension);
+            }
             boolean mapped = dimensionMappings != null && dimensionMappings.stream()
                 .anyMatch(d -> d != null && permissionDimension.equals(d.getName()));
             if (!mapped) {

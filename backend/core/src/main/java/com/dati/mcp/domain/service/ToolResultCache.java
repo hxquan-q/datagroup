@@ -117,6 +117,12 @@ public class ToolResultCache {
             .ticker(ticker).buildAsync(), ttl);
     }
 
+    /** Drops every cached metric result; row-grant changes make them potentially overbroad. */
+    public void evictMetricResults() {
+        metricHotTier.cache().asMap().clear();
+        metricColdTier.cache().asMap().clear();
+    }
+
     /**
      * Returns the cached result for this call, or runs {@code loader} and caches
      * its result when it is a fully successful read.

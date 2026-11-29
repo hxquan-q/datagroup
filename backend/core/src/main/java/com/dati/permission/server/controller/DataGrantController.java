@@ -5,6 +5,7 @@ import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.IdResponse;
+import com.dati.mcp.domain.service.ToolResultCache;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.repository.dao.UserDataGrantDAO;
 import com.dati.permission.repository.po.UserDataGrantPO;
@@ -29,10 +30,13 @@ public class DataGrantController {
 
     private final UserDataGrantDAO userDataGrantDAO;
     private final PermissionService permissionService;
+    private final ToolResultCache toolResultCache;
 
-    public DataGrantController(UserDataGrantDAO userDataGrantDAO, PermissionService permissionService) {
+    public DataGrantController(UserDataGrantDAO userDataGrantDAO, PermissionService permissionService,
+                               ToolResultCache toolResultCache) {
         this.userDataGrantDAO = userDataGrantDAO;
         this.permissionService = permissionService;
+        this.toolResultCache = toolResultCache;
     }
 
     public record CreateDataGrantRequest(
@@ -72,13 +76,16 @@ public class DataGrantController {
         po.setUserId(request.userId());
         po.setGrantKey(request.grantKey());
         po.setGrantValue(request.grantValue());
-        return new IdResponse(userDataGrantDAO.save(po).getId());
+        IdResponse response = new IdResponse(userDataGrantDAO.save(po).getId());
+        toolResultCache.evictMetricResults();
+        return response;
     }
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable String id) {
         requireAdmin();
         userDataGrantDAO.deleteById(id);
+        toolResultCache.evictMetricResults();
     }
 
     private void requireAdmin() {

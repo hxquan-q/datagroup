@@ -37,7 +37,7 @@ public class UserAdminController {
 
     public record CreateUserRequest(
         @NotBlank @Size(max = 64) String name,
-        @Size(max = 128) String displayName,
+        @Size(max = 64) String displayName,
         @NotBlank @Size(min = 6, max = 128) String password) {
     }
 

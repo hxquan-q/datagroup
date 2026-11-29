@@ -20,9 +20,9 @@ const { t } = useI18n();
 const activeStep = ref(0);
 const saving = ref(false);
 const parametersJson = ref("[]");
-const form = ref<MetricPayload>(emptyForm());
+const form = ref<MetricPayload & { sql_template: string }>(emptyForm());
 
-function emptyForm(): MetricPayload {
+function emptyForm(): MetricPayload & { sql_template: string } {
   return {
     code: "",
     name: "",
@@ -185,6 +185,9 @@ async function save() {
       fact_table_name: form.value.fact_table_name || "",
       sql_template: form.value.sql_template,
     };
+    if (!payload.sql_template?.trim()) {
+      delete payload.sql_template;
+    }
     if (isEdit.value && props.metric?.id) {
       const updatePayload = { ...payload };
       delete updatePayload.code;
