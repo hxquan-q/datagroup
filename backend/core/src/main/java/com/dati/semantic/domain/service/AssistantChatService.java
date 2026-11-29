@@ -312,6 +312,8 @@ public class AssistantChatService {
             patch.setAllowedDimensions(null);
             patch.setDimensionMappings(null);
             patch.setParameters(null);
+            patch.setTimeout(null);
+            patch.setMaxRows(null);
             switch (proposal.field()) {
                 case "description" -> patch.setDescription(proposal.proposedValue());
                 case "aliases" -> patch.setAliases(splitAliases(proposal.proposedValue()));
