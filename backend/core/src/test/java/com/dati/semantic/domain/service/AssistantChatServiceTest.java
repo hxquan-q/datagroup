@@ -194,7 +194,12 @@ class AssistantChatServiceTest {
             org.mockito.ArgumentCaptor.forClass(com.dati.semantic.domain.model.Metric.class);
         verify(metricService).updateMetric(eq("m1"), captor.capture());
         assertThat(captor.getValue().getDimensionMappings()).isNull();
-        assertThat(captor.getValue().getTimeout()).isNull();
+        assertThat(captor.getValue().getAliases()).isNull();
+        assertThat(captor.getValue().getParameters()).isNull();
+
+        MetricPO after = metricDAO.findById("m1").orElseThrow();
+        after.setDescription("new desc");
+        assertThat(service.applyProposal(p)).isEqualTo("already_applied");
     }
 
     @Test

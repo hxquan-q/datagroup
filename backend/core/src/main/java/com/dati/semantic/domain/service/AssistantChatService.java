@@ -401,8 +401,7 @@ public class AssistantChatService {
             patch.setDimensionMappings(null);
             patch.setParameters(null);
             patch.setTimeout(null);
-            patch.setMaxRows(null);
-            switch (proposal.field()) {
+            patch.setMaxRows(null);            switch (proposal.field()) {
                 case "description" -> patch.setDescription(proposal.proposedValue());
                 case "aliases" -> patch.setAliases(splitAliases(proposal.proposedValue()));
                 case "grain" -> patch.setGrain(proposal.proposedValue());
