@@ -11,8 +11,10 @@ import { useRouter } from "vue-router";
 import type { SubjectVO } from "~/api/subject";
 import { deleteSubject, listSubjects } from "~/api/subject";
 import { notifyError } from "~/api/http";
-import { Plus, Search, RefreshCw as Refresh } from "@lucide/vue";
+import { Plus, RefreshCw as Refresh } from "@lucide/vue";
 import AuthDialog from "~/components/common/AuthDialog.vue";
+import ListToolbar from "~/components/common/ListToolbar.vue";
+import { useListRoute } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
 const router = useRouter();
@@ -21,10 +23,11 @@ const loading = ref(false);
 const subjectList = ref<SubjectVO[]>([]);
 const dialogVisible = ref(false);
 const currentSubject = ref<SubjectVO | null>(null);
-const searchKeyword = ref("");
+const listRoute = useListRoute();
+const searchKeyword = ref(listRoute.initial.keyword);
 
-const page = ref(1);
-const pageSize = ref(10);
+const page = ref(listRoute.initial.page);
+const pageSize = ref(listRoute.initial.size);
 const total = ref(0);
 
 // 授权弹窗状态
@@ -40,6 +43,7 @@ const loadSubjects = async () => {
   try {
     loading.value = true;
     const keyword = searchKeyword.value.trim() || undefined;
+    listRoute.sync(keyword ?? "", page.value, pageSize.value);
     const response = await listSubjects(
       page.value,
       pageSize.value,
@@ -78,8 +82,6 @@ const handlePageSizeChange = (ps: number) => {
 };
 
 const handleRefresh = () => {
-  searchKeyword.value = "";
-  page.value = 1;
   loadSubjects();
 };
 
@@ -115,7 +117,7 @@ const handleDelete = async (subject: SubjectVO) => {
 };
 
 const handleDetail = (subject: SubjectVO) => {
-  router.push({ path: `/subjects/${subject.id}` });
+  router.push(listRoute.toDetail(`/subjects/${subject.id}`, searchKeyword.value, page.value, pageSize.value));
 };
 
 const handleDialogSuccess = () => {
@@ -154,28 +156,11 @@ onMounted(() => {
       @page-size-change="handlePageSizeChange"
     >
       <template #toolbar>
-      <div class="toolbar toolbar--compact">
-        <div class="toolbar-fields">
-          <el-input
-            v-model="searchKeyword"
-            :placeholder="t('subject.searchPlaceholder')"
-            clearable
-            class="toolbar-search"
-            @keyup.enter="handleSearch"
-            @clear="handleClearSearch"
-          >
-            <template #prefix>
-              <el-icon><Search /></el-icon>
-            </template>
-          </el-input>
-          <el-button type="primary" plain :icon="Search" @click="handleSearch">
-            {{ t("common.search") }}
-          </el-button>
-        </div>
-      </div>
+        <ListToolbar v-model="searchKeyword" :placeholder="t('subject.searchPlaceholder')" @search="handleSearch" @clear="handleClearSearch" />
       </template>
       <SubjectTable
         :data="subjectList"
+        :has-filter="!!searchKeyword"
         @detail="handleDetail"
         @edit="handleEdit"
         @delete="handleDelete"
@@ -196,5 +181,3 @@ onMounted(() => {
     />
   </div>
 </template>
-
-

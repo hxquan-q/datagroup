@@ -1,5 +1,11 @@
 export default {
   home: {
+    taskFlow: {
+      title: "工作台概览", setup: "配置流程", connect: "连接数据源",
+      model: "配置语义", publish: "测试并发布",
+      publishDetail: "运行验证并发布 MCP 服务，供 AI 客户端使用。",
+      progress: "已完成 {count} / 3 步", activity: "最近活动", noActivity: "暂无工作台活动",
+    },
     heroTitle: "为 Agent 接入数据库",
     heroDesc: "将数据库转为安全、语义增强的 MCP 服务，让 Agent 灵活分析与维护数据。",
     brandTagline: "小爱智能问数平台",
@@ -102,6 +108,10 @@ export default {
     modified: "有变动",
     rollback: "回滚",
     unsavedChanges: "存在未保存的修改",
+    discardChanges: "离开此页面并放弃未保存的修改？",
+    discard: "放弃修改",
+    breadcrumbs: "面包屑导航",
+    noSearchResults: "没有符合搜索条件的结果",
     lastModifiedAt: "最后修改于：{time}",
 
     // 通用字段
@@ -270,6 +280,12 @@ export default {
   },
 
   assistant: {
+    dictionary: "导入字段字典",
+    field: "字段",
+    dictionaryDescription: "上传 XLSX 字段字典，预览变更，并逐项应用认可的建议。",
+    invalidDictionary: "请选择 XLSX 文件。",
+    reviewStatus: "审核状态",
+    confirmChange: "应用此项修改并替换当前值？",
     tab: "AI 助手",
     title: "AI 辅助配置",
     instructionsPlaceholder: "补充业务口径说明（可选），例如：result 为 PASS 表示检验合格",
@@ -578,6 +594,10 @@ export default {
   },
 
   column: {
+    sections: {
+      structure: "结构", governance: "字段治理", 
+      primaryKey: "主键", uniqueKey: "唯一键", yes: "是", no: "否",
+    },
     // 列名
     columnName: "列名",
     description: "描述",
@@ -1084,6 +1104,7 @@ export default {
   },
 
   apiKeys: {
+    searchPlaceholder: "搜索 API 密钥名称",
     title: "API Key 管理",
     subtitle: "创建和管理用于 API 接口及 MCP 服务访问的个人 API Key",
     create: "创建 API Key",
@@ -1110,4 +1131,3 @@ export default {
     emptyList: "暂无 API Key，点击右上角创建",
   },
 };
-

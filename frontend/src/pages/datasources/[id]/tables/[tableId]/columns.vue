@@ -24,6 +24,7 @@ import { formatDateTime } from "~/composables";
 import { notifyError } from "~/api/http";
 import { getDataSource } from "~/api/datasource";
 import { getTableInfo } from "~/api/tableinfo";
+import { useQueryField, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
 const systemStore = useSystemStore();
@@ -43,10 +44,20 @@ const total = ref(0);
 const fetchedTableName = ref("");
 const tableSchema = ref("");
 const tableName = computed(() => fetchedTableName.value || String(route.query.tableName || tableId.value));
+const sectionQuery = useQueryField("section");
+const section = computed({
+  get: () => ["governance", "values"].includes(sectionQuery.value) ? sectionQuery.value : "structure",
+  set: (value) => { sectionQuery.value = value === "structure" ? "" : value; },
+});
+const sections = computed(() => [
+  { key: "structure", label: t("column.sections.structure") },
+  { key: "governance", label: t("column.sections.governance") },
+  { key: "values", label: t("column.valueMatching") },
+]);
 const breadcrumbs = computed(() => [
-  { label: t("layout.side.dataSources"), to: "/datasources" },
+  { label: t("layout.side.dataSources"), to: workspaceListLocation("/datasources", route.query) },
   { label: datasourceName.value || datasourceId.value },
-  { label: t("tableInfo.title"), to: `/datasources/${datasourceId.value}/tables` },
+  { label: t("tableInfo.title"), to: workspaceListLocation(`/datasources/${datasourceId.value}/tables`, route.query) },
   { label: tableName.value },
 ]);
 
@@ -638,6 +649,8 @@ onMounted(async () => {
       </template>
     </DetailPageShell>
 
+    <SegmentedTabs v-model="section" :tabs="sections" />
+
     <!-- 列表 -->
     <DataTableShell
       :loading="loading"
@@ -668,32 +681,37 @@ onMounted(async () => {
         </div>
       </div>
       </template>
-      <el-table :data="columnList">
+      <el-table :key="section" :data="columnList">
         <el-table-column
           prop="name"
           :label="t('column.columnName')"
           min-width="150"
         />
-        <el-table-column :label="t('common.aliases')" min-width="220">
+        <template v-if="section === 'structure'">
+          <el-table-column prop="column_type" :label="t('column.type')" min-width="120" />
+          <el-table-column :label="t('column.sections.primaryKey')" min-width="110">
+            <template #default="{ row }">{{ row.primary_key == null ? "—" : t(row.primary_key ? "column.sections.yes" : "column.sections.no") }}</template>
+          </el-table-column>
+          <el-table-column :label="t('column.sections.uniqueKey')" min-width="110">
+            <template #default="{ row }">{{ row.unique_key == null ? "—" : t(row.unique_key ? "column.sections.yes" : "column.sections.no") }}</template>
+          </el-table-column>
+        </template>
+        <el-table-column v-if="section === 'governance'" :label="t('common.aliases')" min-width="220">
           <template #default="{ row }">
             <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
           </template>
         </el-table-column>
         <el-table-column
+          v-if="section === 'governance'"
           prop="description"
           :label="t('column.description')"
           min-width="140"
           show-overflow-tooltip
         />
-        <el-table-column
-          prop="column_type"
-          :label="t('column.type')"
-          min-width="100"
-        />
-
         <!-- 值匹配开关 -->
         <!-- @vue-generic {TableColumnVO} -->
         <el-table-column
+          v-if="section === 'values'"
           :label="t('column.valueMatching')"
           min-width="120"
           align="center"
@@ -712,6 +730,7 @@ onMounted(async () => {
         </el-table-column>
 
         <el-table-column
+          v-if="section === 'governance'"
           prop="updated_at"
           :label="t('common.updatedAt')"
           min-width="160"
@@ -723,14 +742,16 @@ onMounted(async () => {
 
         <!-- @vue-generic {TableColumnVO} -->
         <el-table-column
+          v-if="section !== 'structure'"
           :label="t('common.actions')"
-          min-width="180"
+          min-width="130"
           fixed="right"
           align="right"
         >
           <template #default="{ row }">
             <div class="table-actions">
               <el-button
+                v-if="section === 'governance'"
                 link
                 type="primary"
                 @click="handleConfigMetadata(row)"
@@ -738,7 +759,7 @@ onMounted(async () => {
                 {{ t("common.edit") }}
               </el-button>
               <el-button
-                v-if="row.extract_value_enabled && isValueMatchingSupported(row.column_type)"
+                v-if="section === 'values' && row.extract_value_enabled && isValueMatchingSupported(row.column_type)"
                 link
                 type="primary"
                 @click="handleManageValues(row)"

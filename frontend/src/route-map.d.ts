@@ -80,9 +80,48 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/mcp-services/[id]/': RouteRecordInfo<
-      '/mcp-services/[id]/',
+    '/mcp-services/[id]': RouteRecordInfo<
+      '/mcp-services/[id]',
       '/mcp-services/:id',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | '/mcp-services/[id]/prompts'
+      | '/mcp-services/[id]/scope'
+      | '/mcp-services/[id]/stats'
+      | '/mcp-services/[id]/tools'
+      | '/mcp-services/[id]/version'
+    >,
+    '/mcp-services/[id]/prompts': RouteRecordInfo<
+      '/mcp-services/[id]/prompts',
+      '/mcp-services/:id/prompts',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/mcp-services/[id]/scope': RouteRecordInfo<
+      '/mcp-services/[id]/scope',
+      '/mcp-services/:id/scope',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/mcp-services/[id]/stats': RouteRecordInfo<
+      '/mcp-services/[id]/stats',
+      '/mcp-services/:id/stats',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/mcp-services/[id]/tools': RouteRecordInfo<
+      '/mcp-services/[id]/tools',
+      '/mcp-services/:id/tools',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/mcp-services/[id]/version': RouteRecordInfo<
+      '/mcp-services/[id]/version',
+      '/mcp-services/:id/version',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
       | never
@@ -104,6 +143,53 @@ declare module 'vue-router/auto-routes' {
     '/subjects/[id]': RouteRecordInfo<
       '/subjects/[id]',
       '/subjects/:id',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | '/subjects/[id]/dictionary'
+      | '/subjects/[id]/metrics'
+      | '/subjects/[id]/relations'
+      | '/subjects/[id]/tables'
+      | '/subjects/[id]/terms'
+      | '/subjects/[id]/validation'
+    >,
+    '/subjects/[id]/dictionary': RouteRecordInfo<
+      '/subjects/[id]/dictionary',
+      '/subjects/:id/dictionary',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/subjects/[id]/metrics': RouteRecordInfo<
+      '/subjects/[id]/metrics',
+      '/subjects/:id/metrics',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/subjects/[id]/relations': RouteRecordInfo<
+      '/subjects/[id]/relations',
+      '/subjects/:id/relations',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/subjects/[id]/tables': RouteRecordInfo<
+      '/subjects/[id]/tables',
+      '/subjects/:id/tables',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/subjects/[id]/terms': RouteRecordInfo<
+      '/subjects/[id]/terms',
+      '/subjects/:id/terms',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/subjects/[id]/validation': RouteRecordInfo<
+      '/subjects/[id]/validation',
+      '/subjects/:id/validation',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
       | never
@@ -177,9 +263,54 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | never
     }
-    'src/pages/mcp-services/[id]/index.vue': {
+    'src/pages/mcp-services/[id].vue': {
       routes:
-        | '/mcp-services/[id]/'
+        | '/mcp-services/[id]'
+        | '/mcp-services/[id]/prompts'
+        | '/mcp-services/[id]/scope'
+        | '/mcp-services/[id]/stats'
+        | '/mcp-services/[id]/tools'
+        | '/mcp-services/[id]/version'
+      views:
+        | 'default'
+      pathParamNames:
+        | 'id'
+    }
+    'src/pages/mcp-services/[id]/prompts.vue': {
+      routes:
+        | '/mcp-services/[id]/prompts'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/mcp-services/[id]/scope.vue': {
+      routes:
+        | '/mcp-services/[id]/scope'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/mcp-services/[id]/stats.vue': {
+      routes:
+        | '/mcp-services/[id]/stats'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/mcp-services/[id]/tools.vue': {
+      routes:
+        | '/mcp-services/[id]/tools'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/mcp-services/[id]/version.vue': {
+      routes:
+        | '/mcp-services/[id]/version'
       views:
         | never
       pathParamNames:
@@ -204,10 +335,64 @@ declare module 'vue-router/auto-routes' {
     'src/pages/subjects/[id].vue': {
       routes:
         | '/subjects/[id]'
+        | '/subjects/[id]/dictionary'
+        | '/subjects/[id]/metrics'
+        | '/subjects/[id]/relations'
+        | '/subjects/[id]/tables'
+        | '/subjects/[id]/terms'
+        | '/subjects/[id]/validation'
+      views:
+        | 'default'
+      pathParamNames:
+        | 'id'
+    }
+    'src/pages/subjects/[id]/dictionary.vue': {
+      routes:
+        | '/subjects/[id]/dictionary'
       views:
         | never
       pathParamNames:
-        | 'id'
+        | never
+    }
+    'src/pages/subjects/[id]/metrics.vue': {
+      routes:
+        | '/subjects/[id]/metrics'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/subjects/[id]/relations.vue': {
+      routes:
+        | '/subjects/[id]/relations'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/subjects/[id]/tables.vue': {
+      routes:
+        | '/subjects/[id]/tables'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/subjects/[id]/terms.vue': {
+      routes:
+        | '/subjects/[id]/terms'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/subjects/[id]/validation.vue': {
+      routes:
+        | '/subjects/[id]/validation'
+      views:
+        | never
+      pathParamNames:
+        | never
     }
   }
 

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
-import { Copy as DocumentCopy, MoreHorizontal as MoreFilled } from "@lucide/vue";
+import { Copy as DocumentCopy } from "@lucide/vue";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { formatDateTime } from "~/composables";
 import { copyToClipboard } from "~/utils/clipboard";
 import { useI18n } from "vue-i18n";
 import { useMediaQuery } from "@vueuse/core";
+import ListRowActions from "~/components/common/ListRowActions.vue";
 
 const { t } = useI18n();
 const compactColumns = useMediaQuery("(max-width: 1100px)");
+const mobile = useMediaQuery("(max-width: 768px)");
 
 interface Props {
   data: McpServiceVO[];
@@ -158,29 +160,16 @@ const handleCopy = async (endpointPath: string) => {
     <!-- @vue-generic {McpServiceVO} -->
     <el-table-column
       :label="t('common.actions')"
-      min-width="110"
+      :width="mobile ? 76 : 110"
       fixed="right"
       align="right"
     >
       <template #default="{ row }">
-        <div class="table-actions">
-          <el-button type="primary" link @click="$emit('detail', row)">
-            {{ t("common.detail") }}
-          </el-button>
-          <el-dropdown trigger="click">
-            <el-button link :icon="MoreFilled" :aria-label="t('common.actions')" />
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item @click="$emit('authorize', row)">
-                  {{ t("permission.button") }}
-                </el-dropdown-item>
-                <el-dropdown-item @click="$emit('delete', row)">
-                  <span class="text-[var(--ep-color-danger)]">{{ t("common.delete") }}</span>
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
+        <ListRowActions :actions="[
+          { label: t('common.detail'), run: () => $emit('detail', row), inline: true },
+          { label: t('permission.button'), run: () => $emit('authorize', row) },
+          { label: t('common.delete'), run: () => $emit('delete', row), danger: true },
+        ]" />
       </template>
     </el-table-column>
 

@@ -1,14 +1,22 @@
 <script setup lang="ts">
-export interface DetailBreadcrumbItem {
-  label: string;
-  to?: string;
-}
+import { inject, onBeforeUnmount, watchEffect } from "vue";
+import { workspaceBreadcrumbs, type WorkspaceBreadcrumb } from "~/composables/workspaceBreadcrumbs";
 
-defineProps<{
+export type DetailBreadcrumbItem = WorkspaceBreadcrumb;
+
+const props = defineProps<{
   breadcrumbs: DetailBreadcrumbItem[];
   title?: string;
   description?: string;
 }>();
+
+const headerBreadcrumbs = inject(workspaceBreadcrumbs);
+watchEffect(() => {
+  if (headerBreadcrumbs) headerBreadcrumbs.value = props.breadcrumbs;
+});
+onBeforeUnmount(() => {
+  if (headerBreadcrumbs?.value === props.breadcrumbs) headerBreadcrumbs.value = [];
+});
 </script>
 
 <template>
@@ -18,7 +26,7 @@ defineProps<{
         <el-breadcrumb-item
           v-for="(item, index) in breadcrumbs"
           :key="`${item.label}-${index}`"
-          :to="item.to ? { path: item.to } : undefined"
+          :to="item.to"
         >
           {{ item.label }}
         </el-breadcrumb-item>
@@ -64,6 +72,10 @@ defineProps<{
 .detail-shell-breadcrumb {
   max-width: 100%;
   font-size: 12px;
+}
+
+@media (min-width: 769px) {
+  .detail-shell-breadcrumb { display: none; }
 }
 
 .detail-shell-breadcrumb :deep(.el-breadcrumb__inner) {
