@@ -51,7 +51,7 @@ public class AssistantToolScope {
             for (var scope : scopes.findAllByServiceId(serviceId)) {
                 if (scope.getScopeType() == McpDataScopeType.SUBJECT) ids.add(scope.getReferenceId());
             }
-            return new Scope(Set.copyOf(ids), serviceId);
+            return new Scope(Set.copyOf(ids), permissions.canMcpService(serviceId, Permission.EDIT) ? serviceId : null);
         }
         if (context.datasourceId() != null) {
             String source = context.datasourceId();
