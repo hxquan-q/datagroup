@@ -52,12 +52,12 @@ public class AssistantGovernedQuery {
     private QueryResult view(StatementResult.SelectResult result) {
         var columns = result.columns().stream().limit(MAX_COLUMNS).toList();
         var rows = result.rows().stream().limit(MAX_ROWS)
-            .map(row -> row.stream().limit(MAX_COLUMNS).map(this::cell).toList()).toList();
+            .map(row -> row.stream().limit(MAX_COLUMNS).map(AssistantGovernedQuery::boundedCell).toList()).toList();
         return new QueryResult(columns, rows, result.truncated() || result.rows().size() > MAX_ROWS
             || result.columns().size() > MAX_COLUMNS);
     }
 
-    private Object cell(Object value) {
+    static Object boundedCell(Object value) {
         if (value == null || value instanceof Number || value instanceof Boolean) return value;
         String text = value.toString();
         return text.length() > 256 ? text.substring(0, 256) : text;

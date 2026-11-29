@@ -46,6 +46,7 @@ public class AssistantChatService {
     private static final int MAX_ROUNDS = 6;
     private static final int MAX_HISTORY = 20;
     public static final Duration TURN_TIMEOUT = Duration.ofSeconds(90);
+    private static final int MAX_MODEL_QUERY_ROWS = 20;
 
     /** A change the user still has to confirm. */
     public record Proposal(String kind, String targetId, String targetName, String field,
@@ -511,8 +512,14 @@ public class AssistantChatService {
         var results = queries.query(tools.scope.serviceId(), arguments);
         tools.results.addAll(results);
         tools.queries.add(new QueryReference(UUID.randomUUID().toString(), tools.scope.serviceId(), arguments));
-        return JsonUtils.toJson(Map.of("results", results.stream().map(result ->
-            Map.of("columns", result.columns(), "row_count", result.rows().size(), "truncated", result.truncated())).toList()));
+        return JsonUtils.toJson(Map.of("results", results.stream().map(this::modelQueryResult).toList()));
+    }
+
+    private Map<String, Object> modelQueryResult(QueryResult result) {
+        var rows = result.rows().stream().limit(MAX_MODEL_QUERY_ROWS)
+            .map(row -> row.stream().map(AssistantGovernedQuery::boundedCell).toList()).toList();
+        return Map.of("columns", result.columns(), "rows", rows, "row_count", result.rows().size(),
+            "truncated", result.truncated() || rows.size() < result.rows().size());
     }
 
     private static final class TurnTools {

@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.common.JsonUtils;
 import com.dati.base.exception.DatiException;
 import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.permission.domain.model.Permission;
@@ -16,18 +17,22 @@ import com.dati.semantic.repository.po.SubjectPO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -154,7 +159,9 @@ class AssistantChatServiceTest {
         var detail = new MetricInspection.MetricDetail("m1", "s1", null, null, null, List.of(),
             null, null, null, null, true, null, null, null, null, null, null, 1);
         when(queries.inspect("service", "m1")).thenReturn(new MetricInspection(detail, List.of(), List.of(), List.of(), null));
-        var rows = new QueryResult(List.of("yield"), List.of(List.of(17)), false);
+        String longValue = "a".repeat(300);
+        var rows = new QueryResult(List.of("yield", "label", "missing"), IntStream.range(17, 38)
+            .mapToObj(value -> Arrays.<Object>asList(value, longValue, null)).toList(), false);
         when(queries.query("service", Map.of("metric", "m1"))).thenReturn(List.of(rows));
         when(llmClient.chat(anyList(), anyList(), any(), any())).thenReturn(
             toolCallResult("get_metric_detail", "{\"id\":\"m1\"}"),
@@ -169,6 +176,19 @@ class AssistantChatServiceTest {
         verify(queries).inspect("service", "m1");
         verify(queries).query("service", Map.of("metric", "m1"));
         assertThat(reply.artifacts().results()).containsExactly(rows);
+        assertThat(reply.artifacts().persisted().view().results()).isEmpty();
+        ArgumentCaptor<List<Map<String, Object>>> modelMessages = ArgumentCaptor.captor();
+        verify(llmClient, atLeastOnce()).chat(modelMessages.capture(), anyList(), any(), any());
+        var toolContent = modelMessages.getValue().reversed().stream()
+            .filter(message -> "tool".equals(message.get("role"))).findFirst().orElseThrow().get("content").toString();
+        var modelResult = JsonUtils.parseJson(toolContent).path("results").get(0);
+        assertThat(modelResult.path("row_count").asInt()).isEqualTo(21);
+        assertThat(modelResult.path("truncated").asBoolean()).isTrue();
+        var modelRows = modelResult.path("rows");
+        assertThat(modelRows.size()).isEqualTo(20);
+        assertThat(modelRows.get(0).get(0).asInt()).isEqualTo(17);
+        assertThat(modelRows.get(0).get(1).asText()).isEqualTo("a".repeat(256));
+        assertThat(modelRows.get(0).get(2).isNull()).isTrue();
     }
 
     @Test
