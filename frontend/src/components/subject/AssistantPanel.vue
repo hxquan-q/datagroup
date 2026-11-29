@@ -11,6 +11,7 @@ const { t } = useI18n();
 
 const instructions = ref("");
 const fileName = ref("");
+const fileInput = ref<HTMLInputElement | null>(null);
 const fileBase64 = ref<string | null>(null);
 const loading = ref(false);
 const items = ref<AssistantDraftItem[]>([]);
@@ -80,10 +81,16 @@ function statusType(status: string): "success" | "warning" | "info" {
         :placeholder="t('assistant.instructionsPlaceholder')"
       />
       <div class="flex flex-wrap items-center gap-3">
-        <label class="el-button el-button--default el-button--small cursor-pointer inline-flex items-center gap-1">
+        <label
+          class="el-button el-button--default el-button--small cursor-pointer inline-flex items-center gap-1"
+          tabindex="0"
+          role="button"
+          @keydown.enter.prevent="fileInput?.click()"
+          @keydown.space.prevent="fileInput?.click()"
+        >
           <Upload :size="14" />
           {{ fileName || t("assistant.uploadDict") }}
-          <input type="file" accept=".xlsx" class="hidden" @change="onFileChange" />
+          <input ref="fileInput" type="file" accept=".xlsx" class="hidden" @change="onFileChange" />
         </label>
         <el-button type="primary" :loading="loading" @click="runPreview">{{ t("assistant.generate") }}</el-button>
         <span v-if="llmMissing" class="text-xs text-[var(--ep-color-warning)]">{{ t("assistant.llmMissing") }}</span>

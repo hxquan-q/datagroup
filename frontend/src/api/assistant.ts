@@ -19,10 +19,15 @@ export interface PreviewResponse {
 }
 
 export function previewAssistant(subjectId: string, dictionaryBase64: string | null, instructions: string) {
-  return post<PreviewResponse>(`/v1/subjects/${subjectId}/semantic-assistant/preview`, {
-    dictionary_base64: dictionaryBase64,
-    instructions,
-  });
+  return post<PreviewResponse>(
+    `/v1/subjects/${subjectId}/semantic-assistant/preview`,
+    {
+      dictionary_base64: dictionaryBase64,
+      instructions,
+    },
+    undefined,
+    130000,
+  );
 }
 
 export function applyAssistantItem(subjectId: string, item: AssistantDraftItem) {

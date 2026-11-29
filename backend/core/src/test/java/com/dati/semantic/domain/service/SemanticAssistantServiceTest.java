@@ -7,6 +7,7 @@ import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.semantic.domain.service.SemanticAssistantService.DraftItem;
+import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.po.SubjectTablePO;
 import org.apache.poi.ss.usermodel.Row;
@@ -48,7 +49,7 @@ class SemanticAssistantServiceTest {
         columnService = mock(ColumnService.class);
         llmClient = mock(AssistantLlmClient.class);
         service = new SemanticAssistantService(subjectTableDAO, tableInfoDAO, columnInfoDAO,
-            columnService, new AssistantDictionaryParser(), llmClient);
+            columnService, new AssistantDictionaryParser(), llmClient, mock(PermissionService.class));
     }
 
     private void seedScope() {
@@ -141,6 +142,7 @@ class SemanticAssistantServiceTest {
     @Test
     @DisplayName("applyItem merges aliases as a union and is idempotent")
     void applyAliases() {
+        when(subjectTableDAO.findBySubjectIdAndTableId("s1", "t1")).thenReturn(Optional.of(new SubjectTablePO()));
         ColumnInfoPO column = new ColumnInfoPO();
         column.setId("c1");
         column.setAliases(List.of("existing"));
@@ -164,6 +166,7 @@ class SemanticAssistantServiceTest {
     @Test
     @DisplayName("applyItem skips unchanged description without a write")
     void applyDescriptionNoop() {
+        when(subjectTableDAO.findBySubjectIdAndTableId("s1", "t1")).thenReturn(Optional.of(new SubjectTablePO()));
         ColumnInfoPO column = new ColumnInfoPO();
         column.setId("c1");
         column.setDescription("same");

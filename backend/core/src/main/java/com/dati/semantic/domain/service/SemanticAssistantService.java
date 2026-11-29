@@ -10,6 +10,8 @@ import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.service.AssistantDictionaryParser.DictionaryRow;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.po.SubjectTablePO;
@@ -45,16 +47,19 @@ public class SemanticAssistantService {
     private final ColumnService columnService;
     private final AssistantDictionaryParser dictionaryParser;
     private final AssistantLlmClient llmClient;
+    private final PermissionService permissionService;
 
     public SemanticAssistantService(SubjectTableDAO subjectTableDAO, TableInfoDAO tableInfoDAO,
                                     ColumnInfoDAO columnInfoDAO, ColumnService columnService,
-                                    AssistantDictionaryParser dictionaryParser, AssistantLlmClient llmClient) {
+                                    AssistantDictionaryParser dictionaryParser, AssistantLlmClient llmClient,
+                                    PermissionService permissionService) {
         this.subjectTableDAO = subjectTableDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.columnInfoDAO = columnInfoDAO;
         this.columnService = columnService;
         this.dictionaryParser = dictionaryParser;
         this.llmClient = llmClient;
+        this.permissionService = permissionService;
     }
 
     private record ColumnRef(ColumnInfoPO po, TableInfoPO table) {
@@ -63,18 +68,28 @@ public class SemanticAssistantService {
         }
     }
 
-    /** Loads subject columns keyed by "table.column" (lowercased). */
+    /**
+     * Loads subject columns keyed by "table.column" (lowercased). Keys shared by more
+     * than one physical column are dropped as ambiguous: a deterministic match must
+     * never write to a column the dictionary row did not certainly mean.
+     */
     private Map<String, ColumnRef> loadScope(String subjectId) {
         List<SubjectTablePO> links = subjectTableDAO.findBySubjectId(subjectId);
         Map<String, ColumnRef> scope = new LinkedHashMap<>();
+        java.util.Set<String> ambiguous = new java.util.HashSet<>();
         for (SubjectTablePO link : links) {
             TableInfoPO table = tableInfoDAO.findById(link.getTableId()).orElse(null);
             if (table == null) {
                 continue;
             }
             for (ColumnInfoPO column : columnInfoDAO.findByTableId(table.getId())) {
-                scope.put((table.getName() + "." + column.getName()).toLowerCase(),
-                    new ColumnRef(column, table));
+                String key = (table.getName() + "." + column.getName()).toLowerCase();
+                if (scope.containsKey(key)) {
+                    ambiguous.add(key);
+                    scope.remove(key);
+                } else if (!ambiguous.contains(key)) {
+                    scope.put(key, new ColumnRef(column, table));
+                }
             }
         }
         return scope;
@@ -86,6 +101,7 @@ public class SemanticAssistantService {
      * inference from schema context. Every item carries its evidence and open question.
      */
     public List<DraftItem> preview(String subjectId, byte[] dictionaryXlsx, String instructions) {
+        permissionService.requireSubject(subjectId, Permission.VIEW);
         Map<String, ColumnRef> scope = loadScope(subjectId);
         if (scope.isEmpty()) {
             throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "subject has no tables");
@@ -193,7 +209,11 @@ public class SemanticAssistantService {
             if (!field.equals("description") && !field.equals("aliases")) {
                 continue;
             }
-            DraftItem item = columnItem(ref, field, node.path("suggested_value").asText(""),
+            String suggested = node.path("suggested_value").asText("");
+            if (suggested.isBlank()) {
+                continue;
+            }
+            DraftItem item = columnItem(ref, field, suggested,
                 node.path("evidence").asText("llm"));
             items.add(new DraftItem(item.type(), item.targetKey(), item.target(), item.field(),
                 item.currentValue(), item.suggestedValue(), item.evidence(),
@@ -210,12 +230,16 @@ public class SemanticAssistantService {
      * application of the same value is a no-op reported as already_applied.
      */
     public String applyItem(String subjectId, DraftItem item) {
+        permissionService.requireSubject(subjectId, Permission.EDIT);
         Map<String, Object> target = item.target();
         String datasourceId = (String) target.get("datasource_id");
         String tableId = (String) target.get("table_id");
         String columnId = (String) target.get("column_id");
         if (datasourceId == null || tableId == null || columnId == null) {
             throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "missing target reference");
+        }
+        if (subjectTableDAO.findBySubjectIdAndTableId(subjectId, tableId).isEmpty()) {
+            throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "target table outside subject scope");
         }
         if (!item.type().equals("column_description") && !item.type().equals("column_aliases")) {
             throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "unsupported type " + item.type());
