@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
+import FloatingAssistant from "~/components/assistant/FloatingAssistant.vue";
 import BaseHeader from "~/components/layouts/BaseHeader.vue";
 import BaseSide from "~/components/layouts/BaseSide.vue";
 import { useSystemStore } from "~/stores/system";
@@ -49,6 +50,7 @@ watch(
           <main id="main-content" ref="mainRef" tabindex="-1" class="app-main">
             <RouterView />
           </main>
+          <FloatingAssistant v-if="authStore.isLoggedIn" />
         </div>
       </div>
     </template>

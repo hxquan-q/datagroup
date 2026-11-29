@@ -20,7 +20,6 @@ const SubjectTableList = defineAsyncComponent(() => import("~/components/subject
 const TableRelationList = defineAsyncComponent(() => import("~/components/subject/TableRelationList.vue"));
 const TermManager = defineAsyncComponent(() => import("~/components/subject/TermManager.vue"));
 const ValidationCaseList = defineAsyncComponent(() => import("~/components/subject/ValidationCaseList.vue"));
-const AssistantPanel = defineAsyncComponent(() => import("~/components/subject/AssistantPanel.vue"));
 
 const { t } = useI18n();
 const route = useRoute("/subjects/[id]");
@@ -50,7 +49,6 @@ const tabs = computed(() => [
   { key: "terms", label: t("subject.termManagement") },
   { key: "metrics", label: t("metric.title") },
   { key: "validation", label: t("subject.validationTab") },
-  { key: "assistant", label: t("assistant.tab") },
 ]);
 
 const isDirty = computed(() => {
@@ -247,9 +245,6 @@ onMounted(() => {
       </div>
 
       <!-- Tab 5: Validation Examples -->
-      <div v-else-if="activeTab === 'assistant'" class="scope-panel">
-        <AssistantPanel :subject-id="subjectId" />
-      </div>
       <div v-else-if="activeTab === 'validation'" class="scope-panel validation-panel">
         <ValidationCaseList :subject-id="subjectId" />
       </div>
