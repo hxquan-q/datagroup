@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldNameConstants;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -17,7 +18,8 @@ import java.util.List;
 @Setter
 @FieldNameConstants
 @Entity
-@Table(name = "column_info")
+@DynamicUpdate
+@Table(name = "column_info", uniqueConstraints = @UniqueConstraint(columnNames = {"table_id", "name"}))
 public class ColumnInfoPO extends BaseResourcePO {
 
     @Serial

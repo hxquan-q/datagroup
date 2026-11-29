@@ -31,7 +31,7 @@ public class MetadataSyncLogPO extends BasePO {
 
     /** JSON array of change entries: tableName, changeType, detail. */
     @Lob
-    @Column(columnDefinition = "CLOB")
+    @Column(columnDefinition = "TEXT")
     private String changesJson;
 
     @Column(length = 2048)

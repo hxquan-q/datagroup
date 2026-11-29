@@ -157,9 +157,15 @@ public class ColumnService {
 
         Map<String, ColumnInfoPO> existingColumns = columnInfoDAO.findByTableId(tableId)
                 .stream()
-                .collect(Collectors.toMap(ColumnInfoPO::getName, Function.identity()));
+                .collect(Collectors.toMap(ColumnInfoPO::getName, Function.identity(), (existing, replacement) -> existing));
         
         List<Column> dbColumns = jdbcMetaService.getColumns(datasourceId, tableInfo.getSchema(), tableInfo.getName());
+
+        // A readable table always has columns; empty means the table was dropped or is unreachable
+        if (dbColumns.isEmpty()) {
+            throw new SQLException("Table " + tableInfo.getSchema() + "." + tableInfo.getName()
+                + " is missing or unreadable in the source database");
+        }
 
         Set<String> newColumnNames = dbColumns.stream().map(Column::name).collect(Collectors.toSet());
         List<ColumnInfoPO> removedColumns = existingColumns.values().stream()
