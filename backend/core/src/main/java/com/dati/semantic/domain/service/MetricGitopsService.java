@@ -1,0 +1,214 @@
+package com.dati.semantic.domain.service;
+
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
+import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.domain.model.MetricDimension;
+import com.dati.semantic.domain.model.MetricParameter;
+import com.dati.semantic.repository.dao.MetricDAO;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import tools.jackson.dataformat.yaml.YAMLMapper;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Round-trips metric definitions of a subject as a YAML document so they can be
+ * version-controlled, reviewed and applied through Git workflows. Import upserts by
+ * metric code inside the subject: existing codes are updated, new codes are created.
+ * All entries flow through MetricService so validation and permission checks apply.
+ */
+@Service
+@RequiredArgsConstructor
+public class MetricGitopsService {
+
+    private final MetricService metricService;
+    private final MetricDAO metricDAO;
+
+    public record ImportResult(int created, int updated, List<String> codes) {
+    }
+
+    public String exportYaml(String subjectId) {
+        List<Metric> metrics = metricService.getMetrics(subjectId, null, Pageable.unpaged()).getContent();
+        Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("version", 1);
+        doc.put("subject", subjectId);
+        List<Map<String, Object>> entries = new ArrayList<>();
+        for (Metric metric : metrics) {
+            entries.add(toYamlEntry(metric));
+        }
+        doc.put("metrics", entries);
+        return YAMLMapper.shared().writeValueAsString(doc);
+    }
+
+    public ImportResult importYaml(String subjectId, String yaml) {
+        Object parsed = YAMLMapper.shared().readValue(yaml, Object.class);
+        if (!(parsed instanceof Map<?, ?> doc)) {
+            throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
+        }
+        Object rawMetrics = doc.get("metrics");
+        if (!(rawMetrics instanceof List<?> list)) {
+            throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
+        }
+        int created = 0;
+        int updated = 0;
+        List<String> codes = new ArrayList<>();
+        for (Object entry : list) {
+            if (!(entry instanceof Map<?, ?> item)) {
+                throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
+            }
+            Metric metric = fromYamlEntry(item);
+            if (metric.getCode() == null || metric.getCode().isBlank()) {
+                throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
+            }
+            codes.add(metric.getCode());
+            var existing = metricDAO.findBySubjectIdAndCode(subjectId, metric.getCode());
+            if (existing.isPresent()) {
+                metricService.updateMetric(existing.get().getId(), metric);
+                updated++;
+            } else {
+                metricService.createMetric(subjectId, metric);
+                created++;
+            }
+        }
+        return new ImportResult(created, updated, codes);
+    }
+
+    private Map<String, Object> toYamlEntry(Metric metric) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        put(entry, "code", metric.getCode());
+        put(entry, "name", metric.getName());
+        put(entry, "description", metric.getDescription());
+        if (metric.getAliases() != null && !metric.getAliases().isEmpty()) {
+            entry.put("aliases", metric.getAliases());
+        }
+        put(entry, "owner", metric.getOwner());
+        put(entry, "grain", metric.getGrain());
+        put(entry, "time_field", metric.getTimeField());
+        put(entry, "time_zone", metric.getTimeZone());
+        if (metric.getAllowedDimensions() != null && !metric.getAllowedDimensions().isEmpty()) {
+            entry.put("allowed_dimensions", metric.getAllowedDimensions());
+        }
+        if (metric.getDimensionMappings() != null && !metric.getDimensionMappings().isEmpty()) {
+            List<Map<String, Object>> dims = new ArrayList<>();
+            for (MetricDimension dim : metric.getDimensionMappings()) {
+                Map<String, Object> d = new LinkedHashMap<>();
+                put(d, "name", dim.getName());
+                put(d, "schema", dim.getSchema());
+                put(d, "table_name", dim.getTableName());
+                put(d, "column", dim.getColumn());
+                put(d, "description", dim.getDescription());
+                dims.add(d);
+            }
+            entry.put("dimensions", dims);
+        }
+        put(entry, "measure_expression", metric.getMeasureExpression());
+        put(entry, "numerator_expression", metric.getNumeratorExpression());
+        put(entry, "denominator_expression", metric.getDenominatorExpression());
+        put(entry, "permission_dimension", metric.getPermissionDimension());
+        put(entry, "fact_schema", metric.getFactSchema());
+        put(entry, "fact_table_name", metric.getFactTableName());
+        put(entry, "sql_template", metric.getSqlTemplate());
+        if (metric.getParameters() != null && !metric.getParameters().isEmpty()) {
+            List<Map<String, Object>> params = new ArrayList<>();
+            for (MetricParameter param : metric.getParameters()) {
+                Map<String, Object> prm = new LinkedHashMap<>();
+                put(prm, "name", param.getName());
+                put(prm, "type", param.getType());
+                prm.put("required", param.isRequired());
+                put(prm, "default_value", param.getDefaultValue());
+                put(prm, "description", param.getDescription());
+                params.add(prm);
+            }
+            entry.put("parameters", params);
+        }
+        entry.put("timeout", metric.getTimeout());
+        entry.put("max_rows", metric.getMaxRows());
+        return entry;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Metric fromYamlEntry(Map<?, ?> item) {
+        Metric metric = new Metric();
+        metric.setCode(str(item.get("code")));
+        metric.setName(str(item.get("name")));
+        metric.setDescription(str(item.get("description")));
+        metric.setAliases(strList(item.get("aliases")));
+        metric.setOwner(str(item.get("owner")));
+        metric.setGrain(str(item.get("grain")));
+        metric.setTimeField(str(item.get("time_field")));
+        metric.setTimeZone(str(item.get("time_zone")));
+        metric.setAllowedDimensions(strList(item.get("allowed_dimensions")));
+        if (item.get("dimensions") instanceof List<?> dims) {
+            List<MetricDimension> mappings = new ArrayList<>();
+            for (Object dim : dims) {
+                if (dim instanceof Map<?, ?> d) {
+                    MetricDimension mapping = new MetricDimension();
+                    mapping.setName(str(d.get("name")));
+                    mapping.setSchema(str(d.get("schema")));
+                    mapping.setTableName(str(d.get("table_name")));
+                    mapping.setColumn(str(d.get("column")));
+                    mapping.setDescription(str(d.get("description")));
+                    mappings.add(mapping);
+                }
+            }
+            metric.setDimensionMappings(mappings);
+        }
+        metric.setMeasureExpression(str(item.get("measure_expression")));
+        metric.setNumeratorExpression(str(item.get("numerator_expression")));
+        metric.setDenominatorExpression(str(item.get("denominator_expression")));
+        metric.setPermissionDimension(str(item.get("permission_dimension")));
+        metric.setFactSchema(str(item.get("fact_schema")));
+        metric.setFactTableName(str(item.get("fact_table_name")));
+        metric.setSqlTemplate(str(item.get("sql_template")));
+        if (item.get("parameters") instanceof List<?> params) {
+            List<MetricParameter> parameters = new ArrayList<>();
+            for (Object param : params) {
+                if (param instanceof Map<?, ?> prm) {
+                    MetricParameter parameter = new MetricParameter();
+                    parameter.setName(str(prm.get("name")));
+                    parameter.setType(str(prm.get("type")));
+                    parameter.setRequired(Boolean.TRUE.equals(prm.get("required")));
+                    parameter.setDefaultValue(str(prm.get("default_value")));
+                    parameter.setDescription(str(prm.get("description")));
+                    parameters.add(parameter);
+                }
+            }
+            metric.setParameters(parameters);
+        }
+        if (item.get("timeout") instanceof Number timeout) {
+            metric.setTimeout(timeout.intValue());
+        }
+        if (item.get("max_rows") instanceof Number maxRows) {
+            metric.setMaxRows(maxRows.intValue());
+        }
+        return metric;
+    }
+
+    private static void put(Map<String, Object> map, String key, String value) {
+        if (value != null && !value.isBlank()) {
+            map.put(key, value);
+        }
+    }
+
+    private static String str(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static List<String> strList(Object value) {
+        if (!(value instanceof List<?> list)) {
+            return new ArrayList<>();
+        }
+        List<String> result = new ArrayList<>();
+        for (Object item : list) {
+            if (item != null) {
+                result.add(String.valueOf(item));
+            }
+        }
+        return result;
+    }
+}

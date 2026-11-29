@@ -1,0 +1,141 @@
+package com.dati.semantic.domain.service;
+
+import com.dati.base.exception.DatiException;
+import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.domain.model.MetricDimension;
+import com.dati.semantic.repository.dao.MetricDAO;
+import com.dati.semantic.repository.po.MetricPO;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("MetricGitopsService unit tests")
+class MetricGitopsServiceTest {
+
+    @Mock
+    private MetricService metricService;
+
+    @Mock
+    private MetricDAO metricDAO;
+
+    @InjectMocks
+    private MetricGitopsService gitopsService;
+
+    private Metric sampleMetric() {
+        Metric metric = new Metric();
+        metric.setCode("fpy");
+        metric.setName("First Pass Yield");
+        metric.setDescription("Ratio of units passing first inspection");
+        metric.setAliases(List.of("一次通过率"));
+        metric.setGrain("inspection");
+        metric.setTimeField("inspect_time");
+        metric.setNumeratorExpression("COUNT(DISTINCT CASE WHEN first_pass = 1 THEN sn END)");
+        metric.setDenominatorExpression("COUNT(DISTINCT sn)");
+        metric.setPermissionDimension("line");
+        metric.setFactTableName("mes_inspection");
+        MetricDimension dim = new MetricDimension();
+        dim.setName("line");
+        dim.setTableName("mes_inspection");
+        dim.setColumn("line_code");
+        metric.setDimensionMappings(List.of(dim));
+        metric.setTimeout(30);
+        metric.setMaxRows(1000);
+        return metric;
+    }
+
+    @Test
+    @DisplayName("export produces yaml containing metric definitions")
+    void exportProducesYaml() {
+        when(metricService.getMetrics(eq("subject-1"), any(), any()))
+            .thenReturn(new PageImpl<>(List.of(sampleMetric())));
+
+        String yaml = gitopsService.exportYaml("subject-1");
+
+        assertThat(yaml).contains("code: \"fpy\"").containsIgnoringCase("fpy");
+        assertThat(yaml).contains("numerator_expression");
+        assertThat(yaml).contains("line_code");
+        assertThat(yaml).contains("一次通过率");
+    }
+
+    @Test
+    @DisplayName("import creates metrics that do not exist yet")
+    void importCreatesNewMetrics() {
+        when(metricDAO.findBySubjectIdAndCode("subject-1", "fpy")).thenReturn(Optional.empty());
+        when(metricService.createMetric(eq("subject-1"), any())).thenAnswer(inv -> inv.getArgument(1));
+
+        String yaml = "version: 1\nmetrics:\n  - code: fpy\n    name: First Pass Yield\n"
+            + "    numerator_expression: COUNT(a)\n    denominator_expression: COUNT(b)\n"
+            + "    fact_table_name: mes_inspection\n    time_field: inspect_time\n";
+        MetricGitopsService.ImportResult result = gitopsService.importYaml("subject-1", yaml);
+
+        assertThat(result.created()).isEqualTo(1);
+        assertThat(result.updated()).isZero();
+        assertThat(result.codes()).containsExactly("fpy");
+        verify(metricService).createMetric(eq("subject-1"), any());
+        verify(metricService, never()).updateMetric(any(), any());
+    }
+
+    @Test
+    @DisplayName("import updates metrics whose code already exists")
+    void importUpdatesExistingMetrics() {
+        MetricPO existing = new MetricPO();
+        existing.setId("metric-1");
+        when(metricDAO.findBySubjectIdAndCode("subject-1", "fpy")).thenReturn(Optional.of(existing));
+        when(metricService.updateMetric(eq("metric-1"), any())).thenAnswer(inv -> new Metric());
+
+        String yaml = "version: 1\nmetrics:\n  - code: fpy\n    name: Renamed\n";
+        MetricGitopsService.ImportResult result = gitopsService.importYaml("subject-1", yaml);
+
+        assertThat(result.updated()).isEqualTo(1);
+        assertThat(result.created()).isZero();
+        verify(metricService).updateMetric(eq("metric-1"), any());
+    }
+
+    @Test
+    @DisplayName("import rejects documents without a metrics list")
+    void importRejectsInvalidDocument() {
+        assertThatThrownBy(() -> gitopsService.importYaml("subject-1", "version: 1\nfoo: bar\n"))
+            .isInstanceOf(DatiException.class);
+    }
+
+    @Test
+    @DisplayName("exported yaml round-trips through import")
+    void exportImportRoundTrip() {
+        Metric original = sampleMetric();
+        when(metricService.getMetrics(eq("subject-1"), any(), any()))
+            .thenReturn(new PageImpl<>(List.of(original)));
+        String yaml = gitopsService.exportYaml("subject-1");
+
+        when(metricDAO.findBySubjectIdAndCode("subject-1", "fpy")).thenReturn(Optional.empty());
+        final Metric[] captured = new Metric[1];
+        when(metricService.createMetric(eq("subject-1"), any())).thenAnswer(inv -> {
+            captured[0] = inv.getArgument(1);
+            return captured[0];
+        });
+
+        gitopsService.importYaml("subject-1", yaml);
+
+        assertThat(captured[0].getCode()).isEqualTo("fpy");
+        assertThat(captured[0].getNumeratorExpression()).isEqualTo(original.getNumeratorExpression());
+        assertThat(captured[0].getAliases()).containsExactly("一次通过率");
+        assertThat(captured[0].getDimensionMappings()).hasSize(1);
+        assertThat(captured[0].getDimensionMappings().getFirst().getColumn()).isEqualTo("line_code");
+        assertThat(captured[0].getTimeout()).isEqualTo(30);
+    }
+}
