@@ -5,6 +5,10 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.AssistantArtifacts;
+import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
+import com.dati.semantic.domain.model.AssistantArtifacts.Source;
+import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.Term;
 import com.dati.semantic.repository.dao.MetricDAO;
@@ -17,10 +21,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.function.Consumer;
 
 /**
  * Conversational semantic assistant. The model can read the catalog and draft
@@ -34,13 +43,14 @@ public class AssistantChatService {
 
     private static final int MAX_ROUNDS = 6;
     private static final int MAX_HISTORY = 20;
+    public static final Duration TURN_TIMEOUT = Duration.ofSeconds(90);
 
     /** A change the user still has to confirm. */
     public record Proposal(String kind, String targetId, String targetName, String field,
-                           String currentValue, String proposedValue, String reason) {
+                           String currentValue, String proposedValue, String reason, String objectVersion) {
     }
 
-    public record ChatReply(String reply, List<Proposal> proposals, boolean llmConfigured) {
+    public record ChatReply(String reply, List<Proposal> proposals, boolean llmConfigured, AssistantArtifacts artifacts) {
     }
 
     private static final List<String> METRIC_FIELDS = List.of(
@@ -54,11 +64,13 @@ public class AssistantChatService {
     private final MetricService metricService;
     private final TermService termService;
     private final PermissionService permissionService;
+    private final AssistantToolScope scopes;
+    private final AssistantGovernedQuery queries;
 
     public AssistantChatService(AssistantChatLlmClient llmClient, SubjectDAO subjectDAO,
                                 MetricDAO metricDAO, TermDAO termDAO,
                                 MetricService metricService, TermService termService,
-                                PermissionService permissionService) {
+                                PermissionService permissionService, AssistantToolScope scopes, AssistantGovernedQuery queries) {
         this.llmClient = llmClient;
         this.subjectDAO = subjectDAO;
         this.metricDAO = metricDAO;
@@ -66,6 +78,8 @@ public class AssistantChatService {
         this.metricService = metricService;
         this.termService = termService;
         this.permissionService = permissionService;
+        this.scopes = scopes;
+        this.queries = queries;
     }
 
     /**
@@ -73,12 +87,15 @@ public class AssistantChatService {
      * proposals; the loop executes them server-side and feeds results back until
      * the model produces a final reply.
      */
-    public ChatReply chat(List<Map<String, String>> history) {
+    public ChatReply chat(List<Map<String, String>> history, AssistantPageContext context, Consumer<String> deltas) {
         if (!llmClient.configured()) {
-            return new ChatReply(null, List.of(), false);
+            return new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY);
         }
+        var scope = scopes.resolve(context);
+        var tools = new TurnTools(scope);
         List<Map<String, Object>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", systemPrompt()));
+        messages.add(Map.of("role", "system", "content", systemPrompt() + (context == null ? "" :
+            "\nCurrent page scope (server-verified): " + JsonUtils.toJson(context))));
         int start = Math.max(0, history.size() - MAX_HISTORY);
         for (Map<String, String> msg : history.subList(start, history.size())) {
             String role = msg.get("role");
@@ -88,15 +105,19 @@ public class AssistantChatService {
             messages.add(Map.of("role", role, "content", msg.getOrDefault("content", "")));
         }
 
+        long deadline = System.nanoTime() + TURN_TIMEOUT.toNanos();
         List<Proposal> proposals = new ArrayList<>();
         for (int round = 0; round < MAX_ROUNDS; round++) {
-            AssistantChatLlmClient.ChatResult result = llmClient.chat(messages, toolSchemas());
+            AssistantChatLlmClient.ChatResult result = llmClient.chat(messages, toolSchemas(scope.serviceId() != null),
+                remaining(deadline), deltas);
+            remaining(deadline);
             messages.add(result.rawAssistantMessage());
             if (result.toolCalls().isEmpty()) {
-                return new ChatReply(result.content(), proposals, true);
+                return new ChatReply(result.content(), proposals, true, tools.artifacts());
             }
             for (AssistantChatLlmClient.ToolCall call : result.toolCalls()) {
-                String toolResult = executeTool(call, proposals);
+                remaining(deadline);
+                String toolResult = executeTool(call, proposals, tools);
                 Map<String, Object> toolMessage = new LinkedHashMap<>();
                 toolMessage.put("role", "tool");
                 toolMessage.put("tool_call_id", call.id());
@@ -105,58 +126,71 @@ public class AssistantChatService {
             }
         }
         return new ChatReply("Reached the maximum number of reasoning rounds; please narrow the request.",
-            proposals, true);
+            proposals, true, tools.artifacts());
     }
 
-    private String executeTool(AssistantChatLlmClient.ToolCall call, List<Proposal> proposals) {
+    private Duration remaining(long deadline) {
+        long remaining = deadline - System.nanoTime();
+        if (Thread.currentThread().isInterrupted() || remaining <= 0) {
+            throw new CancellationException("Assistant turn ended");
+        }
+        return Duration.ofNanos(remaining);
+    }
+
+    private String executeTool(AssistantChatLlmClient.ToolCall call, List<Proposal> proposals, TurnTools tools) {
         try {
             JsonNode args = JsonUtils.parseJson(call.argumentsJson());
             return switch (call.name()) {
-                case "list_subjects" -> listSubjects();
+                case "list_subjects" -> listSubjects(tools);
                 case "search_metrics" -> searchMetrics(args.path("keyword").asText(""),
-                    args.path("subject_id").asText(null));
+                    args.path("subject_id").asText(null), tools);
                 case "search_terms" -> searchTerms(args.path("keyword").asText(""),
-                    args.path("subject_id").asText(null));
-                case "get_metric_detail" -> metricDetail(args.path("id").asText(""));
-                case "get_term_detail" -> termDetail(args.path("id").asText(""));
-                case "propose_change" -> proposeChange(args, proposals);
+                    args.path("subject_id").asText(null), tools);
+                case "get_metric_detail" -> metricDetail(args.path("id").asText(""), tools);
+                case "get_term_detail" -> termDetail(args.path("id").asText(""), tools);
+                case "propose_change" -> proposeChange(args, proposals, tools);
+                case "inspect_metric" -> inspectMetric(args.path("metric").asText(""), tools);
+                case "query_metric" -> queryMetric(call.argumentsJson(), args.path("metric").asText(""), tools);
                 default -> "{\"error\": \"unknown tool\"}";
             };
         } catch (DatiException e) {
-            return "{\"error\": \"" + e.getMessage().replace("\"", "'") + "\"}";
+            return JsonUtils.toJson(Map.of("error", e.getMessage()));
+        } catch (CancellationException e) {
+            throw e;
         } catch (RuntimeException e) {
             log.warn("Assistant tool {} failed: {}", call.name(), e.getMessage());
             return "{\"error\": \"tool execution failed\"}";
         }
     }
 
-    private List<SubjectPO> accessibleSubjects() {
+    private List<SubjectPO> accessibleSubjects(AssistantToolScope.Scope scope) {
         List<SubjectPO> result = new ArrayList<>();
         for (SubjectPO po : subjectDAO.findAll()) {
-            if (permissionService.canSubject(po.getId(), Permission.VIEW)) {
+            if (canAccess(po.getId(), scope)) {
                 result.add(po);
             }
         }
         return result;
     }
 
-    private String listSubjects() {
+    private String listSubjects(TurnTools tools) {
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (SubjectPO po : accessibleSubjects()) {
+        for (SubjectPO po : accessibleSubjects(tools.scope)) {
+            tools.source("subject", po.getId(), po.getName(), po.getId());
             rows.add(Map.of("id", po.getId(), "name", po.getName(),
                 "description", po.getDescription() == null ? "" : po.getDescription()));
         }
         return JsonUtils.toJson(Map.of("subjects", rows));
     }
 
-    private boolean canAccess(String subjectId) {
-        return subjectId != null && permissionService.canSubject(subjectId, Permission.VIEW);
+    private boolean canAccess(String subjectId, AssistantToolScope.Scope scope) {
+        return subjectId != null && scope.includes(subjectId) && permissionService.canSubject(subjectId, Permission.VIEW);
     }
 
-    private String searchMetrics(String keyword, String subjectId) {
+    private String searchMetrics(String keyword, String subjectId, TurnTools tools) {
         String kw = keyword == null ? "" : keyword.toLowerCase();
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (SubjectPO subject : accessibleSubjects()) {
+        for (SubjectPO subject : accessibleSubjects(tools.scope)) {
             if (subjectId != null && !subjectId.isBlank() && !subject.getId().equals(subjectId)) {
                 continue;
             }
@@ -166,6 +200,8 @@ public class AssistantChatService {
                 if (!kw.isBlank() && !haystack.contains(kw)) {
                     continue;
                 }
+                tools.discovered.add(po.getId());
+                tools.source("metric", po.getId(), po.getName(), subject.getId());
                 rows.add(Map.of("id", po.getId(), "code", nullSafe(po.getCode()), "name", nullSafe(po.getName()),
                     "subject_id", subject.getId(), "subject_name", nullSafe(subject.getName())));
                 if (rows.size() >= 20) {
@@ -176,10 +212,10 @@ public class AssistantChatService {
         return JsonUtils.toJson(Map.of("metrics", rows));
     }
 
-    private String searchTerms(String keyword, String subjectId) {
+    private String searchTerms(String keyword, String subjectId, TurnTools tools) {
         String kw = keyword == null ? "" : keyword.toLowerCase();
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (SubjectPO subject : accessibleSubjects()) {
+        for (SubjectPO subject : accessibleSubjects(tools.scope)) {
             if (subjectId != null && !subjectId.isBlank() && !subject.getId().equals(subjectId)) {
                 continue;
             }
@@ -189,6 +225,7 @@ public class AssistantChatService {
                 if (!kw.isBlank() && !haystack.contains(kw)) {
                     continue;
                 }
+                tools.source("term", po.getId(), po.getName(), subject.getId());
                 rows.add(Map.of("id", po.getId(), "name", nullSafe(po.getName()),
                     "subject_id", subject.getId(), "subject_name", nullSafe(subject.getName())));
                 if (rows.size() >= 20) {
@@ -199,12 +236,13 @@ public class AssistantChatService {
         return JsonUtils.toJson(Map.of("terms", rows));
     }
 
-    private String metricDetail(String id) {
+    private String metricDetail(String id, TurnTools tools) {
         MetricPO po = metricDAO.findById(id)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, id));
-        if (!canAccess(po.getSubjectId())) {
+        if (!canAccess(po.getSubjectId(), tools.scope)) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
+        tools.source("metric", po.getId(), po.getName(), po.getSubjectId());
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("id", po.getId());
         detail.put("code", nullSafe(po.getCode()));
@@ -221,12 +259,13 @@ public class AssistantChatService {
         return JsonUtils.toJson(detail);
     }
 
-    private String termDetail(String id) {
+    private String termDetail(String id, TurnTools tools) {
         TermPO po = termDAO.findById(id)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_TERM_NOT_FOUND, id));
-        if (!canAccess(po.getSubjectId())) {
+        if (!canAccess(po.getSubjectId(), tools.scope)) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
+        tools.source("term", po.getId(), po.getName(), po.getSubjectId());
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("id", po.getId());
         detail.put("name", nullSafe(po.getName()));
@@ -235,7 +274,7 @@ public class AssistantChatService {
         return JsonUtils.toJson(detail);
     }
 
-    private String proposeChange(JsonNode args, List<Proposal> proposals) {
+    private String proposeChange(JsonNode args, List<Proposal> proposals, TurnTools tools) {
         String kind = args.path("kind").asText("");
         String targetId = args.path("target_id").asText("");
         String field = args.path("field").asText("");
@@ -246,6 +285,7 @@ public class AssistantChatService {
         }
 
         String current;
+        String version;
         String targetName;
         String subjectId;
         if ("metric".equals(kind)) {
@@ -257,6 +297,7 @@ public class AssistantChatService {
             subjectId = po.getSubjectId();
             targetName = po.getName();
             current = metricField(po, field);
+            version = metricVersion(po);
         } else if ("term".equals(kind)) {
             if (!TERM_FIELDS.contains(field)) {
                 return "{\"error\": \"unsupported term field\"}";
@@ -266,13 +307,15 @@ public class AssistantChatService {
             subjectId = po.getSubjectId();
             targetName = po.getName();
             current = termField(po, field);
+            version = Objects.toString(po.getUpdatedAt());
         } else {
             return "{\"error\": \"kind must be metric or term\"}";
         }
-        if (!permissionService.canSubject(subjectId, Permission.EDIT)) {
+        if (!tools.scope.includes(subjectId) || !permissionService.canSubject(subjectId, Permission.EDIT)) {
             return "{\"error\": \"no edit permission on the owning subject\"}";
         }
-        proposals.add(new Proposal(kind, targetId, targetName, field, current, value, reason));
+        proposals.add(new Proposal(kind, targetId, targetName, field, current, value, reason, version));
+        tools.source(kind, targetId, targetName, subjectId);
         return "{\"status\": \"proposal_created\", \"note\": \"the change is a draft until the user confirms it in the UI\"}";
     }
 
@@ -297,10 +340,12 @@ public class AssistantChatService {
      * Applies one user-confirmed proposal through the domain services, which
      * re-enforce edit permission. Re-applying the same value reports already_applied.
      */
-    public String applyProposal(Proposal proposal) {
+    String applyProposal(Proposal proposal) {
         if ("metric".equals(proposal.kind())) {
-            MetricPO po = metricDAO.findById(proposal.targetId())
+            MetricPO po = metricDAO.lockById(proposal.targetId())
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, proposal.targetId()));
+            permissionService.requireSubject(po.getSubjectId(), Permission.EDIT);
+            requireCurrent(proposal, metricVersion(po), metricField(po, proposal.field()));
             if (metricField(po, proposal.field()).equals(proposal.proposedValue())) {
                 return "already_applied";
             }
@@ -328,8 +373,10 @@ public class AssistantChatService {
             return "applied";
         }
         if ("term".equals(proposal.kind())) {
-            TermPO po = termDAO.findById(proposal.targetId())
+            TermPO po = termDAO.lockById(proposal.targetId())
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_TERM_NOT_FOUND, proposal.targetId()));
+            permissionService.requireSubject(po.getSubjectId(), Permission.EDIT);
+            requireCurrent(proposal, Objects.toString(po.getUpdatedAt()), termField(po, proposal.field()));
             if (termField(po, proposal.field()).equals(proposal.proposedValue())) {
                 return "already_applied";
             }
@@ -348,6 +395,16 @@ public class AssistantChatService {
             return "applied";
         }
         throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "unsupported kind " + proposal.kind());
+    }
+
+    private String metricVersion(MetricPO po) {
+        return po.getRevision() + "@" + po.getUpdatedAt();
+    }
+
+    private void requireCurrent(Proposal proposal, String version, String current) {
+        if (!Objects.equals(proposal.objectVersion(), version) || !Objects.equals(proposal.currentValue(), current)) {
+            throw new DatiException(ErrorCode.SM_ASSISTANT_CONFLICT);
+        }
     }
 
     private List<String> splitAliases(String value) {
@@ -373,6 +430,8 @@ public class AssistantChatService {
 
             Rules:
             - Use the tools to look up real catalog data before answering; never invent IDs or definitions.
+            - When governed query tools are available, search_metrics first, then inspect_metric to
+              discover the allowed parameters, then query_metric. Explain any truncation reported by the tool.
             - When explaining a metric, cover its numerator/denominator or measure expression, grain,
               time field, and permission dimension in plain business language.
             - Any modification must go through propose_change exactly once per field. Never claim a
@@ -384,7 +443,7 @@ public class AssistantChatService {
             """;
     }
 
-    private List<Map<String, Object>> toolSchemas() {
+    private List<Map<String, Object>> toolSchemas(boolean governedQuery) {
         List<Map<String, Object>> tools = new ArrayList<>();
         tools.add(tool("list_subjects", "List subjects the current user can view",
             Map.of("type", "object", "properties", Map.of())));
@@ -402,6 +461,17 @@ public class AssistantChatService {
         tools.add(tool("get_term_detail", "Get the full definition of a business term by id",
             Map.of("type", "object", "properties", Map.of("id", Map.of("type", "string")),
                 "required", List.of("id"))));
+        if (governedQuery) {
+            tools.add(tool("inspect_metric", "Inspect the governed metric parameters before querying; use a metric ID from search_metrics",
+                Map.of("type", "object", "properties", Map.of("metric", Map.of("type", "string")),
+                    "required", List.of("metric"))));
+            tools.add(tool("query_metric", "Run the inspected governed metric in the current MCP service, read-only",
+                Map.of("type", "object", "properties", Map.of(
+                    "metric", Map.of("type", "string"),
+                    "arguments", Map.of("type", "object"),
+                    "dimensions", Map.of("type", "array", "items", Map.of("type", "string"))),
+                    "required", List.of("metric"))));
+        }
         tools.add(tool("propose_change", "Draft a change to a metric or term field. Creates a proposal "
                 + "the user must confirm; never writes directly.",
             Map.of("type", "object", "properties", Map.of(
@@ -420,5 +490,43 @@ public class AssistantChatService {
         function.put("description", description);
         function.put("parameters", schema);
         return Map.of("type", "function", "function", function);
+    }
+
+    private String inspectMetric(String id, TurnTools tools) {
+        if (!tools.discovered.contains(id)) throw new DatiException(ErrorCode.INVALID_PARAMETER, "search for the metric first");
+        var inspection = queries.inspect(tools.scope.serviceId(), id);
+        if (!id.equals(inspection.metric().metricId()) || !canAccess(inspection.metric().subjectId(), tools.scope)) {
+            throw new DatiException(ErrorCode.PERMISSION_DENIED);
+        }
+        tools.inspected.add(id);
+        return JsonUtils.toJson(inspection);
+    }
+
+    private String queryMetric(String json, String id, TurnTools tools) {
+        if (!tools.inspected.contains(id)) throw new DatiException(ErrorCode.INVALID_PARAMETER, "inspect the metric first");
+        if (tools.results.size() >= 3) throw new DatiException(ErrorCode.INVALID_PARAMETER, "query limit reached");
+        var results = queries.query(tools.scope.serviceId(), JsonUtils.toMap(json));
+        tools.results.addAll(results);
+        return JsonUtils.toJson(Map.of("results", results));
+    }
+
+    private static final class TurnTools {
+        final AssistantToolScope.Scope scope;
+        final Map<String, Source> sources = new LinkedHashMap<>();
+        final HashSet<String> discovered = new HashSet<>();
+        final HashSet<String> inspected = new HashSet<>();
+        final List<QueryResult> results = new ArrayList<>();
+
+        TurnTools(AssistantToolScope.Scope scope) {
+            this.scope = scope;
+        }
+
+        void source(String kind, String id, String name, String subjectId) {
+            if (sources.size() < 12) sources.putIfAbsent(kind + ":" + id, new Source(kind, id, name, subjectId));
+        }
+
+        AssistantArtifacts artifacts() {
+            return new AssistantArtifacts(List.copyOf(sources.values()), List.copyOf(results));
+        }
     }
 }

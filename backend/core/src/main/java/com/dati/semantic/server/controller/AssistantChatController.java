@@ -1,15 +1,29 @@
 package com.dati.semantic.server.controller;
 
+import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
+import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.service.AssistantChatService;
-import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
-import com.dati.semantic.domain.service.AssistantChatService.Proposal;
+import com.dati.semantic.domain.service.AssistantConversationService;
+import com.dati.semantic.domain.service.AssistantConversationService.Conversation;
+import com.dati.semantic.domain.service.AssistantConversationService.ConversationDetail;
+import com.dati.semantic.domain.service.AssistantConversationService.SavedProposal;
+import com.dati.semantic.domain.service.AssistantProposalService;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
-import java.util.Map;
+import java.util.concurrent.CancellationException;
 
 /**
  * Conversational semantic assistant endpoints. Chat is read-only: the model may
@@ -20,31 +34,83 @@ import java.util.Map;
 @RequestMapping("/v1/assistant")
 public class AssistantChatController {
 
-    public record ChatRequest(List<Map<String, String>> messages) {
-    }
-
-    public record ApplyRequest(String kind, String target_id, String target_name, String field,
-                               String current_value, String proposed_value, String reason) {
-    }
-
-    public record ApplyResponse(String result) {
-    }
+    public record ChatRequest(String conversationId, String message, Boolean retry, AssistantPageContext context) {}
+    public record RenameRequest(String title) {}
 
     private final AssistantChatService chatService;
+    private final AssistantConversationService conversations;
+    private final AssistantProposalService proposals;
+    private final AssistantTurnStream streams;
 
-    public AssistantChatController(AssistantChatService chatService) {
+    public AssistantChatController(AssistantChatService chatService, AssistantConversationService conversations,
+                                   AssistantProposalService proposals, AssistantTurnStream streams) {
         this.chatService = chatService;
+        this.conversations = conversations;
+        this.proposals = proposals;
+        this.streams = streams;
     }
 
-    @PostMapping("/chat")
-    public ChatReply chat(@RequestBody ChatRequest request) {
-        return chatService.chat(request.messages() == null ? List.of() : request.messages());
+    @GetMapping("/conversations")
+    public List<Conversation> list() {
+        return conversations.list(actor());
     }
 
-    @PostMapping("/proposals/apply")
-    public ApplyResponse apply(@RequestBody ApplyRequest request) {
-        Proposal proposal = new Proposal(request.kind(), request.target_id(), request.target_name(),
-            request.field(), request.current_value(), request.proposed_value(), request.reason());
-        return new ApplyResponse(chatService.applyProposal(proposal));
+    @PostMapping("/conversations")
+    public Conversation create() {
+        return conversations.create(actor());
+    }
+
+    @GetMapping("/conversations/{id}")
+    public ConversationDetail read(@PathVariable String id) {
+        return conversations.read(actor(), id);
+    }
+
+    @PatchMapping("/conversations/{id}")
+    public Conversation rename(@PathVariable String id, @RequestBody RenameRequest request) {
+        return conversations.rename(actor(), id, request.title());
+    }
+
+    @DeleteMapping("/conversations/{id}")
+    public ResponseEntity<Void> delete(@PathVariable String id) {
+        conversations.delete(actor(), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> chat(@RequestBody ChatRequest request) {
+        String userId = actor();
+        if (request.conversationId() == null || request.conversationId().isBlank()) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "conversation_id");
+        }
+        var started = conversations.start(userId, request.conversationId(), request.message(), Boolean.TRUE.equals(request.retry()),
+            request.context());
+        var emitter = streams.open(RequestContext.getUser(), started.conversationId(), deltas -> {
+            var reply = chatService.chat(started.history(), started.context(), deltas);
+            if (Thread.currentThread().isInterrupted()) throw new CancellationException("Assistant turn ended");
+            return conversations.finish(userId, started, reply);
+        }, () -> conversations.fail(userId, started));
+        return ResponseEntity.ok().header("X-Accel-Buffering", "no").header("Cache-Control", "no-store").body(emitter);
+    }
+
+    @DeleteMapping("/conversations/{id}/active-turn")
+    public ResponseEntity<Void> cancel(@PathVariable String id) {
+        streams.cancel(actor(), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/proposals/{id}/apply")
+    public SavedProposal apply(@PathVariable String id) {
+        return proposals.decide(actor(), id, true);
+    }
+
+    @PostMapping("/proposals/{id}/reject")
+    public SavedProposal reject(@PathVariable String id) {
+        return proposals.decide(actor(), id, false);
+    }
+
+    private String actor() {
+        String id = RequestContext.currentUserId();
+        if (id == null) throw new DatiException(ErrorCode.AUTH_TOKEN_REQUIRED);
+        return id;
     }
 }

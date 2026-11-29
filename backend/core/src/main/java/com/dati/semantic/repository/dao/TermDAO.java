@@ -1,9 +1,11 @@
 package com.dati.semantic.repository.dao;
 
 import com.dati.semantic.repository.po.TermPO;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -13,6 +15,10 @@ import java.util.Optional;
 
 @Repository
 public interface TermDAO extends JpaRepository<TermPO, String> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM TermPO t WHERE t.id = :id")
+    Optional<TermPO> lockById(String id);
 
     Optional<TermPO> findBySubjectIdAndName(String subjectId, String name);
 

@@ -1,7 +1,11 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.base.exception.DatiException;
+import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
+import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
 import com.dati.semantic.domain.service.AssistantChatService.Proposal;
 import com.dati.semantic.repository.dao.MetricDAO;
@@ -13,11 +17,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -36,6 +43,8 @@ class AssistantChatServiceTest {
     private MetricService metricService;
     private TermService termService;
     private PermissionService permissionService;
+    private AssistantToolScope scopes;
+    private AssistantGovernedQuery queries;
     private AssistantChatService service;
 
     @BeforeEach
@@ -47,8 +56,11 @@ class AssistantChatServiceTest {
         metricService = mock(MetricService.class);
         termService = mock(TermService.class);
         permissionService = mock(PermissionService.class);
+        scopes = mock(AssistantToolScope.class);
+        queries = mock(AssistantGovernedQuery.class);
+        when(scopes.resolve(null)).thenReturn(new AssistantToolScope.Scope(null, null));
         service = new AssistantChatService(llmClient, subjectDAO, metricDAO, termDAO,
-            metricService, termService, permissionService);
+            metricService, termService, permissionService, scopes, queries);
         when(llmClient.configured()).thenReturn(true);
     }
 
@@ -65,6 +77,7 @@ class AssistantChatServiceTest {
         metric.setNumeratorExpression("count_first_pass");
         when(metricDAO.findBySubjectId("s1")).thenReturn(List.of(metric));
         when(metricDAO.findById("m1")).thenReturn(Optional.of(metric));
+        when(metricDAO.lockById("m1")).thenReturn(Optional.of(metric));
     }
 
     private AssistantChatLlmClient.ChatResult toolCallResult(String name, String args) {
@@ -79,17 +92,72 @@ class AssistantChatServiceTest {
     }
 
     @Test
+    void forwardsTextDeltasAndReturnsTheFinalReply() {
+        when(llmClient.chat(anyList(), anyList(), any(), any())).thenAnswer(call -> {
+            java.util.function.Consumer<String> deltas = call.getArgument(3);
+            deltas.accept("Found ");
+            deltas.accept("FPY");
+            return finalReply("Found FPY");
+        });
+        var chunks = new ArrayList<String>();
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, chunks::add);
+        assertThat(chunks).containsExactly("Found ", "FPY");
+        assertThat(reply.reply()).isEqualTo("Found FPY");
+    }
+
+    @Test
     @DisplayName("chat loops tool calls and returns the final reply")
     void chatToolLoop() {
         seedCatalog();
-        when(llmClient.chat(anyList(), anyList()))
+        when(llmClient.chat(anyList(), anyList(), any(), any()))
             .thenReturn(toolCallResult("search_metrics", "{\"keyword\": \"yield\"}"))
             .thenReturn(finalReply("Found the FPY metric"));
 
-        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")));
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, ignored -> {});
 
         assertThat(reply.reply()).isEqualTo("Found the FPY metric");
         assertThat(reply.llmConfigured()).isTrue();
+        assertThat(reply.artifacts().sources()).singleElement().satisfies(source -> {
+            assertThat(source.id()).isEqualTo("m1");
+            assertThat(source.subjectId()).isEqualTo("s1");
+        });
+    }
+
+    @Test
+    void aMetricOutsideThePageScopeIsNotCited() {
+        seedCatalog();
+        var context = new AssistantPageContext("s2", null, null, null);
+        when(scopes.resolve(context)).thenReturn(new AssistantToolScope.Scope(Set.of("s2"), null));
+        when(llmClient.chat(anyList(), anyList(), any(), any()))
+            .thenReturn(toolCallResult("get_metric_detail", "{\"id\": \"m1\"}"))
+            .thenReturn(finalReply("That metric is outside this subject"));
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "show FPY")), context, ignored -> {});
+        assertThat(reply.artifacts().sources()).isEmpty();
+    }
+
+    @Test
+    void onlySearchThenInspectUnlocksAQueryInTheCurrentService() {
+        seedCatalog();
+        var context = new AssistantPageContext(null, "service", null, null);
+        when(scopes.resolve(context)).thenReturn(new AssistantToolScope.Scope(Set.of("s1"), "service"));
+        var detail = new MetricInspection.MetricDetail("m1", "s1", null, null, null, List.of(),
+            null, null, null, null, true, null, null, null, null, null, null, 1);
+        when(queries.inspect("service", "m1")).thenReturn(new MetricInspection(detail, List.of(), List.of(), List.of(), null));
+        var rows = new QueryResult(List.of("yield"), List.of(List.of(17)), false);
+        when(queries.query("service", Map.of("metric", "m1"))).thenReturn(List.of(rows));
+        when(llmClient.chat(anyList(), anyList(), any(), any())).thenReturn(
+            toolCallResult("get_metric_detail", "{\"id\":\"m1\"}"),
+            toolCallResult("inspect_metric", "{\"metric\":\"m1\"}"),
+            toolCallResult("search_metrics", "{\"keyword\":\"yield\"}"),
+            toolCallResult("inspect_metric", "{\"metric\":\"m1\"}"),
+            toolCallResult("query_metric", "{\"metric\":\"m1\"}"),
+            finalReply("The yield is 17"));
+
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "query yield")), context, ignored -> {});
+
+        verify(queries).inspect("service", "m1");
+        verify(queries).query("service", Map.of("metric", "m1"));
+        assertThat(reply.artifacts().results()).containsExactly(rows);
     }
 
     @Test
@@ -97,13 +165,13 @@ class AssistantChatServiceTest {
     void proposeChange() {
         seedCatalog();
         when(permissionService.canSubject("s1", Permission.EDIT)).thenReturn(true);
-        when(llmClient.chat(anyList(), anyList()))
+        when(llmClient.chat(anyList(), anyList(), any(), any()))
             .thenReturn(toolCallResult("propose_change",
                 "{\"kind\": \"metric\", \"target_id\": \"m1\", \"field\": \"description\","
                     + " \"proposed_value\": \"ratio of first-pass units\", \"reason\": \"user asked\"}"))
             .thenReturn(finalReply("Drafted the change, please confirm"));
 
-        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "update fpy description")));
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "update fpy description")), null, ignored -> {});
 
         assertThat(reply.proposals()).hasSize(1);
         Proposal p = reply.proposals().get(0);
@@ -118,22 +186,22 @@ class AssistantChatServiceTest {
     void proposeChangeNoPermission() {
         seedCatalog();
         when(permissionService.canSubject("s1", Permission.EDIT)).thenReturn(false);
-        when(llmClient.chat(anyList(), anyList()))
+        when(llmClient.chat(anyList(), anyList(), any(), any()))
             .thenReturn(toolCallResult("propose_change",
                 "{\"kind\": \"metric\", \"target_id\": \"m1\", \"field\": \"description\","
                     + " \"proposed_value\": \"x\", \"reason\": \"r\"}"))
             .thenReturn(finalReply("No permission"));
 
-        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "change it")));
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "change it")), null, ignored -> {});
 
         assertThat(reply.proposals()).isEmpty();
     }
 
     @Test
-    @DisplayName("applyProposal writes through the domain service and is idempotent")
+    @DisplayName("applyProposal writes through the domain service and detects a stale preview")
     void applyProposal() {
         seedCatalog();
-        Proposal p = new Proposal("metric", "m1", "FPY", "description", "", "new desc", "r");
+        Proposal p = new Proposal("metric", "m1", "FPY", "description", "", "new desc", "r", "1@null");
 
         assertThat(service.applyProposal(p)).isEqualTo("applied");
         org.mockito.ArgumentCaptor<com.dati.semantic.domain.model.Metric> captor =
@@ -145,15 +213,16 @@ class AssistantChatServiceTest {
 
         MetricPO after = metricDAO.findById("m1").orElseThrow();
         after.setDescription("new desc");
-        assertThat(service.applyProposal(p)).isEqualTo("already_applied");
+        assertThatThrownBy(() -> service.applyProposal(p)).isInstanceOf(DatiException.class)
+            .extracting(error -> ((DatiException) error).getStatus()).isEqualTo(409);
     }
 
     @Test
     @DisplayName("chat reports not-configured without calling the model")
     void notConfigured() {
         when(llmClient.configured()).thenReturn(false);
-        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "hi")));
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "hi")), null, ignored -> {});
         assertThat(reply.llmConfigured()).isFalse();
-        verify(llmClient, never()).chat(anyList(), anyList());
+        verify(llmClient, never()).chat(anyList(), anyList(), any(), any());
     }
 }

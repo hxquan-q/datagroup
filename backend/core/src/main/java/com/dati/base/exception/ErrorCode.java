@@ -54,6 +54,7 @@ public enum ErrorCode {
     SM_ASSISTANT_LLM_FAILED("SM011", 502, "Assistant model request failed"),
     SM_ASSISTANT_NOT_CONFIGURED("SM012", 400, "Assistant is not configured: set the model API key first"),
     SM_ASSISTANT_INVALID_DRAFT("SM013", 400, "Invalid assistant draft item: {0}"),
+    SM_ASSISTANT_CONFLICT("SM014", 409, "Assistant conversation or proposal has changed"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

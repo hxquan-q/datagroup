@@ -11,12 +11,12 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
-import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.AsyncHandlerInterceptor;
 
 import java.util.Optional;
 
 @Component
-public class AuthInterceptor implements HandlerInterceptor {
+public class AuthInterceptor implements AsyncHandlerInterceptor {
 
     private static final String BEARER_CHALLENGE = "Bearer";
 
@@ -44,6 +44,11 @@ public class AuthInterceptor implements HandlerInterceptor {
         throw new DatiException(hasCredentials(request)
                 ? ErrorCode.AUTH_TOKEN_INVALID
                 : ErrorCode.AUTH_TOKEN_REQUIRED);
+    }
+
+    @Override
+    public void afterConcurrentHandlingStarted(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response, @NonNull Object handler) {
+        RequestContext.clear();
     }
 
     @Override

@@ -1,10 +1,13 @@
 <route lang="yaml">
+alias:
+  - /subjects/:id/metrics
+  - /subjects/:id/terms
 meta:
   activeMenu: /subjects
 </route>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -37,6 +40,10 @@ const newAliasInputVisible = ref(false);
 const newAliasInputRef = ref();
 
 const activeTab = ref("basic");
+watch(() => route.path, path => {
+  const tab = path.split("/").filter(Boolean)[2];
+  activeTab.value = tab === "metrics" || tab === "terms" ? tab : "basic";
+}, { immediate: true });
 const breadcrumbs = computed(() => [
   { label: t("subject.title"), to: "/subjects" },
   { label: subject.value?.name || subjectId.value },

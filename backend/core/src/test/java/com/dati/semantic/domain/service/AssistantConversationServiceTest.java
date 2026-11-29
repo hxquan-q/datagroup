@@ -1,0 +1,93 @@
+package com.dati.semantic.domain.service;
+
+import com.dati.base.exception.DatiException;
+import com.dati.semantic.domain.model.AssistantArtifacts;
+import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
+import com.dati.semantic.domain.model.AssistantArtifacts.Source;
+import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
+import com.dati.semantic.domain.service.AssistantChatService.Proposal;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
+
+@DataJpaTest
+@ActiveProfiles("test")
+@Import({AssistantConversationService.class, AssistantProposalService.class})
+class AssistantConversationServiceTest {
+    @Autowired
+    private AssistantConversationService service;
+    @Autowired
+    private AssistantProposalService proposalService;
+    @Autowired
+    private com.dati.semantic.repository.dao.AssistantProposalDAO proposals;
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+    @MockitoBean
+    private AssistantChatService chat;
+
+    @Test
+    void proposalDecisionsUseTheStoredChangeAndKeepApplicationAudit() {
+        var conversation = service.create("alice");
+        var turn = service.start("alice", conversation.id(), "Change FPY", false, null);
+        var draft = new Proposal("metric", "m1", "FPY", "description", "old", "new", "test", "v1");
+        var saved = service.finish("alice", turn, new ChatReply("Drafted", List.of(draft, draft), true, AssistantArtifacts.EMPTY));
+        String applied = saved.turn().proposals().getFirst().id();
+        String rejected = saved.turn().proposals().getLast().id();
+
+        assertThatThrownBy(() -> proposalService.decide("bob", applied, true)).isInstanceOf(DatiException.class);
+        assertThat(proposalService.decide("alice", applied, true).status().name()).isEqualTo("APPLIED");
+        assertThat(proposalService.decide("alice", rejected, false).status().name()).isEqualTo("REJECTED");
+        verify(chat).applyProposal(draft);
+        service.delete("alice", conversation.id());
+        assertThat(proposals.findById(applied)).hasValueSatisfying(item -> {
+            assertThat(item.getDecidedBy()).isEqualTo("alice");
+            assertThat(item.getDecidedAt()).isNotNull();
+        });
+    }
+
+    @Test
+    void conversationIsOwnedAndASecondTurnReceivesPersistedHistory() {
+        var conversation = service.create("alice");
+        var first = service.start("alice", conversation.id(), "Find yield", false, null);
+        var artifacts = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")),
+            List.of(new QueryResult(List.of("yield"), List.of(List.of(17)), false)));
+        service.finish("alice", first, new ChatReply("Found yield", List.of(), true, artifacts));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(service.read("alice", conversation.id()).turns()).singleElement()
+            .satisfies(turn -> assertThat(turn.artifacts()).isEqualTo(artifacts));
+        service.rename("alice", conversation.id(), "Yield investigation");
+
+        assertThat(service.list("alice")).singleElement().satisfies(item ->
+            assertThat(item.title()).isEqualTo("Yield investigation"));
+        assertThat(service.list("bob")).isEmpty();
+        assertThatThrownBy(() -> service.read("bob", conversation.id())).isInstanceOf(DatiException.class);
+
+        var second = service.start("alice", conversation.id(), "Inspect it", false, null);
+        assertThat(second.history()).extracting(message -> message.get("content"))
+            .containsExactly("Find yield", "Found yield", "Inspect it");
+    }
+
+    @Test
+    void retryReusesTheLastPromptWithoutAddingADuplicateTurn() {
+        var conversation = service.create("alice");
+        var first = service.start("alice", conversation.id(), "Find yield", false, null);
+        service.fail("alice", first);
+
+        var retry = service.start("alice", conversation.id(), null, true, null);
+        assertThat(retry.turnId()).isEqualTo(first.turnId());
+        service.finish("alice", retry, new ChatReply("Found it", List.of(), true, AssistantArtifacts.EMPTY));
+        assertThat(service.read("alice", conversation.id()).turns()).hasSize(1);
+        service.delete("alice", conversation.id());
+        assertThat(service.list("alice")).isEmpty();
+    }
+}

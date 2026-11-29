@@ -1,9 +1,11 @@
 package com.dati.semantic.repository.dao;
 
 import com.dati.semantic.repository.po.MetricPO;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -14,6 +16,10 @@ import java.util.Optional;
 
 @Repository
 public interface MetricDAO extends JpaRepository<MetricPO, String> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM MetricPO m WHERE m.id = :id")
+    Optional<MetricPO> lockById(String id);
 
     Optional<MetricPO> findBySubjectIdAndCode(String subjectId, String code);
 
