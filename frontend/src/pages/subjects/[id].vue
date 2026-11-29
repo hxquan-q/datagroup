@@ -7,7 +7,7 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -68,10 +68,13 @@ const isDirty = computed(() => {
   );
 });
 
+let subjectRequest = 0;
 const loadSubject = async () => {
+  const request = ++subjectRequest;
   try {
     loading.value = true;
     const s = await getSubject(subjectId.value);
+    if (request !== subjectRequest) return;
     subject.value = s;
     formData.value = {
       name: s.name,
@@ -79,10 +82,11 @@ const loadSubject = async () => {
       aliases: s.aliases ? [...s.aliases] : [],
     };
   } catch (error) {
+    if (request !== subjectRequest) return;
     console.error("Failed to load subject:", error);
     notifyError(error, t("common.loadFailed"));
   } finally {
-    loading.value = false;
+    if (request === subjectRequest) loading.value = false;
   }
 };
 
@@ -123,9 +127,14 @@ const handleSave = async () => {
   }
 };
 
-onMounted(() => {
-  loadSubject();
-});
+watch(subjectId, () => {
+  subject.value = null;
+  formData.value = {};
+  newAlias.value = "";
+  newAliasInputVisible.value = false;
+  authDialogVisible.value = false;
+  void loadSubject();
+}, { immediate: true });
 </script>
 
 <template>
