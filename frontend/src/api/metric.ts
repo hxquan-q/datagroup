@@ -31,6 +31,9 @@ export interface MetricVO extends BaseResourceVO {
   allowed_dimensions?: string[];
   dimension_mappings?: MetricDimension[];
   measure_expression?: string;
+  numerator_expression?: string;
+  denominator_expression?: string;
+  permission_dimension?: string;
   fact_schema?: string;
   fact_table_name?: string;
   sql_template?: string;
@@ -52,6 +55,9 @@ export interface MetricPayload {
   allowed_dimensions?: string[];
   dimension_mappings?: MetricDimension[];
   measure_expression?: string;
+  numerator_expression?: string;
+  denominator_expression?: string;
+  permission_dimension?: string;
   fact_schema?: string;
   fact_table_name?: string;
   sql_template: string;

@@ -35,6 +35,9 @@ function emptyForm(): MetricPayload {
     allowed_dimensions: [],
     dimension_mappings: [],
     measure_expression: "",
+    numerator_expression: "",
+    denominator_expression: "",
+    permission_dimension: "",
     fact_schema: "",
     fact_table_name: "",
     sql_template: "",
@@ -69,6 +72,9 @@ watch(
         allowed_dimensions: [...(metric.allowed_dimensions || [])],
         dimension_mappings: (metric.dimension_mappings || []).map((item) => ({ ...item })),
         measure_expression: metric.measure_expression || "",
+        numerator_expression: metric.numerator_expression || "",
+        denominator_expression: metric.denominator_expression || "",
+        permission_dimension: metric.permission_dimension || "",
         fact_schema: metric.fact_schema || "",
         fact_table_name: metric.fact_table_name || "",
         sql_template: metric.sql_template || "",
@@ -117,7 +123,8 @@ function parseParameters(): MetricParameter[] | null {
 
 function validateDefinition(): boolean {
   const hasSql = Boolean(form.value.sql_template?.trim());
-  const hasStructured = Boolean(form.value.measure_expression?.trim() && form.value.fact_table_name?.trim());
+  const hasRatio = Boolean(form.value.numerator_expression?.trim() && form.value.denominator_expression?.trim());
+  const hasStructured = Boolean((form.value.measure_expression?.trim() || hasRatio) && form.value.fact_table_name?.trim());
   if (!hasSql && !hasStructured) {
     ElMessage.warning(t("metric.definitionRequired"));
     return false;
@@ -171,6 +178,9 @@ async function save() {
       time_zone: form.value.time_zone || "",
       dimension_mappings: (form.value.dimension_mappings || []).filter((item) => item.name?.trim()),
       measure_expression: form.value.measure_expression || "",
+      numerator_expression: form.value.numerator_expression || "",
+      denominator_expression: form.value.denominator_expression || "",
+      permission_dimension: form.value.permission_dimension || "",
       fact_schema: form.value.fact_schema || "",
       fact_table_name: form.value.fact_table_name || "",
       sql_template: form.value.sql_template,
@@ -256,6 +266,22 @@ async function save() {
           <el-form label-position="top" class="contents">
             <el-form-item :label="t('metric.measureExpression')">
               <el-input v-model="form.measure_expression" placeholder="COUNT(*) / SUM(amount)" />
+            </el-form-item>
+            <el-form-item :label="t('metric.numeratorExpression')">
+              <el-input v-model="form.numerator_expression" placeholder="COUNT(CASE WHEN ... THEN 1 END)" />
+            </el-form-item>
+            <el-form-item :label="t('metric.denominatorExpression')">
+              <el-input v-model="form.denominator_expression" placeholder="COUNT(*)" />
+            </el-form-item>
+            <el-form-item :label="t('metric.permissionDimension')">
+              <el-select v-model="form.permission_dimension" clearable :placeholder="t('metric.permissionDimensionPlaceholder')" class="w-full">
+                <el-option
+                  v-for="item in (form.dimension_mappings || []).filter((d) => d.name?.trim())"
+                  :key="item.name"
+                  :label="item.name"
+                  :value="item.name"
+                />
+              </el-select>
             </el-form-item>
             <el-form-item :label="t('metric.factSchema')">
               <el-input v-model="form.fact_schema" placeholder="public" />

@@ -65,6 +65,15 @@ public class MetricPO extends BaseResourcePO {
     @Column(name = "measure_expression", columnDefinition = "text")
     private String measureExpression;
 
+    @Column(name = "numerator_expression", columnDefinition = "text")
+    private String numeratorExpression;
+
+    @Column(name = "denominator_expression", columnDefinition = "text")
+    private String denominatorExpression;
+
+    @Column(name = "permission_dimension", length = 128)
+    private String permissionDimension;
+
     @Column(name = "fact_schema", length = 128)
     private String factSchema;
 

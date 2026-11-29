@@ -23,6 +23,9 @@ public class MetricVO extends BaseResourceVO {
     private List<String> allowedDimensions = new ArrayList<>();
     private List<MetricDimension> dimensionMappings = new ArrayList<>();
     private String measureExpression;
+    private String numeratorExpression;
+    private String denominatorExpression;
+    private String permissionDimension;
     private String factSchema;
     private String factTableName;
     private String sqlTemplate;

@@ -43,7 +43,7 @@ MYSQL_CONTAINER = "xiaoai-mysql"
 ES_IMAGE = "davyinsa/elasticsearch-ik:8.18.7"
 MYSQL_IMAGE = "mysql:8.0"
 
-DEMO_TABLES = ["production_order", "work_center", "quality_inspection_result_record", "device"]
+DEMO_TABLES = ["production_order", "work_center", "quality_inspection_result_record", "device", "mes_inspection"]
 
 SEED_SQL = """
 CREATE TABLE IF NOT EXISTS production_order (
@@ -63,6 +63,11 @@ CREATE TABLE IF NOT EXISTS quality_inspection_result_record (
 CREATE TABLE IF NOT EXISTS device (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   device_code VARCHAR(64), device_name VARCHAR(128), status VARCHAR(32)
+);
+CREATE TABLE IF NOT EXISTS mes_inspection (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  product_no VARCHAR(64), line VARCHAR(32), inspect_type VARCHAR(16),
+  result VARCHAR(16), inspect_time DATETIME
 );
 INSERT INTO production_order (order_no, product_name, quantity, status, created_at)
 SELECT * FROM (SELECT 'PO202611001','servo motor housing',1200,'IN_PROGRESS',NOW()
@@ -228,11 +233,109 @@ def paged_get(path, token):
     return data or {}
 
 
+
+def seed_fpy_rows(mysql):
+    """FPY acceptance sample: 100 products, 90 first-pass; 10 retested, 8 pass.
+    L1: P0001-P0050 with 48 first-pass (96%); L2: P0051-P0100 with 42 first-pass (84%)."""
+    db = f"{PREFIX}_prod"
+    retest_pass = {"P0049", "P0050", "P0093", "P0094", "P0095", "P0096", "P0097", "P0098"}
+    first_rows = []
+    for i in range(1, 101):
+        line = "L1" if i <= 50 else "L2"
+        first_pass = (i <= 48) if i <= 50 else (i <= 92)
+        first_rows.append(f"SELECT 'P{i:04d}','{line}','FIRST','{'PASS' if first_pass else 'FAIL'}','2026-11-01 08:00:00'")
+    retest_rows = []
+    for i in list(range(49, 51)) + list(range(93, 101)):
+        pno = f"P{i:04d}"
+        line = "L1" if i <= 50 else "L2"
+        retest_rows.append(f"SELECT '{pno}','{line}','RETEST','{'PASS' if pno in retest_pass else 'FAIL'}','2026-11-01 10:00:00'")
+    union = " UNION ALL ".join(first_rows + retest_rows)
+    sql = (
+        f"USE `{db}`;\n"
+        "INSERT INTO mes_inspection (product_no, line, inspect_type, result, inspect_time)\n"
+        f"SELECT * FROM ({union}) seed\n"
+        "WHERE NOT EXISTS (SELECT 1 FROM mes_inspection);\n"
+    )
+    fd, sql_file = tempfile.mkstemp(suffix=".sql", prefix="seed_fpy_")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(sql)
+        r = sh(f"docker exec -i {mysql} mysql -uroot -p{MYSQL_PASSWORD} < {sql_file} 2>/dev/null")
+        if r.returncode != 0:
+            sys.exit(f"failed to seed FPY rows: {r.stderr.strip()}")
+    finally:
+        os.unlink(sql_file)
+    log("FPY inspection rows seeded (100 products, 90 first-pass, 10 retested / 8 passed)")
+
+
+def seed_metric_and_grants(token, sub_id, svc_id):
+    metrics = paged_get(f"/v1/subjects/{sub_id}/metrics?page=1&page_size=100", token).get("data", [])
+    if any(m.get("code") == "fpy" for m in metrics):
+        log("fpy metric already exists, reusing")
+    else:
+        body = {
+            "code": "fpy",
+            "name": "First Pass Yield",
+            "description": "一次通过率：首检通过产品数 / 首检产品总数。复检不计入分子。",
+            "aliases": ["FPY", "一次通过率", "直通率"],
+            "owner": "quality",
+            "grain": "day",
+            "time_field": "inspect_time",
+            "time_zone": "Asia/Shanghai",
+            "allowed_dimensions": ["line"],
+            "dimension_mappings": [
+                {"name": "line", "table_name": "mes_inspection", "column": "line", "description": "产线"}
+            ],
+            "numerator_expression": "COUNT(CASE WHEN inspect_type = 'FIRST' AND result = 'PASS' THEN 1 END)",
+            "denominator_expression": "COUNT(CASE WHEN inspect_type = 'FIRST' THEN 1 END)",
+            "permission_dimension": "line",
+            "fact_table_name": "mes_inspection",
+        }
+        created = api("POST", f"/v1/subjects/{sub_id}/metrics", body, token=token)[0]
+        if not created:
+            sys.exit("failed to create fpy metric")
+        log("fpy metric created (ratio, permission_dimension=line)")
+
+    operator, err = api("POST", "/v1/users", {
+        "name": "operator", "display_name": "Line Operator", "password": "operator123",
+    }, token=token)
+    if operator:
+        log("operator user created")
+    op_id = operator.get("id") if operator else None
+    if not op_id:
+        briefs, _ = api("GET", "/v1/users/search?keyword=operator", token=token)
+        briefs = briefs if isinstance(briefs, list) else []
+        hit = next((u for u in briefs if u.get("name") == "operator"), None)
+        op_id = hit and hit.get("id")
+    if op_id:
+        _, err = api("POST", "/v1/data-grants", {
+            "user_id": op_id, "grant_key": "line", "grant_value": "L1",
+        }, token=token)
+        if err is None:
+            log("operator granted line=L1 (L2 rows must be invisible)")
+        _, err = api("POST", f"/v1/acls/MCP_SERVICE/{svc_id}", {
+            "principal_type": "USER", "principal_id": op_id, "permission": "EDIT",
+        }, token=token)
+        if err is None:
+            log("operator granted EDIT on the demo service (console tool-test requires EDIT; row grants still filter data)")
+        api("POST", f"/v1/acls/SUBJECT/{sub_id}", {
+            "principal_type": "USER", "principal_id": op_id, "permission": "VIEW",
+        }, token=token)
+        log("operator granted VIEW on the demo subject")
+    else:
+        log("WARN: operator user id not resolved, grants skipped")
+
+    detail = paged_get(f"/v1/mcp-services/{svc_id}", token)
+    _, err = api("POST", f"/v1/mcp-services/{svc_id}/publish", {"release_note": "add fpy metric"}, token=token)
+    log("mcp service republished with fpy metric" if err is None else f"republish skipped: {err}")
+
+
 def main():
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", PREFIX):
         sys.exit(f"invalid SEED_PREFIX {PREFIX!r}: use letters, digits, hyphens, underscores only")
     mysql = ensure_containers()
     seed_mysql(mysql)
+    seed_fpy_rows(mysql)
 
     # Self-registration does not exist: the admin account comes from the backend bootstrap
     # (start the backend with ADMIN_PASSWORD on a fresh database, default seed password is admin123).
@@ -314,6 +417,8 @@ def main():
         log("mcp service published" if err is None else f"publish skipped: {err}")
     else:
         log(f"mcp service already {detail.get('status', 'present')}")
+
+    seed_metric_and_grants(token, sub_id, svc_id)
 
     log(f"done — open the console: datasource {ds_name}, subject 'Production Execution', service '{PREFIX}-data-qa'")
 

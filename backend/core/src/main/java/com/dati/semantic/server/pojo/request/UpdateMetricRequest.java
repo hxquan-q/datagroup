@@ -36,6 +36,9 @@ public class UpdateMetricRequest {
     private List<MetricDimension> dimensionMappings;
 
     private String measureExpression;
+    private String numeratorExpression;
+    private String denominatorExpression;
+    private String permissionDimension;
 
     @Size(max = 128)
     private String factSchema;

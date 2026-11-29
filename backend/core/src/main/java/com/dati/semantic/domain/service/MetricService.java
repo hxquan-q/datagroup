@@ -73,6 +73,9 @@ public class MetricService {
         if (patch.getAllowedDimensions() != null) po.setAllowedDimensions(patch.getAllowedDimensions());
         if (patch.getDimensionMappings() != null) po.setDimensionMappings(patch.getDimensionMappings());
         if (patch.getMeasureExpression() != null) po.setMeasureExpression(patch.getMeasureExpression());
+        if (patch.getNumeratorExpression() != null) po.setNumeratorExpression(patch.getNumeratorExpression());
+        if (patch.getDenominatorExpression() != null) po.setDenominatorExpression(patch.getDenominatorExpression());
+        if (patch.getPermissionDimension() != null) po.setPermissionDimension(patch.getPermissionDimension());
         if (patch.getFactSchema() != null) po.setFactSchema(patch.getFactSchema());
         if (patch.getFactTableName() != null) po.setFactTableName(patch.getFactTableName());
         if (patch.getSqlTemplate() != null) {
@@ -86,8 +89,11 @@ public class MetricService {
         if (patch.getMaxRows() != null) po.setMaxRows(patch.getMaxRows());
         if (patch.getUpdatedBy() != null) po.setUpdatedBy(patch.getUpdatedBy());
         validateBudget(po.getTimeout(), po.getMaxRows());
-        validateDefinition(po.getSqlTemplate(), po.getMeasureExpression(), po.getFactSchema(),
+        validateDefinition(po.getSqlTemplate(), po.getMeasureExpression(), po.getNumeratorExpression(),
+            po.getDenominatorExpression(), po.getFactSchema(),
             po.getFactTableName(), po.getTimeField(), po.getDimensionMappings());
+        validateRatioAndPermission(po.getNumeratorExpression(), po.getDenominatorExpression(),
+            po.getPermissionDimension(), po.getFactTableName(), po.getDimensionMappings());
         po.setRevision((po.getRevision() == null ? 1 : po.getRevision()) + 1);
         return MetricMapper.toMetric(metricDAO.save(po));
     }
@@ -138,16 +144,29 @@ public class MetricService {
         if (metric.getCode() == null || !CODE_PATTERN.matcher(metric.getCode()).matches()) {
             throw new DatiException(ErrorCode.SM_METRIC_CODE_INVALID, metric.getCode());
         }
-        validateDefinition(metric.getSqlTemplate(), metric.getMeasureExpression(), metric.getFactSchema(),
+        validateDefinition(metric.getSqlTemplate(), metric.getMeasureExpression(), metric.getNumeratorExpression(),
+            metric.getDenominatorExpression(), metric.getFactSchema(),
             metric.getFactTableName(), metric.getTimeField(), metric.getDimensionMappings());
+        validateRatioAndPermission(metric.getNumeratorExpression(), metric.getDenominatorExpression(),
+            metric.getPermissionDimension(), metric.getFactTableName(), metric.getDimensionMappings());
         validateBudget(metric.getTimeout(), metric.getMaxRows());
     }
 
     private void validateDefinition(String sqlTemplate, String measureExpression, String factSchema,
                                     String factTableName, String timeField,
                                     List<com.dati.semantic.domain.model.MetricDimension> dimensionMappings) {
+        validateDefinition(sqlTemplate, measureExpression, null, null, factSchema, factTableName, timeField, dimensionMappings);
+    }
+
+    private void validateDefinition(String sqlTemplate, String measureExpression, String numeratorExpression,
+                                    String denominatorExpression, String factSchema,
+                                    String factTableName, String timeField,
+                                    List<com.dati.semantic.domain.model.MetricDimension> dimensionMappings) {
         boolean hasSql = sqlTemplate != null && !sqlTemplate.isBlank();
-        boolean hasStructured = measureExpression != null && !measureExpression.isBlank()
+        boolean hasRatio = numeratorExpression != null && !numeratorExpression.isBlank()
+            && denominatorExpression != null && !denominatorExpression.isBlank();
+        boolean hasMeasure = measureExpression != null && !measureExpression.isBlank() || hasRatio;
+        boolean hasStructured = hasMeasure
             || factSchema != null && !factSchema.isBlank()
             || factTableName != null && !factTableName.isBlank()
             || dimensionMappings != null && !dimensionMappings.isEmpty();
@@ -157,12 +176,12 @@ public class MetricService {
         if (!hasStructured) {
             return;
         }
-        if (measureExpression == null || measureExpression.isBlank() || factTableName == null || factTableName.isBlank()) {
+        if (!hasMeasure || factTableName == null || factTableName.isBlank()) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER,
-                "structured metrics require measureExpression and factTableName");
+                "structured metrics require a measure expression or ratio pair and factTableName");
         }
-        if (measureExpression.contains(";") || measureExpression.contains("--")
-            || measureExpression.contains("/*") || measureExpression.contains("*/")) {
+        if (measureExpression != null && (measureExpression.contains(";") || measureExpression.contains("--")
+            || measureExpression.contains("/*") || measureExpression.contains("*/"))) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "measureExpression must be a single SQL expression");
         }
         validateIdentifier(factSchema, "factSchema");
@@ -180,6 +199,37 @@ public class MetricService {
                 validateIdentifier(dimension.getSchema(), "dimension schema");
                 validateIdentifier(dimension.getTableName(), "dimension tableName");
                 validateIdentifier(dimension.getColumn(), "dimension column");
+            }
+        }
+    }
+
+    private void validateRatioAndPermission(String numerator, String denominator, String permissionDimension,
+                                            String factTableName,
+                                            List<com.dati.semantic.domain.model.MetricDimension> dimensionMappings) {
+        boolean hasNumerator = numerator != null && !numerator.isBlank();
+        boolean hasDenominator = denominator != null && !denominator.isBlank();
+        if (hasNumerator != hasDenominator) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER,
+                "ratio metrics require both numeratorExpression and denominatorExpression");
+        }
+        for (String expression : new String[]{numerator, denominator}) {
+            if (expression == null) continue;
+            if (expression.contains(";") || expression.contains("--")
+                || expression.contains("/*") || expression.contains("*/")) {
+                throw new DatiException(ErrorCode.INVALID_PARAMETER, "ratio expressions must be single SQL expressions");
+            }
+        }
+        if ((hasNumerator || permissionDimension != null && !permissionDimension.isBlank())
+            && (factTableName == null || factTableName.isBlank())) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER,
+                "ratio metrics and permission dimensions require a structured metric definition");
+        }
+        if (permissionDimension != null && !permissionDimension.isBlank()) {
+            boolean mapped = dimensionMappings != null && dimensionMappings.stream()
+                .anyMatch(d -> d != null && permissionDimension.equals(d.getName()));
+            if (!mapped) {
+                throw new DatiException(ErrorCode.INVALID_PARAMETER,
+                    "permissionDimension must reference one of the dimension mappings");
             }
         }
     }

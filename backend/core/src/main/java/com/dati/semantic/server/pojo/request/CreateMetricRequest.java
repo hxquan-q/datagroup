@@ -43,6 +43,15 @@ public class CreateMetricRequest {
 
     private String measureExpression;
 
+    /** Ratio metric numerator; when paired with denominatorExpression it overrides measureExpression. */
+    private String numeratorExpression;
+
+    /** Ratio metric denominator; NULLIF-guarded against division by zero. */
+    private String denominatorExpression;
+
+    /** Dimension name whose values are filtered by the caller's data grants at query time. */
+    private String permissionDimension;
+
     @Size(max = 128)
     private String factSchema;
 
