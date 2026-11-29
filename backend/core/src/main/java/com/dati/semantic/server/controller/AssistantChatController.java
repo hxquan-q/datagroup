@@ -97,8 +97,8 @@ public class AssistantChatController {
         var started = conversations.start(userId, request.conversationId(), request.message(), Boolean.TRUE.equals(request.retry()),
             request.context(), timeout);
         long deadline = System.nanoTime() + timeout.toNanos();
-        var emitter = streams.open(RequestContext.getUser(), started.conversationId(), timeout, deltas -> {
-            var reply = chatService.chat(started.history(), started.context(), behavior, deadline, deltas);
+        var emitter = streams.open(RequestContext.getUser(), started.conversationId(), timeout, (deltas, onTool) -> {
+            var reply = chatService.chat(started.history(), started.context(), behavior, deadline, deltas, onTool);
             if (Thread.currentThread().isInterrupted()) throw new CancellationException("Assistant turn ended");
             return conversations.finish(userId, started, reply);
         }, () -> conversations.fail(userId, started));

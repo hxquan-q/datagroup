@@ -19,8 +19,8 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 @Component
 public class AssistantTurnStream {
@@ -30,7 +30,8 @@ public class AssistantTurnStream {
     private final ScheduledExecutorService timer =
         Executors.newScheduledThreadPool(2, Thread.ofVirtual().factory());
 
-    public SseEmitter open(User user, String conversationId, Duration budget, Function<Consumer<String>, ?> turn,
+    public SseEmitter open(User user, String conversationId, Duration budget,
+                          BiFunction<Consumer<String>, Consumer<String>, ?> turn,
                           Runnable unsuccessful) {
         var key = new Key(user.getId(), conversationId);
         long timeout = budget.toMillis();
@@ -39,7 +40,8 @@ public class AssistantTurnStream {
             RequestContext.setUser(user);
             try {
                 send(emitter, "ready", Map.of());
-                Object reply = turn.apply(text -> send(emitter, "delta", Map.of("text", text)));
+                Object reply = turn.apply(text -> send(emitter, "delta", Map.of("text", text)),
+                    tool -> send(emitter, "status", Map.of("tool", tool)));
                 if (!Thread.currentThread().isInterrupted()) send(emitter, "done", reply);
             } catch (CancellationException ignored) {
             } catch (DatiException e) {

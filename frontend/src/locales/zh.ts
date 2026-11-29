@@ -337,6 +337,7 @@ export default {
     settings: "助手设置",
     noSessions: "暂无历史会话",
     untitled: "未命名会话",
+    callingTool: "正在调用 {tool}…",
     close: "关闭",
     empty: "问我任何业务口径问题，例如解释指标口径、修改指标描述或别名。所有修改都需要你确认后才会保存。",
     placeholder: "输入消息，回车发送",
@@ -696,6 +697,19 @@ export default {
     publicOn: "已设为公开（所有人只读可见）",
   },
 
+  playground: {
+    hint: "使用已发布版本的真实工具回答，支持多轮对话",
+    empty: "输入问题开始试玩，例如：有哪些表？订单量是多少？",
+    placeholder: "输入问题，Enter 发送，Shift+Enter 换行",
+    send: "发送",
+    reset: "清空对话",
+    thinking: "正在调用工具思考中…",
+    emptyReply: "(空回复)",
+    sendFailed: "发送失败",
+    traceOk: "成功",
+    traceFailed: "失败",
+  },
+
   mcpService: {
     title: "MCP 服务",
     serviceName: "服务",
@@ -780,6 +794,7 @@ export default {
       prompts: "Prompts",
       version: "版本管理",
       usageStats: "用量统计",
+      playground: "试玩台",
     },
     stats: {
       title: "用量统计",

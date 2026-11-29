@@ -85,11 +85,19 @@ declare module 'vue-router/auto-routes' {
       '/mcp-services/:id',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
+      | '/mcp-services/[id]/playground'
       | '/mcp-services/[id]/prompts'
       | '/mcp-services/[id]/scope'
       | '/mcp-services/[id]/stats'
       | '/mcp-services/[id]/tools'
       | '/mcp-services/[id]/version'
+    >,
+    '/mcp-services/[id]/playground': RouteRecordInfo<
+      '/mcp-services/[id]/playground',
+      '/mcp-services/:id/playground',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
     >,
     '/mcp-services/[id]/prompts': RouteRecordInfo<
       '/mcp-services/[id]/prompts',
@@ -266,6 +274,7 @@ declare module 'vue-router/auto-routes' {
     'src/pages/mcp-services/[id].vue': {
       routes:
         | '/mcp-services/[id]'
+        | '/mcp-services/[id]/playground'
         | '/mcp-services/[id]/prompts'
         | '/mcp-services/[id]/scope'
         | '/mcp-services/[id]/stats'
@@ -275,6 +284,14 @@ declare module 'vue-router/auto-routes' {
         | 'default'
       pathParamNames:
         | 'id'
+    }
+    'src/pages/mcp-services/[id]/playground.vue': {
+      routes:
+        | '/mcp-services/[id]/playground'
+      views:
+        | never
+      pathParamNames:
+        | never
     }
     'src/pages/mcp-services/[id]/prompts.vue': {
       routes:

@@ -99,7 +99,8 @@ public class AssistantChatService {
      * the model produces a final reply.
      */
     public ChatReply chat(List<Map<String, String>> history, AssistantPageContext context,
-                          AssistantConfigService.BehaviorSettings behavior, long deadline, Consumer<String> deltas) {
+                          AssistantConfigService.BehaviorSettings behavior, long deadline,
+                          Consumer<String> deltas, Consumer<String> onTool) {
         if (!llmClient.configured()) {
             return new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY);
         }
@@ -128,6 +129,7 @@ public class AssistantChatService {
             }
             for (AssistantChatLlmClient.ToolCall call : result.toolCalls()) {
                 remaining(deadline);
+                onTool.accept(call.name());
                 String toolResult = executeTool(call, proposals, tools);
                 Map<String, Object> toolMessage = new LinkedHashMap<>();
                 toolMessage.put("role", "tool");

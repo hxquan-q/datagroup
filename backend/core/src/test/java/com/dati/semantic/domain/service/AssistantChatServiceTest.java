@@ -54,10 +54,12 @@ class AssistantChatServiceTest {
     private AssistantToolScope scopes;
     private AssistantGovernedQuery queries;
     private AssistantChatService service;
+    private final List<String> calledTools = new ArrayList<>();
     private final long deadline = System.nanoTime() + Duration.ofMinutes(2).toNanos();
 
     private ChatReply chat(List<Map<String, String>> history, AssistantPageContext context, Consumer<String> deltas) {
-        return service.chat(history, context, new AssistantConfigService.BehaviorSettings(null, 6, 120), deadline, deltas);
+        return service.chat(history, context, new AssistantConfigService.BehaviorSettings(null, 6, 120),
+            deadline, deltas, calledTools::add);
     }
 
     @BeforeEach
@@ -131,6 +133,7 @@ class AssistantChatServiceTest {
         ChatReply reply = chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, ignored -> {});
 
         assertThat(reply.reply()).isEqualTo("Found the FPY metric");
+        assertThat(calledTools).containsExactly("search_metrics");
         assertThat(reply.llmConfigured()).isTrue();
         assertThat(reply.artifacts().sources()).singleElement().satisfies(source -> {
             assertThat(source.id()).isEqualTo("m1");

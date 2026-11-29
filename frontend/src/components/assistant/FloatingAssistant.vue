@@ -35,6 +35,7 @@ const current = ref<string>();
 const turns = ref<AssistantTurn[]>([]);
 const input = ref("");
 const draft = ref("");
+const activeTool = ref("");
 const inFlight = ref("");
 const busy = ref(false);
 const loading = ref(false);
@@ -130,7 +131,10 @@ async function send(retry = false, prompt = input.value) {
     }
     if (controller.signal.aborted) throw new Error();
     const result = await streamAssistantTurn(retry ? { conversation_id: id, retry: true }
-      : { conversation_id: id, message, context }, controller, delta => { draft.value += delta; });
+      : { conversation_id: id, message, context }, controller, delta => {
+      activeTool.value = "";
+      draft.value += delta;
+    }, tool => { activeTool.value = tool; });
     turns.value = [...turns.value.filter(turn => turn.id !== result.turn.id), result.turn];
     if (!result.llm_configured) notice.value = "notConfigured";
   } catch {
@@ -156,6 +160,7 @@ async function send(retry = false, prompt = input.value) {
     canceling = undefined;
     busy.value = false;
     draft.value = "";
+    activeTool.value = "";
     inFlight.value = "";
     void loadHistory();
   }
@@ -296,6 +301,9 @@ function openSettings() {
               <Message v-if="inFlight" from="user"><MessageContent>{{ inFlight }}</MessageContent></Message>
               <Message v-if="busy" from="assistant">
                 <MessageContent>
+                  <p v-if="activeTool" class="text-xs text-muted-foreground" role="status">
+                    {{ t("assistantChat.callingTool", { tool: activeTool }) }}
+                  </p>
                   <MessageResponse v-if="draft" :content="draft" />
                   <Loader v-else :size="16" :aria-label="t('assistantChat.thinking')" />
                 </MessageContent>

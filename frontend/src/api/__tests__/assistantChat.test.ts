@@ -39,3 +39,22 @@ it("gives query reruns the same client timeout as streamed turns", async () => {
     request.mockRestore();
   }
 });
+
+it("dispatches tool progress and reply tokens on one assistant stream", async () => {
+  const request = vi.spyOn(http, "post").mockResolvedValueOnce(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(
+        'event: status\ndata: {"tool":"search_metrics"}\n\nevent: delta\ndata: {"text":"Found"}\n\nevent: done\ndata: {}\n\n',
+      ));
+      controller.close();
+    },
+  }));
+  const progress: string[] = [];
+  try {
+    await streamAssistantTurn({ conversation_id: "c", message: "search" }, new AbortController(),
+      text => progress.push(text), tool => progress.push(tool));
+    expect(progress).toEqual(["search_metrics", "Found"]);
+  } finally {
+    request.mockRestore();
+  }
+});

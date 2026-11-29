@@ -46,6 +46,14 @@ public class ToolDefinitionConverter {
     }
 
     public List<McpSchema.Tool> convert(McpServiceSnapshot.SnapshotContent content) {
+        return convert(content, true);
+    }
+
+    /**
+     * Converts the snapshot's enabled tools; includeUserContext controls whether the current
+     * console user's identity is embedded in tool descriptions (disabled for external LLM calls).
+     */
+    public List<McpSchema.Tool> convert(McpServiceSnapshot.SnapshotContent content, boolean includeUserContext) {
         List<McpSchema.Tool> tools = new ArrayList<>();
         Set<String> usedNames = new HashSet<>();
         if (content.getPrebuiltTools() != null) {
@@ -54,7 +62,7 @@ public class ToolDefinitionConverter {
                     .filter(t -> t.toolType() == type && t.enabled())
                     .findFirst()
                     .ifPresent(t -> {
-                        tools.add(buildPrebuilt(t));
+                        tools.add(buildPrebuilt(t, includeUserContext));
                         usedNames.add(type.getToolName());
                     });
             }
@@ -69,11 +77,11 @@ public class ToolDefinitionConverter {
         return tools;
     }
 
-    private McpSchema.Tool buildPrebuilt(McpServiceSnapshot.PrebuiltToolDraft draft) {
+    private McpSchema.Tool buildPrebuilt(McpServiceSnapshot.PrebuiltToolDraft draft, boolean includeUserContext) {
         McpToolType type = draft.toolType();
         String description = type.getDescription();
         if (type == McpToolType.EXECUTE_SQL && draft.config() instanceof ToolConfig.ExecuteSqlConfig cfg) {
-            description = formatExecuteSqlDescription(description, cfg.getSqlPolicy(), cfg.getMaxRows());
+            description = formatExecuteSqlDescription(description, cfg.getSqlPolicy(), cfg.getMaxRows(), includeUserContext);
         }
 
         var builder = McpSchema.Tool.builder(type.getToolName(),
@@ -89,7 +97,7 @@ public class ToolDefinitionConverter {
         return builder.build();
     }
 
-    private String formatExecuteSqlDescription(String baseDescription, SqlPolicy policy, int maxRows) {
+    private String formatExecuteSqlDescription(String baseDescription, SqlPolicy policy, int maxRows, boolean includeUserContext) {
         if (policy == null && maxRows <= 0) {
             return baseDescription;
         }
@@ -136,7 +144,7 @@ public class ToolDefinitionConverter {
             sb.append(". Max rows: ").append(maxRows);
         }
 
-        User user = RequestContext.getUser();
+        User user = includeUserContext ? RequestContext.getUser() : null;
         if (user != null) {
             sb.append(". Context: current user name: ").append(user.getName())
               .append(", user id: ").append(user.getId());

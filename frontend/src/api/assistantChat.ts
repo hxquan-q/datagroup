@@ -79,7 +79,9 @@ export async function* readAssistantEvents(body: ReadableStream<Uint8Array>): As
   }
 }
 
-export async function streamAssistantTurn(request: TurnRequest, controller: AbortController, onDelta: (text: string) => void) {
+export async function streamAssistantTurn(
+  request: TurnRequest, controller: AbortController, onDelta: (text: string) => void, onTool?: (tool: string) => void,
+) {
   const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT);
   try {
     const body = await http.post<unknown, ReadableStream<Uint8Array>>(`${root}/chat`, request, {
@@ -88,6 +90,7 @@ export async function streamAssistantTurn(request: TurnRequest, controller: Abor
     });
     for await (const event of readAssistantEvents(body)) {
       if (event.name === "delta") onDelta((JSON.parse(event.data) as { text: string }).text);
+      if (event.name === "status") onTool?.((JSON.parse(event.data) as { tool: string }).tool);
       if (event.name === "done") return JSON.parse(event.data) as TurnResult;
       if (event.name === "failed") throw new Error((JSON.parse(event.data) as { message: string }).message);
     }
