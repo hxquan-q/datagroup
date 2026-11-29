@@ -107,7 +107,7 @@ Agent 加载 e2e-tester skill → 选择目标模块 → Agent 自主执行并�
 
 ### 认证
 - 大多数 `/v1/**` 接口需要认证（`Authorization: Bearer <token>`）
-- 免认证路径仅限：`/v1/auth/login`、`/v1/auth/register`、`/v1/public/**`
+- 免认证路径仅限：`/v1/auth/login`、`/v1/public/**`
 - `test-connection` 接口**也需要认证**
 
 ### 服务启动

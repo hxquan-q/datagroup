@@ -74,6 +74,15 @@ class PermissionServiceTest {
     }
 
     @Test
+    @DisplayName("Admin config entries are normalized: uppercase and whitespace still grant admin")
+    void adminConfig_caseInsensitive() {
+        PermissionService svc = new PermissionService(checker, dataSourceDAO, subjectDAO, mcpServiceDAO, aclDAO, "  Admin ,OPS");
+        assertThat(svc.isAdmin("admin")).isTrue();
+        assertThat(svc.isAdmin("ops")).isTrue();
+        assertThat(svc.isAdmin("other")).isFalse();
+    }
+
+    @Test
     void adminCanDoAnything() {
         assertThat(service.can("u-1", "admin", ResourceType.DATA_SOURCE, "ds-1",
                 Permission.EDIT, "someone-else")).isTrue();

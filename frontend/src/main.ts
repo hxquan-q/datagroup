@@ -25,7 +25,7 @@ const router = createRouter({
   routes,
 })
 
-const publicPaths = ["/login", "/register"];
+const publicPaths = ["/login"];
 
 router.beforeEach((to) => {
   const authStore = useAuthStore();

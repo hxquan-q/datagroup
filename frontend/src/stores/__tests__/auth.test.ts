@@ -5,8 +5,6 @@ const mocks = vi.hoisted(() => ({
   clearQueryCache: vi.fn(),
   routerPush: vi.fn(),
   apiLogin: vi.fn(),
-  apiGuestLogin: vi.fn(),
-  apiRegister: vi.fn(),
   apiMe: vi.fn(),
 }));
 
@@ -20,8 +18,6 @@ vi.mock("vue-router", () => ({
 
 vi.mock("~/api/auth", () => ({
   login: mocks.apiLogin,
-  guestLogin: mocks.apiGuestLogin,
-  register: mocks.apiRegister,
   me: mocks.apiMe,
 }));
 

@@ -20,11 +20,11 @@ This repository is an independent downstream derivative of the open-source [DatI
 git clone https://github.com/hxquan-q/datagroup.git
 cd datagroup
 cp .env.example .env
-# Edit .env and configure at least JWT_SECRET and SPRING_ELASTICSEARCH_PASSWORD
+# Edit .env and configure at least JWT_SECRET, ADMIN_PASSWORD and SPRING_ELASTICSEARCH_PASSWORD
 docker compose up -d --build
 ```
 
-Open `http://localhost:8085`. Register the first user with username `admin` to receive the super admin role. For production configuration, see the [Deployment Guide](docs/deployment.md).
+Open `http://localhost:8085`. Sign in with username `admin` and the `ADMIN_PASSWORD` you configured: on a fresh database the bootstrap creates this administrator account automatically. For production configuration, see the [Deployment Guide](docs/deployment.md).
 
 ## Tech Stack
 

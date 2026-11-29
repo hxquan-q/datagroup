@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/v1/validation-cases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get"];
+        put: operations["update"];
+        post?: never;
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/terms/{id}": {
         parameters: {
             query?: never;
@@ -31,6 +47,38 @@ export interface paths {
         put: operations["updateSubject"];
         post?: never;
         delete: operations["deleteSubject"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/relations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_1"];
+        post?: never;
+        delete: operations["delete_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/metrics/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMetric"];
+        put: operations["updateMetric"];
+        post?: never;
+        delete: operations["deleteMetric"];
         options?: never;
         head?: never;
         patch?: never;
@@ -180,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/validation-cases/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/terms/{id}/relations": {
         parameters: {
             query?: never;
@@ -244,6 +308,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/subjects/{subjectId}/validation-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subjects/{subjectId}/validation-cases/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/subjects/{subjectId}/terms": {
         parameters: {
             query?: never;
@@ -254,6 +350,38 @@ export interface paths {
         get: operations["getTermsBySubject"];
         put?: never;
         post: operations["createTerm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subjects/{subjectId}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_1"];
+        put?: never;
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subjects/{subjectId}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMetrics"];
+        put?: never;
+        post: operations["createMetric"];
         delete?: never;
         options?: never;
         head?: never;
@@ -388,6 +516,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mcp-services/{id}/invocation-logs/{logId}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["replayInvocationLog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mcp-services/{id}/enable": {
         parameters: {
             query?: never;
@@ -484,6 +628,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/data-sources/{datasourceId}/metadata-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["triggerSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/data-sources/test-connection": {
         parameters: {
             query?: never;
@@ -494,22 +654,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["testConnection"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/register": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["register"];
         delete?: never;
         options?: never;
         head?: never;
@@ -532,22 +676,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/auth/guest": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["guestLogin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/auth/api-keys": {
         parameters: {
             query?: never;
@@ -555,9 +683,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_2"];
         put?: never;
-        post: operations["create"];
+        post: operations["create_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -571,7 +699,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_1"];
+        get: operations["list_3"];
         put?: never;
         post: operations["grant"];
         delete?: never;
@@ -604,6 +732,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subjects/{subjectId}/tables/{tableId}/relation-columns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["relationColumns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subjects/{subjectId}/relations/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["recommendations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -772,6 +932,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/data-sources/{datasourceId}/metadata-sync-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboard/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/me": {
         parameters: {
             query?: never;
@@ -830,7 +1022,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete"];
+        delete: operations["delete_2"];
         options?: never;
         head?: never;
         patch?: never;
@@ -852,42 +1044,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/dashboard/overview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getOverview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        UpdateValidationCaseRequest: {
+            name?: string;
+            description?: string;
+            question?: string;
+            arguments?: {
+                [key: string]: unknown;
+            };
+            dimensions?: string[];
+            assertion_type?: string;
+            expected_value?: string;
+            owner?: string;
+            enabled?: boolean;
+        };
+        IdResponse: {
+            id?: string;
+        };
         UpdateTermRequest: {
             name?: string;
             description?: string;
             aliases?: string[];
-        };
-        IdResponse: {
-            id?: string;
         };
         UpdateSubjectRequest: {
             name?: string;
             description?: string;
             aliases?: string[];
         };
+        UpdateTableRelationRequest: {
+            fact_column?: string;
+            dimension_column?: string;
+            cardinality?: string;
+            owner?: string;
+            description?: string;
+        };
+        MetricDimension: {
+            name?: string;
+            schema?: string;
+            table_name?: string;
+            column?: string;
+            description?: string;
+        };
+        MetricParameter: {
+            name?: string;
+            type?: string;
+            required?: boolean;
+            default_value?: string;
+            description?: string;
+        };
+        UpdateMetricRequest: {
+            name?: string;
+            description?: string;
+            aliases?: string[];
+            owner?: string;
+            grain?: string;
+            time_field?: string;
+            time_zone?: string;
+            allowed_dimensions?: string[];
+            dimension_mappings?: components["schemas"]["MetricDimension"][];
+            measure_expression?: string;
+            fact_schema?: string;
+            fact_table_name?: string;
+            sql_template?: string;
+            parameters?: components["schemas"]["MetricParameter"][];
+            /** Format: int32 */
+            timeout?: number;
+            /** Format: int32 */
+            max_rows?: number;
+        };
         UpdateToolRequest: {
             /** @enum {string} */
-            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
             name?: string;
             title?: string;
             description?: string;
@@ -935,6 +1165,11 @@ export interface components {
         UpdateTableRequest: {
             description?: string;
             aliases?: string[];
+            time_column?: string;
+            time_window_required?: boolean;
+            /** Format: int32 */
+            max_range_days?: number;
+            sql_blocked?: boolean;
         };
         UpdateColumnRequest: {
             description?: string;
@@ -950,6 +1185,41 @@ export interface components {
             id?: string;
             value?: string;
             synonyms?: string[];
+        };
+        ValidationCaseVO: {
+            id?: string;
+            name?: string;
+            description?: string;
+            created_by?: string;
+            /** Format: date-time */
+            created_at?: string;
+            updated_by?: string;
+            /** Format: date-time */
+            updated_at?: string;
+            created_user_name?: string;
+            updated_user_name?: string;
+            subject_id?: string;
+            metric_id?: string;
+            question?: string;
+            arguments?: {
+                [key: string]: unknown;
+            };
+            dimensions?: string[];
+            assertion_type?: string;
+            expected_value?: string;
+            owner?: string;
+            enabled?: boolean;
+            last_status?: string;
+            last_message?: string;
+            /** Format: date-time */
+            last_run_at?: string;
+            /** Format: int64 */
+            last_duration_ms?: number;
+            /** Format: int32 */
+            last_metric_revision?: number;
+            last_evidence?: {
+                [key: string]: unknown;
+            };
         };
         LinkTermRelationRequest: {
             /** @enum {string} */
@@ -977,10 +1247,73 @@ export interface components {
             datasource_id: string;
             aliases?: string[];
         };
+        CreateValidationCaseRequest: {
+            name: string;
+            description?: string;
+            metric_id: string;
+            question: string;
+            arguments?: {
+                [key: string]: unknown;
+            };
+            dimensions?: string[];
+            assertion_type?: string;
+            expected_value?: string;
+            owner?: string;
+            enabled?: boolean;
+        };
+        BatchRunFailure: {
+            case_id?: string;
+            case_name?: string;
+            status?: string;
+            message?: string;
+        };
+        BatchRunSummary: {
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            pass?: number;
+            /** Format: int32 */
+            fail?: number;
+            /** Format: int32 */
+            error?: number;
+            /** Format: int64 */
+            total_duration_ms?: number;
+            failures?: components["schemas"]["BatchRunFailure"][];
+        };
         CreateTermRequest: {
             name: string;
             description?: string;
             aliases?: string[];
+        };
+        CreateTableRelationRequest: {
+            fact_table_id: string;
+            fact_column: string;
+            dimension_table_id: string;
+            dimension_column: string;
+            cardinality?: string;
+            owner?: string;
+            description?: string;
+        };
+        CreateMetricRequest: {
+            code: string;
+            name: string;
+            description?: string;
+            aliases?: string[];
+            owner?: string;
+            grain?: string;
+            time_field?: string;
+            time_zone?: string;
+            allowed_dimensions?: string[];
+            dimension_mappings?: components["schemas"]["MetricDimension"][];
+            measure_expression?: string;
+            fact_schema?: string;
+            fact_table_name?: string;
+            sql_template?: string;
+            parameters?: components["schemas"]["MetricParameter"][];
+            /** Format: int32 */
+            timeout?: number;
+            /** Format: int32 */
+            max_rows?: number;
         };
         AddTableToSubjectRequest: {
             table_id: string;
@@ -993,7 +1326,7 @@ export interface components {
         };
         CreateCustomToolRequest: {
             /** @enum {string} */
-            tool_type: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            tool_type: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
             name?: string;
             title?: string;
             description: string;
@@ -1005,6 +1338,11 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        BatchExecution: {
+            type: "BatchExecution";
+        } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
+            steps?: components["schemas"]["StepResult"][];
+        });
         ColumnDef: {
             name?: string;
             type?: string;
@@ -1019,6 +1357,28 @@ export interface components {
             default_schema?: string;
             description?: string;
             tables?: components["schemas"]["TableDef"][];
+        };
+        DimensionDetail: {
+            name?: string;
+            schema?: string;
+            table_name?: string;
+            column?: string;
+            description?: string;
+        };
+        ExampleCall: {
+            tool?: string;
+            arguments?: {
+                [key: string]: unknown;
+            };
+        };
+        JoinPath: {
+            fact_schema?: string;
+            fact_table?: string;
+            fact_column?: string;
+            dimension_schema?: string;
+            dimension_table?: string;
+            dimension_column?: string;
+            cardinality?: string;
         };
         MetadataUpdateData: {
             type: "MetadataUpdateData";
@@ -1042,22 +1402,123 @@ export interface components {
             };
             error?: components["schemas"]["MetadataUpdateError"];
         };
+        MetricCallExample: {
+            metric?: string;
+            arguments?: {
+                [key: string]: unknown;
+            };
+            dimensions?: string[];
+        };
+        MetricDetail: {
+            metric_id?: string;
+            subject_id?: string;
+            code?: string;
+            name?: string;
+            description?: string;
+            aliases?: string[];
+            owner?: string;
+            grain?: string;
+            time_field?: string;
+            time_zone?: string;
+            structured?: boolean;
+            measure_expression?: string;
+            fact_schema?: string;
+            fact_table_name?: string;
+            /** Format: int32 */
+            revision?: number;
+        };
+        MetricExecution: {
+            type: "MetricExecution";
+        } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
+            metric?: components["schemas"]["MetricInfo"];
+            parameters?: {
+                [key: string]: unknown;
+            };
+            dimensions?: string[];
+            execution?: components["schemas"]["SqlExecution"];
+        });
+        MetricInfo: {
+            metric_id?: string;
+            subject_id?: string;
+            code?: string;
+            name?: string;
+            owner?: string;
+            grain?: string;
+            time_field?: string;
+            time_zone?: string;
+            allowed_dimensions?: string[];
+            /** Format: int32 */
+            revision?: number;
+        };
+        MetricInspection: {
+            type: "MetricInspection";
+        } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
+            metric?: components["schemas"]["MetricDetail"];
+            dimensions?: components["schemas"]["DimensionDetail"][];
+            parameters?: components["schemas"]["ParameterDetail"][];
+            joinPaths?: components["schemas"]["JoinPath"][];
+            example?: components["schemas"]["ExampleCall"];
+        });
+        ParameterDetail: {
+            name?: string;
+            type?: string;
+            required?: boolean;
+            default_value?: string;
+            description?: string;
+        };
+        SampleData: {
+            type: "SampleData";
+        } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
+            table?: string;
+            columns?: string[];
+            rows?: unknown[][];
+            maskedColumns?: string[];
+        });
         SearchHit: {
             type: "SearchHit";
         } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
             keywords?: string[];
             dataSources?: components["schemas"]["DataSourceDef"][];
             terms?: components["schemas"]["TermDef"][];
+            relations?: components["schemas"]["TableRelationDraft"][];
+            metrics?: components["schemas"]["SemanticMetric"][];
         });
-        SqlExecution: {
-            type: "SqlExecution";
+        SemanticCatalog: {
+            type: "SemanticCatalog";
         } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
-            executedSql?: string;
+            metrics?: components["schemas"]["SemanticMetric"][];
+            relations?: components["schemas"]["TableRelationDraft"][];
+        });
+        SemanticMetric: {
+            metric_id?: string;
+            subject_id?: string;
+            code?: string;
+            name?: string;
+            description?: string;
+            aliases?: string[];
+            owner?: string;
+            grain?: string;
+            time_field?: string;
+            time_zone?: string;
+            allowed_dimensions?: string[];
+            parameters?: components["schemas"]["MetricParameter"][];
+            /** Format: int32 */
+            revision?: number;
+            call_example?: components["schemas"]["MetricCallExample"];
+        };
+        SqlExecution: {
+            executed_sql?: string;
             results?: components["schemas"]["StatementResult"][];
             bindings?: unknown[] | null;
-        });
+        };
         StatementResult: {
             type?: string;
+        };
+        StepResult: {
+            sql?: string;
+            success?: boolean;
+            execution?: components["schemas"]["SqlExecution"];
+            error?: string;
         };
         TableDef: {
             table?: string;
@@ -1071,12 +1532,31 @@ export interface components {
         } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
             dataSources?: components["schemas"]["DataSourceDef"][];
             terms?: components["schemas"]["TermDef"][];
+            relations?: components["schemas"]["TableRelationDraft"][];
         });
         TableMetadata: {
             type: "TableMetadata";
         } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
             tables?: components["schemas"]["TableDef"][];
+            relations?: components["schemas"]["TableRelationDraft"][];
         });
+        TableRelationDraft: {
+            subject_id?: string;
+            fact_table_id?: string;
+            fact_data_source_id?: string;
+            fact_schema?: string;
+            fact_table_name?: string;
+            fact_column?: string;
+            dimension_table_id?: string;
+            dimension_data_source_id?: string;
+            dimension_schema?: string;
+            dimension_table_name?: string;
+            dimension_column?: string;
+            cardinality?: string;
+            owner?: string;
+            /** Format: int32 */
+            revision?: number;
+        };
         TermDef: {
             name?: string;
             description?: string;
@@ -1093,7 +1573,7 @@ export interface components {
             success?: boolean;
             /** Format: int64 */
             execution_time_ms?: number;
-            data?: components["schemas"]["MetadataUpdateData"] | components["schemas"]["SearchHit"] | components["schemas"]["SqlExecution"] | components["schemas"]["TableListData"] | components["schemas"]["TableMetadata"];
+            data?: components["schemas"]["BatchExecution"] | components["schemas"]["MetadataUpdateData"] | components["schemas"]["MetricExecution"] | components["schemas"]["MetricInspection"] | components["schemas"]["SampleData"] | components["schemas"]["SearchHit"] | components["schemas"]["SemanticCatalog"] | components["schemas"]["TableListData"] | components["schemas"]["TableMetadata"];
             error?: components["schemas"]["ToolTestError"];
         };
         DetectAnnotationsRequest: {
@@ -1121,6 +1601,24 @@ export interface components {
         PublishRequest: {
             release_note?: string;
         };
+        McpReplayResultVO: {
+            log_id?: string;
+            tool_name?: string;
+            original_success?: boolean;
+            /** Format: int32 */
+            original_row_count?: number;
+            /** Format: int64 */
+            original_duration_ms?: number;
+            replay_success?: boolean;
+            /** Format: int32 */
+            replay_row_count?: number;
+            /** Format: int64 */
+            replay_duration_ms?: number;
+            replay_error?: string;
+            replay_executed_sql?: string;
+            row_count_match?: boolean;
+            sql_changed?: boolean;
+        };
         CreateDataSourceRequest: {
             name: string;
             description?: string;
@@ -1139,6 +1637,21 @@ export interface components {
             added_count?: number;
             table_ids?: string[];
         };
+        MetadataSyncLogVO: {
+            id?: string;
+            datasource_id?: string;
+            status?: string;
+            /** Format: int32 */
+            change_count?: number;
+            changes?: {
+                [key: string]: string;
+            }[];
+            error_message?: string;
+            /** Format: int64 */
+            duration_ms?: number;
+            /** Format: date-time */
+            created_at?: string;
+        };
         TestConnectionRequest: {
             id?: string;
             /** @enum {string} */
@@ -1146,11 +1659,6 @@ export interface components {
             jdbc_url: string;
             username: string;
             password?: string;
-        };
-        RegisterRequest: {
-            name: string;
-            password: string;
-            display_name?: string;
         };
         LoginRequest: {
             type: string;
@@ -1258,8 +1766,132 @@ export interface components {
             datasource_name?: string;
             aliases?: string[];
         };
+        PageResponseValidationCaseVO: {
+            data?: components["schemas"]["ValidationCaseVO"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int32 */
+            total_pages?: number;
+        };
         PageResponseTermVO: {
             data?: components["schemas"]["TermVO"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int32 */
+            total_pages?: number;
+        };
+        ColumnInfoVO: {
+            id?: string;
+            name?: string;
+            description?: string;
+            created_by?: string;
+            /** Format: date-time */
+            created_at?: string;
+            updated_by?: string;
+            /** Format: date-time */
+            updated_at?: string;
+            created_user_name?: string;
+            updated_user_name?: string;
+            table_id?: string;
+            column_type?: string;
+            aliases?: string[];
+            extract_value_enabled?: boolean;
+            primary_key?: boolean;
+            unique_key?: boolean;
+        };
+        PageResponseTableRelationVO: {
+            data?: components["schemas"]["TableRelationVO"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int32 */
+            total_pages?: number;
+        };
+        TableRelationVO: {
+            id?: string;
+            name?: string;
+            description?: string;
+            created_by?: string;
+            /** Format: date-time */
+            created_at?: string;
+            updated_by?: string;
+            /** Format: date-time */
+            updated_at?: string;
+            created_user_name?: string;
+            updated_user_name?: string;
+            subject_id?: string;
+            fact_table_id?: string;
+            fact_table_name?: string;
+            fact_column?: string;
+            dimension_table_id?: string;
+            dimension_table_name?: string;
+            dimension_column?: string;
+            cardinality?: string;
+            owner?: string;
+            /** Format: int32 */
+            revision?: number;
+        };
+        TableRelationRecommendationVO: {
+            fact_table_id?: string;
+            fact_table_name?: string;
+            fact_column?: string;
+            dimension_table_id?: string;
+            dimension_table_name?: string;
+            dimension_column?: string;
+            cardinality?: string;
+            source?: string;
+            /** Format: int32 */
+            score?: number;
+            confidence?: string;
+            evidence?: string[];
+        };
+        MetricVO: {
+            id?: string;
+            name?: string;
+            description?: string;
+            created_by?: string;
+            /** Format: date-time */
+            created_at?: string;
+            updated_by?: string;
+            /** Format: date-time */
+            updated_at?: string;
+            created_user_name?: string;
+            updated_user_name?: string;
+            subject_id?: string;
+            data_source_id?: string;
+            code?: string;
+            aliases?: string[];
+            owner?: string;
+            grain?: string;
+            time_field?: string;
+            time_zone?: string;
+            allowed_dimensions?: string[];
+            dimension_mappings?: components["schemas"]["MetricDimension"][];
+            measure_expression?: string;
+            fact_schema?: string;
+            fact_table_name?: string;
+            sql_template?: string;
+            parameters?: components["schemas"]["MetricParameter"][];
+            /** Format: int32 */
+            timeout?: number;
+            /** Format: int32 */
+            max_rows?: number;
+            /** Format: int32 */
+            revision?: number;
+        };
+        PageResponseMetricVO: {
+            data?: components["schemas"]["MetricVO"][];
             /** Format: int64 */
             total?: number;
             /** Format: int32 */
@@ -1295,6 +1927,11 @@ export interface components {
             schema?: string;
             datasource_id?: string;
             aliases?: string[];
+            time_column?: string;
+            time_window_required?: boolean;
+            /** Format: int32 */
+            max_range_days?: number;
+            sql_blocked?: boolean;
         };
         SubjectAvailableTableVO: {
             table_id?: string;
@@ -1336,7 +1973,7 @@ export interface components {
         McpToolVO: {
             id?: string;
             /** @enum {string} */
-            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
             name?: string;
             title?: string;
             description?: string;
@@ -1423,6 +2060,11 @@ export interface components {
             stat_date?: string;
             /** Format: date-time */
             created_at?: string;
+            request_params?: string;
+            executed_sql?: string;
+            metric_code?: string;
+            /** Format: int32 */
+            row_count?: number;
         };
         PageResponseMcpInvocationLogVO: {
             data?: components["schemas"]["McpInvocationLogVO"][];
@@ -1444,6 +2086,10 @@ export interface components {
             data_scope_changed?: boolean;
             tools_changed?: boolean;
             prompts_changed?: boolean;
+            metrics_changed?: boolean;
+            added_metrics?: string[];
+            modified_metrics?: string[];
+            deleted_metrics?: string[];
             added_tools?: string[];
             modified_tools?: string[];
             deleted_tools?: string[];
@@ -1492,23 +2138,6 @@ export interface components {
             name?: string;
             comment?: string;
         };
-        ColumnInfoVO: {
-            id?: string;
-            name?: string;
-            description?: string;
-            created_by?: string;
-            /** Format: date-time */
-            created_at?: string;
-            updated_by?: string;
-            /** Format: date-time */
-            updated_at?: string;
-            created_user_name?: string;
-            updated_user_name?: string;
-            table_id?: string;
-            column_type?: string;
-            aliases?: string[];
-            extract_value_enabled?: boolean;
-        };
         PageResponseColumnInfoVO: {
             data?: components["schemas"]["ColumnInfoVO"][];
             /** Format: int64 */
@@ -1540,11 +2169,36 @@ export interface components {
             schema?: string;
             name?: string;
         };
+        PageResponseMetadataSyncLogVO: {
+            data?: components["schemas"]["MetadataSyncLogVO"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int32 */
+            total_pages?: number;
+        };
+        DailyCountVO: {
+            date?: string;
+            /** Format: int64 */
+            count?: number;
+        };
+        DashboardOverviewVO: {
+            data_sources?: components["schemas"]["ResourceOverviewVO"];
+            subjects?: components["schemas"]["ResourceOverviewVO"];
+            mcp_services?: components["schemas"]["ResourceOverviewVO"];
+        };
+        ResourceOverviewVO: {
+            /** Format: int64 */
+            total?: number;
+            daily_created?: components["schemas"]["DailyCountVO"][];
+        };
         User: {
             id?: string;
             name?: string;
             display_name?: string;
-            is_guest?: boolean;
         };
         ApiKeyVO: {
             id?: string;
@@ -1565,21 +2219,6 @@ export interface components {
             permission?: string;
             created_by?: string;
         };
-        DashboardOverviewVO: {
-            data_sources?: components["schemas"]["ResourceOverviewVO"];
-            subjects?: components["schemas"]["ResourceOverviewVO"];
-            mcp_services?: components["schemas"]["ResourceOverviewVO"];
-        };
-        ResourceOverviewVO: {
-            /** Format: int64 */
-            total?: number;
-            daily_created?: components["schemas"]["DailyCountVO"][];
-        };
-        DailyCountVO: {
-            date?: string;
-            /** Format: int64 */
-            count?: number;
-        };
     };
     responses: never;
     parameters: never;
@@ -1589,6 +2228,76 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ValidationCaseVO"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateValidationCaseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
     getTerm: {
         parameters: {
             query?: never;
@@ -1708,6 +2417,124 @@ export interface operations {
         };
     };
     deleteSubject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    update_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTableRelationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    getMetric: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MetricVO"];
+                };
+            };
+        };
+    };
+    updateMetric: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMetricRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    deleteMetric: {
         parameters: {
             query?: never;
             header?: never;
@@ -2199,6 +3026,28 @@ export interface operations {
             };
         };
     };
+    run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ValidationCaseVO"];
+                };
+            };
+        };
+    };
     linkTermRelation: {
         parameters: {
             query?: never;
@@ -2320,6 +3169,78 @@ export interface operations {
             };
         };
     };
+    list: {
+        parameters: {
+            query: {
+                pageReq: components["schemas"]["PageReq"];
+            };
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseValidationCaseVO"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateValidationCaseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    runAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchRunSummary"];
+                };
+            };
+        };
+    };
     getTermsBySubject: {
         parameters: {
             query: {
@@ -2357,6 +3278,107 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateTermRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query: {
+                pageReq: components["schemas"]["PageReq"];
+            };
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseTableRelationVO"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTableRelationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    getMetrics: {
+        parameters: {
+            query: {
+                pageReq: components["schemas"]["PageReq"];
+                keyword?: string;
+            };
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseMetricVO"];
+                };
+            };
+        };
+    };
+    createMetric: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMetricRequest"];
             };
         };
         responses: {
@@ -2671,6 +3693,29 @@ export interface operations {
             };
         };
     };
+    replayInvocationLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                logId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["McpReplayResultVO"];
+                };
+            };
+        };
+    };
     enableService: {
         parameters: {
             query?: never;
@@ -2839,6 +3884,28 @@ export interface operations {
             };
         };
     };
+    triggerSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                datasourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MetadataSyncLogVO"];
+                };
+            };
+        };
+    };
     testConnection: {
         parameters: {
             query?: never;
@@ -2859,30 +3926,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": boolean;
-                };
-            };
-        };
-    };
-    register: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RegisterRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["IdResponse"];
                 };
             };
         };
@@ -2911,27 +3954,7 @@ export interface operations {
             };
         };
     };
-    guestLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["LoginResponse"];
-                };
-            };
-        };
-    };
-    list: {
+    list_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -2951,7 +3974,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -2975,7 +3998,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -3063,6 +4086,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SystemConfigResponse"];
+                };
+            };
+        };
+    };
+    relationColumns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+                tableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ColumnInfoVO"][];
+                };
+            };
+        };
+    };
+    recommendations: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TableRelationRecommendationVO"][];
                 };
             };
         };
@@ -3303,6 +4373,52 @@ export interface operations {
             };
         };
     };
+    getLogs: {
+        parameters: {
+            query: {
+                pageReq: components["schemas"]["PageReq"];
+            };
+            header?: never;
+            path: {
+                datasourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseMetadataSyncLogVO"];
+                };
+            };
+        };
+    };
+    getOverview: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DashboardOverviewVO"];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -3369,7 +4485,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    delete_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -3410,28 +4526,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["IdResponse"];
-                };
-            };
-        };
-    };
-    getOverview: {
-        parameters: {
-            query?: {
-                days?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["DashboardOverviewVO"];
                 };
             };
         };

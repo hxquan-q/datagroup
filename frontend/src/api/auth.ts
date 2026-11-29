@@ -2,10 +2,8 @@ import { del, get, post } from "./http";
 import type {
   ApiKey,
   ApiKeyCreated,
-  IdResponse,
   LoginRequest,
   LoginResponse,
-  RegisterRequest,
   User,
 } from "./types";
 
@@ -21,13 +19,6 @@ export async function login(
   } as LoginRequest);
 }
 
-export async function guestLogin(): Promise<LoginResponse> {
-  return post<LoginResponse>("/v1/auth/guest");
-}
-
-export async function register(request: RegisterRequest): Promise<IdResponse> {
-  return post<IdResponse>("/v1/auth/register", request);
-}
 
 export async function me(): Promise<User> {
   return get<User>("/v1/auth/me");

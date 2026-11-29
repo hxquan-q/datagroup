@@ -43,8 +43,6 @@ describe("http helpers", () => {
 
   it("detects auth endpoints", () => {
     expect(isAuthEntryUrl("/v1/auth/login")).toBe(true);
-    expect(isAuthEntryUrl("/v1/auth/register")).toBe(true);
-    expect(isAuthEntryUrl("/v1/auth/guest")).toBe(true);
     expect(isAuthEntryUrl("/v1/auth/api-keys")).toBe(false);
     expect(isAuthEntryUrl("/v1/auth/me")).toBe(false);
     expect(isAuthEntryUrl("/v1/data-sources")).toBe(false);

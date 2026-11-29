@@ -26,13 +26,6 @@ async function handleLogin() {
   }
 }
 
-async function handleGuestLogin() {
-  try {
-    await authStore.loginAsGuest();
-  } catch (err: any) {
-    notifyError(err, t("auth.guestLoginFailed"));
-  }
-}
 </script>
 
 <template>
@@ -74,27 +67,6 @@ async function handleGuestLogin() {
         </el-form-item>
       </el-form>
 
-      <div class="auth-switch">
-        <span>{{ t("auth.noAccount") }}</span>
-        <RouterLink to="/register">
-          {{ t("auth.toRegister") }}
-        </RouterLink>
-      </div>
-
-      <el-divider class="auth-divider" />
-
-      <div class="auth-guest">
-        <span>{{ t("auth.guestFooterHint") }}</span>
-        <el-button
-          type="primary"
-          link
-          class="!p-0 font-medium"
-          :loading="authStore.loading"
-          @click="handleGuestLogin"
-        >
-          {{ t("auth.guestLoginAction") }}
-        </el-button>
-      </div>
     </div>
   </AuthShell>
 </template>
@@ -129,26 +101,4 @@ async function handleGuestLogin() {
   font-weight: 650;
 }
 
-.auth-switch,
-.auth-guest {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--ep-text-color-secondary);
-  font-size: 13px;
-}
-
-.auth-switch a {
-  color: var(--ep-color-primary);
-  font-weight: 620;
-  text-decoration: none;
-}
-
-.auth-switch a:hover {
-  text-decoration: underline;
-}
-
-.auth-divider {
-  margin: 18px 0 14px;
-}
 </style>

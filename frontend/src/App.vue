@@ -12,7 +12,7 @@ const authStore = useAuthStore();
 const route = useRoute();
 const { t } = useI18n();
 
-const isAuthPage = computed(() => ["/login", "/register"].includes(route.path));
+const isAuthPage = computed(() => route.path === "/login");
 const mainRef = ref<HTMLElement>();
 
 watch(

@@ -42,8 +42,8 @@ management:
 
 auth:
   admin-users: ${ADMIN_USERS:admin}
-  guest:
-    enabled: ${AUTH_GUEST_ENABLED:true}
+  # Bootstrap password for the first administrator on a fresh installation; unused once any account exists.
+  admin-password: ${ADMIN_PASSWORD:}
   jwt:
     # JWT_SECRET is mandatory outside the dev profile (no committed default).
     secret: ${JWT_SECRET}

@@ -45,7 +45,7 @@ docker compose up -d --build
 
 ### 3. Verification & Initial Setup
 - **Health Check**: Visit `http://<host>:8085/actuator/health`. A response of `{"status":"UP"}` indicates both application and search engine are healthy.
-- **Admin Registration**: Open `http://<host>:8085` in your browser. The platform has **no pre-seeded accounts**; register with username `admin` (matching `ADMIN_USERS` in `.env`) to automatically receive super administrator privileges.
+- **Admin Sign-in**: Open `http://<host>:8085` in your browser. On a fresh database the bootstrap automatically creates the first administrator: username `admin` (the first entry of `ADMIN_USERS` in `.env`), password from `ADMIN_PASSWORD`. Sign in with those credentials; no self-registration exists.
 
 ---
 
@@ -72,7 +72,7 @@ docker compose up -d --build
      The application updates the schema automatically on startup (`ddl-auto=update`). When using cloud RDS, whitelist the host outbound IP.
 
 3. **Public Access Control**
-   - The user registration endpoint (`/v1/auth/register`) is public by design. If deploying to the public internet and you wish to restrict signups, configure IP whitelisting in your reverse proxy or firewall.
+   - Only sign-in is possible: no self-registration or guest access exists. The initial administrator uses `ADMIN_PASSWORD`; change it if the deployment is reachable beyond your trusted network.
 
 ---
 

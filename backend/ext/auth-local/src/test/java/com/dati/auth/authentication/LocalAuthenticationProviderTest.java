@@ -67,6 +67,20 @@ class LocalAuthenticationProviderTest {
     }
 
     @Test
+    @DisplayName("authenticate: should reject tokens in the guest subject namespace")
+    void authenticate_guestToken_shouldReturnEmpty() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("Authorization")).thenReturn("Bearer guest-token");
+
+        User guest = new User();
+        guest.setId("guest-abcdef123456");
+        guest.setName("guest-abcdef123456");
+        when(jwtTokenHelper.validateToken("guest-token")).thenReturn(guest);
+
+        assertThat(provider.authenticate(request)).isEmpty();
+    }
+
+    @Test
     @DisplayName("authenticate: should return empty when token is invalid")
     void authenticate_invalidToken_shouldReturnEmpty() {
         HttpServletRequest request = mock(HttpServletRequest.class);
