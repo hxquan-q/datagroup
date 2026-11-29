@@ -102,7 +102,7 @@ public class PlaygroundChatService {
         }
 
         List<Map<String, Object>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", systemPrompt(service, content)));
+        messages.add(Map.of("role", "system", "content", systemPrompt(service, content, tools)));
         if (history != null) {
             for (Map<String, String> entry : history) {
                 messages.add(Map.of("role", entry.get("role"), "content", entry.get("content")));
@@ -209,17 +209,20 @@ public class PlaygroundChatService {
         return po.map(snapshotPO -> McpServiceSnapshotMapper.toModel(snapshotPO).getContent()).orElse(null);
     }
 
-    private String systemPrompt(McpServicePO service, McpServiceSnapshot.SnapshotContent content) {
+    private String systemPrompt(McpServicePO service, McpServiceSnapshot.SnapshotContent content,
+                                List<LlmChatClient.ToolSpec> tools) {
         StringBuilder prompt = new StringBuilder()
             .append("You are a data Q&A assistant embedded in the XIAOAI console, answering questions ")
             .append("about the data published through the MCP service \"").append(service.getName()).append("\". ")
             .append("Use the provided tools to look up metadata and query data before answering; never invent rows or columns. ")
             .append("Keep answers concise, cite concrete numbers from tool results, and answer in the user's language. ");
+        boolean metricToolEnabled = tools.stream().anyMatch(t -> t.name().startsWith("query_metric"));
         List<McpServiceSnapshot.MetricDraft> metrics = content.getMetrics() == null ? List.of() : content.getMetrics();
-        if (!metrics.isEmpty()) {
-            prompt.append("Published metrics (query them with query_metric using the exact code): ");
+        if (metricToolEnabled && !metrics.isEmpty()) {
+            prompt.append("Published metrics (query them with query_metric passing the exact id): ");
             for (McpServiceSnapshot.MetricDraft metric : metrics) {
-                prompt.append("[").append(metric.code()).append("] ").append(metric.name());
+                prompt.append("[id: ").append(metric.metricId()).append("] ").append(metric.name())
+                    .append(" (code: ").append(metric.code()).append(")");
                 if (metric.aliases() != null && !metric.aliases().isEmpty()) {
                     prompt.append(" (aliases: ").append(String.join(", ", metric.aliases())).append(")");
                 }
