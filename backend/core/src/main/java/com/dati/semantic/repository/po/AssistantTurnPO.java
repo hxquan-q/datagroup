@@ -33,7 +33,7 @@ public class AssistantTurnPO extends BasePO {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "json")
-    private AssistantArtifacts artifacts;
+    private AssistantArtifacts.Persisted artifacts;
 
     @Column(columnDefinition = "text")
     private String context;

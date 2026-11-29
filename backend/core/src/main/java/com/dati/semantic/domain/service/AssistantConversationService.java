@@ -4,6 +4,7 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
 import com.dati.semantic.domain.model.AssistantArtifacts;
+import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
 import com.dati.semantic.domain.service.AssistantChatService.Proposal;
@@ -71,6 +72,16 @@ public class AssistantConversationService {
                 Collectors.mapping(this::view, Collectors.toList())));
         return new ConversationDetail(view(conversation), turns.findByConversationIdOrderByCreatedAtAscIdAsc(id)
             .stream().map(turn -> view(turn, byTurn.getOrDefault(turn.getId(), List.of()))).toList());
+    }
+
+    @Transactional(readOnly = true)
+    public QueryReference queryReference(String userId, String conversationId, String turnId, String queryId) {
+        conversations.findByIdAndCreatedBy(conversationId, userId).orElseThrow(this::notFound);
+        var turn = turns.findById(turnId).filter(item -> item.getConversationId().equals(conversationId))
+            .orElseThrow(this::notFound);
+        if (turn.getArtifacts() == null) throw notFound();
+        return turn.getArtifacts().queries().stream().filter(query -> query.id().equals(queryId))
+            .findFirst().orElseThrow(this::notFound);
     }
 
     @Transactional
@@ -148,7 +159,7 @@ public class AssistantConversationService {
                 AssistantProposalPO.Status.SUPERSEDED);
         }
         turn.setReply(reply.reply());
-        turn.setArtifacts(reply.artifacts());
+        turn.setArtifacts(reply.artifacts().persisted());
         turn.setStatus(SUCCEEDED);
         for (Proposal draft : reply.proposals()) {
             var proposal = new AssistantProposalPO();
@@ -159,7 +170,8 @@ public class AssistantConversationService {
             proposal.setDraft(JsonUtils.toJson(draft));
             proposals.save(proposal);
         }
-        return new TurnResult(view(turn, currentProposals(turn)), true);
+        return new TurnResult(new Turn(turn.getId(), turn.getPrompt(), turn.getReply(), turn.getStatus(),
+            currentProposals(turn), reply.artifacts()), true);
     }
 
     @Transactional
@@ -207,7 +219,7 @@ public class AssistantConversationService {
     private Turn view(AssistantTurnPO turn, List<SavedProposal> saved) {
         var status = turn.getStatus() == RUNNING && !active(turn) ? failureStatus(turn) : turn.getStatus();
         return new Turn(turn.getId(), turn.getPrompt(), turn.getReply(), status, saved,
-            turn.getArtifacts() == null ? AssistantArtifacts.EMPTY : turn.getArtifacts());
+            turn.getArtifacts() == null ? AssistantArtifacts.EMPTY : turn.getArtifacts().view());
     }
 
     private SavedProposal view(AssistantProposalPO proposal) {

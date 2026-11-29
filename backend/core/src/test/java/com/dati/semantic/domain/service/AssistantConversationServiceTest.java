@@ -3,6 +3,7 @@ package com.dati.semantic.domain.service;
 import com.dati.base.exception.DatiException;
 import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
+import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantArtifacts.Source;
 import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
 import com.dati.semantic.domain.service.AssistantChatService.Proposal;
@@ -14,6 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,13 +60,18 @@ class AssistantConversationServiceTest {
     void conversationIsOwnedAndASecondTurnReceivesPersistedHistory() {
         var conversation = service.create("alice");
         var first = service.start("alice", conversation.id(), "Find yield", false, null);
+        var query = new QueryReference("query", "service", Map.of("metric", "m1"));
         var artifacts = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")),
-            List.of(new QueryResult(List.of("yield"), List.of(List.of(17)), false)));
-        service.finish("alice", first, new ChatReply("Found yield", List.of(), true, artifacts));
+            List.of(new QueryResult(List.of("yield"), List.of(List.of(17)), false)), List.of(query));
+        assertThat(service.finish("alice", first, new ChatReply("Found yield", List.of(), true, artifacts)).turn().artifacts())
+            .isEqualTo(artifacts);
         entityManager.flush();
         entityManager.clear();
         assertThat(service.read("alice", conversation.id()).turns()).singleElement()
-            .satisfies(turn -> assertThat(turn.artifacts()).isEqualTo(artifacts));
+            .satisfies(turn -> assertThat(turn.artifacts()).isEqualTo(artifacts.persisted().view()));
+        assertThat(service.queryReference("alice", conversation.id(), first.turnId(), "query")).isEqualTo(query);
+        assertThatThrownBy(() -> service.queryReference("bob", conversation.id(), first.turnId(), "query"))
+            .isInstanceOf(DatiException.class);
         service.rename("alice", conversation.id(), "Yield investigation");
 
         assertThat(service.list("alice")).singleElement().satisfies(item ->
@@ -82,7 +89,7 @@ class AssistantConversationServiceTest {
         var conversation = service.create("alice");
         var first = service.start("alice", conversation.id(), "Find yield", false, null);
         var draft = new Proposal("metric", "m1", "FPY", "description", "old", "new", "test", "v1");
-        var original = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")), List.of());
+        var original = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")), List.of(), List.of());
         var result = service.finish("alice", first, new ChatReply("Original", List.of(draft, draft, draft), true, original));
         var pending = result.turn().proposals().get(0).id();
         var applied = result.turn().proposals().get(1).id();

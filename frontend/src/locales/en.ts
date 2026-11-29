@@ -322,6 +322,7 @@ export default {
     status: { APPLIED: "Applied", REJECTED: "Rejected", SUPERSEDED: "Superseded" },
     sources: "Sources",
     queryResult: "Query result",
+    rerunQuery: "Re-run query",
     emptyResult: "No rows matched the query.",
     truncated: "Only a preview of the results is shown.",
     chart: "{measure} · first 12 rows",

@@ -322,6 +322,7 @@ export default {
     status: { APPLIED: "已应用", REJECTED: "已拒绝", SUPERSEDED: "已替换" },
     sources: "来源",
     queryResult: "查询结果",
+    rerunQuery: "重新运行查询",
     emptyResult: "没有匹配的结果。",
     truncated: "仅显示部分结果。",
     chart: "{measure} · 前 12 行",
@@ -1104,4 +1105,3 @@ export default {
     emptyList: "暂无 API Key，点击右上角创建",
   },
 };
-

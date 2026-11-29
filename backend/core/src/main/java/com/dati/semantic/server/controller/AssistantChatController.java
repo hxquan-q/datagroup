@@ -4,12 +4,14 @@ import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.semantic.domain.model.AssistantPageContext;
+import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.service.AssistantChatService;
 import com.dati.semantic.domain.service.AssistantConversationService;
 import com.dati.semantic.domain.service.AssistantConversationService.Conversation;
 import com.dati.semantic.domain.service.AssistantConversationService.ConversationDetail;
 import com.dati.semantic.domain.service.AssistantConversationService.SavedProposal;
 import com.dati.semantic.domain.service.AssistantProposalService;
+import com.dati.semantic.domain.service.AssistantGovernedQuery;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -41,13 +43,15 @@ public class AssistantChatController {
     private final AssistantConversationService conversations;
     private final AssistantProposalService proposals;
     private final AssistantTurnStream streams;
+    private final AssistantGovernedQuery queries;
 
     public AssistantChatController(AssistantChatService chatService, AssistantConversationService conversations,
-                                   AssistantProposalService proposals, AssistantTurnStream streams) {
+                                   AssistantProposalService proposals, AssistantTurnStream streams, AssistantGovernedQuery queries) {
         this.chatService = chatService;
         this.conversations = conversations;
         this.proposals = proposals;
         this.streams = streams;
+        this.queries = queries;
     }
 
     @GetMapping("/conversations")
@@ -96,6 +100,13 @@ public class AssistantChatController {
     public ResponseEntity<Void> cancel(@PathVariable String id) {
         streams.cancel(actor(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/conversations/{id}/turns/{turnId}/queries/{queryId}")
+    public ResponseEntity<List<QueryResult>> rerunQuery(@PathVariable String id, @PathVariable String turnId,
+                                                      @PathVariable String queryId) {
+        var query = conversations.queryReference(actor(), id, turnId, queryId);
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(queries.query(query.serviceId(), query.arguments()));
     }
 
     @PostMapping("/proposals/{id}/apply")

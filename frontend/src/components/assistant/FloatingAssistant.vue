@@ -7,7 +7,7 @@ import { History, Link, MessageCircleMore, Pencil, Plus, RotateCcw, Send, Sparkl
 import {
   cancelAssistantTurn, createAssistantConversation, decideAssistantProposal, deleteAssistantConversation,
   listAssistantConversations, readAssistantConversation, renameAssistantConversation, streamAssistantTurn,
-  type AssistantConversation, type AssistantProposal, type AssistantTurn,
+  rerunAssistantQuery, type AssistantConversation, type AssistantProposal, type AssistantResult, type AssistantTurn,
 } from "~/api/assistantChat";
 import { normalizeError, notifyError } from "~/api/http";
 import AssistantQueryResult from "./AssistantQueryResult.vue";
@@ -34,6 +34,8 @@ const notice = ref("");
 const listRef = ref<HTMLElement>();
 const proposalBusy = ref(new Set<string>());
 const conflicts = ref(new Set<string>());
+const rerunning = ref(new Set<string>());
+const rerunResults = ref<Record<string, AssistantResult[]>>({});
 let active: AbortController | undefined;
 let canceling: Promise<void> | undefined;
 let stopped = false;
@@ -61,6 +63,7 @@ async function resume(id: string) {
   loading.value = true;
   try {
     turns.value = (await readAssistantConversation(id)).turns;
+    rerunResults.value = {};
     current.value = id;
     notice.value = "";
     input.value = "";
@@ -75,6 +78,7 @@ async function resume(id: string) {
 function newChat() {
   current.value = undefined;
   turns.value = [];
+  rerunResults.value = {};
   input.value = "";
   notice.value = "";
   showHistory.value = false;
@@ -130,7 +134,13 @@ async function send(retry = false, prompt = input.value) {
     if (id) {
       try {
         const detail = await readAssistantConversation(id);
-        turns.value = detail.turns;
+        turns.value = detail.turns.map(turn => {
+          const previous = turns.value.find(item => item.id === turn.id);
+          if (previous && turn.artifacts.queries[0]?.id === previous.artifacts.queries[0]?.id) {
+            turn.artifacts.results = previous.artifacts.results;
+          }
+          return turn;
+        });
         if (!retry && !detail.turns.some(turn => turn.message === message)) input.value = message;
       } catch {
         if (!retry) input.value = message;
@@ -166,6 +176,20 @@ async function decide(proposal: AssistantProposal, action: "apply" | "reject") {
     else notifyError(error, t("common.operationFailed"));
   } finally {
     proposalBusy.value.delete(proposal.id);
+  }
+}
+
+async function rerun(turnId: string, queryId: string) {
+  const id = current.value;
+  if (!id) return;
+  rerunning.value.add(queryId);
+  try {
+    const results = await rerunAssistantQuery(id, turnId, queryId);
+    if (current.value === id) rerunResults.value[queryId] = results;
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  } finally {
+    rerunning.value.delete(queryId);
   }
 }
 
@@ -219,6 +243,13 @@ function enter(event: Event) {
             </RouterLink>
           </div>
           <AssistantQueryResult v-for="(result, i) in turn.artifacts.results" :key="i" :result="result" />
+          <div v-for="query in turn.artifacts.queries" :key="query.id">
+            <el-button link type="primary" :loading="rerunning.has(query.id)" @click="rerun(turn.id, query.id)">
+              {{ t("assistantChat.rerunQuery") }}
+            </el-button>
+            <AssistantQueryResult v-for="(result, i) in rerunResults[query.id]" :key="i" :result="result" />
+            <p v-if="rerunResults[query.id]?.length === 0" class="assistant-note">{{ t("assistantChat.emptyResult") }}</p>
+          </div>
           <section v-for="proposal in turn.proposals" :key="proposal.id" class="assistant-proposal">
             <strong>{{ proposal.change.target_name }} · {{ proposal.change.field }}</strong>
             <dl>

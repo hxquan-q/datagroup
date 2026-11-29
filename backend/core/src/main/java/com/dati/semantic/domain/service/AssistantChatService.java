@@ -6,6 +6,7 @@ import com.dati.common.JsonUtils;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts;
+import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.model.AssistantArtifacts.Source;
 import com.dati.semantic.domain.model.AssistantPageContext;
@@ -28,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
@@ -504,10 +506,13 @@ public class AssistantChatService {
 
     private String queryMetric(String json, String id, TurnTools tools) {
         if (!tools.inspected.contains(id)) throw new DatiException(ErrorCode.INVALID_PARAMETER, "inspect the metric first");
-        if (tools.results.size() >= 3) throw new DatiException(ErrorCode.INVALID_PARAMETER, "query limit reached");
-        var results = queries.query(tools.scope.serviceId(), JsonUtils.toMap(json));
+        if (tools.queries.size() >= 3) throw new DatiException(ErrorCode.INVALID_PARAMETER, "query limit reached");
+        var arguments = JsonUtils.toMap(json);
+        var results = queries.query(tools.scope.serviceId(), arguments);
         tools.results.addAll(results);
-        return JsonUtils.toJson(Map.of("results", results));
+        tools.queries.add(new QueryReference(UUID.randomUUID().toString(), tools.scope.serviceId(), arguments));
+        return JsonUtils.toJson(Map.of("results", results.stream().map(result ->
+            Map.of("columns", result.columns(), "row_count", result.rows().size(), "truncated", result.truncated())).toList()));
     }
 
     private static final class TurnTools {
@@ -516,6 +521,7 @@ public class AssistantChatService {
         final HashSet<String> discovered = new HashSet<>();
         final HashSet<String> inspected = new HashSet<>();
         final List<QueryResult> results = new ArrayList<>();
+        final List<QueryReference> queries = new ArrayList<>();
 
         TurnTools(AssistantToolScope.Scope scope) {
             this.scope = scope;
@@ -526,7 +532,7 @@ public class AssistantChatService {
         }
 
         AssistantArtifacts artifacts() {
-            return new AssistantArtifacts(List.copyOf(sources.values()), List.copyOf(results));
+            return new AssistantArtifacts(List.copyOf(sources.values()), List.copyOf(results), List.copyOf(queries));
         }
     }
 }

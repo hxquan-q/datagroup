@@ -5,6 +5,7 @@ export type AssistantConversation = { id: string; title: string | null; updated_
 export type AssistantSource = { kind: "subject" | "metric" | "term"; id: string; label: string; subject_id: string };
 export type AssistantCell = string | number | boolean | null;
 export type AssistantResult = { columns: string[]; rows: AssistantCell[][]; truncated: boolean };
+export type AssistantQueryReference = { id: string; arguments: { metric: string } };
 export type AssistantProposal = {
   id: string;
   status: "PENDING" | "APPLIED" | "REJECTED" | "SUPERSEDED";
@@ -19,7 +20,7 @@ export type AssistantTurn = {
   reply: string | null;
   status: "RUNNING" | "SUCCEEDED" | "FAILED";
   proposals: AssistantProposal[];
-  artifacts: { sources: AssistantSource[]; results: AssistantResult[] };
+  artifacts: { sources: AssistantSource[]; results: AssistantResult[]; queries: AssistantQueryReference[] };
 };
 type TurnRequest = { conversation_id: string } & ({ message: string; context?: AssistantContext } | { retry: true });
 type TurnResult = { turn: AssistantTurn; llm_configured: boolean };
@@ -38,6 +39,8 @@ export const renameAssistantConversation = (id: string, title: string) =>
   http.patch<unknown, AssistantConversation>(conversationUrl(id), { title });
 export const deleteAssistantConversation = (id: string) => del<void>(conversationUrl(id));
 export const cancelAssistantTurn = (id: string) => del<void>(`${conversationUrl(id)}/active-turn`);
+export const rerunAssistantQuery = (conversationId: string, turnId: string, queryId: string) =>
+  post<AssistantResult[]>(`${conversationUrl(conversationId)}/turns/${encodeURIComponent(turnId)}/queries/${encodeURIComponent(queryId)}`);
 export const decideAssistantProposal = (id: string, decision: "apply" | "reject") =>
   post<AssistantProposal>(`${root}/proposals/${encodeURIComponent(id)}/${decision}`);
 

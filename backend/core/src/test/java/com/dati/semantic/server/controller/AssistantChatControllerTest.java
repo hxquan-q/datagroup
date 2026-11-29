@@ -5,6 +5,7 @@ import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
 import com.dati.semantic.domain.service.AssistantChatService;
 import com.dati.semantic.domain.service.AssistantConversationService;
+import com.dati.semantic.domain.service.AssistantGovernedQuery;
 import com.dati.semantic.domain.service.AssistantProposalService;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -27,7 +28,7 @@ class AssistantChatControllerTest {
         var conversations = mock(AssistantConversationService.class);
         var streams = mock(AssistantTurnStream.class);
         var controller = new AssistantChatController(mock(AssistantChatService.class), conversations,
-            mock(AssistantProposalService.class), streams);
+            mock(AssistantProposalService.class), streams, mock(AssistantGovernedQuery.class));
         var user = mock(User.class);
         when(user.getId()).thenReturn("alice");
         when(conversations.start("alice", "conversation", "New message", false, null))
