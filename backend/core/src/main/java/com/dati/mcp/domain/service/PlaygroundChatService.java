@@ -102,7 +102,7 @@ public class PlaygroundChatService {
         }
 
         List<Map<String, Object>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", systemPrompt(service)));
+        messages.add(Map.of("role", "system", "content", systemPrompt(service, content)));
         if (history != null) {
             for (Map<String, String> entry : history) {
                 messages.add(Map.of("role", entry.get("role"), "content", entry.get("content")));
@@ -209,11 +209,28 @@ public class PlaygroundChatService {
         return po.map(snapshotPO -> McpServiceSnapshotMapper.toModel(snapshotPO).getContent()).orElse(null);
     }
 
-    private String systemPrompt(McpServicePO service) {
-        return "You are a data Q&A assistant embedded in the XIAOAI console, answering questions "
-            + "about the data published through the MCP service \"" + service.getName() + "\". "
-            + "Use the provided tools to look up metadata and query data before answering; never invent rows or columns. "
-            + "Keep answers concise, cite concrete numbers from tool results, and answer in the user's language.";
+    private String systemPrompt(McpServicePO service, McpServiceSnapshot.SnapshotContent content) {
+        StringBuilder prompt = new StringBuilder()
+            .append("You are a data Q&A assistant embedded in the XIAOAI console, answering questions ")
+            .append("about the data published through the MCP service \"").append(service.getName()).append("\". ")
+            .append("Use the provided tools to look up metadata and query data before answering; never invent rows or columns. ")
+            .append("Keep answers concise, cite concrete numbers from tool results, and answer in the user's language. ");
+        List<McpServiceSnapshot.MetricDraft> metrics = content.getMetrics() == null ? List.of() : content.getMetrics();
+        if (!metrics.isEmpty()) {
+            prompt.append("Published metrics (query them with query_metric using the exact code): ");
+            for (McpServiceSnapshot.MetricDraft metric : metrics) {
+                prompt.append("[").append(metric.code()).append("] ").append(metric.name());
+                if (metric.aliases() != null && !metric.aliases().isEmpty()) {
+                    prompt.append(" (aliases: ").append(String.join(", ", metric.aliases())).append(")");
+                }
+                if (metric.description() != null && !metric.description().isBlank()) {
+                    prompt.append(" — ").append(metric.description());
+                }
+                prompt.append("; ");
+            }
+            prompt.append("For questions about a metric, call query_metric directly instead of exploring tables. ");
+        }
+        return prompt.toString();
     }
 
     private String truncate(String text) {
