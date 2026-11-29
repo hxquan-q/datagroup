@@ -40,7 +40,10 @@ export const renameAssistantConversation = (id: string, title: string) =>
 export const deleteAssistantConversation = (id: string) => del<void>(conversationUrl(id));
 export const cancelAssistantTurn = (id: string) => del<void>(`${conversationUrl(id)}/active-turn`);
 export const rerunAssistantQuery = (conversationId: string, turnId: string, queryId: string) =>
-  post<AssistantResult[]>(`${conversationUrl(conversationId)}/turns/${encodeURIComponent(turnId)}/queries/${encodeURIComponent(queryId)}`);
+  post<AssistantResult[]>(
+    `${conversationUrl(conversationId)}/turns/${encodeURIComponent(turnId)}/queries/${encodeURIComponent(queryId)}`,
+    undefined, undefined, CLIENT_TIMEOUT,
+  );
 export const decideAssistantProposal = (id: string, decision: "apply" | "reject") =>
   post<AssistantProposal>(`${root}/proposals/${encodeURIComponent(id)}/${decision}`);
 

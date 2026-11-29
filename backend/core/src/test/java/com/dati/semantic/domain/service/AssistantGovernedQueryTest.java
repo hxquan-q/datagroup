@@ -28,9 +28,10 @@ class AssistantGovernedQueryTest {
         Map<String, Object> args = Map.of("metric", "m1");
         var select = StatementResult.select(List.of("line", "count"), List.of(List.of("L1", 17)), false);
         var data = new MetricExecution(null, Map.of(), List.of(), new SqlExecution("SELECT private", List.of(select), null));
-        when(tools.test("service", McpToolType.QUERY_METRIC.name(), new ToolTestRequest(args)))
+        long deadline = 123L;
+        when(tools.test("service", McpToolType.QUERY_METRIC.name(), new ToolTestRequest(args), deadline))
             .thenReturn(new ToolTestResponse(true, 10, data, null));
-        var result = query.query("service", args).getFirst();
+        var result = query.query("service", args, deadline).getFirst();
         assertThat(result.columns()).containsExactly("line", "count");
         assertThat(result.rows()).containsExactly(List.of("L1", 17));
     }

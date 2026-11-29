@@ -12,8 +12,10 @@ import com.dati.semantic.domain.service.AssistantConversationService.Conversatio
 import com.dati.semantic.domain.service.AssistantConversationService.SavedProposal;
 import com.dati.semantic.domain.service.AssistantProposalService;
 import com.dati.semantic.domain.service.AssistantGovernedQuery;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.context.request.async.WebAsyncTask;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -103,10 +105,24 @@ public class AssistantChatController {
     }
 
     @PostMapping("/conversations/{id}/turns/{turnId}/queries/{queryId}")
-    public ResponseEntity<List<QueryResult>> rerunQuery(@PathVariable String id, @PathVariable String turnId,
-                                                      @PathVariable String queryId) {
-        var query = conversations.queryReference(actor(), id, turnId, queryId);
-        return ResponseEntity.ok().header("Cache-Control", "no-store").body(queries.query(query.serviceId(), query.arguments()));
+    public WebAsyncTask<ResponseEntity<List<QueryResult>>> rerunQuery(@PathVariable String id, @PathVariable String turnId,
+                                                                      @PathVariable String queryId) {
+        String userId = actor();
+        var user = RequestContext.getUser();
+        var timeout = AssistantChatService.TURN_TIMEOUT;
+        long deadline = System.nanoTime() + timeout.toNanos();
+        var task = new WebAsyncTask<ResponseEntity<List<QueryResult>>>(timeout.toMillis(), () -> {
+            RequestContext.setUser(user);
+            try {
+                var query = conversations.queryReference(userId, id, turnId, queryId);
+                return ResponseEntity.ok().header("Cache-Control", "no-store")
+                    .body(queries.query(query.serviceId(), query.arguments(), deadline));
+            } finally {
+                RequestContext.clear();
+            }
+        });
+        task.onTimeout(() -> ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT).build());
+        return task;
     }
 
     @PostMapping("/proposals/{id}/apply")

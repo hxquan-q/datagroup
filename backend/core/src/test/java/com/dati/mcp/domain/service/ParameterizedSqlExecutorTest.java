@@ -56,6 +56,15 @@ import static org.mockito.Mockito.when;
  */
 @ExtendWith(MockitoExtension.class)
 class ParameterizedSqlExecutorTest {
+    @Test
+    void queryTimeoutHonorsTheRemainingRequestBudget() {
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(90).toNanos();
+        assertThat(ParameterizedSqlExecutor.queryTimeout(300, deadline)).isBetween(1, 90);
+        assertThat(ParameterizedSqlExecutor.queryTimeout(15, deadline)).isEqualTo(15);
+        assertThat(ParameterizedSqlExecutor.queryTimeout(300, null)).isEqualTo(300);
+        assertThatThrownBy(() -> ParameterizedSqlExecutor.queryTimeout(300, System.nanoTime() - 1))
+            .isInstanceOf(ToolExecuteException.class).hasMessage("SQL execution failed: Query deadline exceeded");
+    }
 
     @Mock
     private ScopeValidator scopeValidator;

@@ -29,22 +29,26 @@ public class AssistantGovernedQuery {
     }
 
     public MetricInspection inspect(String serviceId, String metric) {
-        return (MetricInspection) execute(serviceId, McpToolType.INSPECT_METRIC, Map.of("metric", metric));
+        return (MetricInspection) execute(serviceId, McpToolType.INSPECT_METRIC, Map.of("metric", metric), null);
     }
 
     public List<QueryResult> query(String serviceId, Map<String, Object> args) {
+        return query(serviceId, args, null);
+    }
+
+    public List<QueryResult> query(String serviceId, Map<String, Object> args, Long deadlineNanos) {
         if (!(args.get("metric") instanceof String metric) || metric.isBlank() || !QUERY_FIELDS.containsAll(args.keySet())) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "governed metric arguments");
         }
-        var result = (MetricExecution) execute(serviceId, McpToolType.QUERY_METRIC, args);
+        var result = (MetricExecution) execute(serviceId, McpToolType.QUERY_METRIC, args, deadlineNanos);
         return result.execution().results().stream()
             .filter(item -> item instanceof StatementResult.SelectResult select && select.success())
             .map(item -> view((StatementResult.SelectResult) item)).limit(1).toList();
     }
 
-    private ToolTestData execute(String serviceId, McpToolType type, Map<String, Object> args) {
+    private ToolTestData execute(String serviceId, McpToolType type, Map<String, Object> args, Long deadlineNanos) {
         if (serviceId == null) throw new DatiException(ErrorCode.INVALID_PARAMETER, "open an MCP service to query data");
-        var reply = tools.test(serviceId, type.name(), new ToolTestRequest(args));
+        var reply = tools.test(serviceId, type.name(), new ToolTestRequest(args), deadlineNanos);
         if (!reply.success()) throw new DatiException(ErrorCode.INVALID_PARAMETER, reply.error().message());
         return reply.data();
     }

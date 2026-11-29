@@ -72,11 +72,12 @@ class QueryMetricExecutorTest {
             List.of("2026-09-01"));
         when(parameterizedSqlExecutor.execute(any())).thenReturn(sqlExecution);
 
+        long deadline = 123L;
         ToolExecutionContext ctx = new ToolExecutionContext(
             "svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
             new com.dati.mcp.domain.model.param.QueryMetricArgs(
                 "quality_daily_fpy", Map.of("start_date", "2026-09-01"), List.of("workshop")),
-            List.of(), List.of(metric()));
+            List.of(), List.of(metric()), List.of(), deadline);
 
         MetricExecution result = (MetricExecution) executor.execute(ctx);
 
@@ -94,6 +95,7 @@ class QueryMetricExecutorTest {
         assertThat(config.getSqlTemplate()).contains("quality_daily");
         assertThat(delegated.argumentsMap()).containsEntry("start_date", "2026-09-01");
         assertThat(delegated.argumentsMap()).containsEntry("dimensions", List.of("workshop"));
+        assertThat(delegated.deadlineNanos()).isEqualTo(deadline);
     }
 
     @Test

@@ -12,7 +12,16 @@ public record ToolExecutionContext(String serviceId, McpToolType toolType,
                                    ToolConfig config, Object arguments,
                                    List<McpServiceDataScope> scopeItems,
                                    List<McpServiceSnapshot.MetricDraft> metrics,
-                                   List<McpServiceSnapshot.TableRelationDraft> relations) {
+                                   List<McpServiceSnapshot.TableRelationDraft> relations,
+                                   Long deadlineNanos) {
+
+    public ToolExecutionContext(String serviceId, McpToolType toolType,
+                                ToolConfig config, Object arguments,
+                                List<McpServiceDataScope> scopeItems,
+                                List<McpServiceSnapshot.MetricDraft> metrics,
+                                List<McpServiceSnapshot.TableRelationDraft> relations) {
+        this(serviceId, toolType, config, arguments, scopeItems, metrics, relations, null);
+    }
 
     public ToolExecutionContext(String serviceId, McpToolType toolType,
                                 ToolConfig config, Object arguments,
