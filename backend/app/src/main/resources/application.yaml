@@ -42,8 +42,6 @@ management:
 
 auth:
   admin-users: ${ADMIN_USERS:admin}
-  guest:
-    enabled: ${AUTH_GUEST_ENABLED:true}
   jwt:
     # JWT_SECRET is mandatory outside the dev profile (no committed default).
     secret: ${JWT_SECRET}

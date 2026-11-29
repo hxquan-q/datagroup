@@ -31,12 +31,6 @@ export interface LoginRequest {
   password: string;
 }
 
-export interface RegisterRequest {
-  name: string;
-  password: string;
-  display_name?: string;
-}
-
 export interface LoginResponse {
   token: string;
 }
@@ -45,8 +39,6 @@ export interface User {
   id: string;
   name: string;
   display_name?: string;
-  is_guest?: boolean;
-  guest?: boolean;
 }
 
 

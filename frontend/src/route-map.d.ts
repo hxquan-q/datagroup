@@ -80,13 +80,6 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<false> },
       | never
     >,
-    '/register': RouteRecordInfo<
-      '/register',
-      '/register',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/settings/api-keys': RouteRecordInfo<
       '/settings/api-keys',
       '/settings/api-keys',
@@ -172,14 +165,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/mcp-services/[id]/index.vue': {
       routes:
         | '/mcp-services/[id]/'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/register.vue': {
-      routes:
-        | '/register'
       views:
         | never
       pathParamNames:

@@ -30,9 +30,9 @@ export function acceptLanguageHeader(locale = i18n.global.locale.value): string 
   return locale === "zh" ? "zh-CN" : "en";
 }
 
-/** Login/register/guest requests handle their own 401 errors; every other request redirects. */
+/** Login requests handle their own 401 errors; every other request redirects. */
 export function isAuthEntryUrl(url: string | undefined): boolean {
-  return Boolean(url && /\/auth\/(login|register|guest)(?:$|[?])/.test(url));
+  return Boolean(url && /\/auth\/login(?:$|[?])/.test(url));
 }
 
 http.interceptors.request.use((config) => {

@@ -1,5 +1,9 @@
 package com.dati.auth;
 
+import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.LoginName;
+import com.dati.auth.repository.dao.UserRepository;
+import com.dati.auth.repository.mapper.UserMapper;
 import com.dati.semantic.repository.dao.SemanticSearchDAO;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * End-to-end checks for authentication semantics that depend on the whole web stack:
  * the interceptor must produce the unified {@code ErrorResponse} body, and usernames
- * must be unique / loginable regardless of casing.
+ * must be loginable regardless of casing.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -38,6 +42,12 @@ class AuthenticationErrorResponseTest {
 
     @MockitoBean
     private SemanticSearchDAO semanticSearchDAO;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder passwordEncoder;
 
     @Test
     @DisplayName("Invalid bearer token should return 401 with AUTH002 JSON body and Bearer challenge")
@@ -60,21 +70,15 @@ class AuthenticationErrorResponseTest {
     }
 
     @Test
-    @DisplayName("Usernames should be unique and loginable regardless of casing")
-    void registerAndLogin_caseInsensitiveUsername() throws Exception {
+    @DisplayName("Usernames should be loginable regardless of casing")
+    void login_caseInsensitiveUsername() throws Exception {
         String name = "qa-ci-" + UUID.randomUUID().toString().substring(0, 8);
         String password = "QaTest123456";
 
-        mockMvc.perform(post("/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody(name, password)))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(post("/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody(name.toUpperCase(), password)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("AUTH003"));
+        User user = new User();
+        user.setName(LoginName.normalize(name));
+        user.setDisplayName("QA");
+        userRepository.save(UserMapper.toUserPO(user, passwordEncoder.encode(password)));
 
         MvcResult login = mockMvc.perform(post("/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -93,16 +97,6 @@ class AuthenticationErrorResponseTest {
     }
 
     @Test
-    @DisplayName("Registration should reject passwords shorter than 8 characters")
-    void register_shortPassword_shouldReturn400() throws Exception {
-        mockMvc.perform(post("/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody("qa-short-" + UUID.randomUUID().toString().substring(0, 8), "x")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("CM001"));
-    }
-
-    @Test
     @DisplayName("MCP endpoint should answer unauthenticated event-stream clients with the 401 JSON body")
     void mcpEndpoint_withoutToken_shouldReturn401Json() throws Exception {
         mockMvc.perform(post("/demo/mcp")
@@ -112,12 +106,6 @@ class AuthenticationErrorResponseTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
                 .andExpect(jsonPath("$.code").value("AUTH009"));
-    }
-
-    private static String registerBody(String name, String password) {
-        return """
-                {"name": "%s", "password": "%s", "display_name": "QA"}
-                """.formatted(name, password);
     }
 
 }
