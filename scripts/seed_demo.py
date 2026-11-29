@@ -238,7 +238,7 @@ def main():
     # (start the backend with ADMIN_PASSWORD on a fresh database, default seed password is admin123).
     login, err = api("POST", "/v1/auth/login", {"type": "local", "name": ADMIN_NAME, "password": ADMIN_PASSWORD})
     if not login or not login.get("token"):
-        sys.exit(f"login failed: {err} (fresh database? start the backend with ADMIN_PASSWORD={ADMIN_PASSWORD})")
+        sys.exit(f"login failed: {err} (fresh database? start the backend with ADMIN_PASSWORD set so the bootstrap can create the admin account)")
     token = login["token"]
     log(f"logged in as {ADMIN_NAME}")
 
