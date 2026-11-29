@@ -23,6 +23,8 @@ function selectFile(event: Event) {
   invalidFile.value = Boolean(selected && !selected.name.toLowerCase().endsWith(".xlsx"));
   file.value = invalidFile.value ? undefined : selected;
   if (invalidFile.value) input.value = "";
+  items.value = [];
+  previewed.value = false;
 }
 
 function encodeDictionary(source: File): Promise<string> {
@@ -58,6 +60,11 @@ async function apply(item: AssistantDraftItem) {
   try {
     await applyAssistantItem(props.subjectId, item);
     item.status = "already_applied";
+    for (const other of items.value) {
+      if (other !== item && other.status === "ready" && other.target_key === item.target_key && other.field === item.field) {
+        other.status = "needs_confirmation";
+      }
+    }
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
