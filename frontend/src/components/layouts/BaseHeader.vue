@@ -1,15 +1,17 @@
 <script lang="ts" setup>
 import { isDark, toggleDark } from "~/composables";
 import { BookOpen, KeyRound, LogOut, Moon, Sun } from "@lucide/vue";
-import { computed } from "vue";
+import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { type AppLang, setI18nLanguage } from "~/plugins/i18n";
 import { useAuthStore } from "~/stores/auth";
+import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
 
 const { t, locale } = useI18n();
 const authStore = useAuthStore();
 const router = useRouter();
+const breadcrumbs = inject(workspaceBreadcrumbs);
 
 const localeLabel = computed(() => (locale.value === "zh" ? "中文" : "EN"));
 const userDisplayName = computed(
@@ -47,6 +49,14 @@ function goToDocs() {
       </span>
       <span class="version-badge">v{{ appVersion }}</span>
     </RouterLink>
+
+    <nav v-if="breadcrumbs?.length" class="header-breadcrumbs" :aria-label="t('common.breadcrumbs')">
+      <el-breadcrumb separator="/">
+        <el-breadcrumb-item v-for="(item, index) in breadcrumbs" :key="index" :to="item.to">
+          <span class="header-crumb" :title="item.label">{{ item.label }}</span>
+        </el-breadcrumb-item>
+      </el-breadcrumb>
+    </nav>
 
     <div class="header-actions">
       <button
@@ -202,6 +212,13 @@ function goToDocs() {
   place-items: center;
   border-radius: 10px;
 }
+
+.header-breadcrumbs { flex: 1; min-width: 0; margin: 0 16px; }
+.header-breadcrumbs :deep(.ep-breadcrumb) { display: flex; flex-wrap: nowrap; overflow: hidden; }
+.header-breadcrumbs :deep(.ep-breadcrumb__item) { display: flex; align-items: center; min-width: 0; }
+.header-breadcrumbs :deep(.ep-breadcrumb__inner) { min-width: 0; }
+.header-crumb { display: block; max-width: 176px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 768px) { .header-breadcrumbs { display: none; } }
 
 .header-text-button {
   height: 34px;

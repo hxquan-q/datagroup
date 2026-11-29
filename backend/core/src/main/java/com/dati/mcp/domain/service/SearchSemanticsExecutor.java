@@ -85,29 +85,14 @@ public class SearchSemanticsExecutor implements ToolExecutor {
             .filter(Objects::nonNull)
             .distinct()
             .toList();
-        mergeSemanticTables(tablesByDataSource,
-            semanticSearchService.search(rawKeywords, List.of(), subjectIds, List.of(), 100), endpointTableIds);
-        int endpointSearchLimit = Math.min(1000, Math.max(200, endpointTableIds.size() * 20));
-        mergeSemanticTables(tablesByDataSource,
-            semanticSearchService.search(rawKeywords, List.of(), List.of(), List.copyOf(endpointTableIds), endpointSearchLimit),
-            endpointTableIds);
+        for (var table : semanticSearchService.searchRelationEndpoints(rawKeywords, subjectIds, List.copyOf(endpointTableIds))) {
+            addTable(tablesByDataSource, table.dataSourceId(), new TableDef(table.tableName(), table.schema(),
+                table.description(), table.aliases(), table.columns()));
+        }
         return tablesByDataSource.entrySet().stream()
             .map(entry -> new DataSourceDef(entry.getKey(), entry.getKey(), null, null, null,
                 List.copyOf(entry.getValue().values())))
             .toList();
-    }
-
-    private void mergeSemanticTables(Map<String, Map<String, TableDef>> tablesByDataSource,
-                                     SemanticSearchService.SearchResult result, Set<String> endpointTableIds) {
-        for (SemanticSearchService.DataSourceGroup group : result.dataSources()) {
-            for (var table : group.tables()) {
-                if (!endpointTableIds.contains(table.tableId())) {
-                    continue;
-                }
-                addTable(tablesByDataSource, group.dataSourceId(), new TableDef(table.tableName(), table.schema(),
-                    table.description(), table.aliases(), table.columns()));
-            }
-        }
     }
 
     private void addTable(Map<String, Map<String, TableDef>> tablesByDataSource, String dataSourceId, TableDef table) {

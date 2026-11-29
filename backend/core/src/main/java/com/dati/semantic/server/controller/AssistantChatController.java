@@ -6,6 +6,7 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.service.AssistantChatService;
+import com.dati.semantic.domain.service.AssistantConfigService;
 import com.dati.semantic.domain.service.AssistantConversationService;
 import com.dati.semantic.domain.service.AssistantConversationService.Conversation;
 import com.dati.semantic.domain.service.AssistantConversationService.ConversationDetail;
@@ -46,37 +47,40 @@ public class AssistantChatController {
     private final AssistantProposalService proposals;
     private final AssistantTurnStream streams;
     private final AssistantGovernedQuery queries;
+    private final AssistantConfigService config;
 
     public AssistantChatController(AssistantChatService chatService, AssistantConversationService conversations,
-                                   AssistantProposalService proposals, AssistantTurnStream streams, AssistantGovernedQuery queries) {
+                                   AssistantProposalService proposals, AssistantTurnStream streams,
+                                   AssistantGovernedQuery queries, AssistantConfigService config) {
         this.chatService = chatService;
         this.conversations = conversations;
         this.proposals = proposals;
         this.streams = streams;
         this.queries = queries;
+        this.config = config;
     }
 
-    @GetMapping("/conversations")
+    @GetMapping("/sessions")
     public List<Conversation> list() {
         return conversations.list(actor());
     }
 
-    @PostMapping("/conversations")
+    @PostMapping("/sessions")
     public Conversation create() {
         return conversations.create(actor());
     }
 
-    @GetMapping("/conversations/{id}")
+    @GetMapping("/sessions/{id}")
     public ConversationDetail read(@PathVariable String id) {
         return conversations.read(actor(), id);
     }
 
-    @PatchMapping("/conversations/{id}")
+    @PatchMapping("/sessions/{id}")
     public Conversation rename(@PathVariable String id, @RequestBody RenameRequest request) {
         return conversations.rename(actor(), id, request.title());
     }
 
-    @DeleteMapping("/conversations/{id}")
+    @DeleteMapping("/sessions/{id}")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         conversations.delete(actor(), id);
         return ResponseEntity.noContent().build();
@@ -88,28 +92,32 @@ public class AssistantChatController {
         if (request.conversationId() == null || request.conversationId().isBlank()) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "conversation_id");
         }
+        var behavior = config.behavior();
+        var timeout = behavior.timeout();
         var started = conversations.start(userId, request.conversationId(), request.message(), Boolean.TRUE.equals(request.retry()),
-            request.context());
-        var emitter = streams.open(RequestContext.getUser(), started.conversationId(), deltas -> {
-            var reply = chatService.chat(started.history(), started.context(), deltas);
+            request.context(), timeout);
+        long deadline = System.nanoTime() + timeout.toNanos();
+        var emitter = streams.open(RequestContext.getUser(), started.conversationId(), timeout, deltas -> {
+            var reply = chatService.chat(started.history(), started.context(), behavior, deadline, deltas);
             if (Thread.currentThread().isInterrupted()) throw new CancellationException("Assistant turn ended");
             return conversations.finish(userId, started, reply);
         }, () -> conversations.fail(userId, started));
         return ResponseEntity.ok().header("X-Accel-Buffering", "no").header("Cache-Control", "no-store").body(emitter);
     }
 
-    @DeleteMapping("/conversations/{id}/active-turn")
+    @DeleteMapping("/sessions/{id}/active-turn")
     public ResponseEntity<Void> cancel(@PathVariable String id) {
-        streams.cancel(actor(), id);
+        actor();
+        streams.cancel(RequestContext.currentUserId(), id);
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/conversations/{id}/turns/{turnId}/queries/{queryId}")
+    @PostMapping("/sessions/{id}/turns/{turnId}/queries/{queryId}")
     public WebAsyncTask<ResponseEntity<List<QueryResult>>> rerunQuery(@PathVariable String id, @PathVariable String turnId,
                                                                       @PathVariable String queryId) {
         String userId = actor();
         var user = RequestContext.getUser();
-        var timeout = AssistantChatService.TURN_TIMEOUT;
+        var timeout = config.behavior().timeout();
         long deadline = System.nanoTime() + timeout.toNanos();
         var task = new WebAsyncTask<ResponseEntity<List<QueryResult>>>(timeout.toMillis(), () -> {
             RequestContext.setUser(user);
@@ -136,8 +144,8 @@ public class AssistantChatController {
     }
 
     private String actor() {
-        String id = RequestContext.currentUserId();
-        if (id == null) throw new DatiException(ErrorCode.AUTH_TOKEN_REQUIRED);
-        return id;
+        var user = RequestContext.getUser();
+        if (user == null) throw new DatiException(ErrorCode.AUTH_TOKEN_REQUIRED);
+        return user.getName();
     }
 }

@@ -55,7 +55,8 @@ public class TableMetadataService {
 
         TableInfoPO table = tables.getFirst();
         List<ColumnInfoPO> columns = columnInfoDAO.findByTableId(table.getId());
-        List<ColumnDef> columnDetails = buildColumnDetails(table.getId(), columns);
+        List<ColumnDef> columnDetails = buildColumnDetails(columns,
+                semanticIndexService.findByTableIdAndType(table.getId(), SemanticEntityType.FIELD_VALUE, VALUE_QUERY_MAX));
 
         return Optional.of(new TableMeta(table.getId(), table.getSchema(),
                 table.getName(), table.getDescription(), table.getAliases(),
@@ -121,20 +122,22 @@ public class TableMetadataService {
         if (tableIds == null || tableIds.isEmpty()) return List.of();
 
         List<TableInfoPO> tables = tableInfoDAO.findAllById(tableIds);
+        if (tables.isEmpty()) return List.of();
+        var foundIds = tables.stream().map(TableInfoPO::getId).toList();
+        var columnsByTable = columnInfoDAO.findByTableIdIn(foundIds).stream()
+                .collect(groupingBy(ColumnInfoPO::getTableId));
+        var valuesByTable = semanticIndexService.findByTableIdsAndType(
+                foundIds, SemanticEntityType.FIELD_VALUE, VALUE_QUERY_MAX);
 
         return tables.stream().map(t -> {
-            List<ColumnInfoPO> columns = columnInfoDAO.findByTableId(t.getId());
-            List<ColumnDef> columnDetails = buildColumnDetails(t.getId(), columns);
+            List<ColumnDef> columnDetails = buildColumnDetails(columnsByTable.getOrDefault(t.getId(), List.of()),
+                    valuesByTable.getOrDefault(t.getId(), List.of()));
             return new TableMeta(t.getId(), t.getSchema(), t.getName(),
                     t.getDescription(), t.getAliases(), t.getDataSourceId(), columnDetails);
         }).toList();
     }
 
-    private List<ColumnDef> buildColumnDetails(String tableId, List<ColumnInfoPO> columns) {
-        List<SemanticSearchDocument> allValues =
-                semanticIndexService.findByTableIdAndType(tableId,
-                        SemanticEntityType.FIELD_VALUE, VALUE_QUERY_MAX);
-
+    private List<ColumnDef> buildColumnDetails(List<ColumnInfoPO> columns, List<SemanticSearchDocument> allValues) {
         Map<String, List<String>> valuesByField = allValues.stream()
                 .filter(doc -> doc.getKeywords() != null && !doc.getKeywords().isEmpty())
                 .collect(groupingBy(

@@ -1,20 +1,29 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from "vue";
-import { RouterLink, useRoute } from "vue-router";
+import { computed, onUnmounted, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ElMessageBox } from "element-plus";
-import { History, Link, MessageCircleMore, Pencil, Plus, RotateCcw, Send, Sparkles, Square, Trash2, X } from "@lucide/vue";
+import { History, Link, MessageCircleMore, Pencil, Plus, RotateCcw, Settings, Square, Trash2, X } from "@lucide/vue";
 import {
-  cancelAssistantTurn, createAssistantConversation, decideAssistantProposal, deleteAssistantConversation,
+  assistantAccess, cancelAssistantTurn, createAssistantConversation, decideAssistantProposal, deleteAssistantConversation,
   listAssistantConversations, readAssistantConversation, renameAssistantConversation, streamAssistantTurn,
   rerunAssistantQuery, type AssistantConversation, type AssistantProposal, type AssistantResult, type AssistantTurn,
 } from "~/api/assistantChat";
 import { normalizeError, notifyError } from "~/api/http";
+import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "~/components/ai-elements/conversation";
+import { Message, MessageContent, MessageResponse } from "~/components/ai-elements/message";
+import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
+import { Loader } from "~/components/ai-elements/loader";
+import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from "~/components/ai-elements/prompt-input";
 import AssistantQueryResult from "./AssistantQueryResult.vue";
 import { assistantPage, assistantSourcePath } from "./assistantRoute";
 
 const { t } = useI18n();
 const route = useRoute();
+const router = useRouter();
+const isAdmin = ref(false);
+assistantAccess().then(result => { isAdmin.value = result.admin; }).catch(() => {});
+const composerRevision = ref(0);
 const page = computed(() => assistantPage(route.path, route.params));
 const prompts = computed(() => page.value.kind === "general"
   ? ["suggestion1", "suggestion2", "suggestion3"]
@@ -31,7 +40,6 @@ const busy = ref(false);
 const loading = ref(false);
 const historyFailed = ref(false);
 const notice = ref("");
-const listRef = ref<HTMLElement>();
 const proposalBusy = ref(new Set<string>());
 const conflicts = ref(new Set<string>());
 const rerunning = ref(new Set<string>());
@@ -52,10 +60,6 @@ async function loadHistory() {
 }
 
 watch(open, value => { if (value) void loadHistory(); });
-watch([turns, draft, inFlight, open], async () => {
-  await nextTick();
-  listRef.value?.scrollTo({ top: listRef.value.scrollHeight });
-});
 onUnmounted(() => active?.abort());
 
 async function resume(id: string) {
@@ -76,6 +80,7 @@ async function resume(id: string) {
 }
 
 function newChat() {
+  if (busy.value || loading.value) return;
   current.value = undefined;
   turns.value = [];
   rerunResults.value = {};
@@ -141,11 +146,11 @@ async function send(retry = false, prompt = input.value) {
           }
           return turn;
         });
-        if (!retry && !detail.turns.some(turn => turn.message === message)) input.value = message;
+        if (!retry && !detail.turns.some(turn => turn.message === message)) restoreInput(message);
       } catch {
-        if (!retry) input.value = message;
+        if (!retry) restoreInput(message);
       }
-    } else if (!retry) input.value = message;
+    } else if (!retry) restoreInput(message);
   } finally {
     active = undefined;
     canceling = undefined;
@@ -193,52 +198,74 @@ async function rerun(turnId: string, queryId: string) {
   }
 }
 
-function enter(event: Event) {
-  if (event instanceof KeyboardEvent && event.isComposing) return;
-  event.preventDefault();
-  void send();
+function restoreInput(message: string) {
+  input.value = message;
+  composerRevision.value++;
+}
+
+function openSettings() {
+  open.value = false;
+  void router.push("/assistant-settings");
 }
 </script>
 
 <template>
-  <div class="assistant-dock">
-    <section v-if="open" class="assistant-panel" role="dialog" :aria-label="t('assistantChat.title')" @keydown.esc.stop="open = false">
-      <header class="assistant-header">
-        <Sparkles :size="18" class="assistant-accent" />
-        <div class="assistant-heading">
-          <strong>{{ t("assistantChat.title") }}</strong>
-          <small :title="title">{{ title }}</small>
+  <div class="floating-assistant">
+    <transition name="fade-scale">
+      <div v-if="open" class="chat-panel" role="dialog" :aria-label="t('assistantChat.title')">
+        <div class="chat-header">
+          <div class="min-w-0">
+            <div class="font-semibold text-[15px]">{{ t("assistantChat.title") }}</div>
+            <div v-if="current" class="truncate text-xs text-muted-foreground">{{ title }}</div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <el-button link :disabled="busy || loading" :aria-label="t('assistantChat.newChat')" @click="newChat">
+              <Plus :size="16" />
+            </el-button>
+            <el-button link :aria-label="t('assistantChat.history')" :aria-expanded="showHistory" @click="showHistory = !showHistory; loadHistory()">
+              <History :size="16" />
+            </el-button>
+            <el-button v-if="isAdmin" link :aria-label="t('assistantChat.settings')" @click="openSettings">
+              <Settings :size="16" />
+            </el-button>
+            <el-button link :aria-label="t('assistantChat.close')" @click="open = false">
+              <X :size="16" />
+            </el-button>
+          </div>
         </div>
-        <el-button link :disabled="busy || loading" :title="t('assistantChat.newChat')" :aria-label="t('assistantChat.newChat')" @click="newChat"><Plus :size="19" /></el-button>
-        <el-button link :title="t('assistantChat.history')" :aria-label="t('assistantChat.history')" :aria-expanded="showHistory" @click="showHistory = !showHistory"><History :size="18" /></el-button>
-        <el-button link :title="t('assistantChat.close')" :aria-label="t('assistantChat.close')" @click="open = false"><X :size="18" /></el-button>
-      </header>
 
-      <div v-if="showHistory" class="assistant-history">
-        <strong>{{ t("assistantChat.history") }}</strong>
-        <el-button v-if="historyFailed" link type="primary" @click="loadHistory">{{ t("common.refresh") }}</el-button>
-        <p v-else-if="!conversations.length">{{ t("assistantChat.noHistory") }}</p>
-        <div v-for="item in conversations" :key="item.id" class="history-item">
-          <button class="history-title cursor-pointer" :disabled="busy || loading" :aria-current="item.id === current ? 'true' : undefined" :title="item.title || t('assistantChat.untitled')" @click="resume(item.id)">
-            {{ item.title || t("assistantChat.untitled") }}
-          </button>
-          <el-button link :disabled="busy || loading" :title="t('assistantChat.rename')" :aria-label="t('assistantChat.rename')" @click="editConversation(item, false)"><Pencil :size="14" /></el-button>
-          <el-button link type="danger" :disabled="busy || loading" :title="t('assistantChat.delete')" :aria-label="t('assistantChat.delete')" @click="editConversation(item, true)"><Trash2 :size="14" /></el-button>
+        <div v-if="showHistory" class="history-panel">
+          <el-button v-if="historyFailed" link type="primary" @click="loadHistory">{{ t("common.refresh") }}</el-button>
+          <div v-else-if="!conversations.length" class="p-4 text-[13px] text-muted-foreground">{{ t("assistantChat.noSessions") }}</div>
+          <div v-for="item in conversations" :key="item.id" class="history-row">
+            <button type="button" :disabled="busy || loading" class="cursor-pointer flex-1 truncate text-left text-[13px]"
+              :aria-current="current === item.id ? 'true' : undefined" @click="resume(item.id)">
+              {{ item.title || t("assistantChat.untitled") }}
+            </button>
+            <el-button link :disabled="busy || loading" :aria-label="t('assistantChat.rename')" @click="editConversation(item, false)">
+              <Pencil :size="14" />
+            </el-button>
+            <el-button link type="danger" :disabled="busy || loading" :aria-label="t('assistantChat.delete')" @click="editConversation(item, true)">
+              <Trash2 :size="14" />
+            </el-button>
+          </div>
         </div>
-      </div>
 
-      <div ref="listRef" v-loading="loading" class="assistant-feed">
-        <div v-if="!turns.length && !busy" class="assistant-welcome">
-          <Sparkles :size="26" class="assistant-accent" />
-          <h2>{{ t("assistantChat.welcome") }}</h2>
-          <p>{{ t("assistantChat.empty") }}</p>
-        </div>
-        <article v-for="turn in turns" :key="turn.id" class="assistant-turn">
-          <p class="user-message">{{ turn.message }}</p>
-          <p v-if="turn.reply" class="assistant-message">{{ turn.reply }}</p>
-          <p v-if="turn.status === 'FAILED' && !busy && !notice" class="assistant-note">{{ t("assistantChat.turnFailed") }}</p>
-          <div v-if="turn.artifacts.sources.length" class="assistant-sources" :aria-label="t('assistantChat.sources')">
-            <RouterLink v-for="source in turn.artifacts.sources" :key="`${source.kind}:${source.id}`" :to="assistantSourcePath(source)" :title="source.label" class="assistant-chip">
+        <template v-else>
+          <Conversation v-loading="loading" class="flex-1 min-h-0">
+            <ConversationContent>
+              <ConversationEmptyState v-if="!turns.length && !busy">
+                <p class="text-[13px] text-muted-foreground">{{ t("assistantChat.empty") }}</p>
+              </ConversationEmptyState>
+
+              <template v-for="turn in turns" :key="turn.id">
+                <Message from="user"><MessageContent>{{ turn.message }}</MessageContent></Message>
+                <Message v-if="turn.reply" from="assistant">
+                  <MessageContent><MessageResponse :content="turn.reply" /></MessageContent>
+                </Message>
+                <p v-if="turn.status === 'FAILED' && !busy && !notice" class="text-xs text-muted-foreground">{{ t("assistantChat.turnFailed") }}</p>
+          <div v-if="turn.artifacts.sources.length" class="flex flex-wrap gap-1" :aria-label="t('assistantChat.sources')">
+            <RouterLink v-for="source in turn.artifacts.sources" :key="`${source.kind}:${source.id}`" :to="assistantSourcePath(source)" :title="source.label" class="source-chip">
               <Link :size="13" /><span>{{ source.label }}</span>
             </RouterLink>
           </div>
@@ -248,83 +275,203 @@ function enter(event: Event) {
               {{ t("assistantChat.rerunQuery") }}
             </el-button>
             <AssistantQueryResult v-for="(result, i) in rerunResults[query.id]" :key="i" :result="result" />
-            <p v-if="rerunResults[query.id]?.length === 0" class="assistant-note">{{ t("assistantChat.emptyResult") }}</p>
+            <p v-if="rerunResults[query.id]?.length === 0" class="text-xs text-muted-foreground">{{ t("assistantChat.emptyResult") }}</p>
           </div>
-          <section v-for="proposal in turn.proposals" :key="proposal.id" class="assistant-proposal">
+          <section v-for="proposal in turn.proposals" :key="proposal.id" class="proposal-card">
             <strong>{{ proposal.change.target_name }} · {{ proposal.change.field }}</strong>
-            <dl>
+            <dl class="grid grid-cols-[auto_1fr] gap-x-2 text-xs">
               <dt>{{ t("assistant.current") }}</dt><dd>{{ proposal.change.current_value || "—" }}</dd>
               <dt>{{ t("assistant.suggested") }}</dt><dd>{{ proposal.change.proposed_value }}</dd>
             </dl>
-            <p v-if="proposal.change.reason" class="assistant-note">{{ proposal.change.reason }}</p>
-            <p v-if="conflicts.has(proposal.id)" class="assistant-conflict" role="alert">{{ t("assistantChat.conflict") }}</p>
+            <p v-if="proposal.change.reason" class="text-xs text-muted-foreground">{{ proposal.change.reason }}</p>
+            <p v-if="conflicts.has(proposal.id)" class="text-xs text-[var(--ep-color-warning)]" role="alert">{{ t("assistantChat.conflict") }}</p>
             <div v-if="proposal.status === 'PENDING'">
               <el-button size="small" type="primary" :disabled="proposalBusy.has(proposal.id) || conflicts.has(proposal.id)" @click="decide(proposal, 'apply')">{{ t("assistantChat.confirm") }}</el-button>
               <el-button size="small" :disabled="proposalBusy.has(proposal.id)" @click="decide(proposal, 'reject')">{{ t("assistantChat.reject") }}</el-button>
             </div>
             <el-tag v-else size="small" :type="proposal.status === 'APPLIED' ? 'success' : 'info'">{{ t(`assistantChat.status.${proposal.status}`) }}</el-tag>
           </section>
-        </article>
-        <p v-if="inFlight" class="user-message">{{ inFlight }}</p>
-        <p v-if="busy" class="assistant-message">{{ draft || t("assistantChat.thinking") }}</p>
-        <p v-if="notice" class="assistant-note" role="status">{{ t(`assistantChat.${notice}`) }}</p>
-        <el-button v-if="turns.length && !busy" link type="primary" class="self-start" :disabled="loading || turns[turns.length - 1]?.status === 'RUNNING'" @click="send(true)">
-          <RotateCcw :size="14" class="mr-1" />{{ t("assistantChat.retry") }}
-        </el-button>
-      </div>
+              </template>
 
-      <footer class="assistant-footer">
-        <div v-if="!busy" class="assistant-prompts">
-          <button v-for="prompt in prompts" :key="prompt" class="assistant-chip cursor-pointer" :disabled="loading" @click="send(false, t(`assistantChat.${prompt}`))">{{ t(`assistantChat.${prompt}`) }}</button>
-        </div>
-        <div class="assistant-compose">
-          <el-input v-model="input" type="textarea" :rows="2" maxlength="8000" resize="none"
-            :placeholder="t('assistantChat.placeholder')" :aria-label="t('assistantChat.message')" @keydown.enter.exact="enter" />
-          <el-button v-if="busy" :title="t('assistantChat.stop')" :aria-label="t('assistantChat.stop')" @click="stop"><Square :size="16" /></el-button>
-          <el-button v-else type="primary" :disabled="!input.trim() || loading" :title="t('assistantChat.send')" :aria-label="t('assistantChat.send')" @click="send()"><Send :size="16" /></el-button>
-        </div>
-      </footer>
-    </section>
-    <el-button circle type="primary" class="assistant-launch" :aria-expanded="open" :aria-label="t('assistantChat.title')" @click="open = !open">
-      <MessageCircleMore :size="23" />
-    </el-button>
+              <Message v-if="inFlight" from="user"><MessageContent>{{ inFlight }}</MessageContent></Message>
+              <Message v-if="busy" from="assistant">
+                <MessageContent>
+                  <MessageResponse v-if="draft" :content="draft" />
+                  <Loader v-else :size="16" :aria-label="t('assistantChat.thinking')" />
+                </MessageContent>
+              </Message>
+              <p v-if="notice" class="text-xs text-muted-foreground" role="status">{{ t(`assistantChat.${notice}`) }}</p>
+              <el-button v-if="turns.length && !busy" link type="primary" class="self-start"
+                :disabled="loading || turns[turns.length - 1]?.status === 'RUNNING'" @click="send(true)">
+                <RotateCcw :size="14" class="mr-1" />{{ t("assistantChat.retry") }}
+              </el-button>
+            </ConversationContent>
+            <ConversationScrollButton />
+          </Conversation>
+
+          <Suggestions v-if="!busy && !loading" class="px-3 py-1">
+            <Suggestion v-for="prompt in prompts" :key="prompt" :suggestion="t(`assistantChat.${prompt}`)"
+              @click="send(false, t(`assistantChat.${prompt}`))" />
+          </Suggestions>
+          <PromptInput :key="composerRevision" :initial-input="input" class="chat-input" @submit="({ text }) => send(false, text)">
+            <PromptInputBody>
+              <PromptInputTextarea :disabled="busy || loading" maxlength="8000"
+                :placeholder="t('assistantChat.placeholder')" :aria-label="t('assistantChat.message')" />
+            </PromptInputBody>
+            <PromptInputFooter>
+              <span />
+              <el-button v-if="busy" :aria-label="t('assistantChat.stop')" @click="stop"><Square :size="16" /></el-button>
+              <PromptInputSubmit v-else :disabled="loading" :aria-label="t('assistantChat.send')" status="ready" />
+            </PromptInputFooter>
+          </PromptInput>
+        </template>
+      </div>
+    </transition>
+
+    <button class="fab" :aria-expanded="open" :aria-label="t('assistantChat.title')" @click="open = !open">
+      <MessageCircleMore :size="22" />
+    </button>
   </div>
 </template>
 
 <style scoped>
-.assistant-dock { position: fixed; inset: auto 24px 24px auto; z-index: 2000; display: grid; justify-items: end; gap: 12px; }
-.assistant-launch { width: 52px; height: 52px; box-shadow: var(--ep-box-shadow-light); }
-.assistant-panel { display: flex; flex-direction: column; width: min(480px, calc(100vw - 48px)); height: min(680px, calc(100dvh - 108px)); overflow: hidden; border: 1px solid var(--ep-border-color); border-radius: 16px; background: var(--ep-bg-color); box-shadow: var(--ep-box-shadow); color: var(--ep-text-color-primary); }
-.assistant-header, .assistant-compose { display: flex; align-items: center; gap: 8px; }
-.assistant-header { padding: 12px 16px; border-bottom: 1px solid var(--ep-border-color-lighter); }
-.assistant-header .el-button + .el-button, .history-item .el-button + .el-button { margin-left: 0; }
-.assistant-heading { flex: 1; min-width: 0; display: grid; font-size: 16px; }
-.assistant-heading small, .history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.assistant-heading small, .assistant-note, .assistant-history > p, .assistant-welcome > p { color: var(--ep-text-color-secondary); font-size: 12px; }
-.assistant-accent { color: var(--ep-color-primary); }
-.assistant-history { padding: 12px 16px; overflow: auto; max-height: 30%; border-bottom: 1px solid var(--ep-border-color-lighter); font-size: 13px; }
-.history-item { display: flex; gap: 8px; align-items: center; padding-block: 4px; }
-.history-title { flex: 1; text-align: left; padding: 4px 8px; border-radius: 4px; }
-.history-title:is(:hover, [aria-current="true"]) { background: var(--ep-fill-color-light); color: var(--ep-color-primary); }
-.assistant-feed { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px; }
-.assistant-welcome { display: grid; gap: 8px; margin: auto 0; padding: 16px; }
-.assistant-welcome h2 { font-size: 20px; font-weight: 700; }
-.assistant-turn { display: grid; gap: 8px; min-width: 0; }
-.user-message, .assistant-message { font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.user-message { max-width: 86%; justify-self: end; align-self: end; padding: 8px 12px; background: var(--ep-color-primary-light-9); color: var(--ep-text-color-primary); border-radius: 12px; }
-.assistant-message { padding: 4px 0; }
-.assistant-sources, .assistant-prompts { display: flex; flex-wrap: wrap; gap: 4px; }
-.assistant-chip { display: inline-flex; gap: 4px; align-items: center; max-width: 100%; padding: 4px 8px; border: 1px solid var(--ep-border-color-light); border-radius: 12px; color: var(--ep-text-color-regular); font-size: 12px; text-align: left; }
-.assistant-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.assistant-chip:hover { border-color: var(--ep-color-primary); color: var(--ep-color-primary); }
-.assistant-chip:focus-visible, .history-title:focus-visible { outline: 2px solid var(--ep-color-primary); outline-offset: 2px; }
-.assistant-proposal { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--ep-border-color-light); border-radius: 8px; background: var(--ep-fill-color-lighter); font-size: 13px; overflow-wrap: anywhere; }
-.assistant-proposal dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 8px; }
-.assistant-proposal dt { color: var(--ep-text-color-secondary); }
-.assistant-conflict { color: var(--ep-color-warning); }
-.assistant-footer { display: grid; gap: 8px; border-top: 1px solid var(--ep-border-color-lighter); padding: 12px 16px; }
-@media (max-width: 480px) {
-  .assistant-dock { inset: auto 12px 12px auto; }
-  .assistant-panel { width: calc(100vw - 24px); height: min(680px, calc(100dvh - 84px)); }
+.floating-assistant {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.fab {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: var(--xiaoai-blue, #2563eb);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+  transition: transform 0.15s ease;
+}
+
+.fab:hover {
+  transform: scale(1.06);
+}
+
+.chat-panel {
+  width: 400px;
+  max-width: calc(100vw - 48px);
+  height: 600px;
+  max-height: calc(100vh - 140px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+}
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-panel {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.history-row:hover {
+  background: var(--accent);
+}
+
+.chat-input {
+  border-top: 1px solid var(--border);
+}
+
+.source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.source-chip:hover {
+  color: var(--ep-color-primary);
+  border-color: var(--ep-color-primary);
+}
+
+.chat-input :deep(form) {
+  border: none;
+  box-shadow: none;
+}
+
+.proposal-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  margin-left: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--muted);
+}
+
+.proposal-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diff-row {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.diff-label {
+  flex-shrink: 0;
+  width: 64px;
+  color: var(--muted-foreground);
+}
+
+.diff-value {
+  word-break: break-all;
+  color: var(--foreground);
+}
+
+.fade-scale-enter-active,
+.fade-scale-leave-active {
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.fade-scale-enter-from,
+.fade-scale-leave-to {
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
 }
 </style>

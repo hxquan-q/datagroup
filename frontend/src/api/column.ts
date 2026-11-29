@@ -5,9 +5,8 @@ export type TableColumnVO = {
   id?: string;
   name: string;
   column_type?: string;
-  nullable?: boolean;
+  unique_key?: boolean;
   primary_key?: boolean;
-  default_value?: string | null;
   description?: string;
   aliases?: string[];
   ordinal_position?: number;

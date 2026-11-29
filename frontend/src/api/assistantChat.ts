@@ -1,4 +1,4 @@
-import { del, get, http, post } from "./http";
+import { del, get, http, post, put } from "./http";
 
 export type AssistantContext = { subject_id?: string; mcp_service_id?: string; datasource_id?: string; table_id?: string };
 export type AssistantConversation = { id: string; title: string | null; updated_at: string };
@@ -27,9 +27,9 @@ type TurnResult = { turn: AssistantTurn; llm_configured: boolean };
 type StreamEvent = { name: string; data: string };
 
 const root = "/v1/assistant";
-const conversations = `${root}/conversations`;
+const conversations = `${root}/sessions`;
 const conversationUrl = (id: string) => `${conversations}/${encodeURIComponent(id)}`;
-const CLIENT_TIMEOUT = 105_000;
+const CLIENT_TIMEOUT = 615_000;
 
 export const listAssistantConversations = () => get<AssistantConversation[]>(conversations);
 export const createAssistantConversation = () => post<AssistantConversation>(conversations);
@@ -95,4 +95,80 @@ export async function streamAssistantTurn(request: TurnRequest, controller: Abor
   } finally {
     clearTimeout(timer);
   }
+}
+
+// ---- admin configuration ----
+
+export interface ProviderVO {
+  id: string;
+  name: string;
+  base_url: string;
+  api_key_masked: string;
+  enabled: boolean;
+  description: string | null;
+}
+
+export interface ModelVO {
+  id: string;
+  provider_id: string;
+  model_name: string;
+  is_default: boolean;
+  enabled: boolean;
+}
+
+export interface AssistantSettingsVO {
+  system_prompt: string | null;
+  max_rounds: number | null;
+  timeout_seconds: number | null;
+  effective_source: string;
+  effective_model: string;
+  configured: boolean;
+}
+
+export function listProviders() {
+  return get<ProviderVO[]>("/v1/assistant/admin/providers");
+}
+
+export function createProvider(data: { name: string; base_url: string; api_key: string; description?: string }) {
+  return post<{ id: string }>("/v1/assistant/admin/providers", data);
+}
+
+export function updateProvider(id: string, data: Partial<{ name: string; base_url: string; api_key: string; enabled: boolean; description: string }>) {
+  return put<{ id: string }>(`/v1/assistant/admin/providers/${id}`, data);
+}
+
+export function deleteProvider(id: string) {
+  return del(`/v1/assistant/admin/providers/${id}`);
+}
+
+export function testProvider(id: string) {
+  return post<{ ok: boolean; models: string[] }>(`/v1/assistant/admin/providers/${id}/test`);
+}
+
+export function listModels() {
+  return get<ModelVO[]>("/v1/assistant/admin/models");
+}
+
+export function createModel(providerId: string, modelName: string) {
+  return post<{ id: string }>("/v1/assistant/admin/models", { provider_id: providerId, model_name: modelName });
+}
+
+export function setDefaultModel(id: string) {
+  return post<{ id: string }>(`/v1/assistant/admin/models/${id}/default`);
+}
+
+export function deleteModel(id: string) {
+  return del(`/v1/assistant/admin/models/${id}`);
+}
+
+export function getAssistantSettings() {
+  return get<AssistantSettingsVO>("/v1/assistant/admin/settings");
+}
+
+export function updateAssistantSettings(data: { system_prompt: string | null; max_rounds: number | null; timeout_seconds: number | null }) {
+  return put("/v1/assistant/admin/settings", data);
+}
+
+export function assistantAccess() {
+  return get<{ admin: boolean }>("/v1/assistant/admin/access");
 }

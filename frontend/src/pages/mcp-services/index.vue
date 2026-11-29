@@ -6,9 +6,11 @@ import { useRouter } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { deleteMcpService, listMcpServices } from "~/api/mcp-service";
-import { Plus, RefreshCw as Refresh, Search } from "@lucide/vue";
+import { Plus, RefreshCw as Refresh } from "@lucide/vue";
 import AuthDialog from "~/components/common/AuthDialog.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
+import ListToolbar from "~/components/common/ListToolbar.vue";
+import { useListRoute } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
 const router = useRouter();
@@ -16,18 +18,19 @@ const router = useRouter();
 const loading = ref(false);
 const serviceList = ref<McpServiceVO[]>([]);
 const dialogVisible = ref(false);
-const searchKeyword = ref("");
-const statusFilter = ref("");
+const listRoute = useListRoute();
+const searchKeyword = ref(listRoute.initial.keyword);
+const statusFilter = ref(listRoute.initial.status);
 
-const page = ref(1);
-const pageSize = ref(10);
+const page = ref(listRoute.initial.page);
+const pageSize = ref(listRoute.initial.size);
 const total = ref(0);
 
-const statusOptions = [
+const statusOptions = computed(() => [
   { label: t("mcpService.status.draft"), value: "DRAFT" },
   { label: t("mcpService.status.published"), value: "PUBLISHED" },
   { label: t("mcpService.status.disabled"), value: "DISABLED" },
-];
+]);
 
 const activeFilters = computed(
   () => Number(Boolean(searchKeyword.value)) + Number(Boolean(statusFilter.value)),
@@ -36,6 +39,7 @@ const activeFilters = computed(
 const loadServices = async () => {
   try {
     loading.value = true;
+    listRoute.sync(searchKeyword.value, page.value, pageSize.value, statusFilter.value);
     const response = await listMcpServices(
       page.value,
       pageSize.value,
@@ -84,9 +88,7 @@ const handleCreate = () => {
 };
 
 const handleDetail = (service: McpServiceVO) => {
-  router.push({
-    path: `/mcp-services/${service.id}`,
-  });
+  router.push(listRoute.toDetail(`/mcp-services/${service.id}`, searchKeyword.value, page.value, pageSize.value, statusFilter.value));
 };
 
 const authDialogVisible = ref(false);
@@ -123,7 +125,7 @@ const handleDelete = async (service: McpServiceVO) => {
 
 const handleDialogSuccess = (id: string) => {
   dialogVisible.value = false;
-  router.push({ path: `/mcp-services/${id}` });
+  router.push(listRoute.toDetail(`/mcp-services/${id}`, searchKeyword.value, page.value, pageSize.value, statusFilter.value));
 };
 
 onMounted(() => {
@@ -157,27 +159,13 @@ onMounted(() => {
       @page-size-change="handlePageSizeChange"
     >
       <template #toolbar>
-      <div class="toolbar toolbar--compact">
-        <div class="toolbar-fields">
-          <el-input
-            v-model="searchKeyword"
-            :placeholder="t('mcpService.searchPlaceholder')"
-            clearable
-            class="toolbar-search"
-            @keyup.enter="handleSearch"
-            @clear="handleClearSearch"
-          >
-            <template #prefix>
-              <el-icon><Search /></el-icon>
-            </template>
-          </el-input>
+        <ListToolbar v-model="searchKeyword" :placeholder="t('mcpService.searchPlaceholder')" @search="handleSearch" @clear="handleSearch">
           <el-select
             v-model="statusFilter"
             :placeholder="t('mcpService.status.all')"
             clearable
             class="toolbar-status"
             @change="handleSearch"
-            @clear="handleSearch"
           >
             <el-option
               v-for="opt in statusOptions"
@@ -186,14 +174,10 @@ onMounted(() => {
               :value="opt.value"
             />
           </el-select>
-          <el-button type="primary" plain :icon="Search" @click="handleSearch">
-            {{ t("common.search") }}
-          </el-button>
           <el-button v-if="activeFilters > 0" link @click="handleClearSearch">
             {{ t("common.clear") }}
           </el-button>
-        </div>
-      </div>
+        </ListToolbar>
       </template>
       <McpServiceTable
         :data="serviceList"

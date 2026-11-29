@@ -1,14 +1,11 @@
 <route lang="yaml">
-alias:
-  - /subjects/:id/metrics
-  - /subjects/:id/terms
 meta:
   activeMenu: /subjects
 </route>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { computed, nextTick, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { Info as InfoFilled } from "@lucide/vue";
@@ -17,17 +14,10 @@ import { getSubject, updateSubject } from "~/api/subject";
 import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables";
 import AuthDialog from "~/components/common/AuthDialog.vue";
-import { subjectTab } from "~/components/assistant/assistantRoute";
-
-const MetricList = defineAsyncComponent(() => import("~/components/subject/MetricList.vue"));
-const SubjectTableList = defineAsyncComponent(() => import("~/components/subject/SubjectTableList.vue"));
-const TableRelationList = defineAsyncComponent(() => import("~/components/subject/TableRelationList.vue"));
-const TermManager = defineAsyncComponent(() => import("~/components/subject/TermManager.vue"));
-const ValidationCaseList = defineAsyncComponent(() => import("~/components/subject/ValidationCaseList.vue"));
+import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
 const route = useRoute("/subjects/[id]");
-const router = useRouter();
 
 const subjectId = computed(() => route.params.id as string);
 
@@ -41,17 +31,8 @@ const newAlias = ref("");
 const newAliasInputVisible = ref(false);
 const newAliasInputRef = ref();
 
-const activeTab = computed(() => subjectTab(route.path, route.query.tab));
-const selectTab = (tab: string) => {
-  const base = `/subjects/${encodeURIComponent(subjectId.value)}`;
-  const nested = tab === "metrics" || tab === "terms";
-  void router.replace({
-    path: nested ? `${base}/${tab}` : base,
-    query: { ...route.query, tab: nested || tab === "basic" ? undefined : tab },
-  });
-};
 const breadcrumbs = computed(() => [
-  { label: t("subject.title"), to: "/subjects" },
+  { label: t("subject.title"), to: workspaceListLocation("/subjects", route.query) },
   { label: subject.value?.name || subjectId.value },
 ]);
 
@@ -60,6 +41,7 @@ const tabs = computed(() => [
   { key: "tables", label: t("subject.tableManagement") },
   { key: "relations", label: t("relation.title") },
   { key: "terms", label: t("subject.termManagement") },
+  { key: "dictionary", label: t("assistant.dictionary") },
   { key: "metrics", label: t("metric.title") },
   { key: "validation", label: t("subject.validationTab") },
 ]);
@@ -74,6 +56,16 @@ const isDirty = computed(() => {
   );
 });
 
+function resetForm(s: SubjectVO) {
+  formData.value = { name: s.name, description: s.description || undefined, aliases: [...(s.aliases || [])] };
+  newAliasInputVisible.value = false;
+  newAlias.value = "";
+}
+
+const activeTab = useDetailTabs("/subjects", isDirty, () => {
+  if (subject.value) resetForm(subject.value);
+});
+
 let subjectRequest = 0;
 const loadSubject = async () => {
   const request = ++subjectRequest;
@@ -82,11 +74,7 @@ const loadSubject = async () => {
     const s = await getSubject(subjectId.value);
     if (request !== subjectRequest) return;
     subject.value = s;
-    formData.value = {
-      name: s.name,
-      description: s.description || undefined,
-      aliases: s.aliases ? [...s.aliases] : [],
-    };
+    resetForm(s);
   } catch (error) {
     if (request !== subjectRequest) return;
     console.error("Failed to load subject:", error);
@@ -162,7 +150,7 @@ watch(subjectId, () => {
     </DetailPageShell>
 
     <!-- Top Horizontal Underline Tabs -->
-    <SegmentedTabs :model-value="activeTab" :tabs="tabs" @update:model-value="selectTab" />
+    <SegmentedTabs v-model="activeTab" :tabs="tabs" />
 
     <!-- Tab Content Container -->
     <main class="main-content flex-1 min-w-0 min-h-0 overflow-y-auto pr-1 pb-2">
@@ -242,33 +230,10 @@ watch(subjectId, () => {
         </div>
       </div>
 
-      <!-- Tab 2: Table Management -->
-      <div v-else-if="activeTab === 'tables'" class="scope-panel">
-        <SubjectTableList
-          v-if="subject?.datasource_id"
-          :subject-id="subjectId"
-          :datasource-id="subject.datasource_id"
-          @refresh="loadSubject"
-        />
-      </div>
-
-      <div v-else-if="activeTab === 'relations'" class="scope-panel">
-        <TableRelationList v-if="subject?.datasource_id" :subject-id="subjectId" :datasource-id="subject.datasource_id" />
-      </div>
-
-      <!-- Tab 3: Term Management -->
-      <div v-else-if="activeTab === 'terms'" class="scope-panel">
-        <TermManager :subject-id="subjectId" />
-      </div>
-
-      <!-- Tab 4: Governed Metrics -->
-      <div v-else-if="activeTab === 'metrics'" class="scope-panel">
-        <MetricList :subject-id="subjectId" />
-      </div>
-
-      <!-- Tab 5: Validation Examples -->
-      <div v-else-if="activeTab === 'validation'" class="scope-panel validation-panel">
-        <ValidationCaseList :subject-id="subjectId" />
+      <div v-else class="scope-panel" :class="{ 'validation-panel': activeTab === 'validation' }">
+        <RouterView v-slot="{ Component }">
+          <component :is="Component" :subject-id="subjectId" :datasource-id="subject?.datasource_id" @refresh="loadSubject" />
+        </RouterView>
       </div>
     </main>
 

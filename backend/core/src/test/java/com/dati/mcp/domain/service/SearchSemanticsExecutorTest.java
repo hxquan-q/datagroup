@@ -23,9 +23,9 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.semantic.domain.service.SemanticSearchService;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -47,8 +47,8 @@ class SearchSemanticsExecutorTest {
     @BeforeEach
     void setUp() {
         executor = new SearchSemanticsExecutor(semanticSearchService, tableInfoDAO, columnInfoDAO);
-        lenient().when(semanticSearchService.search(anyList(), anyList(), anyList(), anyList(), anyInt()))
-            .thenReturn(new SemanticSearchService.SearchResult(List.of(), List.of()));
+        lenient().when(semanticSearchService.searchRelationEndpoints(anyList(), anyList(), anyList()))
+            .thenReturn(List.of());
     }
 
     private McpServiceSnapshot.MetricDraft metric() {
@@ -135,9 +135,8 @@ class SearchSemanticsExecutorTest {
             "dim-id", "ds-1", "public", "customers", "id", "MANY_TO_ONE", "owner", 2);
         TableMetadataService.TableMeta customers = new TableMetadataService.TableMeta(
             "dim-id", "public", "customers", null, List.of(), "ds-1", List.of());
-        when(semanticSearchService.search(anyList(), anyList(), anyList(), anyList(), anyInt()))
-            .thenReturn(new SemanticSearchService.SearchResult(List.of(
-                new SemanticSearchService.DataSourceGroup("ds-1", "Warehouse", "MYSQL", "public", null, List.of(customers))), List.of()));
+        when(semanticSearchService.searchRelationEndpoints(anyList(), anyList(), anyList()))
+            .thenReturn(List.of(customers));
         ToolExecutionContext ctx = new ToolExecutionContext(
             "svc-1", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
             new SearchSemanticsArgs(List.of("buyer")), List.of(), List.of(metric()), List.of(relation));
@@ -145,6 +144,10 @@ class SearchSemanticsExecutorTest {
         SemanticCatalog result = (SemanticCatalog) executor.execute(ctx);
 
         assertThat(result.relations()).containsExactly(relation);
+        org.mockito.Mockito.verify(semanticSearchService).searchRelationEndpoints(
+            eq(List.of("buyer")), eq(List.of("subject-1")),
+            eq(List.of("fact-id", "dim-id")));
+        org.mockito.Mockito.verifyNoMoreInteractions(semanticSearchService);
     }
 
 }

@@ -2,6 +2,7 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.base.pojo.BaseResourcePO;
 import com.dati.common.JsonUtils;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
@@ -20,6 +21,8 @@ import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.TermPO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import tools.jackson.databind.JsonNode;
 
 import java.time.Duration;
@@ -27,11 +30,15 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Conversational semantic assistant. The model can read the catalog and draft
@@ -43,10 +50,11 @@ import java.util.function.Consumer;
 @Service
 public class AssistantChatService {
 
-    private static final int MAX_ROUNDS = 6;
     private static final int MAX_HISTORY = 20;
-    public static final Duration TURN_TIMEOUT = Duration.ofSeconds(90);
     private static final int MAX_MODEL_QUERY_ROWS = 20;
+    private static final int CATALOG_PAGE_SIZE = 100;
+    private static final int MAX_CATALOG_RESULTS = 20;
+    private static final Pattern CATALOG_TOKEN = Pattern.compile("[\\p{L}\\p{N}]+");
 
     /** A change the user still has to confirm. */
     public record Proposal(String kind, String targetId, String targetName, String field,
@@ -90,14 +98,15 @@ public class AssistantChatService {
      * proposals; the loop executes them server-side and feeds results back until
      * the model produces a final reply.
      */
-    public ChatReply chat(List<Map<String, String>> history, AssistantPageContext context, Consumer<String> deltas) {
+    public ChatReply chat(List<Map<String, String>> history, AssistantPageContext context,
+                          AssistantConfigService.BehaviorSettings behavior, long deadline, Consumer<String> deltas) {
         if (!llmClient.configured()) {
             return new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY);
         }
         var scope = scopes.resolve(context);
-        var tools = new TurnTools(scope);
+        var tools = new TurnTools(scope, deadline);
         List<Map<String, Object>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", systemPrompt() + (context == null ? "" :
+        messages.add(Map.of("role", "system", "content", systemPrompt(behavior) + (context == null ? "" :
             "\nCurrent page scope (server-verified): " + JsonUtils.toJson(context))));
         int start = Math.max(0, history.size() - MAX_HISTORY);
         for (Map<String, String> msg : history.subList(start, history.size())) {
@@ -108,9 +117,8 @@ public class AssistantChatService {
             messages.add(Map.of("role", role, "content", msg.getOrDefault("content", "")));
         }
 
-        long deadline = System.nanoTime() + TURN_TIMEOUT.toNanos();
         List<Proposal> proposals = new ArrayList<>();
-        for (int round = 0; round < MAX_ROUNDS; round++) {
+        for (int round = 0; round < behavior.maxRounds(); round++) {
             AssistantChatLlmClient.ChatResult result = llmClient.chat(messages, toolSchemas(scope.serviceId() != null),
                 remaining(deadline), deltas);
             remaining(deadline);
@@ -191,52 +199,67 @@ public class AssistantChatService {
     }
 
     private String searchMetrics(String keyword, String subjectId, TurnTools tools) {
-        String kw = keyword == null ? "" : keyword.toLowerCase();
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (SubjectPO subject : accessibleSubjects(tools.scope)) {
-            if (subjectId != null && !subjectId.isBlank() && !subject.getId().equals(subjectId)) {
-                continue;
-            }
-            for (MetricPO po : metricDAO.findBySubjectId(subject.getId())) {
-                String haystack = (nullSafe(po.getCode()) + " " + nullSafe(po.getName()) + " " + nullSafe(po.getDescription()) + " "
-                    + String.join(" ", po.getAliases() == null ? List.of() : po.getAliases())).toLowerCase();
-                if (!kw.isBlank() && !haystack.contains(kw)) {
-                    continue;
-                }
+        var subjects = catalogSubjects(subjectId, tools.scope);
+        var ids = List.copyOf(subjects.keySet());
+        return searchCatalog("metrics", keyword, ids, (token, page) -> metricDAO.searchAssistantCatalog(ids, token, page),
+            MetricPO::getAliases, MetricPO::getCode, po -> {
                 tools.discovered.add(po.getId());
-                tools.source("metric", po.getId(), po.getName(), subject.getId());
-                rows.add(Map.of("id", po.getId(), "code", nullSafe(po.getCode()), "name", nullSafe(po.getName()),
-                    "subject_id", subject.getId(), "subject_name", nullSafe(subject.getName())));
-                if (rows.size() >= 20) {
-                    return JsonUtils.toJson(Map.of("metrics", rows, "truncated", true));
-                }
-            }
-        }
-        return JsonUtils.toJson(Map.of("metrics", rows));
+                tools.source("metric", po.getId(), po.getName(), po.getSubjectId());
+                return Map.of("id", po.getId(), "code", nullSafe(po.getCode()),
+                "name", nullSafe(po.getName()), "subject_id", po.getSubjectId(), "subject_name",
+                nullSafe(subjects.get(po.getSubjectId()).getName()));
+            });
     }
 
     private String searchTerms(String keyword, String subjectId, TurnTools tools) {
-        String kw = keyword == null ? "" : keyword.toLowerCase();
+        var subjects = catalogSubjects(subjectId, tools.scope);
+        var ids = List.copyOf(subjects.keySet());
+        return searchCatalog("terms", keyword, ids, (token, page) -> termDAO.searchAssistantCatalog(ids, token, page),
+            TermPO::getAliases, po -> "", po -> {
+                tools.source("term", po.getId(), po.getName(), po.getSubjectId());
+                return Map.of("id", po.getId(), "name", nullSafe(po.getName()),
+                "subject_id", po.getSubjectId(), "subject_name", nullSafe(subjects.get(po.getSubjectId()).getName()));
+            });
+    }
+
+    private Map<String, SubjectPO> catalogSubjects(String subjectId, AssistantToolScope.Scope scope) {
+        if (subjectId != null && !subjectId.isBlank()) {
+            return subjectDAO.findById(subjectId).filter(subject -> canAccess(subject.getId(), scope))
+                .map(subject -> Map.of(subject.getId(), subject)).orElseGet(Map::of);
+        }
+        Map<String, SubjectPO> subjects = new LinkedHashMap<>();
+        accessibleSubjects(scope).forEach(subject -> subjects.put(subject.getId(), subject));
+        return subjects;
+    }
+
+    private <T extends BaseResourcePO> String searchCatalog(
+            String kind, String keyword, List<String> subjectIds, BiFunction<String, Pageable, List<T>> query,
+            Function<T, List<String>> aliases, Function<T, String> code, Function<T, Map<String, Object>> row) {
+        if (subjectIds.isEmpty()) {
+            return JsonUtils.toJson(Map.of(kind, List.of()));
+        }
+        String kw = nullSafe(keyword).toLowerCase(Locale.ROOT);
+        var tokenMatch = CATALOG_TOKEN.matcher(kw);
+        String token = tokenMatch.find() ? tokenMatch.group() : "";
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (SubjectPO subject : accessibleSubjects(tools.scope)) {
-            if (subjectId != null && !subjectId.isBlank() && !subject.getId().equals(subjectId)) {
-                continue;
-            }
-            for (TermPO po : termDAO.findBySubjectId(subject.getId())) {
-                String haystack = (nullSafe(po.getName()) + " " + nullSafe(po.getDescription()) + " "
-                    + String.join(" ", po.getAliases() == null ? List.of() : po.getAliases())).toLowerCase();
+        for (int page = 0; ; page++) {
+            var candidates = query.apply(token, PageRequest.of(page, CATALOG_PAGE_SIZE));
+            for (T po : candidates) {
+                var names = aliases.apply(po);
+                String haystack = (nullSafe(code.apply(po)) + " " + nullSafe(po.getName()) + " " + nullSafe(po.getDescription()) + " "
+                    + String.join(" ", names == null ? List.of() : names)).toLowerCase(Locale.ROOT);
                 if (!kw.isBlank() && !haystack.contains(kw)) {
                     continue;
                 }
-                tools.source("term", po.getId(), po.getName(), subject.getId());
-                rows.add(Map.of("id", po.getId(), "name", nullSafe(po.getName()),
-                    "subject_id", subject.getId(), "subject_name", nullSafe(subject.getName())));
-                if (rows.size() >= 20) {
-                    return JsonUtils.toJson(Map.of("terms", rows, "truncated", true));
+                rows.add(row.apply(po));
+                if (rows.size() >= MAX_CATALOG_RESULTS) {
+                    return JsonUtils.toJson(Map.of(kind, rows, "truncated", true));
                 }
             }
+            if (candidates.size() < CATALOG_PAGE_SIZE) {
+                return JsonUtils.toJson(Map.of(kind, rows));
+            }
         }
-        return JsonUtils.toJson(Map.of("terms", rows));
     }
 
     private String metricDetail(String id, TurnTools tools) {
@@ -425,7 +448,12 @@ public class AssistantChatService {
         return value == null ? "" : value;
     }
 
-    private String systemPrompt() {
+    private String systemPrompt(AssistantConfigService.BehaviorSettings behavior) {
+        var custom = behavior.systemPrompt();
+        return (custom == null || custom.isBlank() ? "" : custom + "\n\n") + defaultSystemPrompt();
+    }
+
+    private String defaultSystemPrompt() {
         return """
             You are a semantic modeling assistant inside XIAOAI, an enterprise data governance
             platform. You help users understand, configure, and revise business semantics
@@ -509,7 +537,7 @@ public class AssistantChatService {
         if (!tools.inspected.contains(id)) throw new DatiException(ErrorCode.INVALID_PARAMETER, "inspect the metric first");
         if (tools.queries.size() >= 3) throw new DatiException(ErrorCode.INVALID_PARAMETER, "query limit reached");
         var arguments = JsonUtils.toMap(json);
-        var results = queries.query(tools.scope.serviceId(), arguments);
+        var results = queries.query(tools.scope.serviceId(), arguments, tools.deadline);
         tools.results.addAll(results);
         tools.queries.add(new QueryReference(UUID.randomUUID().toString(), tools.scope.serviceId(), arguments));
         return JsonUtils.toJson(Map.of("results", results.stream().map(this::modelQueryResult).toList()));
@@ -524,14 +552,16 @@ public class AssistantChatService {
 
     private static final class TurnTools {
         final AssistantToolScope.Scope scope;
+        final long deadline;
         final Map<String, Source> sources = new LinkedHashMap<>();
         final HashSet<String> discovered = new HashSet<>();
         final HashSet<String> inspected = new HashSet<>();
         final List<QueryResult> results = new ArrayList<>();
         final List<QueryReference> queries = new ArrayList<>();
 
-        TurnTools(AssistantToolScope.Scope scope) {
+        TurnTools(AssistantToolScope.Scope scope, long deadline) {
             this.scope = scope;
+            this.deadline = deadline;
         }
 
         void source(String kind, String id, String name, String subjectId) {

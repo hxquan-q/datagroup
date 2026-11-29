@@ -4,7 +4,6 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -24,22 +23,16 @@ import java.util.stream.Stream;
 @Component
 public class OpenAiAssistantModelAdapter implements AssistantModelAdapter {
 
-    private final URI completions;
-    private final String apiKey;
-    private final String model;
+    private final AssistantConfigService configService;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
-    public OpenAiAssistantModelAdapter(@Value("${dati.llm.base-url:https://api.openai.com/v1}") String endpoint,
-                                       @Value("${dati.llm.api-key:}") String apiKey,
-                                       @Value("${dati.llm.model:gpt-4o-mini}") String model) {
-        this.completions = URI.create(endpoint.replaceFirst("/+$", "") + "/chat/completions");
-        this.apiKey = apiKey;
-        this.model = model;
+    public OpenAiAssistantModelAdapter(AssistantConfigService configService) {
+        this.configService = configService;
     }
 
     @Override
     public boolean configured() {
-        return apiKey != null && !apiKey.isBlank();
+        return configService.resolve().usable();
     }
 
     @Override
@@ -78,13 +71,16 @@ public class OpenAiAssistantModelAdapter implements AssistantModelAdapter {
     private <T> T send(Map<String, Object> payload, Duration timeout, boolean stream,
                        HttpResponse.BodyHandler<T> handler) {
         Map<String, Object> body = new LinkedHashMap<>(payload);
-        body.put("model", model);
+        var config = configService.resolve();
+        if (!config.usable()) throw new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED);
+        body.put("model", config.model());
         if (stream) body.put("stream", true);
+        var completions = URI.create(config.baseUrl().replaceFirst("/+$", "") + "/chat/completions");
         HttpRequest request = HttpRequest.newBuilder(completions)
             .timeout(timeout)
             .header("Content-Type", "application/json")
             .header("Accept", stream ? "text/event-stream" : "application/json")
-            .header("Authorization", "Bearer " + apiKey)
+            .header("Authorization", "Bearer " + config.apiKey())
             .POST(HttpRequest.BodyPublishers.ofString(JsonUtils.toJson(body)))
             .build();
         try {

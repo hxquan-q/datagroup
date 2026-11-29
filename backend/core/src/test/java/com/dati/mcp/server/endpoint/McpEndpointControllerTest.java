@@ -4,6 +4,7 @@ import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.AuthenticationService;
 import com.dati.mcp.domain.model.McpServiceStatus;
+import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.domain.service.McpUsageCollector;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
@@ -33,6 +34,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -44,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(McpEndpointController.class)
-@Import(McpEndpointService.class)
+@Import({McpEndpointService.class, McpActiveSnapshotCache.class})
 @ActiveProfiles("test")
 @AutoConfigureMockMvc(addFilters = false)
 @TestPropertySource(properties = "dati.mcp.allowed-origins=https://trusted.example.com")
@@ -53,6 +55,8 @@ class McpEndpointControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+    @Autowired
+    private McpActiveSnapshotCache activeSnapshotCache;
 
     @MockitoBean
     private McpServiceDAO mcpServiceDAO;
@@ -80,6 +84,7 @@ class McpEndpointControllerTest {
         service.setStatus(McpServiceStatus.PUBLISHED);
         service.setActiveVersionId("snapshot-001");
         service.setActiveVersionNumber(1);
+        activeSnapshotCache.invalidateAfterCommit(service.getId(), service.getActiveVersionId());
         when(mcpServiceDAO.findByCode("test-mcp-service")).thenReturn(Optional.of(service));
         when(authenticationService.authenticate(any())).thenReturn(Optional.of(new User()));
         when(permissionService.can(any(), any(), any(), any(), any(), any())).thenReturn(true);
@@ -101,6 +106,26 @@ class McpEndpointControllerTest {
                 .content(McpJsonDefaults.getMapper().writeValueAsString(req)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.tools").isArray());
+    }
+
+    @Test
+    @DisplayName("Reuses an active snapshot while checking permissions on every request")
+    void reusesActiveSnapshot() throws Exception {
+        when(protocolHandler.handle(any(), any(), any())).thenReturn(McpSchema.JSONRPCResponse.result(1, java.util.Map.of()));
+        var request = post("/test-mcp-service/mcp")
+            .header("MCP-Protocol-Version", "2025-11-25")
+            .header("Authorization", "Bearer abc")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
+
+        mockMvc.perform(request).andExpect(status().isOk());
+        mockMvc.perform(request).andExpect(status().isOk());
+        verify(snapshotDAO).findById("snapshot-001");
+
+        when(permissionService.can(any(), any(), any(), any(), any(), any())).thenReturn(false);
+        mockMvc.perform(request).andExpect(status().isForbidden());
+        verify(permissionService, times(3)).can(any(), any(), any(), any(), any(), any());
+        verify(protocolHandler, times(2)).handle(any(), any(), any());
     }
 
     @Test

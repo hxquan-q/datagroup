@@ -367,6 +367,7 @@ onMounted(() => {
       <el-table-column :label="t('validation.metric')" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">{{ metricLabel(row.metric_id) }}</template>
       </el-table-column>
+      <!-- @vue-generic {ValidationCaseVO} -->
       <el-table-column :label="t('validation.status')" width="110" align="center">
         <template #default="{ row }">
           <div class="flex flex-col items-center gap-1">
@@ -383,6 +384,7 @@ onMounted(() => {
       <el-table-column :label="t('validation.lastMessage')" min-width="210" show-overflow-tooltip>
         <template #default="{ row }">{{ row.last_message || "-" }}</template>
       </el-table-column>
+      <!-- @vue-generic {ValidationCaseVO} -->
       <el-table-column :label="t('common.actions')" width="230" :fixed="pinActions ? 'right' : false">
         <template #default="{ row }">
           <el-button type="primary" link :loading="runningId === row.id" @click="runCase(row)">{{ t("validation.run") }}</el-button>

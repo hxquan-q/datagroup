@@ -4,13 +4,13 @@ import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
-import com.dati.semantic.domain.service.AssistantChatService;
 import jakarta.annotation.PreDestroy;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -30,10 +30,10 @@ public class AssistantTurnStream {
     private final ScheduledExecutorService timer =
         Executors.newScheduledThreadPool(2, Thread.ofVirtual().factory());
 
-    public SseEmitter open(User user, String conversationId, Function<Consumer<String>, ?> turn,
+    public SseEmitter open(User user, String conversationId, Duration budget, Function<Consumer<String>, ?> turn,
                           Runnable unsuccessful) {
         var key = new Key(user.getId(), conversationId);
-        long timeout = AssistantChatService.TURN_TIMEOUT.toMillis();
+        long timeout = budget.toMillis();
         var emitter = new SseEmitter(timeout + 5_000);
         var worker = new FutureTask<Void>(() -> {
             RequestContext.setUser(user);

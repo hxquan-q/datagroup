@@ -30,9 +30,9 @@ it("gives query reruns the same client timeout as streamed turns", async () => {
     await streamAssistantTurn({ conversation_id: "c", message: "query" }, new AbortController(), () => {});
     await rerunAssistantQuery("c", "t", "q");
     const chatTimeout = request.mock.calls[0]?.[2]?.timeout ?? 0;
-    expect(chatTimeout).toBeGreaterThan(90_000);
+    expect(chatTimeout).toBeGreaterThan(600_000);
     expect(request.mock.calls[1]).toEqual([
-      "/v1/assistant/conversations/c/turns/t/queries/q", undefined,
+      "/v1/assistant/sessions/c/turns/t/queries/q", undefined,
       expect.objectContaining({ timeout: chatTimeout }),
     ]);
   } finally {

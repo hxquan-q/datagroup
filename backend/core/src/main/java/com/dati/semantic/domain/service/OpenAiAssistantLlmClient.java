@@ -17,9 +17,11 @@ import java.util.Map;
 public class OpenAiAssistantLlmClient implements AssistantLlmClient {
 
     private final AssistantModelAdapter model;
+    private final AssistantConfigService config;
 
-    public OpenAiAssistantLlmClient(AssistantModelAdapter model) {
+    public OpenAiAssistantLlmClient(AssistantModelAdapter model, AssistantConfigService config) {
         this.model = model;
+        this.config = config;
     }
 
     @Override
@@ -35,7 +37,7 @@ public class OpenAiAssistantLlmClient implements AssistantLlmClient {
                 Map.of("role", "user", "content", userPrompt)),
             "response_format", Map.of("type", "json_object"));
 
-        JsonNode root = model.complete(payload, Duration.ofSeconds(120));
+        JsonNode root = model.complete(payload, Duration.ofSeconds(config.behavior().timeoutSeconds()));
         JsonNode content = root.path("choices").path(0).path("message").path("content");
         if (!content.isTextual() || content.asText().isBlank()) {
             throw new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED);

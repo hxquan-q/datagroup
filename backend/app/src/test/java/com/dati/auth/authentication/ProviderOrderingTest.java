@@ -1,6 +1,6 @@
 package com.dati.auth.authentication;
 
-import com.dati.semantic.repository.dao.SemanticSearchDAO;
+import com.dati.semantic.domain.service.SemanticIndexService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProviderOrderingTest {
 
     @MockitoBean
-    private SemanticSearchDAO semanticSearchDAO;
+    private SemanticIndexService semanticIndexService;
 
     @Autowired
     private List<AuthenticationProvider> providers;

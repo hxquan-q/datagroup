@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class OpenAiAssistantModelAdapterTest {
 
@@ -38,8 +40,10 @@ class OpenAiAssistantModelAdapterTest {
         });
         server.start();
         try {
-            AssistantModelAdapter adapter = new OpenAiAssistantModelAdapter(
-                "http://127.0.0.1:" + server.getAddress().getPort() + "/", "test-key", "test-model");
+            var config = mock(AssistantConfigService.class);
+            when(config.resolve()).thenReturn(new AssistantConfigService.EffectiveConfig(
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/", "test-key", "test-model", "database"));
+            AssistantModelAdapter adapter = new OpenAiAssistantModelAdapter(config);
             var events = new ArrayList<String>();
             adapter.stream(Map.of("messages", List.of()), Duration.ofSeconds(5),
                 event -> events.add(event.path("choices").path(0).path("delta").path("content").asText()));

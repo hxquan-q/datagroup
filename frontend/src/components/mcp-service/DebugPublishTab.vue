@@ -121,6 +121,7 @@ watch(
         </template>
       </el-table-column>
 
+      <!-- @vue-generic {McpServiceSnapshotVO} -->
       <el-table-column :label="t('common.actions')" min-width="120" align="right">
         <template #default="{ row }">
           <div class="table-actions">

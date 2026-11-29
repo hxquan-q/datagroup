@@ -102,6 +102,7 @@ onMounted(loadMetrics);
       <el-table-column :label="t('common.updatedAt')" width="190">
         <template #default="{ row }">{{ row.updated_at ? formatDateTime(row.updated_at) : "-" }}</template>
       </el-table-column>
+      <!-- @vue-generic {MetricVO} -->
       <el-table-column :label="t('common.actions')" width="130" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link @click="openEdit(row)">{{ t("common.edit") }}</el-button>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import FloatingAssistant from "~/components/assistant/FloatingAssistant.vue";
@@ -7,6 +7,7 @@ import BaseHeader from "~/components/layouts/BaseHeader.vue";
 import BaseSide from "~/components/layouts/BaseSide.vue";
 import { useSystemStore } from "~/stores/system";
 import { useAuthStore } from "~/stores/auth";
+import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
 
 const systemStore = useSystemStore();
 const authStore = useAuthStore();
@@ -15,9 +16,10 @@ const { t } = useI18n();
 
 const isAuthPage = computed(() => route.path === "/login");
 const mainRef = ref<HTMLElement>();
+provide(workspaceBreadcrumbs, shallowRef([]));
 
 watch(
-  () => route.fullPath,
+  () => route.path,
   async () => {
     await nextTick();
     mainRef.value?.scrollTo({ top: 0 });
@@ -48,7 +50,7 @@ watch(
         <div class="app-body">
           <BaseSide />
           <main id="main-content" ref="mainRef" tabindex="-1" class="app-main">
-            <RouterView />
+            <RouterView :key="'id' in route.params ? route.params.id : ''" />
           </main>
           <FloatingAssistant v-if="authStore.isLoggedIn" />
         </div>
