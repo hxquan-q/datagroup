@@ -1,8 +1,9 @@
 package com.dati.mcp.domain.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.github.victools.jsonschema.generator.Option;
 import com.github.victools.jsonschema.generator.OptionPreset;
 import com.github.victools.jsonschema.generator.SchemaGenerator;
@@ -25,7 +26,7 @@ public class McpParameterSchemaGenerator {
 
     private final Map<Class<?>, Map<String, Object>> cache = new ConcurrentHashMap<>();
     private final SchemaGenerator schemaGenerator;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = JsonMapper.builder().build();
 
     public McpParameterSchemaGenerator() {
         SchemaGeneratorConfigBuilder builder = new SchemaGeneratorConfigBuilder(
@@ -40,8 +41,9 @@ public class McpParameterSchemaGenerator {
     /** Returns the JSON Schema for a parameter record, generated once per type. */
     public Map<String, Object> generate(Class<?> parameterType) {
         return cache.computeIfAbsent(parameterType, type -> {
-            JsonNode schema = schemaGenerator.generateSchema(type);
-            return mapper.convertValue(schema, new TypeReference<>() {
+            // victools still generates Jackson 2 nodes; bridge through the serialized form
+            String schemaJson = schemaGenerator.generateSchema(type).toString();
+            return mapper.readValue(schemaJson, new TypeReference<>() {
             });
         });
     }

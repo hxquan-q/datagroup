@@ -13,8 +13,8 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.repository.po.TableRelationPO;
 import com.dati.mcp.repository.po.McpServiceSnapshotPO;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -40,7 +40,7 @@ PREFIX = os.environ.get("SEED_PREFIX", "mes")
 
 ES_CONTAINER = "xiaoai-es"
 MYSQL_CONTAINER = "xiaoai-mysql"
-ES_IMAGE = "davyinsa/elasticsearch-ik:8.18.7"
+ES_IMAGE = "davyinsa/elasticsearch-ik:9.5.5"
 MYSQL_IMAGE = "mysql:8.0"
 
 DEMO_TABLES = ["production_order", "work_center", "quality_inspection_result_record", "device", "mes_inspection"]

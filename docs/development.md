@@ -24,7 +24,7 @@ This guide walks you through setting up and running XIAOAI locally for developme
       -e "discovery.type=single-node" \
       -e "xpack.security.enabled=false" \
       -e "ES_JAVA_OPTS=-Xms512m -Xmx512m" \
-      elasticsearch:8.18.7
+      elasticsearch:9.5.5
     ```
   - Chinese word-level segmentation: use the pre-bundled image with the IK plugin (matches the `docker-compose.yml` default) and inject the analyzer configuration when starting the backend:
     ```bash
@@ -32,7 +32,7 @@ This guide walks you through setting up and running XIAOAI locally for developme
       -e "discovery.type=single-node" \
       -e "xpack.security.enabled=false" \
       -e "ES_JAVA_OPTS=-Xms512m -Xmx512m" \
-      davyinsa/elasticsearch-ik:8.18.7
+      davyinsa/elasticsearch-ik:9.5.5
     
     XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=ik_max_word \
       XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER=ik_smart \

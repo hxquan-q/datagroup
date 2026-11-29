@@ -1,7 +1,7 @@
 package com.dati.base.exception;
 
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.PropertyNamingStrategies;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpHeaders;
@@ -105,7 +105,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static String deserializationMessage(HttpMessageNotReadableException ex) {
         Throwable cause = ex.getMostSpecificCause();
         String message = concise(cause.getMessage());
-        if (cause instanceof JsonMappingException mapping && !mapping.getPath().isEmpty()) {
+        if (cause instanceof DatabindException mapping && !mapping.getPath().isEmpty()) {
             String field = jsonPath(mapping);
             if (!field.isBlank()) {
                 return field + ": " + message;
@@ -114,9 +114,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return message;
     }
 
-    private static String jsonPath(JsonMappingException ex) {
+    private static String jsonPath(DatabindException ex) {
         return ex.getPath().stream()
-                .map(JsonMappingException.Reference::getFieldName)
+                .map(DatabindException.Reference::getPropertyName)
                 .filter(Objects::nonNull)
                 .collect(Collectors.joining("."));
     }

@@ -10,7 +10,8 @@ import com.dati.mcp.server.pojo.MetricExecution;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.ToolTestData;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
@@ -93,7 +94,7 @@ public class ToolResultCache {
     private final Tier metricColdTier;
     private final Tier sqlTier;
     private final Set<String> refreshing = ConcurrentHashMap.newKeySet();
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = JsonMapper.builder().build();
 
     public ToolResultCache() {
         this(Ticker.systemTicker(), Executors.newFixedThreadPool(2, runnable -> {

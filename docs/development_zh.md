@@ -24,7 +24,7 @@
       -e "discovery.type=single-node" \
       -e "xpack.security.enabled=false" \
       -e "ES_JAVA_OPTS=-Xms512m -Xmx512m" \
-      elasticsearch:8.18.7
+      elasticsearch:9.5.5
     ```
   - 需要中文词级分词：使用已预置 IK 插件的镜像（与 `docker-compose.yml` 默认保持一致），并在启动后端时注入分析器配置：
     ```bash
@@ -32,7 +32,7 @@
       -e "discovery.type=single-node" \
       -e "xpack.security.enabled=false" \
       -e "ES_JAVA_OPTS=-Xms512m -Xmx512m" \
-      davyinsa/elasticsearch-ik:8.18.7
+      davyinsa/elasticsearch-ik:9.5.5
     
     XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=ik_max_word \
       XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER=ik_smart \
