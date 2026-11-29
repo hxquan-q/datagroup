@@ -45,7 +45,7 @@ defineEmits<Emits>()
         </div>
       </template>
     </el-table-column>
-    <el-table-column :label="t('common.aliases')" min-width="260">
+    <el-table-column :label="t('common.aliases')" min-width="210">
       <template #default="{ row }">
         <div @click.stop>
           <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" editable @edit="$emit('edit', row)" />
@@ -57,9 +57,9 @@ defineEmits<Emits>()
         {{ row.datasource_name || row.datasource_id }}
       </template>
     </el-table-column>
-    <el-table-column prop="description" :label="t('common.description')" min-width="200" show-overflow-tooltip />
+    <el-table-column prop="description" :label="t('common.description')" min-width="170" show-overflow-tooltip />
     <el-table-column prop="created_user_name" :label="t('common.createdBy')" min-width="100" />
-    <el-table-column prop="updated_at" :label="t('common.updatedAt')" min-width="160">
+    <el-table-column prop="updated_at" :label="t('common.updatedAt')" min-width="150">
       <template #default="{ row }">
         {{ formatDateTime(row.updated_at) }}
       </template>
