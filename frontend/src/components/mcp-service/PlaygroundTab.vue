@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { SendHorizonal, Wrench } from "@lucide/vue";
 import { notifyError } from "~/api/http";
 import {
-  sendPlaygroundChat,
+  streamPlaygroundChat,
   type PlaygroundHistoryMessage,
   type PlaygroundToolCallTrace,
 } from "~/api/mcp-playground";
@@ -65,16 +65,43 @@ async function handleSend() {
   turns.value.push({ role: "user", content: message });
   await scrollToBottom();
 
+  const turnCountBefore = turns.value.length - 1; // user turn already pushed
+  turns.value.push({ role: "assistant", content: "", toolCalls: [] });
+  const assistantIdx = turns.value.length - 1;
+  const assistantTurn = () => turns.value[assistantIdx] as ChatTurn | undefined;
   try {
-    const resp = await sendPlaygroundChat(props.serviceId, message, history);
-    turns.value.push({
-      role: "assistant",
-      content: resp.reply || t("playground.emptyReply"),
-      toolCalls: resp.tool_calls ?? [],
+    let failed: string | null = null;
+    await streamPlaygroundChat(props.serviceId, message, history, {
+      onTrace: (trace) => {
+        if (!assistantTurn()) return;
+        assistantTurn()!.toolCalls!.push({
+          name: trace.name,
+          arguments: {},
+          success: trace.success,
+          result_preview: trace.preview,
+        });
+        scrollToBottom();
+      },
+      onDone: (resp) => {
+        if (!assistantTurn()) return;
+        assistantTurn()!.content = resp.reply || t("playground.emptyReply");
+        assistantTurn()!.toolCalls = (resp.tool_calls ?? []).length > 0 ? resp.tool_calls : assistantTurn()!.toolCalls;
+      },
+      onError: (message) => {
+        failed = message;
+      },
     });
+    if (failed) {
+      throw new Error(failed);
+    }
+    if (assistantTurn() && !assistantTurn()!.content && (assistantTurn()!.toolCalls ?? []).length === 0) {
+      assistantTurn()!.content = t("playground.emptyReply");
+    }
   } catch (error) {
-    turns.value.pop();
-    input.value = message;
+    if (turns.value.length > turnCountBefore) {
+      turns.value = turns.value.slice(0, turnCountBefore);
+      input.value = message;
+    }
     notifyError(error, t("playground.sendFailed"));
   } finally {
     sending.value = false;
