@@ -45,13 +45,20 @@ async function scrollToBottom() {
   }
 }
 
+function handleEnter(event: Event | KeyboardEvent) {
+  if ((event as KeyboardEvent).isComposing) return;
+  event.preventDefault();
+  handleSend();
+}
+
 async function handleSend() {
   const message = input.value.trim();
   if (!message || sending.value) return;
   input.value = "";
   sending.value = true;
 
-  const history: PlaygroundHistoryMessage[] = turns.value.map((turn) => ({
+  // Backend accepts at most 40 history entries; cap to the most recent exchanges.
+  const history: PlaygroundHistoryMessage[] = turns.value.slice(-20).map((turn) => ({
     role: turn.role,
     content: turn.content,
   }));
@@ -144,7 +151,7 @@ function handleReset() {
         :rows="2"
         resize="none"
         :placeholder="t('playground.placeholder')"
-        @keydown.enter.exact.prevent="handleSend"
+        @keydown.enter.exact="handleEnter"
       />
       <el-button
         type="primary"

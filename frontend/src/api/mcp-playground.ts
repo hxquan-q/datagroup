@@ -1,4 +1,4 @@
-import { post } from "./http";
+import { http } from "./http";
 
 export interface PlaygroundHistoryMessage {
   role: "user" | "assistant";
@@ -22,8 +22,9 @@ export async function sendPlaygroundChat(
   message: string,
   history: PlaygroundHistoryMessage[],
 ): Promise<PlaygroundChatResponse> {
-  return post<PlaygroundChatResponse>(`/v1/mcp-services/${serviceId}/playground/chat`, {
+  // Multi-round tool calling can take minutes; the default 15s timeout is too short.
+  return http.post(`/v1/mcp-services/${serviceId}/playground/chat`, {
     message,
     history,
-  });
+  }, { timeout: 180000 }) as unknown as Promise<PlaygroundChatResponse>;
 }

@@ -39,6 +39,11 @@ services:
       # 首次启动引导管理员账号的初始密码（仅库里无用户时生效），部署时必须显式设置
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:?set ADMIN_PASSWORD for the initial administrator account}
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      # Playground LLM (OpenAI-compatible); playground stays disabled until LLM_API_KEY is set.
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-}
+      - LLM_MAX_ROUNDS=${LLM_MAX_ROUNDS:-}
     volumes:
       - dati_data:/app/db
     depends_on:
