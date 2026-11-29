@@ -64,6 +64,7 @@ const handleCopy = async (endpointPath: string) => {
     stripe
     style="width: 100%"
   >
+    <!-- @vue-generic {McpServiceVO} -->
     <el-table-column
       prop="name"
       :label="t('mcpService.serviceName')"
@@ -154,6 +155,7 @@ const handleCopy = async (endpointPath: string) => {
         {{ formatDateTime(row.updated_at) }}
       </template>
     </el-table-column>
+    <!-- @vue-generic {McpServiceVO} -->
     <el-table-column
       :label="t('common.actions')"
       min-width="110"
@@ -187,4 +189,3 @@ const handleCopy = async (endpointPath: string) => {
     </template>
   </el-table>
 </template>
-

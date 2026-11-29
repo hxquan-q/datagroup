@@ -2,6 +2,7 @@ package com.dati.semantic.repository.dao;
 
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.SubjectTablePO;
 import com.dati.semantic.repository.po.TermPO;
@@ -30,6 +31,9 @@ class SemanticKeywordSearchTest {
 
     @Autowired
     private TermDAO termDAO;
+
+    @Autowired
+    private MetricDAO metricDAO;
 
     @Autowired
     private SubjectTableDAO subjectTableDAO;
@@ -107,6 +111,30 @@ class SemanticKeywordSearchTest {
         assertThat(termDAO.findBySubjectIdAndKeyword(subjectId, "%", PAGE).getContent()).isEmpty();
         assertThat(termDAO.findBySubjectIdAndKeyword(subjectId, "_", PAGE).getContent())
                 .extracting(TermPO::getId).containsExactly(underscore.getId());
+    }
+
+    @Test
+    @DisplayName("Assistant catalog filters matched aliases and descriptions to accessible subjects")
+    void assistantCatalogFiltersCandidatesBySubjectAndKeyword() {
+        var allowed = List.of("allowed");
+        var saved = termDAO.save(term("allowed", "Buyer", List.of("CUSTOMER")));
+        termDAO.save(term("denied", "Customer", List.of()));
+        termDAO.save(term("allowed", "Orders", List.of()));
+
+        var metric = new MetricPO();
+        metric.setSubjectId("allowed");
+        metric.setDataSourceId("ds-1");
+        metric.setName("New accounts");
+        metric.setDescription("CUSTOMER registrations");
+        metric.setCode("new_accounts");
+        metric.setCreatedBy("u1");
+        metricDAO.save(metric);
+
+        assertThat(termDAO.searchAssistantCatalog(allowed, "customer", PAGE))
+                .extracting(TermPO::getId).containsExactly(saved.getId());
+        assertThat(metricDAO.searchAssistantCatalog(allowed, "customer", PAGE))
+                .extracting(MetricPO::getId).containsExactly(metric.getId());
+        assertThat(metricDAO.searchAssistantCatalog(List.of("denied"), "customer", PAGE)).isEmpty();
     }
 
     @Test

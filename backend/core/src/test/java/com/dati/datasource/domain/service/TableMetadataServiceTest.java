@@ -300,22 +300,35 @@ class TableMetadataServiceTest {
     @Test
     @DisplayName("getTableMetasByIds - batch query includes aliases and columns")
     void getTableMetasByIds_withAliasesAndColumns() {
-        when(tableInfoDAO.findAllById(java.util.Set.of(TABLE_ID)))
-                .thenReturn(List.of(table()));
-        when(columnInfoDAO.findByTableId(TABLE_ID))
-                .thenReturn(List.of(column("id", "int4", "主键"), column("name", "varchar", "用户名")));
-        when(semanticIndexService.findByTableIdAndType(TABLE_ID, SemanticEntityType.FIELD_VALUE, 5000))
-                .thenReturn(List.of());
+        String secondId = "tbl-002";
+        var ids = java.util.Set.of(TABLE_ID, secondId);
+        var orderedIds = List.of(TABLE_ID, secondId);
+        var second = table();
+        second.setId(secondId);
+        var id = column("id", "int4", "Primary key");
+        id.setTableId(TABLE_ID);
+        var name = column("name", "varchar", "Name");
+        name.setTableId(TABLE_ID);
+        var secondName = column("name", "varchar", "Other name");
+        secondName.setTableId(secondId);
+        when(tableInfoDAO.findAllById(ids)).thenReturn(List.of(table(), second));
+        when(columnInfoDAO.findByTableIdIn(orderedIds)).thenReturn(List.of(id, name, secondName));
+        when(semanticIndexService.findByTableIdsAndType(orderedIds, SemanticEntityType.FIELD_VALUE, 5000))
+                .thenReturn(java.util.Map.of(TABLE_ID, List.of(valueDoc("name", List.of("Alice")))));
 
         java.util.List<TableMetadataService.TableMeta> result =
-                service.getTableMetasByIds(java.util.Set.of(TABLE_ID));
+                service.getTableMetasByIds(ids);
 
-        assertThat(result).hasSize(1);
+        assertThat(result).hasSize(2);
         TableMetadataService.TableMeta meta = result.getFirst();
         assertThat(meta.tableName()).isEqualTo("users");
         assertThat(meta.tableId()).isEqualTo(TABLE_ID);
         assertThat(meta.dataSourceId()).isEqualTo(DS_ID);
         assertThat(meta.aliases()).contains("users_alias");
         assertThat(meta.columns()).hasSize(2);
+        assertThat(meta.columns().get(1).sampleValues()).containsExactly("Alice");
+        assertThat(result.get(1).columns().getFirst().sampleValues()).isEmpty();
+        org.mockito.Mockito.verify(columnInfoDAO).findByTableIdIn(orderedIds);
+        org.mockito.Mockito.verifyNoMoreInteractions(columnInfoDAO, semanticIndexService);
     }
 }

@@ -362,6 +362,7 @@ onMounted(async () => {
       </div>
       </template>
       <el-table :data="tableList" stripe style="width: 100%">
+        <!-- @vue-generic {TableInfoVO} -->
         <el-table-column
           prop="name"
           :label="t('common.tableName')"
@@ -418,6 +419,7 @@ onMounted(async () => {
             {{ formatDateTime(row.updated_at) }}
           </template>
         </el-table-column>
+        <!-- @vue-generic {TableInfoVO} -->
         <el-table-column
           :label="t('common.actions')"
           min-width="200"

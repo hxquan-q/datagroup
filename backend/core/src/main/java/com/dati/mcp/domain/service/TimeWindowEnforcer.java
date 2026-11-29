@@ -3,6 +3,7 @@ package com.dati.mcp.domain.service;
 import net.sf.jsqlparser.expression.BinaryExpression;
 import net.sf.jsqlparser.expression.DateValue;
 import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.JdbcParameter;
 import net.sf.jsqlparser.expression.LongValue;
 import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.TimestampValue;
@@ -11,7 +12,6 @@ import net.sf.jsqlparser.expression.operators.relational.ComparisonOperator;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.statement.Statement;
-import net.sf.jsqlparser.statement.Statements;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 
@@ -39,21 +39,25 @@ public final class TimeWindowEnforcer {
 
     /** Returns violations for each rule-marked table whose query lacks a bounded time filter. */
     public static List<Violation> check(String sql, Map<String, Rule> rulesByTable) {
-        List<Violation> violations = new ArrayList<>();
         if (rulesByTable == null || rulesByTable.isEmpty()) {
-            return violations;
+            return List.of();
+        }
+        try {
+            return check(CCJSqlParserUtil.parseStatements(sql).getStatements(), List.of(), rulesByTable);
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    static List<Violation> check(List<Statement> statements, List<?> params, Map<String, Rule> rulesByTable) {
+        if (statements.isEmpty() || rulesByTable.isEmpty()) {
+            return List.of();
         }
         List<Expression> wheres = new ArrayList<>();
-        try {
-            Statements statements = CCJSqlParserUtil.parseStatements(sql);
-            for (Statement statement : statements.getStatements()) {
-                collectWheres(statement, wheres);
-            }
-        } catch (Exception e) {
-            return violations;
-        }
+        statements.forEach(statement -> collectWheres(statement, wheres));
+        List<Violation> violations = new ArrayList<>();
         for (Rule rule : rulesByTable.values()) {
-            if (!hasBoundedFilter(wheres, rule)) {
+            if (!hasBoundedFilter(wheres, rule, params)) {
                 String detail = rule.maxRangeDays() != null
                     ? "a bounded range of at most " + rule.maxRangeDays() + " days"
                     : "a bounded range (both lower and upper bounds)";
@@ -106,14 +110,14 @@ public final class TimeWindowEnforcer {
         }
     }
 
-    private static boolean hasBoundedFilter(List<Expression> wheres, Rule rule) {
+    private static boolean hasBoundedFilter(List<Expression> wheres, Rule rule, List<?> params) {
         String timeColumn = rule.timeColumn();
         boolean hasLower = false;
         boolean hasUpper = false;
         long lowerSec = Long.MIN_VALUE;
         long upperSec = Long.MIN_VALUE;
         for (Expression where : wheres) {
-            long[] found = scan(where, timeColumn);
+            long[] found = scan(where, timeColumn, params);
             if (found[0] == 1) {
                 hasLower = true;
                 if (found[2] != Long.MIN_VALUE) {
@@ -141,20 +145,20 @@ public final class TimeWindowEnforcer {
      * Scans an expression tree for comparisons on the time column.
      * Returns [hasLower(1/0), hasUpper(1/0), lowerEpochSecOrMIN, upperEpochSecOrMIN].
      */
-    private static long[] scan(Expression expr, String timeColumn) {
+    private static long[] scan(Expression expr, String timeColumn, List<?> params) {
         long[] result = {0, 0, Long.MIN_VALUE, Long.MIN_VALUE};
-        scanInto(expr, timeColumn, result);
+        scanInto(expr, timeColumn, result, params);
         return result;
     }
 
-    private static void scanInto(Expression expr, String timeColumn, long[] result) {
+    private static void scanInto(Expression expr, String timeColumn, long[] result, List<?> params) {
         if (expr == null) {
             return;
         }
         if (expr instanceof ComparisonOperator cmp) {
             if (isTimeColumn(cmp.getLeftExpression(), timeColumn)) {
                 String op = cmp.getStringExpression();
-                Long literal = literalEpochSeconds(cmp.getRightExpression());
+                Long literal = literalEpochSeconds(cmp.getRightExpression(), params);
                 if (">=".equals(op) || ">".equals(op)) {
                     result[0] = 1;
                     if (literal != null) {
@@ -174,8 +178,8 @@ public final class TimeWindowEnforcer {
             if (isTimeColumn(between.getLeftExpression(), timeColumn)) {
                 result[0] = 1;
                 result[1] = 1;
-                Long lo = literalEpochSeconds(between.getBetweenExpressionStart());
-                Long hi = literalEpochSeconds(between.getBetweenExpressionEnd());
+                Long lo = literalEpochSeconds(between.getBetweenExpressionStart(), params);
+                Long hi = literalEpochSeconds(between.getBetweenExpressionEnd(), params);
                 if (lo != null) {
                     result[2] = lo;
                 }
@@ -185,7 +189,7 @@ public final class TimeWindowEnforcer {
             }
         }
         if (expr instanceof net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList<?> parens) {
-            scanInto(parens.get(0) instanceof Expression e ? e : null, timeColumn, result);
+            scanInto(parens.get(0) instanceof Expression e ? e : null, timeColumn, result, params);
             return;
         }
         if (expr instanceof net.sf.jsqlparser.expression.operators.conditional.OrExpression) {
@@ -193,8 +197,8 @@ public final class TimeWindowEnforcer {
             return;
         }
         if (expr instanceof BinaryExpression binary) {
-            scanInto(binary.getLeftExpression(), timeColumn, result);
-            scanInto(binary.getRightExpression(), timeColumn, result);
+            scanInto(binary.getLeftExpression(), timeColumn, result, params);
+            scanInto(binary.getRightExpression(), timeColumn, result, params);
         }
     }
 
@@ -207,10 +211,18 @@ public final class TimeWindowEnforcer {
     }
 
     /** Epoch seconds for a literal date/datetime constant, or null for non-literals. */
-    private static Long literalEpochSeconds(Expression expr) {
+    private static Long literalEpochSeconds(Expression expr, List<?> params) {
         String text = null;
         if (expr instanceof StringValue sv) {
             text = sv.getValue();
+        } else if (expr instanceof JdbcParameter placeholder) {
+            Integer index = placeholder.getIndex();
+            if (index != null && index >= 1 && index <= params.size()) {
+                Object value = params.get(index - 1);
+                if (value != null && !(value instanceof Number) && !(value instanceof Boolean)) {
+                    text = value.toString();
+                }
+            }
         } else if (expr instanceof DateValue dv) {
             return dv.getValue().toLocalDate().atStartOfDay().toEpochSecond(java.time.ZoneOffset.UTC);
         } else if (expr instanceof TimestampValue tv) {

@@ -2,6 +2,7 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.base.pojo.BaseResourcePO;
 import com.dati.common.JsonUtils;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
@@ -14,13 +15,19 @@ import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.TermPO;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Conversational semantic assistant. The model can read the catalog and draft
@@ -34,6 +41,9 @@ public class AssistantChatService {
 
     private static final int MAX_ROUNDS = 6;
     private static final int MAX_HISTORY = 20;
+    private static final int CATALOG_PAGE_SIZE = 100;
+    private static final int MAX_CATALOG_RESULTS = 20;
+    private static final Pattern CATALOG_TOKEN = Pattern.compile("[\\p{L}\\p{N}]+");
 
     /** A change the user still has to confirm. */
     public record Proposal(String kind, String targetId, String targetName, String field,
@@ -154,49 +164,60 @@ public class AssistantChatService {
     }
 
     private String searchMetrics(String keyword, String subjectId) {
-        String kw = keyword == null ? "" : keyword.toLowerCase();
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (SubjectPO subject : accessibleSubjects()) {
-            if (subjectId != null && !subjectId.isBlank() && !subject.getId().equals(subjectId)) {
-                continue;
-            }
-            for (MetricPO po : metricDAO.findBySubjectId(subject.getId())) {
-                String haystack = (nullSafe(po.getName()) + " " + nullSafe(po.getDescription()) + " "
-                    + String.join(" ", po.getAliases() == null ? List.of() : po.getAliases())).toLowerCase();
-                if (!kw.isBlank() && !haystack.contains(kw)) {
-                    continue;
-                }
-                rows.add(Map.of("id", po.getId(), "code", nullSafe(po.getCode()), "name", nullSafe(po.getName()),
-                    "subject_id", subject.getId(), "subject_name", nullSafe(subject.getName())));
-                if (rows.size() >= 20) {
-                    return JsonUtils.toJson(Map.of("metrics", rows, "truncated", true));
-                }
-            }
-        }
-        return JsonUtils.toJson(Map.of("metrics", rows));
+        var subjects = catalogSubjects(subjectId);
+        var ids = List.copyOf(subjects.keySet());
+        return searchCatalog("metrics", keyword, ids, (token, page) -> metricDAO.searchAssistantCatalog(ids, token, page),
+            MetricPO::getAliases, po -> Map.of("id", po.getId(), "code", nullSafe(po.getCode()),
+                "name", nullSafe(po.getName()), "subject_id", po.getSubjectId(), "subject_name",
+                nullSafe(subjects.get(po.getSubjectId()).getName())));
     }
 
     private String searchTerms(String keyword, String subjectId) {
-        String kw = keyword == null ? "" : keyword.toLowerCase();
+        var subjects = catalogSubjects(subjectId);
+        var ids = List.copyOf(subjects.keySet());
+        return searchCatalog("terms", keyword, ids, (token, page) -> termDAO.searchAssistantCatalog(ids, token, page),
+            TermPO::getAliases, po -> Map.of("id", po.getId(), "name", nullSafe(po.getName()),
+                "subject_id", po.getSubjectId(), "subject_name", nullSafe(subjects.get(po.getSubjectId()).getName())));
+    }
+
+    private Map<String, SubjectPO> catalogSubjects(String subjectId) {
+        if (subjectId != null && !subjectId.isBlank()) {
+            return subjectDAO.findById(subjectId).filter(subject -> canAccess(subject.getId()))
+                .map(subject -> Map.of(subject.getId(), subject)).orElseGet(Map::of);
+        }
+        Map<String, SubjectPO> subjects = new LinkedHashMap<>();
+        accessibleSubjects().forEach(subject -> subjects.put(subject.getId(), subject));
+        return subjects;
+    }
+
+    private <T extends BaseResourcePO> String searchCatalog(
+            String kind, String keyword, List<String> subjectIds, BiFunction<String, Pageable, List<T>> query,
+            Function<T, List<String>> aliases, Function<T, Map<String, Object>> row) {
+        if (subjectIds.isEmpty()) {
+            return JsonUtils.toJson(Map.of(kind, List.of()));
+        }
+        String kw = nullSafe(keyword).toLowerCase(Locale.ROOT);
+        var tokenMatch = CATALOG_TOKEN.matcher(kw);
+        String token = tokenMatch.find() ? tokenMatch.group() : "";
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (SubjectPO subject : accessibleSubjects()) {
-            if (subjectId != null && !subjectId.isBlank() && !subject.getId().equals(subjectId)) {
-                continue;
-            }
-            for (TermPO po : termDAO.findBySubjectId(subject.getId())) {
+        for (int page = 0; ; page++) {
+            var candidates = query.apply(token, PageRequest.of(page, CATALOG_PAGE_SIZE));
+            for (T po : candidates) {
+                var names = aliases.apply(po);
                 String haystack = (nullSafe(po.getName()) + " " + nullSafe(po.getDescription()) + " "
-                    + String.join(" ", po.getAliases() == null ? List.of() : po.getAliases())).toLowerCase();
+                    + String.join(" ", names == null ? List.of() : names)).toLowerCase(Locale.ROOT);
                 if (!kw.isBlank() && !haystack.contains(kw)) {
                     continue;
                 }
-                rows.add(Map.of("id", po.getId(), "name", nullSafe(po.getName()),
-                    "subject_id", subject.getId(), "subject_name", nullSafe(subject.getName())));
-                if (rows.size() >= 20) {
-                    return JsonUtils.toJson(Map.of("terms", rows, "truncated", true));
+                rows.add(row.apply(po));
+                if (rows.size() >= MAX_CATALOG_RESULTS) {
+                    return JsonUtils.toJson(Map.of(kind, rows, "truncated", true));
                 }
             }
+            if (candidates.size() < CATALOG_PAGE_SIZE) {
+                return JsonUtils.toJson(Map.of(kind, rows));
+            }
         }
-        return JsonUtils.toJson(Map.of("terms", rows));
     }
 
     private String metricDetail(String id) {
