@@ -40,10 +40,10 @@ services:
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:?set ADMIN_PASSWORD for the initial administrator account}
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
       # Playground LLM (OpenAI-compatible); playground stays disabled until LLM_API_KEY is set.
-      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.openai.com/v1}
       - LLM_API_KEY=${LLM_API_KEY:-}
-      - LLM_MODEL=${LLM_MODEL:-}
-      - LLM_MAX_ROUNDS=${LLM_MAX_ROUNDS:-}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4o-mini}
+      - LLM_MAX_ROUNDS=${LLM_MAX_ROUNDS:-6}
     volumes:
       - dati_data:/app/db
     depends_on:
