@@ -67,7 +67,7 @@ public class PlaygroundChatService {
                                  ToolParameterBinder parameterBinder,
                                  List<ToolExecutor> executors,
                                  PermissionService permissionService,
-                                 @Value("${dati.llm.max-rounds:6}") int maxRounds) {
+                                 @Value("${dati.llm.max-rounds:12}") int maxRounds) {
         this.llmClient = llmClient;
         this.mcpServiceDAO = mcpServiceDAO;
         this.snapshotDAO = snapshotDAO;
@@ -113,6 +113,10 @@ public class PlaygroundChatService {
         List<ToolTrace> traces = new ArrayList<>();
         for (int round = 0; round < maxRounds; round++) {
             LlmChatClient.ChatOutcome outcome = llmClient.chat(messages, tools);
+            if (!outcome.toolCalls().isEmpty()) {
+                log.info("Playground round {}: {}", round, outcome.toolCalls().stream()
+                    .map(c -> c.name() + c.arguments()).toList());
+            }
             if (outcome.toolCalls().isEmpty()) {
                 String reply = outcome.content() == null || outcome.content().isBlank()
                     ? "" : outcome.content();
