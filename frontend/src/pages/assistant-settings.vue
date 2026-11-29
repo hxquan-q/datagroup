@@ -259,7 +259,7 @@ async function saveBehavior() {
         </div>
       </div>
 
-      <el-empty v-if="!loading && !providers.length" :description="t('assistantSettings.emptyProviders')" />
+      <el-empty v-if="!loading && !providers.length" :description="'assistantSettings.emptyProviders'" />
     </div>
 
     <div v-if="tab === 'behavior'" class="panel p-5 flex flex-col gap-4 max-w-2xl">
@@ -269,7 +269,7 @@ async function saveBehavior() {
           v-model="behaviorForm.system_prompt"
           type="textarea"
           :rows="5"
-          :placeholder="t("assistantSettings.systemPromptPlaceholder")"
+          :placeholder="'assistantSettings.systemPromptPlaceholder'"
         />
       </div>
       <div class="flex gap-4">
@@ -289,7 +289,7 @@ async function saveBehavior() {
 
     <el-dialog v-model="showProviderDialog" :title="providerForm.id ? t('assistantSettings.editProvider') : t('assistantSettings.addProvider')" width="480px">
       <div class="flex flex-col gap-3">
-        <el-input v-model="providerForm.name" :placeholder="t('assistantSettings.providerName')" />
+        <el-input v-model="providerForm.name" :placeholder="'assistantSettings.providerName'" />
         <el-input v-model="providerForm.base_url" placeholder="https://api.example.com/v1" />
         <el-input
           v-model="providerForm.api_key"
@@ -297,7 +297,7 @@ async function saveBehavior() {
           show-password
           :placeholder="providerForm.id ? t('assistantSettings.apiKeyKeep') : 'sk-...'"
         />
-        <el-input v-model="providerForm.description" :placeholder="t('assistantSettings.providerDesc')" />
+        <el-input v-model="providerForm.description" :placeholder="'assistantSettings.providerDesc'" />
       </div>
       <template #footer>
         <el-button @click="showProviderDialog = false">{{ t("common.cancel") }}</el-button>
@@ -307,9 +307,9 @@ async function saveBehavior() {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="showModelDialog" :title="t('assistantSettings.addModel')" width="420px">
+    <el-dialog v-model="showModelDialog" :title="'assistantSettings.addModel'" width="420px">
       <div class="flex flex-col gap-3">
-        <el-select v-model="modelForm.provider_id" :placeholder="t('assistantSettings.providerName')">
+        <el-select v-model="modelForm.provider_id" :placeholder="'assistantSettings.providerName'">
           <el-option v-for="p in providers" :key="p.id" :label="p.name" :value="p.id" />
         </el-select>
         <el-input v-model="modelForm.model_name" placeholder="qwen3.8-27b" />

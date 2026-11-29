@@ -156,22 +156,22 @@ function openSettings() {
 <template>
   <div class="floating-assistant">
     <transition name="fade-scale">
-      <div v-if="open" class="chat-panel" role="dialog" :aria-label="t('assistantChat.title')">
+      <div v-if="open" class="chat-panel" role="dialog" :aria-label="'assistantChat.title'">
         <div class="chat-header">
           <div class="flex items-center gap-2 text-foreground">
             <span class="font-semibold text-[15px]">{{ t("assistantChat.title") }}</span>
           </div>
           <div class="flex items-center gap-1">
-            <el-button link :aria-label="t('assistantChat.newChat')" @click="newSession">
+            <el-button link :aria-label="'assistantChat.newChat'" @click="newSession">
               <Plus :size="16" />
             </el-button>
-            <el-button link :aria-label="t('assistantChat.history')" @click="showHistory = !showHistory; loadSessions()">
+            <el-button link :aria-label="'assistantChat.history'" @click="showHistory = !showHistory; loadSessions()">
               <History :size="16" />
             </el-button>
-            <el-button v-if="isAdmin" link :aria-label="t('assistantChat.settings')" @click="openSettings">
+            <el-button v-if="isAdmin" link :aria-label="'assistantChat.settings'" @click="openSettings">
               <Settings :size="16" />
             </el-button>
-            <el-button link :aria-label="t('assistantChat.close')" @click="open = false">
+            <el-button link :aria-label="'assistantChat.close'" @click="open = false">
               <X :size="16" />
             </el-button>
           </div>
@@ -186,7 +186,7 @@ function openSettings() {
             @click="openSession(s.id)"
           >
             <span class="flex-1 truncate text-[13px] text-foreground">{{ s.title || t("assistantChat.untitled") }}</span>
-            <el-button link size="small" :aria-label="t('common.delete')" @click="removeSession(s.id, $event)">
+            <el-button link size="small" :aria-label="'common.delete'" @click="removeSession(s.id, $event)">
               <Trash2 :size="13" />
             </el-button>
           </div>
@@ -262,7 +262,7 @@ function openSettings() {
 
           <PromptInput class="chat-input" @submit="onSubmit">
             <PromptInputBody>
-              <PromptInputTextarea :placeholder="t('assistantChat.placeholder')" />
+              <PromptInputTextarea :placeholder="'assistantChat.placeholder'" />
             </PromptInputBody>
             <PromptInputFooter>
               <span />
@@ -275,7 +275,7 @@ function openSettings() {
 
     <button
       class="fab"
-      :aria-label="t('assistantChat.title')"
+      :aria-label="'assistantChat.title'"
       @click="open = !open"
     >
       <MessageCircleMore :size="22" />
