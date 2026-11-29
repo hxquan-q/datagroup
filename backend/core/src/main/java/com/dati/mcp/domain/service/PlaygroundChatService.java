@@ -23,6 +23,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -87,14 +89,15 @@ public class PlaygroundChatService {
         }
         McpServicePO service = mcpServiceDAO.findById(serviceId)
             .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.VIEW, service.getCreatedBy());
+        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, service.getCreatedBy());
 
         McpServiceSnapshot.SnapshotContent content = loadActiveSnapshot(service);
         if (content == null) {
             throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
         }
 
-        List<LlmChatClient.ToolSpec> tools = toToolSpecs(toolDefinitionConverter.convert(content));
+        Map<String, String> nameMapping = new HashMap<>();
+        List<LlmChatClient.ToolSpec> tools = toToolSpecs(toolDefinitionConverter.convert(content, false), nameMapping);
         if (tools.isEmpty()) {
             throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
         }
@@ -132,7 +135,7 @@ public class PlaygroundChatService {
             messages.add(assistantMessage);
 
             for (LlmChatClient.ToolCall call : outcome.toolCalls()) {
-                ToolTrace trace = executeTool(serviceId, content, call);
+                ToolTrace trace = executeTool(serviceId, content, call, nameMapping);
                 traces.add(trace);
                 messages.add(Map.of(
                     "role", "tool",
@@ -144,8 +147,8 @@ public class PlaygroundChatService {
     }
 
     private ToolTrace executeTool(String serviceId, McpServiceSnapshot.SnapshotContent content,
-                                  LlmChatClient.ToolCall call) {
-        SnapshotToolResolver.ResolvedTool tool = snapshotToolResolver.resolve(content, call.name()).orElse(null);
+                                  LlmChatClient.ToolCall call, Map<String, String> nameMapping) {
+        SnapshotToolResolver.ResolvedTool tool = snapshotToolResolver.resolve(content, nameMapping.getOrDefault(call.name(), call.name())).orElse(null);
         if (tool == null) {
             return new ToolTrace(call.name(), call.arguments(), false, "Unknown tool: " + call.name());
         }
@@ -168,13 +171,31 @@ public class PlaygroundChatService {
         }
     }
 
-    private List<LlmChatClient.ToolSpec> toToolSpecs(List<McpSchema.Tool> tools) {
+    private List<LlmChatClient.ToolSpec> toToolSpecs(List<McpSchema.Tool> tools, Map<String, String> nameMapping) {
         List<LlmChatClient.ToolSpec> specs = new ArrayList<>();
+        Set<String> usedNames = new HashSet<>();
         for (McpSchema.Tool tool : tools) {
             Map<String, Object> parameters = MAPPER.convertValue(tool.inputSchema(), Map.class);
-            specs.add(new LlmChatClient.ToolSpec(tool.name(), tool.description(), parameters));
+            String llmName = sanitizeToolName(tool.name(), usedNames);
+            specs.add(new LlmChatClient.ToolSpec(llmName, tool.description(), parameters));
+            nameMapping.put(llmName, tool.name());
         }
         return specs;
+    }
+
+    /** Maps an OpenAI-safe tool name (^[a-zA-Z0-9_-]{1,64}$) back to the snapshot tool name. */
+    private String sanitizeToolName(String name, Set<String> usedNames) {
+        String sanitized = name.replaceAll("[^a-zA-Z0-9_-]", "_");
+        if (sanitized.length() > 64) {
+            sanitized = sanitized.substring(0, 64);
+        }
+        String candidate = sanitized;
+        int suffix = 2;
+        while (!usedNames.add(candidate)) {
+            String tail = "_" + suffix++;
+            candidate = sanitized.substring(0, Math.min(sanitized.length(), 64 - tail.length())) + tail;
+        }
+        return candidate;
     }
 
     private McpServiceSnapshot.SnapshotContent loadActiveSnapshot(McpServicePO service) {

@@ -55,7 +55,7 @@ class PlaygroundChatServiceTest {
         when(llmClient.configured()).thenReturn(true);
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(servicePO));
         when(snapshotDAO.findById("snap-1")).thenReturn(Optional.of(TestFixtures.createTestSnapshotPO()));
-        when(toolDefinitionConverter.convert(any())).thenReturn(List.of(
+        when(toolDefinitionConverter.convert(any(), eq(false))).thenReturn(List.of(
             McpSchema.Tool.builder("search_metadata", Map.of("type", "object")).description("Search").build()));
     }
 
