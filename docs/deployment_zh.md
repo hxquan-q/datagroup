@@ -17,7 +17,8 @@ Docker Compose 由两个容器服务组成，默认硬件预算适配 2C4G 规�
 
 2. **`elasticsearch`（语义检索容器）**
    - **版本与插件**：使用 `davyinsa/elasticsearch-ik:9.5.5` 镜像（预置 IK 中文分词器），与后端 ES 9 Java Client 协议对齐，监听 `9200` 端口。
-   - **数据持久化**：语义索引数据持久化于 `es_data` 卷。
+   - **数据持久化**：语义索引数据持久化于 `es_data9` 卷。
+   - **从 ES 8 镜像升级**：Elasticsearch 9 无法读取 ES 8 的数据卷，升级后索引为空。表/列元数据会在下次元数据同步时重建，但**人工维护的列枚举值与同义词只存在于 Elasticsearch 中，需要重新录入**（或在退役旧集群前先将数据 reindex 到新集群）。
    - **资源预算**：内存上限默认 1GB，JVM 堆内存固定 `-Xms512m -Xmx512m`。
 
 ---
@@ -51,11 +52,11 @@ docker compose up -d --build
 ## 核心配置与注意点
 
 1. **ES 密码生效机制（首次建卷固化）**
-   - ES 密码仅在首次初始化 `es_data` 数据卷时生效。
+   - ES 密码仅在首次初始化 `es_data9` 数据卷时生效。
    - 若后续在 `.env` 中修改了 `SPRING_ELASTICSEARCH_PASSWORD`，需销毁并重建 ES 数据卷：
      ```bash
      docker compose down
-     docker volume rm datagroup_es_data
+     docker volume rm datagroup_es_data9
      docker compose up -d --build
      ```
      （语义索引可通过系统内元数据重新同步生成，存储在 H2/MySQL 中的业务配置不受影响）。
@@ -92,6 +93,6 @@ docker compose up -d --build
 | 现象 | 处理方式 |
 |------|----------|
 | 启动报 `must be set in .env` | 检查 `.env` 文件是否存在，且 `JWT_SECRET`、`SPRING_ELASTICSEARCH_PASSWORD` 均已填入有效值。 |
-| 应用日志报 ES 401 | 检查是否曾改动过 ES 密码；若在已有卷上改过密码，需按前文说明重建 `datagroup_es_data` 卷。 |
+| 应用日志报 ES 401 | 检查是否曾改动过 ES 密码；若在已有卷上改过密码，需按前文说明重建 `datagroup_es_data9` 卷。 |
 | `/actuator/health` 报 DOWN | 执行 `docker compose logs dati-app` 查看具体是 `db` 还是 `elasticsearch` 组件连接异常。 |
 | 容器发生 OOM 异常退出 | 宿主机可用内存须保持 2.5GB 以上；低配主机建议配置 1~2GB Swap 交换空间。 |

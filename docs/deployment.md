@@ -17,7 +17,8 @@ XIAOAI runs as two container services via Docker Compose, configured by default 
 
 2. **`elasticsearch` (Semantic Search Container)**
    - **Image & Plugin**: Uses `davyinsa/elasticsearch-ik:9.5.5` (pre-installed IK Chinese analyzer), protocol-aligned with the application's ES 9 Java Client, listening on port `9200`. The compose file accordingly injects `XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=ik_max_word` / `XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER=ik_smart`; if you switch to a vanilla Elasticsearch image (no IK plugin), set both to `standard`. Analyzers apply when the index is first created.
-   - **Data Persistence**: Semantic search indices persisted in the `es_data` volume.
+   - **Data Persistence**: Semantic search indices persisted in the `es_data9` volume.
+   - **Upgrading from the ES 8 image**: Elasticsearch 9 cannot read ES 8 volume data, so the upgrade starts with an empty index. Table/column metadata is rebuilt on the next metadata sync, but **manually curated column values and synonyms live only in Elasticsearch and must be re-entered** (or reindexed from the old cluster into the new one before decommissioning it).
    - **Resource Budget**: Memory limit capped at 1GB, JVM heap pinned to `-Xms512m -Xmx512m`.
 
 ---
@@ -52,11 +53,11 @@ docker compose up -d --build
 ## Configuration & Caveats
 
 1. **Elasticsearch Password Initialization (Volume Persistence)**
-   - The ES password is set only during the initial creation of the `es_data` volume.
+   - The ES password is set only during the initial creation of the `es_data9` volume.
    - If you modify `SPRING_ELASTICSEARCH_PASSWORD` in `.env` later, you must recreate the ES volume:
      ```bash
      docker compose down
-     docker volume rm datagroup_es_data
+     docker volume rm datagroup_es_data9
      docker compose up -d --build
      ```
      (Semantic indices can be rebuilt by re-syncing metadata in the platform; business data in H2/MySQL remains intact).
@@ -93,6 +94,6 @@ docker compose up -d --build
 | Symptom | Resolution |
 |---------|------------|
 | `must be set in .env` error on startup | Ensure `.env` exists and that required variables (`JWT_SECRET`, `SPRING_ELASTICSEARCH_PASSWORD`) are populated. |
-| App log reports `ES 401 Unauthorized` | Check if ES password was modified after volume creation. Recreate `datagroup_es_data` volume as described above. |
+| App log reports `ES 401 Unauthorized` | Check if ES password was modified after volume creation. Recreate `datagroup_es_data9` volume as described above. |
 | `/actuator/health` reports `DOWN` | Run `docker compose logs dati-app` to check whether the `db` or `elasticsearch` component failed. |
 | Container exits due to OOM | Ensure host has at least 2.5GB available memory. Configure 1–2GB swap on smaller instances. |
