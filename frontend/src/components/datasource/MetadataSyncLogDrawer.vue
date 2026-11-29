@@ -96,9 +96,9 @@ function changeTypeLabel(changeType: string): string {
     size="min(720px, 100vw)"
     @close="handleClose"
   >
-    <template #header>
+    <template #header="{ titleId, titleClass }">
       <div class="drawer-header">
-        <span class="drawer-title">{{ t("metadataSync.title") }}</span>
+        <span :id="titleId" :class="titleClass">{{ t("metadataSync.title") }}</span>
         <el-button type="primary" size="small" :loading="syncing" @click="handleSyncNow">
           {{ t("metadataSync.syncNow") }}
         </el-button>
@@ -144,12 +144,6 @@ function changeTypeLabel(changeType: string): string {
   justify-content: space-between;
   width: 100%;
   padding-right: 32px;
-}
-
-.drawer-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ep-text-color-primary);
 }
 
 .sync-log-entry {
