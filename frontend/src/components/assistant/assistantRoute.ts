@@ -21,3 +21,9 @@ export function assistantSourcePath(source: AssistantSource) {
   const tab = source.kind === "metric" ? "metrics" : source.kind === "term" ? "terms" : undefined;
   return tab ? `${subject}/${tab}` : subject;
 }
+
+export function subjectTab(path: string, query: unknown) {
+  const tab = path.split("/").filter(Boolean)[2];
+  if (tab === "metrics" || tab === "terms") return tab;
+  return query === "tables" || query === "relations" || query === "validation" ? query : "basic";
+}

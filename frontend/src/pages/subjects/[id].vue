@@ -8,7 +8,7 @@ meta:
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { Info as InfoFilled } from "@lucide/vue";
@@ -17,6 +17,7 @@ import { getSubject, updateSubject } from "~/api/subject";
 import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables";
 import AuthDialog from "~/components/common/AuthDialog.vue";
+import { subjectTab } from "~/components/assistant/assistantRoute";
 
 const MetricList = defineAsyncComponent(() => import("~/components/subject/MetricList.vue"));
 const SubjectTableList = defineAsyncComponent(() => import("~/components/subject/SubjectTableList.vue"));
@@ -26,6 +27,7 @@ const ValidationCaseList = defineAsyncComponent(() => import("~/components/subje
 
 const { t } = useI18n();
 const route = useRoute("/subjects/[id]");
+const router = useRouter();
 
 const subjectId = computed(() => route.params.id as string);
 
@@ -39,11 +41,15 @@ const newAlias = ref("");
 const newAliasInputVisible = ref(false);
 const newAliasInputRef = ref();
 
-const activeTab = ref("basic");
-watch(() => route.path, path => {
-  const tab = path.split("/").filter(Boolean)[2];
-  activeTab.value = tab === "metrics" || tab === "terms" ? tab : "basic";
-}, { immediate: true });
+const activeTab = computed(() => subjectTab(route.path, route.query.tab));
+const selectTab = (tab: string) => {
+  const base = `/subjects/${encodeURIComponent(subjectId.value)}`;
+  const nested = tab === "metrics" || tab === "terms";
+  void router.replace({
+    path: nested ? `${base}/${tab}` : base,
+    query: { ...route.query, tab: nested || tab === "basic" ? undefined : tab },
+  });
+};
 const breadcrumbs = computed(() => [
   { label: t("subject.title"), to: "/subjects" },
   { label: subject.value?.name || subjectId.value },
@@ -156,7 +162,7 @@ watch(subjectId, () => {
     </DetailPageShell>
 
     <!-- Top Horizontal Underline Tabs -->
-    <SegmentedTabs v-model="activeTab" :tabs="tabs" />
+    <SegmentedTabs :model-value="activeTab" :tabs="tabs" @update:model-value="selectTab" />
 
     <!-- Tab Content Container -->
     <main class="main-content flex-1 min-w-0 min-h-0 overflow-y-auto pr-1 pb-2">

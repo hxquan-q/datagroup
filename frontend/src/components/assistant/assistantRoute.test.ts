@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { assistantPage, assistantSourcePath } from "./assistantRoute";
+import { assistantPage, assistantSourcePath, subjectTab } from "./assistantRoute";
 
 it("extracts all supported route contexts from current route parameters", () => {
   expect(assistantPage("/subjects/s/terms", { id: "s" }).context).toEqual({ subject_id: "s" });
@@ -8,6 +8,12 @@ it("extracts all supported route contexts from current route parameters", () => 
   expect(assistantPage("/datasources/d/tables/t/columns", { id: "d", tableId: "t" }).context)
     .toEqual({ datasource_id: "d", table_id: "t" });
   expect(assistantPage("/", { id: "ignored" }).context).toBeUndefined();
+});
+
+it("reads canonical citation tabs and an alternate tab from the URL", () => {
+  expect(subjectTab("/subjects/s/metrics", "tables")).toBe("metrics");
+  expect(subjectTab("/subjects/s/terms", undefined)).toBe("terms");
+  expect(subjectTab("/subjects/s", "tables")).toBe("tables");
 });
 
 it("builds an encoded subject catalog link from a tool source", () => {
