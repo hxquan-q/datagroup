@@ -42,6 +42,9 @@ public class MetricAssembler extends BaseAssembler {
         vo.setAllowedDimensions(metric.getAllowedDimensions() != null ? metric.getAllowedDimensions() : new ArrayList<>());
         vo.setDimensionMappings(metric.getDimensionMappings() != null ? metric.getDimensionMappings() : new ArrayList<>());
         vo.setMeasureExpression(metric.getMeasureExpression());
+        vo.setNumeratorExpression(metric.getNumeratorExpression());
+        vo.setDenominatorExpression(metric.getDenominatorExpression());
+        vo.setPermissionDimension(metric.getPermissionDimension());
         vo.setFactSchema(metric.getFactSchema());
         vo.setFactTableName(metric.getFactTableName());
         vo.setSqlTemplate(metric.getSqlTemplate());

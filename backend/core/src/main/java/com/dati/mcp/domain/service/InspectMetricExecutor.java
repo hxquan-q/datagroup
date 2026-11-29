@@ -30,7 +30,8 @@ public class InspectMetricExecutor implements ToolExecutor {
         MetricInspection.MetricDetail detail = new MetricInspection.MetricDetail(
             metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.description(),
             metric.aliases(), metric.owner(), metric.grain(), metric.timeField(), metric.timeZone(),
-            structured, metric.measureExpression(), metric.factSchema(), metric.factTableName(), metric.revision());
+            structured, metric.measureExpression(), metric.numeratorExpression(), metric.denominatorExpression(),
+            metric.permissionDimension(), metric.factSchema(), metric.factTableName(), metric.revision());
 
         List<MetricInspection.DimensionDetail> dimensions = metric.dimensionMappings().stream()
             .map(dimension -> new MetricInspection.DimensionDetail(

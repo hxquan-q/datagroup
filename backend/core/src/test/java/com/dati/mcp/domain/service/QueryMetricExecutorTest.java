@@ -10,8 +10,14 @@ import com.dati.mcp.domain.model.ToolError;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
 import com.dati.mcp.server.pojo.MetricExecution;
+import com.dati.auth.authentication.User;
+import com.dati.base.RequestContext;
+import com.dati.permission.domain.service.PermissionService;
+import com.dati.permission.repository.po.UserDataGrantPO;
+import com.dati.permission.repository.dao.UserDataGrantDAO;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,12 +42,16 @@ class QueryMetricExecutorTest {
 
     @Mock
     private ParameterizedSqlExecutor parameterizedSqlExecutor;
+    @Mock
+    private UserDataGrantDAO userDataGrantDAO;
+    @Mock
+    private PermissionService permissionService;
 
     private QueryMetricExecutor executor;
 
     @BeforeEach
     void setUp() {
-        executor = new QueryMetricExecutor(parameterizedSqlExecutor);
+        executor = new QueryMetricExecutor(parameterizedSqlExecutor, userDataGrantDAO, permissionService);
     }
 
     private McpServiceSnapshot.MetricDraft metric() {
@@ -201,6 +211,160 @@ class QueryMetricExecutorTest {
         assertThat(prepared.sql()).contains("WHERE f.created_at >= ?");
         assertThat(prepared.sql()).contains("AND d1.name IN (?)");
         assertThat(prepared.bindings()).hasSize(2);
+    }
+
+    @AfterEach
+    void tearDown() {
+        RequestContext.clear();
+    }
+
+    private McpServiceSnapshot.MetricDraft fpyMetric() {
+        return new McpServiceSnapshot.MetricDraft(
+            "metric-fpy", "subject-1", "ds-1", "fpy", "First pass yield", null,
+            List.of(), "owner", "day", "inspect_time", "Asia/Shanghai", List.of("line"),
+            List.of(new MetricDimension("line", null, "mes_inspection", "line", null)),
+            null,
+            "COUNT(CASE WHEN inspect_type = 'FIRST' AND result = 'PASS' THEN 1 END)",
+            "COUNT(CASE WHEN inspect_type = 'FIRST' THEN 1 END)",
+            null, null, "mes_inspection", null, List.of(), 30, 1000, 1);
+    }
+
+    private ToolExecutionContext fpyCtx(McpServiceSnapshot.MetricDraft metric,
+                                        Map<String, Object> arguments, List<String> dimensions) {
+        return new ToolExecutionContext(
+            "svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+            new com.dati.mcp.domain.model.param.QueryMetricArgs("fpy", arguments, dimensions),
+            List.of(), List.of(metric));
+    }
+
+    private String capturedTemplate() {
+        ArgumentCaptor<ToolExecutionContext> captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(parameterizedSqlExecutor).execute(captor.capture());
+        return ((ToolConfig.ParamSqlConfig) captor.getValue().config()).getSqlTemplate();
+    }
+
+    @Test
+    @DisplayName("ratio metrics compile numerator over NULLIF-guarded denominator")
+    void ratioMetricCompilesNullifGuardedQuotient() {
+        SqlExecution sqlExecution = new SqlExecution("SELECT", List.of(), List.of());
+        when(parameterizedSqlExecutor.execute(any())).thenReturn(sqlExecution);
+
+        executor.execute(fpyCtx(fpyMetric(), Map.of(), List.of("line")));
+
+        String template = capturedTemplate();
+        assertThat(template).contains("(1.0 * (COUNT(CASE WHEN inspect_type = 'FIRST' AND result = 'PASS' THEN 1 END)))"
+            + " / NULLIF((COUNT(CASE WHEN inspect_type = 'FIRST' THEN 1 END)), 0) AS metric_value");
+        assertThat(template).contains("f.line AS line");
+        assertThat(template).doesNotContain("LEFT JOIN");
+    }
+
+    @Test
+    @DisplayName("callers without grants for the permission dimension are denied")
+    void permissionDimensionWithoutGrantsIsDenied() {
+        McpServiceSnapshot.MetricDraft metric = new McpServiceSnapshot.MetricDraft(
+            "metric-fpy", "subject-1", "ds-1", "fpy", "First pass yield", null,
+            List.of(), "owner", "day", "inspect_time", "Asia/Shanghai", List.of("line"),
+            List.of(new MetricDimension("line", null, "mes_inspection", "line", null)),
+            null,
+            "COUNT(CASE WHEN inspect_type = 'FIRST' AND result = 'PASS' THEN 1 END)",
+            "COUNT(CASE WHEN inspect_type = 'FIRST' THEN 1 END)",
+            "line", null, "mes_inspection", null, List.of(), 30, 1000, 1);
+        User user = new User();
+        user.setId("user-1");
+        user.setName("operator");
+        RequestContext.setUser(user);
+        when(permissionService.isAdmin("operator")).thenReturn(false);
+        when(userDataGrantDAO.findByUserIdAndGrantKey("user-1", "line")).thenReturn(List.of());
+
+        assertThatThrownBy(() -> executor.execute(fpyCtx(metric, Map.of(), List.of())))
+            .isInstanceOf(ToolExecuteException.class)
+            .satisfies(e -> assertThat(((ToolExecuteException) e).getToolError()).isEqualTo(ToolError.ROW_PERMISSION_DENIED));
+        verifyNoInteractions(parameterizedSqlExecutor);
+    }
+
+    @Test
+    @DisplayName("grants force the permission dimension filter into the compiled SQL")
+    void grantsForceDimensionFilter() {
+        McpServiceSnapshot.MetricDraft metric = new McpServiceSnapshot.MetricDraft(
+            "metric-fpy", "subject-1", "ds-1", "fpy", "First pass yield", null,
+            List.of(), "owner", "day", "inspect_time", "Asia/Shanghai", List.of("line"),
+            List.of(new MetricDimension("line", null, "mes_inspection", "line", null)),
+            null,
+            "COUNT(CASE WHEN inspect_type = 'FIRST' AND result = 'PASS' THEN 1 END)",
+            "COUNT(CASE WHEN inspect_type = 'FIRST' THEN 1 END)",
+            "line", null, "mes_inspection", null, List.of(), 30, 1000, 1);
+        User user = new User();
+        user.setId("user-1");
+        user.setName("operator");
+        RequestContext.setUser(user);
+        when(permissionService.isAdmin("operator")).thenReturn(false);
+        UserDataGrantPO grant = new UserDataGrantPO();
+        grant.setGrantValue("L1");
+        when(userDataGrantDAO.findByUserIdAndGrantKey("user-1", "line")).thenReturn(List.of(grant));
+        SqlExecution sqlExecution = new SqlExecution("SELECT", List.of(), List.of());
+        when(parameterizedSqlExecutor.execute(any())).thenReturn(sqlExecution);
+
+        executor.execute(fpyCtx(metric, Map.of(), List.of("line")));
+
+        String template = capturedTemplate();
+        assertThat(template).contains("f.line IN ({{line}})");
+        ArgumentCaptor<ToolExecutionContext> captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(parameterizedSqlExecutor).execute(captor.capture());
+        assertThat(captor.getValue().argumentsMap()).containsEntry("line", List.of("L1"));
+    }
+
+    @Test
+    @DisplayName("caller-supplied values are intersected with grants")
+    void requestedValuesAreIntersectedWithGrants() {
+        McpServiceSnapshot.MetricDraft metric = new McpServiceSnapshot.MetricDraft(
+            "metric-fpy", "subject-1", "ds-1", "fpy", "First pass yield", null,
+            List.of(), "owner", "day", "inspect_time", "Asia/Shanghai", List.of("line"),
+            List.of(new MetricDimension("line", null, "mes_inspection", "line", null)),
+            null,
+            "COUNT(CASE WHEN inspect_type = 'FIRST' AND result = 'PASS' THEN 1 END)",
+            "COUNT(CASE WHEN inspect_type = 'FIRST' THEN 1 END)",
+            "line", null, "mes_inspection", null, List.of(), 30, 1000, 1);
+        User user = new User();
+        user.setId("user-1");
+        user.setName("operator");
+        RequestContext.setUser(user);
+        when(permissionService.isAdmin("operator")).thenReturn(false);
+        UserDataGrantPO grant = new UserDataGrantPO();
+        grant.setGrantValue("L1");
+        when(userDataGrantDAO.findByUserIdAndGrantKey("user-1", "line")).thenReturn(List.of(grant));
+        SqlExecution sqlExecution = new SqlExecution("SELECT", List.of(), List.of());
+        when(parameterizedSqlExecutor.execute(any())).thenReturn(sqlExecution);
+
+        executor.execute(fpyCtx(metric, Map.of("line", List.of("L1", "L2")), List.of("line")));
+
+        ArgumentCaptor<ToolExecutionContext> captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(parameterizedSqlExecutor).execute(captor.capture());
+        assertThat(captor.getValue().argumentsMap()).containsEntry("line", List.of("L1"));
+    }
+
+    @Test
+    @DisplayName("admins bypass row permission enforcement")
+    void adminsBypassRowPermission() {
+        McpServiceSnapshot.MetricDraft metric = new McpServiceSnapshot.MetricDraft(
+            "metric-fpy", "subject-1", "ds-1", "fpy", "First pass yield", null,
+            List.of(), "owner", "day", "inspect_time", "Asia/Shanghai", List.of("line"),
+            List.of(new MetricDimension("line", null, "mes_inspection", "line", null)),
+            null,
+            "COUNT(CASE WHEN inspect_type = 'FIRST' AND result = 'PASS' THEN 1 END)",
+            "COUNT(CASE WHEN inspect_type = 'FIRST' THEN 1 END)",
+            "line", null, "mes_inspection", null, List.of(), 30, 1000, 1);
+        User user = new User();
+        user.setId("admin-1");
+        user.setName("admin");
+        RequestContext.setUser(user);
+        when(permissionService.isAdmin("admin")).thenReturn(true);
+        SqlExecution sqlExecution = new SqlExecution("SELECT", List.of(), List.of());
+        when(parameterizedSqlExecutor.execute(any())).thenReturn(sqlExecution);
+
+        executor.execute(fpyCtx(metric, Map.of(), List.of("line")));
+
+        String template = capturedTemplate();
+        assertThat(template).doesNotContain("IN ({{line}})");
     }
 
     @Test

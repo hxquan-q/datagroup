@@ -221,6 +221,7 @@ public class McpServiceSnapshotMapper {
                 metric.getName(), metric.getDescription(), metric.getAliases(), metric.getOwner(),
                 metric.getGrain(), metric.getTimeField(), metric.getTimeZone(),
                 metric.getAllowedDimensions(), metric.getDimensionMappings(), metric.getMeasureExpression(),
+                metric.getNumeratorExpression(), metric.getDenominatorExpression(), metric.getPermissionDimension(),
                 metric.getFactSchema(), metric.getFactTableName(), metric.getSqlTemplate(), metric.getParameters(),
                 metric.getTimeout(), metric.getMaxRows(), metric.getRevision());
     }

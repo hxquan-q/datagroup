@@ -27,6 +27,9 @@ public class MetricMapper {
         po.setAllowedDimensions(metric.getAllowedDimensions() != null ? metric.getAllowedDimensions() : new ArrayList<>());
         po.setDimensionMappings(metric.getDimensionMappings() != null ? metric.getDimensionMappings() : new ArrayList<>());
         po.setMeasureExpression(metric.getMeasureExpression());
+        po.setNumeratorExpression(metric.getNumeratorExpression());
+        po.setDenominatorExpression(metric.getDenominatorExpression());
+        po.setPermissionDimension(metric.getPermissionDimension());
         po.setFactSchema(metric.getFactSchema());
         po.setFactTableName(metric.getFactTableName());
         po.setSqlTemplate(metric.getSqlTemplate());
@@ -50,6 +53,9 @@ public class MetricMapper {
         metric.setAllowedDimensions(po.getAllowedDimensions() != null ? po.getAllowedDimensions() : new ArrayList<>());
         metric.setDimensionMappings(po.getDimensionMappings() != null ? po.getDimensionMappings() : new ArrayList<>());
         metric.setMeasureExpression(po.getMeasureExpression());
+        metric.setNumeratorExpression(po.getNumeratorExpression());
+        metric.setDenominatorExpression(po.getDenominatorExpression());
+        metric.setPermissionDimension(po.getPermissionDimension());
         metric.setFactSchema(po.getFactSchema());
         metric.setFactTableName(po.getFactTableName());
         metric.setSqlTemplate(po.getSqlTemplate());

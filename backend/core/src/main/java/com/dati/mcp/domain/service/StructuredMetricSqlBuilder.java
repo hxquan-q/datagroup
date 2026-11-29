@@ -19,15 +19,26 @@ final class StructuredMetricSqlBuilder {
     }
 
     static boolean isStructured(McpServiceSnapshot.MetricDraft metric) {
-        return metric.measureExpression() != null && !metric.measureExpression().isBlank()
-            && metric.factTableName() != null && !metric.factTableName().isBlank();
+        return hasMeasure(metric) && metric.factTableName() != null && !metric.factTableName().isBlank();
+    }
+
+    /** A metric has a measure either as a plain expression or as a numerator/denominator ratio pair. */
+    static boolean hasMeasure(McpServiceSnapshot.MetricDraft metric) {
+        if (metric.measureExpression() != null && !metric.measureExpression().isBlank()) {
+            return true;
+        }
+        return metric.numeratorExpression() != null && !metric.numeratorExpression().isBlank()
+            && metric.denominatorExpression() != null && !metric.denominatorExpression().isBlank();
     }
 
     static String build(McpServiceSnapshot.MetricDraft metric, List<String> requestedDimensions,
                         List<McpServiceSnapshot.TableRelationDraft> relations, Map<String, Object> arguments) {
-        if (metric.measureExpression().contains(";") || metric.measureExpression().contains("--")
-            || metric.measureExpression().contains("/*") || metric.measureExpression().contains("*/")) {
-            throw new ToolExecuteException(ToolError.PARAM_INVALID, "measureExpression must be a single SQL expression");
+        String measureExpression = effectiveMeasure(metric);
+        for (String expression : new String[]{metric.measureExpression(), metric.numeratorExpression(), metric.denominatorExpression()}) {
+            if (expression != null && (expression.contains(";") || expression.contains("--")
+                || expression.contains("/*") || expression.contains("*/"))) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, "measure expressions must be single SQL expressions");
+            }
         }
         Map<String, MetricDimension> mappings = new LinkedHashMap<>();
         for (MetricDimension dimension : metric.dimensionMappings()) {
@@ -79,7 +90,7 @@ final class StructuredMetricSqlBuilder {
         List<String> selectedDimensions = requestedDimensions.stream().distinct().toList();
         StringBuilder sql = new StringBuilder("SELECT ");
         if (selectedDimensions.isEmpty()) {
-            sql.append(metric.measureExpression()).append(" AS metric_value");
+            sql.append(measureExpression).append(" AS metric_value");
         } else {
             for (int i = 0; i < selectedDimensions.size(); i++) {
                 if (i > 0) sql.append(", ");
@@ -89,7 +100,7 @@ final class StructuredMetricSqlBuilder {
                 sql.append(dimensionAliases.get(name)).append('.').append(dimension.getColumn())
                     .append(" AS ").append(name);
             }
-            sql.append(", ").append(metric.measureExpression()).append(" AS metric_value");
+            sql.append(", ").append(measureExpression).append(" AS metric_value");
         }
         sql.append("\nFROM ").append(qualified(metric.factSchema(), metric.factTableName())).append(" f");
         for (String join : joins) {
@@ -123,6 +134,15 @@ final class StructuredMetricSqlBuilder {
             }
         }
         return sql.toString();
+    }
+
+    /** Ratio metrics compile to numerator over NULLIF-guarded denominator; plain metrics use measureExpression. */
+    static String effectiveMeasure(McpServiceSnapshot.MetricDraft metric) {
+        if (metric.numeratorExpression() != null && !metric.numeratorExpression().isBlank()
+            && metric.denominatorExpression() != null && !metric.denominatorExpression().isBlank()) {
+            return "(1.0 * (" + metric.numeratorExpression() + ")) / NULLIF((" + metric.denominatorExpression() + "), 0)";
+        }
+        return metric.measureExpression();
     }
 
     private static String buildJoin(McpServiceSnapshot.MetricDraft metric, Endpoint fact, Endpoint dimension,

@@ -101,10 +101,25 @@ public class McpServiceSnapshot extends BaseResource {
                               String name, String description, List<String> aliases, String owner,
                               String grain, String timeField, String timeZone,
                               List<String> allowedDimensions, List<MetricDimension> dimensionMappings,
-                              String measureExpression, String factSchema, String factTableName,
+                              String measureExpression, String numeratorExpression, String denominatorExpression,
+                              String permissionDimension, String factSchema, String factTableName,
                               String sqlTemplate,
                               List<MetricParameter> parameters, Integer timeout, Integer maxRows,
                               Integer revision) {
+        /** Structured-metric constructor without ratio/permission fields. */
+        public MetricDraft(String metricId, String subjectId, String dataSourceId, String code,
+                           String name, String description, List<String> aliases, String owner,
+                           String grain, String timeField, String timeZone,
+                           List<String> allowedDimensions, List<MetricDimension> dimensionMappings,
+                           String measureExpression, String factSchema, String factTableName,
+                           String sqlTemplate,
+                           List<MetricParameter> parameters, Integer timeout, Integer maxRows,
+                           Integer revision) {
+            this(metricId, subjectId, dataSourceId, code, name, description, aliases, owner,
+                grain, timeField, timeZone, allowedDimensions, dimensionMappings, measureExpression,
+                null, null, null, factSchema, factTableName, sqlTemplate, parameters, timeout, maxRows, revision);
+        }
+
         public MetricDraft(String metricId, String subjectId, String dataSourceId, String code,
                            String name, String description, List<String> aliases, String owner,
                            String grain, String timeField, String timeZone,
@@ -112,8 +127,8 @@ public class McpServiceSnapshot extends BaseResource {
                            List<MetricParameter> parameters, Integer timeout, Integer maxRows,
                            Integer revision) {
             this(metricId, subjectId, dataSourceId, code, name, description, aliases, owner,
-                grain, timeField, timeZone, allowedDimensions, List.of(), null, null, null,
-                sqlTemplate, parameters, timeout, maxRows, revision);
+                grain, timeField, timeZone, allowedDimensions, List.of(), null, null, null, null, null,
+                null, sqlTemplate, parameters, timeout, maxRows, revision);
         }
 
         public MetricDraft {

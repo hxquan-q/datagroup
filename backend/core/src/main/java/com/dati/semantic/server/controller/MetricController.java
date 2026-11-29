@@ -42,6 +42,9 @@ public class MetricController {
         metric.setAllowedDimensions(request.getAllowedDimensions());
         metric.setDimensionMappings(request.getDimensionMappings());
         metric.setMeasureExpression(request.getMeasureExpression());
+        metric.setNumeratorExpression(request.getNumeratorExpression());
+        metric.setDenominatorExpression(request.getDenominatorExpression());
+        metric.setPermissionDimension(request.getPermissionDimension());
         metric.setFactSchema(request.getFactSchema());
         metric.setFactTableName(request.getFactTableName());
         metric.setSqlTemplate(request.getSqlTemplate());
@@ -78,6 +81,9 @@ public class MetricController {
         metric.setAllowedDimensions(request.getAllowedDimensions());
         metric.setDimensionMappings(request.getDimensionMappings());
         metric.setMeasureExpression(request.getMeasureExpression());
+        metric.setNumeratorExpression(request.getNumeratorExpression());
+        metric.setDenominatorExpression(request.getDenominatorExpression());
+        metric.setPermissionDimension(request.getPermissionDimension());
         metric.setFactSchema(request.getFactSchema());
         metric.setFactTableName(request.getFactTableName());
         metric.setSqlTemplate(request.getSqlTemplate());

@@ -24,6 +24,9 @@ public record MetricInspection(
         String timeZone,
         boolean structured,
         String measureExpression,
+        String numeratorExpression,
+        String denominatorExpression,
+        String permissionDimension,
         String factSchema,
         String factTableName,
         Integer revision
