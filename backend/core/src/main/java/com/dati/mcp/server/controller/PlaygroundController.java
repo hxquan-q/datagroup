@@ -49,7 +49,7 @@ public class PlaygroundController {
         return new PlaygroundChatResponse(result.reply(), traces);
     }
 
-    private static final ExecutorService STREAM_EXECUTOR = Executors.newCachedThreadPool();
+    private static final ExecutorService STREAM_EXECUTOR = Executors.newFixedThreadPool(8);
 
     /** Streaming variant: emits one `trace` event per executed tool call, then `done` with the final payload. */
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -59,6 +59,7 @@ public class PlaygroundController {
             : request.history().stream()
                 .map(entry -> Map.of("role", entry.role(), "content", entry.content()))
                 .collect(Collectors.toList());
+        playgroundChatService.requireAccess(serviceId);
         SseEmitter emitter = new SseEmitter(300_000L);
         var user = RequestContext.getUser();
         STREAM_EXECUTOR.submit(() -> {

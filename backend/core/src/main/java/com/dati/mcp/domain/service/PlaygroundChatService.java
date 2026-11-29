@@ -82,6 +82,13 @@ public class PlaygroundChatService {
         this.maxRounds = maxRounds;
     }
 
+    /** Verifies the current user may use the playground of this service; call before allocating resources. */
+    public void requireAccess(String serviceId) {
+        McpServicePO service = mcpServiceDAO.findById(serviceId)
+            .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND));
+        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, service.getCreatedBy());
+    }
+
     public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message) {
         return chat(serviceId, history, message, trace -> { });
     }
