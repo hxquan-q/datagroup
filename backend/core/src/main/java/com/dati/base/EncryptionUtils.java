@@ -80,6 +80,12 @@ public class EncryptionUtils {
             String generated = Base64.getEncoder().encodeToString(random);
             java.nio.file.Files.createDirectories(path.getParent());
             java.nio.file.Files.writeString(path, generated);
+            try {
+                java.nio.file.Files.setPosixFilePermissions(path,
+                    java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+            } catch (UnsupportedOperationException ignored) {
+                // Non-posix filesystems (Windows) rely on directory permissions.
+            }
             return generated;
         } catch (Exception e) {
             throw new IllegalStateException("local key persistence failed", e);

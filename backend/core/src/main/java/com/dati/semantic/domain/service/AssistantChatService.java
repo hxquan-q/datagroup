@@ -87,7 +87,6 @@ public class AssistantChatService {
      * the model may call read-only catalog tools and draft proposals, and the
      * final reply is persisted. Sessions are owned by their creator.
      */
-    @org.springframework.transaction.annotation.Transactional
     public ChatOutcome chat(String sessionId, String message) {
         if (!llmClient.configured()) {
             return new ChatOutcome(sessionId, null, List.of(), false);
@@ -151,7 +150,11 @@ public class AssistantChatService {
     }
 
     private void persistMessage(String sessionId, String role, String content, List<Proposal> proposals) {
-        sessionDAO.touch(sessionId, Instant.now());
+        sessionDAO.findById(sessionId).ifPresent(session -> {
+            // Dirtying the row lets @UpdateTimestamp float a resumed chat to the top.
+            session.setUpdatedAt(Instant.now());
+            sessionDAO.save(session);
+        });
         AssistantMessagePO po = new AssistantMessagePO();
         po.setSessionId(sessionId);
         po.setRole(role);

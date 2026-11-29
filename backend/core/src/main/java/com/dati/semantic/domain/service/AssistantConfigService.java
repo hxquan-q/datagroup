@@ -41,7 +41,7 @@ public class AssistantConfigService {
             // The key is optional for local OpenAI-compatible servers, but calling
             // the hosted OpenAI endpoint without one can never succeed.
             boolean keyless = apiKey == null || apiKey.isBlank();
-            return !keyless || !baseUrl.contains("api.openai.com");
+            return !keyless || !baseUrl.toLowerCase().contains("api.openai.com");
         }
     }
 
