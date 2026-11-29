@@ -10,7 +10,15 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import com.dati.base.RequestContext;
+import com.dati.common.JsonUtils;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -39,5 +47,50 @@ public class PlaygroundController {
                 trace.name(), trace.arguments(), trace.success(), trace.resultPreview()))
             .collect(Collectors.toList());
         return new PlaygroundChatResponse(result.reply(), traces);
+    }
+
+    private static final ExecutorService STREAM_EXECUTOR = Executors.newCachedThreadPool();
+
+    /** Streaming variant: emits one `trace` event per executed tool call, then `done` with the final payload. */
+    @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> chatStream(@PathVariable String serviceId,
+                                                 @Valid @RequestBody PlaygroundChatRequest request) {
+        List<Map<String, String>> history = request.history() == null ? List.of()
+            : request.history().stream()
+                .map(entry -> Map.of("role", entry.role(), "content", entry.content()))
+                .collect(Collectors.toList());
+        SseEmitter emitter = new SseEmitter(300_000L);
+        var user = RequestContext.getUser();
+        STREAM_EXECUTOR.submit(() -> {
+            RequestContext.setUser(user);
+            try {
+                PlaygroundChatService.PlaygroundResult result = playgroundChatService.chat(
+                    serviceId, history, request.message(),
+                    trace -> send(emitter, "trace", JsonUtils.toJson(Map.of(
+                        "name", trace.name(),
+                        "success", trace.success(),
+                        "preview", trace.resultPreview() == null ? "" : trace.resultPreview()))));
+                List<PlaygroundChatResponse.ToolCallTrace> traces = result.toolCalls().stream()
+                    .map(trace -> new PlaygroundChatResponse.ToolCallTrace(
+                        trace.name(), trace.arguments(), trace.success(), trace.resultPreview()))
+                    .collect(Collectors.toList());
+                send(emitter, "done", JsonUtils.toJson(new PlaygroundChatResponse(result.reply(), traces)));
+                emitter.complete();
+            } catch (RuntimeException e) {
+                send(emitter, "error", e.getMessage() == null ? "playground failed" : e.getMessage());
+                emitter.complete();
+            } finally {
+                RequestContext.clear();
+            }
+        });
+        return ResponseEntity.ok(emitter);
+    }
+
+    private static void send(SseEmitter emitter, String event, String data) {
+        try {
+            emitter.send(SseEmitter.event().name(event).data(data));
+        } catch (IOException | IllegalStateException e) {
+            throw new RuntimeException(e);
+        }
     }
 }

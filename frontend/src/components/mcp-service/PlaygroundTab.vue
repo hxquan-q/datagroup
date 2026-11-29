@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { SendHorizonal, Wrench } from "@lucide/vue";
 import { notifyError } from "~/api/http";
 import {
-  sendPlaygroundChat,
+  streamPlaygroundChat,
   type PlaygroundHistoryMessage,
   type PlaygroundToolCallTrace,
 } from "~/api/mcp-playground";
@@ -65,15 +65,37 @@ async function handleSend() {
   turns.value.push({ role: "user", content: message });
   await scrollToBottom();
 
+  const assistantTurn: ChatTurn = { role: "assistant", content: "", toolCalls: [] };
+  turns.value.push(assistantTurn);
   try {
-    const resp = await sendPlaygroundChat(props.serviceId, message, history);
-    turns.value.push({
-      role: "assistant",
-      content: resp.reply || t("playground.emptyReply"),
-      toolCalls: resp.tool_calls ?? [],
+    let failed: string | null = null;
+    await streamPlaygroundChat(props.serviceId, message, history, {
+      onTrace: (trace) => {
+        assistantTurn.toolCalls!.push({
+          name: trace.name,
+          arguments: {},
+          success: trace.success,
+          result_preview: trace.preview,
+        });
+        scrollToBottom();
+      },
+      onDone: (resp) => {
+        assistantTurn.content = resp.reply || t("playground.emptyReply");
+        assistantTurn.toolCalls = (resp.tool_calls ?? []).length > 0 ? resp.tool_calls : assistantTurn.toolCalls;
+      },
+      onError: (message) => {
+        failed = message;
+      },
     });
+    if (failed) {
+      throw new Error(failed);
+    }
+    if (!assistantTurn.content && (assistantTurn.toolCalls ?? []).length === 0) {
+      assistantTurn.content = t("playground.emptyReply");
+    }
   } catch (error) {
-    turns.value.pop();
+    turns.value = turns.value.filter((turn) => turn !== assistantTurn);
+    turns.value = turns.value.filter((turn) => turn.content !== message || turn.role !== "user");
     input.value = message;
     notifyError(error, t("playground.sendFailed"));
   } finally {

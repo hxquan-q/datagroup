@@ -83,6 +83,12 @@ public class PlaygroundChatService {
     }
 
     public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message) {
+        return chat(serviceId, history, message, trace -> { });
+    }
+
+    /** Chat variant reporting each executed tool call as it completes, for streaming UIs. */
+    public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message,
+                                 java.util.function.Consumer<ToolTrace> onToolTrace) {
         if (!llmClient.configured()) {
             throw new DatiException(ErrorCode.MS_LLM_NOT_CONFIGURED);
         }
@@ -140,6 +146,7 @@ public class PlaygroundChatService {
             for (LlmChatClient.ToolCall call : outcome.toolCalls()) {
                 ToolTrace trace = executeTool(serviceId, content, call, nameMapping);
                 traces.add(trace);
+                onToolTrace.accept(trace);
                 messages.add(Map.of(
                     "role", "tool",
                     "tool_call_id", call.id(),
