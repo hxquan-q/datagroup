@@ -214,7 +214,7 @@ export default {
     editTitle: "Edit Subject",
 
     // Fields
-    datasource: "Associated Data Source",
+    datasource: "Data Source",
     selectDatasource: "Select a data source",
     tableManagement: "Linked Tables",
     termManagement: "Business Terms",
@@ -608,7 +608,7 @@ export default {
       enableBeforeUse: "This service is disabled. Enable it before using its access configuration.",
       configGuide: "Client support for config formats varies — use this example as a reference and adjust as needed.",
     },
-    toolCount: "Tool Count",
+    toolCount: "Tools",
     dialogNote: "Configure data scope during creation; tools and publishing are managed in the detail page.",
     create: {
       dataScopeSection: "Data Scope",

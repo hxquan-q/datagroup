@@ -93,16 +93,18 @@ function changeTypeLabel(changeType: string): string {
 <template>
   <el-drawer
     v-model="visible"
-    :title="t('metadataSync.title')"
     size="min(720px, 100vw)"
     @close="handleClose"
   >
-    <div v-loading="loading" class="flex flex-col gap-4">
-      <div class="flex justify-end">
-        <el-button type="primary" :loading="syncing" @click="handleSyncNow">
+    <template #header="{ titleId, titleClass }">
+      <div class="drawer-header">
+        <span :id="titleId" :class="titleClass">{{ t("metadataSync.title") }}</span>
+        <el-button type="primary" size="small" :loading="syncing" @click="handleSyncNow">
           {{ t("metadataSync.syncNow") }}
         </el-button>
       </div>
+    </template>
+    <div v-loading="loading" class="flex flex-col gap-4">
       <el-empty v-if="!loading && logs.length === 0" :description="t('metadataSync.empty')" />
       <div v-for="log in logs" :key="log.id" class="sync-log-entry">
         <div class="sync-log-header">
@@ -136,6 +138,14 @@ function changeTypeLabel(changeType: string): string {
 </template>
 
 <style scoped>
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding-right: 32px;
+}
+
 .sync-log-entry {
   border: 1px solid var(--ep-border-color-lighter);
   border-radius: 8px;
