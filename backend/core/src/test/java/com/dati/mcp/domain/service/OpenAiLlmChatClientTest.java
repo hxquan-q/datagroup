@@ -1,8 +1,8 @@
 package com.dati.mcp.domain.service;
 
 import com.dati.base.exception.DatiException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.dati.common.JsonUtils;
+import tools.jackson.databind.JsonNode;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,7 +22,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("OpenAiLlmChatClient tests")
 class OpenAiLlmChatClientTest {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private HttpServer server;
     private final AtomicReference<String> lastRequestBody = new AtomicReference<>();
@@ -115,10 +114,6 @@ class OpenAiLlmChatClientTest {
     }
 
     private JsonNode readJson(String json) {
-        try {
-            return MAPPER.readTree(json);
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
+        return JsonUtils.parseJson(json);
     }
 }

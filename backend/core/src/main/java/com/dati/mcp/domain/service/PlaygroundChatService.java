@@ -15,7 +15,7 @@ import com.dati.mcp.server.resolver.SnapshotToolResolver;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.dati.common.JsonUtils;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,7 +40,6 @@ import java.util.Optional;
 public class PlaygroundChatService {
 
     private static final int MAX_TOOL_RESULT_CHARS = 4000;
-    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     /** One executed tool call in the trace returned to the UI. */
     public record ToolTrace(String name, Map<String, Object> arguments, boolean success, String resultPreview) {
@@ -175,7 +174,7 @@ public class PlaygroundChatService {
         List<LlmChatClient.ToolSpec> specs = new ArrayList<>();
         Set<String> usedNames = new HashSet<>();
         for (McpSchema.Tool tool : tools) {
-            Map<String, Object> parameters = MAPPER.convertValue(tool.inputSchema(), Map.class);
+            Map<String, Object> parameters = JsonUtils.toMap(JsonUtils.toJson(tool.inputSchema()));
             String llmName = sanitizeToolName(tool.name(), usedNames);
             specs.add(new LlmChatClient.ToolSpec(llmName, tool.description(), parameters));
             nameMapping.put(llmName, tool.name());

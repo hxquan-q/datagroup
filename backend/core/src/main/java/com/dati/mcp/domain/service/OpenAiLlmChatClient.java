@@ -2,8 +2,8 @@ package com.dati.mcp.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.dati.common.JsonUtils;
+import tools.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -27,7 +27,6 @@ import java.util.Map;
 @Component
 public class OpenAiLlmChatClient implements LlmChatClient {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final String baseUrl;
     private final String apiKey;
@@ -64,12 +63,7 @@ public class OpenAiLlmChatClient implements LlmChatClient {
             )).toList());
         }
 
-        String body;
-        try {
-            body = MAPPER.writeValueAsString(payload);
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to serialize LLM request", e);
-        }
+        String body = JsonUtils.toJson(payload);
 
         HttpRequest request = HttpRequest.newBuilder()
             .uri(URI.create(baseUrl + "/chat/completions"))
@@ -101,8 +95,8 @@ public class OpenAiLlmChatClient implements LlmChatClient {
     private ChatOutcome parseOutcome(String responseBody) {
         JsonNode root;
         try {
-            root = MAPPER.readTree(responseBody);
-        } catch (IOException e) {
+            root = JsonUtils.parseJson(responseBody);
+        } catch (RuntimeException e) {
             throw new DatiException(ErrorCode.MS_LLM_REQUEST_FAILED);
         }
         JsonNode message = root.path("choices").path(0).path("message");
@@ -115,8 +109,8 @@ public class OpenAiLlmChatClient implements LlmChatClient {
             String rawArgs = fn.path("arguments").asText("");
             if (!rawArgs.isBlank()) {
                 try {
-                    arguments = MAPPER.readValue(rawArgs, Map.class);
-                } catch (IOException e) {
+                    arguments = JsonUtils.toMap(rawArgs);
+                } catch (RuntimeException e) {
                     log.warn("LLM returned unparseable tool arguments for {}: {}", fn.path("name").asText(), rawArgs);
                 }
             }
