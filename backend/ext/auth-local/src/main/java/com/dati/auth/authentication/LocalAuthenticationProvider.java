@@ -45,6 +45,10 @@ public class LocalAuthenticationProvider implements AuthenticationProvider {
     public Optional<User> authenticate(HttpServletRequest request) {
         String token = request.getHeader(AUTH_HEADER).substring(BEARER_PREFIX.length());
         User user = jwtTokenHelper.validateToken(token);
+        // Authenticated subjects are persisted user accounts; the guest- namespace is never authenticated.
+        if (user != null && user.getId() != null && user.getId().startsWith("guest-")) {
+            return Optional.empty();
+        }
         return Optional.ofNullable(user);
     }
 
