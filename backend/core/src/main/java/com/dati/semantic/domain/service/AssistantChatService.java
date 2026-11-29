@@ -305,6 +305,13 @@ public class AssistantChatService {
                 return "already_applied";
             }
             Metric patch = new Metric();
+            // Patch semantics: null means keep the stored value. The model initializes
+            // collections as empty lists, so anything not explicitly patched must be
+            // nulled out or the update would wipe the stored collections.
+            patch.setAliases(null);
+            patch.setAllowedDimensions(null);
+            patch.setDimensionMappings(null);
+            patch.setParameters(null);
             switch (proposal.field()) {
                 case "description" -> patch.setDescription(proposal.proposedValue());
                 case "aliases" -> patch.setAliases(splitAliases(proposal.proposedValue()));
@@ -325,6 +332,8 @@ public class AssistantChatService {
                 return "already_applied";
             }
             Term patch = new Term();
+            patch.setAliases(null);
+            patch.setRelations(null);
             if ("description".equals(proposal.field())) {
                 patch.setDescription(proposal.proposedValue());
             } else if ("aliases".equals(proposal.field())) {

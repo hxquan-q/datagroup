@@ -136,7 +136,12 @@ class AssistantChatServiceTest {
         Proposal p = new Proposal("metric", "m1", "FPY", "description", "", "new desc", "r");
 
         assertThat(service.applyProposal(p)).isEqualTo("applied");
-        verify(metricService).updateMetric(eq("m1"), any());
+        org.mockito.ArgumentCaptor<com.dati.semantic.domain.model.Metric> captor =
+            org.mockito.ArgumentCaptor.forClass(com.dati.semantic.domain.model.Metric.class);
+        verify(metricService).updateMetric(eq("m1"), captor.capture());
+        assertThat(captor.getValue().getDimensionMappings()).isNull();
+        assertThat(captor.getValue().getAliases()).isNull();
+        assertThat(captor.getValue().getParameters()).isNull();
 
         MetricPO after = metricDAO.findById("m1").orElseThrow();
         after.setDescription("new desc");
