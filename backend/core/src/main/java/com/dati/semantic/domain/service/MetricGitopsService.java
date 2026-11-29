@@ -9,6 +9,7 @@ import com.dati.semantic.repository.dao.MetricDAO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.util.ArrayList;
@@ -45,6 +46,7 @@ public class MetricGitopsService {
         return YAMLMapper.shared().writeValueAsString(doc);
     }
 
+    @Transactional
     public ImportResult importYaml(String subjectId, String yaml) {
         Object parsed = YAMLMapper.shared().readValue(yaml, Object.class);
         if (!(parsed instanceof Map<?, ?> doc)) {
@@ -137,12 +139,15 @@ public class MetricGitopsService {
         metric.setCode(str(item.get("code")));
         metric.setName(str(item.get("name")));
         metric.setDescription(str(item.get("description")));
-        metric.setAliases(strList(item.get("aliases")));
+        metric.setAliases(item.containsKey("aliases") ? strList(item.get("aliases")) : null);
         metric.setOwner(str(item.get("owner")));
         metric.setGrain(str(item.get("grain")));
         metric.setTimeField(str(item.get("time_field")));
         metric.setTimeZone(str(item.get("time_zone")));
-        metric.setAllowedDimensions(strList(item.get("allowed_dimensions")));
+        metric.setAllowedDimensions(item.containsKey("allowed_dimensions") ? strList(item.get("allowed_dimensions")) : null);
+        if (!item.containsKey("dimensions")) {
+            metric.setDimensionMappings(null);
+        }
         if (item.get("dimensions") instanceof List<?> dims) {
             List<MetricDimension> mappings = new ArrayList<>();
             for (Object dim : dims) {
@@ -165,6 +170,9 @@ public class MetricGitopsService {
         metric.setFactSchema(str(item.get("fact_schema")));
         metric.setFactTableName(str(item.get("fact_table_name")));
         metric.setSqlTemplate(str(item.get("sql_template")));
+        if (!item.containsKey("parameters")) {
+            metric.setParameters(null);
+        }
         if (item.get("parameters") instanceof List<?> params) {
             List<MetricParameter> parameters = new ArrayList<>();
             for (Object param : params) {
@@ -182,9 +190,13 @@ public class MetricGitopsService {
         }
         if (item.get("timeout") instanceof Number timeout) {
             metric.setTimeout(timeout.intValue());
+        } else {
+            metric.setTimeout(null);
         }
         if (item.get("max_rows") instanceof Number maxRows) {
             metric.setMaxRows(maxRows.intValue());
+        } else {
+            metric.setMaxRows(null);
         }
         return metric;
     }
