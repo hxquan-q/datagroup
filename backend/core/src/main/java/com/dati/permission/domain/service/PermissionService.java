@@ -41,7 +41,11 @@ public class PermissionService {
         this.subjectDAO = subjectDAO;
         this.mcpServiceDAO = mcpServiceDAO;
         this.aclDAO = aclDAO;
-        this.adminUsers = new HashSet<>(Arrays.asList(adminUsers.split(",")));
+        this.adminUsers = Arrays.stream(adminUsers.split(","))
+                .map(String::trim)
+                .map(com.dati.auth.domain.model.LoginName::normalize)
+                .filter(name -> !name.isEmpty())
+                .collect(java.util.stream.Collectors.toCollection(HashSet::new));
     }
 
     /** Remove all ACL grants after a resource has been deleted. */

@@ -36,7 +36,8 @@ services:
       - XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=${XIAOAI_ELASTICSEARCH_INDEX_ANALYZER:-ik_max_word}
       - XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER=${XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER:-ik_smart}
       - ADMIN_USERS=${ADMIN_USERS:-admin}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
+      # 首次启动引导管理员账号的初始密码（仅库里无用户时生效），部署时必须显式设置
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?set ADMIN_PASSWORD for the initial administrator account}
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
     volumes:
       - dati_data:/app/db

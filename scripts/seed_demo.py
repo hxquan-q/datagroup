@@ -4,7 +4,7 @@
 Idempotent: safe to run repeatedly. Steps:
   1. Start elasticsearch and MySQL docker containers (created if missing).
   2. Create MES demo tables and rows in MySQL.
-  3. Register the admin user (ignored when it already exists) and log in.
+  3. Log in as the admin user (created by the backend bootstrap on fresh databases).
   4. Find-or-create the demo datasource, import its tables, sync columns.
   5. Find-or-create the demo subject and link missing tables.
   6. Find-or-create the demo MCP service scoped to the subject and publish it.
@@ -31,7 +31,7 @@ import urllib.request
 
 BACKEND = os.environ.get("SEED_BACKEND_URL", "http://localhost:8085")
 ADMIN_NAME = os.environ.get("SEED_ADMIN_NAME", "admin")
-ADMIN_PASSWORD = os.environ.get("SEED_ADMIN_PASSWORD", "Admin123456")
+ADMIN_PASSWORD = os.environ.get("SEED_ADMIN_PASSWORD", "admin123")
 ES_PASSWORD = os.environ.get("SEED_ES_PASSWORD", "xiaoai-demo-es-pass")
 ES_PORT = int(os.environ.get("SEED_ES_PORT", "9200"))
 MYSQL_PASSWORD = os.environ.get("SEED_MYSQL_PASSWORD", "rootpass")
@@ -234,11 +234,11 @@ def main():
     mysql = ensure_containers()
     seed_mysql(mysql)
 
-    # User registration errors (already exists) are fine.
-    api("POST", "/v1/auth/register", {"name": ADMIN_NAME, "password": ADMIN_PASSWORD, "display_name": ADMIN_NAME})
+    # Self-registration does not exist: the admin account comes from the backend bootstrap
+    # (start the backend with ADMIN_PASSWORD on a fresh database, default seed password is admin123).
     login, err = api("POST", "/v1/auth/login", {"type": "local", "name": ADMIN_NAME, "password": ADMIN_PASSWORD})
     if not login or not login.get("token"):
-        sys.exit(f"login failed: {err}")
+        sys.exit(f"login failed: {err} (fresh database? start the backend with ADMIN_PASSWORD={ADMIN_PASSWORD})")
     token = login["token"]
     log(f"logged in as {ADMIN_NAME}")
 
