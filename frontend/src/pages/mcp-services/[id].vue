@@ -54,6 +54,7 @@ const tabs = computed(() => [
   { key: "prompts", label: t("mcpService.tab.prompts"), badge: promptCount.value },
   { key: "version", label: t("mcpService.tab.version") },
   { key: "stats", label: t("mcpService.tab.usageStats") },
+  { key: "playground", label: t("mcpService.tab.playground") },
 ]);
 
 const breadcrumbs = computed(() => [

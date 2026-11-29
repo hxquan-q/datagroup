@@ -670,6 +670,19 @@ export default {
     publicOn: "Resource is now public (read-only for all logged-in users)",
   },
 
+  playground: {
+    hint: "Answers use the real tools of the published version; multi-turn supported",
+    empty: "Ask a question to start, e.g.: what tables exist? how many orders?",
+    placeholder: "Type a question. Enter to send, Shift+Enter for newline",
+    send: "Send",
+    reset: "Clear",
+    thinking: "Calling tools and thinking…",
+    emptyReply: "(empty reply)",
+    sendFailed: "Failed to send",
+    traceOk: "OK",
+    traceFailed: "Failed",
+  },
+
   mcpService: {
     title: "MCP Services",
     serviceName: "Service Name",
@@ -754,6 +767,7 @@ export default {
       prompts: "Prompts",
       version: "Version History",
       usageStats: "Usage Stats",
+      playground: "Playground",
     },
     stats: {
       title: "Usage Stats",
