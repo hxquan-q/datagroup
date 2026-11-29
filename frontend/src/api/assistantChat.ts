@@ -135,7 +135,8 @@ export interface StreamCallbacks {
 /** Streams one assistant turn over SSE using fetch (POST bodies need no EventSource). */
 export async function streamAssistantChat(sessionId: string | null, message: string, callbacks: StreamCallbacks) {
   const token = localStorage.getItem("access_token");
-  const resp = await fetch("/v1/assistant/chat/stream", {
+  const base = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
+  const resp = await fetch(`${base}/v1/assistant/chat/stream`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -143,6 +144,12 @@ export async function streamAssistantChat(sessionId: string | null, message: str
     },
     body: JSON.stringify({ session_id: sessionId, message }),
   });
+  if (resp.status === 401) {
+    window.setTimeout(() => {
+      window.location.href = "/login";
+    }, 1200);
+    throw new Error("unauthorized");
+  }
   if (!resp.ok || !resp.body) {
     throw new Error(`stream failed: ${resp.status}`);
   }

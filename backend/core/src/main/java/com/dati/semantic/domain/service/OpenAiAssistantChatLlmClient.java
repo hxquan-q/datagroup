@@ -27,6 +27,12 @@ public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
 
     private final AssistantConfigService configService;
     private final HttpClient httpClient;
+    private final java.util.concurrent.ScheduledExecutorService watchdog =
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "assistant-stream-watchdog");
+            t.setDaemon(true);
+            return t;
+        });
 
     public OpenAiAssistantChatLlmClient(AssistantConfigService configService) {
         this.configService = configService;
@@ -138,19 +144,36 @@ public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
                 log.warn("Assistant streaming LLM failed with status {}", response.statusCode());
                 throw new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED);
             }
+            java.io.InputStream body = response.body();
+            java.util.concurrent.ScheduledFuture<?> guard = watchdog.schedule(() -> {
+                try {
+                    body.close();
+                } catch (java.io.IOException ignored) {
+                    // best effort close on stall
+                }
+            }, configService.behavior().timeoutSeconds(), java.util.concurrent.TimeUnit.SECONDS);
+            boolean[] completed = {false};
             try (java.io.BufferedReader reader = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(response.body(), java.nio.charset.StandardCharsets.UTF_8))) {
+                    new java.io.InputStreamReader(body, java.nio.charset.StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     if (!line.startsWith("data:")) {
                         continue;
                     }
                     String data = line.substring(5).trim();
-                    if ("[DONE]".equals(data) || data.isEmpty()) {
+                    if ("[DONE]".equals(data)) {
+                        completed[0] = true;
+                        continue;
+                    }
+                    if (data.isEmpty()) {
                         continue;
                     }
                     JsonNode chunk = JsonUtils.parseJson(data);
-                    JsonNode delta = chunk.path("choices").path(0).path("delta");
+                    JsonNode firstChoice = chunk.path("choices").path(0);
+                    if (firstChoice.path("finish_reason").isTextual()) {
+                        completed[0] = true;
+                    }
+                    JsonNode delta = firstChoice.path("delta");
                     if (delta.path("content").isTextual()) {
                         String token = delta.path("content").asText();
                         content.append(token);
@@ -170,6 +193,11 @@ public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
                         }
                     }
                 }
+            }
+            guard.cancel(false);
+            if (!completed[0]) {
+                log.warn("Assistant streaming LLM ended without completion signal");
+                throw new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED);
             }
         } catch (DatiException e) {
             throw e;
