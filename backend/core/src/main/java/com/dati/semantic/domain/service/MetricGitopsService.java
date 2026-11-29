@@ -21,7 +21,9 @@ import java.util.Map;
  * Round-trips metric definitions of a subject as a YAML document so they can be
  * version-controlled, reviewed and applied through Git workflows. Import upserts by
  * metric code inside the subject: existing codes are updated, new codes are created.
- * All entries flow through MetricService so validation and permission checks apply.
+ * Import uses merge semantics: keys absent from the YAML keep their stored values;
+ * clearing a field deliberately is a console operation. All entries flow through
+ * MetricService so validation and permission checks apply.
  */
 @Service
 @RequiredArgsConstructor
