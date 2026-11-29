@@ -16,7 +16,7 @@ Docker Compose 由两个容器服务组成，默认硬件预算适配 2C4G 规�
    - **资源预算**：内存上限默认 1.5GB（JVM 堆内存自适应约 75%）。
 
 2. **`elasticsearch`（语义检索容器）**
-   - **版本与插件**：使用 `davyinsa/elasticsearch-ik:8.18.7` 镜像（预置 IK 中文分词器），与后端 ES 8 Java Client 协议对齐，监听 `9200` 端口。
+   - **版本与插件**：使用 `davyinsa/elasticsearch-ik:9.5.5` 镜像（预置 IK 中文分词器），与后端 ES 9 Java Client 协议对齐，监听 `9200` 端口。
    - **数据持久化**：语义索引数据持久化于 `es_data` 卷。
    - **资源预算**：内存上限默认 1GB，JVM 堆内存固定 `-Xms512m -Xmx512m`。
 

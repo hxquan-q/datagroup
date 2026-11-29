@@ -2,7 +2,7 @@ package com.dati.datasource.server.pojo;
 
 import com.dati.common.JsonUtils;
 import com.dati.datasource.repository.po.MetadataSyncLogPO;
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 
 import java.time.Instant;
 import java.util.List;

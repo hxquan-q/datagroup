@@ -1,13 +1,13 @@
 package com.dati.config.converter;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
-import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
+import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.jspecify.annotations.NonNull;
+import org.springframework.core.ResolvableType;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 
-import java.lang.reflect.Type;
 import java.util.List;
 
 /**
@@ -25,20 +25,20 @@ import java.util.List;
  * converter supports any media type to keep Spring content negotiation from rejecting
  * MCP messages based on the client's Accept header.
  */
-public class McpProtocolMessageConverter extends MappingJackson2HttpMessageConverter {
+public class McpProtocolMessageConverter extends JacksonJsonHttpMessageConverter {
 
     public McpProtocolMessageConverter() {
-        super(((JacksonMcpJsonMapper) McpJsonDefaults.getMapper()).getObjectMapper());
+        super(((JacksonMcpJsonMapper) McpJsonDefaults.getMapper()).getJsonMapper());
         setSupportedMediaTypes(List.of(MediaType.ALL));
     }
 
     @Override
-    public boolean canRead(@NonNull Type type, Class<?> contextClass, MediaType mediaType) {
+    public boolean canRead(@NonNull ResolvableType type, MediaType mediaType) {
         return false;
     }
 
     @Override
-    public boolean canWrite(Type type, @NonNull Class<?> clazz, MediaType mediaType) {
+    public boolean canWrite(ResolvableType type, @NonNull Class<?> clazz, MediaType mediaType) {
         return McpSchema.JSONRPCMessage.class.isAssignableFrom(clazz)
             && super.canWrite(type, clazz, mediaType);
     }

@@ -2,14 +2,14 @@ package com.dati.common;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
@@ -17,15 +17,14 @@ import java.util.Map;
 
 @Slf4j
 public class JsonUtils {
-    private static final ObjectMapper objectMapper = new ObjectMapper()
-            .registerModule(new JavaTimeModule())
-            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-            .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+    private static final ObjectMapper objectMapper = JsonMapper.builder()
+            .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+            .build();
 
     public static String toJson(Object object) {
         try {
             return objectMapper.writeValueAsString(object);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Convert object to JSON failed", e);
             throw new DatiException(ErrorCode.JSON_CONVERSION_FAILED);
         }
@@ -34,7 +33,7 @@ public class JsonUtils {
     public static <T> T fromJson(String json, Class<T> clazz) {
         try {
             return objectMapper.readValue(json, clazz);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Parse JSON to object failed", e);
             throw new DatiException(ErrorCode.JSON_CONVERSION_FAILED);
         }
@@ -43,7 +42,7 @@ public class JsonUtils {
     public static <T> T fromJson(String json, TypeReference<T> typeReference) {
         try {
             return objectMapper.readValue(json, typeReference);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Parse JSON to object failed", e);
             throw new DatiException(ErrorCode.JSON_CONVERSION_FAILED);
         }
@@ -52,7 +51,7 @@ public class JsonUtils {
     public static JsonNode parseJson(String json) {
         try {
             return objectMapper.readTree(json);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Parse JSON string failed", e);
             throw new DatiException(ErrorCode.JSON_CONVERSION_FAILED);
         }
@@ -62,7 +61,7 @@ public class JsonUtils {
         try {
             return objectMapper.readValue(json, new TypeReference<>() {
             });
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Convert JSON to Map failed", e);
             throw new DatiException(ErrorCode.JSON_CONVERSION_FAILED);
         }
@@ -71,7 +70,7 @@ public class JsonUtils {
     public static <T> List<T> toList(String json, Class<T> clazz) {
         try {
             return objectMapper.readValue(json, objectMapper.getTypeFactory().constructCollectionType(List.class, clazz));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Convert JSON to List failed", e);
             throw new DatiException(ErrorCode.JSON_CONVERSION_FAILED);
         }
@@ -81,7 +80,7 @@ public class JsonUtils {
         try {
             objectMapper.readTree(json);
             return true;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return false;
         }
     }

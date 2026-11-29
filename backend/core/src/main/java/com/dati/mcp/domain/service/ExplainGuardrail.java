@@ -2,7 +2,7 @@ package com.dati.mcp.domain.service;
 
 import com.dati.common.JsonUtils;
 import com.dati.db.DbType;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -55,13 +55,13 @@ public final class ExplainGuardrail {
         if (table != null && table.isObject()) {
             inspectTable(table, maxExplainRows, offenders);
         }
-        node.fields().forEachRemaining(entry -> {
+        node.properties().forEach(entry -> {
             if (!"table".equals(entry.getKey())) {
                 visit(entry.getValue(), maxExplainRows, offenders);
             }
         });
         if (table != null && table.isObject()) {
-            table.fields().forEachRemaining(entry -> visit(entry.getValue(), maxExplainRows, offenders));
+            table.properties().forEach(entry -> visit(entry.getValue(), maxExplainRows, offenders));
         }
     }
 

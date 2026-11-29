@@ -46,7 +46,7 @@ services:
 
   elasticsearch:
     # IK-analyzer build; 8.18.x matches the app's bundled 8.x Java client
-    image: davyinsa/elasticsearch-ik:8.18.7
+    image: davyinsa/elasticsearch-ik:9.5.5
     # Same name as the service: container is reachable as http://elasticsearch:9200 internally
     container_name: elasticsearch
     restart: unless-stopped
