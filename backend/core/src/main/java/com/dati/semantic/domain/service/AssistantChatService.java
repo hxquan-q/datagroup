@@ -197,13 +197,10 @@ public class AssistantChatService {
         return messageDAO.save(po).getId();
     }
 
-    /** Lists the current user's sessions, most recent first. Sessions whose only
-     *  turn failed before any reply are hidden, since they hold no messages. */
+    /** Lists the current user's non-empty sessions, most recent first. Sessions
+     *  whose only turn failed before any reply hold no messages and are hidden. */
     public List<AssistantSessionPO> listSessions() {
-        return sessionDAO.findByCreatedByOrderByUpdatedAtDesc(RequestContext.getUser().getName())
-            .stream()
-            .filter(session -> !messageDAO.findBySessionIdOrderByCreatedAtAsc(session.getId()).isEmpty())
-            .toList();
+        return sessionDAO.findNonEmptyByCreatedByOrderByUpdatedAtDesc(RequestContext.getUser().getName());
     }
 
     /** Loads the messages of a session owned by the current user. */
