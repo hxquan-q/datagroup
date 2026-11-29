@@ -4,6 +4,7 @@ import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
 import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.domain.service.MetricGitopsService;
 import com.dati.semantic.domain.service.MetricService;
 import com.dati.semantic.server.assembler.MetricAssembler;
 import com.dati.semantic.server.pojo.request.CreateMetricRequest;
@@ -27,6 +28,17 @@ public class MetricController {
 
     private final MetricService metricService;
     private final MetricAssembler metricAssembler;
+    private final MetricGitopsService metricGitopsService;
+
+    @GetMapping(value = "/v1/subjects/{subjectId}/metrics/gitops-export", produces = "application/x-yaml")
+    public String exportMetricsYaml(@PathVariable String subjectId) {
+        return metricGitopsService.exportYaml(subjectId);
+    }
+
+    @PostMapping(value = "/v1/subjects/{subjectId}/metrics/gitops-import", consumes = "application/x-yaml")
+    public MetricGitopsService.ImportResult importMetricsYaml(@PathVariable String subjectId, @RequestBody String yaml) {
+        return metricGitopsService.importYaml(subjectId, yaml);
+    }
 
     @PostMapping("/v1/subjects/{subjectId}/metrics")
     public IdResponse createMetric(@PathVariable String subjectId, @Valid @RequestBody CreateMetricRequest request) {

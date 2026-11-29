@@ -55,6 +55,7 @@ public enum ErrorCode {
     SM_ASSISTANT_NOT_CONFIGURED("SM012", 400, "Assistant is not configured: set the model API key first"),
     SM_ASSISTANT_INVALID_DRAFT("SM013", 400, "Invalid assistant draft item: {0}"),
     SM_ASSISTANT_CONFLICT("SM014", 409, "Assistant conversation or proposal has changed"),
+    SM_GITOPS_INVALID_DOCUMENT("SM015", 400, "Invalid GitOps YAML document: missing metrics list or metric code"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

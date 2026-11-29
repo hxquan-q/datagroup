@@ -9,6 +9,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AliasOverflowCell: typeof import('./components/common/AliasOverflowCell.vue')['default']
+    AssistantQueryResult: typeof import('./components/assistant/AssistantQueryResult.vue')['default']
     AuthDialog: typeof import('./components/common/AuthDialog.vue')['default']
     AuthShell: typeof import('./components/common/AuthShell.vue')['default']
     Avatar: typeof import('./components/ui/avatar/Avatar.vue')['default']
