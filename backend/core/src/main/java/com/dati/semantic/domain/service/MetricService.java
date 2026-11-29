@@ -79,10 +79,7 @@ public class MetricService {
         if (patch.getFactSchema() != null) po.setFactSchema(patch.getFactSchema());
         if (patch.getFactTableName() != null) po.setFactTableName(patch.getFactTableName());
         if (patch.getSqlTemplate() != null) {
-            if (patch.getSqlTemplate().isBlank()) {
-                throw new DatiException(ErrorCode.INVALID_PARAMETER, "sqlTemplate must not be blank");
-            }
-            po.setSqlTemplate(patch.getSqlTemplate());
+            po.setSqlTemplate(patch.getSqlTemplate().isBlank() ? null : patch.getSqlTemplate());
         }
         if (patch.getParameters() != null) po.setParameters(patch.getParameters());
         if (patch.getTimeout() != null) po.setTimeout(patch.getTimeout());

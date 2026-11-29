@@ -185,9 +185,6 @@ async function save() {
       fact_table_name: form.value.fact_table_name || "",
       sql_template: form.value.sql_template,
     };
-    if (!payload.sql_template?.trim()) {
-      delete payload.sql_template;
-    }
     if (isEdit.value && props.metric?.id) {
       const updatePayload = { ...payload };
       delete updatePayload.code;

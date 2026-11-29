@@ -328,8 +328,11 @@ def seed_metric_and_grants(token, sub_id, svc_id):
     detail = paged_get(f"/v1/mcp-services/{svc_id}", token)
     # Raw SQL access would bypass metric-level row grants, so the demo service
     # exposes governed metric tools only.
-    _, err = api("PUT", f"/v1/mcp-services/{svc_id}/tools/EXECUTE_SQL", {"enabled": False}, token=token)
-    log("raw execute_sql tool disabled" if err is None else f"warn: execute_sql disable failed: {err}")
+    for raw_tool in ("EXECUTE_SQL", "EXECUTE_QUERY_BATCH", "GET_SAMPLE_DATA"):
+        _, err = api("PUT", f"/v1/mcp-services/{svc_id}/tools/{raw_tool}", {"enabled": False}, token=token)
+        if err is not None:
+            log(f"warn: {raw_tool} disable failed: {err}")
+    log("raw row-returning tools disabled (execute_sql/query_batch/sample_data)")
     _, err = api("POST", f"/v1/mcp-services/{svc_id}/publish", {"release_note": "add fpy metric"}, token=token)
     log("mcp service republished with fpy metric" if err is None else f"republish skipped: {err}")
 
