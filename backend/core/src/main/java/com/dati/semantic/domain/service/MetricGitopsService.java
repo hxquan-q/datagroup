@@ -73,6 +73,12 @@ public class MetricGitopsService {
                 metricService.updateMetric(existing.get().getId(), metric);
                 updated++;
             } else {
+                if (metric.getTimeout() == null) {
+                    metric.setTimeout(30);
+                }
+                if (metric.getMaxRows() == null) {
+                    metric.setMaxRows(1000);
+                }
                 metricService.createMetric(subjectId, metric);
                 created++;
             }
