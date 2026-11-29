@@ -115,7 +115,7 @@ public class PlaygroundChatService {
             LlmChatClient.ChatOutcome outcome = llmClient.chat(messages, tools);
             if (!outcome.toolCalls().isEmpty()) {
                 log.info("Playground round {}: {}", round, outcome.toolCalls().stream()
-                    .map(c -> c.name() + c.arguments()).toList());
+                    .map(LlmChatClient.ToolCall::name).toList());
             }
             if (outcome.toolCalls().isEmpty()) {
                 String reply = outcome.content() == null || outcome.content().isBlank()
