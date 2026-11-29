@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { Check, History, MessageCircleMore, Plus, Settings, Trash2, X } from "@lucide/vue";
-import { assistantAccess,
-  assistantChat,
+import { streamAssistantChat, assistantAccess,
   applyAssistantProposal,
   deleteAssistantSession,
   getSessionMessages,
@@ -106,18 +105,35 @@ async function onSubmit({ text }: { text: string }) {
   loading.value = true;
   await nextTick();
   try {
-    const outcome = await assistantChat(sessionId.value, value);
-    if (!outcome.llm_configured) {
-      messages.value.push({ role: "assistant", content: t("assistantChat.notConfigured") });
-    } else {
-      sessionId.value = outcome.session_id;
-      messages.value.push({
-        role: "assistant",
-        content: outcome.reply || "",
-        proposals: outcome.proposals?.length ? outcome.proposals : undefined,
-      });
-      loadSessions();
-    }
+    const streamingMsg = reactive({ role: "assistant" as const, content: "", proposals: undefined as AssistantProposal[] | undefined });
+    let added = false;
+    await streamAssistantChat(sessionId.value, value, {
+      onDelta: (token) => {
+        if (!added) {
+          messages.value.push(streamingMsg);
+          added = true;
+        }
+        streamingMsg.content += token;
+      },
+      onDone: (outcome) => {
+        if (!outcome.llm_configured) {
+          if (added) messages.value.splice(messages.value.indexOf(streamingMsg), 1);
+          messages.value.push({ role: "assistant", content: t("assistantChat.notConfigured") });
+          return;
+        }
+        sessionId.value = outcome.session_id;
+        if (!added) {
+          messages.value.push(streamingMsg);
+          added = true;
+        }
+        streamingMsg.content = outcome.reply || streamingMsg.content;
+        streamingMsg.proposals = outcome.proposals?.length ? outcome.proposals : undefined;
+        loadSessions();
+      },
+      onError: (message) => {
+        notifyError(new Error(message), t("common.operationFailed"));
+      },
+    });
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {

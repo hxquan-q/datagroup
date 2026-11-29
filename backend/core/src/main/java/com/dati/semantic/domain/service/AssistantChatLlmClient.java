@@ -22,4 +22,17 @@ public interface AssistantChatLlmClient {
 
     record ChatResult(String content, List<ToolCall> toolCalls, Map<String, Object> rawAssistantMessage) {
     }
+
+    /**
+     * Streaming variant: content tokens are forwarded to onDelta as they arrive.
+     * The default falls back to a single non-streaming round.
+     */
+    default ChatResult chatStream(List<Map<String, Object>> messages, List<Map<String, Object>> tools,
+                                  java.util.function.Consumer<String> onDelta) {
+        ChatResult result = chat(messages, tools);
+        if (result.content() != null && !result.content().isEmpty()) {
+            onDelta.accept(result.content());
+        }
+        return result;
+    }
 }

@@ -111,13 +111,48 @@ public class AssistantChatService {
                 "a turn is already in progress for this conversation");
         }
         try {
-            return runTurn(session, message);
+            return runTurn(session, message, null);
         } finally {
             INFLIGHT.remove(session.getId());
         }
     }
 
-    private ChatOutcome runTurn(AssistantSessionPO session, String message) {
+    /**
+     * Streaming variant of chat: status and content events are forwarded to the
+     * listener as the turn progresses. The listener runs on the caller thread.
+     */
+    public void chatStream(String sessionId, String message, StreamListener listener) {
+        if (!llmClient.configured()) {
+            listener.onDone(new ChatOutcome(sessionId, null, List.of(), false));
+            return;
+        }
+        if (message == null || message.isBlank()) {
+            throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "message must not be blank");
+        }
+        AssistantSessionPO session = resolveSession(sessionId, message);
+        if (!INFLIGHT.add(session.getId())) {
+            throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT,
+                "a turn is already in progress for this conversation");
+        }
+        try {
+            ChatOutcome outcome = runTurn(session, message, listener::onDelta);
+            listener.onDone(outcome);
+        } catch (RuntimeException e) {
+            listener.onError(e);
+        } finally {
+            INFLIGHT.remove(session.getId());
+        }
+    }
+
+    /** Events of one streaming conversation turn. */
+    public interface StreamListener {
+        void onDelta(String token);
+        void onDone(ChatOutcome outcome);
+        void onError(RuntimeException error);
+    }
+
+    private ChatOutcome runTurn(AssistantSessionPO session, String message,
+                                java.util.function.Consumer<String> deltaConsumer) {
         List<AssistantMessagePO> stored = messageDAO.findBySessionIdOrderByCreatedAtAsc(session.getId());
         List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt()));
@@ -132,7 +167,9 @@ public class AssistantChatService {
         List<Proposal> proposals = new ArrayList<>();
         String reply = null;
         for (int round = 0; round < behavior.maxRounds(); round++) {
-            AssistantChatLlmClient.ChatResult result = llmClient.chat(messages, toolSchemas());
+            AssistantChatLlmClient.ChatResult result = deltaConsumer == null
+                ? llmClient.chat(messages, toolSchemas())
+                : llmClient.chatStream(messages, toolSchemas(), deltaConsumer);
             messages.add(result.rawAssistantMessage());
             if (result.toolCalls().isEmpty()) {
                 reply = result.content();
