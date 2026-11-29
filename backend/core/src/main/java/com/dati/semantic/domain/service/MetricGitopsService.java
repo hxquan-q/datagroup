@@ -91,19 +91,16 @@ public class MetricGitopsService {
         put(entry, "code", metric.getCode());
         put(entry, "name", metric.getName());
         put(entry, "description", metric.getDescription());
-        if (metric.getAliases() != null && !metric.getAliases().isEmpty()) {
-            entry.put("aliases", metric.getAliases());
-        }
+        entry.put("aliases", metric.getAliases() == null ? List.of() : metric.getAliases());
         put(entry, "owner", metric.getOwner());
         put(entry, "grain", metric.getGrain());
         put(entry, "time_field", metric.getTimeField());
         put(entry, "time_zone", metric.getTimeZone());
-        if (metric.getAllowedDimensions() != null && !metric.getAllowedDimensions().isEmpty()) {
-            entry.put("allowed_dimensions", metric.getAllowedDimensions());
-        }
-        if (metric.getDimensionMappings() != null && !metric.getDimensionMappings().isEmpty()) {
+        entry.put("allowed_dimensions",
+            metric.getAllowedDimensions() == null ? List.of() : metric.getAllowedDimensions());
+        {
             List<Map<String, Object>> dims = new ArrayList<>();
-            for (MetricDimension dim : metric.getDimensionMappings()) {
+            for (MetricDimension dim : metric.getDimensionMappings() == null ? List.<MetricDimension>of() : metric.getDimensionMappings()) {
                 Map<String, Object> d = new LinkedHashMap<>();
                 put(d, "name", dim.getName());
                 put(d, "schema", dim.getSchema());
@@ -121,9 +118,9 @@ public class MetricGitopsService {
         put(entry, "fact_schema", metric.getFactSchema());
         put(entry, "fact_table_name", metric.getFactTableName());
         put(entry, "sql_template", metric.getSqlTemplate());
-        if (metric.getParameters() != null && !metric.getParameters().isEmpty()) {
+        {
             List<Map<String, Object>> params = new ArrayList<>();
-            for (MetricParameter param : metric.getParameters()) {
+            for (MetricParameter param : metric.getParameters() == null ? List.<MetricParameter>of() : metric.getParameters()) {
                 Map<String, Object> prm = new LinkedHashMap<>();
                 put(prm, "name", param.getName());
                 put(prm, "type", param.getType());
@@ -194,16 +191,8 @@ public class MetricGitopsService {
             }
             metric.setParameters(parameters);
         }
-        if (item.get("timeout") instanceof Number timeout) {
-            metric.setTimeout(timeout.intValue());
-        } else {
-            metric.setTimeout(null);
-        }
-        if (item.get("max_rows") instanceof Number maxRows) {
-            metric.setMaxRows(maxRows.intValue());
-        } else {
-            metric.setMaxRows(null);
-        }
+        metric.setTimeout(intOrNull(item.get("timeout")));
+        metric.setMaxRows(intOrNull(item.get("max_rows")));
         return metric;
     }
 
@@ -211,6 +200,20 @@ public class MetricGitopsService {
         if (value != null && !value.isBlank()) {
             map.put(key, value);
         }
+    }
+
+    private static Integer intOrNull(Object value) {
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        if (value instanceof String text) {
+            try {
+                return Integer.parseInt(text.trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static String str(Object value) {
