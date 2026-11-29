@@ -45,7 +45,7 @@ services:
       - elasticsearch
 
   elasticsearch:
-    # IK-analyzer build; 8.18.x matches the app's bundled 8.x Java client
+    # IK-analyzer build; 9.x matches the app's bundled ES 9 Java client
     image: davyinsa/elasticsearch-ik:9.5.5
     # Same name as the service: container is reachable as http://elasticsearch:9200 internally
     container_name: elasticsearch
@@ -65,8 +65,8 @@ services:
       # 512m heap is enough for trial-scale semantic indexes; ES_HEAP=1g on bigger boxes
       - ES_JAVA_OPTS=-Xms${ES_HEAP:-512m} -Xmx${ES_HEAP:-512m}
     volumes:
-      - es_data:/usr/share/elasticsearch/data
+      - es_data9:/usr/share/elasticsearch/data
 
 volumes:
   dati_data:
-  es_data:
+  es_data9:
