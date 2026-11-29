@@ -269,6 +269,21 @@ export default {
     validationEmpty: "Validation cases will live here after the metric regression suite is configured",
   },
 
+  assistant: {
+    tab: "AI Assistant",
+    title: "AI-assisted configuration",
+    instructionsPlaceholder: "Add business context (optional), e.g. result = PASS means inspection passed",
+    uploadDict: "Upload field dictionary (.xlsx)",
+    generate: "Generate draft",
+    empty: "No suggestions generated; check the dictionary or add instructions",
+    current: "Current",
+    suggested: "Suggested",
+    evidence: "Evidence",
+    apply: "Apply",
+    applied: "Applied",
+    done: "Done",
+    llmMissing: "Model API key not configured; only direct dictionary matches are shown",
+  },
   metric: {
     title: "Metrics",
     subtitle: "Maintain governed business metrics with stable codes, owners, grains, dimensions, and executable SQL definitions",

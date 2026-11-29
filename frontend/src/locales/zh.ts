@@ -269,6 +269,21 @@ export default {
     validationEmpty: "配置指标回归题集后，这里会展示验证样例和结果",
   },
 
+  assistant: {
+    tab: "AI 助手",
+    title: "AI 辅助配置",
+    instructionsPlaceholder: "补充业务口径说明（可选），例如：result 为 PASS 表示检验合格",
+    uploadDict: "上传字段字典 (.xlsx)",
+    generate: "生成配置草稿",
+    empty: "没有生成建议，请检查字典或补充说明",
+    current: "当前值",
+    suggested: "建议值",
+    evidence: "依据",
+    apply: "采纳",
+    applied: "已应用",
+    done: "已完成",
+    llmMissing: "未配置模型 API Key，仅生成字典直连建议",
+  },
   metric: {
     title: "指标管理",
     subtitle: "维护有负责人、粒度、允许维度和可执行 SQL 口径的企业指标",
