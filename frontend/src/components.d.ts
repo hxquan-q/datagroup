@@ -156,7 +156,6 @@ declare module 'vue' {
     MetricWizard: typeof import('./components/subject/MetricWizard.vue')['default']
     ParameterInput: typeof import('./components/mcp-service/ParameterInput.vue')['default']
     ParameterizedSqlParams: typeof import('./components/mcp-service/tool-test/params/ParameterizedSqlParams.vue')['default']
-    PlaygroundTab: typeof import('./components/mcp-service/PlaygroundTab.vue')['default']
     PrebuiltToolList: typeof import('./components/mcp-service/PrebuiltToolList.vue')['default']
     PromptDialog: typeof import('./components/mcp-service/PromptDialog.vue')['default']
     PromptInput: typeof import('./components/ai-elements/prompt-input/PromptInput.vue')['default']

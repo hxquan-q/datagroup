@@ -26,6 +26,10 @@ const { t } = useI18n();
 const tab = ref<"providers" | "behavior">("providers");
 const providers = ref<ProviderVO[]>([]);
 const models = ref<ModelVO[]>([]);
+
+function modelsOf(providerId: string) {
+  return models.value.filter((x) => x.provider_id === providerId);
+}
 const settings = ref<AssistantSettingsVO | null>(null);
 const loading = ref(false);
 
@@ -236,7 +240,7 @@ async function saveBehavior() {
         </div>
         <div class="flex flex-wrap gap-2">
           <div
-            v-for="m in models.filter((x: ModelVO) => x.provider_id === p.id)"
+            v-for="m in modelsOf(p.id)"
             :key="m.id"
             class="flex items-center gap-1 rounded-md border border-[var(--ep-border-color-light)] px-2 py-1 text-xs"
           >
@@ -249,13 +253,13 @@ async function saveBehavior() {
               <Trash2 :size="12" />
             </el-button>
           </div>
-          <span v-if="!models.filter((x: ModelVO) => x.provider_id === p.id).length" class="text-xs text-[var(--ep-text-color-secondary)]">
+          <span v-if="!modelsOf(p.id).length" class="text-xs text-[var(--ep-text-color-secondary)]">
             {{ t("assistantSettings.noModels") }}
           </span>
         </div>
       </div>
 
-      <el-empty v-if="!loading && !providers.length" :description="t("assistantSettings.emptyProviders")" />
+      <el-empty v-if="!loading && !providers.length" :description="t('assistantSettings.emptyProviders')" />
     </div>
 
     <div v-if="tab === 'behavior'" class="panel p-5 flex flex-col gap-4 max-w-2xl">
