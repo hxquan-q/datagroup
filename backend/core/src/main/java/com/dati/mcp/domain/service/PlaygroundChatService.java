@@ -67,7 +67,7 @@ public class PlaygroundChatService {
                                  ToolParameterBinder parameterBinder,
                                  List<ToolExecutor> executors,
                                  PermissionService permissionService,
-                                 @Value("${dati.llm.max-rounds:6}") int maxRounds) {
+                                 @Value("${dati.llm.max-rounds:12}") int maxRounds) {
         this.llmClient = llmClient;
         this.mcpServiceDAO = mcpServiceDAO;
         this.snapshotDAO = snapshotDAO;
@@ -102,7 +102,7 @@ public class PlaygroundChatService {
         }
 
         List<Map<String, Object>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", systemPrompt(service)));
+        messages.add(Map.of("role", "system", "content", systemPrompt(service, content, tools)));
         if (history != null) {
             for (Map<String, String> entry : history) {
                 messages.add(Map.of("role", entry.get("role"), "content", entry.get("content")));
@@ -113,6 +113,10 @@ public class PlaygroundChatService {
         List<ToolTrace> traces = new ArrayList<>();
         for (int round = 0; round < maxRounds; round++) {
             LlmChatClient.ChatOutcome outcome = llmClient.chat(messages, tools);
+            if (!outcome.toolCalls().isEmpty()) {
+                log.info("Playground round {}: {}", round, outcome.toolCalls().stream()
+                    .map(LlmChatClient.ToolCall::name).toList());
+            }
             if (outcome.toolCalls().isEmpty()) {
                 String reply = outcome.content() == null || outcome.content().isBlank()
                     ? "" : outcome.content();
@@ -205,11 +209,31 @@ public class PlaygroundChatService {
         return po.map(snapshotPO -> McpServiceSnapshotMapper.toModel(snapshotPO).getContent()).orElse(null);
     }
 
-    private String systemPrompt(McpServicePO service) {
-        return "You are a data Q&A assistant embedded in the XIAOAI console, answering questions "
-            + "about the data published through the MCP service \"" + service.getName() + "\". "
-            + "Use the provided tools to look up metadata and query data before answering; never invent rows or columns. "
-            + "Keep answers concise, cite concrete numbers from tool results, and answer in the user's language.";
+    private String systemPrompt(McpServicePO service, McpServiceSnapshot.SnapshotContent content,
+                                List<LlmChatClient.ToolSpec> tools) {
+        StringBuilder prompt = new StringBuilder()
+            .append("You are a data Q&A assistant embedded in the XIAOAI console, answering questions ")
+            .append("about the data published through the MCP service \"").append(service.getName()).append("\". ")
+            .append("Use the provided tools to look up metadata and query data before answering; never invent rows or columns. ")
+            .append("Keep answers concise, cite concrete numbers from tool results, and answer in the user's language. ");
+        boolean metricToolEnabled = tools.stream().anyMatch(t -> t.name().startsWith("query_metric"));
+        List<McpServiceSnapshot.MetricDraft> metrics = content.getMetrics() == null ? List.of() : content.getMetrics();
+        if (metricToolEnabled && !metrics.isEmpty()) {
+            prompt.append("Published metrics (query them with query_metric passing the exact id): ");
+            for (McpServiceSnapshot.MetricDraft metric : metrics) {
+                prompt.append("[id: ").append(metric.metricId()).append("] ").append(metric.name())
+                    .append(" (code: ").append(metric.code()).append(")");
+                if (metric.aliases() != null && !metric.aliases().isEmpty()) {
+                    prompt.append(" (aliases: ").append(String.join(", ", metric.aliases())).append(")");
+                }
+                if (metric.description() != null && !metric.description().isBlank()) {
+                    prompt.append(" — ").append(metric.description());
+                }
+                prompt.append("; ");
+            }
+            prompt.append("For questions about a metric, call query_metric directly instead of exploring tables. ");
+        }
+        return prompt.toString();
     }
 
     private String truncate(String text) {
