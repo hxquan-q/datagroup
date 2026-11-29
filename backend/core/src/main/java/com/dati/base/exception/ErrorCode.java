@@ -51,6 +51,9 @@ public enum ErrorCode {
     SM_METRIC_CODE_EXISTS("SM008", 409, "Metric code already exists in this subject: {0}"),
     SM_METRIC_CODE_INVALID("SM009", 400, "Metric code must be 1-128 chars, lowercase letters, digits and underscores only, starting with a letter"),
     SM_RELATION_EXISTS("SM010", 409, "Table relation already exists for the same fact and dimension columns"),
+    SM_ASSISTANT_LLM_FAILED("SM011", 502, "Assistant model request failed"),
+    SM_ASSISTANT_NOT_CONFIGURED("SM012", 400, "Assistant is not configured: set the model API key first"),
+    SM_ASSISTANT_INVALID_DRAFT("SM013", 400, "Invalid assistant draft item: {0}"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

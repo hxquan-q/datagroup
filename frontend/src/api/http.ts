@@ -103,8 +103,8 @@ export async function get<T>(url: string, params?: Record<string, any>, signal?:
   return http.get(url, { params, signal });
 }
 
-export async function post<T, B = any>(url: string, body?: B, signal?: AbortSignal): Promise<T> {
-  return http.post(url, body, { signal });
+export async function post<T, B = any>(url: string, body?: B, signal?: AbortSignal, timeoutMs?: number): Promise<T> {
+  return http.post(url, body, { signal, timeout: timeoutMs });
 }
 
 export async function put<T, B = any>(url: string, body?: B, signal?: AbortSignal): Promise<T> {

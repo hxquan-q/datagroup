@@ -1,0 +1,181 @@
+package com.dati.semantic.domain.service;
+
+import com.dati.datasource.domain.model.ColumnInfo;
+import com.dati.datasource.domain.service.ColumnService;
+import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.datasource.repository.dao.TableInfoDAO;
+import com.dati.datasource.repository.po.ColumnInfoPO;
+import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.semantic.domain.service.SemanticAssistantService.DraftItem;
+import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.repository.dao.SubjectTableDAO;
+import com.dati.semantic.repository.po.SubjectTablePO;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.io.ByteArrayOutputStream;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@DisplayName("SemanticAssistantService tests")
+class SemanticAssistantServiceTest {
+
+    private SubjectTableDAO subjectTableDAO;
+    private TableInfoDAO tableInfoDAO;
+    private ColumnInfoDAO columnInfoDAO;
+    private ColumnService columnService;
+    private AssistantLlmClient llmClient;
+    private SemanticAssistantService service;
+
+    @BeforeEach
+    void setUp() {
+        subjectTableDAO = mock(SubjectTableDAO.class);
+        tableInfoDAO = mock(TableInfoDAO.class);
+        columnInfoDAO = mock(ColumnInfoDAO.class);
+        columnService = mock(ColumnService.class);
+        llmClient = mock(AssistantLlmClient.class);
+        service = new SemanticAssistantService(subjectTableDAO, tableInfoDAO, columnInfoDAO,
+            columnService, new AssistantDictionaryParser(), llmClient, mock(PermissionService.class));
+    }
+
+    private void seedScope() {
+        SubjectTablePO link = new SubjectTablePO();
+        link.setTableId("t1");
+        when(subjectTableDAO.findBySubjectId("s1")).thenReturn(List.of(link));
+        TableInfoPO table = new TableInfoPO();
+        table.setId("t1");
+        table.setName("mes_inspection");
+        table.setDataSourceId("ds1");
+        when(tableInfoDAO.findById("t1")).thenReturn(Optional.of(table));
+        ColumnInfoPO column = new ColumnInfoPO();
+        column.setId("c1");
+        column.setName("result");
+        column.setColumnType("varchar");
+        column.setAliases(List.of());
+        when(columnInfoDAO.findByTableId("t1")).thenReturn(List.of(column));
+    }
+
+    private byte[] xlsx(String[][] rows) throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            Sheet sheet = wb.createSheet("dict");
+            Row header = sheet.createRow(0);
+            String[] heads = {"table_name", "column_name", "business_name", "description", "aliases"};
+            for (int i = 0; i < heads.length; i++) {
+                header.createCell(i).setCellValue(heads[i]);
+            }
+            for (int r = 0; r < rows.length; r++) {
+                Row row = sheet.createRow(r + 1);
+                for (int c = 0; c < rows[r].length; c++) {
+                    row.createCell(c).setCellValue(rows[r][c]);
+                }
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            wb.write(out);
+            return out.toByteArray();
+        }
+    }
+
+    @Test
+    @DisplayName("preview maps exact dictionary rows to deterministic column items with evidence")
+    void previewDirectMatch() throws Exception {
+        seedScope();
+        when(llmClient.configured()).thenReturn(false);
+        byte[] xlsx = xlsx(new String[][]{{"mes_inspection", "result", "检验结果", " Inspection outcome ", "结果,检验结论"}});
+
+        List<DraftItem> items = service.preview("s1", xlsx, null);
+
+        assertThat(items).hasSize(2);
+        DraftItem desc = items.get(0);
+        assertThat(desc.type()).isEqualTo("column_description");
+        assertThat(desc.suggestedValue()).isEqualTo("Inspection outcome");
+        assertThat(desc.evidence()).contains("dict").contains("row 2");
+        assertThat(desc.status()).isEqualTo("ready");
+        assertThat(desc.target().get("column_id")).isEqualTo("c1");
+        assertThat(items.get(1).type()).isEqualTo("column_aliases");
+    }
+
+    @Test
+    @DisplayName("preview flags overwrite of existing description as needs_confirmation")
+    void previewOverwrite() throws Exception {
+        seedScope();
+        when(llmClient.configured()).thenReturn(false);
+        ColumnInfoPO column = columnInfoDAO.findByTableId("t1").get(0);
+        column.setDescription("existing text");
+        byte[] xlsx = xlsx(new String[][]{{"mes_inspection", "result", "", "new text", ""}});
+
+        List<DraftItem> items = service.preview("s1", xlsx, null);
+
+        assertThat(items.get(0).status()).isEqualTo("needs_confirmation");
+        assertThat(items.get(0).issues()).contains("overwrites existing value");
+    }
+
+    @Test
+    @DisplayName("preview parses llm suggestions only for in-scope columns")
+    void previewLlm() {
+        seedScope();
+        when(llmClient.configured()).thenReturn(true);
+        when(llmClient.complete(any(), any())).thenReturn(
+            "{\"suggestions\": [{\"table\": \"mes_inspection\", \"column\": \"result\", \"field\": \"description\","
+                + " \"suggested_value\": \"outcome\", \"evidence\": \"schema\", \"question\": null},"
+                + " {\"table\": \"ghost\", \"column\": \"x\", \"field\": \"description\", \"suggested_value\": \"bad\"}]}");
+
+        List<DraftItem> items = service.preview("s1", null, "describe columns");
+
+        assertThat(items).hasSize(1);
+        assertThat(items.get(0).suggestedValue()).isEqualTo("outcome");
+    }
+
+    @Test
+    @DisplayName("applyItem merges aliases as a union and is idempotent")
+    void applyAliases() {
+        when(subjectTableDAO.findBySubjectIdAndTableId("s1", "t1")).thenReturn(Optional.of(new SubjectTablePO()));
+        ColumnInfoPO column = new ColumnInfoPO();
+        column.setId("c1");
+        column.setAliases(List.of("existing"));
+        when(columnInfoDAO.findById("c1")).thenReturn(Optional.of(column));
+        DraftItem item = new DraftItem("column_aliases", null,
+            Map.of("datasource_id", "ds1", "table_id", "t1", "column_id", "c1"),
+            "aliases", null, "existing,new_one", null, null, null, List.of());
+
+        assertThat(service.applyItem("s1", item)).isEqualTo("applied");
+        ArgumentCaptor<ColumnInfo> captor = ArgumentCaptor.forClass(ColumnInfo.class);
+        verify(columnService).updateColumn(eq("ds1"), eq("t1"), eq("c1"), captor.capture());
+        assertThat(captor.getValue().getAliases()).containsExactly("existing", "new_one");
+
+        ColumnInfoPO after = new ColumnInfoPO();
+        after.setId("c1");
+        after.setAliases(List.of("existing", "new_one"));
+        when(columnInfoDAO.findById("c1")).thenReturn(Optional.of(after));
+        assertThat(service.applyItem("s1", item)).isEqualTo("already_applied");
+    }
+
+    @Test
+    @DisplayName("applyItem skips unchanged description without a write")
+    void applyDescriptionNoop() {
+        when(subjectTableDAO.findBySubjectIdAndTableId("s1", "t1")).thenReturn(Optional.of(new SubjectTablePO()));
+        ColumnInfoPO column = new ColumnInfoPO();
+        column.setId("c1");
+        column.setDescription("same");
+        when(columnInfoDAO.findById("c1")).thenReturn(Optional.of(column));
+        DraftItem item = new DraftItem("column_description", null,
+            Map.of("datasource_id", "ds1", "table_id", "t1", "column_id", "c1"),
+            "description", null, "same", null, null, null, List.of());
+
+        assertThat(service.applyItem("s1", item)).isEqualTo("already_applied");
+        verify(columnService, never()).updateColumn(any(), any(), any(), any());
+    }
+}
