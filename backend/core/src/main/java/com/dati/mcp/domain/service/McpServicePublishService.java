@@ -49,6 +49,7 @@ public class McpServicePublishService {
     private final MetricService metricService;
     private final McpTableRelationSnapshotService relationSnapshotService;
     private final ValidationCaseService validationCaseService;
+    private final McpActiveSnapshotCache activeSnapshotCache;
 
     public McpServicePublishService(McpServiceDAO mcpServiceDAO,
                                      McpServiceSnapshotDAO snapshotDAO,
@@ -60,7 +61,8 @@ public class McpServicePublishService {
                                      SubjectTableDAO subjectTableDAO,
                                      MetricService metricService,
                                      McpTableRelationSnapshotService relationSnapshotService,
-                                     ValidationCaseService validationCaseService) {
+                                     ValidationCaseService validationCaseService,
+                                     McpActiveSnapshotCache activeSnapshotCache) {
         this.mcpServiceDAO = mcpServiceDAO;
         this.snapshotDAO = snapshotDAO;
         this.dataScopeService = dataScopeService;
@@ -72,6 +74,7 @@ public class McpServicePublishService {
         this.metricService = metricService;
         this.relationSnapshotService = relationSnapshotService;
         this.validationCaseService = validationCaseService;
+        this.activeSnapshotCache = activeSnapshotCache;
     }
 
     @Transactional
@@ -131,9 +134,11 @@ public class McpServicePublishService {
         if (servicePO.getStatus() == McpServiceStatus.DRAFT) {
             servicePO.setStatus(McpServiceStatus.PUBLISHED);
         }
+        String previousVersionId = servicePO.getActiveVersionId();
         servicePO.setActiveVersionId(snapshotPO.getId());
         servicePO.setActiveVersionNumber(nextVersion);
         mcpServiceDAO.save(servicePO);
+        activeSnapshotCache.invalidateAfterCommit(serviceId, previousVersionId);
 
         return McpServiceSnapshotMapper.toModel(snapshotPO);
     }

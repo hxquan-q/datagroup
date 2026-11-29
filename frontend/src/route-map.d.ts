@@ -38,6 +38,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/assistant-settings': RouteRecordInfo<
+      '/assistant-settings',
+      '/assistant-settings',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/datasources/': RouteRecordInfo<
       '/datasources/',
       '/datasources',
@@ -203,6 +210,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/index.vue': {
       routes:
         | '/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/assistant-settings.vue': {
+      routes:
+        | '/assistant-settings'
       views:
         | never
       pathParamNames:

@@ -31,6 +31,7 @@ defineEmits<Emits>()
     style="width: 100%"
     @row-click="(row: SubjectVO) => $emit('detail', row)"
   >
+    <!-- @vue-generic {SubjectVO} -->
     <el-table-column prop="name" :label="t('common.name')" min-width="180">
       <template #default="{ row }">
         <div class="flex flex-col gap-0.5 min-w-0" @click.stop>
@@ -48,6 +49,7 @@ defineEmits<Emits>()
         </div>
       </template>
     </el-table-column>
+    <!-- @vue-generic {SubjectVO} -->
     <el-table-column :label="t('common.aliases')" min-width="210">
       <template #default="{ row }">
         <div @click.stop>
@@ -67,6 +69,7 @@ defineEmits<Emits>()
         {{ formatDateTime(row.updated_at) }}
       </template>
     </el-table-column>
+    <!-- @vue-generic {SubjectVO} -->
     <el-table-column :label="t('common.actions')" :width="mobile ? 76 : 180" fixed="right" align="right">
       <template #default="{ row }">
         <ListRowActions :actions="[

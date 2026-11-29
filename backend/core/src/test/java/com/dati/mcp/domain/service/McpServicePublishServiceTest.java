@@ -86,6 +86,8 @@ class McpServicePublishServiceTest {
 
     @Mock
     private com.dati.semantic.domain.service.ValidationCaseService validationCaseService;
+    @Mock
+    private McpActiveSnapshotCache activeSnapshotCache;
 
     @InjectMocks
     private McpServicePublishService publishService;
@@ -161,9 +163,11 @@ class McpServicePublishServiceTest {
         });
         when(mcpServiceDAO.save(any(McpServicePO.class))).thenAnswer(inv -> inv.getArgument(0));
 
+        String previousVersionId = testServicePO.getActiveVersionId();
         McpServiceSnapshot snapshot = publishService.publish(TestFixtures.TEST_MCP_SERVICE_ID, "Update v2");
 
         assertThat(snapshot.getVersionNumber()).isEqualTo(2);
+        verify(activeSnapshotCache).invalidateAfterCommit(TestFixtures.TEST_MCP_SERVICE_ID, previousVersionId);
         assertThat(testServicePO.getActiveVersionNumber()).isEqualTo(2);
         assertThat(testServicePO.getActiveVersionId()).isEqualTo("snap-002");
     }
@@ -795,7 +799,9 @@ class McpServicePublishServiceTest {
         });
         when(mcpServiceDAO.save(any(McpServicePO.class))).thenAnswer(inv -> inv.getArgument(0));
 
+        String previousVersionId = testServicePO.getActiveVersionId();
         McpServiceSnapshot snapshot = publishService.rollback(TestFixtures.TEST_MCP_SERVICE_ID, 1, "恢复");
+        verify(activeSnapshotCache).invalidateAfterCommit(TestFixtures.TEST_MCP_SERVICE_ID, previousVersionId);
 
         // 1. 草稿被 v1 内容覆盖（基础信息）
         assertThat(testServicePO.getDescription()).isEqualTo("Legacy description from v1");
@@ -940,4 +946,3 @@ class McpServicePublishServiceTest {
         assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
     }
 }
-

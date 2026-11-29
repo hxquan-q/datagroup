@@ -69,32 +69,8 @@ public class SemanticSearchService {
         List<SemanticSearchDocument> docs = semanticIndexService.searchMetadata(
                 keywords, datasourceIds, subjectIds, tableIds, maxResults);
 
-        Set<String> tableIdSet = new LinkedHashSet<>();
-        Set<String> termIdSet = new LinkedHashSet<>();
-
-        for (SemanticSearchDocument doc : docs) {
-            var entity = doc.getEntity();
-            if (entity == null) continue;
-            switch (doc.getType()) {
-                case TABLE, FIELD, FIELD_VALUE -> {
-                    if (entity.getTableId() != null) tableIdSet.add(entity.getTableId());
-                }
-                case TERM -> {
-                    String rawId = doc.getId();
-                    if (rawId != null && rawId.startsWith("term:"))
-                        termIdSet.add(rawId.substring(5));
-                }
-                case SUBJECT -> { /* 忽略 */ }
-            }
-        }
-
-        // 术语关联的表
-        for (String termId : termIdSet) {
-            termRelationDAO.findByTermId(termId).stream()
-                    .map(TermRelationPO::getTableId)
-                    .filter(Objects::nonNull)
-                    .forEach(tableIdSet::add);
-        }
+        var hits = documentHits(docs);
+        Set<String> tableIdSet = relatedTableIds(hits, termRelations(hits.termIds()));
 
         // 批量查表 → 合并匹配值 → 按 ds 分组
         List<TableMeta> tableMetas = mergeWithMatches(
@@ -116,9 +92,78 @@ public class SemanticSearchService {
                 .toList();
 
         // 批量查术语
-        List<TermService.TermInfo> terms = termService.getTermsWithSubject(termIdSet);
+        List<TermService.TermInfo> terms = termService.getTermsWithSubject(hits.termIds());
 
         return new SearchResult(dataSources, terms);
+    }
+
+    public List<TableMeta> searchRelationEndpoints(List<String> keywords, List<String> subjectIds, List<String> tableIds) {
+        if (tableIds.isEmpty()) {
+            return List.of();
+        }
+        var documents = semanticIndexService.searchRelationEndpoints(keywords, subjectIds, tableIds);
+        var hitsByScope = documents.stream().map(this::documentHits).toList();
+        var allTermIds = hitsByScope.stream().flatMap(hits -> hits.termIds().stream())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        var relations = termRelations(allTermIds);
+        var endpointIds = Set.copyOf(tableIds);
+        var tablesByScope = hitsByScope.stream().map(hits -> {
+            var tables = relatedTableIds(hits, relations);
+            tables.retainAll(endpointIds);
+            return tables;
+        }).toList();
+        var allTableIds = tablesByScope.stream().flatMap(Set::stream)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (allTableIds.isEmpty()) {
+            return List.of();
+        }
+        var metas = tableMetadataService.getTableMetasByIds(allTableIds);
+        Map<String, TableMeta> matches = new LinkedHashMap<>();
+        for (int i = 0; i < documents.size(); i++) {
+            var ids = tablesByScope.get(i);
+            var tables = metas.stream().filter(meta -> ids.contains(meta.tableId())).toList();
+            mergeWithMatches(tables, documents.get(i)).forEach(meta -> matches.putIfAbsent(meta.tableId(), meta));
+        }
+        return List.copyOf(matches.values());
+    }
+
+    private record DocumentHits(Set<String> tableIds, Set<String> termIds) {}
+
+    private DocumentHits documentHits(List<SemanticSearchDocument> docs) {
+        Set<String> tables = new LinkedHashSet<>();
+        Set<String> terms = new LinkedHashSet<>();
+        for (var doc : docs) {
+            var entity = doc.getEntity();
+            if (entity == null) continue;
+            switch (doc.getType()) {
+                case TABLE, FIELD, FIELD_VALUE -> {
+                    if (entity.getTableId() != null) tables.add(entity.getTableId());
+                }
+                case TERM -> {
+                    String id = doc.getId();
+                    if (id != null && id.startsWith("term:")) terms.add(id.substring(5));
+                }
+                case SUBJECT -> {}
+            }
+        }
+        return new DocumentHits(tables, terms);
+    }
+
+    private Map<String, List<TermRelationPO>> termRelations(Set<String> termIds) {
+        if (termIds.isEmpty()) {
+            return Map.of();
+        }
+        return termRelationDAO.findByTermIdIn(termIds).stream()
+                .collect(Collectors.groupingBy(TermRelationPO::getTermId));
+    }
+
+    private Set<String> relatedTableIds(DocumentHits hits, Map<String, List<TermRelationPO>> relations) {
+        Set<String> tables = new LinkedHashSet<>(hits.tableIds());
+        for (String id : hits.termIds()) {
+            relations.getOrDefault(id, List.of()).stream().map(TermRelationPO::getTableId)
+                    .filter(Objects::nonNull).forEach(tables::add);
+        }
+        return tables;
     }
 
     /**

@@ -101,6 +101,7 @@ async function apply(item: AssistantDraftItem) {
       <el-table-column prop="current_value" :label="t('assistant.current')" min-width="140" show-overflow-tooltip />
       <el-table-column prop="suggested_value" :label="t('assistant.suggested')" min-width="160" show-overflow-tooltip />
       <el-table-column prop="evidence" :label="t('assistant.evidence')" min-width="140" show-overflow-tooltip />
+      <!-- @vue-generic {AssistantDraftItem} -->
       <el-table-column :label="t('assistant.reviewStatus')" min-width="145" align="right">
         <template #default="{ row }">
           <el-tag v-if="row.status === 'already_applied'" type="success">{{ t("assistant.applied") }}</el-tag>

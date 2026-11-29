@@ -532,6 +532,7 @@ watch(
             </template>
           </el-table-column>
 
+          <!-- @vue-generic {McpInvocationLogVO} -->
           <el-table-column
             :label="t('common.actions')"
             width="90"

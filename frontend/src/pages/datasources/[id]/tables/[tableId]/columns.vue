@@ -709,6 +709,7 @@ onMounted(async () => {
           show-overflow-tooltip
         />
         <!-- 值匹配开关 -->
+        <!-- @vue-generic {TableColumnVO} -->
         <el-table-column
           v-if="section === 'values'"
           :label="t('column.valueMatching')"
@@ -739,6 +740,7 @@ onMounted(async () => {
           </template>
         </el-table-column>
 
+        <!-- @vue-generic {TableColumnVO} -->
         <el-table-column
           v-if="section !== 'structure'"
           :label="t('common.actions')"
@@ -899,6 +901,7 @@ onMounted(async () => {
           @page-size-change="handleValuePageSizeChange"
         >
           <el-table :data="displayedColumnValues" stripe style="width: 100%" :max-height="tableMaxHeight">
+            <!-- @vue-generic {EditableColumnValue} -->
             <el-table-column :label="t('column.valueLabel')" min-width="180" show-overflow-tooltip>
               <template #default="{ row, $index }">
                 <div class="flex items-center gap-2">
@@ -919,6 +922,7 @@ onMounted(async () => {
             </el-table-column>
 
           <!-- 同义词列（行内编辑） -->
+          <!-- @vue-generic {EditableColumnValue} -->
           <el-table-column :label="t('column.synonyms')" min-width="220">
             <template #default="{ row }">
               <div class="flex flex-wrap gap-1 items-center">
@@ -954,6 +958,7 @@ onMounted(async () => {
             </template>
           </el-table-column>
 
+          <!-- @vue-generic {EditableColumnValue} -->
           <el-table-column
             :label="t('common.actions')"
             min-width="140"

@@ -210,6 +210,7 @@ onMounted(loadKeys);
           </template>
         </el-table-column>
 
+        <!-- @vue-generic {ApiKey} -->
         <el-table-column :label="t('common.actions')" min-width="100" align="right" fixed="right">
           <template #default="{ row }">
             <ListRowActions :actions="[{ label: t('common.delete'), run: () => removeKey(row), inline: true, danger: true }]" />

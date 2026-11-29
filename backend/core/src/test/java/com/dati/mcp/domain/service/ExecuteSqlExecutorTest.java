@@ -75,6 +75,28 @@ class ExecuteSqlExecutorTest {
     }
 
     @Test
+    @DisplayName("Loads table rules once while rejecting a wide bound time window")
+    void sharesTableRulesForBoundWindow() {
+        when(dataSourceService.getDataSourceInternal("ds-1"))
+            .thenReturn(Optional.of(TestFixtures.createTestDataSource()));
+        var table = new com.dati.datasource.repository.po.TableInfoPO();
+        table.setName("orders");
+        table.setTimeWindowRequired(true);
+        table.setTimeColumn("created_at");
+        table.setMaxRangeDays(31);
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(table));
+        var ctx = ctx(new ExecuteSqlArgs("ds-1",
+            "SELECT ? FROM orders WHERE created_at BETWEEN ? AND ?",
+            List.of("?", "2025-01-01", "2025-12-01")));
+
+        try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
+            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(mock(Connection.class));
+            assertThatThrownBy(() -> executor.execute(ctx)).hasMessageContaining("31 days");
+        }
+        verify(tableInfoDAO).findByDataSourceId("ds-1");
+    }
+
+    @Test
     @DisplayName("SQL policy still enforced before execution")
     void policyStillEnforced() {
         ExecuteSqlArgs args = new ExecuteSqlArgs("ds-1", "DELETE FROM orders", null);

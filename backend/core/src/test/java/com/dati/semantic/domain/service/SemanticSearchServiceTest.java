@@ -1,19 +1,29 @@
 package com.dati.semantic.domain.service;
 
 import com.dati.datasource.domain.model.ColumnDef;
+import com.dati.datasource.domain.service.DataSourceService;
+import com.dati.datasource.domain.service.TableMetadataService;
 import com.dati.datasource.domain.service.TableMetadataService.TableMeta;
 import com.dati.semantic.domain.SemanticEntityType;
+import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.po.EntityReference;
 import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.repository.po.TermRelationPO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SemanticSearchService unit tests")
@@ -21,6 +31,77 @@ class SemanticSearchServiceTest {
 
     @InjectMocks
     private SemanticSearchService service;
+
+    @Mock
+    private SemanticIndexService semanticIndexService;
+    @Mock
+    private TermRelationDAO termRelationDAO;
+    @Mock
+    private TableMetadataService tableMetadataService;
+    @Mock
+    private DataSourceService dataSourceService;
+    @Mock
+    private TermService termService;
+
+    @Test
+    @DisplayName("Resolves all term hits to tables in one relation lookup")
+    void batchesTermRelationLookups() {
+        var keywords = List.of("revenue");
+        var subjects = List.of("subject-1");
+        when(semanticIndexService.searchMetadata(keywords, List.of(), subjects, List.of(), 20))
+                .thenReturn(List.of(termDoc("one"), termDoc("two")));
+        var first = new TermRelationPO();
+        first.setTermId("one");
+        first.setTableId("t1");
+        var second = new TermRelationPO();
+        second.setTermId("two");
+        second.setTableId("t2");
+        when(termRelationDAO.findByTermIdIn(Set.of("one", "two"))).thenReturn(List.of(first, second));
+        when(tableMetadataService.getTableMetasByIds(Set.of("t1", "t2")))
+                .thenReturn(List.of(meta("t1", "orders", List.of()), meta("t2", "refunds", List.of())));
+        when(dataSourceService.getDataSourceBriefs(Set.of("ds-1"))).thenReturn(Map.of());
+
+        var result = service.search(keywords, List.of(), subjects, List.of(), 20);
+
+        assertThat(result.dataSources()).singleElement().satisfies(group ->
+                assertThat(group.tables()).extracting(TableMeta::tableName).containsExactly("orders", "refunds"));
+        verify(termRelationDAO).findByTermIdIn(Set.of("one", "two"));
+        verifyNoMoreInteractions(termRelationDAO);
+    }
+
+    @Test
+    @DisplayName("Preserves subject matches before endpoint matches with one table hydration")
+    void batchesEndpointSearchWithoutChangingMatchPrecedence() {
+        var keywords = List.of("Buyer");
+        var subjects = List.of("subject-1");
+        var endpoints = List.of("t1", "t2");
+        when(semanticIndexService.searchRelationEndpoints(keywords, subjects, endpoints))
+                .thenReturn(List.of(List.of(termDoc("one"), valueDoc("t1", "name", "Subject match")),
+                        List.of(valueDoc("t1", "name", "Endpoint match"), valueDoc("t2", "name", "Other match"))));
+        var relation = new TermRelationPO();
+        relation.setTermId("one");
+        relation.setTableId("outside");
+        when(termRelationDAO.findByTermIdIn(Set.of("one"))).thenReturn(List.of(relation));
+        when(tableMetadataService.getTableMetasByIds(Set.copyOf(endpoints)))
+                .thenReturn(List.of(meta("t1", "orders", List.of(col("name", List.of()))),
+                        meta("t2", "refunds", List.of(col("name", List.of())))));
+
+        assertThat(service.searchRelationEndpoints(keywords, subjects, endpoints))
+                .extracting(table -> table.columns().getFirst().sampleValues())
+                .containsExactly(List.of("Subject match"), List.of("Other match"));
+        verify(semanticIndexService).searchRelationEndpoints(keywords, subjects, endpoints);
+        verify(tableMetadataService).getTableMetasByIds(Set.copyOf(endpoints));
+        verify(termRelationDAO).findByTermIdIn(Set.of("one"));
+        verifyNoMoreInteractions(semanticIndexService, tableMetadataService, termRelationDAO);
+    }
+
+    private static SemanticSearchDocument termDoc(String id) {
+        return SemanticSearchDocument.builder()
+                .id("term:" + id)
+                .type(SemanticEntityType.TERM)
+                .entity(EntityReference.builder().subjectId("subject-1").build())
+                .build();
+    }
 
     // ── helpers ──
 
