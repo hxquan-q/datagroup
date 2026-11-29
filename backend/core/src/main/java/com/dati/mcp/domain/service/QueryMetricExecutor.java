@@ -98,7 +98,8 @@ public class QueryMetricExecutor implements ToolExecutor {
         config.setMaxRows(metric.maxRows());
 
         ToolExecutionContext delegated = new ToolExecutionContext(
-            ctx.serviceId(), McpToolType.PARAMETERIZED_SQL, config, parameters, ctx.scopeItems());
+            ctx.serviceId(), McpToolType.PARAMETERIZED_SQL, config, parameters, ctx.scopeItems(),
+            List.of(), List.of(), ctx.deadlineNanos());
         SqlExecution execution = (SqlExecution) parameterizedSqlExecutor.execute(delegated);
 
         MetricExecution.MetricInfo info = new MetricExecution.MetricInfo(

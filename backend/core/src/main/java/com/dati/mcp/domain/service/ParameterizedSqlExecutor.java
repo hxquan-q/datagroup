@@ -31,6 +31,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -82,7 +83,6 @@ public class ParameterizedSqlExecutor implements ToolExecutor {
         List<StatementResult> results;
         try (Connection conn = HikariPoolManager.getConnection(connector);
              PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setQueryTimeout(config.getTimeout());
             stmt.setMaxRows(SqlExecutorHelper.probeRowLimit(config.getMaxRows()));
             List<ParamBinding> bindings = prepared.bindings();
             var typeMap = config.getParameters().stream()
@@ -106,6 +106,7 @@ public class ParameterizedSqlExecutor implements ToolExecutor {
                 }
                 stmt.setObject(i + 1, value);
             }
+            stmt.setQueryTimeout(queryTimeout(config.getTimeout(), ctx.deadlineNanos()));
             stmt.execute();
             results = SqlExecutorHelper.collect(stmt, config.getMaxRows());
         } catch (SQLException e) {
@@ -114,6 +115,15 @@ public class ParameterizedSqlExecutor implements ToolExecutor {
 
         return new SqlExecution(sql, results, prepared.bindings().stream()
             .map(ParamBinding::value).toList());
+    }
+
+    static int queryTimeout(int configuredSeconds, Long deadlineNanos) {
+        if (deadlineNanos == null) return configuredSeconds;
+        long remainingSeconds = TimeUnit.NANOSECONDS.toSeconds(deadlineNanos - System.nanoTime());
+        if (remainingSeconds < 1) {
+            throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR, "Query deadline exceeded");
+        }
+        return (int) Math.min(configuredSeconds, remainingSeconds);
     }
 
     private Object toNumericBinding(String raw) {

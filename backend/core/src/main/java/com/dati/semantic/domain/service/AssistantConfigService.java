@@ -46,7 +46,12 @@ public class AssistantConfigService {
     }
 
     public record BehaviorSettings(String systemPrompt, int maxRounds, int timeoutSeconds) {
+        public java.time.Duration timeout() {
+            return java.time.Duration.ofSeconds(Math.clamp(timeoutSeconds, 1, MAX_TIMEOUT_SECONDS));
+        }
     }
+
+    private static final int MAX_TIMEOUT_SECONDS = 600;
 
     private static final int DEFAULT_MAX_ROUNDS = 6;
     private static final int DEFAULT_TIMEOUT = 120;

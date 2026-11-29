@@ -9,6 +9,7 @@ import org.mockito.Mockito;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -49,9 +50,7 @@ class OpenAiAssistantChatLlmClientStreamTest {
         AssistantConfigService configService = Mockito.mock(AssistantConfigService.class);
         Mockito.when(configService.resolve()).thenReturn(
             new AssistantConfigService.EffectiveConfig(baseUrl, "key", "model", "test"));
-        Mockito.when(configService.behavior()).thenReturn(
-            new AssistantConfigService.BehaviorSettings(null, 6, 30));
-        return new OpenAiAssistantChatLlmClient(configService);
+        return new OpenAiAssistantChatLlmClient(new OpenAiAssistantModelAdapter(configService));
     }
 
     @Test
@@ -67,8 +66,8 @@ class OpenAiAssistantChatLlmClientStreamTest {
             """;
         OpenAiAssistantChatLlmClient client = client(startStub(sse));
         List<String> deltas = new CopyOnWriteArrayList<>();
-        AssistantChatLlmClient.ChatResult result = client.chatStream(
-            List.of(Map.of("role", "user", "content", "hi")), List.of(), deltas::add);
+        AssistantChatLlmClient.ChatResult result = client.chat(
+            List.of(Map.of("role", "user", "content", "hi")), List.of(), Duration.ofSeconds(5), deltas::add);
         assertThat(deltas).containsExactly("Hello", " world");
         assertThat(result.content()).isEqualTo("Hello world");
         assertThat(result.toolCalls()).isEmpty();
@@ -87,7 +86,7 @@ class OpenAiAssistantChatLlmClientStreamTest {
             """;
         OpenAiAssistantChatLlmClient client = client(startStub(sse));
         AtomicReference<AssistantChatLlmClient.ChatResult> ref = new AtomicReference<>();
-        ref.set(client.chatStream(List.of(Map.of("role", "user", "content", "hi")), List.of(), t -> {
+        ref.set(client.chat(List.of(Map.of("role", "user", "content", "hi")), List.of(), Duration.ofSeconds(5), t -> {
         }));
         assertThat(ref.get().toolCalls()).hasSize(1);
         assertThat(ref.get().toolCalls().get(0).name()).isEqualTo("search_metrics");

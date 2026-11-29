@@ -51,6 +51,10 @@ public class McpToolTestService {
     }
 
     public ToolTestResponse test(String serviceId, String toolId, ToolTestRequest request) {
+        return test(serviceId, toolId, request, null);
+    }
+
+    public ToolTestResponse test(String serviceId, String toolId, ToolTestRequest request, Long deadlineNanos) {
         permissionService.requireMcpService(serviceId, Permission.EDIT);
         long start = System.currentTimeMillis();
         try {
@@ -83,7 +87,8 @@ public class McpToolTestService {
                 parameterBinder.bind(tool.toolType().getParameterType(), request.arguments()),
                 scopeItems,
                 metrics,
-                relations);
+                relations,
+                deadlineNanos);
             ToolExecutor executor = executorMap.get(tool.toolType());
             if (executor == null) {
                 throw new IllegalStateException(

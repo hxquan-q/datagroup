@@ -1,6 +1,7 @@
 package com.dati.semantic.repository.po;
 
 import com.dati.base.pojo.BasePO;
+import com.dati.semantic.domain.model.AssistantArtifacts;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -10,8 +11,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.io.Serial;
-import java.util.List;
-import java.util.Map;
+import java.time.Instant;
 
 /** One user or assistant message inside an assistant session. */
 @Setter
@@ -34,5 +34,10 @@ public class AssistantMessagePO extends BasePO {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "json")
-    private List<Map<String, Object>> proposals;
+    private AssistantArtifacts.Persisted artifacts;
+
+    @Column(columnDefinition = "text")
+    private String context;
+
+    private Instant attemptExpiresAt;
 }

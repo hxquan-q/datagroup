@@ -141,4 +141,11 @@ public class PermissionService {
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
         requireMcpService(po, permission);
     }
+
+    public boolean canMcpService(String serviceId, Permission permission) {
+        User user = RequestContext.getUser();
+        return user != null && mcpServiceDAO.findById(serviceId)
+            .map(po -> can(user.getId(), user.getName(), ResourceType.MCP_SERVICE, serviceId, permission, po.getCreatedBy()))
+            .orElse(false);
+    }
 }

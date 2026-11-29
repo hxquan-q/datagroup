@@ -1,52 +1,103 @@
-import { del, get, post, put } from "./http";
+import { del, get, http, post, put } from "./http";
 
-export interface AssistantProposal {
-  kind: string;
-  target_id: string;
-  target_name: string;
-  field: string;
-  current_value: string;
-  proposed_value: string;
-  reason: string;
-}
-
-export interface ChatOutcome {
-  session_id: string | null;
-  reply: string | null;
-  proposals: AssistantProposal[];
-  llm_configured: boolean;
-}
-
-export interface SessionVO {
+export type AssistantContext = { subject_id?: string; mcp_service_id?: string; datasource_id?: string; table_id?: string };
+export type AssistantConversation = { id: string; title: string | null; updated_at: string };
+export type AssistantSource = { kind: "subject" | "metric" | "term"; id: string; label: string; subject_id: string };
+export type AssistantCell = string | number | boolean | null;
+export type AssistantResult = { columns: string[]; rows: AssistantCell[][]; truncated: boolean };
+export type AssistantQueryReference = { id: string; arguments: { metric: string } };
+export type AssistantProposal = {
   id: string;
-  title: string;
-  updated_at: string | null;
+  status: "PENDING" | "APPLIED" | "REJECTED" | "SUPERSEDED";
+  change: {
+    kind: "metric" | "term"; target_name: string; field: string;
+    current_value: string; proposed_value: string; reason: string;
+  };
+};
+export type AssistantTurn = {
+  id: string;
+  message: string;
+  reply: string | null;
+  status: "RUNNING" | "SUCCEEDED" | "FAILED";
+  proposals: AssistantProposal[];
+  artifacts: { sources: AssistantSource[]; results: AssistantResult[]; queries: AssistantQueryReference[] };
+};
+type TurnRequest = { conversation_id: string } & ({ message: string; context?: AssistantContext } | { retry: true });
+type TurnResult = { turn: AssistantTurn; llm_configured: boolean };
+type StreamEvent = { name: string; data: string };
+
+const root = "/v1/assistant";
+const conversations = `${root}/sessions`;
+const conversationUrl = (id: string) => `${conversations}/${encodeURIComponent(id)}`;
+const CLIENT_TIMEOUT = 615_000;
+
+export const listAssistantConversations = () => get<AssistantConversation[]>(conversations);
+export const createAssistantConversation = () => post<AssistantConversation>(conversations);
+export const readAssistantConversation = (id: string) =>
+  get<{ conversation: AssistantConversation; turns: AssistantTurn[] }>(conversationUrl(id));
+export const renameAssistantConversation = (id: string, title: string) =>
+  http.patch<unknown, AssistantConversation>(conversationUrl(id), { title });
+export const deleteAssistantConversation = (id: string) => del<void>(conversationUrl(id));
+export const cancelAssistantTurn = (id: string) => del<void>(`${conversationUrl(id)}/active-turn`);
+export const rerunAssistantQuery = (conversationId: string, turnId: string, queryId: string) =>
+  post<AssistantResult[]>(
+    `${conversationUrl(conversationId)}/turns/${encodeURIComponent(turnId)}/queries/${encodeURIComponent(queryId)}`,
+    undefined, undefined, CLIENT_TIMEOUT,
+  );
+export const decideAssistantProposal = (id: string, decision: "apply" | "reject") =>
+  post<AssistantProposal>(`${root}/proposals/${encodeURIComponent(id)}/${decision}`);
+
+export async function* readAssistantEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<StreamEvent> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let name = "";
+  let data: string[] = [];
+  try {
+    while (true) {
+      const read = await reader.read();
+      if (read.done) break;
+      pending += decoder.decode(read.value, { stream: true });
+      let end: number;
+      while ((end = pending.indexOf("\n")) !== -1) {
+        const line = pending.slice(0, end).replace(/\r$/, "");
+        pending = pending.slice(end + 1);
+        if (!line) {
+          if (data.length) yield { name, data: data.join("\n") };
+          name = "";
+          data = [];
+        } else if (line.startsWith("event:")) {
+          name = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          data.push(line.slice(5).replace(/^ /, ""));
+        }
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
 }
 
-export interface MessageVO {
-  role: "user" | "assistant";
-  content: string;
-  proposals?: AssistantProposal[] | null;
-}
-
-export function assistantChat(sessionId: string | null, message: string) {
-  return post<ChatOutcome>("/v1/assistant/chat", { session_id: sessionId, message }, undefined, 300000);
-}
-
-export function listAssistantSessions() {
-  return get<SessionVO[]>("/v1/assistant/sessions");
-}
-
-export function getSessionMessages(sessionId: string) {
-  return get<MessageVO[]>(`/v1/assistant/sessions/${sessionId}/messages`);
-}
-
-export function deleteAssistantSession(sessionId: string) {
-  return del(`/v1/assistant/sessions/${sessionId}`);
-}
-
-export function applyAssistantProposal(proposal: AssistantProposal) {
-  return post<{ result: string }>("/v1/assistant/proposals/apply", proposal);
+export async function streamAssistantTurn(
+  request: TurnRequest, controller: AbortController, onDelta: (text: string) => void, onTool?: (tool: string) => void,
+) {
+  const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT);
+  try {
+    const body = await http.post<unknown, ReadableStream<Uint8Array>>(`${root}/chat`, request, {
+      adapter: "fetch", responseType: "stream", signal: controller.signal, timeout: CLIENT_TIMEOUT,
+      headers: { Accept: "text/event-stream" },
+    });
+    for await (const event of readAssistantEvents(body)) {
+      if (event.name === "delta") onDelta((JSON.parse(event.data) as { text: string }).text);
+      if (event.name === "status") onTool?.((JSON.parse(event.data) as { tool: string }).tool);
+      if (event.name === "done") return JSON.parse(event.data) as TurnResult;
+      if (event.name === "failed") throw new Error((JSON.parse(event.data) as { message: string }).message);
+    }
+    throw new Error("Assistant stream ended without a result");
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ---- admin configuration ----
@@ -123,58 +174,4 @@ export function updateAssistantSettings(data: { system_prompt: string | null; ma
 
 export function assistantAccess() {
   return get<{ admin: boolean }>("/v1/assistant/admin/access");
-}
-
-export interface StreamCallbacks {
-  onStatus?: (status: string) => void;
-  onDelta: (token: string) => void;
-  onDone: (outcome: ChatOutcome) => void;
-  onError: (message: string) => void;
-}
-
-/** Streams one assistant turn over SSE using fetch (POST bodies need no EventSource). */
-export async function streamAssistantChat(sessionId: string | null, message: string, callbacks: StreamCallbacks) {
-  const token = localStorage.getItem("access_token");
-  const base = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
-  const resp = await fetch(`${base}/v1/assistant/chat/stream`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({ session_id: sessionId, message }),
-  });
-  if (resp.status === 401) {
-    window.setTimeout(() => {
-      window.location.href = "/login";
-    }, 1200);
-    throw new Error("unauthorized");
-  }
-  if (!resp.ok || !resp.body) {
-    throw new Error(`stream failed: ${resp.status}`);
-  }
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const events = buffer.split("\n\n");
-    buffer = events.pop() ?? "";
-    for (const raw of events) {
-      let name = "";
-      const dataLines: string[] = [];
-      for (const line of raw.split("\n")) {
-        if (line.startsWith("event:")) name = line.slice(6).trim();
-        else if (line.startsWith("data:")) dataLines.push(line.slice(5).replace(/^ /, ""));
-      }
-      const data = dataLines.join("\n");
-      if (!data) continue;
-      if (name === "status") callbacks.onStatus?.(data);
-      else if (name === "delta") callbacks.onDelta(data);
-      else if (name === "done") callbacks.onDone(JSON.parse(data));
-      else if (name === "error") callbacks.onError(data);
-    }
-  }
 }
