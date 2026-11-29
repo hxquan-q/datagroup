@@ -463,6 +463,29 @@ export default {
     deleteConfirm: "确定删除验证样例「{name}」吗？",
   },
 
+  metadataSync: {
+    title: "同步历史",
+    syncNow: "立即同步",
+    syncFailed: "同步失败",
+    empty: "暂无同步记录",
+    table: "表",
+    change: "变更类型",
+    detail: "详情",
+    duration: "耗时 {ms}ms",
+    changeCount: "{count} 项变更",
+    status: {
+      UNCHANGED: "无变更",
+      CHANGED: "有变更",
+      PARTIAL: "部分失败",
+      FAILED: "失败",
+    },
+    changeType: {
+      COLUMN_ADDED: "新增列",
+      COLUMN_REMOVED: "删除列",
+      COLUMN_TYPE_CHANGED: "类型变更",
+      TABLE_SYNC_FAILED: "同步失败",
+    },
+  },
   tableInfo: {
     // 页面标题
     title: "表信息管理",

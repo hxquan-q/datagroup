@@ -463,6 +463,29 @@ export default {
     deleteConfirm: "Delete validation case \"{name}\"?",
   },
 
+  metadataSync: {
+    title: "Sync History",
+    syncNow: "Sync Now",
+    syncFailed: "Sync failed",
+    empty: "No sync runs yet",
+    table: "Table",
+    change: "Change",
+    detail: "Detail",
+    duration: "{ms}ms",
+    changeCount: "{count} changes",
+    status: {
+      UNCHANGED: "Unchanged",
+      CHANGED: "Changed",
+      PARTIAL: "Partial",
+      FAILED: "Failed",
+    },
+    changeType: {
+      COLUMN_ADDED: "Column added",
+      COLUMN_REMOVED: "Column removed",
+      COLUMN_TYPE_CHANGED: "Type changed",
+      TABLE_SYNC_FAILED: "Sync failed",
+    },
+  },
   tableInfo: {
     // Page Titles
     title: "Tables",

@@ -8,7 +8,7 @@ import { nextTick, onMounted, ref, computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { InputInstance } from "element-plus";
-import { Plus, Search, RefreshCw as Refresh, MoreHorizontal as MoreFilled, Copy as CopyDocument } from "@lucide/vue";
+import { Plus, Search, RefreshCw as Refresh, MoreHorizontal as MoreFilled, Copy as CopyDocument, History } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { copyToClipboard } from "~/utils/clipboard";
 import { listTableInfos, getAddedTables, batchAddTables, syncColumns, deleteTable, updateTable, type AddedTable, type TableInfoVO } from "~/api/tableinfo.ts";
@@ -38,6 +38,7 @@ const breadcrumbs = computed(() => [
 ]);
 
 const metadataDialogVisible = ref(false);
+const syncLogVisible = ref(false);
 const currentTable = ref<TableInfoVO | null>(null);
 
 // 添加表弹窗相关
@@ -322,6 +323,9 @@ onMounted(async () => {
         <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
           {{ t("common.refresh") }}
         </el-button>
+        <el-button :icon="History" @click="syncLogVisible = true">
+          {{ t("metadataSync.title") }}
+        </el-button>
         <el-button type="primary" :icon="Plus" @click="handleOpenAddTableDialog">
           {{ t("tableInfo.addTable") }}
         </el-button>
@@ -597,5 +601,7 @@ onMounted(async () => {
         </el-button>
       </template>
     </el-dialog>
+
+    <MetadataSyncLogDrawer v-model="syncLogVisible" :datasource-id="datasourceId" />
   </div>
 </template>

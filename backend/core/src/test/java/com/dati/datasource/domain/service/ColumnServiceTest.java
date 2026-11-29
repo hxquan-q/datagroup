@@ -366,6 +366,21 @@ class ColumnServiceTest {
     }
 
     @Test
+    @DisplayName("Sync columns - empty JDBC result means missing table, curated columns are preserved")
+    void syncColumns_shouldRejectEmptySchema() throws SQLException {
+        when(tableInfoDAO.findById(TestFixtures.TEST_TABLE_ID)).thenReturn(Optional.of(testTableInfoPO));
+        when(jdbcMetaService.getColumns(TestFixtures.TEST_DATASOURCE_ID, "public", "test_table"))
+            .thenReturn(List.of());
+
+        assertThatThrownBy(() -> columnService.syncColumns(TestFixtures.TEST_DATASOURCE_ID, TestFixtures.TEST_TABLE_ID, false))
+            .isInstanceOf(SQLException.class)
+            .hasMessageContaining("missing or unreadable");
+
+        verify(columnInfoDAO, never()).deleteAll(anyList());
+        verify(columnInfoDAO, never()).saveAll(anyList());
+    }
+
+    @Test
     @DisplayName("Sync columns - keeps existing column IDs and audit info")
     void syncColumns_shouldKeepExistingColumnIdsAndAudit() throws SQLException {
         // given
