@@ -23,7 +23,7 @@ public class AssistantProviderPO extends BaseResourcePO {
     @Column(name = "base_url", nullable = false, length = 512)
     private String baseUrl;
 
-    @Column(name = "api_key", length = 1024)
+    @Column(name = "api_key", length = 2048)
     private String apiKey;
 
     @ColumnDefault("true")

@@ -30,7 +30,7 @@ export interface MessageVO {
 }
 
 export function assistantChat(sessionId: string | null, message: string) {
-  return post<ChatOutcome>("/v1/assistant/chat", { session_id: sessionId, message }, undefined, 130000);
+  return post<ChatOutcome>("/v1/assistant/chat", { session_id: sessionId, message }, undefined, 300000);
 }
 
 export function listAssistantSessions() {
@@ -119,4 +119,8 @@ export function getAssistantSettings() {
 
 export function updateAssistantSettings(data: { system_prompt: string | null; max_rounds: number | null; timeout_seconds: number | null }) {
   return put("/v1/assistant/admin/settings", data);
+}
+
+export function assistantAccess() {
+  return get<{ admin: boolean }>("/v1/assistant/admin/access");
 }

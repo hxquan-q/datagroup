@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Assistant administration endpoints: model providers, models, behavior settings.
@@ -73,6 +74,17 @@ public class AssistantConfigController {
         this.permissionService = permissionService;
     }
 
+    private static String normalizeUrl(String url) {
+        if (url == null) {
+            return "";
+        }
+        String normalized = url.trim();
+        while (normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized;
+    }
+
     private void requireAdmin() {
         if (!permissionService.isAdmin(RequestContext.getUser().getName())) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
@@ -83,6 +95,12 @@ public class AssistantConfigController {
         return new ProviderVO(po.getId(), po.getName(), po.getBaseUrl(),
             AssistantConfigService.maskKey(EncryptionUtils.decrypt(po.getApiKey())),
             Boolean.TRUE.equals(po.getEnabled()), po.getDescription());
+    }
+
+    /** Whether the current user may manage the assistant. Open to any authenticated user. */
+    @GetMapping("/access")
+    public Map<String, Boolean> access() {
+        return Map.of("admin", permissionService.isAdmin(RequestContext.getUser().getName()));
     }
 
     @GetMapping("/providers")
@@ -111,7 +129,8 @@ public class AssistantConfigController {
         if (request.name() != null) {
             po.setName(request.name());
         }
-        boolean urlChanged = request.base_url() != null && !request.base_url().equals(po.getBaseUrl());
+        boolean urlChanged = request.base_url() != null
+            && !normalizeUrl(request.base_url()).equals(normalizeUrl(po.getBaseUrl()));
         if (request.base_url() != null) {
             po.setBaseUrl(request.base_url());
         }

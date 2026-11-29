@@ -35,8 +35,13 @@ public class AssistantConfigService {
     /** Effective model configuration: where to call, with what key, which model. */
     public record EffectiveConfig(String baseUrl, String apiKey, String model, String source) {
         public boolean usable() {
-            // The key is optional: local OpenAI-compatible servers often need none.
-            return baseUrl != null && !baseUrl.isBlank() && model != null && !model.isBlank();
+            if (baseUrl == null || baseUrl.isBlank() || model == null || model.isBlank()) {
+                return false;
+            }
+            // The key is optional for local OpenAI-compatible servers, but calling
+            // the hosted OpenAI endpoint without one can never succeed.
+            boolean keyless = apiKey == null || apiKey.isBlank();
+            return !keyless || !baseUrl.contains("api.openai.com");
         }
     }
 

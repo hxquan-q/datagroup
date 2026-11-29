@@ -22,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,6 +87,7 @@ public class AssistantChatService {
      * the model may call read-only catalog tools and draft proposals, and the
      * final reply is persisted. Sessions are owned by their creator.
      */
+    @org.springframework.transaction.annotation.Transactional
     public ChatOutcome chat(String sessionId, String message) {
         if (!llmClient.configured()) {
             return new ChatOutcome(sessionId, null, List.of(), false);
@@ -149,6 +151,7 @@ public class AssistantChatService {
     }
 
     private void persistMessage(String sessionId, String role, String content, List<Proposal> proposals) {
+        sessionDAO.touch(sessionId, Instant.now());
         AssistantMessagePO po = new AssistantMessagePO();
         po.setSessionId(sessionId);
         po.setRole(role);

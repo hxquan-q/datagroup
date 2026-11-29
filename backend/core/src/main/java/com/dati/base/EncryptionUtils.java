@@ -17,7 +17,7 @@ import java.util.Base64;
  */
 public class EncryptionUtils {
 
-    private static final String PREFIX = "enc:";
+    private static final String PREFIX = "enc:v1:";
     private static final int GCM_TAG_BITS = 128;
     private static final int IV_BYTES = 12;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -63,13 +63,39 @@ public class EncryptionUtils {
         }
     }
 
+    /**
+     * Last-resort key for development installs without any configured secret:
+     * generated once and stored next to the database, so restarts keep data
+     * readable while database copies alone do not expose credentials.
+     */
+    private static String persistedLocalKey() {
+        try {
+            java.nio.file.Path path = java.nio.file.Path.of(
+                System.getenv().getOrDefault("DATI_ENCRYPTION_KEY_FILE", "backend/app/db/.encryption-key"));
+            if (java.nio.file.Files.exists(path)) {
+                return java.nio.file.Files.readString(path).trim();
+            }
+            byte[] random = new byte[32];
+            RANDOM.nextBytes(random);
+            String generated = Base64.getEncoder().encodeToString(random);
+            java.nio.file.Files.createDirectories(path.getParent());
+            java.nio.file.Files.writeString(path, generated);
+            return generated;
+        } catch (Exception e) {
+            throw new IllegalStateException("local key persistence failed", e);
+        }
+    }
+
     private static SecretKeySpec key() {
         if (key == null) {
             synchronized (EncryptionUtils.class) {
                 if (key == null) {
                     String secret = System.getenv("DATI_ENCRYPTION_KEY");
                     if (secret == null || secret.isBlank()) {
-                        secret = System.getenv().getOrDefault("JWT_SECRET", "xiaoai-dev-only-insecure-key");
+                        secret = System.getenv("JWT_SECRET");
+                    }
+                    if (secret == null || secret.isBlank()) {
+                        secret = persistedLocalKey();
                     }
                     try {
                         byte[] hash = MessageDigest.getInstance("SHA-256")
