@@ -74,7 +74,7 @@ watch(
           <main id="main-content" ref="mainRef" tabindex="-1" class="app-main">
             <RouterView :key="'id' in route.params ? route.params.id : ''" />
           </main>
-          <FloatingAssistant v-if="authStore.isLoggedIn && route.path !== '/chat'" />
+          <FloatingAssistant v-if="authStore.isLoggedIn" v-show="route.path !== '/chat'" />
         </div>
       </div>
     </template>
