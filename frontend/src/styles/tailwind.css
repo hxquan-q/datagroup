@@ -4,9 +4,16 @@
 /* `dark:` utilities follow the `html.dark` class toggled by useDark(), like Element Plus. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-[data-slot="card"] {
-  border-radius: var(--radius-panel);
-  box-shadow: none;
+@layer base {
+  [data-slot="card"] {
+    --radius-xl: var(--radius-panel);
+  }
+}
+
+@layer utilities {
+  :where([data-slot="card"]).shadow-sm {
+    --tw-shadow: 0 0 transparent;
+  }
 }
 
 :where(.overflow-y-auto) > [role="dialog"].relative {
@@ -16,7 +23,7 @@
 /*
  * shadcn-vue theme tokens used by components/ui and components/ai-elements.
  * They resolve to Element Plus variables, so both light and dark mode follow
- * the palette defined in index.scss.
+ * the palette defined in tokens.css.
  */
 :root {
   --background: var(--ep-bg-color);
