@@ -38,13 +38,6 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/assistant-settings': RouteRecordInfo<
-      '/assistant-settings',
-      '/assistant-settings',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/datasources/': RouteRecordInfo<
       '/datasources/',
       '/datasources',
@@ -141,6 +134,16 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/settings': RouteRecordInfo<
+      '/settings',
+      '/settings',
+      Record<never, never>,
+      Record<never, never>,
+      | '/settings/api-keys'
+      | '/settings/assistant'
+      | '/settings/network-access'
+      | '/settings/playground'
+    >,
     '/settings/api-keys': RouteRecordInfo<
       '/settings/api-keys',
       '/settings/api-keys',
@@ -148,9 +151,23 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/settings/assistant': RouteRecordInfo<
+      '/settings/assistant',
+      '/settings/assistant',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/settings/network-access': RouteRecordInfo<
       '/settings/network-access',
       '/settings/network-access',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/settings/playground': RouteRecordInfo<
+      '/settings/playground',
+      '/settings/playground',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -232,14 +249,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/index.vue': {
       routes:
         | '/'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/assistant-settings.vue': {
-      routes:
-        | '/assistant-settings'
       views:
         | never
       pathParamNames:
@@ -355,6 +364,18 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | never
     }
+    'src/pages/settings.vue': {
+      routes:
+        | '/settings'
+        | '/settings/api-keys'
+        | '/settings/assistant'
+        | '/settings/network-access'
+        | '/settings/playground'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
     'src/pages/settings/api-keys.vue': {
       routes:
         | '/settings/api-keys'
@@ -363,9 +384,25 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | never
     }
+    'src/pages/settings/assistant.vue': {
+      routes:
+        | '/settings/assistant'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
     'src/pages/settings/network-access.vue': {
       routes:
         | '/settings/network-access'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/settings/playground.vue': {
+      routes:
+        | '/settings/playground'
       views:
         | never
       pathParamNames:

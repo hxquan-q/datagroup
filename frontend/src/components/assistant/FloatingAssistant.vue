@@ -298,7 +298,7 @@ function ignoreDictItem(item: AssistantDraftItem & { ignored?: boolean }) {
 
 function openSettings() {
   open.value = false;
-  void router.push("/assistant-settings");
+  void router.push("/settings/assistant");
 }
 </script>
 

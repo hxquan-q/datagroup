@@ -44,6 +44,7 @@ export async function streamPlaygroundChat(
   callbacks: PlaygroundStreamCallbacks,
   signal?: AbortSignal,
   modelId?: string,
+  reasoningEffort?: string,
 ): Promise<void> {
   const token = localStorage.getItem("access_token");
   const base = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
@@ -53,7 +54,7 @@ export async function streamPlaygroundChat(
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ message, history, model_id: modelId || undefined }),
+    body: JSON.stringify({ message, history, model_id: modelId || undefined, reasoning_effort: reasoningEffort || undefined }),
     signal,
   });
   if (resp.status === 401) {

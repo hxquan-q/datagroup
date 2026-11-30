@@ -66,7 +66,7 @@ public class PlaygroundController {
             RequestContext.setUser(user);
             try {
                 PlaygroundChatService.PlaygroundResult result = playgroundChatService.chat(
-                    serviceId, history, request.message(), request.modelId(),
+                    serviceId, history, request.message(), request.modelId(), request.reasoningEffort(),
                     trace -> send(emitter, "trace", JsonUtils.toJson(Map.of(
                         "name", trace.name(),
                         "arguments", trace.arguments(),

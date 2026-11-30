@@ -71,7 +71,7 @@ class PlaygroundChatServiceTest {
     @Test
     @DisplayName("chat: direct LLM reply without tool calls returns the reply and an empty trace")
     void chat_directReply() {
-        when(llmClient.chatStreaming(anyList(), anyList(), any()))
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome("直接回答", List.of()));
 
         try (MockedStatic<RequestContext> mocked = mockStatic(RequestContext.class)) {
@@ -92,7 +92,7 @@ class PlaygroundChatServiceTest {
             snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService, 6);
 
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of("keyword", "order"));
-        when(llmClient.chatStreaming(anyList(), anyList(), any()))
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)))
             .thenReturn(new LlmChatClient.ChatOutcome("共 3 张订单相关表", List.of()));
 
@@ -123,7 +123,7 @@ class PlaygroundChatServiceTest {
             snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService, 6);
 
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of());
-        when(llmClient.chatStreaming(anyList(), anyList(), any()))
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)))
             .thenReturn(new LlmChatClient.ChatOutcome("查询失败,换种问法试试", List.of()));
 
@@ -174,7 +174,7 @@ class PlaygroundChatServiceTest {
             snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService, 2);
 
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("c", "search_metadata", Map.of());
-        when(llmClient.chatStreaming(anyList(), anyList(), any()))
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)));
         when(snapshotToolResolver.resolve(any(), any()))
             .thenReturn(Optional.of(new SnapshotToolResolver.ResolvedTool(McpToolType.SEARCH_METADATA, null, "search_metadata")));

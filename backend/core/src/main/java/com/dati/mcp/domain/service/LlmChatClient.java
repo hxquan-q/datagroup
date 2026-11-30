@@ -32,4 +32,10 @@ public interface LlmChatClient {
                                       java.util.function.Consumer<String> onDelta) {
         return chat(messages, tools);
     }
+
+    /** Streaming variant with an explicit reasoning-effort hint for models that support it. */
+    default ChatOutcome chatStreaming(List<Map<String, Object>> messages, List<ToolSpec> tools,
+                                      java.util.function.Consumer<String> onDelta, String reasoningEffort) {
+        return chatStreaming(messages, tools, onDelta);
+    }
 }

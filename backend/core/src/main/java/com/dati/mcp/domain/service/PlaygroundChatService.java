@@ -99,19 +99,19 @@ public class PlaygroundChatService {
     /** Chat variant reporting each executed tool call as it completes, for streaming UIs. */
     public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message,
                                  java.util.function.Consumer<ToolTrace> onToolTrace) {
-        return doChat(serviceId, history, message, null, onToolTrace, delta -> { });
+        return doChat(serviceId, history, message, null, null, onToolTrace, delta -> { });
     }
 
     /** One chat turn with an explicit assistant model pick; null falls back to the default. */
     public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message,
-                                 String modelId,
+                                 String modelId, String reasoningEffort,
                                  java.util.function.Consumer<ToolTrace> onToolTrace,
                                  java.util.function.Consumer<String> onDelta) {
-        return doChat(serviceId, history, message, modelId, onToolTrace, onDelta);
+        return doChat(serviceId, history, message, modelId, reasoningEffort, onToolTrace, onDelta);
     }
 
     private PlaygroundResult doChat(String serviceId, List<Map<String, String>> history, String message,
-                                    String modelId,
+                                    String modelId, String reasoningEffort,
                                     java.util.function.Consumer<ToolTrace> onToolTrace,
                                     java.util.function.Consumer<String> onDelta) {
         LlmChatClient llmClient = clientFactory == null ? this.llmClient : clientFactory.create(modelId);
@@ -144,7 +144,7 @@ public class PlaygroundChatService {
 
         List<ToolTrace> traces = new ArrayList<>();
         for (int round = 0; round < maxRounds; round++) {
-            LlmChatClient.ChatOutcome outcome = llmClient.chatStreaming(messages, tools, onDelta);
+            LlmChatClient.ChatOutcome outcome = llmClient.chatStreaming(messages, tools, onDelta, reasoningEffort);
             if (!outcome.toolCalls().isEmpty()) {
                 log.info("Playground round {}: {}", round, outcome.toolCalls().stream()
                     .map(LlmChatClient.ToolCall::name).toList());

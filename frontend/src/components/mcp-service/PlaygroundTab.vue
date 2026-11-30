@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import { useLocalStorage } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import { Check, Copy, FlaskConical, RotateCcw } from "@lucide/vue";
 import { notifyError } from "~/api/http";
@@ -29,12 +30,15 @@ interface ChatTurn {
 
 const turns = ref<ChatTurn[]>([]);
 const models = ref<ModelVO[]>([]);
-const selectedModelId = ref("");
+const selectedModelId = useLocalStorage("xiaoai.playground.defaultModelId", "");
+const thinkingStrength = useLocalStorage("xiaoai.playground.thinkingStrength", "medium");
 (async () => {
   try {
     models.value = ((await listModels()) as unknown as ModelVO[]).filter(m => m.enabled !== false);
-    const def = models.value.find(m => m.is_default);
-    if (def) selectedModelId.value = def.id;
+    if (!selectedModelId.value) {
+      const def = models.value.find(m => m.is_default);
+      if (def) selectedModelId.value = def.id;
+    }
   } catch { /* model list unavailable (non-admin) — fall back to server default */ }
 })();
 const input = ref("");
@@ -97,7 +101,7 @@ async function handleSend(text?: string) {
       onError: (message) => {
         failed = message;
       },
-    }, activeAbort.signal, selectedModelId.value || undefined);
+    }, activeAbort.signal, selectedModelId.value || undefined, thinkingStrength.value || undefined);
     if (failed) {
       throw new Error(failed);
     }

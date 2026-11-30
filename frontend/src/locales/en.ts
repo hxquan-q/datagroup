@@ -77,6 +77,16 @@ export default {
     loginFailed: "Sign in failed",
   },
 
+  settings: {
+    nav: {
+      title: "Settings",
+      networkAccess: "Network",
+      apiKeys: "API Keys",
+      assistant: "AI Assistant",
+      playground: "Proving Ground",
+    },
+  },
+
   common: {
     loading: "Loading...",
     noPermission: "No permission to perform this action",
@@ -772,6 +782,19 @@ export default {
     confirmPublic: "All logged-in users will be able to read this resource. Enable public access?",
     publicTag: "Public",
     publicOn: "Resource is now public (read-only for all logged-in users)",
+  },
+
+  playgroundSettings: {
+    title: "Proving Ground Settings",
+    subtitle: "Default behavior for proving-ground chats (stored on this device)",
+    defaultModel: "Default model",
+    defaultModelHint: "Model picked by default in the proving ground; can be overridden per chat in the composer",
+    platformDefault: "Platform default",
+    thinkingStrength: "Thinking strength",
+    thinkingStrengthHint: "Passed to models that support it; higher means deeper reasoning but slower responses",
+    low: "Low",
+    medium: "Medium",
+    high: "High",
   },
 
   playground: {
