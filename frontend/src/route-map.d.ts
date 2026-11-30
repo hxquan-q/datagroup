@@ -148,6 +148,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/settings/network-access': RouteRecordInfo<
+      '/settings/network-access',
+      '/settings/network-access',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/subjects/': RouteRecordInfo<
       '/subjects/',
       '/subjects',
@@ -351,6 +358,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/settings/api-keys.vue': {
       routes:
         | '/settings/api-keys'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/settings/network-access.vue': {
+      routes:
+        | '/settings/network-access'
       views:
         | never
       pathParamNames:
