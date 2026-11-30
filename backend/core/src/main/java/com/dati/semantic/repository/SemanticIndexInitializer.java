@@ -34,10 +34,11 @@ public class SemanticIndexInitializer {
         this.analyzerConfig = analyzerConfig;
     }
 
-    boolean requiresRebuild() {
+    boolean initializeForBackfill() {
         ElasticsearchOperations operations = operationsProvider.getObject();
         IndexOperations indexOps = operations.indexOps(ElasticsearchDocument.class);
         if (!indexOps.exists()) {
+            createIndex(indexOps);
             return true;
         }
         reportExistingIndexState(indexOps, indexOps.getIndexCoordinates().getIndexName());
