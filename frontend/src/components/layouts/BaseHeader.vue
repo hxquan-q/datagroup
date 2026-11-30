@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { isDark, toggleDark } from "~/composables";
+import { isDark, toggleDark } from "~/composables/dark";
 import { BookOpen, KeyRound, LogOut, Moon, Sun } from "@lucide/vue";
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";

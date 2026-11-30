@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from "element-plus";
 import { Plus, Copy as DocumentCopy } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 import { copyToClipboard } from "~/utils/clipboard";
 import { notifyError } from "~/api/http";
 import { createApiKey, deleteApiKey, listApiKeys } from "~/api/auth";

@@ -15,7 +15,7 @@ import {
   updateValidationCase,
 } from "~/api/validation-case";
 import { notifyError } from "~/api/http";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 import ParameterInput from "~/components/mcp-service/ParameterInput.vue";
 
 const props = defineProps<{ subjectId: string }>();

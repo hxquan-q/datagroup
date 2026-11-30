@@ -938,10 +938,11 @@ src/
 │   ├── template-decorations.ts     # {{var}} / {{#if}} 语法高亮装饰器
 │   ├── sql-highlight.ts            # SQL 自定义高亮样式
 │   └── completions/                # 模板自动补全
+│       ├── __tests__/
+│       │   ├── template-completions.test.ts
+│       │   └── template-auto-close.test.ts
 │       ├── template-completions.ts
-│       ├── template-completions.test.ts
-│       ├── template-auto-close.ts
-│       └── template-auto-close.test.ts
+│       └── template-auto-close.ts
 ├── utils/
 │   └── stripEmpty.ts               # 去除空值字段（null/undefined/""/[]），写工具提交前使用
 └── pages/mcp-services/

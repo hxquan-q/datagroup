@@ -6,6 +6,17 @@ import autoImport from "./.eslintrc-auto-import.json" with { type: "json" };
 // Vendored shadcn-vue / AI Elements sources and generated files are not linted.
 const VENDORED = ["src/components/ui/**", "src/components/ai-elements/**"];
 
+const COMPOSABLES_BY_FILE = {
+  name: "~/composables",
+  message: "Import composables from their own file, e.g. ~/composables/datetime.",
+};
+
+const UI_LAYER = {
+  regex: "(^~/components/ui|/components/ui|^(\\.\\.?/)+ui)(/|$)",
+  message:
+    "components/ui is the vendored shadcn-vue layer for AI Elements. Use Element Plus or components/common instead.",
+};
+
 export default defineConfigWithVueTs(
   {
     name: "app/files-to-lint",
@@ -47,21 +58,18 @@ export default defineConfigWithVueTs(
     },
   },
   {
+    name: "app/imports",
+    files: ["src/**/*.{ts,tsx,vue}"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: [COMPOSABLES_BY_FILE] }],
+    },
+  },
+  {
     name: "app/component-layers",
     files: ["src/pages/**/*.{ts,tsx,vue}", "src/components/**/*.{ts,tsx,vue}"],
     rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              regex: "(^~/components/ui|/components/ui|^(\\.\\.?/)+ui)(/|$)",
-              message:
-                "components/ui is the vendored shadcn-vue layer for AI Elements. Use Element Plus or components/common instead.",
-            },
-          ],
-        },
-      ],
+      // A later config replaces the rule options of an earlier one, so the paths repeat here.
+      "no-restricted-imports": ["error", { paths: [COMPOSABLES_BY_FILE], patterns: [UI_LAYER] }],
     },
   },
   skipFormatting,

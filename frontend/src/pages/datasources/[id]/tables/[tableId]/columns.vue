@@ -28,7 +28,7 @@ import {
   type ColumnValueVO,
 } from "~/api/column";
 import { useSystemStore } from "~/stores/system";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 import { notifyError } from "~/api/http";
 import { getDataSource } from "~/api/datasource";
 import { getTableInfo } from "~/api/tableinfo";

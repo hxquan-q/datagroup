@@ -1,8 +1,8 @@
-// frontend/src/utils/codemirror/completions/template-completions.test.ts
+// frontend/src/utils/codemirror/completions/__tests__/template-completions.test.ts
 import { describe, it, expect } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { CompletionContext } from "@codemirror/autocomplete";
-import { templateCompletions } from "./template-completions";
+import { templateCompletions } from "../template-completions";
 
 /** Create a CompletionContext: cursor is at `|` in the document string. */
 function ctx(docWithPipe: string): CompletionContext {

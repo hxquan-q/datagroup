@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { assistantPage, assistantSourcePath, subjectTab } from "./assistantRoute";
+import { assistantPage, assistantSourcePath, subjectTab } from "../assistantRoute";
 
 it("extracts all supported route contexts from current route parameters", () => {
   expect(assistantPage("/subjects/s/terms", { id: "s" }).context).toEqual({ subject_id: "s" });

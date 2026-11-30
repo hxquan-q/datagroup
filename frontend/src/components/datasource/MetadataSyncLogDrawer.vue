@@ -6,7 +6,7 @@ import {
   triggerMetadataSync,
   type MetadataSyncLogVO,
 } from "~/api/metadata-sync";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 import { notifyError } from "~/api/http";
 
 const props = defineProps<{

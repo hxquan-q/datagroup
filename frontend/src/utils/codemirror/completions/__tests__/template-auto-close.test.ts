@@ -1,6 +1,6 @@
-// frontend/src/utils/codemirror/completions/template-auto-close.test.ts
+// frontend/src/utils/codemirror/completions/__tests__/template-auto-close.test.ts
 import { describe, it, expect } from "vitest";
-import { detectIfClose } from "./template-auto-close";
+import { detectIfClose } from "../template-auto-close";
 
 describe("detectIfClose", () => {
   it("returns indent when }} completes {{#if condition", () => {

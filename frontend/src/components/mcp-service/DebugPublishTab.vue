@@ -6,7 +6,7 @@ import { RotateCw as RefreshRight } from "@lucide/vue";
 import { notifyError } from "~/api/http";
 import type { McpServiceSnapshotVO, McpServiceVO } from "~/api/mcp-service";
 import { getMcpServiceSnapshots, rollbackMcpService } from "~/api/mcp-service";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 
 const props = defineProps<{
   serviceId: string;

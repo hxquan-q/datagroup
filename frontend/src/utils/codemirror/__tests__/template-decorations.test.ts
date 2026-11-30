@@ -1,6 +1,6 @@
-// frontend/src/utils/codemirror/template-decorations.test.ts
+// frontend/src/utils/codemirror/__tests__/template-decorations.test.ts
 import { describe, it, expect } from "vitest";
-import { detectUnclosedRanges } from "./template-decorations";
+import { detectUnclosedRanges } from "../template-decorations";
 
 describe("detectUnclosedRanges", () => {
   // ---- closed: no errors ----

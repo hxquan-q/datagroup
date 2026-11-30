@@ -17,7 +17,7 @@ import {
 import { getDashboardOverview, type DashboardDailyCount } from "~/api/dashboard";
 import { listMcpServices } from "~/api/mcp-service";
 import { dashboardKeys, mcpServiceKeys } from "~/api/query-keys";
-import { useChartColors } from "~/composables";
+import { useChartColors } from "~/composables/useChartColors";
 
 const { t, locale } = useI18n();
 const router = useRouter();

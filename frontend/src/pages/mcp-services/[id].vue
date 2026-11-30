@@ -24,7 +24,7 @@ import { listPrompts } from "~/api/mcp-prompt";
 import DiffSummaryList from "~/components/mcp-service/DiffSummaryList.vue";
 import PublishHealthCheck from "~/components/mcp-service/PublishHealthCheck.vue";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
