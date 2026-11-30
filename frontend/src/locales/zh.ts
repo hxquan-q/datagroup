@@ -312,6 +312,10 @@ export default {
     addProvider: "添加提供商",
     editProvider: "编辑提供商",
     addModel: "添加模型",
+    models: "模型",
+    modelName: "模型名称",
+    defaultModel: "默认模型",
+    makeDefault: "设为默认模型",
     providerName: "提供商名称",
     providerDesc: "备注（可选）",
     apiKeyKeep: "留空则保持原密钥不变",
@@ -331,6 +335,7 @@ export default {
     timeout: "请求超时（秒）",
   },
   assistantChat: {
+    emptyTitle: "我是你的语义配置助手",
     title: "AI 语义助手",
     newChat: "新会话",
     history: "历史会话",
@@ -768,7 +773,11 @@ export default {
   },
 
   playground: {
-    empty: "输入问题开始试玩，例如：有哪些表？订单量是多少？",
+    emptyTitle: "试炼场",
+    suggestion1: "有哪些表？",
+    suggestion2: "一次通过率是多少？",
+    suggestion3: "按产线分组看一次通过率",
+    empty: "输入问题开始试炼，例如：有哪些表？订单量是多少？",
     placeholder: "输入问题，Enter 发送，Shift+Enter 换行",
     send: "发送",
     reset: "清空对话",
@@ -860,7 +869,7 @@ export default {
       prompts: "Prompts",
       version: "版本管理",
       usageStats: "用量统计",
-      playground: "试玩台",
+      playground: "试炼场",
     },
     stats: {
       title: "用量统计",

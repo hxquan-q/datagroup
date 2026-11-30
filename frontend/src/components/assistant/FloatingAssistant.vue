@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ElMessageBox } from "element-plus";
-import { History, Link, MessageCircleMore, Paperclip, Pencil, Plus, RotateCcw, Settings, Square, Trash2, X } from "@lucide/vue";
+import { History, Link, MessageCircleMore, Paperclip, Pencil, Plus, RotateCcw, Settings, Sparkles, Square, Trash2, X } from "@lucide/vue";
 import {
   assistantAccess, cancelAssistantTurn, createAssistantConversation, decideAssistantProposal, deleteAssistantConversation,
   listAssistantConversations, readAssistantConversation, renameAssistantConversation, streamAssistantTurn,
@@ -348,7 +348,13 @@ function openSettings() {
           <Conversation v-loading="loading" class="flex-1 min-h-0">
             <ConversationContent>
               <ConversationEmptyState v-if="!turns.length && !busy">
-                <p class="text-[13px] text-muted-foreground">{{ t("assistantChat.empty") }}</p>
+                <div class="flex flex-col items-center gap-2 px-6 py-10 text-center">
+                  <div class="w-11 h-11 rounded-xl bg-[var(--ep-color-primary-light-9)] flex items-center justify-center">
+                    <Sparkles :size="20" class="text-[var(--ep-color-primary)]" />
+                  </div>
+                  <p class="text-sm font-semibold">{{ t("assistantChat.emptyTitle") }}</p>
+                  <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[300px]">{{ t("assistantChat.empty") }}</p>
+                </div>
               </ConversationEmptyState>
 
               <template v-for="turn in turns" :key="turn.id">

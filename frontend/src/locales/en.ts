@@ -312,6 +312,10 @@ export default {
     addProvider: "Add provider",
     editProvider: "Edit provider",
     addModel: "Add model",
+    models: "Models",
+    modelName: "Model name",
+    defaultModel: "Default model",
+    makeDefault: "Set as default",
     providerName: "Provider name",
     providerDesc: "Description (optional)",
     apiKeyKeep: "Leave blank to keep the existing key",
@@ -331,6 +335,7 @@ export default {
     timeout: "Timeout (seconds)",
   },
   assistantChat: {
+    emptyTitle: "Your semantic configuration assistant",
     title: "AI Semantic Assistant",
     newChat: "New chat",
     history: "History",
@@ -768,6 +773,10 @@ export default {
   },
 
   playground: {
+    emptyTitle: "Proving Ground",
+    suggestion1: "What tables are there?",
+    suggestion2: "What is the first pass yield?",
+    suggestion3: "First pass yield grouped by line",
     empty: "Ask a question to start, e.g.: what tables exist? how many orders?",
     placeholder: "Type a question. Enter to send, Shift+Enter for newline",
     send: "Send",
@@ -860,7 +869,7 @@ export default {
       prompts: "Prompts",
       version: "Version History",
       usageStats: "Usage Stats",
-      playground: "Playground",
+      playground: "Proving Ground",
     },
     stats: {
       title: "Usage Stats",
