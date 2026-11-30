@@ -637,19 +637,13 @@ function relayout() {
 }
 
 watch(
-  [visibleTables, displayEdges, layoutNonce],
-  () => {
+  [searchQuery, visibleTables, displayEdges, layoutNonce],
+  ([query], previous) => {
+    if (previous?.length && query !== previous[0]) clearFocus();
     rebuildLayout();
   },
   { immediate: true },
 );
-watch([searchQuery], () => {
-  selectedKey.value = "";
-  focusedTableId.value = "";
-  focusedColumn.value = "";
-  focusedColumnTableId.value = "";
-  hoveredTableId.value = "";
-});
 watch(hoveredTableId, () => {
   applyVisualState();
 });
