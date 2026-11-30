@@ -253,6 +253,7 @@ async function generateDictDraft() {
   dictBusy.value = true;
   try {
     const resp = await previewAssistant(dictSubject.value, dictBase64.value, dictInstructions.value);
+    dictItemsSubject.value = dictSubject.value;
     dictItems.value = resp.items.map(item => ({ ...item }));
     dictDialog.value = false;
     if (!resp.items.length) notifyError(new Error("empty"), t("assistant.empty"));
@@ -263,13 +264,31 @@ async function generateDictDraft() {
   }
 }
 
+const dictItemsSubject = ref("");
+const dictApplying = ref(false);
+
 async function applyDictItem(item: AssistantDraftItem & { applied?: boolean; ignored?: boolean }) {
-  if (item.applied || item.ignored) return;
+  if (item.applied || item.ignored || dictApplying.value) return;
   try {
-    await applyAssistantItem(dictSubject.value, item);
+    if (item.current_value) {
+      await ElMessageBox.confirm(t("assistant.confirmChange"), t("assistant.apply"), { type: "warning" });
+    }
+  } catch {
+    return;
+  }
+  dictApplying.value = true;
+  try {
+    await applyAssistantItem(dictItemsSubject.value, item);
     item.applied = true;
+    for (const sibling of dictItems.value) {
+      if (sibling !== item && !sibling.applied && sibling.target_key === item.target_key && sibling.field === item.field) {
+        sibling.current_value = item.suggested_value;
+      }
+    }
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
+  } finally {
+    dictApplying.value = false;
   }
 }
 
@@ -375,7 +394,7 @@ function openSettings() {
                 </dl>
                 <p v-if="item.evidence" class="text-xs text-muted-foreground">{{ item.evidence }}</p>
                 <div v-if="!item.applied">
-                  <el-button size="small" type="primary" @click="applyDictItem(item)">{{ t("assistant.apply") }}</el-button>
+                  <el-button size="small" type="primary" :disabled="dictApplying" @click="applyDictItem(item)">{{ t("assistant.apply") }}</el-button>
                   <el-button size="small" @click="ignoreDictItem(item)">{{ t("assistantChat.reject") }}</el-button>
                 </div>
                 <el-tag v-else size="small" type="success">{{ t("assistant.applied") }}</el-tag>
