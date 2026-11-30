@@ -148,43 +148,47 @@ onMounted(loadMetrics);
         </div>
       </template>
       <el-table :data="metrics" class="console-list-table w-full">
-        <el-table-column prop="code" :label="t('metric.code')" min-width="170">
+        <el-table-column prop="code" :label="t('metric.code')" min-width="115">
           <template #default="{ row }">
             <ListCellText :value="row.code" mono />
           </template>
         </el-table-column>
-        <el-table-column prop="name" :label="t('common.name')" min-width="180">
+        <el-table-column prop="name" :label="t('common.name')" min-width="120">
           <template #default="{ row }"><ListCellText :value="row.name" /></template>
         </el-table-column>
-        <el-table-column prop="owner" :label="t('metric.owner')" width="110">
+        <el-table-column prop="owner" :label="t('metric.owner')" min-width="72">
           <template #default="{ row }"><ListCellText :value="row.owner || '-'" /></template>
         </el-table-column>
-        <el-table-column prop="grain" :label="t('metric.grain')" width="130">
+        <el-table-column prop="grain" :label="t('metric.grain')" min-width="80">
           <template #default="{ row }"><ListCellText :value="row.grain || '-'" /></template>
         </el-table-column>
-        <el-table-column :label="t('metric.allowedDimensions')" min-width="180">
+        <el-table-column :label="t('metric.allowedDimensions')" min-width="84">
           <template #default="{ row }"
             ><ListCellText :value="row.allowed_dimensions?.join(', ') || '-'"
           /></template>
         </el-table-column>
-        <el-table-column :label="t('metric.revision')" width="90" align="center">
+        <el-table-column :label="t('metric.revision')" width="68" align="center">
           <template #default="{ row }">v{{ row.revision || 1 }}</template>
         </el-table-column>
-        <el-table-column :label="t('common.updatedAt')" width="190">
-          <template #default="{ row }">{{
-            row.updated_at ? formatDateTime(row.updated_at) : "-"
-          }}</template>
+        <el-table-column :label="t('common.updatedAt')" width="170">
+          <template #default="{ row }">
+            <ListCellText :value="row.updated_at ? formatDateTime(row.updated_at) : '-'" />
+          </template>
         </el-table-column>
         <!-- @vue-generic {MetricVO} -->
-        <el-table-column :label="t('common.actions')" min-width="210" fixed="right" align="right">
+        <el-table-column :label="t('common.actions')" width="166" align="right">
           <template #default="{ row }">
-            <el-button type="primary" link @click="openJoinPlan(row)">{{
-              t("metric.joinPlan")
-            }}</el-button>
-            <el-button type="primary" link @click="openEdit(row)">{{ t("common.edit") }}</el-button>
-            <el-button type="danger" link @click="removeMetric(row)">{{
-              t("common.delete")
-            }}</el-button>
+            <div class="table-actions !gap-1.5">
+              <el-button class="!px-0" type="primary" link @click="openJoinPlan(row)">{{
+                t("metric.joinPlan")
+              }}</el-button>
+              <el-button class="!ml-0 !px-0" type="primary" link @click="openEdit(row)">{{
+                t("common.edit")
+              }}</el-button>
+              <el-button class="!ml-0 !px-0" type="danger" link @click="removeMetric(row)">{{
+                t("common.delete")
+              }}</el-button>
+            </div>
           </template>
         </el-table-column>
         <template #empty>

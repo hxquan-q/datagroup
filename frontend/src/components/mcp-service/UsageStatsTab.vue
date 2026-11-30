@@ -517,7 +517,7 @@ watch(
           </el-table-column>
 
           <!-- @vue-generic {McpInvocationLogVO} -->
-          <el-table-column :label="t('common.actions')" width="90" fixed="right" align="center">
+          <el-table-column :label="t('common.actions')" width="90" align="right">
             <template #default="{ row }">
               <el-button type="primary" link size="small" @click.stop="openLogDetail(row)">
                 {{ t("common.detail") }}

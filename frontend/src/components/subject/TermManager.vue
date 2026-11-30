@@ -724,13 +724,13 @@ onMounted(() => {
           </template>
         </el-table-column>
         <!-- @vue-generic {TermVO} -->
-        <el-table-column :label="t('common.actions')" min-width="180" fixed="right" align="right">
+        <el-table-column :label="t('common.actions')" width="155" align="right">
           <template #default="{ row }">
             <div class="table-actions">
-              <el-button link type="primary" @click="handleOpenAddRelationDialog(row)">
+              <el-button class="!px-0" link type="primary" @click="handleOpenAddRelationDialog(row)">
                 {{ t("subject.addRelation") }}
               </el-button>
-              <el-button link type="primary" @click="handleOpenTermDialog(row)">
+              <el-button class="!ml-0 !px-0" link type="primary" @click="handleOpenTermDialog(row)">
                 {{ t("common.edit") }}
               </el-button>
               <el-dropdown trigger="click">
