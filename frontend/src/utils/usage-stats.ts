@@ -10,6 +10,13 @@ function toUtcDay(date: string): number {
   return Date.parse(`${date}T00:00:00Z`);
 }
 
+function formatLocalDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function fillDailyTrendGaps(items: DailyStatItem[]): DailyTrendRow[] {
   const sorted = [...items].sort((a, b) => a.date.localeCompare(b.date));
   if (sorted.length < 2) {
@@ -43,12 +50,35 @@ export interface TrendSparkPoint {
   value: number;
 }
 
-export function toTrendSparkPoints(stats: McpUsageStatsVO | null | undefined): TrendSparkPoint[] {
-  if (!stats?.daily_trend?.length) {
+export function toTrendSparkPoints(
+  stats: McpUsageStatsVO | null | undefined,
+  days = 15,
+  endDate?: string,
+): TrendSparkPoint[] {
+  if (!stats || days <= 0) {
     return [];
   }
-  return fillDailyTrendGaps(stats.daily_trend).map((item) => ({
-    label: item.date,
-    value: item.total_calls,
-  }));
+
+  const callsByDate = new Map<string, number>();
+  let latestDate = endDate ?? formatLocalDate(new Date());
+  for (const item of stats.daily_trend ?? []) {
+    callsByDate.set(item.date, item.total_calls);
+    if (item.date > latestDate) {
+      latestDate = item.date;
+    }
+  }
+
+  const endTs = toUtcDay(latestDate);
+  const startTs = endTs - (days - 1) * DAY_MS;
+  const points: TrendSparkPoint[] = [];
+
+  for (let timestamp = startTs; timestamp <= endTs; timestamp += DAY_MS) {
+    const date = new Date(timestamp).toISOString().slice(0, 10);
+    points.push({
+      label: date,
+      value: callsByDate.get(date) ?? 0,
+    });
+  }
+
+  return points;
 }

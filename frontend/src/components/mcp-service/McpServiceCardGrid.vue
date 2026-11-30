@@ -43,7 +43,7 @@ function isStatsPending(index: number): boolean {
 }
 
 function trendPoints(index: number) {
-  return toTrendSparkPoints(statsOf(index));
+  return toTrendSparkPoints(statsOf(index), TREND_DAYS);
 }
 
 function trendColor(index: number): string {
@@ -97,11 +97,47 @@ const emptyDescription = computed(() =>
           <span v-if="isStatsPending(index)" class="count-skeleton"></span>
           <template v-else>{{ statsOf(index)?.total_calls ?? 0 }}</template>
         </div>
-        <div v-if="trendPoints(index).length" class="card-sparkline-wrap">
-          <div class="card-sparkline">
+        <div v-if="!isStatsPending(index) && trendPoints(index).length" class="card-sparkline-wrap">
+          <div
+            class="card-sparkline"
+            role="img"
+            :aria-label="`${service.name}: ${t('mcpService.stats.trendTitle')}`"
+          >
             <SparklineChart :points="trendPoints(index)" :color="trendColor(index)" :height="42" />
           </div>
-          <span class="card-trend-caption">{{ t("mcpService.cardTrendCaption") }}</span>
+          <div @click.stop @keydown.enter.stop @keydown.space.stop>
+            <el-popover placement="bottom-end" :width="230" trigger="click">
+              <template #reference>
+                <button
+                  type="button"
+                  class="card-trend-caption"
+                  :aria-label="`${service.name}: ${t('mcpService.stats.trendTitle')}`"
+                >
+                  {{ t("mcpService.cardTrendCaption") }}
+                </button>
+              </template>
+              <div
+                class="card-trend-table-wrap"
+                tabindex="0"
+                :aria-label="`${service.name}: ${t('mcpService.stats.trendTitle')}`"
+              >
+                <table class="card-trend-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ t("home.stats.trendDate") }}</th>
+                      <th scope="col">{{ t("mcpService.cardTrendCalls") }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="point in trendPoints(index)" :key="point.label">
+                      <td>{{ point.label }}</td>
+                      <td>{{ point.value }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </el-popover>
+          </div>
         </div>
       </div>
 
@@ -127,7 +163,7 @@ const emptyDescription = computed(() =>
 <style scoped>
 .service-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
 }
 
@@ -208,9 +244,52 @@ const emptyDescription = computed(() =>
 }
 
 .card-trend-caption {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ep-text-color-placeholder);
+  cursor: pointer;
   font-size: 10px;
   line-height: 1.2;
-  color: var(--ep-text-color-placeholder);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.card-trend-caption:focus-visible {
+  outline: 2px solid var(--ep-color-primary);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.card-trend-table-wrap {
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.card-trend-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.card-trend-table th,
+.card-trend-table td {
+  padding: 5px 6px;
+  text-align: left;
+}
+
+.card-trend-table th {
+  color: var(--ep-text-color-secondary);
+  font-weight: 650;
+}
+
+.card-trend-table td {
+  color: var(--ep-text-color-regular);
+}
+
+.card-trend-table th:last-child,
+.card-trend-table td:last-child {
+  text-align: right;
 }
 
 .card-count {
@@ -262,6 +341,12 @@ const emptyDescription = computed(() =>
 
 .card-empty {
   padding: 32px 0;
+}
+
+@media (width < 1100px) {
+  .service-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (width < 768px) {
