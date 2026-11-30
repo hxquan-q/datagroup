@@ -1,13 +1,14 @@
 package com.dati.semantic.repository;
 
 import com.dati.semantic.domain.service.SemanticIndexRebuildService;
+import com.dati.semantic.search.ConditionalOnSearchEngine;
+import com.dati.semantic.search.SearchEngineMode;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty(name = "xiaoai.search.engine", havingValue = "elasticsearch")
+@ConditionalOnSearchEngine(SearchEngineMode.ELASTICSEARCH)
 class ElasticsearchSearchBootstrap implements ApplicationRunner {
     private final SemanticIndexInitializer initializer;
     private final SemanticIndexRebuildService rebuild;

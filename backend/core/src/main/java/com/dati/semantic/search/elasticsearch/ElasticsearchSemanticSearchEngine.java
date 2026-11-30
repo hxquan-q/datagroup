@@ -6,11 +6,12 @@ import com.dati.semantic.domain.SemanticEntityType;
 import com.dati.semantic.repository.SemanticIndexInitializer;
 import com.dati.semantic.repository.dao.SemanticSearchDAO;
 import com.dati.semantic.repository.po.ElasticsearchDocument;
+import com.dati.semantic.search.ConditionalOnSearchEngine;
+import com.dati.semantic.search.SearchEngineMode;
 import com.dati.semantic.search.EntityReference;
 import com.dati.semantic.search.SemanticSearchDocument;
 import com.dati.semantic.search.SemanticSearchEngine;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -41,7 +42,7 @@ import java.util.Set;
  */
 @Slf4j
 @Service
-@ConditionalOnProperty(name = "xiaoai.search.engine", havingValue = "elasticsearch")
+@ConditionalOnSearchEngine(SearchEngineMode.ELASTICSEARCH)
 public class ElasticsearchSemanticSearchEngine implements SemanticSearchEngine {
 
     private final SemanticSearchDAO semanticSearchDAO;

@@ -2,9 +2,10 @@ package com.dati.semantic.repository;
 
 import com.dati.config.ElasticsearchAnalyzerConfig;
 import com.dati.semantic.repository.po.ElasticsearchDocument;
+import com.dati.semantic.search.ConditionalOnSearchEngine;
+import com.dati.semantic.search.SearchEngineMode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.IndexOperations;
 import org.springframework.data.elasticsearch.core.query.Query;
@@ -21,7 +22,7 @@ import java.util.Map;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "xiaoai.search.engine", havingValue = "elasticsearch")
+@ConditionalOnSearchEngine(SearchEngineMode.ELASTICSEARCH)
 public class SemanticIndexInitializer {
 
     private final ObjectProvider<ElasticsearchOperations> operationsProvider;
