@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useLocalStorage } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
@@ -10,6 +11,8 @@ import { datasourceKeys } from "~/api/query-keys";
 import { Plus, RefreshCw as Refresh } from "@lucide/vue";
 import AuthDialog from "~/components/common/AuthDialog.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
+import ViewModeToggle from "~/components/common/ViewModeToggle.vue";
+import DatasourceCardGrid from "~/components/datasource/DatasourceCardGrid.vue";
 import { notifyError } from "~/api/http";
 import { useListRoute } from "~/composables/useWorkspaceRoute";
 
@@ -18,6 +21,7 @@ const router = useRouter();
 const queryClient = useQueryClient();
 
 const dialogVisible = ref(false);
+const viewMode = useLocalStorage<"table" | "cards">("xiaoai.datasources.view", "table");
 const currentDatasource = ref<DatasourceVO | null>(null);
 const listRoute = useListRoute();
 const searchKeyword = ref(listRoute.initial.keyword);
@@ -145,6 +149,7 @@ const handleDialogSuccess = () => {
         <p>{{ t("datasource.subtitle") }}</p>
       </div>
       <div class="heading-actions">
+        <ViewModeToggle v-model="viewMode" />
         <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
           {{ t("common.refresh") }}
         </el-button>
@@ -159,6 +164,7 @@ const handleDialogSuccess = () => {
       :total="total"
       :page="page"
       :page-size="pageSize"
+      :frameless="viewMode === 'cards'"
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >
@@ -170,7 +176,14 @@ const handleDialogSuccess = () => {
           @clear="handleClearSearch"
         />
       </template>
+      <DatasourceCardGrid
+        v-if="viewMode === 'cards'"
+        :datasources="datasourceList"
+        :has-filter="!!appliedKeyword"
+        @table-manage="handleTableManage"
+      />
       <DatasourceTable
+        v-else
         :data="datasourceList"
         :has-filter="!!appliedKeyword"
         @edit="handleEdit"

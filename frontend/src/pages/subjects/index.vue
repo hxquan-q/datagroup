@@ -5,6 +5,7 @@ meta:
 
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
+import { useLocalStorage } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
@@ -14,12 +15,15 @@ import { notifyError } from "~/api/http";
 import { Plus, RefreshCw as Refresh } from "@lucide/vue";
 import AuthDialog from "~/components/common/AuthDialog.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
+import ViewModeToggle from "~/components/common/ViewModeToggle.vue";
+import SubjectCardGrid from "~/components/subject/SubjectCardGrid.vue";
 import { useListRoute } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
 const router = useRouter();
 
 const loading = ref(false);
+const viewMode = useLocalStorage<"table" | "cards">("xiaoai.subjects.view", "table");
 const subjectList = ref<SubjectVO[]>([]);
 const dialogVisible = ref(false);
 const currentSubject = ref<SubjectVO | null>(null);
@@ -135,6 +139,7 @@ onMounted(() => {
         <p>{{ t("subject.subtitle") }}</p>
       </div>
       <div class="heading-actions">
+        <ViewModeToggle v-model="viewMode" />
         <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
           {{ t("common.refresh") }}
         </el-button>
@@ -149,6 +154,7 @@ onMounted(() => {
       :total="total"
       :page="page"
       :page-size="pageSize"
+      :frameless="viewMode === 'cards'"
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >
@@ -160,7 +166,14 @@ onMounted(() => {
           @clear="handleClearSearch"
         />
       </template>
+      <SubjectCardGrid
+        v-if="viewMode === 'cards'"
+        :subjects="subjectList"
+        :has-filter="!!searchKeyword"
+        @detail="handleDetail"
+      />
       <SubjectTable
+        v-else
         :data="subjectList"
         :has-filter="!!searchKeyword"
         @detail="handleDetail"

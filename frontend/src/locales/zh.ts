@@ -126,6 +126,10 @@ export default {
     discard: "放弃修改",
     breadcrumbs: "面包屑导航",
     noSearchResults: "没有符合搜索条件的结果",
+    tableUnit: "张表",
+    viewToggle: "视图切换",
+    viewTable: "表格视图",
+    viewCards: "卡片视图",
     lastModifiedAt: "最后修改于：{time}",
 
     // 通用字段

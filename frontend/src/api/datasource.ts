@@ -12,6 +12,7 @@ export type DatasourceVO = OpenapiDatasourceVO &
     jdbc_url: string;
     username: string;
     type: string;
+    table_count?: number;
   };
 
 // Create/update payload; edit-mode connection tests include id so the backend can reuse the stored password
