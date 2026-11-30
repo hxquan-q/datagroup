@@ -177,8 +177,14 @@ class McpServicePublishServiceTest {
         publisher.publish(serviceId, "First release");
         setDraftRevision(metric, 2);
         assertMetricRevision(assistant, endpoint, 1);
+        configured.stream().filter(tool -> tool.getToolType() == McpToolType.SEARCH_SEMANTICS)
+            .findFirst().orElseThrow().setEnabled(false);
         publisher.publish(serviceId, "Second release");
         assertMetricRevision(assistant, endpoint, 2);
+        var disabledSearch = endpoint.handle(testServicePO.getCode(), """
+            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_semantics","arguments":{}}}
+            """, null, "2025-11-25", "127.0.0.1");
+        assertThat(((McpSchema.JSONRPCResponse) disabledSearch.body()).error().message()).contains("Unknown tool: search_semantics");
         publisher.rollback(serviceId, 1, null);
         assertThat(testServicePO.getActiveVersionNumber()).isEqualTo(3);
         assertMetricRevision(assistant, endpoint, 1);

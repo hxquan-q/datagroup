@@ -9,6 +9,7 @@ import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.service.InspectMetricExecutor;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
+import com.dati.mcp.domain.service.SemanticMetricSearch;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.server.pojo.MetricExecution;
@@ -28,6 +29,7 @@ import java.util.Set;
 
 @Component
 public class AssistantGovernedQuery {
+    private static final int MAX_SEARCH_RESULTS = 20;
     private static final int MAX_ROWS = 50;
     private static final int MAX_COLUMNS = 24;
     private static final Set<String> QUERY_FIELDS = Set.of("metric", "arguments", "dimensions");
@@ -46,21 +48,22 @@ public class AssistantGovernedQuery {
     }
 
     public List<SemanticCatalog.SemanticMetric> search(String serviceId, String keyword, String subjectId) {
-        var arguments = Map.<String, Object>of("keywords", keyword.isBlank() ? List.of() : List.of(keyword));
-        return ((SemanticCatalog) execute(serviceId, McpToolType.SEARCH_SEMANTICS, arguments, null, subjectId,
-            Permission.VIEW)).metrics();
+        var content = activeSnapshot(serviceId, Permission.VIEW);
+        var readable = new HashMap<String, Boolean>();
+        var metrics = metrics(content).stream()
+            .filter(metric -> subjectId == null || subjectId.isBlank() || subjectId.equals(metric.subjectId()))
+            .filter(metric -> readable.computeIfAbsent(metric.subjectId(), id -> permissions.canSubject(id, Permission.VIEW)))
+            .toList();
+        return SemanticMetricSearch.search(metrics, List.of(keyword), MAX_SEARCH_RESULTS);
     }
 
     public MetricInspection inspect(String serviceId, String metric) {
-        return (MetricInspection) execute(serviceId, McpToolType.INSPECT_METRIC, Map.of("metric", metric), null,
-            null, Permission.EDIT);
+        return (MetricInspection) execute(serviceId, McpToolType.INSPECT_METRIC, Map.of("metric", metric), null);
     }
 
     public MetricInspection.MetricDetail detail(String serviceId, String metricId) {
         var content = activeSnapshot(serviceId, Permission.VIEW);
-        List<MetricDraft> metrics = content.getMetrics() == null ? List.of()
-            : content.getMetrics();
-        return metrics.stream()
+        return metrics(content).stream()
             .filter(metric -> metricId.equals(metric.metricId()) && permissions.canSubject(metric.subjectId(), Permission.VIEW))
             .findFirst().map(InspectMetricExecutor::describe)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, metricId));
@@ -74,23 +77,20 @@ public class AssistantGovernedQuery {
         if (!(args.get("metric") instanceof String metric) || metric.isBlank() || !QUERY_FIELDS.containsAll(args.keySet())) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "governed metric arguments");
         }
-        var result = (MetricExecution) execute(serviceId, McpToolType.QUERY_METRIC, args, deadlineNanos,
-            null, Permission.EDIT);
+        var result = (MetricExecution) execute(serviceId, McpToolType.QUERY_METRIC, args, deadlineNanos);
         return result.execution().results().stream()
             .filter(item -> item instanceof StatementResult.SelectResult select && select.success())
             .map(item -> view((StatementResult.SelectResult) item)).limit(1).toList();
     }
 
-    private ToolTestData execute(String serviceId, McpToolType type, Map<String, Object> args, Long deadlineNanos,
-                                 String subjectId, Permission requiredPermission) {
-        var content = activeSnapshot(serviceId, requiredPermission);
+    private ToolTestData execute(String serviceId, McpToolType type, Map<String, Object> args, Long deadlineNanos) {
+        var content = activeSnapshot(serviceId, Permission.EDIT);
         var tool = dispatcher.resolve(content, type.getToolName()).filter(resolved -> resolved.toolType() == type)
             .orElseThrow(() -> new DatiException(ErrorCode.MS_TOOL_DISABLED, type.getToolName()));
         var readable = new HashMap<String, Boolean>();
         try {
             return dispatcher.execute(serviceId, content, tool, args, deadlineNanos,
-                id -> (subjectId == null || subjectId.isBlank() || subjectId.equals(id))
-                    && readable.computeIfAbsent(id, key -> permissions.canSubject(key, Permission.VIEW)));
+                id -> readable.computeIfAbsent(id, key -> permissions.canSubject(key, Permission.VIEW)));
         } catch (ToolExecuteException e) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getMessage());
         }
@@ -107,6 +107,10 @@ public class AssistantGovernedQuery {
             throw new DatiException(ErrorCode.MS_SERVICE_STATUS_INVALID, service.getStatus());
         }
         return content;
+    }
+
+    private static List<MetricDraft> metrics(SnapshotContent content) {
+        return content.getMetrics() == null ? List.of() : content.getMetrics();
     }
 
     private QueryResult view(StatementResult.SelectResult result) {

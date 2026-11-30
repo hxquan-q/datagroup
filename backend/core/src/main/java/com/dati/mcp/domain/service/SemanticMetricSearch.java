@@ -10,13 +10,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-final class SemanticMetricSearch {
+public final class SemanticMetricSearch {
 
     private SemanticMetricSearch() {
     }
 
-    static List<SemanticCatalog.SemanticMetric> search(List<McpServiceSnapshot.MetricDraft> metrics,
-                                                       List<String> rawKeywords, int maxResults) {
+    public static List<SemanticCatalog.SemanticMetric> search(List<McpServiceSnapshot.MetricDraft> metrics,
+                                                              List<String> rawKeywords, int maxResults) {
         List<String> keywords = rawKeywords == null ? List.of() : rawKeywords.stream()
             .map(keyword -> keyword == null ? "" : keyword.toLowerCase(Locale.ROOT).trim())
             .filter(keyword -> !keyword.isEmpty())
