@@ -101,7 +101,7 @@ const handleDialogSaved = () => {
 
 <template>
   <div class="flex flex-col gap-3">
-    <div class="custom-toolbar flex items-center gap-3 px-3.5 py-2.5">
+    <div class="console-card-toolbar">
       <el-input
         v-model="searchQuery"
         :placeholder="t('mcpService.tool.searchPlaceholder')"
@@ -129,23 +129,26 @@ const handleDialogSaved = () => {
       :description="t('mcpService.tool.emptyCustom')"
     />
 
-    <div v-else class="custom-list">
-      <div
-        v-for="tool in filteredTools"
-        :key="tool.id"
-        class="custom-card flex items-start gap-4 px-[18px] py-4"
-      >
+    <div v-else class="console-card-grid">
+      <div v-for="tool in filteredTools" :key="tool.id" class="console-card">
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-2 mb-1">
-            <span class="custom-title">{{ tool.title || tool.name }}</span>
-            <code class="custom-name">{{ tool.name }}</code>
-            <el-tag size="small" type="info">{{
+            <span class="console-card-title truncate" :title="tool.title || tool.name">{{
+              tool.title || tool.name
+            }}</span>
+            <ListCellText :value="tool.name" mono />
+            <el-tag size="small" type="info" class="shrink-0">{{
               t("mcpService.tool.type.PARAMETERIZED_SQL")
             }}</el-tag>
           </div>
-          <p class="custom-desc">{{ tool.description }}</p>
+          <p class="console-card-description" :title="tool.description">{{ tool.description }}</p>
 
-          <div v-if="tool.config" class="flex items-center gap-1.5 mt-2 text-xs custom-meta-color">
+          <div
+            v-if="tool.config"
+            class="console-cell-scroll mt-2 text-xs custom-meta-color"
+            tabindex="0"
+            :aria-label="t('common.detail')"
+          >
             <span class="flex items-center gap-1">
               <el-icon><Coin /></el-icon>
               {{
@@ -164,7 +167,7 @@ const handleDialogSaved = () => {
           </div>
         </div>
 
-        <div class="tool-actions flex items-center gap-2 shrink-0">
+        <div class="console-card-actions">
           <el-button
             link
             class="tool-action-button"
@@ -214,11 +217,6 @@ const handleDialogSaved = () => {
 </template>
 
 <style scoped>
-.custom-toolbar {
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 12px;
-  background: var(--ep-bg-color);
-}
 .search-input {
   width: 240px;
 }
@@ -226,35 +224,6 @@ const handleDialogSaved = () => {
   font-size: 13px;
   color: var(--ep-text-color-secondary);
   flex: 1;
-}
-.custom-list {
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 12px;
-  background: var(--ep-bg-color);
-  overflow: hidden;
-}
-.custom-card {
-  border-bottom: 1px solid var(--ep-border-color-lighter);
-}
-.custom-card:last-child {
-  border-bottom: none;
-}
-.custom-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ep-text-color-primary);
-}
-.custom-name {
-  font-size: 12px;
-  color: var(--ep-text-color-secondary);
-  background: var(--ep-fill-color);
-  padding: 1px 6px;
-  border-radius: 4px;
-}
-.custom-desc {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--ep-text-color-secondary);
 }
 .custom-meta-color {
   color: var(--ep-text-color-secondary);
@@ -302,20 +271,5 @@ const handleDialogSaved = () => {
 .action-delete:hover {
   color: var(--ep-color-danger);
   background: var(--ep-color-danger-light-9);
-}
-
-@media (max-width: 640px) {
-  .custom-card {
-    flex-direction: column;
-  }
-
-  .custom-card > div:first-child {
-    width: 100%;
-  }
-
-  .custom-card .tool-actions {
-    align-self: flex-end;
-    flex-wrap: wrap;
-  }
 }
 </style>

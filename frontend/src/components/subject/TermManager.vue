@@ -637,12 +637,9 @@ onMounted(() => {
             />
           </template>
         </el-table-column>
-        <el-table-column
-          prop="description"
-          :label="t('common.description')"
-          min-width="220"
-          show-overflow-tooltip
-        />
+        <el-table-column prop="description" :label="t('common.description')" min-width="220">
+          <template #default="{ row }"><ListCellText :value="row.description" /></template>
+        </el-table-column>
         <!-- @vue-generic {TermVO} -->
         <el-table-column :label="t('subject.linkedEntities')" width="300">
           <template #default="{ row }">
@@ -727,13 +724,18 @@ onMounted(() => {
           </template>
         </el-table-column>
         <!-- @vue-generic {TermVO} -->
-        <el-table-column :label="t('common.actions')" min-width="180" fixed="right" align="right">
+        <el-table-column :label="t('common.actions')" width="155" align="right">
           <template #default="{ row }">
             <div class="table-actions">
-              <el-button link type="primary" @click="handleOpenAddRelationDialog(row)">
+              <el-button
+                class="!px-0"
+                link
+                type="primary"
+                @click="handleOpenAddRelationDialog(row)"
+              >
                 {{ t("subject.addRelation") }}
               </el-button>
-              <el-button link type="primary" @click="handleOpenTermDialog(row)">
+              <el-button class="!ml-0 !px-0" link type="primary" @click="handleOpenTermDialog(row)">
                 {{ t("common.edit") }}
               </el-button>
               <el-dropdown trigger="click">
@@ -866,14 +868,12 @@ onMounted(() => {
                   @row-click="handleRowClick"
                 >
                   <el-table-column type="selection" width="42" />
-                  <el-table-column
-                    prop="name"
-                    :label="t('common.name')"
-                    min-width="140"
-                    show-overflow-tooltip
-                  >
+                  <el-table-column prop="name" :label="t('common.name')" min-width="140">
                     <template #default="{ row }">
-                      <span class="font-medium text-[var(--ep-text-color-primary)]">
+                      <span
+                        class="font-medium text-[var(--ep-text-color-primary)]"
+                        :title="row.name"
+                      >
                         {{ row.name }}
                       </span>
                     </template>

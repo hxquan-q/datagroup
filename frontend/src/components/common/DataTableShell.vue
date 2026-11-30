@@ -1,20 +1,25 @@
 <script setup lang="ts">
+import { useWindowSize } from "@vueuse/core";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
+const { width } = useWindowSize();
 
 interface Props {
   loading?: boolean;
-  total: number;
-  page: number;
-  pageSize: number;
+  total?: number;
+  page?: number;
+  pageSize?: number;
   pageSizes?: number[];
   compact?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   loading: false,
+  total: 0,
+  page: 1,
+  pageSize: 10,
   pageSizes: () => [10, 20, 50, 100],
   compact: false,
 });
@@ -48,7 +53,9 @@ const emit = defineEmits<{
         {{ t("common.total", { total }) }}
       </span>
       <el-pagination
+        class="data-table-pagination"
         :layout="paginationLayout"
+        :pager-count="width <= 768 ? 5 : 7"
         :disabled="props.loading"
         :current-page="page"
         :page-size="pageSize"
@@ -113,12 +120,18 @@ const emit = defineEmits<{
 
 .data-table-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   /* padding via Tailwind py-3.5 px-4 on template */
   border-top: 1px solid var(--ep-border-color-lighter);
   flex-shrink: 0;
+}
+
+.data-table-pagination {
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .data-table-shell--compact .data-table-footer {
@@ -134,6 +147,11 @@ const emit = defineEmits<{
   .data-table-footer {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .data-table-pagination :deep(:is(.ep-pagination__sizes, .el-pagination__sizes)) {
+    flex: 0 0 100%;
+    margin-inline: 0;
   }
 }
 </style>

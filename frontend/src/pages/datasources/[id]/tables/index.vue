@@ -377,12 +377,7 @@ onMounted(async () => {
       </template>
       <el-table :data="tableList" stripe class="console-list-table w-full">
         <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column
-          prop="name"
-          :label="t('common.tableName')"
-          min-width="180"
-          show-overflow-tooltip
-        >
+        <el-table-column prop="name" :label="t('common.tableName')" min-width="150">
           <template #default="{ row }">
             <div class="group inline-flex items-center gap-1.5 max-w-full">
               <el-button
@@ -403,32 +398,29 @@ onMounted(async () => {
             </div>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.aliases')" min-width="260">
+        <el-table-column :label="t('common.aliases')" min-width="170">
           <template #default="{ row }">
             <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
           </template>
         </el-table-column>
-        <el-table-column
-          prop="description"
-          :label="t('common.description')"
-          min-width="150"
-          show-overflow-tooltip
-        />
-        <el-table-column prop="schema" :label="t('common.schema')" min-width="120" />
-        <el-table-column prop="updated_at" :label="t('common.updatedAt')" min-width="140">
+        <el-table-column prop="description" :label="t('common.description')" min-width="120">
+          <template #default="{ row }"><ListCellText :value="row.description" /></template>
+        </el-table-column>
+        <el-table-column prop="schema" :label="t('common.schema')" min-width="110" />
+        <el-table-column prop="updated_at" :label="t('common.updatedAt')" width="170">
           <template #default="{ row }">
-            {{ formatDateTime(row.updated_at) }}
+            <ListCellText :value="formatDateTime(row.updated_at)" />
           </template>
         </el-table-column>
         <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column :label="t('common.actions')" min-width="200" fixed="right" align="right">
+        <el-table-column :label="t('common.actions')" width="154" align="right">
           <template #default="{ row }">
             <div class="table-actions">
-              <el-button type="primary" link @click="handleColumnManage(row)">
+              <el-button class="!px-0" type="primary" link @click="handleColumnManage(row)">
                 {{ t("tableInfo.columnSettings") }}
               </el-button>
 
-              <el-button link type="primary" @click="handleConfigMetadata(row)">
+              <el-button class="!ml-0 !px-0" link type="primary" @click="handleConfigMetadata(row)">
                 {{ t("common.edit") }}
               </el-button>
 

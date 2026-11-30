@@ -110,27 +110,37 @@ const getDbTypeLabel = (type?: string) => {
                   — {{ tbl.description }}</span
                 >
               </div>
-              <el-table v-if="tbl.columns?.length" :data="tbl.columns" border size="small">
-                <el-table-column prop="name" label="Column" width="140" />
-                <el-table-column prop="type" label="Type" width="120" />
-                <el-table-column prop="comment" label="Comment" min-width="120" />
+              <el-table v-if="tbl.columns?.length" :data="tbl.columns" class="console-list-table">
+                <el-table-column prop="name" label="Column" width="140">
+                  <template #default="{ row }"><ListCellText :value="row.name" /></template>
+                </el-table-column>
+                <el-table-column prop="type" label="Type" width="120">
+                  <template #default="{ row }"><ListCellText :value="row.type" mono /></template>
+                </el-table-column>
+                <el-table-column prop="comment" label="Comment" min-width="120">
+                  <template #default="{ row }"><ListCellText :value="row.comment" /></template>
+                </el-table-column>
                 <el-table-column label="Aliases" width="140">
                   <template #default="{ row }">
-                    <el-tag v-for="a in row.aliases" :key="a" size="small" class="mr-1">{{
-                      a
-                    }}</el-tag>
+                    <div class="console-result-tags">
+                      <el-tag v-for="value in row.aliases" :key="value" size="small">
+                        {{ value }}
+                      </el-tag>
+                    </div>
                   </template>
                 </el-table-column>
                 <el-table-column label="Sample Values" min-width="160">
                   <template #default="{ row }">
-                    <el-tag
-                      v-for="v in row.sample_values"
-                      :key="v"
-                      size="small"
-                      type="info"
-                      class="mr-1"
-                      >{{ v }}</el-tag
-                    >
+                    <div class="console-result-tags">
+                      <el-tag
+                        v-for="value in row.sample_values"
+                        :key="value"
+                        size="small"
+                        type="info"
+                      >
+                        {{ value }}
+                      </el-tag>
+                    </div>
                   </template>
                 </el-table-column>
               </el-table>

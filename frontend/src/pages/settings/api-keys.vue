@@ -195,7 +195,7 @@ onMounted(loadKeys);
 
         <el-table-column prop="key_mask" :label="t('apiKeys.key')" min-width="180">
           <template #default="{ row }">
-            <span class="font-mono text-sm">{{ row.key_mask }}</span>
+            <ListCellText :value="row.key_mask" mono />
           </template>
         </el-table-column>
 
@@ -226,7 +226,7 @@ onMounted(loadKeys);
         </el-table-column>
 
         <!-- @vue-generic {ApiKey} -->
-        <el-table-column :label="t('common.actions')" min-width="100" align="right" fixed="right">
+        <el-table-column :label="t('common.actions')" width="84" align="right">
           <template #default="{ row }">
             <ListRowActions
               :actions="[

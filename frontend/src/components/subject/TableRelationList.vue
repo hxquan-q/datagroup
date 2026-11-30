@@ -366,16 +366,22 @@ onMounted(() => {
       <el-table-column :label="t('metric.revision')" width="85" align="center">
         <template #default="{ row }">v{{ row.revision || 1 }}</template>
       </el-table-column>
-      <el-table-column :label="t('common.updatedAt')" width="165">
-        <template #default="{ row }">{{
-          row.updated_at ? formatDateTime(row.updated_at) : "-"
-        }}</template>
+      <el-table-column :label="t('common.updatedAt')" width="170">
+        <template #default="{ row }">
+          <ListCellText :value="row.updated_at ? formatDateTime(row.updated_at) : '-'" />
+        </template>
       </el-table-column>
       <!-- @vue-generic {TableRelationVO} -->
-      <el-table-column :label="t('common.actions')" width="140" fixed="right">
+      <el-table-column :label="t('common.actions')" width="110" align="right">
         <template #default="{ row }">
-          <el-button type="primary" link @click="openEdit(row)">{{ t("common.edit") }}</el-button>
-          <el-button type="danger" link @click="remove(row)">{{ t("common.delete") }}</el-button>
+          <div class="table-actions !gap-1.5">
+            <el-button type="primary" link class="!px-0" @click="openEdit(row)">{{
+              t("common.edit")
+            }}</el-button>
+            <el-button type="danger" link class="!ml-0 !px-0" @click="remove(row)">{{
+              t("common.delete")
+            }}</el-button>
+          </div>
         </template>
       </el-table-column>
       <template #empty

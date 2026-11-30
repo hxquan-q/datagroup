@@ -149,9 +149,7 @@ onMounted(() => {
 
 <template>
   <div v-loading="loading" class="flex flex-col gap-4">
-    <div
-      class="flex items-center justify-end pb-2 border-b border-[var(--ep-border-color-lighter)]"
-    >
+    <div class="console-card-toolbar justify-end">
       <el-button type="primary" :icon="Plus" :disabled="saving" @click="addDialogVisible = true">
         {{ t("mcpService.dataScope.addScope") }}
       </el-button>
@@ -159,11 +157,11 @@ onMounted(() => {
 
     <el-empty v-if="items.length === 0" :description="t('mcpService.dataScope.empty')" />
 
-    <div v-else class="flex flex-col gap-2">
+    <div v-else class="console-card-grid">
       <div
         v-for="(item, index) in items"
         :key="item.id || `${item.scope_type}-${item.reference_id}-${index}`"
-        class="scope-item flex flex-wrap items-start justify-between gap-3 rounded-lg border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] px-4 py-3"
+        class="console-card"
       >
         <div class="flex min-w-0 flex-1 items-start gap-3">
           <el-icon class="scope-icon" :class="item.scope_type === 'SUBJECT' ? 'subject' : ''">
@@ -171,9 +169,10 @@ onMounted(() => {
             <IconMenu v-else />
           </el-icon>
           <div class="flex min-w-0 flex-col gap-1.5">
-            <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <div class="flex min-w-0 items-center gap-2">
               <router-link
-                class="truncate text-sm font-semibold text-[var(--ep-color-primary)] hover:underline"
+                class="console-card-title truncate hover:underline"
+                :title="item.reference_name"
                 :to="
                   item.scope_type === 'SUBJECT'
                     ? `/subjects/${item.reference_id}`
@@ -184,6 +183,7 @@ onMounted(() => {
               </router-link>
               <el-tag
                 size="small"
+                class="shrink-0"
                 :type="item.scope_type === 'DATA_SOURCE' ? 'primary' : 'success'"
               >
                 {{ scopeTypeLabel(item.scope_type) }}
@@ -192,7 +192,7 @@ onMounted(() => {
             <div
               class="flex min-w-0 items-center gap-1.5 text-xs text-[var(--ep-text-color-placeholder)]"
             >
-              <span class="font-mono text-[11px] leading-none">{{ item.reference_id }}</span>
+              <ListCellText :value="item.reference_id" mono />
               <button
                 type="button"
                 class="inline-flex items-center justify-center p-0.5 text-[var(--ep-text-color-placeholder)] hover:text-[var(--ep-color-primary)] bg-transparent border-0 cursor-pointer rounded transition-colors"
@@ -238,7 +238,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="flex shrink-0 items-center gap-1">
+        <div class="console-card-actions">
           <el-button
             link
             type="danger"

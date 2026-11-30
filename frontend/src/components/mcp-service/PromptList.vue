@@ -80,9 +80,7 @@ const handleDialogSaved = () => {
 
 <template>
   <div class="flex flex-col gap-3">
-    <div
-      class="flex items-center gap-3 px-3.5 py-2.5 border border-[var(--ep-border-color-lighter)] rounded-lg bg-[var(--ep-bg-color)]"
-    >
+    <div class="console-card-toolbar">
       <el-input
         v-model="searchQuery"
         :placeholder="t('mcpService.prompt.searchPlaceholder')"
@@ -107,31 +105,34 @@ const handleDialogSaved = () => {
       :description="t('mcpService.prompt.empty')"
     />
 
-    <div
-      v-else
-      class="border border-[var(--ep-border-color-lighter)] rounded-lg bg-[var(--ep-bg-color)] overflow-hidden"
-    >
-      <div
-        v-for="prompt in filteredPrompts"
-        :key="prompt.id"
-        class="flex items-start gap-4 px-[18px] py-4 border-b border-[var(--ep-border-color-lighter)] last:border-b-0"
-      >
+    <div v-else class="console-card-grid">
+      <div v-for="prompt in filteredPrompts" :key="prompt.id" class="console-card">
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-2 mb-1">
-            <span class="text-sm font-semibold text-[var(--ep-text-color-primary)]">{{
-              prompt.name
-            }}</span>
-            <span class="text-xs text-[var(--ep-text-color-secondary)]">{{
+            <span class="console-card-title truncate" :title="prompt.name">{{ prompt.name }}</span>
+            <span class="shrink-0 text-xs text-[var(--ep-text-color-secondary)]">{{
               t("mcpService.prompt.paramCount", { count: prompt.parameters?.length ?? 0 })
             }}</span>
           </div>
-          <p class="text-[13px] text-[var(--ep-text-color-secondary)]">{{ prompt.description }}</p>
+          <p class="console-card-description" :title="prompt.description">
+            {{ prompt.description }}
+          </p>
         </div>
-        <div class="flex items-center gap-3.5 shrink-0">
-          <el-icon class="action-icon" @click="handleEdit(prompt)"><Edit /></el-icon>
-          <el-icon class="action-icon action-delete" @click="handleDelete(prompt)"
-            ><Delete
-          /></el-icon>
+        <div class="console-card-actions">
+          <el-button
+            link
+            type="primary"
+            :icon="Edit"
+            :aria-label="t('common.edit')"
+            @click="handleEdit(prompt)"
+          />
+          <el-button
+            link
+            type="danger"
+            :icon="Delete"
+            :aria-label="t('common.delete')"
+            @click="handleDelete(prompt)"
+          />
           <el-switch :model-value="prompt.enabled" @change="handleToggle(prompt)" />
         </div>
       </div>
@@ -148,15 +149,6 @@ const handleDialogSaved = () => {
 </template>
 
 <style scoped>
-.action-icon {
-  cursor: pointer;
-  color: var(--ep-text-color-secondary);
-  font-size: 17px;
-  transition: color 0.15s;
-}
-.action-icon:hover {
-  color: var(--ep-color-primary);
-}
 .action-delete:hover {
   color: var(--ep-color-danger);
 }

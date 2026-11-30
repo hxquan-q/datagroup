@@ -188,7 +188,7 @@ const handleSave = async () => {
             size="small"
             border
             max-height="220"
-            class="param-table"
+            class="console-list-table"
           >
             <el-table-column prop="name" :label="t('common.name')" width="180">
               <template #default="{ row }">
@@ -214,7 +214,7 @@ const handleSave = async () => {
                 />
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.actions')" min-width="80" align="center">
+            <el-table-column :label="t('common.actions')" min-width="80" align="right">
               <template #default="{ $index }">
                 <el-button
                   size="small"
@@ -272,8 +272,5 @@ h4::before {
   height: 14px;
   background-color: var(--ep-color-primary);
   border-radius: 2px;
-}
-.param-table :deep(.el-table__cell) {
-  padding: 8px 0;
 }
 </style>

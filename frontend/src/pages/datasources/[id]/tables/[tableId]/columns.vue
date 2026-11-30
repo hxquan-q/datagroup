@@ -717,8 +717,9 @@ onMounted(async () => {
           prop="description"
           :label="t('column.description')"
           min-width="140"
-          show-overflow-tooltip
-        />
+        >
+          <template #default="{ row }"><ListCellText :value="row.description" /></template>
+        </el-table-column>
         <!-- 值匹配开关 -->
         <!-- @vue-generic {TableColumnVO} -->
         <el-table-column
@@ -914,11 +915,11 @@ onMounted(async () => {
           <el-table
             :data="displayedColumnValues"
             stripe
-            style="width: 100%"
+            class="console-list-table w-full"
             :max-height="tableMaxHeight"
           >
             <!-- @vue-generic {EditableColumnValue} -->
-            <el-table-column :label="t('column.valueLabel')" min-width="180" show-overflow-tooltip>
+            <el-table-column :label="t('column.valueLabel')" min-width="180">
               <template #default="{ row, $index }">
                 <div class="flex items-center gap-2">
                   <el-tag v-if="row._isDraft" size="small" type="success">
@@ -932,7 +933,7 @@ onMounted(async () => {
                     @keyup.enter="handleConfirmDraftValue(row)"
                     @keyup.esc="handleCancelDraftValue"
                   />
-                  <span v-else>{{ row.value }}</span>
+                  <ListCellText v-else :value="row.value" />
                 </div>
               </template>
             </el-table-column>
@@ -941,7 +942,7 @@ onMounted(async () => {
             <!-- @vue-generic {EditableColumnValue} -->
             <el-table-column :label="t('column.synonyms')" min-width="220">
               <template #default="{ row }">
-                <div class="flex flex-wrap gap-1 items-center">
+                <div class="console-cell-scroll" tabindex="0" :aria-label="t('column.synonyms')">
                   <el-tag
                     v-for="syn in row.synonyms"
                     :key="syn"

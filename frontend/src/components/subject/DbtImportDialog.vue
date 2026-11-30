@@ -180,7 +180,12 @@ async function apply() {
             {{ t("dbtImport.counts", counts) }}
           </p>
         </div>
-        <el-table :data="preview.items" border max-height="420" :empty-text="t('dbtImport.empty')">
+        <el-table
+          :data="preview.items"
+          class="console-list-table"
+          max-height="420"
+          :empty-text="t('dbtImport.empty')"
+        >
           <!-- @vue-generic {DbtImportItem} -->
           <el-table-column width="54" align="center">
             <template #default="{ row }">
@@ -196,9 +201,11 @@ async function apply() {
           <!-- @vue-generic {DbtImportItem} -->
           <el-table-column :label="t('dbtImport.item')" min-width="145">
             <template #default="{ row }">
-              <div class="break-all font-medium">{{ row.name || "—" }}</div>
-              <div class="text-xs text-[var(--ep-text-color-secondary)]">
-                {{ t(`dbtImport.kinds.${row.kind}`) }}
+              <div class="flex min-w-0 items-center gap-2">
+                <ListCellText class="font-medium" :value="row.name || '—'" />
+                <span class="shrink-0 text-xs text-[var(--ep-text-color-secondary)]">
+                  {{ t(`dbtImport.kinds.${row.kind}`) }}
+                </span>
               </div>
             </template>
           </el-table-column>
@@ -218,8 +225,13 @@ async function apply() {
           <!-- @vue-generic {DbtImportItem} -->
           <el-table-column :label="t('dbtImport.mapping')" min-width="245">
             <template #default="{ row }">
-              <ul class="flex flex-col gap-1">
-                <li v-for="(binding, index) in row.bindings" :key="index" class="break-all text-xs">
+              <ul
+                v-if="row.bindings.length"
+                class="console-cell-scroll"
+                tabindex="0"
+                :aria-label="t('dbtImport.mapping')"
+              >
+                <li v-for="(binding, index) in row.bindings" :key="index" class="text-xs">
                   <code
                     >{{ binding.field }} →
                     {{
@@ -228,18 +240,23 @@ async function apply() {
                   >
                 </li>
               </ul>
-              <span v-if="!row.bindings.length">—</span>
+              <span v-else>—</span>
             </template>
           </el-table-column>
           <!-- @vue-generic {DbtImportItem} -->
           <el-table-column :label="t('dbtImport.issuesTitle')" min-width="225">
             <template #default="{ row }">
-              <ul class="flex flex-col gap-1">
-                <li v-for="(issue, index) in row.issues" :key="index" class="break-words text-xs">
+              <ul
+                v-if="row.issues.length"
+                class="console-cell-scroll"
+                tabindex="0"
+                :aria-label="t('dbtImport.issuesTitle')"
+              >
+                <li v-for="(issue, index) in row.issues" :key="index" class="text-xs">
                   {{ issueLabel(issue) }} <code v-if="issue.reference">{{ issue.reference }}</code>
                 </li>
               </ul>
-              <span v-if="!row.issues.length">—</span>
+              <span v-else>—</span>
             </template>
           </el-table-column>
         </el-table>

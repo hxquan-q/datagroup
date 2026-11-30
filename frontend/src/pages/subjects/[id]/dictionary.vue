@@ -129,51 +129,41 @@ async function apply(item: AssistantDraftItem) {
       {{ t("assistant.llmMissing") }}
     </p>
     <el-empty v-if="previewed && !items.length" :description="t('assistant.empty')" />
-    <el-table v-if="items.length" :data="items">
-      <el-table-column
-        prop="target_key"
-        :label="t('common.name')"
-        min-width="160"
-        show-overflow-tooltip
-      />
-      <el-table-column prop="field" :label="t('assistant.field')" width="120" />
-      <el-table-column
-        prop="current_value"
-        :label="t('assistant.current')"
-        min-width="140"
-        show-overflow-tooltip
-      />
-      <el-table-column
-        prop="suggested_value"
-        :label="t('assistant.suggested')"
-        min-width="160"
-        show-overflow-tooltip
-      />
-      <el-table-column
-        prop="evidence"
-        :label="t('assistant.evidence')"
-        min-width="140"
-        show-overflow-tooltip
-      />
-      <!-- @vue-generic {AssistantDraftItem} -->
-      <el-table-column :label="t('assistant.reviewStatus')" min-width="145" align="right">
-        <template #default="{ row }">
-          <el-tag v-if="row.status === 'already_applied'" type="success">{{
-            t("assistant.applied")
-          }}</el-tag>
-          <el-button
-            v-else-if="row.status === 'ready' || row.status === 'needs_confirmation'"
-            type="primary"
-            link
-            :disabled="!!applying || loading"
-            :loading="applying === row"
-            @click="apply(row)"
-          >
-            {{ t("assistant.apply") }}
-          </el-button>
-          <span v-else :title="row.issues?.join('; ')">{{ row.question || "—" }}</span>
-        </template>
-      </el-table-column>
-    </el-table>
+    <DataTableShell v-if="items.length" compact>
+      <el-table :data="items" class="console-list-table">
+        <el-table-column prop="target_key" :label="t('common.name')" min-width="160">
+          <template #default="{ row }"><ListCellText :value="row.target_key" /></template>
+        </el-table-column>
+        <el-table-column prop="field" :label="t('assistant.field')" width="120" />
+        <el-table-column prop="current_value" :label="t('assistant.current')" min-width="140">
+          <template #default="{ row }"><ListCellText :value="row.current_value" /></template>
+        </el-table-column>
+        <el-table-column prop="suggested_value" :label="t('assistant.suggested')" min-width="160">
+          <template #default="{ row }"><ListCellText :value="row.suggested_value" /></template>
+        </el-table-column>
+        <el-table-column prop="evidence" :label="t('assistant.evidence')" min-width="140">
+          <template #default="{ row }"><ListCellText :value="row.evidence" /></template>
+        </el-table-column>
+        <!-- @vue-generic {AssistantDraftItem} -->
+        <el-table-column :label="t('assistant.reviewStatus')" min-width="145" align="right">
+          <template #default="{ row }">
+            <el-tag v-if="row.status === 'already_applied'" type="success">{{
+              t("assistant.applied")
+            }}</el-tag>
+            <el-button
+              v-else-if="row.status === 'ready' || row.status === 'needs_confirmation'"
+              type="primary"
+              link
+              :disabled="!!applying || loading"
+              :loading="applying === row"
+              @click="apply(row)"
+            >
+              {{ t("assistant.apply") }}
+            </el-button>
+            <span v-else :title="row.issues?.join('; ')">{{ row.question || "—" }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </DataTableShell>
   </section>
 </template>
