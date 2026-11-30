@@ -11,7 +11,7 @@
 ### 基础环境
 - **Java 21**
 - **Maven 3.9+**
-- **Node.js 20+** 与 **pnpm 10+**
+- **Node.js 24+** 与 **pnpm 12+**
 
 ### 外部依赖：Elasticsearch 9.5.5
 - **版本要求**：默认本地与 Compose 部署使用 Elasticsearch 9.5.5 与 Elasticsearch 9.x Java Client。其他 Elasticsearch 版本未被文档声明为兼容。
@@ -80,7 +80,7 @@
 - **命令行启动**：
   ```bash
   cd backend
-  mvn spring-boot:run
+  mvn -pl app spring-boot:run
   ```
 启动后访问 `http://localhost:8085/actuator/health`，当 `status` 为 `UP`（且包含 `elasticsearch` 与 `db` 状态均为 UP）时即表示后端就绪。
 
@@ -108,10 +108,29 @@ pnpm docs:dev
 
 ---
 
+## 质量检查与接口契约同步
+
+提交 PR 前建议运行以下标准化校验命令：
+
+```bash
+# 后端单元测试与切片测试（后端新功能遵循 TDD）
+cd backend
+mvn test
+
+# 前端类型检查、Lint、格式校验、单元测试与生产构建
+cd frontend
+pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
+
+# 接口变更后同步 docs/api/openapi.json（需本地 8085 后端运行中）
+./scripts/fetch-openapi.sh
+```
+
+---
+
 ## 注意点
 
-1. **首次管理员注册规则**
-   - 系统**无预置管理员账号**。
-   - 本地启动后首次进入系统时，必须使用用户名 `admin` 进行注册，系统会自动识别并为其赋予超级管理员权限（此规则与配置 `ADMIN_USERS=admin` 一致）。
+1. **首次管理员初始化规则**
+   - Docker Compose / 生产环境（`prod` profile）请在 `.env` 中配置 `ADMIN_PASSWORD`，首次启动时会自动初始化 `admin` 超级管理员账号。
+   - 本地 `dev` 环境未配置 `ADMIN_PASSWORD` 时，首次访问使用用户名 `admin` 注册即可自动获得超级管理员权限（与 `ADMIN_USERS=admin` 一致）。
 2. **JSON 命名风格**
    - 后端 Dev 环境全局启用 `SNAKE_CASE` 蛇形命名策略。新增 Controller / DTO 时请保持字段为驼峰（代码），前后端交互自动转为蛇形下划线。

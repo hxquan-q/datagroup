@@ -1,64 +1,132 @@
-# XIAOAI - Intelligent Data Q&A Platform
+# XIAOAI — Enterprise Data Q&A & MCP Semantic Governance Platform
 
 [English](README.md) | [简体中文](README_zh.md)
 
-XIAOAI is an intelligent data Q&A and MCP service platform for enterprise business databases. It publishes databases as semantically enhanced, access-controlled MCP services so agents and MCP hosts can query, analyze, and maintain data within the authorized scope.
+**XIAOAI** is an enterprise intelligent data Q&A and [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) semantic governance platform. It turns business databases into governed, semantically enriched, permission-isolated MCP services backed by immutable published snapshots—so both internal AI chat and external MCP hosts (Claude, Cursor, etc.) query and analyze data safely instead of issuing uncontrolled raw SQL.
 
 This repository is an independent downstream derivative of the open-source [DatI](https://github.com/yimindev/dati) project. Upstream copyright and license attribution are documented in [NOTICE](NOTICE) and [LICENSE](LICENSE).
 
+---
+
 ## Core Capabilities
 
-1. **Intelligent Data Q&A**: Improves NL2SQL with business terms, field aliases, enum values, and metric definitions
-2. **Multi-Database Support**: Supports MySQL, PostgreSQL, ClickHouse, Doris, and other relational or analytical databases
-3. **Semantic Governance**: Organizes tables by business subject and maintains business semantics
-4. **MCP Publishing**: Publishes data services through standard [MCP](https://modelcontextprotocol.io/) Streamable HTTP
-5. **Security & Governance**: Centrally managed credentials with user-level permission and data scope isolation
+- **Governed Semantic Layer**: Organize tables by business subject, manage business terms, field aliases, column value extraction, table join relations, structured metric definitions, dbt semantic model imports, and publish-time validation assertions.
+- **Immutable Snapshot MCP Publishing**: Expose standardized MCP Streamable HTTP (`POST /{code}/mcp`) endpoints backed by versioned published snapshots, with built-in semantic tools, parameterized custom tools, prompts, and 15-day invocation analytics.
+- **Dual AI Architecture (Shared Models, Isolated Behavior)**:
+  - **Experience Chat (`/chat`)**: Streaming Q&A workbench for governed MCP metric queries, trend charts, formula/Mermaid rendering, and session history.
+  - **Floating Platform Assistant**: Draggable floating assistant for platform configuration—inspecting data sources, table schemas, foreign keys, and relations, importing data dictionaries, and drafting governed CRUD proposals for subjects, terms, relations, columns, and model providers/models (every write requires explicit UI confirmation).
+  - **Provider → Multi-Model Management**: Unified OpenAI-compatible provider catalog with connection testing, model discovery, default model selection, reasoning effort levels, and separate behavior settings for Experience Chat vs. Platform Assistant.
+- **Multi-Database Connectivity**: Connects to PostgreSQL, MySQL, MariaDB, ClickHouse, Doris, and H2 with centralized encrypted credential storage and SQL AST safety checks (JSqlParser).
+- **Enterprise Access Control**: Pluggable JWT and API Key authentication, 3-tier authorization (Admin → Owner → ACL), silent list filtering, data scope isolation, and network access self-check settings.
 
-## Quick Start
+---
+
+## Architecture & Tech Stack
+
+XIAOAI uses a **separated SPA frontend** + **modular-monolith DDD backend** (`domain` / `repository` / `server`):
+
+| Layer | Technology & Version | Role |
+|---|---|---|
+| **Backend Core** | Java 21, Spring Boot 4.2.0, Spring Data JPA / JDBC | Modular monolith (`dati-core`, `dati-app`, `ext/auth-local`, `ext/auth-apikey`) |
+| **MCP & Security** | MCP Java SDK 2.2.0, JSqlParser 5.1, JJWT 0.12.6, Caffeine 3.1.8 | Streamable HTTP MCP server, SQL AST guard, JWT auth, caching |
+| **Search & Storage** | Elasticsearch 9.5.5, H2 (default metadata DB), MySQL / PostgreSQL / MariaDB / ClickHouse | Semantic search indexing, platform metadata, external business data sources |
+| **API & Import** | SpringDoc OpenAPI 3.1.1, Apache POI, Victools JSON Schema 4.38 | OpenAPI contract generation, Excel/dictionary import, tool schema generation |
+| **Frontend Core** | Vue 3.5, TypeScript 5.9, Vite 8.4, pnpm 12 (Node >= 24) | Responsive admin console & chat workbench |
+| **UI & State** | Element Plus 2.14, Tailwind CSS 4.3, Reka UI 2.12, Lucide Vue, Pinia 4.1, TanStack Vue Query 5 | Design system, state management, cached API layer, Vue Router 5.5, Vue I18n 11 |
+| **AI & Visualization** | Vercel AI SDK 7, `vue-stream-markdown` (Shiki / KaTeX / Mermaid), ECharts 6, Vue Flow + ELKjs, CodeMirror 6 | Streaming Markdown/charts, ER relation graphs, SQL/template editor |
+
+---
+
+## Repository Structure
+
+```text
+datagroup/
+├── backend/
+│   ├── core/               # Domain models, services, JPA/ES repositories, REST & MCP controllers
+│   ├── app/                # Spring Boot executable application (default port 8085)
+│   └── ext/
+│       ├── auth-local/     # Local account + JWT authentication extension
+│       └── auth-apikey/    # API key authentication extension
+├── frontend/               # Vue 3 + Vite + TypeScript console (dev port 5173)
+├── docs/
+│   ├── architecture/       # Module & AI subsystem architecture docs
+│   ├── user-guide/         # Bilingual VitePress user documentation
+│   └── api/openapi.json    # Generated OpenAPI specification
+├── e2e-tests/              # HTTP integration & API behavior test cases
+├── examples/               # Sample end-to-end scenarios (AdventureWorks DW, Family Finance)
+├── skills/                 # Agent skill definitions (dati-ops)
+├── scripts/                # OpenAPI fetch & version bump scripts
+├── docker-compose.yml      # Single-node Docker Compose stack (XIAOAI + Elasticsearch)
+└── AGENTS.md               # Engineering, TDD, and design-system guidelines
+```
+
+---
+
+## Quick Start (Docker Compose)
 
 ```bash
 git clone https://github.com/hxquan-q/datagroup.git
 cd datagroup
 cp .env.example .env
-# Edit .env and configure at least JWT_SECRET, ADMIN_PASSWORD and SPRING_ELASTICSEARCH_PASSWORD
+# Edit .env and set at least JWT_SECRET, ADMIN_PASSWORD, and SPRING_ELASTICSEARCH_PASSWORD
 docker compose up -d --build
 ```
 
-Open `http://localhost:8085`. Sign in with username `admin` and the `ADMIN_PASSWORD` you configured: on a fresh database the bootstrap creates this administrator account automatically. For production configuration, see the [Deployment Guide](docs/deployment.md).
+Open `http://localhost:8085` and sign in with `admin` and the `ADMIN_PASSWORD` configured in `.env` (on a fresh database, bootstrap creates this administrator account automatically). For production tuning, external databases, and TLS/network setup, see the [Deployment Guide](docs/deployment.md).
 
-## Tech Stack
+---
 
-- **Backend**: Spring Boot 4.2.0 + Java 21 + JPA
-- **Frontend**: Vue 3 + TypeScript + Vite + Element Plus + TailwindCSS 4
-- **Database**: H2 file database for platform metadata by default; external MySQL/PostgreSQL via `SPRING_DATASOURCE_*`
-- **Search Engine**: Elasticsearch 9.5.5 for semantic indexing; separate from business source databases
+## Local Development & Quality Checks
+
+Prerequisites: **Java 21**, **Maven 3.9+**, **Node.js 24+**, **pnpm 12+**, and **Elasticsearch 9.5.5**. See the [Local Development Guide](docs/development.md) for full instructions.
+
+```bash
+# Backend: run tests / start dev server (port 8085)
+cd backend
+mvn test
+mvn -pl app spring-boot:run
+
+# Frontend: install / dev server (port 5173) / quality gates
+cd frontend
+pnpm install
+pnpm dev
+pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
+
+# Regenerate OpenAPI spec (requires running backend on 8085)
+./scripts/fetch-openapi.sh
+```
+
+---
 
 ## Documentation
 
-- [Local Development Guide](docs/development.md): Environment setup, backend/frontend startup, and project conventions
-- [Server Deployment Guide](docs/deployment.md): Architecture overview, Docker Compose deployment, and operations
-- [Architecture Overview](docs/architecture/overview.md): System architecture, core modules, and interface conventions
-- [User Guide](docs/user-guide/en/index.md): VitePress site, bilingual
-- [API Specification](docs/api/openapi.json): Used by E2E test toolchains
-- [AI Coding Assistant Guidelines](AGENTS.md): Backend, frontend, and design-system rules
+| Document | Description |
+|---|---|
+| [Local Development Guide](docs/development.md) | Environment setup, dev profile defaults, startup commands, and quality checks |
+| [Server Deployment Guide](docs/deployment.md) | Production architecture, Docker Compose configuration, and operations |
+| [Architecture Overview](docs/architecture/overview.md) | System layers, module index, and backend/frontend conventions |
+| [AI Assistant Architecture](docs/architecture/assistant.md) | Dual-mode AI design, Provider → Multi-Model catalog, and governed proposals |
+| [User Guide](docs/user-guide/en/index.md) | Bilingual VitePress documentation (quickstart, assistant, templates, FAQ) |
+| [API Specification](docs/api/openapi.json) | OpenAPI 3 contract consumed by frontend typegen and E2E test suites |
+| [Extension Guide](docs/extension-guide.md) | Building custom authentication and platform extensions |
+| [Engineering Guidelines](AGENTS.md) | TDD workflow, DDD package structure, i18n, and design-system rules |
 
-## Examples
+### Examples & Agent Skills
 
 - [Enterprise BI & Retail Analytics (AdventureWorks DW)](examples/adventureworks-dw/README.md)
 - [Family Finance Assistant](examples/family-finance/README.md)
+- [dati-ops](skills/dati-ops/SKILL.md): Operate XIAOAI via HTTP APIs
+- [e2e-tester](.agents/skills/e2e-tester/SKILL.md): E2E HTTP integration tests and API validation
 
-## Agent Skills
+---
 
-- [dati-ops](skills/dati-ops/SKILL.md): Configure and operate the platform through HTTP APIs
-- [e2e-tester](.agents/skills/e2e-tester/SKILL.md): E2E HTTP integration tests and API behavior validation
+## Copyright & License
 
-## Copyright and License
-
-XIAOAI is a downstream derivative of DatI.
+XIAOAI is an independent downstream derivative of DatI.
 
 - Upstream project: [yimindev/dati](https://github.com/yimindev/dati)
 - Upstream copyright: `Copyright 2026 DatI Contributors`
 - Downstream modifications: `Copyright 2026 XIAOAI Contributors`
 - License: [Apache License 2.0](LICENSE)
 
-See [NOTICE](NOTICE) for the complete attribution statement. Use of the XIAOAI name or logo does not imply endorsement by or affiliation with the upstream DatI project or its contributors.
+See [NOTICE](NOTICE) for full attribution details. Use of the XIAOAI name or logo does not imply endorsement by or affiliation with the upstream DatI project or its contributors.

@@ -1,0 +1,75 @@
+# AI 助手架构（Assistant）
+
+本文档说明 XIAOAI 的双模式 AI 助手架构：模型目录共享、行为配置隔离、受控只读探查与写操作提案确认机制。
+
+---
+
+## 1. 设计目标与职责划分
+
+XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一套模型提供商目录，但在行为提示词、工具集、最大调用轮次与 MCP 访问开关上完全隔离：
+
+| 维度 | 体验对话（`mode = "chat"`） | 平台助手（`mode = "platform"`） |
+|---|---|---|
+| 前端入口 | 侧边栏一级路由 `/chat` | 右下角可拖动悬浮气泡与抽屉面板（`FloatingAssistant.vue`） |
+| 核心定位 | 面向业务用户的受治理数据问答、指标分析与趋势解释 | 面向平台配置与语义运维的交互式助手 |
+| 模型配置 | 共用管理员维护的「供应商 → 多模型」目录 | 共用管理员维护的「供应商 → 多模型」目录 |
+| 默认行为 | 默认 6 轮工具调用，开启受治理 MCP 查询 | 默认 8 轮工具调用，关闭外部 MCP 查询，加载平台配置系统提示词 |
+| 数据边界 | 严格基于已发布的不可变语义快照与受控能力 | 经平台领域服务与权限体系执行只读探查与提案草拟 |
+| 写操作机制 | 通过 `propose_change` 对已有指标/术语字段发起提案 | 通过 `propose_change` + `propose_platform_action` 发起平台级受控写操作提案 |
+
+---
+
+## 2. 模型目录与行为配置
+
+### 2.1 供应商 → 多模型统一管理
+
+管理员在 **系统设置 → AI 助手设置 → 模型提供商**（`/settings/assistant/providers`）统一管理 OpenAI 兼容接口的提供商及其下挂模型：
+
+- **提供商（`AssistantProviderPO`）**：保存名称、OpenAI 兼容 `base_url`、加密存储的 `api_key`（接口返回与工具输出均不暴露明文，仅返回 `has_api_key`）、启用状态与描述。
+- **模型（`AssistantModelPO`）**：归属到具体提供商，支持连通测试与 `/models` 自动发现、手动添加、启用/停用、设为系统默认模型，以及配置支持的思考强度（`reasoning_effort`）档位与默认值。
+
+### 2.2 分场景行为配置
+
+管理员在 **系统设置 → AI 助手设置 → 助手行为**（`/settings/assistant/behavior`）通过右上角切换器分别维护 **体验对话** 与 **平台助手** 两套独立配置（`AssistantConfigService`）：
+
+- 系统提示词（`system_prompt`）
+- 最大工具调用轮次（`max_tool_rounds`）
+- 单次调用超时时间（`timeout_seconds`）
+- 快捷命令与受治理 MCP 查询开关
+
+---
+
+## 3. 平台助手工具集与安全边界
+
+平台助手工具封装在 `PlatformAssistantTools` 中，**仅在 `platformMode == true` 时注入工具 Schema 并允许执行**；在 `chat` 模式下即使模型幻觉调用也会被 `AssistantChatService` 拒绝。
+
+### 3.1 只读探查工具
+
+| 工具名 | 能力说明 | 安全与权限边界 |
+|---|---|---|
+| `list_datasources` | 列出当前用户有权限访问的数据源 | 复用数据源列表静默权限过滤 |
+| `list_tables` | 按数据源、业务主题或关键词检索表（支持表名、说明与别名） | 校验数据源/主题访问权限 |
+| `inspect_table_schema` | 查看表的字段类型、说明、别名、主键、唯一键及外键（含 `constraint_name` 与 `key_seq` 保留复合外键分组） | 校验表所属数据源权限 |
+| `list_table_relations` | 列出主题下的表关联关系并解析表名 | 校验主题访问权限 |
+| `list_model_providers` | 列出已配置的模型提供商及其下属模型 | 仅管理员可调用；仅返回 `has_api_key`，永不返回密钥明文 |
+
+### 3.2 受控写操作提案（`propose_platform_action`）
+
+所有平台写操作均遵循 **先探查 → 生成提案 → 界面展示 diff/参数 → 用户显式确认 → 领域服务重检权限并落库** 的两阶段机制，助手在用户确认前不得声称已保存：
+
+| 提案类型（`kind`） | 对应操作 | 关键约束 |
+|---|---|---|
+| `subject_create` / `subject_update` | 新增或修改业务主题 | 新增必填 `datasource_id` 并写入创建者；更新保留原有别名不被清空 |
+| `term_create` / `term_delete` | 新增或删除业务术语 | 走 `TermService` 权限与校验 |
+| `relation_create` / `relation_delete` | 新增或删除表关联关系 | 走 `TableRelationService` 校验 |
+| `column_update` | 更新字段说明与别名 | 走 `ColumnService` 校验与同步 |
+| `provider_create` / `provider_model_create` | 新增模型提供商或下属模型 | 仅管理员可操作；主键由持久化层自动生成 |
+
+未纳入提案的操作（如删除主题、修改表关系、编辑或删除已有模型提供商/模型）由系统提示词引导用户前往对应设置页面手动完成。
+
+---
+
+## 4. 流式对话与协议适配
+
+- **后端流式客户端**：`OpenAiAssistantChatLlmClient` 基于 SSE 解析增量文本、思考内容与 `tool_calls` 分片；对后续分片返回空 `id`/`name` 的兼容接口保留首个分片的元数据，避免工具调用丢失。
+- **前端工作台与悬浮窗**：基于 Vercel AI SDK 与 `vue-stream-markdown` 实现流式渲染（Markdown、代码高亮、KaTeX 公式、Mermaid 图表、HTML/SVG 独立预览、查询结果表格与 ECharts 图表），支持中止生成、会话持久化与提案卡片一键确认。

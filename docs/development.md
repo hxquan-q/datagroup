@@ -11,7 +11,7 @@ This guide walks you through setting up and running XIAOAI locally for developme
 ### Base Environment
 - **Java 21**
 - **Maven 3.9+**
-- **Node.js 20+** & **pnpm 10+**
+- **Node.js 24+** & **pnpm 12+**
 
 ### External Dependency: Elasticsearch 9.5.5
 - **Version Requirement**: The default local and Compose setup uses Elasticsearch 9.5.5 with the Elasticsearch 9.x Java client. Other Elasticsearch versions are not documented as compatible.
@@ -80,7 +80,7 @@ Before starting the backend, verify `backend/app/src/main/resources/application-
 - **Via CLI**:
   ```bash
   cd backend
-  mvn spring-boot:run
+  mvn -pl app spring-boot:run
   ```
 Check `http://localhost:8085/actuator/health`. When `status` reports `UP` (with both `elasticsearch` and `db` components UP), the backend is ready.
 
@@ -108,10 +108,29 @@ pnpm docs:dev
 
 ---
 
+## Quality Checks & Contract Sync
+
+Before opening a PR, run the standard backend and frontend verification gates:
+
+```bash
+# Backend unit & slice tests (new backend features follow TDD)
+cd backend
+mvn test
+
+# Frontend type check, lint, format check, unit tests, and production build
+cd frontend
+pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
+
+# Regenerate docs/api/openapi.json after API changes (requires backend on port 8085)
+./scripts/fetch-openapi.sh
+```
+
+---
+
 ## Key Development Notes
 
-1. **Initial Admin Registration**
-   - The platform has **no pre-seeded accounts**.
-   - On your first visit, register with the username `admin`. The system recognizes this username (matching `ADMIN_USERS=admin`) and automatically grants super administrator privileges.
+1. **Initial Administrator Setup**
+   - In Docker Compose / production (`prod` profile), set `ADMIN_PASSWORD` in `.env` so the first startup bootstraps the `admin` account automatically.
+   - In local `dev` profile without `ADMIN_PASSWORD`, register with username `admin` (matching `ADMIN_USERS=admin`) on first visit to receive super administrator privileges.
 2. **JSON Naming Convention**
    - The dev environment uses `SNAKE_CASE` JSON naming globally. Write `camelCase` in Java code and DTO fields; serialization automatically converts them to `snake_case`.
