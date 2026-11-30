@@ -71,7 +71,10 @@ public class AssistantConfigService {
 
     private static final int MAX_TIMEOUT_SECONDS = 600;
 
+    public static final String SCOPE_CHAT = "chat";
+    public static final String SCOPE_PLATFORM = "platform";
     private static final int DEFAULT_MAX_ROUNDS = 6;
+    private static final int PLATFORM_DEFAULT_MAX_ROUNDS = 8;
     private static final int DEFAULT_TIMEOUT = 120;
 
     private final AssistantProviderDAO providerDAO;
@@ -159,6 +162,10 @@ public class AssistantConfigService {
     }
 
     public Capabilities capabilities() {
+        return capabilities(SCOPE_CHAT);
+    }
+
+    public Capabilities capabilities(String scope) {
         var models = modelDAO.findByDeletedFalse().stream().filter(AssistantConfigService::enabledModel)
             .filter(model -> Boolean.TRUE.equals(model.getChatCapable())).toList();
         var ids = models.stream().map(AssistantModelPO::getProviderId).distinct().toList();
@@ -171,7 +178,7 @@ public class AssistantConfigService {
             available.add(new AvailableModel(model.getId(), model.getModelName(), provider.getName(),
                 Boolean.TRUE.equals(model.getIsDefault()), allowedEfforts(model), defaultEffort(model)));
         }
-        var settings = behavior();
+        var settings = behavior(scope);
         return new Capabilities(available, settings.commandsEnabled(), settings.mcpEnabled());
     }
 
@@ -213,19 +220,57 @@ public class AssistantConfigService {
         }
     }
 
+    public static String normalizeScope(String scope) {
+        if (scope == null || scope.isBlank() || SCOPE_CHAT.equalsIgnoreCase(scope)) {
+            return SCOPE_CHAT;
+        }
+        if (SCOPE_PLATFORM.equalsIgnoreCase(scope)) {
+            return SCOPE_PLATFORM;
+        }
+        throw new DatiException(ErrorCode.INVALID_PARAMETER, "scope");
+    }
+
+    public static String settingsRowId(String scope) {
+        return SCOPE_PLATFORM.equals(normalizeScope(scope)) ? SCOPE_PLATFORM : "default";
+    }
+
     public BehaviorSettings behavior() {
-        AssistantSettingsPO po = settingsDAO.findById("default").orElse(null);
+        return behavior(SCOPE_CHAT);
+    }
+
+    public BehaviorSettings behavior(String scope) {
+        String normalized = normalizeScope(scope);
+        boolean isPlatform = SCOPE_PLATFORM.equals(normalized);
+        int defaultRounds = isPlatform ? PLATFORM_DEFAULT_MAX_ROUNDS : DEFAULT_MAX_ROUNDS;
+        boolean defaultMcp = !isPlatform;
+        AssistantSettingsPO po = settingsDAO.findById(settingsRowId(normalized)).orElse(null);
         if (po == null) {
-            return new BehaviorSettings(null, DEFAULT_MAX_ROUNDS, DEFAULT_TIMEOUT, true, true);
+            return new BehaviorSettings(null, defaultRounds, DEFAULT_TIMEOUT, true, defaultMcp);
         }
         return new BehaviorSettings(po.getSystemPrompt(),
-            po.getMaxRounds() == null ? DEFAULT_MAX_ROUNDS : po.getMaxRounds(),
+            po.getMaxRounds() == null ? defaultRounds : po.getMaxRounds(),
             po.getTimeoutSeconds() == null ? DEFAULT_TIMEOUT : po.getTimeoutSeconds(),
-            po.commandsEnabled(), po.mcpEnabled());
+            po.commandsEnabled(),
+            po.getMcpEnabled() == null ? defaultMcp : Boolean.TRUE.equals(po.getMcpEnabled()));
     }
 
     public AssistantSettingsPO loadOrCreateSettings() {
-        return settingsDAO.findById("default").orElseGet(AssistantSettingsPO::new);
+        return loadOrCreateSettings(SCOPE_CHAT);
+    }
+
+    public AssistantSettingsPO loadOrCreateSettings(String scope) {
+        String normalized = normalizeScope(scope);
+        String rowId = settingsRowId(normalized);
+        boolean isPlatform = SCOPE_PLATFORM.equals(normalized);
+        return settingsDAO.findById(rowId).orElseGet(() -> {
+            AssistantSettingsPO po = new AssistantSettingsPO();
+            po.setId(rowId);
+            po.setMaxRounds(isPlatform ? PLATFORM_DEFAULT_MAX_ROUNDS : DEFAULT_MAX_ROUNDS);
+            po.setTimeoutSeconds(DEFAULT_TIMEOUT);
+            po.setCommandsEnabled(true);
+            po.setMcpEnabled(!isPlatform);
+            return po;
+        });
     }
 
     public List<String> fetchRemoteModels(String baseUrl, String apiKey) {

@@ -8,6 +8,7 @@ import com.dati.semantic.repository.dao.AssistantProviderDAO;
 import com.dati.semantic.repository.dao.AssistantSettingsDAO;
 import com.dati.semantic.repository.po.AssistantModelPO;
 import com.dati.semantic.repository.po.AssistantProviderPO;
+import com.dati.semantic.repository.po.AssistantSettingsPO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -215,5 +216,37 @@ class AssistantConfigServiceTest {
         assertThat(AssistantConfigService.maskKey("sk-1234567890abcd")).isEqualTo("****abcd");
         assertThat(AssistantConfigService.maskKey("abc")).isEqualTo("****");
         assertThat(AssistantConfigService.maskKey("")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("behavior settings are isolated between chat and platform scopes")
+    void scopedBehaviorSettings() {
+        var chatPo = new AssistantSettingsPO();
+        chatPo.setId("default");
+        chatPo.setSystemPrompt("chat prompt");
+        chatPo.setMaxRounds(5);
+        chatPo.setTimeoutSeconds(90);
+        chatPo.setCommandsEnabled(true);
+        chatPo.setMcpEnabled(true);
+        when(settingsDAO.findById("default")).thenReturn(Optional.of(chatPo));
+        when(settingsDAO.findById("platform")).thenReturn(Optional.empty());
+
+        var chatBehavior = service.behavior("chat");
+        assertThat(chatBehavior.systemPrompt()).isEqualTo("chat prompt");
+        assertThat(chatBehavior.maxRounds()).isEqualTo(5);
+        assertThat(chatBehavior.mcpEnabled()).isTrue();
+
+        var platformBehavior = service.behavior("platform");
+        assertThat(platformBehavior.systemPrompt()).isNull();
+        assertThat(platformBehavior.maxRounds()).isEqualTo(8);
+        assertThat(platformBehavior.mcpEnabled()).isFalse();
+        assertThat(platformBehavior.commandsEnabled()).isTrue();
+
+        var createdPlatform = service.loadOrCreateSettings("platform");
+        assertThat(createdPlatform.getId()).isEqualTo("platform");
+        assertThat(createdPlatform.getMcpEnabled()).isFalse();
+
+        assertThatThrownBy(() -> service.behavior("unknown"))
+            .isInstanceOf(DatiException.class);
     }
 }

@@ -10,6 +10,7 @@ import {
   renameAssistantConversation,
   rerunAssistantQuery,
   streamAssistantTurn,
+  type AssistantBehaviorScope,
   type AssistantContext,
   type AssistantConversation,
   type AssistantProposal,
@@ -27,6 +28,7 @@ interface Options {
   conversationDeleted?: () => void;
   traceEnabled?: boolean;
   modelOptions?: () => { model_id?: string; reasoning_effort?: AssistantReasoningEffort };
+  mode?: AssistantBehaviorScope;
 }
 
 export function useAssistantChat(options: Options) {
@@ -167,10 +169,18 @@ export function useAssistantChat(options: Options) {
       stopCurrent = () => {
         stopDeadline = setTimeout(() => controller.abort(), 2_000);
       };
+      const modeOption = options.mode ? { mode: options.mode } : {};
       const result = await streamAssistantTurn(
         retry
-          ? { conversation_id: id, retry: true, turn_id: turnId, ...modelOptions }
-          : { conversation_id: id, message, context, turn_id: turnId, ...modelOptions },
+          ? { conversation_id: id, retry: true, turn_id: turnId, ...modelOptions, ...modeOption }
+          : {
+              conversation_id: id,
+              message,
+              context,
+              turn_id: turnId,
+              ...modelOptions,
+              ...modeOption,
+            },
         controller,
         (delta) => {
           activeTool.value = "";

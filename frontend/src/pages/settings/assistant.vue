@@ -15,7 +15,6 @@ const { t } = useI18n();
 const access = ref<"checking" | "allowed" | "denied" | "error" | "expired">("checking");
 const sections = computed(() => [
   { path: "/settings/assistant/providers", label: t("assistantSettings.tab_providers") },
-  { path: "/settings/assistant/models", label: t("assistantSettings.models") },
   { path: "/settings/assistant/behavior", label: t("assistantSettings.tab_behavior") },
 ]);
 

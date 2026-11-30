@@ -28,7 +28,10 @@ export function useAssistantConfiguration() {
     notifyError(error, fallback);
   }
 
-  function useResource<T>(resource: "providers" | "models" | "settings", load: () => Promise<T>) {
+  function useResource<T>(
+    resource: "providers" | "models" | "settings" | "settings-chat" | "settings-platform",
+    load: () => Promise<T>,
+  ) {
     return useQuery({
       queryKey: computed(() => [...prefix(), resource]),
       queryFn: async () => {

@@ -57,7 +57,8 @@ public class AssistantChatController {
                               @Schema(description = "User message ID of the turn to edit or retry. Retry defaults to the latest turn.")
                               String turnId,
                               @JsonProperty("model_id") String modelId,
-                              @JsonProperty("reasoning_effort") AssistantReasoningEffort reasoningEffort) {}
+                              @JsonProperty("reasoning_effort") AssistantReasoningEffort reasoningEffort,
+                              @JsonProperty("mode") String mode) {}
     public record RenameRequest(String title) {}
     public record FeedbackRequest(@JsonProperty(value = "feedback", required = true)
                                   @Schema(nullable = true) Feedback feedback) {}
@@ -82,9 +83,12 @@ public class AssistantChatController {
 
     @Operation(operationId = "getAssistantCapabilities")
     @GetMapping("/capabilities")
-    public AssistantConfigService.Capabilities capabilities() {
+    public AssistantConfigService.Capabilities capabilities(@RequestParam(name = "scope", required = false) String scope) {
         actor();
-        return config.capabilities();
+        String normalized = AssistantConfigService.normalizeScope(scope);
+        return AssistantConfigService.SCOPE_CHAT.equals(normalized)
+            ? config.capabilities()
+            : config.capabilities(normalized);
     }
 
     @Operation(operationId = "listAssistantSessions")
@@ -148,7 +152,8 @@ public class AssistantChatController {
         if (request.conversationId() == null || request.conversationId().isBlank()) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "conversation_id");
         }
-        var behavior = config.behavior();
+        String mode = AssistantConfigService.normalizeScope(request.mode());
+        var behavior = AssistantConfigService.SCOPE_CHAT.equals(mode) ? config.behavior() : config.behavior(mode);
         var model = config.resolveChat(request.modelId(), request.reasoningEffort());
         var timeout = behavior.timeout();
         var started = conversations.start(userId, request.conversationId(), request.message(), Boolean.TRUE.equals(request.retry()),
@@ -158,8 +163,11 @@ public class AssistantChatController {
             if (!conversations.isActive(userId, started)) {
                 throw new CancellationException("Assistant turn ended");
             }
-            var reply = chatService.chat(started.history(), started.context(), model, behavior, deadline,
-                events.delta(), events.reasoning(), events.tool());
+            var reply = AssistantConfigService.SCOPE_CHAT.equals(mode)
+                ? chatService.chat(started.history(), started.context(), model, behavior, deadline,
+                    events.delta(), events.reasoning(), events.tool())
+                : chatService.chat(started.history(), started.context(), model, behavior, mode, deadline,
+                    events.delta(), events.reasoning(), events.tool());
             if (Thread.currentThread().isInterrupted()) {
                 throw new CancellationException("Assistant turn ended");
             }

@@ -77,11 +77,14 @@ export type AssistantTurn = {
     queries: AssistantQueryReference[];
   };
 };
+export type AssistantBehaviorScope = "chat" | "platform";
+
 type TurnRequest = {
   conversation_id: string;
   turn_id?: string;
   model_id?: string;
   reasoning_effort?: AssistantReasoningEffort;
+  mode?: AssistantBehaviorScope;
 } & ({ message: string; context?: AssistantContext } | { retry: true });
 type TurnResult = { turn: AssistantTurn; llm_configured: boolean };
 type StreamEvent = { name: string; data: string };
@@ -96,8 +99,8 @@ const conversations = `${root}/sessions`;
 const conversationUrl = (id: string) => `${conversations}/${encodeURIComponent(id)}`;
 const CLIENT_TIMEOUT = 615_000;
 
-export const listAssistantCapabilities = (signal?: AbortSignal) =>
-  get<AssistantCapabilities>(`${root}/capabilities`, undefined, signal);
+export const listAssistantCapabilities = (signal?: AbortSignal, scope?: AssistantBehaviorScope) =>
+  get<AssistantCapabilities>(`${root}/capabilities`, scope ? { scope } : undefined, signal);
 export const listAssistantConversations = (keyword?: string, signal?: AbortSignal) =>
   get<AssistantConversation[]>(conversations, { keyword }, signal);
 export const createAssistantConversation = (signal?: AbortSignal) =>
@@ -306,18 +309,22 @@ export function deleteModel(id: string) {
   return del(`/v1/assistant/admin/models/${id}`);
 }
 
-export function getAssistantSettings() {
-  return get<AssistantSettingsVO>("/v1/assistant/admin/settings");
+export function getAssistantSettings(scope?: AssistantBehaviorScope) {
+  return get<AssistantSettingsVO>("/v1/assistant/admin/settings", scope ? { scope } : undefined);
 }
 
-export function updateAssistantSettings(data: {
-  system_prompt: string | null;
-  max_rounds: number | null;
-  timeout_seconds: number | null;
-  commands_enabled?: boolean;
-  mcp_enabled?: boolean;
-}) {
-  return put("/v1/assistant/admin/settings", data);
+export function updateAssistantSettings(
+  data: {
+    system_prompt: string | null;
+    max_rounds: number | null;
+    timeout_seconds: number | null;
+    commands_enabled?: boolean;
+    mcp_enabled?: boolean;
+  },
+  scope?: AssistantBehaviorScope,
+) {
+  const query = scope ? `?scope=${encodeURIComponent(scope)}` : "";
+  return put(`/v1/assistant/admin/settings${query}`, data);
 }
 
 export function assistantAccess() {

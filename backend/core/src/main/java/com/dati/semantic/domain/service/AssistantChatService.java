@@ -109,13 +109,21 @@ public class AssistantChatService {
     public ChatReply chat(List<Map<String, String>> history, AssistantPageContext context,
                           AssistantConfigService.ChatModel model, AssistantConfigService.BehaviorSettings behavior, long deadline,
                           Consumer<String> deltas, Consumer<String> onReasoning, Consumer<ToolEvent> onTool) {
+        return chat(history, context, model, behavior, AssistantConfigService.SCOPE_CHAT, deadline,
+            deltas, onReasoning, onTool);
+    }
+
+    public ChatReply chat(List<Map<String, String>> history, AssistantPageContext context,
+                          AssistantConfigService.ChatModel model, AssistantConfigService.BehaviorSettings behavior,
+                          String mode, long deadline,
+                          Consumer<String> deltas, Consumer<String> onReasoning, Consumer<ToolEvent> onTool) {
         if (!model.config().usable()) {
             return new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
         }
         var scope = scopes.resolve(context, behavior.mcpEnabled());
         var tools = new TurnTools(scope, deadline);
         List<Map<String, Object>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", systemPrompt(behavior) + (context == null ? "" :
+        messages.add(Map.of("role", "system", "content", systemPrompt(behavior, mode) + (context == null ? "" :
             "\nCurrent page scope (server-verified): " + JsonUtils.toJson(context))));
         int start = Math.max(0, history.size() - MAX_HISTORY);
         for (Map<String, String> msg : history.subList(start, history.size())) {
@@ -479,9 +487,32 @@ public class AssistantChatService {
         return value == null ? "" : value;
     }
 
-    private String systemPrompt(AssistantConfigService.BehaviorSettings behavior) {
+    private String systemPrompt(AssistantConfigService.BehaviorSettings behavior, String mode) {
         var custom = behavior.systemPrompt();
-        return (custom == null || custom.isBlank() ? "" : custom + "\n\n") + defaultSystemPrompt();
+        String basePrompt = AssistantConfigService.SCOPE_PLATFORM.equals(mode)
+            ? platformSystemPrompt()
+            : defaultSystemPrompt();
+        return (custom == null || custom.isBlank() ? "" : custom + "\n\n") + basePrompt;
+    }
+
+    private String platformSystemPrompt() {
+        return """
+            你是 XIAOAI（企业数据治理平台）内置的平台助手，专门协助用户配置与治理平台资源（数据字典导入、
+            表结构与表关系梳理、业务主题/术语/指标配置、模型与平台配置）。始终使用用户的语言回复，默认中文。
+
+            回答风格：
+            - 先给一句话结论，再用简短的分点展开；避免大段文字堆砌。
+            - 清晰区分「已查询到的现状」与「建议执行的配置变更」。
+            - 适度使用 markdown：要点用列表，表名/字段名/配置键用行内代码。
+
+            规则：
+            - 操作前必须先用工具查真实平台数据，不得编造 ID 或现有定义。
+            - 任何配置修改必须通过 propose_change 提交，每个字段恰好一次。不得声称修改已保存：
+              提案只有在用户于界面上确认后才生效。提交提案后，总结将发生的变更并请用户确认。
+            - 指标可改字段：description、aliases（逗号分隔）、grain、time_field、
+              numerator_expression、denominator_expression；术语可改：description、aliases。
+            - 用户请求不明确时，只问一个最关键的澄清问题。
+            """;
     }
 
     private String defaultSystemPrompt() {
