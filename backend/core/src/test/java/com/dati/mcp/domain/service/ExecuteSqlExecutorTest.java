@@ -4,7 +4,8 @@ import com.dati.TestFixtures;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
-import com.dati.db.analysis.TableRef;
+import com.dati.db.execution.QueryExecutionPipeline;
+import com.dati.db.execution.QueryTableRules;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig.ExecuteSqlConfig;
 import com.dati.mcp.domain.model.ToolError;
@@ -23,10 +24,9 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
-import java.sql.Statement;
+import java.sql.PreparedStatement;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,21 +45,31 @@ class ExecuteSqlExecutorTest {
     @Mock
     private DataSourceService dataSourceService;
 
-    @Mock
-    private TableAutoRegistrationService tableAutoRegistrationService;
-
     private ExecuteSqlExecutor executor;
 
     @BeforeEach
     void setUp() {
-        executor = new ExecuteSqlExecutor(scopeValidator, dataSourceService, tableAutoRegistrationService, tableInfoDAO);
+        executor = new ExecuteSqlExecutor(scopeValidator, dataSourceService, new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(tableInfoDAO)));
     }
 
-    private Statement mockSuccessfulStatement() throws SQLException {
-        Statement stmt = mock(Statement.class);
-        when(stmt.getUpdateCount()).thenReturn(-1);
-        when(stmt.getMoreResults()).thenReturn(false);
-        return stmt;
+    private PreparedStatement mockSuccessfulStatement() throws SQLException {
+        var statement = mock(PreparedStatement.class);
+        var result = mock(ResultSet.class);
+        when(result.getMetaData()).thenReturn(mock(ResultSetMetaData.class));
+        when(statement.executeQuery()).thenReturn(result);
+        return statement;
+    }
+
+    private Connection mockConnectionWithPlan(PreparedStatement query) throws SQLException {
+        var connection = mock(Connection.class);
+        var explain = mock(PreparedStatement.class);
+        var plan = mock(ResultSet.class);
+        when(connection.prepareStatement(anyString())).thenReturn(query);
+        when(connection.prepareStatement(startsWith("EXPLAIN FORMAT=JSON "))).thenReturn(explain);
+        when(explain.executeQuery()).thenReturn(plan);
+        when(plan.next()).thenReturn(true);
+        when(plan.getString(1)).thenReturn("{\"query_block\":{}}");
+        return connection;
     }
 
     private ToolExecutionContext ddlCtx(String sql) {
@@ -84,16 +94,16 @@ class ExecuteSqlExecutorTest {
         table.setTimeWindowRequired(true);
         table.setTimeColumn("created_at");
         table.setMaxRangeDays(31);
-        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(table));
+        when(tableInfoDAO.findQueryGuardrailTables(TestFixtures.TEST_DATASOURCE_ID, true)).thenReturn(List.of(table));
         var ctx = ctx(new ExecuteSqlArgs("ds-1",
             "SELECT ? FROM orders WHERE created_at BETWEEN ? AND ?",
             List.of("?", "2025-01-01", "2025-12-01")));
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(mock(Connection.class));
             assertThatThrownBy(() -> executor.execute(ctx)).hasMessageContaining("31 days");
+            hpm.verifyNoInteractions();
         }
-        verify(tableInfoDAO).findByDataSourceId("ds-1");
+        verify(tableInfoDAO).findQueryGuardrailTables(TestFixtures.TEST_DATASOURCE_ID, true);
     }
 
     @Test
@@ -139,22 +149,12 @@ class ExecuteSqlExecutorTest {
     }
 
     @Test
-    @DisplayName("passes created tables to scope validation")
-    void passesCreatedTablesToScopeValidation() {
-        when(dataSourceService.getDataSourceInternal("ds-1"))
-            .thenReturn(Optional.of(TestFixtures.createTestDataSource()));
-        doThrow(new ToolExecuteException(ToolError.SCOPE_VIOLATION, "stop"))
-            .when(scopeValidator).validate(anyList(), eq("ds-1"), anySet(), anySet(), eq("public"));
-
-        ExecuteSqlConfig config = new ExecuteSqlConfig();
-        config.getSqlPolicy().setAllowDdl(true);
-        ToolExecutionContext ctx = new ToolExecutionContext("svc-1", McpToolType.EXECUTE_SQL,
-            config, new ExecuteSqlArgs("ds-1", "CREATE TABLE tmp (id INT)", null), List.of());
-
-        assertThatThrownBy(() -> executor.execute(ctx)).hasMessageContaining("stop");
-
-        verify(scopeValidator, times(1)).validate(anyList(), eq("ds-1"), eq(Set.of()),
-            argThat(created -> created.contains(TableRef.of("tmp"))), eq("public"));
+    @DisplayName("DDL is rejected even when tool policy allows it")
+    void ddlIsRejectedEvenWhenPolicyAllowsIt() {
+        assertThatThrownBy(() -> executor.execute(ddlCtx("CREATE TABLE tmp (id INT)")))
+            .isInstanceOfSatisfying(ToolExecuteException.class,
+                error -> assertThat(error.getToolError()).isEqualTo(ToolError.SQL_POLICY_VIOLATION));
+        verifyNoInteractions(scopeValidator, dataSourceService, tableInfoDAO);
     }
 
     @Test
@@ -182,102 +182,22 @@ class ExecuteSqlExecutorTest {
     }
 
     @Test
-    @DisplayName("registers created table after successful DDL")
-    void registersCreatedTableAfterSuccessfulDdl() throws Exception {
-        when(dataSourceService.getDataSourceInternal("ds-1"))
-            .thenReturn(Optional.of(TestFixtures.createTestDataSource()));
-        Statement stmt = mockSuccessfulStatement();
-        Connection conn = mock(Connection.class);
-        when(conn.createStatement()).thenReturn(stmt);
-
-        try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
-
-            executor.execute(ddlCtx("CREATE TABLE tmp (id INT)"));
-        }
-
-        verify(tableAutoRegistrationService).registerCreatedTables(
-            eq("ds-1"), eq(Set.of(TableRef.of("tmp"))), eq("public"), eq("svc-1"));
-    }
-
-    @Test
-    @DisplayName("does not register for non-DDL")
-    void doesNotRegisterForNonDdl() throws Exception {
-        when(dataSourceService.getDataSourceInternal("ds-1"))
-            .thenReturn(Optional.of(TestFixtures.createTestDataSource()));
-        Statement stmt = mockSuccessfulStatement();
-        Connection conn = mock(Connection.class);
-        when(conn.createStatement()).thenReturn(stmt);
-
-        try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
-
-            executor.execute(ctx(new ExecuteSqlArgs("ds-1", "SELECT 1", null)));
-        }
-
-        verifyNoInteractions(tableAutoRegistrationService);
-    }
-
-    @Test
-    @DisplayName("does not register when SQL execution fails")
-    void doesNotRegisterWhenExecutionFails() throws Exception {
-        when(dataSourceService.getDataSourceInternal("ds-1"))
-            .thenReturn(Optional.of(TestFixtures.createTestDataSource()));
-        Statement stmt = mock(Statement.class);
-        doThrow(new SQLException("boom")).when(stmt).execute(anyString());
-        Connection conn = mock(Connection.class);
-        when(conn.createStatement()).thenReturn(stmt);
-
-        try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
-
-            assertThatThrownBy(() -> executor.execute(ddlCtx("CREATE TABLE tmp (id INT)")))
-                .isInstanceOf(ToolExecuteException.class)
-                .satisfies(e -> assertThat(((ToolExecuteException) e).getToolError())
-                    .isEqualTo(ToolError.SQL_EXECUTION_ERROR));
-        }
-
-        verifyNoInteractions(tableAutoRegistrationService);
-    }
-
-    @Test
-    @DisplayName("registration failure does not fail SQL execution")
-    void registrationFailureDoesNotFailSqlExecution() throws Exception {
-        when(dataSourceService.getDataSourceInternal("ds-1"))
-            .thenReturn(Optional.of(TestFixtures.createTestDataSource()));
-        Statement stmt = mockSuccessfulStatement();
-        Connection conn = mock(Connection.class);
-        when(conn.createStatement()).thenReturn(stmt);
-        doThrow(new RuntimeException("registration down"))
-            .when(tableAutoRegistrationService)
-            .registerCreatedTables(anyString(), anySet(), anyString(), anyString());
-
-        try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
-
-            SqlExecution execution = (SqlExecution) executor.execute(ddlCtx("CREATE TABLE tmp (id INT)"));
-
-            assertThat(execution.executedSql()).isEqualTo("CREATE TABLE tmp (id INT)");
-        }
-    }
-
-    @Test
     @DisplayName("SELECT executes and returns results")
     void executesSelect() throws Exception {
         when(dataSourceService.getDataSourceInternal("ds-1"))
             .thenReturn(Optional.of(TestFixtures.createTestDataSource()));
-        Statement stmt = mockSuccessfulStatement();
-        Connection conn = mock(Connection.class);
-        when(conn.createStatement()).thenReturn(stmt);
+        PreparedStatement stmt = mockSuccessfulStatement();
+        Connection conn = mockConnectionWithPlan(stmt);
 
         ExecuteSqlArgs args = new ExecuteSqlArgs("ds-1", "SELECT 1", null);
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(any(), any(JdbcConnector.class))).thenReturn(conn);
 
             SqlExecution exec = (SqlExecution) executor.execute(ctx(args));
 
-            assertThat(exec.executedSql()).isEqualTo("SELECT /*+ MAX_EXECUTION_TIME(30000) */ 1");
-            assertThat(exec.results()).isEmpty();
+            assertThat(exec.executedSql()).isEqualTo("SELECT 1");
+            verify(conn).prepareStatement("SELECT /*+ MAX_EXECUTION_TIME(15000) */ 1 LIMIT 501");
+            assertThat(exec.results()).hasSize(1);
         }
     }
 
@@ -296,13 +216,10 @@ class ExecuteSqlExecutorTest {
         when(rs.next()).thenReturn(true, true, true, false);
         when(rs.getObject(1)).thenReturn(42);
 
-        Statement stmt = mock(Statement.class);
-        when(stmt.getResultSet()).thenReturn(rs);
-        when(stmt.getUpdateCount()).thenReturn(-1);
-        when(stmt.getMoreResults()).thenReturn(false);
+        PreparedStatement stmt = mock(PreparedStatement.class);
+        when(stmt.executeQuery()).thenReturn(rs);
 
-        Connection conn = mock(Connection.class);
-        when(conn.createStatement()).thenReturn(stmt);
+        Connection conn = mockConnectionWithPlan(stmt);
 
         ExecuteSqlConfig config = new ExecuteSqlConfig();
         config.setMaxRows(2);
@@ -310,7 +227,7 @@ class ExecuteSqlExecutorTest {
             new ExecuteSqlArgs("ds-1", "SELECT id FROM orders", null), List.of());
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(any(), any(JdbcConnector.class))).thenReturn(conn);
 
             SqlExecution exec = (SqlExecution) executor.execute(ctx);
 
@@ -325,13 +242,12 @@ class ExecuteSqlExecutorTest {
     }
 
     @Test
-    @DisplayName("unlimited max rows passes zero to the driver")
-    void unlimitedMaxRowsPassesZero() throws Exception {
+    @DisplayName("unlimited tool settings retain the pipeline cap")
+    void unlimitedToolRowsRetainPipelineCap() throws Exception {
         when(dataSourceService.getDataSourceInternal("ds-1"))
             .thenReturn(Optional.of(TestFixtures.createTestDataSource()));
-        Statement stmt = mockSuccessfulStatement();
-        Connection conn = mock(Connection.class);
-        when(conn.createStatement()).thenReturn(stmt);
+        PreparedStatement stmt = mockSuccessfulStatement();
+        Connection conn = mockConnectionWithPlan(stmt);
 
         ExecuteSqlConfig config = new ExecuteSqlConfig();
         config.setMaxRows(0);
@@ -339,11 +255,11 @@ class ExecuteSqlExecutorTest {
             new ExecuteSqlArgs("ds-1", "SELECT 1", null), List.of());
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(any(), any(JdbcConnector.class))).thenReturn(conn);
 
             executor.execute(ctx);
 
-            verify(stmt).setMaxRows(0);
+            verify(stmt).setMaxRows(501);
         }
     }
 }

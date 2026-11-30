@@ -407,7 +407,7 @@ class QueryMetricExecutorTest {
         when(rows.next()).thenReturn(true);
         when(rows.getString(1)).thenReturn("timestamp");
         try (var pools = org.mockito.Mockito.mockStatic(com.dati.db.HikariPoolManager.class)) {
-            pools.when(() -> com.dati.db.HikariPoolManager.getConnection(new com.dati.db.JdbcConnector(source)))
+            pools.when(() -> com.dati.db.HikariPoolManager.getQueryConnection("ds-1", new com.dati.db.JdbcConnector(source)))
                 .thenReturn(connection);
             assertThatThrownBy(() -> new MetricTrendTime(sources).isTimestamp(fpyMetric(), "America/New_York", null))
                 .isInstanceOfSatisfying(ToolExecuteException.class, error -> {

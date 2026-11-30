@@ -6,10 +6,32 @@ import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DisplayName("HikariPoolManager unit tests")
 class HikariPoolManagerTest {
+
+    @Test
+    void queryPoolsAreReadOnlyAndIsolatedEvenWhenJdbcCredentialsMatch() throws SQLException {
+        var connector = new JdbcConnector("jdbc:h2:mem:query_pool_test", "sa", "");
+        try {
+            var first = HikariPoolManager.getQueryDataSource("first", connector);
+            assertSame(first, HikariPoolManager.getQueryDataSource("first", connector));
+            assertNotSame(first, HikariPoolManager.getQueryDataSource("second", connector));
+            assertNotSame(first, HikariPoolManager.getDataSource(connector));
+            assertTrue(first.isReadOnly());
+            assertEquals(0, first.getMinimumIdle());
+            assertTrue(first.getIdleTimeout() > 0);
+            assertEquals(8, first.getMaximumPoolSize());
+            assertEquals(3_000, first.getConnectionTimeout());
+        } finally {
+            HikariPoolManager.close(connector);
+        }
+    }
 
     // 指向本机一个大概率无人监听的端口，连接会立即被拒绝，从而触发 Hikari 连接池初始化失败
     private static final JdbcConnector UNREACHABLE_CONNECTOR =

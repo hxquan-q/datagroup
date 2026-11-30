@@ -18,7 +18,7 @@ class GetSampleDataExecutorTest {
     void rejectsInjectedIdentifiers() {
         com.dati.datasource.domain.service.DataSourceService dsService =
             org.mockito.Mockito.mock(com.dati.datasource.domain.service.DataSourceService.class);
-        GetSampleDataExecutor executor = new GetSampleDataExecutor(null, dsService);
+        GetSampleDataExecutor executor = new GetSampleDataExecutor(null, dsService, null);
         ToolExecutionContext ctx = new ToolExecutionContext(
             "svc-1", McpToolType.GET_SAMPLE_DATA, new ToolConfig.QueryMetricConfig(),
             new GetSampleDataArgs("ds-1", "t_mo; DROP TABLE t_mo", List.of(), 5),
@@ -34,7 +34,7 @@ class GetSampleDataExecutorTest {
             org.mockito.Mockito.mock(com.dati.datasource.domain.service.DataSourceService.class);
         org.mockito.Mockito.when(dsService.getDataSourceInternal("missing"))
             .thenReturn(java.util.Optional.empty());
-        GetSampleDataExecutor executor = new GetSampleDataExecutor(null, dsService);
+        GetSampleDataExecutor executor = new GetSampleDataExecutor(null, dsService, null);
         ToolExecutionContext ctx = new ToolExecutionContext(
             "svc-1", McpToolType.GET_SAMPLE_DATA, new ToolConfig.QueryMetricConfig(),
             new GetSampleDataArgs("missing", "t_mo", List.of(), 5),

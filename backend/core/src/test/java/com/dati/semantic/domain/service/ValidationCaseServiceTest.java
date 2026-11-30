@@ -1,5 +1,7 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.db.execution.QueryExecutionPipeline;
+import com.dati.db.execution.QueryTableRules;
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
@@ -160,7 +162,8 @@ class ValidationCaseServiceTest {
                 var sources = mock(DataSourceService.class);
                 when(sources.getDataSourceInternal("ds-1")).thenReturn(Optional.of(source));
                 var parameterized = new ParameterizedSqlExecutor(new ScopeValidator(subjectDAO), sources,
-                    new HandlebarsStyleParser(), new SqlRenderer(), new SystemVariableResolver());
+                    new HandlebarsStyleParser(), new SqlRenderer(), new SystemVariableResolver(),
+                    new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(mock(TableInfoDAO.class))));
                 var realQuery = new QueryMetricExecutor(parameterized, null, permissionService, null);
                 when(queryMetricExecutor.execute(any())).thenAnswer(call -> realQuery.execute(call.getArgument(0)));
 

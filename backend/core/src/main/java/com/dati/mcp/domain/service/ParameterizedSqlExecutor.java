@@ -6,12 +6,8 @@ import com.dati.common.template.ParamBinding;
 import com.dati.common.template.PreparedSql;
 import com.dati.common.template.SqlRenderer;
 import com.dati.common.template.TemplateParser;
-import com.dati.datasource.domain.model.DataSource;
 import com.dati.datasource.domain.service.DataSourceService;
-import com.dati.db.HikariPoolManager;
-import com.dati.db.JdbcConnector;
-import com.dati.db.analysis.SqlAnalysisResult;
-import com.dati.db.analysis.SqlAnalyzer;
+import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.SqlPolicy;
 import com.dati.mcp.domain.model.ToolConfig.ParamSqlConfig;
@@ -24,9 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -43,15 +37,17 @@ public class ParameterizedSqlExecutor implements ToolExecutor {
     private final TemplateParser templateParser;
     private final SqlRenderer sqlRenderer;
     private final SystemVariableResolver systemVariableResolver;
+    private final QueryExecutionPipeline pipeline;
 
     public ParameterizedSqlExecutor(ScopeValidator scopeValidator, DataSourceService dataSourceService,
                                     TemplateParser templateParser, SqlRenderer sqlRenderer,
-                                    SystemVariableResolver systemVariableResolver) {
+                                    SystemVariableResolver systemVariableResolver, QueryExecutionPipeline pipeline) {
         this.scopeValidator = scopeValidator;
         this.dataSourceService = dataSourceService;
         this.templateParser = templateParser;
         this.sqlRenderer = sqlRenderer;
         this.systemVariableResolver = systemVariableResolver;
+        this.pipeline = pipeline;
     }
 
     @Override
@@ -69,52 +65,40 @@ public class ParameterizedSqlExecutor implements ToolExecutor {
         PreparedSql prepared = sqlRenderer.render(compiled, params);
         String sql = prepared.sql();
 
-        SqlAnalysisResult analysis = SqlAnalyzer.analyze(sql);
-        new SqlPolicy().validate(analysis);
-
-        DataSource dataSource = dataSourceService.getDataSourceInternal(dsId)
-            .orElseThrow(() -> new ToolExecuteException(ToolError.DATA_SOURCE_NOT_FOUND, dsId));
-
-        scopeValidator.validate(ctx.scopeItems(), dsId,
-            analysis.referencedTables(), analysis.createdTables(),
-            dataSource.getDefaultSchema());
-
-        JdbcConnector connector = new JdbcConnector(dataSource);
-        List<StatementResult> results;
-        try (Connection conn = HikariPoolManager.getConnection(connector);
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setMaxRows(SqlExecutorHelper.probeRowLimit(config.getMaxRows()));
-            List<ParamBinding> bindings = prepared.bindings();
-            var typeMap = config.getParameters().stream()
-                .collect(Collectors.toMap(ToolParameter::getName, ToolParameter::getType));
-            for (int i = 0; i < bindings.size(); i++) {
-                var b = bindings.get(i);
-                Object value = b.value();
-                if ("Number".equals(typeMap.get(b.name())) && value instanceof String s) {
-                    try {
-                        value = toNumericBinding(s.trim());
-                    } catch (NumberFormatException | ArithmeticException e) {
-                        throw new ToolExecuteException(ToolError.PARAM_INVALID, "Invalid numeric value for parameter '" + b.name() + "': " + s);
-                    }
-                }
-                if ("DateTime".equals(typeMap.get(b.name())) && value instanceof String s) {
-                    try {
-                        value = DateTimeUtils.parseDateTime(s);
-                    } catch (Exception e) {
-                        log.warn("Failed to parse DateTime parameter '{}', passing raw value", b.name());
-                    }
-                }
-                stmt.setObject(i + 1, value);
-            }
-            stmt.setQueryTimeout(queryTimeout(config.getTimeout(), ctx.deadlineNanos()));
-            stmt.execute();
-            results = SqlExecutorHelper.collect(stmt, config.getMaxRows());
-        } catch (SQLException e) {
-            throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR, e.getMessage());
-        }
+        var typeMap = config.getParameters().stream()
+            .collect(Collectors.toMap(ToolParameter::getName, ToolParameter::getType));
+        List<Object> bound = prepared.bindings().stream()
+            .map(binding -> convertBinding(binding, typeMap.get(binding.name())))
+            .toList();
+        List<StatementResult> results = new ArrayList<>(pipeline.execute(
+            () -> dataSourceService.getDataSourceInternal(dsId)
+                .orElseThrow(() -> new ToolExecuteException(ToolError.DATA_SOURCE_NOT_FOUND, dsId)),
+            sql, bound, config.getMaxRows(), queryTimeout(config.getTimeout(), ctx.deadlineNanos()),
+            -1, new SqlPolicy()::validate, (source, analysis) -> scopeValidator.validate(ctx.scopeItems(), dsId,
+                analysis.referencedTables(), analysis.createdTables(), source.getDefaultSchema()), false));
 
         return new SqlExecution(sql, results, prepared.bindings().stream()
             .map(ParamBinding::value).toList(), prepared.usedParameters());
+    }
+
+    private Object convertBinding(ParamBinding binding, String type) {
+        Object value = binding.value();
+        if ("Number".equals(type) && value instanceof String text) {
+            try {
+                return toNumericBinding(text.trim());
+            } catch (NumberFormatException | ArithmeticException e) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID,
+                    "Invalid numeric value for parameter '" + binding.name() + "': " + text);
+            }
+        }
+        if ("DateTime".equals(type) && value instanceof String text) {
+            try {
+                return DateTimeUtils.parseDateTime(text);
+            } catch (Exception e) {
+                log.warn("Failed to parse DateTime parameter '{}', passing raw value", binding.name());
+            }
+        }
+        return value;
     }
 
     static int queryTimeout(int configuredSeconds, Long deadlineNanos) {

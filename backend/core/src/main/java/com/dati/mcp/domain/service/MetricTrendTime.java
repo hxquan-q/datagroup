@@ -43,7 +43,7 @@ class MetricTrendTime {
     }
 
     private ColumnTime readColumn(MetricDraft metric, JdbcConnector connector, String zone, Long deadlineNanos) {
-        try (var connection = HikariPoolManager.getConnection(connector);
+        try (var connection = HikariPoolManager.getQueryConnection(metric.dataSourceId(), connector);
              var statement = connection.prepareStatement("""
                  SELECT DATA_TYPE, CONVERT_TZ('2026-01-01 00:00:00', '+00:00', ?) IS NOT NULL
                  FROM information_schema.COLUMNS

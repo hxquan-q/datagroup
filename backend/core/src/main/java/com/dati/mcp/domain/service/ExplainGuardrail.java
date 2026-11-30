@@ -21,7 +21,7 @@ public final class ExplainGuardrail {
     }
 
     public static boolean supports(DbType type) {
-        return type != null && MYSQL_FAMILY.contains(type);
+        return type == DbType.POSTGRESQL || type != null && MYSQL_FAMILY.contains(type);
     }
 
     public record Offender(String table, String accessType, long estimatedRows, List<String> possibleKeys) {
@@ -38,6 +38,23 @@ public final class ExplainGuardrail {
         }
         visit(root, maxExplainRows, offenders);
         return offenders;
+    }
+
+    public static List<Offender> inspectPostgresPlan(String planJson, long maxExplainRows) {
+        List<Offender> offenders = new ArrayList<>();
+        for (JsonNode statement : JsonUtils.parseJson(planJson)) {
+            visitPostgres(statement.path("Plan"), maxExplainRows, offenders);
+        }
+        return offenders;
+    }
+
+    private static void visitPostgres(JsonNode node, long threshold, List<Offender> offenders) {
+        String type = node.path("Node Type").asText("");
+        long rows = node.path("Plan Rows").asLong(0);
+        if (("Seq Scan".equals(type) || "Parallel Seq Scan".equals(type)) && rows > threshold) {
+            offenders.add(new Offender(node.path("Relation Name").asText("unknown"), type, rows, List.of()));
+        }
+        node.path("Plans").forEach(child -> visitPostgres(child, threshold, offenders));
     }
 
     private static void visit(JsonNode node, long maxExplainRows, List<Offender> offenders) {

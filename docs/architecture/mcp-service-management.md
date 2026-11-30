@@ -31,7 +31,7 @@ MCP Service 管理模块提供 **MCP（Model Context Protocol）服务的生命�
 **设计原则**：
 - **简单优先 / 灵活优先**：提供通用原子能力（元数据检索、SQL 执行、参数化 SQL、Prompt），不做业务假设，由用户按场景组合
 - **协议适配而非协议绑定**：核心业务逻辑（Tool 执行、权限校验、审计）作为协议无关的能力层实现，MCP JSON-RPC 层只是其中一个调用方（未来可扩展 Skill / OpenAI Function Calling / REST API）
-- **默认可控，显式放开**：自由 SQL 默认只允许 SELECT，写操作与 DDL 需用户显式开启
+- **业务库只读**：自由 SQL、参数化 SQL、指标和样本查询均只执行只读 SELECT；元数据写入仍由独立工具处理。
 - **SQL 是核心能力**：支持自由 SQL 与参数化 SQL，操作权限在 Tool 层配置
 
 ---
@@ -81,7 +81,7 @@ com.dati.mcp/
 │       ├── McpDataScopeSchemas.java         # package-private helper：解析 SCHEMA_SCOPE 授权 Schema 与 effectiveSchema
 │       ├── ToolExecutor.java               # 接口：getToolType() + execute(ctx)
 │       ├── ToolExecutionContext.java        # record：serviceId, toolType, config, boundArgs, scopeItems
-│       ├── ExecuteSqlExecutor.java          # EXECUTE_SQL 执行器（DDL 成功后触发自动纳管）
+│       ├── ExecuteSqlExecutor.java          # EXECUTE_SQL 只读执行器
 │       ├── TableAutoRegistrationService.java # 建表后写入 table_info/column_info + 语义索引（best-effort）
 │       ├── ParameterizedSqlExecutor.java    # PARAMETERIZED_SQL 执行器（自动注入系统变量 _user.* / _now / _date）
 │       ├── SystemVariableResolver.java      # 系统变量解析器（提取 RequestContext 用户与系统时间）
@@ -853,10 +853,12 @@ StatementResult.writeFailure(errorMessage)           // WRITE 失败
 - MCP 协议不支持工具执行的二次确认，故从 `ToolConfig.ExecuteSqlConfig` 和 `ParamSqlConfig` 中移除该字段。
 - 前端已同步移除确认弹窗逻辑和相关 UI。
 
-#### 参数化工具不做运行时 SQL 权限校验（sqlPolicy 已移除）
+#### 业务库查询护栏
 
-- 信任模型：EXECUTE_SQL 的 `sqlPolicy` 是沙箱（LLM 运行时传任意 SQL）；PARAMETERIZED_SQL 的模板由作者配置时编写，运行时仅注入参数值，作者给自己写权限属于自我设限，逻辑冗余。
-- 已从 `ParamSqlConfig` 移除 `sqlPolicy` 字段与 `ParameterizedSqlExecutor` 中的 `policy.validate()` 调用（旧数据中残留的 `sql_policy` JSON 键被 `@JsonIgnoreProperties(ignoreUnknown=true)` 静默丢弃，无需迁移）。
+- `com.dati.db.execution.QueryExecutionPipeline` 在访问业务库前统一校验只读 SQL、发布范围及已配置的表级时间窗。工具级 `sqlPolicy` 可以进一步限制自由 SQL，但不能放开写操作或系统库。
+- 每个数据源使用独立的只读连接池，空闲连接及空闲池会被回收。业务库账号也应只授予完成查询所需的最小只读权限。
+- MySQL、MariaDB 和 PostgreSQL 执行前检查 EXPLAIN 估算。MySQL、PostgreSQL 和 ClickHouse 使用数据库侧超时；JDBC 超时也适用于其他驱动。
+- `dati.query-guardrails` 配置默认值：`max-rows=500`、`max-result-bytes=2097152`、`timeout-seconds=15`、`max-scan-rows=500000`。工具级限制可以收紧全局上限。返回结果达到行数或字节限制时标记 `truncated=true`。
 - PARAMETERIZED_SQL 的 MCP annotations 支持显式配置 —— `ParamSqlConfig` 包含可空的 `readOnly`、`idempotent`、`destructive` 字段，默认保持为 `null`；当作者配置时由 `ToolDefinitionConverter` 组装对应 `ToolAnnotations` 下发给 MCP Client。
 
 #### SQL 安全分析引擎独立于 MCP 模块
