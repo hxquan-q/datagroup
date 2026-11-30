@@ -92,6 +92,93 @@ public class OpenAiLlmChatClient implements LlmChatClient {
         return parseOutcome(responseBody);
     }
 
+    @Override
+    public ChatOutcome chatStreaming(List<Map<String, Object>> messages, List<ToolSpec> tools,
+                                     java.util.function.Consumer<String> onDelta) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("model", model);
+        payload.put("messages", messages);
+        payload.put("stream", true);
+        if (tools != null && !tools.isEmpty()) {
+            payload.put("tools", tools.stream().map(spec -> Map.of(
+                "type", "function",
+                "function", Map.of(
+                    "name", spec.name(),
+                    "description", spec.description() == null ? "" : spec.description(),
+                    "parameters", spec.parameters() == null ? Map.of("type", "object", "properties", Map.of()) : spec.parameters()
+                )
+            )).toList());
+        }
+        HttpRequest request = HttpRequest.newBuilder()
+            .uri(URI.create(baseUrl + "/chat/completions"))
+            .timeout(Duration.ofSeconds(120))
+            .header("Content-Type", "application/json")
+            .header("Authorization", "Bearer " + apiKey)
+            .POST(HttpRequest.BodyPublishers.ofString(JsonUtils.toJson(payload)))
+            .build();
+        StringBuilder content = new StringBuilder();
+        Map<Integer, StringBuilder> toolArgBuilders = new HashMap<>();
+        Map<Integer, String[]> toolMeta = new HashMap<>();
+        try (java.io.InputStream in = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream()).body();
+             java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!line.startsWith("data:")) {
+                    continue;
+                }
+                String data = line.substring(5).trim();
+                if ("[DONE]".equals(data)) {
+                    break;
+                }
+                JsonNode chunk;
+                try {
+                    chunk = JsonUtils.parseJson(data);
+                } catch (RuntimeException e) {
+                    continue;
+                }
+                JsonNode delta = chunk.path("choices").path(0).path("delta");
+                if (delta.path("content").isTextual()) {
+                    String piece = delta.path("content").asText();
+                    content.append(piece);
+                    onDelta.accept(piece);
+                }
+                for (JsonNode call : delta.path("tool_calls")) {
+                    int idx = call.path("index").asInt(0);
+                    JsonNode fn = call.path("function");
+                    if (call.path("id").isTextual() && !call.path("id").asText().isEmpty()) {
+                        toolMeta.put(idx, new String[]{call.path("id").asText(), fn.path("name").asText("")});
+                    } else if (fn.path("name").isTextual() && !toolMeta.containsKey(idx)) {
+                        toolMeta.put(idx, new String[]{"", fn.path("name").asText("")});
+                    }
+                    if (fn.path("arguments").isTextual()) {
+                        toolArgBuilders.computeIfAbsent(idx, k -> new StringBuilder()).append(fn.path("arguments").asText());
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new DatiException(ErrorCode.MS_LLM_REQUEST_FAILED);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new DatiException(ErrorCode.MS_LLM_REQUEST_FAILED);
+        }
+        List<ToolCall> toolCalls = new ArrayList<>();
+        for (Map.Entry<Integer, StringBuilder> entry : toolArgBuilders.entrySet()) {
+            String[] meta = toolMeta.getOrDefault(entry.getKey(), new String[]{"", ""});
+            Map<String, Object> arguments = Map.of();
+            String rawArgs = entry.getValue().toString();
+            if (!rawArgs.isBlank()) {
+                try {
+                    arguments = JsonUtils.toMap(rawArgs);
+                } catch (RuntimeException e) {
+                    log.warn("LLM returned unparseable tool arguments for {}: {}", meta[1], rawArgs);
+                }
+            }
+            toolCalls.add(new ToolCall(meta[0], meta[1], arguments));
+        }
+        String text = content.length() > 0 ? content.toString() : null;
+        return new ChatOutcome(text, toolCalls);
+    }
+
     private ChatOutcome parseOutcome(String responseBody) {
         JsonNode root;
         try {

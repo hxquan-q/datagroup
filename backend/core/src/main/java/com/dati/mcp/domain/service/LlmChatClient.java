@@ -26,4 +26,10 @@ public interface LlmChatClient {
 
     /** Runs one completion round. Messages use the provider wire format built by the caller. */
     ChatOutcome chat(List<Map<String, Object>> messages, List<ToolSpec> tools);
+
+    /** Streaming variant: emits content deltas as they arrive. Default falls back to non-streaming. */
+    default ChatOutcome chatStreaming(List<Map<String, Object>> messages, List<ToolSpec> tools,
+                                      java.util.function.Consumer<String> onDelta) {
+        return chat(messages, tools);
+    }
 }
