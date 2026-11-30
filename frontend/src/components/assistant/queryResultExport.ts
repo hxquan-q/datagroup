@@ -38,7 +38,7 @@ function csvValue(value: AssistantCell | undefined) {
 
 function csvCell(value: string) {
   const safe = FORMULA_PREFIX.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+  return /[",\r\n;]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
 function cellText(value: AssistantCell | undefined) {

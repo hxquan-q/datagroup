@@ -20,7 +20,7 @@ describe("query result CSV export", () => {
   it("escapes quotes and protects text cells from spreadsheet formula execution", () => {
     const csv = queryResultToCsv({
       columns: ["note"],
-      rows: [['=HYPERLINK("https://invalid")'], ["+cmd"], ['say "hello"']],
+      rows: [['=HYPERLINK("https://invalid")'], ["+cmd"], ['say "hello"'], ["abc;=cmd"]],
       truncated: false,
     });
 
@@ -28,5 +28,6 @@ describe("query result CSV export", () => {
     expect(lines[1]).toBe(`"'=HYPERLINK(""https://invalid"")"`);
     expect(lines[2]).toBe("'+cmd");
     expect(lines[3]).toBe('"say ""hello"""');
+    expect(lines[4]).toBe('"abc;=cmd"');
   });
 });
