@@ -17,7 +17,11 @@ defineProps<{ data: TableMetadata }>();
         <span>{{ entry.schema ? entry.schema + "." : "" }}{{ entry.table }}</span>
       </div>
       <div class="result-card-body p-0">
-        <el-table v-if="entry.columns" :data="entry.columns" class="console-list-table">
+        <el-table
+          v-if="entry.columns"
+          :data="entry.columns"
+          class="console-responsive-table console-list-table"
+        >
           <el-table-column prop="name" label="Column" width="140">
             <template #default="{ row }"><ListCellText :value="row.name" /></template>
           </el-table-column>

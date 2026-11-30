@@ -2,7 +2,8 @@
 import { computed, nextTick, onMounted, ref } from "vue";
 import type { FormInstance, FormRules } from "element-plus";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Link2, MoreHorizontal as MoreFilled, Plus, Search } from "@lucide/vue";
+import { Link2, Plus, Search } from "@lucide/vue";
+import { useTableDensity } from "~/composables/responsiveTable";
 import { useI18n } from "vue-i18n";
 import type {
   CreateTermRequest,
@@ -25,6 +26,7 @@ import { notifyError } from "~/api/http";
 import { listTableColumns, type TableColumnVO } from "~/api/column";
 
 const { t } = useI18n();
+const { compactActions } = useTableDensity();
 
 interface Props {
   subjectId: string;
@@ -624,7 +626,7 @@ onMounted(() => {
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >
-      <el-table :data="termList" class="console-list-table">
+      <el-table :data="termList" class="console-responsive-table console-list-table">
         <el-table-column prop="name" :label="t('common.name')" width="170" />
         <!-- @vue-generic {TermVO} -->
         <el-table-column :label="t('common.aliases')" min-width="260">
@@ -724,31 +726,25 @@ onMounted(() => {
           </template>
         </el-table-column>
         <!-- @vue-generic {TermVO} -->
-        <el-table-column :label="t('common.actions')" width="155" align="right">
+        <el-table-column
+          class-name="console-action-column"
+          :fixed="compactActions ? 'right' : false"
+          :label="t('common.actions')"
+          :width="compactActions ? 76 : 192"
+          align="right"
+        >
           <template #default="{ row }">
-            <div class="table-actions">
-              <el-button
-                class="!px-0"
-                link
-                type="primary"
-                @click="handleOpenAddRelationDialog(row)"
-              >
-                {{ t("subject.addRelation") }}
-              </el-button>
-              <el-button class="!ml-0 !px-0" link type="primary" @click="handleOpenTermDialog(row)">
-                {{ t("common.edit") }}
-              </el-button>
-              <el-dropdown trigger="click">
-                <el-button link :icon="MoreFilled" :aria-label="t('common.actions')" />
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item @click="handleDeleteTerm(row)">
-                      <span class="text-[var(--ep-color-danger)]">{{ t("common.delete") }}</span>
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </div>
+            <ListRowActions
+              :actions="[
+                {
+                  label: t('subject.addRelation'),
+                  run: () => handleOpenAddRelationDialog(row),
+                  inline: true,
+                },
+                { label: t('common.edit'), run: () => handleOpenTermDialog(row), inline: true },
+                { label: t('common.delete'), run: () => handleDeleteTerm(row), danger: true },
+              ]"
+            />
           </template>
         </el-table-column>
         <template #empty>
@@ -858,7 +854,7 @@ onMounted(() => {
                   ref="tableRef"
                   :data="availableTables"
                   row-key="id"
-                  class="!border-0"
+                  class="console-responsive-table !border-0"
                   :header-cell-style="{
                     background: 'transparent',
                     color: 'var(--ep-text-color-secondary)',

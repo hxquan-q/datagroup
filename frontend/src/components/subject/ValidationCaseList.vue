@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { useMediaQuery } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, RefreshCw as Refresh } from "@lucide/vue";
@@ -16,6 +15,7 @@ import {
 } from "~/api/validation-case";
 import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables/datetime";
+import { useTableDensity } from "~/composables/responsiveTable";
 import ParameterInput from "~/components/mcp-service/ParameterInput.vue";
 
 const props = defineProps<{ subjectId: string }>();
@@ -60,7 +60,7 @@ const emptyForm = (): ValidationCasePayload & {
 });
 
 const form = ref(emptyForm());
-const pinActions = useMediaQuery("(min-width: 640px)");
+const { compactActions, compactColumns } = useTableDensity();
 const enabledCases = computed(() => healthCases.value.filter((item) => item.enabled !== false));
 const passCount = computed(
   () => enabledCases.value.filter((item) => item.last_status === "PASS").length,
@@ -497,80 +497,97 @@ onMounted(() => {
       </button>
     </div>
 
-    <el-table v-loading="loading" :data="pagedCases" stripe class="console-list-table w-full">
-      <el-table-column prop="name" :label="t('common.name')" min-width="170">
-        <template #default="{ row }"><ListCellText :value="row.name" /></template>
-      </el-table-column>
-      <el-table-column prop="question" :label="t('validation.question')" min-width="240">
-        <template #default="{ row }"><ListCellText :value="row.question" /></template>
-      </el-table-column>
-      <el-table-column :label="t('validation.metric')" min-width="180">
-        <template #default="{ row }"><ListCellText :value="metricLabel(row.metric_id)" /></template>
-      </el-table-column>
-      <!-- @vue-generic {ValidationCaseVO} -->
-      <el-table-column :label="t('validation.status')" width="155" align="center">
-        <template #default="{ row }">
-          <div class="flex items-center justify-center gap-1.5">
-            <el-tag :type="statusType(row.last_status)" size="small">{{ resultLabel(row) }}</el-tag>
-            <span
-              v-if="isMetricStale(row)"
-              class="stale-warning truncate"
-              :title="t('validation.stale')"
-              >{{ t("validation.stale") }}</span
-            >
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column :label="t('validation.lastRunAt')" width="165">
-        <template #default="{ row }">{{
-          row.last_run_at ? formatDateTime(row.last_run_at) : "-"
-        }}</template>
-      </el-table-column>
-      <el-table-column :label="t('validation.lastMessage')" min-width="210">
-        <template #default="{ row }"><ListCellText :value="row.last_message || '-'" /></template>
-      </el-table-column>
-      <!-- @vue-generic {ValidationCaseVO} -->
-      <el-table-column
-        :label="t('common.actions')"
-        width="230"
-        :fixed="pinActions ? 'right' : false"
+    <DataTableShell
+      compact
+      :loading="loading"
+      :total="filteredTotal"
+      :page="page"
+      :page-size="size"
+      :page-sizes="[10, 20, 50]"
+      @page-change="page = $event"
+      @page-size-change="
+        size = $event;
+        page = 1;
+      "
+    >
+      <el-table
+        :data="pagedCases"
+        stripe
+        class="console-responsive-table console-list-table w-full"
       >
-        <template #default="{ row }">
-          <el-button
-            type="primary"
-            link
-            :disabled="resultRestricted(row)"
-            :loading="runningId === row.id"
-            @click="runCase(row)"
-            >{{ t("validation.run") }}</el-button
-          >
-          <el-button type="primary" link @click="openDetail(row)">{{
-            t("validation.detail")
-          }}</el-button>
-          <el-button type="primary" link :disabled="resultRestricted(row)" @click="openEdit(row)">{{
-            t("common.edit")
-          }}</el-button>
-          <el-button type="danger" link @click="removeCase(row)">{{
-            t("common.delete")
-          }}</el-button>
+        <el-table-column prop="name" :label="t('common.name')" min-width="170">
+          <template #default="{ row }"><ListCellText :value="row.name" /></template>
+        </el-table-column>
+        <el-table-column prop="question" :label="t('validation.question')" min-width="240">
+          <template #default="{ row }"><ListCellText :value="row.question" /></template>
+        </el-table-column>
+        <el-table-column :label="t('validation.metric')" min-width="180">
+          <template #default="{ row }"
+            ><ListCellText :value="metricLabel(row.metric_id)"
+          /></template>
+        </el-table-column>
+        <!-- @vue-generic {ValidationCaseVO} -->
+        <el-table-column :label="t('validation.status')" width="155" align="center">
+          <template #default="{ row }">
+            <div class="flex items-center justify-center gap-1.5">
+              <el-tag :type="statusType(row.last_status)" size="small">{{
+                resultLabel(row)
+              }}</el-tag>
+              <span
+                v-if="isMetricStale(row)"
+                class="stale-warning truncate"
+                :title="t('validation.stale')"
+                >{{ t("validation.stale") }}</span
+              >
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('validation.lastRunAt')" width="165">
+          <template #default="{ row }">{{
+            row.last_run_at ? formatDateTime(row.last_run_at) : "-"
+          }}</template>
+        </el-table-column>
+        <el-table-column
+          v-if="!compactColumns"
+          :label="t('validation.lastMessage')"
+          min-width="210"
+        >
+          <template #default="{ row }"><ListCellText :value="row.last_message || '-'" /></template>
+        </el-table-column>
+        <!-- @vue-generic {ValidationCaseVO} -->
+        <el-table-column
+          class-name="console-action-column"
+          fixed="right"
+          :label="t('common.actions')"
+          :width="compactActions ? 76 : 230"
+        >
+          <template #default="{ row }">
+            <ListRowActions
+              :actions="[
+                {
+                  label: t('validation.run'),
+                  run: () => runCase(row),
+                  disabled: resultRestricted(row),
+                  loading: runningId === row.id,
+                  inline: true,
+                },
+                { label: t('validation.detail'), run: () => openDetail(row), inline: true },
+                {
+                  label: t('common.edit'),
+                  run: () => openEdit(row),
+                  disabled: resultRestricted(row),
+                  inline: true,
+                },
+                { label: t('common.delete'), run: () => removeCase(row), danger: true },
+              ]"
+            />
+          </template>
+        </el-table-column>
+        <template #empty>
+          <el-empty :description="t('validation.emptyList')" :image-size="88" />
         </template>
-      </el-table-column>
-      <template #empty>
-        <el-empty :description="t('validation.emptyList')" :image-size="88" />
-      </template>
-    </el-table>
-
-    <div class="flex justify-end">
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="size"
-        :total="filteredTotal"
-        :page-sizes="[10, 20, 50]"
-        layout="total, sizes, prev, pager, next"
-        background
-        @size-change="page = 1"
-      />
-    </div>
+      </el-table>
+    </DataTableShell>
 
     <el-dialog
       v-model="dialogVisible"

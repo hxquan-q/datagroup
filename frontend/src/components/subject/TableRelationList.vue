@@ -326,7 +326,7 @@ onMounted(() => {
       v-loading="loading"
       :data="relations"
       stripe
-      class="console-list-table w-full"
+      class="console-responsive-table console-list-table w-full"
     >
       <el-table-column :label="t('relation.factTable')" min-width="170">
         <template #default="{ row }">
@@ -372,7 +372,13 @@ onMounted(() => {
         </template>
       </el-table-column>
       <!-- @vue-generic {TableRelationVO} -->
-      <el-table-column :label="t('common.actions')" width="110" align="right">
+      <el-table-column
+        class-name="console-action-column"
+        fixed="right"
+        :label="t('common.actions')"
+        width="110"
+        align="right"
+      >
         <template #default="{ row }">
           <div class="table-actions !gap-1.5">
             <el-button type="primary" link class="!px-0" @click="openEdit(row)">{{
@@ -425,7 +431,7 @@ onMounted(() => {
         :data="recommendations"
         stripe
         max-height="520"
-        class="w-full"
+        class="console-responsive-table w-full"
         @selection-change="selectedRecommendations = $event"
       >
         <el-table-column type="selection" width="42" />
@@ -491,7 +497,13 @@ onMounted(() => {
           </template>
         </el-table-column>
         <!-- @vue-generic {TableRelationRecommendationVO} -->
-        <el-table-column :label="t('common.actions')" width="105" align="center">
+        <el-table-column
+          class-name="console-action-column"
+          fixed="right"
+          :label="t('common.actions')"
+          width="105"
+          align="center"
+        >
           <template #default="{ row }">
             <el-button
               type="primary"

@@ -25,7 +25,7 @@ onMounted(async () => {
 
 <template>
   <div class="p-5 md:p-6 flex flex-col h-full">
-    <div class="flex items-center justify-between flex-wrap gap-3 pb-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-4">
       <div>
         <h1 class="text-[24px] font-bold leading-tight">{{ t("playground.pageTitle") }}</h1>
         <p class="text-[13px] text-[var(--ep-text-color-secondary)] mt-1">
@@ -35,7 +35,7 @@ onMounted(async () => {
       <el-select
         v-if="services.length > 0"
         v-model="selectedServiceId"
-        style="width: 260px"
+        class="!w-full md:!w-[260px]"
         :placeholder="t('playground.pickService')"
       >
         <el-option v-for="svc in services" :key="svc.id" :value="svc.id" :label="svc.name" />
@@ -44,7 +44,7 @@ onMounted(async () => {
 
     <div
       v-loading="loading"
-      class="flex-1 min-h-0 rounded-2xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] p-5"
+      class="min-h-[420px] min-w-0 flex-1 rounded-2xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] p-3 md:p-5"
     >
       <el-empty
         v-if="!loading && services.length === 0"

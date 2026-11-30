@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { onMounted, ref, watch } from "vue";
+
 export interface SegmentedTabItem {
   key: string;
   label: string;
@@ -10,6 +12,20 @@ const props = defineProps<{
 }>();
 
 const activeKey = defineModel<string>({ required: true });
+const tablist = ref<HTMLElement>();
+
+function revealActiveTab() {
+  const list = tablist.value;
+  const tab = list?.querySelector('[aria-selected="true"]');
+  if (!list || !tab) return;
+  const { left, right } = tab.getBoundingClientRect();
+  const bounds = list.getBoundingClientRect();
+  if (left < bounds.left) list.scrollLeft -= bounds.left - left + 4;
+  if (right > bounds.right) list.scrollLeft += right - bounds.right + 4;
+}
+
+onMounted(revealActiveTab);
+watch(activeKey, revealActiveTab, { flush: "post" });
 
 function handleKeydown(event: KeyboardEvent, index: number) {
   let nextIndex: number | null = null;
@@ -29,7 +45,7 @@ function handleKeydown(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <div class="segmented-tabs" role="tablist">
+  <div ref="tablist" class="segmented-tabs" role="tablist">
     <button
       v-for="(tab, index) in tabs"
       :key="tab.key"
@@ -53,6 +69,7 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   display: flex;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
   flex-wrap: nowrap;
   gap: 2px;
   overflow-x: auto;
@@ -117,5 +134,12 @@ function handleKeydown(event: KeyboardEvent, index: number) {
 .segmented-tab.is-active .segmented-tab-badge {
   background: var(--ep-color-primary-light-9);
   color: var(--ep-color-primary);
+}
+
+@media (width < 768px) {
+  .segmented-tab {
+    min-height: 40px;
+    padding-inline: 10px;
+  }
 }
 </style>

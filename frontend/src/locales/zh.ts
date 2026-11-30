@@ -196,6 +196,7 @@ export default {
       playground: "试炼场",
       overview: "概览",
       workspace: "工作区",
+      openNavigation: "打开导航",
       expand: "展开",
       collapse: "收起",
       mcpServices: "MCP 服务",

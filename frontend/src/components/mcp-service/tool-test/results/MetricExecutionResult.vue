@@ -107,7 +107,12 @@ const statusText = computed(() => {
       <el-tab-pane :label="t('mcpService.toolTest.metricDataTab')" name="data">
         <div class="pb-4 pt-1">
           <template v-if="firstResult">
-            <el-table :data="firstResult.rows" class="console-list-table" max-height="360" stripe>
+            <el-table
+              :data="firstResult.rows"
+              class="console-responsive-table console-list-table"
+              max-height="360"
+              stripe
+            >
               <el-table-column
                 v-for="(col, ci) in firstResult.columns"
                 :key="ci"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -8,6 +9,7 @@ import BaseSide from "~/components/layouts/BaseSide.vue";
 import { useSystemStore } from "~/stores/system";
 import { useAuthStore } from "~/stores/auth";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
+import { responsiveTable as vResponsiveTable } from "~/composables/responsiveTable";
 
 const systemStore = useSystemStore();
 const authStore = useAuthStore();
@@ -15,16 +17,21 @@ const route = useRoute();
 const { t } = useI18n();
 
 const isAuthPage = computed(() => route.path === "/login");
+const isPhone = useMediaQuery("(width < 768px)");
+const navigationOpen = ref(false);
 const mainRef = ref<HTMLElement>();
 provide(workspaceBreadcrumbs, shallowRef([]));
 
 watch(
   () => route.path,
   async () => {
+    navigationOpen.value = false;
     await nextTick();
     mainRef.value?.scrollTo({ top: 0 });
   },
 );
+
+watch(isPhone, () => (navigationOpen.value = false));
 
 watch(
   () => authStore.isLoggedIn,
@@ -45,10 +52,25 @@ watch(
       <RouterView />
     </template>
     <template v-else>
-      <div class="app-shell">
-        <BaseHeader />
+      <div v-responsive-table class="app-shell">
+        <BaseHeader
+          :mobile-navigation="isPhone"
+          :navigation-open="navigationOpen"
+          @open-navigation="navigationOpen = true"
+        />
         <div class="app-body">
-          <BaseSide />
+          <el-drawer
+            v-if="isPhone"
+            v-model="navigationOpen"
+            class="mobile-navigation"
+            :title="t('layout.side.workspace')"
+            direction="ltr"
+            size="min(320px, 88vw)"
+            append-to-body
+          >
+            <BaseSide drawer @navigate="navigationOpen = false" />
+          </el-drawer>
+          <BaseSide v-else />
           <main id="main-content" ref="mainRef" tabindex="-1" class="app-main">
             <RouterView :key="'id' in route.params ? route.params.id : ''" />
           </main>
@@ -61,21 +83,21 @@ watch(
 
 <style>
 .app-shell {
-  min-height: 100vh;
+  display: flex;
+  height: 100dvh;
+  flex-direction: column;
   background: var(--xiaoai-canvas);
 }
 
 .app-body {
   display: flex;
-  height: calc(100vh - 64px);
+  flex: 1;
   min-height: 0;
   overflow: hidden;
 }
 
-@media (max-width: 768px) {
-  .app-body {
-    flex-direction: column;
-  }
+.mobile-navigation .ep-drawer__body {
+  padding: 0;
 }
 
 .app-main {

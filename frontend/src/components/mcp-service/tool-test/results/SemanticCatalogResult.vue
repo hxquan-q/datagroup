@@ -7,7 +7,12 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <el-table :data="data.metrics" class="console-list-table" stripe max-height="430">
+  <el-table
+    :data="data.metrics"
+    class="console-responsive-table console-list-table"
+    stripe
+    max-height="430"
+  >
     <el-table-column prop="metric_id" :label="t('mcpService.toolTest.metricId')" min-width="210">
       <template #default="{ row }"><ListCellText :value="row.metric_id" mono /></template>
     </el-table-column>

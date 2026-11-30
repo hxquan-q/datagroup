@@ -110,7 +110,11 @@ const getDbTypeLabel = (type?: string) => {
                   — {{ tbl.description }}</span
                 >
               </div>
-              <el-table v-if="tbl.columns?.length" :data="tbl.columns" class="console-list-table">
+              <el-table
+                v-if="tbl.columns?.length"
+                :data="tbl.columns"
+                class="console-responsive-table console-list-table"
+              >
                 <el-table-column prop="name" label="Column" width="140">
                   <template #default="{ row }"><ListCellText :value="row.name" /></template>
                 </el-table-column>

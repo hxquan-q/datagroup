@@ -328,7 +328,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   margin: 0 auto;
   flex-direction: column;
   gap: 18px;
-  padding: 24px 28px 40px;
+  padding: 24px 24px 40px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -364,6 +364,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 
 .heading-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -458,6 +459,106 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 
   @media (max-width: 768px) {
     --list-cell-size: var(--ep-component-size-large);
+  }
+}
+
+@media (width < 768px) {
+  .console-responsive-table {
+    --list-cell-size: 0px;
+
+    :is(.ep-table__header-wrapper, .el-table__header-wrapper) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+
+      &:has(th :is(.ep-checkbox, .el-checkbox)) {
+        position: static;
+        width: auto;
+        height: auto;
+        clip-path: none;
+
+        table {
+          width: 100% !important;
+        }
+
+        colgroup,
+        th:not(:has(:is(.ep-checkbox, .el-checkbox))) {
+          display: none;
+        }
+      }
+    }
+
+    :is(.ep-table__body, .el-table__body) {
+      display: block;
+      width: 100% !important;
+
+      > colgroup {
+        display: none;
+      }
+
+      > tbody {
+        display: block;
+
+        > :is(.ep-table__row, .el-table__row) {
+          display: grid;
+          gap: 8px;
+          padding: 12px;
+          border-bottom: 1px solid var(--ep-border-color-lighter);
+        }
+
+        > tr > td {
+          position: static !important;
+          display: block;
+          min-width: 0;
+          padding: 0;
+          border: 0;
+          text-align: start !important;
+
+          &::before,
+          &::after {
+            box-shadow: none !important;
+          }
+        }
+
+        > tr > td[data-column-label] {
+          display: grid;
+          grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+          align-items: center;
+          gap: 8px;
+
+          &::before {
+            content: attr(data-column-label);
+            position: static;
+            width: auto;
+            height: auto;
+            background: transparent;
+            pointer-events: none;
+            color: var(--ep-text-color-secondary);
+            font-size: 12px;
+            overflow-wrap: anywhere;
+          }
+        }
+
+        > tr > td > .cell {
+          width: auto !important;
+          min-width: 0;
+          padding-inline: 0;
+          white-space: normal;
+          overflow-wrap: anywhere;
+          text-align: start;
+        }
+
+        > tr > td .table-actions {
+          flex-wrap: wrap;
+        }
+      }
+    }
+
+    :is(.ep-table__empty-block, .el-table__empty-block) {
+      width: 100% !important;
+    }
   }
 }
 
@@ -559,28 +660,37 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   line-height: 18px;
 }
 
-@media (max-width: 768px) {
+@media (width < 768px) {
   .ep-dialog,
   .el-dialog {
-    width: calc(100vw - 24px) !important;
-    margin-top: 5vh !important;
-    margin-bottom: 12px;
+    width: 100% !important;
+    max-width: 100%;
+    height: 100dvh;
+    margin: 0 !important;
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  :is(.ep-drawer, .el-drawer):not(.mobile-navigation) {
+    width: 100% !important;
   }
 
   .ep-dialog__body,
   .el-dialog__body {
-    max-height: calc(100dvh - 160px);
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
   }
 
-  .ep-dialog .ep-form-item,
-  .el-dialog .el-form-item {
+  .ep-form-item,
+  .el-form-item {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .ep-dialog .ep-form-item__label,
-  .el-dialog .el-form-item__label {
+  .ep-form-item__label,
+  .el-form-item__label {
     width: auto !important;
     height: auto;
     justify-content: flex-start;
@@ -588,8 +698,8 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     text-align: left;
   }
 
-  .ep-dialog .ep-form-item__content,
-  .el-dialog .el-form-item__content {
+  .ep-form-item__content,
+  .el-form-item__content {
     margin-left: 0 !important;
   }
 
@@ -597,7 +707,14 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   .ep-dialog__footer,
   .el-dialog .dialog-footer,
   .el-dialog__footer {
+    display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+
+    > :is(.ep-button, .el-button) {
+      margin-inline: 0;
+    }
   }
 
   .ep-message-box,
@@ -607,18 +724,26 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 }
 
 /* ============ Responsive ============ */
-@media (max-width: 768px) {
+@media (width < 768px) {
   .list-page {
-    padding: 16px;
+    padding: 20px 20px 72px;
   }
 
   .page-heading,
-  .heading-actions,
   .detail-header,
-  .detail-actions,
   .toolbar-fields {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .heading-actions,
+  .detail-actions {
+    flex-wrap: wrap;
+  }
+
+  .console-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
   }
 
   .toolbar-search,

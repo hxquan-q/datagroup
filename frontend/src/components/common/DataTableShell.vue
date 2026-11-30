@@ -55,7 +55,7 @@ const emit = defineEmits<{
       <el-pagination
         class="data-table-pagination"
         :layout="paginationLayout"
-        :pager-count="width <= 768 ? 5 : 7"
+        :pager-count="width < 768 ? 5 : 7"
         :disabled="props.loading"
         :current-page="page"
         :page-size="pageSize"
@@ -75,6 +75,7 @@ const emit = defineEmits<{
   flex-grow: 0;
   flex-shrink: 1;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
   border: 1px solid var(--xiaoai-surface-border);
   border-radius: var(--xiaoai-surface-radius);
@@ -143,7 +144,7 @@ const emit = defineEmits<{
   font-size: 14px;
 }
 
-@media (max-width: 768px) {
+@media (width < 768px) {
   .data-table-footer {
     align-items: stretch;
     flex-direction: column;

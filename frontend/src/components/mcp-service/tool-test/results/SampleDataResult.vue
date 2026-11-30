@@ -13,7 +13,7 @@ const { t } = useI18n();
     </div>
     <el-table
       :data="data.rows.map((r) => Object.fromEntries(r.map((v, i) => [String(i), v])))"
-      class="console-list-table"
+      class="console-responsive-table console-list-table"
       max-height="430"
     >
       <el-table-column

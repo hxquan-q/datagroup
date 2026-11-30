@@ -239,7 +239,7 @@ onMounted(() => {
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >
-      <el-table :data="tableList" class="console-list-table">
+      <el-table :data="tableList" class="console-responsive-table console-list-table">
         <el-table-column prop="name" :label="t('common.tableName')" min-width="150">
           <template #default="{ row }">
             <div class="group inline-flex items-center gap-1.5 max-w-full">
@@ -264,7 +264,13 @@ onMounted(() => {
           <template #default="{ row }"><ListCellText :value="row.description" /></template>
         </el-table-column>
         <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column :label="t('common.actions')" min-width="100" fixed="right" align="right">
+        <el-table-column
+          class-name="console-action-column"
+          :label="t('common.actions')"
+          min-width="100"
+          fixed="right"
+          align="right"
+        >
           <template #default="{ row }">
             <div class="table-actions">
               <el-button link type="danger" @click="handleRemoveTable(row)">

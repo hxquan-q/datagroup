@@ -184,7 +184,7 @@ onMounted(loadKeys);
           @clear="searchKeys"
         />
       </template>
-      <el-table :data="visibleKeys" class="console-list-table w-full">
+      <el-table :data="visibleKeys" class="console-responsive-table console-list-table w-full">
         <el-table-column prop="name" :label="t('apiKeys.name')" min-width="160">
           <template #default="{ row }">
             <span class="font-medium text-[var(--ep-text-color-primary)]" :title="row.name">{{
@@ -226,7 +226,13 @@ onMounted(loadKeys);
         </el-table-column>
 
         <!-- @vue-generic {ApiKey} -->
-        <el-table-column :label="t('common.actions')" width="84" align="right">
+        <el-table-column
+          class-name="console-action-column"
+          fixed="right"
+          :label="t('common.actions')"
+          width="84"
+          align="right"
+        >
           <template #default="{ row }">
             <ListRowActions
               :actions="[

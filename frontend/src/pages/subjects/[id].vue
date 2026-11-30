@@ -142,7 +142,7 @@ watch(
 <template>
   <div
     v-loading="loading"
-    class="subject-detail-page flex flex-col flex-1 min-h-0 gap-6 p-6 overflow-hidden"
+    class="subject-detail-page flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-5 md:gap-6 md:p-6"
   >
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
@@ -220,7 +220,7 @@ watch(
         </el-form>
 
         <div
-          class="flex items-center justify-between border-t border-[var(--ep-border-color-lighter)] pt-4"
+          class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ep-border-color-lighter)] pt-4"
         >
           <el-button type="primary" :loading="saving" :disabled="!isDirty" @click="handleSave">
             {{ t("common.save") }}
@@ -281,18 +281,7 @@ watch(
   min-height: 320px;
 }
 
-@media (max-width: 1024px) {
-  .subject-detail-page {
-    padding: 16px;
-    gap: 14px;
-  }
-}
-
 @media (max-width: 640px) {
-  .subject-detail-page {
-    padding: 12px;
-  }
-
   .scope-panel {
     padding: 14px;
   }

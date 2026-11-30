@@ -9,14 +9,7 @@ import { useRoute, useRouter } from "vue-router";
 import { workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { InputInstance } from "element-plus";
-import {
-  Plus,
-  Search,
-  RefreshCw as Refresh,
-  MoreHorizontal as MoreFilled,
-  Copy as CopyDocument,
-  History,
-} from "@lucide/vue";
+import { Plus, Search, RefreshCw as Refresh, Copy as CopyDocument, History } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { copyToClipboard } from "~/utils/clipboard";
 import {
@@ -31,9 +24,11 @@ import {
 } from "~/api/tableinfo.ts";
 import { getSchemas, getTables, getDataSource, type TableVO } from "~/api/datasource.ts";
 import { formatDateTime } from "~/composables/datetime";
+import { useTableDensity } from "~/composables/responsiveTable";
 import { notifyError } from "~/api/http";
 
 const { t } = useI18n();
+const { compactActions, compactColumns } = useTableDensity();
 
 const router = useRouter();
 const route = useRoute("/datasources/[id]/tables/");
@@ -375,7 +370,7 @@ onMounted(async () => {
           </div>
         </div>
       </template>
-      <el-table :data="tableList" stripe class="console-list-table w-full">
+      <el-table :data="tableList" stripe class="console-responsive-table console-list-table w-full">
         <!-- @vue-generic {TableInfoVO} -->
         <el-table-column prop="name" :label="t('common.tableName')" min-width="150">
           <template #default="{ row }">
@@ -403,41 +398,46 @@ onMounted(async () => {
             <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
           </template>
         </el-table-column>
-        <el-table-column prop="description" :label="t('common.description')" min-width="120">
+        <el-table-column
+          v-if="!compactColumns"
+          prop="description"
+          :label="t('common.description')"
+          min-width="120"
+        >
           <template #default="{ row }"><ListCellText :value="row.description" /></template>
         </el-table-column>
-        <el-table-column prop="schema" :label="t('common.schema')" min-width="110" />
+        <el-table-column
+          v-if="!compactColumns"
+          prop="schema"
+          :label="t('common.schema')"
+          min-width="110"
+        />
         <el-table-column prop="updated_at" :label="t('common.updatedAt')" width="170">
           <template #default="{ row }">
             <ListCellText :value="formatDateTime(row.updated_at)" />
           </template>
         </el-table-column>
         <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column :label="t('common.actions')" width="154" align="right">
+        <el-table-column
+          class-name="console-action-column"
+          :fixed="compactActions ? 'right' : false"
+          :label="t('common.actions')"
+          :width="compactActions ? 76 : 203"
+          align="right"
+        >
           <template #default="{ row }">
-            <div class="table-actions">
-              <el-button class="!px-0" type="primary" link @click="handleColumnManage(row)">
-                {{ t("tableInfo.columnSettings") }}
-              </el-button>
-
-              <el-button class="!ml-0 !px-0" link type="primary" @click="handleConfigMetadata(row)">
-                {{ t("common.edit") }}
-              </el-button>
-
-              <el-dropdown trigger="click">
-                <el-button link :icon="MoreFilled" :aria-label="t('common.actions')" />
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item @click="handleSyncColumns(row)">
-                      {{ t("tableInfo.syncColumns") }}
-                    </el-dropdown-item>
-                    <el-dropdown-item @click="handleRemoveTable(row)">
-                      <span class="text-[var(--ep-color-danger)]">{{ t("common.remove") }}</span>
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </div>
+            <ListRowActions
+              :actions="[
+                {
+                  label: t('tableInfo.columnSettings'),
+                  run: () => handleColumnManage(row),
+                  inline: true,
+                },
+                { label: t('common.edit'), run: () => handleConfigMetadata(row), inline: true },
+                { label: t('tableInfo.syncColumns'), run: () => handleSyncColumns(row) },
+                { label: t('common.remove'), run: () => handleRemoveTable(row), danger: true },
+              ]"
+            />
           </template>
         </el-table-column>
         <template #empty>

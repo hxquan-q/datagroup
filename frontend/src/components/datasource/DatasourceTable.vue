@@ -2,12 +2,12 @@
 import type { DatasourceVO } from "~/api/datasource";
 import { formatDateTime } from "~/composables/datetime";
 import { useI18n } from "vue-i18n";
-import { useMediaQuery } from "@vueuse/core";
+import { useTableDensity } from "~/composables/responsiveTable";
 import ListRowActions from "~/components/common/ListRowActions.vue";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
 
 const { t } = useI18n();
-const mobile = useMediaQuery("(max-width: 768px)");
+const { compactActions, compactColumns } = useTableDensity();
 
 interface Props {
   data: DatasourceVO[];
@@ -26,7 +26,7 @@ defineEmits<Emits>();
 </script>
 
 <template>
-  <el-table :data="data" stripe class="console-list-table w-full">
+  <el-table :data="data" stripe class="console-responsive-table console-list-table w-full">
     <!-- @vue-generic {DatasourceVO} -->
     <el-table-column prop="name" :label="t('common.name')" min-width="180">
       <template #default="{ row }">
@@ -39,12 +39,19 @@ defineEmits<Emits>();
     </el-table-column>
     <el-table-column prop="type" :label="t('common.type')" min-width="110" />
     <el-table-column
+      v-if="!compactColumns"
       prop="description"
       :label="t('common.description')"
       min-width="180"
-      show-overflow-tooltip
+    >
+      <template #default="{ row }"><ListCellText :value="row.description" /></template>
+    </el-table-column>
+    <el-table-column
+      v-if="!compactColumns"
+      prop="created_user_name"
+      :label="t('common.createdBy')"
+      min-width="100"
     />
-    <el-table-column prop="created_user_name" :label="t('common.createdBy')" min-width="100" />
     <el-table-column prop="updated_at" :label="t('common.updatedAt')" min-width="160">
       <template #default="{ row }">
         {{ formatDateTime(row.updated_at) }}
@@ -52,8 +59,9 @@ defineEmits<Emits>();
     </el-table-column>
     <!-- @vue-generic {DatasourceVO} -->
     <el-table-column
+      class-name="console-action-column"
       :label="t('common.actions')"
-      :width="mobile ? 76 : 200"
+      :width="compactActions ? 76 : 200"
       fixed="right"
       align="right"
     >

@@ -182,7 +182,7 @@ async function apply() {
         </div>
         <el-table
           :data="preview.items"
-          class="console-list-table"
+          class="console-responsive-table console-list-table"
           max-height="420"
           :empty-text="t('dbtImport.empty')"
         >

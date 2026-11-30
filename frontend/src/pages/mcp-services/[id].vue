@@ -257,7 +257,7 @@ const handleSave = async () => {
 <template>
   <div
     v-loading="loading"
-    class="mcp-detail-page flex flex-col flex-1 min-h-0 gap-6 px-5 py-6 md:px-8 md:py-7 overflow-hidden"
+    class="mcp-detail-page flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-5 md:gap-6 md:p-6"
   >
     <DetailPageShell
       :breadcrumbs="breadcrumbs"

@@ -67,7 +67,7 @@ const handleCopy = async (endpointPath: string) => {
 
 <template>
   <div ref="tableContainer" class="min-h-0 min-w-0 flex-1">
-    <el-table :data="data" stripe class="console-list-table w-full">
+    <el-table :data="data" stripe class="console-responsive-table console-list-table w-full">
       <!-- @vue-generic {McpServiceVO} -->
       <el-table-column
         prop="name"
@@ -121,10 +121,9 @@ const handleCopy = async (endpointPath: string) => {
         prop="description"
         :label="t('common.description')"
         min-width="120"
-        show-overflow-tooltip
       >
         <template #default="{ row }">
-          {{ row.description || "-" }}
+          <ListCellText :value="row.description" />
         </template>
       </el-table-column>
       <el-table-column
@@ -145,8 +144,9 @@ const handleCopy = async (endpointPath: string) => {
       </el-table-column>
       <!-- @vue-generic {McpServiceVO} -->
       <el-table-column
+        class-name="console-action-column"
         :label="t('common.actions')"
-        :width="mobile ? 64 : 110"
+        :width="columns.showMetadata ? 110 : 76"
         fixed="right"
         align="right"
       >
