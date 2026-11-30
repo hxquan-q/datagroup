@@ -22,6 +22,8 @@ public class ValidationCaseMapper {
         po.setDimensions(item.getDimensions() != null ? item.getDimensions() : new ArrayList<>());
         po.setAssertionType(item.getAssertionType());
         po.setExpectedValue(item.getExpectedValue());
+        po.setAbsoluteTolerance(item.getAbsoluteTolerance());
+        po.setRelativeTolerance(item.getRelativeTolerance());
         po.setOwner(item.getOwner());
         po.setEnabled(item.getEnabled());
         po.setLastStatus(item.getLastStatus());
@@ -41,6 +43,8 @@ public class ValidationCaseMapper {
         item.setDimensions(po.getDimensions() != null ? po.getDimensions() : new ArrayList<>());
         item.setAssertionType(po.getAssertionType());
         item.setExpectedValue(po.getExpectedValue());
+        item.setAbsoluteTolerance(po.getAbsoluteTolerance());
+        item.setRelativeTolerance(po.getRelativeTolerance());
         item.setOwner(po.getOwner());
         item.setEnabled(po.getEnabled());
         item.setLastStatus(po.getLastStatus());

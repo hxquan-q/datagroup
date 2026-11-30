@@ -49,6 +49,8 @@ const emptyForm = (): ValidationCasePayload & { argumentsJson: string; dimension
   dimensions: [],
   assertion_type: "EXECUTION_SUCCESS",
   expected_value: "",
+  absolute_tolerance: "",
+  relative_tolerance: "",
   owner: "",
   enabled: true,
 });
@@ -161,6 +163,8 @@ function openEdit(item: ValidationCaseVO) {
     dimensions: [...(item.dimensions || [])],
     assertion_type: item.assertion_type || "EXECUTION_SUCCESS",
     expected_value: item.expected_value || "",
+    absolute_tolerance: item.absolute_tolerance || "",
+    relative_tolerance: item.relative_tolerance || "",
     owner: item.owner || "",
     enabled: item.enabled !== false,
   };
@@ -189,6 +193,10 @@ async function saveCase() {
     ElMessage.warning(t("validation.requiredFields"));
     return;
   }
+  if (form.value.assertion_type === "METRIC_VALUE" && !form.value.expected_value?.trim()) {
+    ElMessage.warning(t("validation.metricValueRequired"));
+    return;
+  }
   saving.value = true;
   try {
     const payload: ValidationCasePayload = {
@@ -200,6 +208,8 @@ async function saveCase() {
       dimensions: Array.isArray(form.value.dimensions) ? form.value.dimensions : (form.value.dimensionsText || "").split(",").map((item) => item.trim()).filter(Boolean),
       assertion_type: form.value.assertion_type,
       expected_value: form.value.expected_value || "",
+      absolute_tolerance: form.value.assertion_type === "METRIC_VALUE" ? form.value.absolute_tolerance?.trim() || "" : "",
+      relative_tolerance: form.value.assertion_type === "METRIC_VALUE" ? form.value.relative_tolerance?.trim() || "" : "",
       owner: form.value.owner || "",
       enabled: form.value.enabled,
     };
@@ -451,15 +461,27 @@ onMounted(() => {
               <el-option label="EXECUTION_SUCCESS" value="EXECUTION_SUCCESS" />
               <el-option label="NON_EMPTY" value="NON_EMPTY" />
               <el-option label="ROW_COUNT" value="ROW_COUNT" />
+              <el-option :label="t('validation.metricValueAssertion')" value="METRIC_VALUE" />
             </el-select>
           </el-form-item>
           <el-form-item :label="t('validation.expectedValue')">
-            <el-input v-model="form.expected_value" :disabled="form.assertion_type !== 'ROW_COUNT'" />
+            <el-input v-model.trim="form.expected_value" :disabled="!['ROW_COUNT', 'METRIC_VALUE'].includes(form.assertion_type || '')" />
           </el-form-item>
           <el-form-item :label="t('validation.owner')">
             <el-input v-model="form.owner" />
           </el-form-item>
         </div>
+        <template v-if="form.assertion_type === 'METRIC_VALUE'">
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <el-form-item :label="t('validation.absoluteTolerance')">
+              <el-input v-model="form.absolute_tolerance" placeholder="0" maxlength="128" />
+            </el-form-item>
+            <el-form-item :label="t('validation.relativeTolerance')">
+              <el-input v-model="form.relative_tolerance" placeholder="0.01" maxlength="128" />
+            </el-form-item>
+          </div>
+          <p class="mb-4 text-xs text-[var(--ep-text-color-secondary)]">{{ t("validation.metricValueHint") }}</p>
+        </template>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <el-form-item :label="t('validation.dimensions')">
             <el-select
@@ -497,6 +519,11 @@ onMounted(() => {
           <el-descriptions-item :label="t('validation.lastRunAt')">{{ detailCase.last_run_at ? formatDateTime(detailCase.last_run_at) : "-" }}</el-descriptions-item>
           <el-descriptions-item :label="t('validation.metric')" :span="2">{{ metricLabel(detailCase.metric_id) }}</el-descriptions-item>
           <el-descriptions-item :label="t('validation.question')" :span="2">{{ detailCase.question }}</el-descriptions-item>
+          <template v-if="detailCase.assertion_type === 'METRIC_VALUE'">
+            <el-descriptions-item :label="t('validation.expectedValue')" :span="2">{{ detailCase.expected_value }}</el-descriptions-item>
+            <el-descriptions-item :label="t('validation.absoluteTolerance')">{{ detailCase.absolute_tolerance || "0" }}</el-descriptions-item>
+            <el-descriptions-item :label="t('validation.relativeTolerance')">{{ detailCase.relative_tolerance || "0" }}</el-descriptions-item>
+          </template>
           <el-descriptions-item :label="t('validation.lastMessage')" :span="2">{{ detailCase.last_message || "-" }}</el-descriptions-item>
           <el-descriptions-item :label="t('validation.lastMetricRevision')">{{ detailCase.last_metric_revision ? `v${detailCase.last_metric_revision}` : "-" }}</el-descriptions-item>
           <el-descriptions-item :label="t('validation.duration')">{{ detailCase.last_duration_ms ? `${detailCase.last_duration_ms}ms` : "-" }}</el-descriptions-item>

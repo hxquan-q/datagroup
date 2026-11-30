@@ -3,8 +3,18 @@ package com.dati.semantic.domain.service;
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
+import com.dati.common.template.HandlebarsStyleParser;
+import com.dati.common.template.SqlRenderer;
+import com.dati.datasource.domain.model.DataSource;
+import com.dati.datasource.domain.service.DataSourceService;
+import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.mcp.domain.model.McpServiceSnapshot;
+import com.dati.mcp.domain.service.ParameterizedSqlExecutor;
+import com.dati.mcp.domain.service.ScopeValidator;
+import com.dati.mcp.domain.service.SystemVariableResolver;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.ValidationCase;
+import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
@@ -25,16 +35,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
+import java.sql.DriverManager;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -82,6 +98,133 @@ class ValidationCaseServiceTest {
 
     @AfterEach
     void tearDown() { RequestContext.getContext().clear(); }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "P1B_MYSQL_URL", matches = "jdbc:mysql:.*")
+    void mysqlDuplicateDimensionKeyDoublesTheMetricAndBlocksPublish() throws java.sql.SQLException {
+        String url = System.getenv("P1B_MYSQL_URL");
+        String user = System.getenv().getOrDefault("P1B_MYSQL_USER", "root");
+        String password = System.getenv().getOrDefault("P1B_MYSQL_PASSWORD", "");
+        try (var connection = DriverManager.getConnection(url, user, password);
+             var sql = connection.createStatement()) {
+            String schema = connection.getCatalog();
+            String suffix = java.util.UUID.randomUUID().toString().replace("-", "");
+            String factTable = "p1b_fact_" + suffix;
+            String dimensionTable = "p1b_dim_" + suffix;
+            sql.execute("CREATE TABLE " + factTable + " (dimension_id INT, amount DECIMAL(10,2))");
+            try {
+                sql.execute("CREATE TABLE " + dimensionTable + " (id INT, category VARCHAR(20))");
+                sql.execute("INSERT INTO " + factTable + " VALUES (1, 100)");
+                sql.execute("INSERT INTO " + dimensionTable + " VALUES (1, 'A')");
+
+                var item = existingCase("METRIC_VALUE");
+                item.setArguments(java.util.Map.of());
+                item.setDimensions(List.of("category"));
+                item.setExpectedValue("100");
+                item.setAbsoluteTolerance("0.01");
+                when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+                when(validationCaseDAO.findBySubjectIdIn(List.of("subject-1"))).thenReturn(List.of(item));
+                var metric = metricDAO.findById("metric-1").orElseThrow();
+                metric.setFactSchema(schema);
+                metric.setFactTableName(factTable);
+                metric.setMeasureExpression("SUM(f.amount)");
+                metric.setAllowedDimensions(List.of("category"));
+                var dimension = new MetricDimension();
+                dimension.setName("category");
+                dimension.setTableName(dimensionTable);
+                dimension.setColumn("category");
+                metric.setDimensionMappings(List.of(dimension));
+                when(tableInfoDAO.findAllById(any())).thenReturn(List.of(
+                    scopedTable(schema, factTable), scopedTable(schema, dimensionTable)));
+                when(relationSnapshotService.buildRelationDrafts(any(), any())).thenReturn(List.of(
+                    new McpServiceSnapshot.TableRelationDraft("subject-1", "fact", "ds-1", schema, factTable, "dimension_id",
+                        "dimension", "ds-1", schema, dimensionTable, "id", "MANY_TO_ONE", "test", 1)));
+                var source = new DataSource();
+                source.setJdbcUrl(url);
+                source.setUsername(user);
+                source.setPassword(password);
+                source.setDefaultSchema(schema);
+                var sources = mock(DataSourceService.class);
+                when(sources.getDataSourceInternal("ds-1")).thenReturn(Optional.of(source));
+                var parameterized = new ParameterizedSqlExecutor(new ScopeValidator(subjectDAO), sources,
+                    new HandlebarsStyleParser(), new SqlRenderer(), new SystemVariableResolver());
+                var realQuery = new QueryMetricExecutor(parameterized, null, permissionService, null);
+                when(queryMetricExecutor.execute(any())).thenAnswer(call -> realQuery.execute(call.getArgument(0)));
+
+                var baseline = service.runCase("case-1");
+                assertThat(baseline.getLastStatus()).describedAs(baseline.getLastMessage()).isEqualTo("PASS");
+                assertThat(baseline.getLastEvidence().get("sample_rows"))
+                    .isEqualTo(List.of(List.of("A", new java.math.BigDecimal("100.00"))));
+                assertThat(service.publishBlockingMessages(List.of("subject-1"))).isEmpty();
+                sql.execute("INSERT INTO " + dimensionTable + " VALUES (1, 'A')");
+                var doubled = service.runCase("case-1");
+                assertThat(doubled.getLastStatus()).describedAs(doubled.getLastMessage()).isEqualTo("FAIL");
+                assertThat(doubled.getLastEvidence().get("sample_rows"))
+                    .isEqualTo(List.of(List.of("A", new java.math.BigDecimal("200.00"))));
+                assertThat(service.publishBlockingMessages(List.of("subject-1"))).hasSize(1);
+            } finally {
+                sql.execute("DROP TABLE IF EXISTS " + factTable + ", " + dimensionTable);
+            }
+        }
+    }
+
+    private TableInfoPO scopedTable(String schema, String name) {
+        var table = new TableInfoPO();
+        table.setSchema(schema);
+        table.setName(name);
+        table.setDataSourceId("ds-1");
+        return table;
+    }
+
+    @Test
+    void metricValueAssertionBlocksPublishWhenTheValueDoubles() {
+        ValidationCasePO item = existingCase("METRIC_VALUE");
+        item.setExpectedValue("100");
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        when(validationCaseDAO.findBySubjectIdIn(java.util.List.of("subject-1"))).thenReturn(java.util.List.of(item));
+        when(queryMetricExecutor.execute(any())).thenReturn(
+            metricExecution(new SqlExecution("SELECT 100", java.util.List.of(StatementResult.select(
+                java.util.List.of("metric_value"), java.util.List.of(java.util.List.of(100)), false)), java.util.List.of())),
+            metricExecution(new SqlExecution("SELECT 200", java.util.List.of(StatementResult.select(
+                java.util.List.of("metric_value"), java.util.List.of(java.util.List.of(200)), false)), java.util.List.of())));
+
+        assertThat(service.runCase("case-1").getLastStatus()).isEqualTo("PASS");
+        assertThat(service.publishBlockingMessages(java.util.List.of("subject-1"))).isEmpty();
+        assertThat(service.runCase("case-1").getLastStatus()).isEqualTo("FAIL");
+        assertThat(service.publishBlockingMessages(java.util.List.of("subject-1")))
+            .containsExactly("close rate regression: latest validation did not pass");
+        org.mockito.Mockito.verify(queryMetricExecutor, org.mockito.Mockito.times(2)).execute(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"100, 0.1, 0.02, 102, PASS", "-100, 0.1, 0.02, -102.01, FAIL",
+        "0, 0.1, 0.5, 0.1, PASS", "0, 0.1, 0.5, 0.1001, FAIL"})
+    void usesTheGreaterToleranceWithInclusiveDecimalBounds(String expected, String absolute, String relative,
+                                                            String actual, String status) {
+        ValidationCasePO item = existingCase("METRIC_VALUE");
+        item.setExpectedValue(expected);
+        item.setAbsoluteTolerance(absolute);
+        item.setRelativeTolerance(relative);
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        when(queryMetricExecutor.execute(any())).thenReturn(metricExecution(new SqlExecution("SELECT 1",
+            java.util.List.of(StatementResult.select(java.util.List.of("metric_value"),
+                java.util.List.of(java.util.List.of(new java.math.BigDecimal(actual))), false)), java.util.List.of())));
+        assertThat(service.runCase("case-1").getLastStatus()).isEqualTo(status);
+    }
+
+    @Test
+    void changingAToleranceInvalidatesPassingEvidence() {
+        var item = existingCase("METRIC_VALUE");
+        item.setExpectedValue("100");
+        item.setLastStatus("PASS");
+        item.setAbsoluteTolerance("1");
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        var patch = new ValidationCase();
+        patch.setAbsoluteTolerance("0.1");
+        var updated = service.updateCase("case-1", patch);
+        assertThat(updated.getAbsoluteTolerance()).isEqualTo("0.1");
+        assertThat(updated.getLastStatus()).isNull();
+    }
 
     @Test
     @DisplayName("create binds the case to the subject and metric")

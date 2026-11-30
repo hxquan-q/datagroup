@@ -10,6 +10,30 @@ export interface MetricDimension {
   description?: string;
 }
 
+export interface MetricJoinPath {
+  fact_schema?: string;
+  fact_table: string;
+  fact_column: string;
+  dimension_schema?: string;
+  dimension_table: string;
+  dimension_column: string;
+  cardinality?: string;
+}
+
+export interface MetricJoinPlan {
+  join_paths: MetricJoinPath[];
+  join_rejections: {
+    dimension: string;
+    code: "MISSING_ONE_HOP" | "AMBIGUOUS_ONE_HOP" | "FAN_OUT" | "INVALID_JOIN_COLUMN";
+    message: string;
+    candidates: MetricJoinPath[];
+  }[];
+}
+
+export function getMetricJoinPlan(id: string) {
+  return get<MetricJoinPlan>(`/v1/metrics/${encodeURIComponent(id)}/join-plan`);
+}
+
 export interface MetricParameter {
   name: string;
   type?: string;

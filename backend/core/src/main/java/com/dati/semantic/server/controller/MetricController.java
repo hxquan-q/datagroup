@@ -3,6 +3,7 @@ package com.dati.semantic.server.controller;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
+import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.service.MetricGitopsService;
 import com.dati.semantic.domain.service.MetricService;
@@ -78,6 +79,11 @@ public class MetricController {
     @GetMapping("/v1/metrics/{id}")
     public MetricVO getMetric(@PathVariable String id) {
         return metricAssembler.toVO(metricService.getMetricById(id));
+    }
+
+    @GetMapping("/v1/metrics/{id}/join-plan")
+    public MetricInspection.JoinPlan getMetricJoinPlan(@PathVariable String id) {
+        return metricService.getMetricJoinPlan(id);
     }
 
     @PutMapping("/v1/metrics/{id}")

@@ -3,6 +3,13 @@ package com.dati.semantic.domain.service;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.StringUtils;
+import com.dati.mcp.domain.model.McpDataScopeType;
+import com.dati.mcp.domain.model.McpServiceDataScope;
+import com.dati.mcp.domain.service.InspectMetricExecutor;
+import com.dati.mcp.domain.service.McpScopeResolver;
+import com.dati.mcp.domain.service.McpTableRelationSnapshotService;
+import com.dati.mcp.repository.mapper.McpServiceSnapshotMapper;
+import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
@@ -31,13 +38,18 @@ public class MetricService {
     private final SubjectDAO subjectDAO;
     private final ValidationCaseDAO validationCaseDAO;
     private final PermissionService permissionService;
+    private final McpScopeResolver scopeResolver;
+    private final McpTableRelationSnapshotService relationSnapshots;
 
     public MetricService(MetricDAO metricDAO, SubjectDAO subjectDAO, ValidationCaseDAO validationCaseDAO,
-                         PermissionService permissionService) {
+                         PermissionService permissionService, McpScopeResolver scopeResolver,
+                         McpTableRelationSnapshotService relationSnapshots) {
         this.metricDAO = metricDAO;
         this.subjectDAO = subjectDAO;
         this.validationCaseDAO = validationCaseDAO;
         this.permissionService = permissionService;
+        this.scopeResolver = scopeResolver;
+        this.relationSnapshots = relationSnapshots;
     }
 
     @Transactional
@@ -112,6 +124,17 @@ public class MetricService {
         SubjectPO subject = requireSubject(po.getSubjectId());
         permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.VIEW, subject.getCreatedBy());
         return MetricMapper.toMetric(po);
+    }
+
+    @Transactional(readOnly = true)
+    public MetricInspection.JoinPlan getMetricJoinPlan(String id) {
+        Metric metric = getMetricById(id);
+        var scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.SUBJECT);
+        scope.setReferenceId(metric.getSubjectId());
+        var scopes = scopeResolver.resolve(List.of(scope));
+        var relations = relationSnapshots.buildRelationDrafts(List.of(metric.getSubjectId()), scopes);
+        return InspectMetricExecutor.inspectJoins(McpServiceSnapshotMapper.toMetricDraft(metric), relations);
     }
 
     @Transactional(readOnly = true)

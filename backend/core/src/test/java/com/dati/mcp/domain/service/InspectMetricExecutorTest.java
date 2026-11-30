@@ -53,6 +53,59 @@ class InspectMetricExecutorTest {
     }
 
     @Test
+    void ambiguousJoinIsNotReportedAsResolved() {
+        var duplicate = new McpServiceSnapshot.TableRelationDraft(
+            "subject-1", "fact-1", "ds-1", "mes", "t_station_pass", "FAlternateStationId",
+            "dim-1", "ds-1", "mes", "t_mes_station", "F_id", "MANY_TO_ONE", "owner", 1);
+        var ctx = new ToolExecutionContext(
+            "svc-1", McpToolType.INSPECT_METRIC, new ToolConfig.QueryMetricConfig(),
+            new InspectMetricArgs("metric-1"), List.of(), List.of(structuredMetric()), List.of(relation(), duplicate));
+        var result = (MetricInspection) executor.execute(ctx);
+        assertThat(result.joinPaths()).isEmpty();
+        assertThat(result.joinRejections()).singleElement().satisfies(rejection -> {
+            assertThat(rejection.dimension()).isEqualTo("station");
+            assertThat(rejection.code()).isEqualTo(MetricInspection.JoinRejectionCode.AMBIGUOUS_ONE_HOP);
+            assertThat(rejection.candidates()).hasSize(2);
+        });
+        assertThat(result.example().arguments()).doesNotContainKey("dimensions");
+    }
+
+    @Test
+    void rejectsJoinColumnsThatTheSqlBuilderCannotRender() {
+        var relationWithUnsupportedColumn = new McpServiceSnapshot.TableRelationDraft(
+            "subject-1", "fact-1", "ds-1", "mes", "t_station_pass", "Station Id",
+            "dim-1", "ds-1", "mes", "t_mes_station", "F_id", "MANY_TO_ONE", "owner", 1);
+        var ctx = new ToolExecutionContext(
+            "svc-1", McpToolType.INSPECT_METRIC, new ToolConfig.QueryMetricConfig(),
+            new InspectMetricArgs("metric-1"), List.of(), List.of(structuredMetric()), List.of(relationWithUnsupportedColumn));
+        var result = (MetricInspection) executor.execute(ctx);
+        assertThat(result.joinPaths()).isEmpty();
+        assertThat(result.joinRejections()).singleElement().satisfies(rejection ->
+            assertThat(rejection.message()).contains("fact join column"));
+        assertThat(result.filterableFields()).doesNotContain("station");
+    }
+
+    @Test
+    void reversedManyToOneIsRejectedAsFanOutFromTheMetricFact() {
+        var reverse = new McpServiceSnapshot.TableRelationDraft(
+            "subject-1", "dim-1", "ds-1", "mes", "t_mes_station", "F_id",
+            "fact-1", "ds-1", "mes", "t_station_pass", "FStationId", "MANY_TO_ONE", "owner", 1);
+        var ctx = new ToolExecutionContext(
+            "svc-1", McpToolType.INSPECT_METRIC, new ToolConfig.QueryMetricConfig(),
+            new InspectMetricArgs("metric-1"), List.of(), List.of(structuredMetric()), List.of(reverse));
+        var result = (MetricInspection) executor.execute(ctx);
+        assertThat(result.joinPaths()).isEmpty();
+        assertThat(result.joinRejections()).singleElement().satisfies(rejection -> {
+            assertThat(rejection.code()).isEqualTo(MetricInspection.JoinRejectionCode.FAN_OUT);
+            assertThat(rejection.candidates()).singleElement().satisfies(path -> {
+                assertThat(path.factTable()).isEqualTo("t_station_pass");
+                assertThat(path.factColumn()).isEqualTo("FStationId");
+                assertThat(path.cardinality()).isEqualTo("ONE_TO_MANY");
+            });
+        });
+    }
+
+    @Test
     @DisplayName("inspects a structured metric with dimensions, joins, parameters, and example")
     void inspectsStructuredMetric() {
         sourceType(DbType.MYSQL);

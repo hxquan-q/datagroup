@@ -33,6 +33,8 @@ public class ValidationCaseAssembler extends BaseAssembler {
         vo.setDimensions(item.getDimensions());
         vo.setAssertionType(item.getAssertionType());
         vo.setExpectedValue(item.getExpectedValue());
+        vo.setAbsoluteTolerance(item.getAbsoluteTolerance());
+        vo.setRelativeTolerance(item.getRelativeTolerance());
         vo.setOwner(item.getOwner());
         vo.setEnabled(item.getEnabled());
         vo.setLastStatus(item.getLastStatus());

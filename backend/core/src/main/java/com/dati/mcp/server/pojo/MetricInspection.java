@@ -8,6 +8,7 @@ public record MetricInspection(
     List<DimensionDetail> dimensions,
     List<ParameterDetail> parameters,
     List<JoinPath> joinPaths,
+    List<JoinRejection> joinRejections,
     List<String> availableGrains,
     List<String> filterableFields,
     ExampleCall example
@@ -45,6 +46,12 @@ public record MetricInspection(
                            String dimensionSchema, String dimensionTable, String dimensionColumn,
                            String cardinality) {
     }
+
+    public record JoinPlan(List<JoinPath> joinPaths, List<JoinRejection> joinRejections) {}
+
+    public record JoinRejection(String dimension, JoinRejectionCode code, String message, List<JoinPath> candidates) {}
+
+    public enum JoinRejectionCode { MISSING_ONE_HOP, AMBIGUOUS_ONE_HOP, FAN_OUT, INVALID_JOIN_COLUMN }
 
     public record ExampleCall(String tool, Map<String, Object> arguments) {
     }

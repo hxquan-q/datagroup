@@ -155,6 +155,7 @@ declare module 'vue' {
     MetadataUpdateResult: typeof import('./components/mcp-service/tool-test/results/MetadataUpdateResult.vue')['default']
     MetricExecutionResult: typeof import('./components/mcp-service/tool-test/results/MetricExecutionResult.vue')['default']
     MetricInspectionResult: typeof import('./components/mcp-service/tool-test/results/MetricInspectionResult.vue')['default']
+    MetricJoinDiagnostics: typeof import('./components/subject/MetricJoinDiagnostics.vue')['default']
     MetricList: typeof import('./components/subject/MetricList.vue')['default']
     MetricWizard: typeof import('./components/subject/MetricWizard.vue')['default']
     ParameterInput: typeof import('./components/mcp-service/ParameterInput.vue')['default']

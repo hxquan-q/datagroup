@@ -37,6 +37,8 @@ public class ValidationCaseController {
         item.setDimensions(request.getDimensions());
         item.setAssertionType(request.getAssertionType());
         item.setExpectedValue(request.getExpectedValue());
+        item.setAbsoluteTolerance(request.getAbsoluteTolerance());
+        item.setRelativeTolerance(request.getRelativeTolerance());
         item.setOwner(request.getOwner());
         item.setEnabled(request.getEnabled());
         assembler.fillUsersFromRequest(item);
@@ -64,6 +66,8 @@ public class ValidationCaseController {
         item.setDimensions(request.getDimensions());
         item.setAssertionType(request.getAssertionType());
         item.setExpectedValue(request.getExpectedValue());
+        item.setAbsoluteTolerance(request.getAbsoluteTolerance());
+        item.setRelativeTolerance(request.getRelativeTolerance());
         item.setOwner(request.getOwner());
         item.setEnabled(request.getEnabled());
         assembler.fillUpdateUserFromRequest(item);
