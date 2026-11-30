@@ -62,6 +62,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -466,6 +468,36 @@ class ValidationCaseServiceTest {
 
         assertThat(result.getExpectedValue()).isEqualTo("4");
         assertThat(result.getAbsoluteTolerance()).isNull();
+    }
+
+    @Test
+    void cannotCreateMetricValueCaseWithoutSourceAccess() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireDataSource("ds-1", Permission.VIEW);
+        var item = new ValidationCase();
+        item.setMetricId("metric-1");
+        item.setName("value assertion");
+        item.setQuestion("What is the metric value?");
+        item.setAssertionType("METRIC_VALUE");
+        item.setExpectedValue("4");
+
+        assertThatThrownBy(() -> service.createCase("subject-1", item))
+            .isInstanceOfSatisfying(DatiException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        verify(validationCaseDAO, never()).save(any());
+    }
+
+    @Test
+    void cannotConvertToMetricValueCaseWithoutSourceAccess() {
+        var item = existingCase("EXECUTION_SUCCESS");
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireDataSource("ds-1", Permission.VIEW);
+        var patch = new ValidationCase();
+        patch.setAssertionType("METRIC_VALUE");
+        patch.setExpectedValue("4");
+
+        assertThatThrownBy(() -> service.updateCase("case-1", patch))
+            .isInstanceOfSatisfying(DatiException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        assertThat(item.getAssertionType()).isEqualTo("EXECUTION_SUCCESS");
+        verify(validationCaseDAO, never()).save(any());
     }
 
     @Test

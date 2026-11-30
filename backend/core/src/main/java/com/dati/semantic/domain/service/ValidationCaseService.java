@@ -81,7 +81,10 @@ public class ValidationCaseService {
         SubjectPO subject = requireSubject(subjectId);
         permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
         validate(item);
-        requireMetricInSubject(subjectId, item.getMetricId());
+        MetricPO metric = requireMetricInSubject(subjectId, item.getMetricId());
+        if (METRIC_VALUE.equals(item.getAssertionType())) {
+            permissionService.requireDataSource(metric.getDataSourceId(), Permission.VIEW);
+        }
         item.setSubjectId(subjectId);
         if (item.getEnabled() == null) item.setEnabled(true);
         if (item.getAssertionType() == null || item.getAssertionType().isBlank()) item.setAssertionType("EXECUTION_SUCCESS");
@@ -100,12 +103,11 @@ public class ValidationCaseService {
         permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.EDIT, subject.getCreatedBy());
         boolean executableInputChanged = false;
         String assertionBefore = po.getAssertionType() == null ? "EXECUTION_SUCCESS" : po.getAssertionType();
-        if (METRIC_VALUE.equals(assertionBefore)) {
-            MetricPO metric = metricDAO.findById(po.getMetricId())
-                .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, po.getMetricId()));
+        String assertionAfter = patch.getAssertionType() != null ? patch.getAssertionType() : assertionBefore;
+        if (METRIC_VALUE.equals(assertionBefore) || METRIC_VALUE.equals(assertionAfter)) {
+            MetricPO metric = requireMetricInSubject(po.getSubjectId(), po.getMetricId());
             permissionService.requireDataSource(metric.getDataSourceId(), Permission.VIEW);
         }
-        String assertionAfter = patch.getAssertionType() != null ? patch.getAssertionType() : assertionBefore;
         if (patch.getName() != null) po.setName(patch.getName());
         if (patch.getDescription() != null) po.setDescription(patch.getDescription());
         if (patch.getArguments() != null && !Objects.equals(po.getArguments(), patch.getArguments())) executableInputChanged = true;
@@ -546,12 +548,13 @@ public class ValidationCaseService {
         throw new DatiException(ErrorCode.INVALID_PARAMETER, field + " must be a finite decimal with supported precision");
     }
 
-    private void requireMetricInSubject(String subjectId, String metricId) {
+    private MetricPO requireMetricInSubject(String subjectId, String metricId) {
         MetricPO metric = metricDAO.findById(metricId)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, metricId));
         if (!subjectId.equals(metric.getSubjectId())) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "metric does not belong to subject");
         }
+        return metric;
     }
 
     private SubjectPO requireSubject(String subjectId) {
