@@ -593,30 +593,18 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4 py-4">
-    <div
-      class="toolbar toolbar--compact flex items-center justify-between gap-2 max-md:items-stretch max-md:flex-col"
+    <ListToolbar
+      v-model="searchKeyword"
+      :placeholder="t('common.search')"
+      @search="handleSearch"
+      @clear="handleClearSearch"
     >
-      <div class="toolbar-fields">
-        <el-input
-          v-model="searchKeyword"
-          :placeholder="t('common.search')"
-          clearable
-          class="toolbar-search"
-          @keyup.enter="handleSearch"
-          @clear="handleClearSearch"
-        >
-          <template #prefix>
-            <el-icon><Search /></el-icon>
-          </template>
-        </el-input>
-        <el-button type="primary" plain :icon="Search" @click="handleSearch">
-          {{ t("common.search") }}
-        </el-button>
-      </div>
-      <el-button type="primary" :icon="Plus" @click="handleOpenTermDialog()">
-        {{ t("subject.addTerm") }}
-      </el-button>
-    </div>
+      <template #actions>
+        <el-button type="primary" :icon="Plus" @click="handleOpenTermDialog()">{{
+          t("subject.addTerm")
+        }}</el-button>
+      </template>
+    </ListToolbar>
 
     <DataTableShell
       :loading="loading"

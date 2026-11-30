@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Copy as CopyDocument, Plus, Search } from "@lucide/vue";
+import { Copy as CopyDocument, Plus } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { copyToClipboard } from "~/utils/clipboard";
 import type { SubjectAvailableTableVO, TableInfoVO } from "~/api/subject";
@@ -206,30 +206,19 @@ onMounted(() => {
 
 <template>
   <div class="py-4">
-    <div
-      class="toolbar toolbar--compact mb-4 flex items-center justify-between gap-2 max-md:items-stretch max-md:flex-col"
+    <ListToolbar
+      v-model="searchKeyword"
+      class="mb-4"
+      :placeholder="t('common.search')"
+      @search="handleSearch"
+      @clear="handleClearSearch"
     >
-      <div class="toolbar-fields">
-        <el-input
-          v-model="searchKeyword"
-          :placeholder="t('common.search')"
-          clearable
-          class="toolbar-search"
-          @keyup.enter="handleSearch"
-          @clear="handleClearSearch"
-        >
-          <template #prefix>
-            <el-icon><Search /></el-icon>
-          </template>
-        </el-input>
-        <el-button type="primary" plain :icon="Search" @click="handleSearch">
-          {{ t("common.search") }}
-        </el-button>
-      </div>
-      <el-button type="primary" :icon="Plus" @click="handleOpenAddTableDialog">
-        {{ t("subject.addTable") }}
-      </el-button>
-    </div>
+      <template #actions>
+        <el-button type="primary" :icon="Plus" @click="handleOpenAddTableDialog">{{
+          t("subject.addTable")
+        }}</el-button>
+      </template>
+    </ListToolbar>
 
     <DataTableShell
       :loading="loading"

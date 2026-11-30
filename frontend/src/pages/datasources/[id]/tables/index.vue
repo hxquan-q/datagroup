@@ -9,7 +9,7 @@ import { useRoute, useRouter } from "vue-router";
 import { workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { InputInstance } from "element-plus";
-import { Plus, Search, RefreshCw as Refresh, Copy as CopyDocument, History } from "@lucide/vue";
+import { Plus, RefreshCw as Refresh, Copy as CopyDocument, History } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { copyToClipboard } from "~/utils/clipboard";
 import {
@@ -350,25 +350,12 @@ onMounted(async () => {
       @page-size-change="handlePageSizeChange"
     >
       <template #toolbar>
-        <div class="toolbar toolbar--compact">
-          <div class="toolbar-fields">
-            <el-input
-              v-model="searchKeyword"
-              :placeholder="t('datasource.searchPlaceholder')"
-              clearable
-              class="toolbar-search"
-              @keyup.enter="handleSearch"
-              @clear="handleClearSearch"
-            >
-              <template #prefix>
-                <el-icon><Search /></el-icon>
-              </template>
-            </el-input>
-            <el-button type="primary" plain :icon="Search" @click="handleSearch">
-              {{ t("common.search") }}
-            </el-button>
-          </div>
-        </div>
+        <ListToolbar
+          v-model="searchKeyword"
+          :placeholder="t('datasource.searchPlaceholder')"
+          @search="handleSearch"
+          @clear="handleClearSearch"
+        />
       </template>
       <el-table :data="tableList" stripe class="console-responsive-table console-list-table w-full">
         <!-- @vue-generic {TableInfoVO} -->

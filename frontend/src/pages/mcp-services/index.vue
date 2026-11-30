@@ -221,12 +221,6 @@ onMounted(() => {
 
 <style scoped>
 .toolbar-status {
-  width: 160px;
-}
-
-@media (max-width: 768px) {
-  .toolbar-status {
-    width: 100%;
-  }
+  flex: 0 1 160px;
 }
 </style>

@@ -74,13 +74,13 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
-@media (min-width: 769px) {
+@media (width >= 768px) {
   .detail-shell-breadcrumb {
     display: none;
   }
 }
 
-.detail-shell-breadcrumb :deep(.el-breadcrumb__inner) {
+.detail-shell-breadcrumb :deep(.ep-breadcrumb__inner) {
   display: inline-block;
   max-width: 220px;
   overflow: hidden;

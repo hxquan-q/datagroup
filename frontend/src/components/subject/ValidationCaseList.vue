@@ -407,7 +407,7 @@ onMounted(() => {
 
 <template>
   <div class="validation-workbench flex flex-col gap-4">
-    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <ConsoleToolbar>
       <div>
         <div class="text-base font-semibold text-[var(--ep-text-color-primary)]">
           {{ t("validation.title") }}
@@ -416,7 +416,7 @@ onMounted(() => {
           {{ t("validation.subtitle") }}
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <template #actions>
         <el-button :icon="Refresh" @click="loadCases">{{ t("common.refresh") }}</el-button>
         <el-button
           :loading="batchRunning"
@@ -427,8 +427,8 @@ onMounted(() => {
         <el-button type="primary" :icon="Plus" @click="openCreate">{{
           t("validation.createButton")
         }}</el-button>
-      </div>
-    </div>
+      </template>
+    </ConsoleToolbar>
 
     <div v-if="batchRunning" class="batch-progress" aria-live="polite">
       <span>{{ t("validation.batchProgress", { done: batchDone, total: batchTotal }) }}</span>

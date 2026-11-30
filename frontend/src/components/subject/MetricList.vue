@@ -123,31 +123,27 @@ onMounted(loadMetrics);
       "
     >
       <template #toolbar>
-        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <el-input
-            v-model="keyword"
-            :placeholder="t('metric.searchPlaceholder')"
-            clearable
-            class="metric-search"
-            :prefix-icon="Search"
-            @keyup.enter="
-              page = 1;
-              loadMetrics();
-            "
-            @clear="
-              page = 1;
-              loadMetrics();
-            "
-          />
-          <div class="flex flex-wrap gap-2">
-            <el-button class="!ml-0" @click="dbtImportVisible = true">{{
-              t("dbtImport.title")
-            }}</el-button>
-            <el-button class="!ml-0" type="primary" :icon="Plus" @click="openCreate">{{
-              t("metric.createButton")
-            }}</el-button>
-          </div>
-        </div>
+        <el-input
+          v-model="keyword"
+          :placeholder="t('metric.searchPlaceholder')"
+          clearable
+          class="toolbar-search"
+          :prefix-icon="Search"
+          @keyup.enter="
+            page = 1;
+            loadMetrics();
+          "
+          @clear="
+            page = 1;
+            loadMetrics();
+          "
+        />
+      </template>
+      <template #toolbarActions>
+        <el-button @click="dbtImportVisible = true">{{ t("dbtImport.title") }}</el-button>
+        <el-button type="primary" :icon="Plus" @click="openCreate">{{
+          t("metric.createButton")
+        }}</el-button>
       </template>
       <el-table :data="metrics" class="console-responsive-table console-list-table w-full">
         <el-table-column prop="code" :label="t('metric.code')" min-width="115">
@@ -237,9 +233,3 @@ onMounted(loadMetrics);
     </el-dialog>
   </div>
 </template>
-
-<style scoped>
-.metric-search {
-  width: min(320px, 100%);
-}
-</style>

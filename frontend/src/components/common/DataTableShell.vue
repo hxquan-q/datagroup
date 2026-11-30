@@ -40,8 +40,14 @@ const emit = defineEmits<{
     class="data-table-shell"
     :class="{ 'data-table-shell--compact': props.compact }"
   >
-    <div v-if="$slots.toolbar" class="data-table-toolbar">
-      <slot name="toolbar" />
+    <div v-if="$slots.toolbar || $slots.toolbarActions" class="data-table-toolbar">
+      <ConsoleToolbar v-if="$slots.toolbarActions">
+        <slot name="toolbar" />
+        <template #actions>
+          <slot name="toolbarActions" />
+        </template>
+      </ConsoleToolbar>
+      <slot v-else name="toolbar" />
     </div>
 
     <div class="data-table-body">

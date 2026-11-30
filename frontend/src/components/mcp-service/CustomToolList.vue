@@ -101,24 +101,28 @@ const handleDialogSaved = () => {
 
 <template>
   <div class="flex flex-col gap-3">
-    <div class="console-card-toolbar">
-      <el-input
-        v-model="searchQuery"
-        :placeholder="t('mcpService.tool.searchPlaceholder')"
-        clearable
-        class="search-input"
-        :prefix-icon="Search"
-      />
-      <span class="total">
-        {{ t("mcpService.tool.totalCount", { count: props.tools.length }) }}
-        <template v-if="searchQuery"
-          >，{{ t("mcpService.tool.matchCount", { count: filteredTools.length }) }}</template
-        >
-      </span>
-      <el-button type="primary" :icon="Plus" @click="handleCreate">
-        {{ t("mcpService.tool.addCustom") }}
-      </el-button>
-    </div>
+    <ConsoleToolbar>
+      <div class="toolbar-fields">
+        <el-input
+          v-model="searchQuery"
+          :placeholder="t('mcpService.tool.searchPlaceholder')"
+          clearable
+          class="search-input"
+          :prefix-icon="Search"
+        />
+        <span class="total">
+          {{ t("mcpService.tool.totalCount", { count: props.tools.length }) }}
+          <template v-if="searchQuery"
+            >，{{ t("mcpService.tool.matchCount", { count: filteredTools.length }) }}</template
+          >
+        </span>
+      </div>
+      <template #actions>
+        <el-button type="primary" :icon="Plus" @click="handleCreate">
+          {{ t("mcpService.tool.addCustom") }}
+        </el-button>
+      </template>
+    </ConsoleToolbar>
 
     <el-empty
       v-if="filteredTools.length === 0 && searchQuery"
@@ -218,12 +222,12 @@ const handleDialogSaved = () => {
 
 <style scoped>
 .search-input {
-  width: 240px;
+  flex: 1 1 180px;
+  min-width: 0;
 }
 .total {
   font-size: 13px;
   color: var(--ep-text-color-secondary);
-  flex: 1;
 }
 .custom-meta-color {
   color: var(--ep-text-color-secondary);

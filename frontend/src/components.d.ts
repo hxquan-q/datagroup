@@ -16,6 +16,7 @@ declare module 'vue' {
     BaseHeader: typeof import('./components/layouts/BaseHeader.vue')['default']
     BaseSide: typeof import('./components/layouts/BaseSide.vue')['default']
     BatchExecutionResult: typeof import('./components/mcp-service/tool-test/results/BatchExecutionResult.vue')['default']
+    ConsoleToolbar: typeof import('./components/common/ConsoleToolbar.vue')['default']
     CustomToolDialog: typeof import('./components/mcp-service/CustomToolDialog.vue')['default']
     CustomToolList: typeof import('./components/mcp-service/CustomToolList.vue')['default']
     DataScopeTab: typeof import('./components/mcp-service/DataScopeTab.vue')['default']

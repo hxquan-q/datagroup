@@ -401,12 +401,15 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 
 .toolbar-fields {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
 
 .toolbar-search {
-  width: min(420px, 100%) !important;
+  flex: 1 1 180px;
+  width: 100%;
+  min-width: 0;
 }
 
 /* Detail workbench tables sit directly inside their panel instead of nested cards. */
@@ -730,8 +733,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   }
 
   .page-heading,
-  .detail-header,
-  .toolbar-fields {
+  .detail-header {
     align-items: stretch;
     flex-direction: column;
   }
@@ -744,10 +746,5 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   .console-card-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: auto;
-  }
-
-  .toolbar-search,
-  .toolbar-status {
-    width: 100%;
   }
 }

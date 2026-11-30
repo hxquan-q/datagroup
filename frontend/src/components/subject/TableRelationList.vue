@@ -286,14 +286,14 @@ onMounted(() => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <ConsoleToolbar>
       <div>
         <div class="text-base font-semibold">{{ t("relation.title") }}</div>
         <div class="mt-1 text-xs text-[var(--ep-text-color-secondary)]">
           {{ t("relation.subtitle") }}
         </div>
       </div>
-      <div class="flex flex-wrap gap-2">
+      <template #actions>
         <el-button :icon="Refresh" @click="refreshAll">{{ t("common.refresh") }}</el-button>
         <el-button :icon="WandSparkles" @click="openRecommendations">{{
           t("relation.recommendButton")
@@ -301,8 +301,8 @@ onMounted(() => {
         <el-button type="primary" :icon="Plus" @click="openCreate">{{
           t("relation.createButton")
         }}</el-button>
-      </div>
-    </div>
+      </template>
+    </ConsoleToolbar>
 
     <div class="flex items-center justify-between gap-3">
       <el-radio-group v-model="viewMode" size="small">

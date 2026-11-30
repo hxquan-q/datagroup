@@ -654,25 +654,12 @@ onMounted(async () => {
       @page-size-change="handlePageSizeChange"
     >
       <template #toolbar>
-        <div class="toolbar toolbar--compact">
-          <div class="toolbar-fields">
-            <el-input
-              v-model="searchKeyword"
-              :placeholder="t('column.searchPlaceholder')"
-              clearable
-              class="toolbar-search"
-              @keyup.enter="handleSearch"
-              @clear="handleClearSearch"
-            >
-              <template #prefix>
-                <el-icon><Search /></el-icon>
-              </template>
-            </el-input>
-            <el-button type="primary" plain :icon="Search" @click="handleSearch">
-              {{ t("common.search") }}
-            </el-button>
-          </div>
-        </div>
+        <ListToolbar
+          v-model="searchKeyword"
+          :placeholder="t('column.searchPlaceholder')"
+          @search="handleSearch"
+          @clear="handleClearSearch"
+        />
       </template>
       <el-table
         :key="section"
