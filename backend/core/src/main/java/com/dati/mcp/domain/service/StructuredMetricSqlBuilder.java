@@ -214,7 +214,7 @@ final class StructuredMetricSqlBuilder {
         } else if (query.timeGrain() != null) {
             sql.append("\nORDER BY ").append(BUCKET).append(" ASC");
         }
-        if (rowLimit != null) sql.append("\nLIMIT ").append(rowLimit);
+        if (rowLimit != null) sql.append("\nLIMIT ").append(SqlExecutorHelper.probeRowLimit(rowLimit));
         return sql.toString();
     }
 

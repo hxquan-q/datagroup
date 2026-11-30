@@ -273,7 +273,8 @@ class QueryMetricExecutorTest {
         var prepared = new SqlRenderer().render(new HandlebarsStyleParser().parse(config.getSqlTemplate()), query.argumentsMap());
         String monday = "DATE_SUB(DATE(f.inspect_time), INTERVAL WEEKDAY(f.inspect_time) DAY)";
         assertThat(prepared.sql()).contains(monday + " AS bucket_start", "GROUP BY " + monday + ", f.line",
-            "f.inspect_time >= ?", "f.inspect_time < ?", "NULLIF", "ORDER BY metric_value DESC", "LIMIT 12");
+            "f.inspect_time >= ?", "f.inspect_time < ?", "NULLIF", "ORDER BY metric_value DESC", "LIMIT 13");
+        assertThat(config.getMaxRows()).isEqualTo(12);
         assertThat(prepared.bindings()).extracting(binding -> binding.value().toString())
             .containsExactly("2025-12-29T00:00", "2026-01-05T00:00");
         var analysis = SqlAnalyzer.analyze(prepared.sql());
@@ -293,7 +294,7 @@ class QueryMetricExecutorTest {
         executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
             query, List.of(), List.of(fpyMetric())));
         assertThat(capturedTemplate()).contains(bucket + " AS bucket_start", "GROUP BY " + bucket,
-            "ORDER BY bucket_start ASC", "LIMIT 1000");
+            "ORDER BY bucket_start ASC", "LIMIT 1001");
     }
 
     @Test
