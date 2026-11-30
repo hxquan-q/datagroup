@@ -9,24 +9,24 @@ const MAX_FRAME_MS = 250;
 /**
  * Reveals streaming text at an even pace.
  *
- * Source updates are merged per animation frame, and the remaining backlog
- * sets the playback speed, so a large chunk does not appear all at once.
+ * Source updates are merged per animation frame. Each appended chunk sets a
+ * constant speed that clears the current backlog within CATCH_UP_MS, so a large
+ * chunk does not appear all at once and the reveal never falls far behind.
  */
 export function useStreamingReveal(source: () => string): Readonly<Ref<string>> {
-  const initial = source();
-  const shown = ref(initial);
-  let position = initial.length;
-  let previous = initial;
-  let text = initial;
+  // Text already present on mount, such as a reopened panel mid-reply, shows at once.
+  let text = source();
+  let position = text.length;
+  const shown = ref(text);
+  let speed = MIN_SPEED;
   let frame = 0;
   let last = 0;
 
   function step(now: number) {
     frame = 0;
-    const elapsed = Math.min(now - last, MAX_FRAME_MS);
+    // Frame timestamps can precede the performance.now() taken in start().
+    const elapsed = Math.min(Math.max(now - last, 0), MAX_FRAME_MS);
     last = now;
-    const backlog = text.length - position;
-    const speed = Math.max(MIN_SPEED, (backlog * 1000) / CATCH_UP_MS);
     position = Math.min(text.length, position + (speed * elapsed) / 1000);
     let cut = Math.floor(position);
     const code = text.charCodeAt(cut - 1);
@@ -46,28 +46,19 @@ export function useStreamingReveal(source: () => string): Readonly<Ref<string>> 
     frame = 0;
   }
 
-  watch(
-    source,
-    (value) => {
-      const appended = value.startsWith(previous);
-      previous = value;
-      text = value;
-      if (!value) {
-        position = 0;
-        shown.value = "";
-        stop();
-        return;
-      }
-      if (!appended) {
-        position = value.length;
-        shown.value = value;
-        stop();
-        return;
-      }
-      start();
-    },
-    { immediate: true },
-  );
+  watch(source, (value) => {
+    const appended = value.startsWith(text);
+    text = value;
+    if (!appended) {
+      // A rewritten or cleared draft is shown as is.
+      position = value.length;
+      shown.value = value;
+      stop();
+      return;
+    }
+    speed = Math.max(MIN_SPEED, ((value.length - position) * 1000) / CATCH_UP_MS);
+    start();
+  });
 
   onScopeDispose(stop);
 

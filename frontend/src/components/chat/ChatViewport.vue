@@ -28,6 +28,9 @@ let anchors: HTMLElement[] = [];
 let jump: { id: string; scrollTop: number } | undefined;
 let lastTop = 0;
 let lastDistance = 0;
+// After a reply lands, its saved copy and async renderers can still grow; keep the
+// latest reply in view until the reader interacts or stops following.
+let settling = false;
 
 function measure() {
   const node = viewport.value;
@@ -106,6 +109,7 @@ function onScroll() {
 function onWheel(event: WheelEvent) {
   const node = viewport.value;
   if (!node) return;
+  settling = false;
   if (event.deltaY >= 0 || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
   if (node.scrollTop <= 0 || nestedCanScrollUp(event.target, node)) return;
   following.value = false;
@@ -114,6 +118,7 @@ function onWheel(event: WheelEvent) {
 function onKeydown(event: KeyboardEvent) {
   const node = viewport.value;
   if (!node) return;
+  settling = false;
   const key = event.key;
   if (key !== "ArrowUp" && key !== "PageUp" && key !== "Home" && !(key === " " && event.shiftKey))
     return;
@@ -123,8 +128,12 @@ function onKeydown(event: KeyboardEvent) {
     (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
   )
     return;
-  if (node.scrollTop <= 0) return;
+  if (node.scrollTop <= 0 || nestedCanScrollUp(target, node)) return;
   following.value = false;
+}
+
+function onPointerdown() {
+  settling = false;
 }
 
 function showLatest() {
@@ -164,13 +173,18 @@ watch(
 watch(
   () => props.busy,
   (busy) => {
+    settling = false;
     if (jump || !(busy ? nearLatest.value : following.value)) return;
     following.value = true;
+    settling = !busy;
     void nextTick(showLatest);
   },
 );
+watch(following, (value) => {
+  if (!value) settling = false;
+});
 useResizeObserver([viewport, content], () => {
-  if (props.busy && following.value) showLatest();
+  if ((props.busy || settling) && following.value) showLatest();
   else measure();
 });
 </script>
@@ -188,6 +202,7 @@ useResizeObserver([viewport, content], () => {
       @scroll.passive="onScroll"
       @wheel.passive="onWheel"
       @keydown="onKeydown"
+      @pointerdown="onPointerdown"
     >
       <div ref="content" :class="{ 'grid min-h-full place-items-center': empty }">
         <slot />
