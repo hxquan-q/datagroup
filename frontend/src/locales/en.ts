@@ -290,6 +290,7 @@ export default {
     title: "AI-assisted configuration",
     instructionsPlaceholder: "Add business context (optional), e.g. result = PASS means inspection passed",
     uploadDict: "Upload field dictionary (.xlsx)",
+    subjectSelect: "Select the subject to configure",
     generate: "Generate draft",
     empty: "No suggestions generated; check the dictionary or add instructions",
     current: "Current",

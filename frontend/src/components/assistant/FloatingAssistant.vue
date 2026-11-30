@@ -3,13 +3,15 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ElMessageBox } from "element-plus";
-import { History, Link, MessageCircleMore, Pencil, Plus, RotateCcw, Settings, Square, Trash2, X } from "@lucide/vue";
+import { History, Link, MessageCircleMore, Paperclip, Pencil, Plus, RotateCcw, Settings, Square, Trash2, X } from "@lucide/vue";
 import {
   assistantAccess, cancelAssistantTurn, createAssistantConversation, decideAssistantProposal, deleteAssistantConversation,
   listAssistantConversations, readAssistantConversation, renameAssistantConversation, streamAssistantTurn,
   rerunAssistantQuery, type AssistantConversation, type AssistantProposal, type AssistantResult, type AssistantTurn,
 } from "~/api/assistantChat";
 import { normalizeError, notifyError } from "~/api/http";
+import { previewAssistant, applyAssistantItem, type AssistantDraftItem } from "~/api/assistant";
+import { listSubjects, type SubjectVO } from "~/api/subject";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "~/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "~/components/ai-elements/message";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
@@ -208,6 +210,73 @@ function restoreInput(message: string) {
   composerRevision.value++;
 }
 
+const dictDialog = ref(false);
+const dictBusy = ref(false);
+const dictBase64 = ref("");
+const dictFileName = ref("");
+const dictSubject = ref("");
+const dictInstructions = ref("");
+const dictItems = ref<(AssistantDraftItem & { applied?: boolean; ignored?: boolean })[]>([]);
+const dictSubjects = ref<SubjectVO[]>([]);
+const filePicker = ref<HTMLInputElement | null>(null);
+
+function pickDictFile() {
+  filePicker.value?.click();
+}
+
+async function onDictFile(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0];
+  (event.target as HTMLInputElement).value = "";
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith(".xlsx")) {
+    notifyError(new Error("xlsx"), t("assistant.invalidDictionary"));
+    return;
+  }
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (const chunk of bytes) binary += String.fromCharCode(chunk);
+  dictBase64.value = btoa(binary);
+  dictFileName.value = file.name;
+  dictDialog.value = true;
+  if (!dictSubjects.value.length) {
+    try {
+      dictSubjects.value = (await listSubjects(1, 100)).data ?? [];
+    } catch {
+      dictSubjects.value = [];
+    }
+  }
+}
+
+async function generateDictDraft() {
+  if (!dictSubject.value || dictBusy.value) return;
+  dictBusy.value = true;
+  try {
+    const resp = await previewAssistant(dictSubject.value, dictBase64.value, dictInstructions.value);
+    dictItems.value = resp.items.map(item => ({ ...item }));
+    dictDialog.value = false;
+    if (!resp.items.length) notifyError(new Error("empty"), t("assistant.empty"));
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  } finally {
+    dictBusy.value = false;
+  }
+}
+
+async function applyDictItem(item: AssistantDraftItem & { applied?: boolean; ignored?: boolean }) {
+  if (item.applied || item.ignored) return;
+  try {
+    await applyAssistantItem(dictSubject.value, item);
+    item.applied = true;
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  }
+}
+
+function ignoreDictItem(item: AssistantDraftItem & { ignored?: boolean }) {
+  item.ignored = true;
+}
+
 function openSettings() {
   open.value = false;
   void router.push("/assistant-settings");
@@ -298,6 +367,19 @@ function openSettings() {
           </section>
               </template>
 
+              <section v-for="(item, i) in dictItems.filter(it => !it.ignored)" :key="`dict-${i}`" class="proposal-card">
+                <strong>{{ item.target_key }} · {{ item.field }}</strong>
+                <dl class="grid grid-cols-[auto_1fr] gap-x-2 text-xs">
+                  <dt>{{ t("assistant.current") }}</dt><dd>{{ item.current_value || "—" }}</dd>
+                  <dt>{{ t("assistant.suggested") }}</dt><dd>{{ item.suggested_value }}</dd>
+                </dl>
+                <p v-if="item.evidence" class="text-xs text-muted-foreground">{{ item.evidence }}</p>
+                <div v-if="!item.applied">
+                  <el-button size="small" type="primary" @click="applyDictItem(item)">{{ t("assistant.apply") }}</el-button>
+                  <el-button size="small" @click="ignoreDictItem(item)">{{ t("assistantChat.reject") }}</el-button>
+                </div>
+                <el-tag v-else size="small" type="success">{{ t("assistant.applied") }}</el-tag>
+              </section>
               <Message v-if="inFlight" from="user"><MessageContent>{{ inFlight }}</MessageContent></Message>
               <Message v-if="busy" from="assistant">
                 <MessageContent>
@@ -327,11 +409,27 @@ function openSettings() {
                 :placeholder="t('assistantChat.placeholder')" :aria-label="t('assistantChat.message')" />
             </PromptInputBody>
             <PromptInputFooter>
-              <span />
+              <el-button link :disabled="busy || loading" :aria-label="t('assistant.uploadDict')" @click="pickDictFile">
+                <Paperclip :size="15" />
+              </el-button>
+              <input ref="filePicker" type="file" accept=".xlsx" class="hidden" @change="onDictFile">
+              <span class="flex-1" />
               <el-button v-if="busy" :aria-label="t('assistantChat.stop')" @click="stop"><Square :size="16" /></el-button>
               <PromptInputSubmit v-else :disabled="loading" :aria-label="t('assistantChat.send')" status="ready" />
             </PromptInputFooter>
           </PromptInput>
+
+          <el-dialog v-model="dictDialog" :title="t('assistant.dictionary')" width="380px" append-to-body>
+            <p class="text-xs text-muted-foreground mb-2">{{ dictFileName }}</p>
+            <el-select v-model="dictSubject" :placeholder="t('assistant.subjectSelect')" class="w-full mb-2">
+              <el-option v-for="subject in dictSubjects" :key="subject.id" :value="subject.id" :label="subject.name" />
+            </el-select>
+            <el-input v-model="dictInstructions" type="textarea" :rows="3" :placeholder="t('assistant.instructionsPlaceholder')" />
+            <template #footer>
+              <el-button @click="dictDialog = false">{{ t("common.cancel") }}</el-button>
+              <el-button type="primary" :loading="dictBusy" :disabled="!dictSubject" @click="generateDictDraft">{{ t("assistant.generate") }}</el-button>
+            </template>
+          </el-dialog>
         </template>
       </div>
     </transition>
