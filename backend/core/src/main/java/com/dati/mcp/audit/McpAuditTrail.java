@@ -10,6 +10,7 @@ import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.ToolTestData;
 import lombok.extern.slf4j.Slf4j;
+import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -97,11 +98,22 @@ public class McpAuditTrail {
     }
 
     @Scheduled(fixedDelay = 1000)
-    void flush() {
+    synchronized void flush() {
         long overflow = dropped.sumThenReset();
         if (overflow > 0) {
             log.warn("Dropped {} MCP audit events because the queue was full", overflow);
         }
+        flushBatch();
+    }
+
+    @PreDestroy
+    synchronized void shutdown() {
+        flush();
+        while (flushBatch()) {
+        }
+    }
+
+    private boolean flushBatch() {
         var rows = new ArrayList<McpAuditEvent>(BATCH_SIZE);
         for (int i = 0; i < BATCH_SIZE; i++) {
             var row = queue.poll();
@@ -118,6 +130,7 @@ public class McpAuditTrail {
                 log.warn("Could not write {} MCP audit events ({})", rows.size(), e.getClass().getSimpleName());
             }
         }
+        return rows.size() == BATCH_SIZE;
     }
 
     @Scheduled(cron = "0 30 3 * * *", zone = "UTC")

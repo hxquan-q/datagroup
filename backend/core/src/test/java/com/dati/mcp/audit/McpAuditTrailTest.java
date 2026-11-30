@@ -11,8 +11,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
 
 class McpAuditTrailTest {
+    @Test
+    void shutdownDrainsMoreThanOneBatch() {
+        var store = mock(McpAuditStore.class);
+        var trail = new McpAuditTrail(store, 30);
+        for (int i = 0; i < 300; i++) {
+            try (var call = trail.begin("service", 4, "MCP_HTTP", null, "tool")) {
+                call.success(null);
+            }
+        }
+        verifyNoInteractions(store);
+
+        trail.shutdown();
+        trail.flush();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<McpAuditEvent>> batches = ArgumentCaptor.forClass(List.class);
+        verify(store, times(2)).insert(batches.capture());
+        assertThat(batches.getAllValues()).extracting(List::size).containsExactly(256, 44);
+    }
+
     @Test
     void capturesBoundedSqlAndCountsWithoutWritingOnTheCaller() {
         var store = mock(McpAuditStore.class);
