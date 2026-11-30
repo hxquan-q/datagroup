@@ -727,7 +727,12 @@ onMounted(() => {
         <el-table-column :label="t('common.actions')" width="155" align="right">
           <template #default="{ row }">
             <div class="table-actions">
-              <el-button class="!px-0" link type="primary" @click="handleOpenAddRelationDialog(row)">
+              <el-button
+                class="!px-0"
+                link
+                type="primary"
+                @click="handleOpenAddRelationDialog(row)"
+              >
                 {{ t("subject.addRelation") }}
               </el-button>
               <el-button class="!ml-0 !px-0" link type="primary" @click="handleOpenTermDialog(row)">
