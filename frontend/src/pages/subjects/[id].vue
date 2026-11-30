@@ -164,8 +164,8 @@ watch(
 
     <SegmentedTabs v-model="activeTab" :tabs="tabs" />
 
-    <main class="main-content flex-1 min-w-0 min-h-0 overflow-y-auto pr-1 pb-2">
-      <div v-if="activeTab === 'basic'" class="console-card">
+    <div class="detail-page-content flex-1 min-w-0 min-h-0 overflow-y-auto pr-1 pb-2">
+      <div v-if="activeTab === 'basic'" class="console-card detail-page-section">
         <el-form label-position="top" class="subject-form flex flex-col gap-5">
           <el-form-item label="ID" class="!mb-0">
             <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">{{
@@ -252,7 +252,7 @@ watch(
           />
         </RouterView>
       </div>
-    </main>
+    </div>
 
     <AuthDialog
       v-model:visible="authDialogVisible"
@@ -269,12 +269,13 @@ watch(
   margin: 0 auto;
 }
 
-.scope-panel {
-  padding: 18px;
-  border: 1px solid var(--xiaoai-surface-border);
-  border-radius: var(--xiaoai-surface-radius);
-  background: var(--ep-bg-color);
-  box-shadow: var(--xiaoai-surface-shadow);
+@media (width < 768px) {
+  .scope-panel {
+    padding: 18px;
+    border: 1px solid var(--xiaoai-surface-border);
+    border-radius: var(--xiaoai-surface-radius);
+    background: var(--ep-bg-color);
+  }
 }
 
 .validation-panel {

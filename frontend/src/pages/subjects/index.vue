@@ -132,22 +132,16 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="list-page">
-    <div class="page-heading">
-      <div>
-        <h1>{{ t("subject.title") }}</h1>
-        <p>{{ t("subject.subtitle") }}</p>
-      </div>
-      <div class="heading-actions">
-        <ViewModeToggle v-model="viewMode" />
-        <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
-          {{ t("common.refresh") }}
-        </el-button>
-        <el-button type="primary" :icon="Plus" @click="handleCreate">
-          {{ t("subject.createButton") }}
-        </el-button>
-      </div>
-    </div>
+  <ListPageShell :title="t('subject.title')" :description="t('subject.subtitle')">
+    <template #actions>
+      <ViewModeToggle v-model="viewMode" />
+      <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
+        {{ t("common.refresh") }}
+      </el-button>
+      <el-button type="primary" :icon="Plus" @click="handleCreate">
+        {{ t("subject.createButton") }}
+      </el-button>
+    </template>
 
     <DataTableShell
       :loading="loading"
@@ -194,5 +188,5 @@ onMounted(() => {
       resource-type="SUBJECT"
       :resource-id="authResourceId"
     />
-  </div>
+  </ListPageShell>
 </template>

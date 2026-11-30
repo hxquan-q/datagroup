@@ -315,28 +315,30 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="list-page">
-    <DetailPageShell
-      :breadcrumbs="breadcrumbs"
-      :title="t('tableInfo.title')"
-      :description="datasourceName || datasourceId"
-    >
-      <template #meta>
-        <span>ID: {{ datasourceId }}</span>
-        <span v-if="defaultSchema">{{ t("common.schema") }}: {{ defaultSchema }}</span>
-      </template>
-      <template #actions>
-        <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
-          {{ t("common.refresh") }}
-        </el-button>
-        <el-button :icon="History" @click="syncLogVisible = true">
-          {{ t("metadataSync.title") }}
-        </el-button>
-        <el-button type="primary" :icon="Plus" @click="handleOpenAddTableDialog">
-          {{ t("tableInfo.addTable") }}
-        </el-button>
-      </template>
-    </DetailPageShell>
+  <ListPageShell>
+    <template #heading>
+      <DetailPageShell
+        :breadcrumbs="breadcrumbs"
+        :title="t('tableInfo.title')"
+        :description="datasourceName || datasourceId"
+      >
+        <template #meta>
+          <span>ID: {{ datasourceId }}</span>
+          <span v-if="defaultSchema">{{ t("common.schema") }}: {{ defaultSchema }}</span>
+        </template>
+        <template #actions>
+          <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
+            {{ t("common.refresh") }}
+          </el-button>
+          <el-button :icon="History" @click="syncLogVisible = true">
+            {{ t("metadataSync.title") }}
+          </el-button>
+          <el-button type="primary" :icon="Plus" @click="handleOpenAddTableDialog">
+            {{ t("tableInfo.addTable") }}
+          </el-button>
+        </template>
+      </DetailPageShell>
+    </template>
 
     <DataTableShell
       :loading="loading"
@@ -566,5 +568,5 @@ onMounted(async () => {
     </el-dialog>
 
     <MetadataSyncLogDrawer v-model="syncLogVisible" :datasource-id="datasourceId" />
-  </div>
+  </ListPageShell>
 </template>

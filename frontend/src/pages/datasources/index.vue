@@ -142,22 +142,16 @@ const handleDialogSuccess = () => {
 </script>
 
 <template>
-  <div class="list-page">
-    <div class="page-heading">
-      <div>
-        <h1>{{ t("datasource.title") }}</h1>
-        <p>{{ t("datasource.subtitle") }}</p>
-      </div>
-      <div class="heading-actions">
-        <ViewModeToggle v-model="viewMode" />
-        <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
-          {{ t("common.refresh") }}
-        </el-button>
-        <el-button type="primary" :icon="Plus" @click="handleCreate">
-          {{ t("datasource.createButton") }}
-        </el-button>
-      </div>
-    </div>
+  <ListPageShell :title="t('datasource.title')" :description="t('datasource.subtitle')">
+    <template #actions>
+      <ViewModeToggle v-model="viewMode" />
+      <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
+        {{ t("common.refresh") }}
+      </el-button>
+      <el-button type="primary" :icon="Plus" @click="handleCreate">
+        {{ t("datasource.createButton") }}
+      </el-button>
+    </template>
 
     <DataTableShell
       :loading="loading"
@@ -204,5 +198,5 @@ const handleDialogSuccess = () => {
       resource-type="DATA_SOURCE"
       :resource-id="authResourceId"
     />
-  </div>
+  </ListPageShell>
 </template>

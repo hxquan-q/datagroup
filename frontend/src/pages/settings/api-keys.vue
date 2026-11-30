@@ -155,18 +155,12 @@ onMounted(loadKeys);
 </script>
 
 <template>
-  <div class="list-page">
-    <div class="page-heading">
-      <div>
-        <h1>{{ t("apiKeys.title") }}</h1>
-        <p>{{ t("apiKeys.subtitle") }}</p>
-      </div>
-      <div class="heading-actions">
-        <el-button type="primary" :icon="Plus" :disabled="!canCreateApiKey" @click="openCreate">
-          {{ t("apiKeys.create") }}
-        </el-button>
-      </div>
-    </div>
+  <ListPageShell :title="t('apiKeys.title')" :description="t('apiKeys.subtitle')">
+    <template #actions>
+      <el-button type="primary" :icon="Plus" :disabled="!canCreateApiKey" @click="openCreate">
+        {{ t("apiKeys.create") }}
+      </el-button>
+    </template>
 
     <DataTableShell
       :total="matchedKeys.length"
@@ -329,7 +323,7 @@ onMounted(loadKeys);
         </div>
       </template>
     </el-dialog>
-  </div>
+  </ListPageShell>
 </template>
 
 <style scoped>

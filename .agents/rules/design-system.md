@@ -22,7 +22,7 @@ The product uses one consistent shell for authenticated pages:
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│ Header — 64px, brand, theme/locale/help/user actions        │
+│ Header — 44px desktop / 56px mobile                       │
 ├───────────┬────────────────────────────────────────────────┤
 │ Sidebar   │ Main content — the only vertical scrolling area │
 │ 216/72px  │                                                │
@@ -36,6 +36,7 @@ Rules:
 - Sidebar navigation uses Lucide icons. Labels are hidden when collapsed; every item keeps a `title`.
 - Use the shared focus and selection tokens for active navigation, not gradients.
 - Do not place page content inside extra nested white frames. Pages should sit directly on the canvas.
+- Compose dedicated table pages with `ListPageShell`, `DataTableShell` and the shared toolbar slot. Desktop filters and pagination sit against single dividers, not separate cards; keep mobile wrapping and touch sizing.
 
 ## 3. Color Tokens
 

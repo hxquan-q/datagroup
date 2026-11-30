@@ -152,7 +152,7 @@ function goToDocs() {
 
 <style scoped>
 .app-header {
-  height: 64px;
+  height: 44px;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -160,8 +160,7 @@ function goToDocs() {
   gap: 24px;
   padding: 0 20px 0 18px;
   border-bottom: 1px solid var(--xiaoai-header-border);
-  background: color-mix(in srgb, var(--xiaoai-header-bg) 88%, transparent);
-  backdrop-filter: blur(18px);
+  background: var(--xiaoai-header-bg);
   position: relative;
   z-index: 20;
 }
@@ -329,11 +328,25 @@ function goToDocs() {
   text-decoration: none;
 }
 
+@media (width >= 768px) {
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+  }
+
+  .header-icon-button {
+    width: 30px;
+    height: 30px;
+  }
+}
+
 @media (width < 768px) {
   .app-header {
     height: 56px;
     gap: 8px;
     padding: 0 12px;
+    background: color-mix(in srgb, var(--xiaoai-header-bg) 88%, transparent);
+    backdrop-filter: blur(18px);
   }
 
   .brand-lockup {
