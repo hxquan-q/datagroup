@@ -290,6 +290,7 @@ export default {
     title: "AI 辅助配置",
     instructionsPlaceholder: "补充业务口径说明（可选），例如：result 为 PASS 表示检验合格",
     uploadDict: "上传字段字典 (.xlsx)",
+    subjectSelect: "选择要配置的主题",
     generate: "生成配置草稿",
     empty: "没有生成建议，请检查字典或补充说明",
     current: "当前值",
