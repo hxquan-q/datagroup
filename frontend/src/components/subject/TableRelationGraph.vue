@@ -233,8 +233,10 @@ watch(
     async function load() {
       while (pending.length && !controller.signal.aborted) {
         const id = pending.shift()!;
-        const columns = await listRelationColumns(subjectId, id, controller.signal).catch(() => []);
-        if (!controller.signal.aborted)
+        const columns = await listRelationColumns(subjectId, id, controller.signal).catch(
+          () => undefined,
+        );
+        if (columns && !controller.signal.aborted)
           columnMetadata.set(id, new Map(columns.map((item) => [item.name, item])));
       }
     }

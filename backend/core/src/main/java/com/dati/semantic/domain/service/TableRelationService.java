@@ -104,7 +104,7 @@ public class TableRelationService {
     @Transactional(readOnly = true)
     public List<ColumnInfo> getRelationColumns(String subjectId, String tableId) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subject.getCreatedBy());
         requireTableInSubject(subjectId, tableId);
         return columnInfoDAO.findByTableId(tableId).stream().map(ColumnMapper::toColumnInfo).toList();
     }

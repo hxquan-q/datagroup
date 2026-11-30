@@ -8,6 +8,8 @@ import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.DataSourceDAO;
 import com.dati.datasource.repository.po.DataSourcePO;
 import com.dati.db.DbType;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.TableRelation;
 import com.dati.semantic.repository.dao.SubjectDAO;
@@ -32,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -69,6 +72,14 @@ class TableRelationServiceTest {
 
     @AfterEach
     void tearDown() { RequestContext.getContext().clear(); }
+
+    @Test
+    @DisplayName("reading relation columns requires subject view permission")
+    void readsRelationColumnsWithViewPermission() {
+        service.getRelationColumns("subject-1", "fact-1");
+        verify(permissionService).requireCurrentUser(ResourceType.SUBJECT, "subject-1", Permission.VIEW, TestFixtures.TEST_USER_ID);
+        verify(columnInfoDAO).findByTableId("fact-1");
+    }
 
     @Test
     @DisplayName("create stores a governed fact-to-dimension relation")
