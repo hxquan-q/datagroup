@@ -76,32 +76,28 @@ export default defineConfig({
     }),
 
     AutoImport({
-      // 自动导入这些库的 API（按需）
       imports: ["vue", "vue-router"],
-      // 也可按需添加：'pinia', '@vueuse/core', 等
       dts: "src/auto-imports.d.ts",
-      // 让 ESLint 识别到这些全局 API（可选）
+      // Globals file consumed by eslint.config.js
       eslintrc: {
         enabled: true,
         filepath: "./.eslintrc-auto-import.json",
         globalsPropValue: true,
       },
-      resolvers: [
-        // 对某些库提供扩展能力（比如 Element Plus 指令等）
-        ElementPlusResolver(),
-      ],
+      resolvers: [ElementPlusResolver()],
     }),
 
     Components({
-      // 自动按需注册本地组件 + UI 库组件
       dts: "src/components.d.ts",
       dirs: ["src/components"],
+      // Vendored shadcn-vue / AI Elements components are imported explicitly
+      globsExclude: ["src/components/ui/**", "src/components/ai-elements/**"],
       extensions: ["vue", "tsx", "md"],
       // allow auto import and register components used in markdown
       include: [/\.vue$/, /\.vue\?vue/, /\.md$/],
       deep: true,
       resolvers: [
-        // 按需引入 Element Plus 组件与样式
+        // Element Plus components and their sass styles on demand
         ElementPlusResolver({
           importStyle: "sass",
           directives: true,

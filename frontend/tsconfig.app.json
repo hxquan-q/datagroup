@@ -14,8 +14,7 @@
     /* Path alias for IDE/TS */
     "baseUrl": ".",
     "paths": {
-      "~/*": ["src/*"],
-      "@/*": ["src/*"]
+      "~/*": ["src/*"]
     },
     "resolveJsonModule": true,
     "types": [
