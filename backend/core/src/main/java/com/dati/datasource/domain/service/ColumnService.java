@@ -22,7 +22,7 @@ import com.dati.semantic.domain.SemanticEntityType;
 import com.dati.semantic.domain.service.SemanticIndexService;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
-import com.dati.semantic.repository.po.EntityReference;
+import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
 import com.dati.semantic.repository.po.SemanticSearchDocument;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
@@ -31,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.SQLException;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -121,26 +120,7 @@ public class ColumnService {
             );
         }
 
-        TableInfo tableInfo = TableMapper.toTableInfo(tablePO);
-        EntityReference entity = EntityReference.builder()
-                .datasourceId(tableInfo.getDatasourceId())
-                .tableId(tableInfo.getId())
-                .tableName(tableInfo.getName())
-                .field(columnInfoPO.getName())
-                .build();
-        List<String> columnKeywords = new ArrayList<>();
-        columnKeywords.add(columnInfoPO.getName());
-        if (columnInfoPO.getAliases() != null) {
-            columnKeywords.addAll(columnInfoPO.getAliases());
-        }
-        SemanticSearchDocument doc = SemanticSearchDocument.builder()
-                .id("field:" + id)
-                .type(SemanticEntityType.FIELD)
-                .keywords(columnKeywords.stream().distinct().toList())
-                .description(columnInfoPO.getDescription())
-                .entity(entity)
-                .build();
-        semanticIndexService.save(doc);
+        semanticIndexService.save(SemanticDocumentMapper.fromField(tablePO, columnInfoPO));
     }
 
     @Transactional
@@ -239,25 +219,9 @@ public class ColumnService {
         }
         
         List<SemanticSearchDocument> docs = savedList.stream().map(po -> {
-            EntityReference entity = EntityReference.builder()
-                    .datasourceId(datasourceId)
-                    .tableId(tableId)
-                    .tableName(tableInfo.getName())
-                    .field(po.getName())
-                    .build();
-            List<String> columnKeywords = new ArrayList<>();
-            columnKeywords.add(po.getName());
-            if (po.getAliases() != null) {
-                columnKeywords.addAll(po.getAliases());
-            }
-            return SemanticSearchDocument.builder()
-                    .id("field:" + po.getId())
-                    .type(SemanticEntityType.FIELD)
-                    .keywords(columnKeywords.stream().distinct().toList())
-                    .description(po.getDescription())
-                    .createdTime(existingCreatedTimes.get(po.getName()))
-                    .entity(entity)
-                    .build();
+            SemanticSearchDocument doc = SemanticDocumentMapper.fromField(tablePO, po);
+            doc.setCreatedTime(existingCreatedTimes.get(po.getName()));
+            return doc;
         }).toList();
         semanticIndexService.saveBatch(docs);
         return tableStructureSyncService.syncForeignKeys(datasourceId, tableId, tableInfo.getSchema(), tableInfo.getName());

@@ -78,16 +78,17 @@ public class QueryMetricExecutor implements ToolExecutor {
                 argumentsWithDefaults.put(parameter.getName(), parameter.getDefaultValue());
             }
         });
+        boolean temporalWindow = structured && (trend || StructuredMetricSqlBuilder.hasTimeWindow(metric, argumentsWithDefaults));
         if (structured) {
             enforceRowPermission(metric, argumentsWithDefaults);
-            String timestampZone = null;
-            if (trend) {
-                StructuredMetricSqlBuilder.requireTrendGrain(metric, args);
-                String mysqlZone = StructuredMetricSqlBuilder.mysqlTimeZone(metric, args);
-                if (trendTime.isTimestamp(metric, mysqlZone, ctx.deadlineNanos())) timestampZone = mysqlZone;
-                StructuredMetricSqlBuilder.applyTrendWindow(metric, args, argumentsWithDefaults, timestampZone != null);
+            if (trend) StructuredMetricSqlBuilder.requireTrendGrain(metric, args);
+            String mysqlZone = trend ? StructuredMetricSqlBuilder.mysqlTimeZone(metric, args) : null;
+            boolean timestamp = temporalWindow && trendTime.isTimestamp(metric, mysqlZone, ctx.deadlineNanos());
+            if (temporalWindow) {
+                StructuredMetricSqlBuilder.applyTimeWindow(metric, args, argumentsWithDefaults, timestamp);
             }
-            sqlTemplate = StructuredMetricSqlBuilder.build(metric, args, rowLimit, timestampZone, ctx.relations(), argumentsWithDefaults);
+            sqlTemplate = StructuredMetricSqlBuilder.build(metric, args, rowLimit, timestamp, timestamp ? mysqlZone : null,
+                ctx.relations(), argumentsWithDefaults);
         }
         if (containsRawPlaceholder(sqlTemplate)) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID,
@@ -95,9 +96,10 @@ public class QueryMetricExecutor implements ToolExecutor {
         }
 
         Map<String, Object> parameters = new HashMap<>(args.arguments());
-        if (trend) {
-            parameters.put(StructuredMetricSqlBuilder.START_TIME, argumentsWithDefaults.get(StructuredMetricSqlBuilder.START_TIME));
-            parameters.put(StructuredMetricSqlBuilder.END_TIME, argumentsWithDefaults.get(StructuredMetricSqlBuilder.END_TIME));
+        if (temporalWindow) {
+            for (String name : List.of(StructuredMetricSqlBuilder.START_TIME, StructuredMetricSqlBuilder.END_TIME)) {
+                if (argumentsWithDefaults.containsKey(name)) parameters.put(name, argumentsWithDefaults.get(name));
+            }
         }
         // Row permission enforcement rewrites the permission-dimension filter in
         // argumentsWithDefaults; the enforced values must reach the executed parameters.

@@ -18,7 +18,7 @@ Docker Compose 由两个容器服务组成，默认硬件预算适配 2C4G 规�
 2. **`elasticsearch`（语义检索容器）**
    - **版本与插件**：使用 `davyinsa/elasticsearch-ik:9.5.5` 镜像（预置 IK 中文分词器），与后端 ES 9 Java Client 协议对齐，监听 `9200` 端口。
    - **数据持久化**：语义索引数据持久化于 `es_data9` 卷。
-   - **从 ES 8 镜像升级**：Elasticsearch 9 无法读取 ES 8 的数据卷，升级后索引为空。表/列元数据会在下次元数据同步时重建，但**人工维护的列枚举值与同义词只存在于 Elasticsearch 中，需要重新录入**（或在退役旧集群前先将数据 reindex 到新集群）。
+   - **从 ES 8 镜像升级**：使用新的 ES 9 数据卷。应用可从关系库恢复主题、表、字段、术语、人工列值及其同义词，步骤见下文。
    - **资源预算**：内存上限默认 1GB，JVM 堆内存固定 `-Xms512m -Xmx512m`。
 
 ---
@@ -36,6 +36,7 @@ cp .env.example .env
 ```
 编辑 `.env` 补充必填密钥：
 - `JWT_SECRET`：Token 签名密钥（不少于 32 字符的随机字符串）。
+- `ADMIN_PASSWORD`：首次启动空库时创建管理员的初始密码。
 - `SPRING_ELASTICSEARCH_PASSWORD`：Elasticsearch 访问密码。
 
 ### 2. 启动服务
@@ -43,9 +44,9 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-### 3. 验证与首次注册
+### 3. 验证与首次登录
 - **健康检查**：访问 `http://<host>:8085/actuator/health`，响应 `{"status":"UP"}` 即表示应用与 ES 均已就绪。
-- **管理员注册**：浏览器访问 `http://<host>:8085`。系统**无预置账号**，首个注册用户须使用用户名 `admin`（需与 `.env` 中 `ADMIN_USERS` 一致），系统会自动为其赋予超级管理员权限。
+- **管理员登录**：首次启动空库时，应用使用 `ADMIN_USERS` 的首个用户名和 `ADMIN_PASSWORD` 创建管理员。浏览器访问 `http://<host>:8085`，使用该账户登录。
 
 ---
 
@@ -59,7 +60,7 @@ docker compose up -d --build
      docker volume rm datagroup_es_data9
      docker compose up -d --build
      ```
-     （语义索引可通过系统内元数据重新同步生成，存储在 H2/MySQL 中的业务配置不受影响）。
+     然后执行下文的语义索引重建。
 
 2. **外接数据库配置**
    - 默认使用内置 H2 数据库（持久化于 `dati_data` 卷）。
@@ -72,15 +73,29 @@ docker compose up -d --build
      启动时将自动维护表结构（`ddl-auto=update`）。若使用云数据库，须将宿主机出口 IP 加入数据库白名单。
 
 3. **公网访问控制**
-   - 系统注册接口（`/v1/auth/register`）面向客户端开放。若部署于公网且需限制注册，应在反向代理或防火墙层面限制来源 IP。
+   - 系统仅开放登录。若部署于公网，请更换初始管理员密码。
 
 ---
+
+## 元数据库备份与升级
+
+1. 记录当前应用镜像版本。在维护窗口停止 `dati-app` 并禁用其他写入方。默认 H2 部署备份 `dati_data` 卷中的整个 `/app/db`，包括 `dati.mv.db`。外接 MySQL/PostgreSQL 时，使用数据库快照或原生备份工具备份元数据库。
+2. 通过现有密钥备份流程保留 `DATI_ENCRYPTION_KEY` 或其回退值 `JWT_SECRET`。若使用本地密钥文件，也要备份该文件。恢复后应用需要同一密钥解密已保存的数据源凭据。
+3. 先恢复到隔离卷或独立数据库，用目标版本启动并检查健康状态、管理员登录、已保存数据源及已发布服务。需要用 Hibernate 更新表结构时，在隔离副本上以 `SPRING_JPA_HIBERNATE_DDL_AUTO=update` 启动，再以 `validate` 重启确认目标版本能校验该结构。升级生产库前保留可用的备份。回滚时搭配使用原镜像与升级前备份。
+
+CI 在 PR 中用目标分支的应用生成 H2 备份，再用待合并版本恢复、更新并校验库结构。外接元数据库需要用实际采用的数据库和备份方式演练。
+
+## 语义索引恢复
+
+确认应用、元数据库和 Elasticsearch 已就绪后，在维护窗口暂停语义配置变更与元数据同步。使用管理员 Bearer Token 调用 `POST /v1/semantic-index/rebuild`。应用按当前分词器和映射替换索引，并按原 ID 写入文档。重建过程中搜索结果可能不完整，失败后可重跑。
+
+核对响应中的五类文档计数，并抽查语义搜索是否能查到已维护的列值和同义词。接口失败时查看 `dati-app` 日志中的 `Semantic index rebuild failed` 及 Elasticsearch 错误，修复后重跑。同步日志中的 `Scheduled metadata sync started`、`Scheduled metadata sync finished` 和 `Metadata sync incomplete` 分别用于确认任务开始、结束和存在未完成的数据源。结束日志记录本轮处理数、未完成数和耗时。
 
 ## 常用运维命令
 
 | 操作 | 命令 | 说明 |
 |------|------|------|
-| 更新升级 | `git pull && docker compose up -d --build` | 拉取最新镜像并重启，已有数据卷保留 |
+| 更新升级 | `git pull && docker compose up -d --build` | 先按上文备份和演练，再更新并重启 |
 | 查看应用日志 | `docker compose logs -f dati-app` | 查看业务与接口调用日志 |
 | 查看 ES 日志 | `docker compose logs -f elasticsearch` | 查看 ES 运行与索引日志 |
 | 重启服务 | `docker compose restart` | 容器重启，数据保持不变 |

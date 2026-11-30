@@ -3,7 +3,6 @@ package com.dati.datasource.repository.po;
 import com.dati.base.pojo.BasePO;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -30,7 +29,6 @@ public class MetadataSyncLogPO extends BasePO {
     private Integer changeCount = 0;
 
     /** JSON array of change entries: tableName, changeType, detail. */
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String changesJson;
 
