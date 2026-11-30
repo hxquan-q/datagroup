@@ -844,6 +844,13 @@ export default {
     high: "High",
   },
 
+  aiElements: {
+    reasoning: {
+      thinking: "Thinking…",
+      done: "Thought for a few seconds",
+      doneDuration: "Thought for {seconds} seconds",
+    },
+  },
   playground: {
     history: "History",
     noHistory: "No saved conversations",

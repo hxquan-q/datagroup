@@ -31,6 +31,7 @@ import {
   PromptInputTextarea,
 } from "~/components/ai-elements/prompt-input";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
+import { Reasoning, ReasoningContent, ReasoningTrigger } from "~/components/ai-elements/reasoning";
 import {
   Tool,
   ToolContent,
@@ -46,6 +47,7 @@ interface ChatTurn {
   id: number;
   role: "user" | "assistant";
   content: string;
+  reasoning?: string;
   toolCalls?: PlaygroundToolCallTrace[];
   stats?: { tools: number; seconds: number };
 }
@@ -70,6 +72,7 @@ refreshSessions();
 interface StoredTurn {
   role: "user" | "assistant";
   content: string;
+  reasoning?: string;
   toolCalls?: PlaygroundToolCallTrace[];
   stats?: { tools: number; seconds: number };
 }
@@ -79,6 +82,7 @@ async function persistSession() {
     const transcript: StoredTurn[] = turns.value.map((turn) => ({
       role: turn.role,
       content: turn.content,
+      reasoning: turn.reasoning,
       toolCalls: turn.toolCalls,
       stats: turn.stats,
     }));
@@ -182,6 +186,10 @@ async function handleSend(text?: string) {
         onDelta: (piece) => {
           if (!assistantTurn()) return;
           assistantTurn()!.content += piece;
+        },
+        onReasoning: (piece) => {
+          if (!assistantTurn()) return;
+          assistantTurn()!.reasoning = (assistantTurn()!.reasoning ?? "") + piece;
         },
         onTrace: (trace) => {
           if (!assistantTurn()) return;
@@ -349,6 +357,14 @@ function handleRetry(turnIdx: number) {
                     />
                   </ToolContent>
                 </Tool>
+                <Reasoning
+                  v-if="turn.reasoning"
+                  :is-streaming="sending && turnIdx === turns.length - 1 && !turn.content"
+                  class="mb-2"
+                >
+                  <ReasoningTrigger />
+                  <ReasoningContent :content="turn.reasoning" />
+                </Reasoning>
                 <MessageResponse v-if="turn.content" :content="turn.content" />
                 <div
                   v-if="turn.content && turn.stats"

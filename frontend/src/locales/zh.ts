@@ -807,6 +807,13 @@ export default {
     high: "高",
   },
 
+  aiElements: {
+    reasoning: {
+      thinking: "思考中…",
+      done: "已完成思考",
+      doneDuration: "思考了 {seconds} 秒",
+    },
+  },
   playground: {
     history: "历史",
     noHistory: "暂无历史会话",
