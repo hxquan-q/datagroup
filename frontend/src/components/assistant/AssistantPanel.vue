@@ -39,7 +39,8 @@ function onKeydown(event: KeyboardEvent) {
     if (panel.open) panel.setOpen(false);
     return;
   }
-  if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "j") return;
+  if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) return;
+  if (event.key.toLowerCase() !== "a") return;
   const target = event.target as HTMLElement | null;
   if (
     target &&
