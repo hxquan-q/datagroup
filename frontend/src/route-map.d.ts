@@ -152,7 +152,6 @@ declare module 'vue-router/auto-routes' {
       | '/settings/assistant/models'
       | '/settings/assistant/providers'
       | '/settings/network-access'
-      | '/settings/playground'
     >,
     '/settings/api-keys': RouteRecordInfo<
       '/settings/api-keys',
@@ -194,13 +193,6 @@ declare module 'vue-router/auto-routes' {
     '/settings/network-access': RouteRecordInfo<
       '/settings/network-access',
       '/settings/network-access',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/settings/playground': RouteRecordInfo<
-      '/settings/playground',
-      '/settings/playground',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -414,7 +406,6 @@ declare module 'vue-router/auto-routes' {
         | '/settings/assistant/models'
         | '/settings/assistant/providers'
         | '/settings/network-access'
-        | '/settings/playground'
       views:
         | 'default'
       pathParamNames:
@@ -466,14 +457,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/settings/network-access.vue': {
       routes:
         | '/settings/network-access'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/settings/playground.vue': {
-      routes:
-        | '/settings/playground'
       views:
         | never
       pathParamNames:

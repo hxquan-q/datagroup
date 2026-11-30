@@ -88,7 +88,6 @@ export default {
       networkAccess: "网络访问",
       apiKeys: "API 密钥",
       assistant: "AI 助手",
-      playground: "试炼场",
     },
   },
 
@@ -193,9 +192,8 @@ export default {
       help: "帮助",
     },
     side: {
-      playground: "试炼场",
+      playground: "体验对话",
       overview: "概览",
-      chat: "对话",
       workspace: "工作区",
       openNavigation: "打开导航",
       expand: "展开",
@@ -846,19 +844,6 @@ export default {
     publicOn: "已设为公开（所有人只读可见）",
   },
 
-  playgroundSettings: {
-    title: "试炼场设置",
-    subtitle: "试炼问答的默认行为（保存在本机）",
-    defaultModel: "默认模型",
-    defaultModelHint: "试炼场新会话默认使用的模型，可在对话输入区临时切换",
-    platformDefault: "平台默认",
-    thinkingStrength: "思考强度",
-    thinkingStrengthHint: "传递给支持该参数的模型；强度越高推理越充分但越慢",
-    low: "低",
-    medium: "中",
-    high: "高",
-  },
-
   aiElements: {
     reasoning: {
       thinking: "思考中…",
@@ -881,11 +866,11 @@ export default {
     toolFailed: "调用失败",
     ioDetails: "输入/输出详情",
     statsLine: "调用 {tools} 个工具 · 耗时 {seconds}s",
-    pageTitle: "试炼场",
+    pageTitle: "体验对话",
     pageSubtitle: "模拟外部 Agent 真实调用，验收已发布 MCP 服务的语义问答效果",
     pickService: "选择服务",
     noPublishedService: "暂无已发布的 MCP 服务，请先在 MCP 服务页发布",
-    emptyTitle: "试炼场",
+    emptyTitle: "体验对话",
     suggestion1: "有哪些表？",
     suggestion2: "一次通过率是多少？",
     suggestion3: "按产线分组看一次通过率",
@@ -985,7 +970,7 @@ export default {
       prompts: "Prompts",
       version: "版本管理",
       usageStats: "用量统计",
-      playground: "试炼场",
+      playground: "体验对话",
     },
     stats: {
       title: "用量统计",

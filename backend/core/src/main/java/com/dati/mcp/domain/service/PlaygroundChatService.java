@@ -11,6 +11,8 @@ import com.dati.mcp.server.converter.ToolDefinitionConverter;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.AssistantReasoningEffort;
+import com.dati.semantic.domain.service.AssistantConfigService;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,6 +52,7 @@ public class PlaygroundChatService {
     private final PublishedToolDispatcher dispatcher;
     private final PermissionService permissionService;
     private final PlaygroundLlmClientFactory clientFactory;
+    private final AssistantConfigService assistantConfigService;
     private final int maxRounds;
 
     public PlaygroundChatService(LlmChatClient llmClient,
@@ -59,6 +62,7 @@ public class PlaygroundChatService {
                                  ToolDefinitionConverter toolDefinitionConverter,
                                  PublishedToolDispatcher dispatcher,
                                  PermissionService permissionService,
+                                 AssistantConfigService assistantConfigService,
                                  @Value("${dati.llm.max-rounds:12}") int maxRounds) {
         this.llmClient = llmClient;
         this.clientFactory = clientFactory;
@@ -67,6 +71,7 @@ public class PlaygroundChatService {
         this.toolDefinitionConverter = toolDefinitionConverter;
         this.dispatcher = dispatcher;
         this.permissionService = permissionService;
+        this.assistantConfigService = assistantConfigService;
         this.maxRounds = maxRounds;
     }
 
@@ -126,6 +131,8 @@ public class PlaygroundChatService {
             throw new DatiException(ErrorCode.MS_LLM_NOT_CONFIGURED);
         }
         McpServicePO service = requirePublishedService(serviceId);
+        AssistantReasoningEffort effort = assistantConfigService.playgroundEffort(modelId, reasoningEffort);
+        String effortName = effort == null ? null : effort.name();
         McpServiceSnapshot.SnapshotContent content = snapshots.get(serviceId, service.getActiveVersionId());
         if (content == null) {
             throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
@@ -148,7 +155,7 @@ public class PlaygroundChatService {
 
         List<ToolTrace> traces = new ArrayList<>();
         for (int round = 0; round < maxRounds; round++) {
-            LlmChatClient.ChatOutcome outcome = llmClient.chatStreaming(messages, tools, onDelta, onReasoning, reasoningEffort);
+            LlmChatClient.ChatOutcome outcome = llmClient.chatStreaming(messages, tools, onDelta, onReasoning, effortName);
             if (!outcome.toolCalls().isEmpty()) {
                 log.info("Playground round {}: {}", round, outcome.toolCalls().stream()
                     .map(LlmChatClient.ToolCall::name).toList());

@@ -39,6 +39,7 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.repository.dao.UserDataGrantDAO;
 import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.domain.service.AssistantConfigService;
 import com.dati.semantic.domain.service.AssistantGovernedQuery;
 import com.dati.semantic.domain.service.SemanticSearchService;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -178,7 +179,7 @@ class McpServicePublishServiceTest {
         var llm = mock(LlmChatClient.class);
         when(llm.configured()).thenReturn(true);
         var playground = new PlaygroundChatService(llm, null, mcpServiceDAO, snapshots, toolDefinitions, dispatcher,
-            permissionService, 2);
+            permissionService, mock(AssistantConfigService.class), 2);
 
         publisher.publish(serviceId, "First release");
         assertPlaygroundMetricRevision(playground, llm, serviceId, 1);

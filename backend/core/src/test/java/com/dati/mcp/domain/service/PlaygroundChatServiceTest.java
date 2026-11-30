@@ -15,6 +15,8 @@ import com.dati.mcp.server.resolver.SnapshotToolResolver;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.AssistantReasoningEffort;
+import com.dati.semantic.domain.service.AssistantConfigService;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +44,7 @@ class PlaygroundChatServiceTest {
     private final ToolParameterBinder parameterBinder = mock(ToolParameterBinder.class);
     private final ToolExecutor toolExecutor = mock(ToolExecutor.class);
     private final PermissionService permissionService = mock(PermissionService.class);
+    private final AssistantConfigService assistantConfigService = mock(AssistantConfigService.class);
 
     private PublishedToolDispatcher dispatcher;
     private PlaygroundChatService service;
@@ -53,7 +56,7 @@ class PlaygroundChatServiceTest {
         when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
         dispatcher = new PublishedToolDispatcher(snapshotToolResolver, parameterBinder, List.of(toolExecutor));
         service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
-            dispatcher, permissionService, 6);
+            dispatcher, permissionService, assistantConfigService, 6);
 
         servicePO = TestFixtures.createTestMcpServicePO();
         servicePO.setStatus(McpServiceStatus.PUBLISHED);
@@ -88,6 +91,21 @@ class PlaygroundChatServiceTest {
 
             assertThat(result.reply()).isEqualTo("直接回答");
             assertThat(result.toolCalls()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("chat: applies the resolved reasoning effort to the model call")
+    void chat_usesResolvedReasoningEffort() {
+        when(assistantConfigService.playgroundEffort("model-1", null)).thenReturn(AssistantReasoningEffort.high);
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), eq("high")))
+            .thenReturn(new LlmChatClient.ChatOutcome("ok", List.of()));
+
+        try (MockedStatic<RequestContext> mocked = mockStatic(RequestContext.class)) {
+            mocked.when(RequestContext::getUser).thenReturn(testUser());
+            service.chat(TestFixtures.TEST_MCP_SERVICE_ID, List.of(), "你好", "model-1", null, trace -> { }, delta -> { });
+
+            verify(llmClient).chatStreaming(anyList(), anyList(), any(), any(), eq("high"));
         }
     }
 
@@ -223,7 +241,7 @@ class PlaygroundChatServiceTest {
     @DisplayName("chat: exceeding max rounds raises MS024")
     void chat_roundsExceeded() {
         service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
-            dispatcher, permissionService, 2);
+            dispatcher, permissionService, assistantConfigService, 2);
 
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("c", "search_metadata", Map.of());
         when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any()))

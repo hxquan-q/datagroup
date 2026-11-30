@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ElMessageBox } from "element-plus";
+import { useLocalStorage } from "@vueuse/core";
 import { useQuery } from "@tanstack/vue-query";
 import {
   History,
+  Maximize2,
   MessageCircleMore,
   Paperclip,
   Pencil,
@@ -30,6 +32,14 @@ import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
 import { useAssistantChat } from "~/composables/useAssistantChat";
 import { useAuthStore } from "~/stores/auth";
+import {
+  clampFabPos,
+  defaultFabPos,
+  DRAG_THRESHOLD,
+  panelPlacement,
+  type Point,
+  type Viewport,
+} from "~/utils/fab-position";
 import { assistantPage } from "./assistantRoute";
 
 const { t } = useI18n();
@@ -50,6 +60,92 @@ const prompts = computed(() =>
 );
 const open = ref(false);
 const showHistory = ref(false);
+
+const savedFabPos = useLocalStorage<Point | null>("xiaoai.assistant.fabPos", null);
+const viewport = ref<Viewport>({ width: window.innerWidth, height: window.innerHeight });
+const fabPos = ref<Point>(
+  clampFabPos(savedFabPos.value ?? defaultFabPos(viewport.value), viewport.value),
+);
+
+let fabDrag: {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  originX: number;
+  originY: number;
+  moved: boolean;
+} | null = null;
+let fabDragged = false;
+
+function onFabPointerDown(event: PointerEvent) {
+  if (event.button !== 0) return;
+  fabDragged = false;
+  fabDrag = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    originX: fabPos.value.x,
+    originY: fabPos.value.y,
+    moved: false,
+  };
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+}
+
+function onFabPointerMove(event: PointerEvent) {
+  const drag = fabDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  const dx = event.clientX - drag.startX;
+  const dy = event.clientY - drag.startY;
+  if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+  drag.moved = true;
+  fabPos.value = clampFabPos({ x: drag.originX + dx, y: drag.originY + dy }, viewport.value);
+}
+
+function onFabPointerUp(event: PointerEvent) {
+  const drag = fabDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  fabDrag = null;
+  if (drag.moved) {
+    fabDragged = true;
+    savedFabPos.value = { ...fabPos.value };
+  }
+}
+
+function togglePanel() {
+  if (fabDragged) {
+    fabDragged = false;
+    return;
+  }
+  open.value = !open.value;
+}
+
+function openFullChat() {
+  router.push({ path: "/chat", query: current.value ? { c: current.value } : {} });
+}
+
+const fabStyle = computed(() => ({
+  left: `${fabPos.value.x}px`,
+  top: `${fabPos.value.y}px`,
+}));
+
+const panelStyle = computed(() => {
+  const placement = panelPlacement(fabPos.value, viewport.value);
+  return {
+    left: `${placement.left}px`,
+    ...(placement.top !== undefined ? { top: `${placement.top}px` } : {}),
+    ...(placement.bottom !== undefined ? { bottom: `${placement.bottom}px` } : {}),
+    width: `${placement.width}px`,
+    maxHeight: `${placement.maxHeight}px`,
+  };
+});
+
+function onWindowResize() {
+  viewport.value = { width: window.innerWidth, height: window.innerHeight };
+  fabPos.value = clampFabPos(fabPos.value, viewport.value);
+}
+
+onMounted(() => window.addEventListener("resize", onWindowResize));
+onUnmounted(() => window.removeEventListener("resize", onWindowResize));
 const { data: capabilities } = useQuery({
   queryKey: computed(() => assistantChatKeys.capabilities(auth.user?.id)),
   queryFn: ({ signal }) => listAssistantCapabilities(signal),
@@ -225,7 +321,13 @@ function openSettings() {
 <template>
   <div class="floating-assistant">
     <transition name="fade-scale">
-      <div v-if="open" class="chat-panel" role="dialog" :aria-label="t('assistantChat.title')">
+      <div
+        v-if="open"
+        class="chat-panel"
+        :style="panelStyle"
+        role="dialog"
+        :aria-label="t('assistantChat.title')"
+      >
         <div class="chat-header">
           <div class="min-w-0">
             <div class="font-semibold text-[15px]">{{ t("assistantChat.title") }}</div>
@@ -250,6 +352,9 @@ function openSettings() {
               "
             >
               <History :size="16" />
+            </el-button>
+            <el-button link :aria-label="t('common.fullscreen')" @click="openFullChat">
+              <Maximize2 :size="16" />
             </el-button>
             <el-button
               v-if="isAdmin"
@@ -454,9 +559,14 @@ function openSettings() {
 
     <button
       class="fab"
+      :style="fabStyle"
       :aria-expanded="open"
       :aria-label="t('assistantChat.title')"
-      @click="open = !open"
+      @click="togglePanel"
+      @pointerdown="onFabPointerDown"
+      @pointermove="onFabPointerMove"
+      @pointerup="onFabPointerUp"
+      @pointercancel="onFabPointerUp"
     >
       <MessageCircleMore :size="22" />
     </button>
@@ -465,22 +575,19 @@ function openSettings() {
 
 <style scoped>
 .floating-assistant {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 2000;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
+  display: contents;
 }
 
 .fab {
+  position: fixed;
+  z-index: 2000;
+  transform: translate(-50%, -50%);
   width: 52px;
   height: 52px;
   border-radius: 50%;
   border: none;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -491,14 +598,16 @@ function openSettings() {
 }
 
 .fab:hover {
-  transform: scale(1.06);
+  transform: translate(-50%, -50%) scale(1.06);
 }
 
 .chat-panel {
+  position: fixed;
+  z-index: 2000;
   width: 400px;
-  max-width: calc(100vw - 48px);
+  max-width: calc(100vw - 16px);
   height: 600px;
-  max-height: calc(100dvh - 140px);
+  max-height: calc(100dvh - 48px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -518,20 +627,9 @@ function openSettings() {
 }
 
 @media (width < 768px) {
-  .floating-assistant {
-    right: 12px;
-    bottom: max(12px, env(safe-area-inset-bottom));
-  }
-
   .fab {
     width: 44px;
     height: 44px;
-  }
-
-  .chat-panel {
-    width: calc(100vw - 24px);
-    max-width: none;
-    max-height: calc(100dvh - 124px);
   }
 
   .chat-header :deep(.ep-button + .ep-button) {

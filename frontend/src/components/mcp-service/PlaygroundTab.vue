@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { useLocalStorage } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import { Check, ChevronDown, Copy, FlaskConical, History, RotateCcw, Trash2 } from "@lucide/vue";
 import { notifyError } from "~/api/http";
@@ -137,21 +136,20 @@ async function handleDeleteSession(sessionId: string, event: Event) {
     /* best-effort */
   }
 }
-const selectedModelId = useLocalStorage("xiaoai.playground.defaultModelId", "");
-const thinkingStrength = useLocalStorage("xiaoai.playground.thinkingStrength", "medium");
+const selectedModelId = ref("");
 (async () => {
   try {
     models.value = ((await listModels()) as unknown as ModelVO[]).filter(
       (m) => m.enabled !== false,
     );
-    if (!selectedModelId.value) {
-      const def = models.value.find((m) => m.is_default);
-      if (def) selectedModelId.value = def.id;
-    }
   } catch {
     /* model list unavailable (non-admin) — fall back to server default */
   }
 })();
+const reasoningEffort = computed(
+  () =>
+    models.value.find((m) => m.id === selectedModelId.value)?.default_reasoning_effort || undefined,
+);
 const modelPickerOpen = ref(false);
 const currentModelName = computed(() => {
   const hit = models.value.find((m) => m.id === selectedModelId.value);
@@ -229,7 +227,7 @@ async function handleSend(text?: string) {
       },
       activeAbort.signal,
       selectedModelId.value || undefined,
-      thinkingStrength.value || undefined,
+      reasoningEffort.value,
     );
     if (failed) {
       throw new Error(failed);
