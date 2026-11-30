@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive } from "vue";
+import { computed, reactive, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -8,8 +8,25 @@ const form = reactive({
   metric: "",
   argumentsJson: "{}",
   dimensions: [] as string[],
+  timeGrain: "",
+  startTime: "",
+  endTime: "",
+  sortField: "",
+  sortDirection: "asc",
+  limit: undefined as number | undefined,
 });
-const errors = reactive({ metric: "", argumentsJson: "" });
+const errors = reactive({ metric: "", argumentsJson: "", window: "" });
+const grainLabels = computed(() => ({
+  day: t("mcpService.toolTest.grain_day"),
+  week: t("mcpService.toolTest.grain_week"),
+  month: t("mcpService.toolTest.grain_month"),
+}));
+const sortFields = computed(() => [...new Set([
+  "metric_value", ...(form.timeGrain ? ["bucket_start"] : []), ...form.dimensions,
+])]);
+watch(sortFields, fields => {
+  if (!fields.includes(form.sortField)) form.sortField = "";
+});
 
 function assertSafeIntegerLiterals(source: string) {
   let inString = false;
@@ -64,7 +81,10 @@ function validate() {
   } catch (error) {
     errors.argumentsJson = error instanceof Error ? error.message : t("mcpService.toolTest.metricArgumentsInvalid");
   }
-  return !errors.metric && !errors.argumentsJson;
+  errors.window = form.timeGrain && (!form.startTime || !form.endTime)
+    ? t("mcpService.toolTest.trendWindowRequired")
+    : "";
+  return !errors.metric && !errors.argumentsJson && !errors.window;
 }
 
 defineExpose({
@@ -73,8 +93,13 @@ defineExpose({
     const metricArguments = parseMetricArguments();
     return {
       metric: form.metric.trim(),
-      arguments: metricArguments,
+      arguments: form.timeGrain
+        ? { ...metricArguments, start_time: form.startTime, end_time: form.endTime }
+        : metricArguments,
       dimensions: form.dimensions,
+      ...(form.timeGrain ? { time_grain: form.timeGrain } : {}),
+      ...(form.sortField ? { order_by: { field: form.sortField, direction: form.sortDirection } } : {}),
+      ...(form.limit == null ? {} : { limit: form.limit }),
     };
   },
 });
@@ -106,6 +131,35 @@ defineExpose({
         class="w-full"
         :placeholder="t('mcpService.toolTest.dimensionsPlaceholder')"
       />
+    </el-form-item>
+    <el-form-item :label="t('mcpService.toolTest.timeGrain')">
+      <el-select v-model="form.timeGrain" clearable :placeholder="t('mcpService.toolTest.noTimeGrain')"
+        @change="errors.window = ''">
+        <el-option v-for="(label, grain) in grainLabels" :key="grain" :value="grain" :label="label" />
+      </el-select>
+    </el-form-item>
+    <template v-if="form.timeGrain">
+      <el-form-item :label="t('mcpService.toolTest.trendStart')" required :error="errors.window">
+        <el-input v-model.trim="form.startTime" placeholder="2026-01-05" @input="errors.window = ''" />
+      </el-form-item>
+      <el-form-item :label="t('mcpService.toolTest.trendEnd')" required>
+        <el-input v-model.trim="form.endTime" placeholder="2026-02-09" @input="errors.window = ''" />
+        <div class="text-xs text-[var(--ep-text-color-secondary)]">{{ t('mcpService.toolTest.trendWindowHint') }}</div>
+      </el-form-item>
+    </template>
+    <el-form-item :label="t('mcpService.toolTest.metricSort')">
+      <div class="flex w-full gap-2">
+        <el-select v-model="form.sortField" clearable>
+          <el-option v-for="field in sortFields" :key="field" :value="field" :label="field" />
+        </el-select>
+        <el-select v-if="form.sortField" v-model="form.sortDirection" class="max-w-36">
+          <el-option value="asc" :label="t('mcpService.toolTest.sortAscending')" />
+          <el-option value="desc" :label="t('mcpService.toolTest.sortDescending')" />
+        </el-select>
+      </div>
+    </el-form-item>
+    <el-form-item :label="t('mcpService.toolTest.metricLimit')">
+      <el-input-number v-model="form.limit" :min="1" :max="1000" :precision="0" />
     </el-form-item>
   </el-form>
 </template>

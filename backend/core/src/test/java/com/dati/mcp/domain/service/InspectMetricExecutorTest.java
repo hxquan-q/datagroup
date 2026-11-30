@@ -72,6 +72,20 @@ class InspectMetricExecutorTest {
         assertThat(result.example().tool()).isEqualTo("query_metric");
         assertThat(result.example().arguments()).containsEntry("metric", "metric-1");
         assertThat(result.example().arguments()).containsEntry("dimensions", List.of("station"));
+        assertThat(result.availableGrains()).containsExactly("day", "week", "month");
+        assertThat(result.filterableFields()).containsExactly("station", "start_time", "end_time");
+        assertThat(result.example().arguments()).containsEntry("time_grain", "day")
+            .containsEntry("limit", 100);
+        var binder = new ToolParameterBinder();
+        try {
+            var call = (com.dati.mcp.domain.model.param.QueryMetricArgs) binder.bind(
+                com.dati.mcp.domain.model.param.QueryMetricArgs.class, result.example().arguments());
+            var arguments = new java.util.HashMap<>(call.arguments());
+            StructuredMetricSqlBuilder.applyTrendWindow(structuredMetric(), call, arguments);
+            assertThat(arguments.get("start_time")).isInstanceOf(java.time.LocalDateTime.class);
+        } finally {
+            binder.close();
+        }
     }
 
     @Test

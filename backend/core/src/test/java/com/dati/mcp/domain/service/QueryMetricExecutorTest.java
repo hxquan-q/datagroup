@@ -3,10 +3,13 @@ package com.dati.mcp.domain.service;
 import com.dati.common.template.HandlebarsStyleParser;
 import com.dati.common.template.PreparedSql;
 import com.dati.common.template.SqlRenderer;
+import com.dati.db.analysis.SqlAnalyzer;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.model.SqlPolicy;
 import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.model.ToolError;
+import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
 import com.dati.mcp.server.pojo.MetricExecution;
@@ -22,6 +25,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -246,6 +252,67 @@ class QueryMetricExecutorTest {
     }
 
     @Test
+    void compilesMondayBucketsWithHalfOpenBoundsAndRecomputesRatiosPerBucket() {
+        when(parameterizedSqlExecutor.execute(any())).thenReturn(new SqlExecution("SELECT", List.of(), List.of()));
+        var args = Map.<String, Object>of("metric", "fpy", "dimensions", List.of("line"), "time_grain", "week",
+            "arguments", Map.of("start_time", "2025-12-28T16:00:00Z", "end_time", "2026-01-05"),
+            "order_by", Map.of("field", "metric_value", "direction", "desc"), "limit", 12);
+        var binder = new ToolParameterBinder();
+        try {
+            var bound = binder.bind(com.dati.mcp.domain.model.param.QueryMetricArgs.class, args);
+            executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+                bound, List.of(), List.of(fpyMetric())));
+        } finally {
+            binder.close();
+        }
+
+        var captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(parameterizedSqlExecutor).execute(captor.capture());
+        var query = captor.getValue();
+        var config = (ToolConfig.ParamSqlConfig) query.config();
+        var prepared = new SqlRenderer().render(new HandlebarsStyleParser().parse(config.getSqlTemplate()), query.argumentsMap());
+        String monday = "DATE_SUB(DATE(f.inspect_time), INTERVAL WEEKDAY(f.inspect_time) DAY)";
+        assertThat(prepared.sql()).contains(monday + " AS bucket_start", "GROUP BY " + monday + ", f.line",
+            "f.inspect_time >= ?", "f.inspect_time < ?", "NULLIF", "ORDER BY metric_value DESC", "LIMIT 12");
+        assertThat(prepared.bindings()).extracting(binding -> binding.value().toString())
+            .containsExactly("2025-12-29T00:00", "2026-01-05T00:00");
+        var analysis = SqlAnalyzer.analyze(prepared.sql());
+        new SqlPolicy().validate(analysis);
+        assertThat(analysis.referencedTables()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+        "day|DATE(f.inspect_time)",
+        "month|CAST(DATE_FORMAT(f.inspect_time, '%Y-%m-01') AS DATE)"
+    }, delimiter = '|')
+    void compilesSupportedCalendarBuckets(String grain, String bucket) {
+        when(parameterizedSqlExecutor.execute(any())).thenReturn(new SqlExecution("SELECT", List.of(), List.of()));
+        var query = new QueryMetricArgs("fpy", Map.of("start_time", "2026-01-01", "end_time", "2026-02-01"),
+            List.of(), grain, null, null);
+        executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+            query, List.of(), List.of(fpyMetric())));
+        assertThat(capturedTemplate()).contains(bucket + " AS bucket_start", "GROUP BY " + bucket,
+            "ORDER BY bucket_start ASC", "LIMIT 1000");
+    }
+
+    @Test
+    void rejectsInvalidTrendBoundsAndOrderingBeforeExecution() {
+        var window = Map.<String, Object>of("start_time", "2026-01-01", "end_time", "2026-02-01");
+        for (var query : List.of(
+            new QueryMetricArgs("fpy", Map.of("start_time", "2026-01-01"), List.of(), "day", null, null),
+            new QueryMetricArgs("fpy", Map.of("start_time", "2026-02-01", "end_time", "2026-01-01"), List.of(), "day", null, null),
+            new QueryMetricArgs("fpy", window, List.of(), "day", new QueryMetricArgs.OrderBy("line", "asc"), null),
+            new QueryMetricArgs("fpy", window, List.of(), "day", new QueryMetricArgs.OrderBy("metric_value", "invalid"), null),
+            new QueryMetricArgs("fpy", window, List.of(), "day", null, 1001))) {
+            assertThatThrownBy(() -> executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC,
+                new ToolConfig.QueryMetricConfig(), query, List.of(), List.of(fpyMetric()))))
+                .isInstanceOf(ToolExecuteException.class);
+        }
+        verifyNoInteractions(parameterizedSqlExecutor);
+    }
+
+    @Test
     @DisplayName("ratio metrics compile numerator over NULLIF-guarded denominator")
     void ratioMetricCompilesNullifGuardedQuotient() {
         SqlExecution sqlExecution = new SqlExecution("SELECT", List.of(), List.of());
@@ -315,9 +382,10 @@ class QueryMetricExecutorTest {
         assertThat(captor.getValue().argumentsMap()).containsEntry("line", List.of("L1"));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     @DisplayName("caller-supplied values are intersected with grants")
-    void requestedValuesAreIntersectedWithGrants() {
+    void requestedValuesAreIntersectedWithGrants(boolean trend) {
         McpServiceSnapshot.MetricDraft metric = new McpServiceSnapshot.MetricDraft(
             "metric-fpy", "subject-1", "ds-1", "fpy", "First pass yield", null,
             List.of(), "owner", "day", "inspect_time", "Asia/Shanghai", List.of("line"),
@@ -337,11 +405,26 @@ class QueryMetricExecutorTest {
         SqlExecution sqlExecution = new SqlExecution("SELECT", List.of(), List.of());
         when(parameterizedSqlExecutor.execute(any())).thenReturn(sqlExecution);
 
-        executor.execute(fpyCtx(metric, Map.of("line", List.of("L1", "L2")), List.of("line")));
+        if (trend) {
+            var query = new QueryMetricArgs("fpy", Map.of("line", List.of("L1", "L2"),
+                "start_time", "2026-01-01", "end_time", "2026-02-01"), List.of("line"), "day", null, null);
+            executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+                query, List.of(), List.of(metric)));
+        } else {
+            executor.execute(fpyCtx(metric, Map.of("line", List.of("L1", "L2")), List.of("line")));
+        }
 
         ArgumentCaptor<ToolExecutionContext> captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
         verify(parameterizedSqlExecutor).execute(captor.capture());
         assertThat(captor.getValue().argumentsMap()).containsEntry("line", List.of("L1"));
+        if (trend) {
+            var config = (ToolConfig.ParamSqlConfig) captor.getValue().config();
+            var rendered = new SqlRenderer().render(new HandlebarsStyleParser().parse(config.getSqlTemplate()),
+                captor.getValue().argumentsMap());
+            assertThat(rendered.sql()).contains("AND f.line IN (?)");
+            assertThat(rendered.bindings()).extracting(binding -> binding.value().toString())
+                .containsExactly("2026-01-01T00:00", "2026-02-01T00:00", "L1");
+        }
     }
 
     @Test

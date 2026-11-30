@@ -5,11 +5,14 @@ import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.param.InspectMetricArgs;
 import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.mcp.server.pojo.ToolTestData;
+import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -51,7 +54,19 @@ public class InspectMetricExecutor implements ToolExecutor {
                 relation.cardinality()))
             .toList();
 
-        return new MetricInspection(detail, dimensions, parameters, joinPaths, example(metric, structured));
+        List<String> grains = StructuredMetricSqlBuilder.availableGrains(metric);
+        var filters = new LinkedHashSet<String>();
+        if (structured) {
+            metric.dimensionMappings().stream().filter(Objects::nonNull).map(MetricDimension::getName)
+                .filter(Objects::nonNull).forEach(filters::add);
+            if (metric.timeField() != null && !metric.timeField().isBlank()) {
+                filters.add(StructuredMetricSqlBuilder.START_TIME);
+                filters.add(StructuredMetricSqlBuilder.END_TIME);
+            }
+        } else {
+            metric.parameters().stream().map(MetricParameter::getName).forEach(filters::add);
+        }
+        return new MetricInspection(detail, dimensions, parameters, joinPaths, grains, List.copyOf(filters), example(metric, grains));
     }
 
     private boolean touchesFactTable(McpServiceSnapshot.TableRelationDraft relation, McpServiceSnapshot.MetricDraft metric) {
@@ -69,7 +84,7 @@ public class InspectMetricExecutor implements ToolExecutor {
             parameter.isRequired(), parameter.getDefaultValue(), parameter.getDescription());
     }
 
-    private MetricInspection.ExampleCall example(McpServiceSnapshot.MetricDraft metric, boolean structured) {
+    private MetricInspection.ExampleCall example(McpServiceSnapshot.MetricDraft metric, List<String> grains) {
         Map<String, Object> invocation = new LinkedHashMap<>();
         invocation.put("metric", metric.metricId());
         if (!metric.allowedDimensions().isEmpty()) {
@@ -78,17 +93,30 @@ public class InspectMetricExecutor implements ToolExecutor {
         Map<String, Object> arguments = new LinkedHashMap<>();
         for (MetricParameter parameter : metric.parameters()) {
             if (parameter.isRequired()) {
-                arguments.put(parameter.getName(),
-                    parameter.getDefaultValue() != null ? parameter.getDefaultValue() : "<value>");
+                if (parameter.getName().equals(metric.permissionDimension())) continue;
+                arguments.put(parameter.getName(), exampleValue(parameter));
             }
         }
-        if (structured) {
-            arguments.putIfAbsent("start_time", "<start_time>");
-            arguments.putIfAbsent("end_time", "<end_time>");
+        if (!grains.isEmpty()) {
+            invocation.put("time_grain", grains.getFirst());
+            invocation.put("order_by", Map.of("field", "bucket_start", "direction", "asc"));
+            invocation.put("limit", 100);
+            arguments.put(StructuredMetricSqlBuilder.START_TIME, "2026-01-05");
+            arguments.put(StructuredMetricSqlBuilder.END_TIME, "2026-02-09");
         }
         if (!arguments.isEmpty()) {
             invocation.put("arguments", arguments);
         }
         return new MetricInspection.ExampleCall("query_metric", invocation);
+    }
+
+    private Object exampleValue(MetricParameter parameter) {
+        if (parameter.getDefaultValue() != null) return parameter.getDefaultValue();
+        return switch (Objects.toString(parameter.getType(), "").toLowerCase(Locale.ROOT)) {
+            case "number" -> 1;
+            case "datetime" -> "2026-01-05T00:00:00";
+            case "boolean" -> true;
+            default -> "example";
+        };
     }
 }

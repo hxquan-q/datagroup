@@ -170,7 +170,8 @@ class AssistantChatServiceTest {
         when(scopes.resolve(context)).thenReturn(new AssistantToolScope.Scope(Set.of("s1"), "service"));
         var detail = new MetricInspection.MetricDetail("m1", "s1", null, null, null, List.of(),
             null, null, null, null, true, null, null, null, null, null, null, 1);
-        when(queries.inspect("service", "m1")).thenReturn(new MetricInspection(detail, List.of(), List.of(), List.of(), null));
+        when(queries.inspect("service", "m1")).thenReturn(new MetricInspection(
+            detail, List.of(), List.of(), List.of(), List.of(), List.of(), null));
         String longValue = "a".repeat(300);
         var rows = new QueryResult(List.of("yield", "label", "missing"), IntStream.range(17, 38)
             .mapToObj(value -> Arrays.<Object>asList(value, longValue, null)).toList(), false);
