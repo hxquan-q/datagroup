@@ -23,6 +23,7 @@ import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.TermPO;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -85,11 +86,22 @@ public class AssistantChatService {
     private final PermissionService permissionService;
     private final AssistantToolScope scopes;
     private final AssistantGovernedQuery queries;
+    private final PlatformAssistantTools platformTools;
 
     public AssistantChatService(AssistantChatLlmClient llmClient, SubjectDAO subjectDAO,
                                 MetricDAO metricDAO, TermDAO termDAO,
                                 MetricService metricService, TermService termService,
                                 PermissionService permissionService, AssistantToolScope scopes, AssistantGovernedQuery queries) {
+        this(llmClient, subjectDAO, metricDAO, termDAO, metricService, termService,
+            permissionService, scopes, queries, null);
+    }
+
+    @Autowired
+    public AssistantChatService(AssistantChatLlmClient llmClient, SubjectDAO subjectDAO,
+                                MetricDAO metricDAO, TermDAO termDAO,
+                                MetricService metricService, TermService termService,
+                                PermissionService permissionService, AssistantToolScope scopes,
+                                AssistantGovernedQuery queries, PlatformAssistantTools platformTools) {
         this.llmClient = llmClient;
         this.subjectDAO = subjectDAO;
         this.metricDAO = metricDAO;
@@ -99,6 +111,7 @@ public class AssistantChatService {
         this.permissionService = permissionService;
         this.scopes = scopes;
         this.queries = queries;
+        this.platformTools = platformTools;
     }
 
     /**
@@ -134,7 +147,8 @@ public class AssistantChatService {
             messages.add(Map.of("role", role, "content", msg.getOrDefault("content", "")));
         }
 
-        var schemas = toolSchemas(scope.canQuery());
+        boolean platformMode = AssistantConfigService.SCOPE_PLATFORM.equals(mode);
+        var schemas = toolSchemas(scope.canQuery(), platformMode);
         var trace = new TurnTrace(onReasoning, onTool);
         List<Proposal> proposals = new ArrayList<>();
         for (int round = 0; round < behavior.maxRounds(); round++) {
@@ -149,7 +163,7 @@ public class AssistantChatService {
                 remaining(deadline);
                 String traceId = trace.start(call.name());
                 long started = System.nanoTime();
-                String toolResult = executeTool(call, proposals, tools);
+                String toolResult = executeTool(call, proposals, tools, platformMode);
                 trace.end(traceId, call.name(), toolResult, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
                 Map<String, Object> toolMessage = new LinkedHashMap<>();
                 toolMessage.put("role", "tool");
@@ -170,8 +184,13 @@ public class AssistantChatService {
         return Duration.ofNanos(remaining);
     }
 
-    private String executeTool(AssistantChatLlmClient.ToolCall call, List<Proposal> proposals, TurnTools tools) {
+    private String executeTool(AssistantChatLlmClient.ToolCall call, List<Proposal> proposals,
+                               TurnTools tools, boolean platformMode) {
         if (("query_metric".equals(call.name()) || "inspect_metric".equals(call.name())) && !tools.scope.canQuery()) {
+            return TOOL_UNAVAILABLE;
+        }
+        if (PlatformAssistantTools.PLATFORM_TOOL_NAMES.contains(call.name())
+                && (!platformMode || platformTools == null)) {
             return TOOL_UNAVAILABLE;
         }
         try {
@@ -187,6 +206,15 @@ public class AssistantChatService {
                 case "propose_change" -> proposeChange(args, proposals, tools);
                 case "inspect_metric" -> inspectMetric(args.path("metric").asText(""), tools);
                 case "query_metric" -> queryMetric(call.argumentsJson(), args.path("metric").asText(""), tools);
+                case "list_datasources" -> platformTools.listDatasources();
+                case "list_tables" -> platformTools.listTables(
+                    args.path("subject_id").asText(null),
+                    args.path("datasource_id").asText(null),
+                    args.path("keyword").asText(null));
+                case "inspect_table_schema" -> platformTools.inspectTableSchema(args.path("table_id").asText(""));
+                case "list_table_relations" -> platformTools.listTableRelations(args.path("subject_id").asText(""));
+                case "list_model_providers" -> platformTools.listModelProviders();
+                case "propose_platform_action" -> platformTools.proposePlatformAction(args, proposals);
                 default -> "{\"error\": \"unknown tool\"}";
             };
         } catch (DatiException e) {
@@ -459,6 +487,9 @@ public class AssistantChatService {
             termService.updateTerm(proposal.targetId(), patch);
             return "applied";
         }
+        if (platformTools != null && platformTools.handlesProposal(proposal.kind())) {
+            return platformTools.applyProposal(proposal);
+        }
         throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "unsupported kind " + proposal.kind());
     }
 
@@ -497,8 +528,12 @@ public class AssistantChatService {
 
     private String platformSystemPrompt() {
         return """
-            你是 XIAOAI（企业数据治理平台）内置的平台助手，协助用户查看与治理平台语义资产（业务主题、
-            业务术语、指标口径等）。始终使用用户的语言回复，默认中文。
+            你是 XIAOAI（企业数据治理平台）内置的平台助手，专门协助用户配置与治理平台资源：
+            - 查看数据源、表列表、解析表结构（列/主键/唯一键/外键）和表关系；
+            - 配置业务主题、业务术语、指标口径、列描述与表关联关系（增删改查）；
+            - 协助管理员查看与添加模型提供商和模型（密钥请提示用户在设置页填写，切勿在对话中输入密钥）；
+            - 引导用户使用左下角附件按钮导入数据字典。
+            始终使用用户的语言回复，默认中文。
 
             回答风格：
             - 先给一句话结论，再用简短的分点展开；避免大段文字堆砌。
@@ -506,12 +541,10 @@ public class AssistantChatService {
             - 适度使用 markdown：要点用列表，表名/字段名/配置键用行内代码。
 
             规则：
-            - 操作前必须先用工具查真实平台数据，不得编造 ID 或现有定义；如果当前没有对应工具，
-              如实告知用户需要到对应设置页操作。
-            - 任何配置修改必须通过 propose_change 提交，每个字段恰好一次。不得声称修改已保存：
-              提案只有在用户于界面上确认后才生效。提交提案后，总结将发生的变更并请用户确认。
-            - 指标可改字段：description、aliases（逗号分隔）、grain、time_field、
-              numerator_expression、denominator_expression；术语可改：description、aliases。
+            - 操作前必须先用工具查真实平台数据（list_datasources / list_subjects / list_tables /
+              inspect_table_schema / list_table_relations / list_model_providers），不得编造 ID 或现有定义。
+            - 修改已有指标/术语字段用 propose_change；新增/修改/删除主题、术语、表关系、列说明、
+              模型提供商与模型用 propose_platform_action。不得声称修改已保存：提案只有在用户于界面上确认后才生效。
             - 用户请求不明确时，只问一个最关键的澄清问题。
             """;
     }
@@ -539,7 +572,7 @@ public class AssistantChatService {
             """;
     }
 
-    private List<Map<String, Object>> toolSchemas(boolean governedQuery) {
+    private List<Map<String, Object>> toolSchemas(boolean governedQuery, boolean platformMode) {
         List<Map<String, Object>> tools = new ArrayList<>();
         tools.add(tool("list_subjects", "List subjects the current user can view",
             Map.of("type", "object", "properties", Map.of())));
@@ -584,6 +617,9 @@ public class AssistantChatService {
                 "proposed_value", Map.of("type", "string"),
                 "reason", Map.of("type", "string", "description", "why this change, shown to the user")),
                 "required", List.of("kind", "target_id", "field", "proposed_value", "reason"))));
+        if (platformMode && platformTools != null) {
+            tools.addAll(platformTools.toolSchemas());
+        }
         return tools;
     }
 
@@ -671,13 +707,15 @@ public class AssistantChatService {
         private static String toolName(String name) {
             return switch (name) {
                 case "list_subjects", "search_metrics", "search_terms", "get_metric_detail", "get_term_detail",
-                    "propose_change", "inspect_metric", "query_metric" -> name;
+                    "propose_change", "inspect_metric", "query_metric",
+                    "list_datasources", "list_tables", "inspect_table_schema", "list_table_relations",
+                    "list_model_providers", "propose_platform_action" -> name;
                 default -> "unknown_tool";
             };
         }
 
         private static String previewOutput(JsonNode result) {
-            for (String key : List.of("subjects", "metrics", "terms")) {
+            for (String key : List.of("subjects", "metrics", "terms", "datasources", "tables", "columns", "relations", "providers")) {
                 if (result.path(key).isArray()) {
                     return JsonUtils.toJson(Map.of("count", result.path(key).size(),
                         "truncated", result.path("truncated").asBoolean(false)));

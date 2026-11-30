@@ -69,9 +69,11 @@ public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
         private final StringBuilder arguments = new StringBuilder();
 
         void append(JsonNode fragment) {
-            if (fragment.path("id").isTextual()) id = fragment.path("id").asText();
+            String nextId = fragment.path("id").asText("");
+            if (!nextId.isEmpty()) id = nextId;
             JsonNode fn = fragment.path("function");
-            if (fn.path("name").isTextual()) name = fn.path("name").asText();
+            String nextName = fn.path("name").asText("");
+            if (!nextName.isEmpty()) name = nextName;
             if (fn.path("arguments").isTextual()) arguments.append(fn.path("arguments").asText());
         }
 
