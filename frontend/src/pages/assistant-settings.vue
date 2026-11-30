@@ -2,7 +2,7 @@
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Check, Plug, Plus, Star, Trash2 } from "@lucide/vue";
+import { Plug, Plus, Star, Trash2 } from "@lucide/vue";
 import {
   createModel,
   createProvider,
