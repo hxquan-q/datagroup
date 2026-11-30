@@ -624,7 +624,7 @@ onMounted(() => {
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >
-      <el-table :data="termList">
+      <el-table :data="termList" class="console-list-table">
         <el-table-column prop="name" :label="t('common.name')" width="170" />
         <!-- @vue-generic {TermVO} -->
         <el-table-column :label="t('common.aliases')" min-width="260">

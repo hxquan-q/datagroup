@@ -497,7 +497,7 @@ onMounted(() => {
       </button>
     </div>
 
-    <el-table v-loading="loading" :data="pagedCases" stripe class="w-full">
+    <el-table v-loading="loading" :data="pagedCases" stripe class="console-list-table w-full">
       <el-table-column
         prop="name"
         :label="t('common.name')"
@@ -514,11 +514,16 @@ onMounted(() => {
         <template #default="{ row }">{{ metricLabel(row.metric_id) }}</template>
       </el-table-column>
       <!-- @vue-generic {ValidationCaseVO} -->
-      <el-table-column :label="t('validation.status')" width="110" align="center">
+      <el-table-column :label="t('validation.status')" width="155" align="center">
         <template #default="{ row }">
-          <div class="flex flex-col items-center gap-1">
+          <div class="flex items-center justify-center gap-1.5">
             <el-tag :type="statusType(row.last_status)" size="small">{{ resultLabel(row) }}</el-tag>
-            <span v-if="isMetricStale(row)" class="stale-warning">{{ t("validation.stale") }}</span>
+            <span
+              v-if="isMetricStale(row)"
+              class="stale-warning truncate"
+              :title="t('validation.stale')"
+              >{{ t("validation.stale") }}</span
+            >
           </div>
         </template>
       </el-table-column>

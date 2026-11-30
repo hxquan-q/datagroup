@@ -375,7 +375,7 @@ onMounted(async () => {
           </div>
         </div>
       </template>
-      <el-table :data="tableList" stripe style="width: 100%">
+      <el-table :data="tableList" stripe class="console-list-table w-full">
         <!-- @vue-generic {TableInfoVO} -->
         <el-table-column
           prop="name"
@@ -391,7 +391,7 @@ onMounted(async () => {
                 class="!p-0 font-medium truncate"
                 @click="handleColumnManage(row)"
               >
-                {{ row.name }}
+                <span class="truncate" :title="row.name">{{ row.name }}</span>
               </el-button>
               <el-button
                 link

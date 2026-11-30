@@ -239,7 +239,7 @@ onMounted(() => {
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >
-      <el-table :data="tableList">
+      <el-table :data="tableList" class="console-list-table">
         <el-table-column
           prop="name"
           :label="t('common.tableName')"

@@ -326,7 +326,7 @@ onMounted(() => {
       v-loading="loading"
       :data="relations"
       stripe
-      class="w-full"
+      class="console-list-table w-full"
     >
       <el-table-column :label="t('relation.factTable')" min-width="170">
         <template #default="{ row }">
