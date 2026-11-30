@@ -73,7 +73,7 @@ class AssistantChatServiceTest {
         permissionService = mock(PermissionService.class);
         scopes = mock(AssistantToolScope.class);
         queries = mock(AssistantGovernedQuery.class);
-        when(scopes.resolve(null)).thenReturn(new AssistantToolScope.Scope(null, null));
+        when(scopes.resolve(null)).thenReturn(new AssistantToolScope.Scope(null, null, false));
         service = new AssistantChatService(llmClient, subjectDAO, metricDAO, termDAO,
             metricService, termService, permissionService, scopes, queries);
         when(llmClient.configured()).thenReturn(true);
@@ -155,7 +155,7 @@ class AssistantChatServiceTest {
     void aMetricOutsideThePageScopeIsNotCited() {
         seedCatalog();
         var context = new AssistantPageContext("s2", null, null, null);
-        when(scopes.resolve(context)).thenReturn(new AssistantToolScope.Scope(Set.of("s2"), null));
+        when(scopes.resolve(context)).thenReturn(new AssistantToolScope.Scope(Set.of("s2"), null, false));
         when(llmClient.chat(anyList(), anyList(), any(), any()))
             .thenReturn(toolCallResult("get_metric_detail", "{\"id\": \"m1\"}"))
             .thenReturn(finalReply("That metric is outside this subject"));
@@ -164,12 +164,41 @@ class AssistantChatServiceTest {
     }
 
     @Test
+    void mcpViewerGetsPublishedMetricDetailWithoutReadingDrafts() {
+        seedCatalog();
+        var context = new AssistantPageContext(null, "service", null, null);
+        when(scopes.resolve(context)).thenReturn(new AssistantToolScope.Scope(Set.of("s1"), "service", false));
+        var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Published yield", null, List.of(),
+            null, null, null, null, true, null, null, null, null, null, null, 1);
+        when(queries.detail("service", "m1")).thenReturn(detail);
+        when(llmClient.chat(anyList(), anyList(), any(), any()))
+            .thenReturn(toolCallResult("get_metric_detail", "{\"id\":\"m1\"}"))
+            .thenReturn(finalReply("Published definition"));
+
+        var reply = chat(List.of(Map.of("role", "user", "content", "Explain yield")), context, ignored -> {});
+
+        verify(metricDAO, never()).findById("m1");
+        assertThat(reply.artifacts().sources()).singleElement()
+            .satisfies(source -> assertThat(source.label()).isEqualTo("Published yield"));
+        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.captor();
+        verify(llmClient, atLeastOnce()).chat(messages.capture(), anyList(), any(), any());
+        assertThat(messages.getValue()).anySatisfy(message -> {
+            assertThat(message.get("role")).isEqualTo("tool");
+            assertThat(JsonUtils.parseJson(message.get("content").toString()).path("revision").asInt()).isEqualTo(1);
+        });
+    }
+
+    @Test
     void onlySearchThenInspectUnlocksAQueryInTheCurrentService() {
         seedCatalog();
         var context = new AssistantPageContext(null, "service", null, null);
-        when(scopes.resolve(context)).thenReturn(new AssistantToolScope.Scope(Set.of("s1"), "service"));
-        var detail = new MetricInspection.MetricDetail("m1", "s1", null, null, null, List.of(),
+        when(scopes.resolve(context)).thenReturn(new AssistantToolScope.Scope(Set.of(), "service", true));
+        when(queries.search("service", "yield", null)).thenReturn(List.of(
+            new com.dati.mcp.server.pojo.SemanticCatalog.SemanticMetric("m1", "s1", "fpy", "Published yield",
+                null, List.of(), null, null, null, null, List.of(), List.of(), 1)));
+        var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Published yield", null, List.of(),
             null, null, null, null, true, null, null, null, null, null, null, 1);
+        when(queries.detail("service", "m1")).thenReturn(detail);
         when(queries.inspect("service", "m1")).thenReturn(new MetricInspection(
             detail, List.of(), List.of(), List.of(), List.of(), List.of(), null));
         String longValue = "a".repeat(300);
@@ -186,8 +215,10 @@ class AssistantChatServiceTest {
 
         ChatReply reply = chat(List.of(Map.of("role", "user", "content", "query yield")), context, ignored -> {});
 
+        verify(queries).search("service", "yield", null);
         verify(queries).inspect("service", "m1");
         verify(queries).query("service", Map.of("metric", "m1"), deadline);
+        assertThat(reply.artifacts().sources()).anyMatch(source -> "Published yield".equals(source.label()));
         assertThat(reply.artifacts().results()).containsExactly(rows);
         assertThat(reply.artifacts().persisted().view().results()).isEmpty();
         ArgumentCaptor<List<Map<String, Object>>> modelMessages = ArgumentCaptor.captor();

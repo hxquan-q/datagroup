@@ -1,47 +1,104 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.TestFixtures;
 import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
+import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
+import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
-import com.dati.mcp.domain.service.McpToolTestService;
+import com.dati.mcp.domain.service.McpActiveSnapshotCache;
+import com.dati.mcp.domain.service.PublishedToolDispatcher;
+import com.dati.mcp.repository.dao.McpServiceDAO;
+import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.mcp.server.pojo.MetricExecution;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
-import com.dati.mcp.server.pojo.ToolTestRequest;
-import com.dati.mcp.server.pojo.ToolTestResponse;
+import com.dati.mcp.server.resolver.SnapshotToolResolver.ResolvedTool;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.service.PermissionService;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AssistantGovernedQueryTest {
+    private final McpServiceDAO services = mock(McpServiceDAO.class);
+    private final McpActiveSnapshotCache snapshots = mock(McpActiveSnapshotCache.class);
+    private final PublishedToolDispatcher tools = mock(PublishedToolDispatcher.class);
+    private final PermissionService permissions = mock(PermissionService.class);
+    private final AssistantGovernedQuery query = new AssistantGovernedQuery(services, snapshots, tools, permissions);
+
+    @Test
+    void anUnpublishedServiceReportsTheMissingSnapshot() {
+        when(services.findById("draft")).thenReturn(Optional.of(TestFixtures.createTestMcpServicePO()));
+        assertThatThrownBy(() -> query.search("draft", "", null))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.MS_SERVICE_NOT_PUBLISHED));
+        assertThatThrownBy(() -> query.query("draft", Map.of("metric", "m1")))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.MS_SERVICE_NOT_PUBLISHED));
+    }
 
     @Test
     void queriesOnlyThroughTheExistingMetricPathAndReturnsRowsWithoutSql() {
-        var tools = mock(McpToolTestService.class);
-        var query = new AssistantGovernedQuery(tools);
+        var content = stubActiveSnapshot();
         Map<String, Object> args = Map.of("metric", "m1");
         var select = StatementResult.select(List.of("line", "count"), List.of(List.of("L1", 17)), false);
         var data = new MetricExecution(null, Map.of(), List.of(), new SqlExecution("SELECT private", List.of(select), null));
         long deadline = 123L;
-        when(tools.test("service", McpToolType.QUERY_METRIC.name(), new ToolTestRequest(args), deadline))
-            .thenReturn(new ToolTestResponse(true, 10, data, null));
+        var type = McpToolType.QUERY_METRIC;
+        var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
+        when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
+        when(tools.execute(eq("service"), eq(content), eq(tool), eq(args), eq(deadline), any())).thenReturn(data);
         var result = query.query("service", args, deadline).getFirst();
+        verify(permissions).requireMcpService("service", Permission.EDIT);
         assertThat(result.columns()).containsExactly("line", "count");
         assertThat(result.rows()).containsExactly(List.of("L1", 17));
     }
 
     @Test
     void aModelCannotSupplyAnArbitraryServiceOrSql() {
-        var tools = mock(McpToolTestService.class);
-        var query = new AssistantGovernedQuery(tools);
         assertThatThrownBy(() -> query.query(null, Map.of("metric", "m1"))).isInstanceOf(DatiException.class);
         assertThatThrownBy(() -> query.query("service", Map.of("sql", "SELECT 1"))).isInstanceOf(DatiException.class);
         verifyNoInteractions(tools);
+    }
+
+    @Test
+    void queryAndRerunStillRequireEditEvenWithAnActiveSnapshot() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+            .when(permissions).requireMcpService("service", Permission.EDIT);
+        assertThatThrownBy(() -> query.query("service", Map.of("metric", "m1")))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        verifyNoInteractions(services, snapshots, tools);
+    }
+
+    @Test
+    void aToolDisabledInTheActiveSnapshotCannotRun() {
+        stubActiveSnapshot();
+        assertThatThrownBy(() -> query.query("service", Map.of("metric", "m1")))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.MS_TOOL_DISABLED));
+    }
+
+    private SnapshotContent stubActiveSnapshot() {
+        McpServicePO service = TestFixtures.createTestMcpServicePO();
+        service.setStatus(McpServiceStatus.PUBLISHED);
+        service.setActiveVersionId("v1");
+        var content = new SnapshotContent();
+        when(services.findById("service")).thenReturn(Optional.of(service));
+        when(snapshots.get("service", "v1")).thenReturn(content);
+        return content;
     }
 }

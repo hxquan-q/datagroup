@@ -10,6 +10,7 @@ import com.dati.mcp.domain.model.McpDataScopeType;
 import com.dati.mcp.domain.model.McpService;
 import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.model.McpServiceStatus;
+import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.repository.dao.McpCustomToolDAO;
 import com.dati.mcp.repository.dao.McpPrebuiltToolConfigDAO;
 import com.dati.mcp.repository.dao.McpPromptDAO;
@@ -91,6 +92,24 @@ class McpServiceServiceTest {
 
     private McpService testService;
     private McpServicePO testServicePO;
+
+    @Test
+    void initializesNewServicesWithOnlyGovernedSemanticTools() {
+        when(mcpServiceDAO.save(any())).thenReturn(testServicePO);
+        mcpServiceService.createMcpService(testService, List.of(TestFixtures.createTestDataScope()));
+
+        verify(prebuiltToolConfigDAO).saveAll(argThat(configs -> {
+            var enabled = new java.util.HashSet<McpToolType>();
+            var configured = new java.util.HashSet<McpToolType>();
+            configs.forEach(config -> {
+                if (config.getEnabled()) enabled.add(config.getToolType());
+                if (testServicePO.getId().equals(config.getServiceId())) configured.add(config.getToolType());
+            });
+            return enabled.equals(Set.of(McpToolType.SEARCH_SEMANTICS, McpToolType.INSPECT_METRIC, McpToolType.QUERY_METRIC))
+                && configured.size() == java.util.Arrays.stream(McpToolType.values()).filter(McpToolType::isPrebuilt).count();
+        }));
+        verify(customToolDAO, never()).saveAll(anyList());
+    }
 
     @BeforeEach
     void setUp() {
@@ -529,4 +548,3 @@ class McpServiceServiceTest {
         assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
     }
 }
-

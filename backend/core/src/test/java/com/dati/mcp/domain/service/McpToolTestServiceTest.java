@@ -168,4 +168,26 @@ class McpToolTestServiceTest {
         verify(relationSnapshotService).buildRelationDrafts(eq(List.of()), any());
     }
 
+    @Test
+    void consoleMetricTestsReadTheDraftDefinition() {
+        var subject = new com.dati.mcp.repository.po.McpServiceDataScopePO();
+        subject.setScopeType(com.dati.mcp.domain.model.McpDataScopeType.SUBJECT);
+        subject.setReferenceId("subject-1");
+        when(scopeDAO.findAllByServiceId("svc")).thenReturn(List.of(subject));
+        when(permissionService.canSubject("subject-1", com.dati.permission.domain.model.Permission.VIEW)).thenReturn(true);
+        var draft = new com.dati.semantic.domain.model.Metric();
+        draft.setId("m1");
+        draft.setName("Edited draft metric");
+        draft.setSubjectId("subject-1");
+        when(metricService.getMetricsBySubjectIds(List.of("subject-1"))).thenReturn(List.of(draft));
+        when(toolResolver.resolve("svc", "INSPECT_METRIC")).thenReturn(new ToolResolver.ResolvedTool(
+            McpToolType.INSPECT_METRIC, true, McpToolType.INSPECT_METRIC.getDefaultConfig(), true));
+        var preview = new McpToolTestService(toolResolver, scopeDAO, List.of(new InspectMetricExecutor()),
+            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService);
+
+        var result = preview.test("svc", "INSPECT_METRIC", new ToolTestRequest(Map.of("metric", "m1")));
+
+        assertThat(result.success()).isTrue();
+        assertThat(((com.dati.mcp.server.pojo.MetricInspection) result.data()).metric().name()).isEqualTo("Edited draft metric");
+    }
 }

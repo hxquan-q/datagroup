@@ -5,6 +5,8 @@ import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.JsonUtils;
+import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.mcp.domain.model.McpCustomTool;
 import com.dati.mcp.domain.model.McpDataScopeAccessMode;
 import com.dati.mcp.domain.model.McpDataScopeType;
@@ -24,8 +26,22 @@ import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.mcp.repository.mapper.McpServiceSnapshotMapper;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.mcp.repository.po.McpServiceSnapshotPO;
+import com.dati.mcp.server.converter.PromptDefinitionConverter;
+import com.dati.mcp.server.converter.ToolDefinitionConverter;
+import com.dati.mcp.server.converter.ToolResultConverter;
+import com.dati.mcp.server.endpoint.McpEndpointService;
+import com.dati.mcp.server.endpoint.McpProtocolHandler;
 import com.dati.mcp.server.pojo.McpServiceDiffVO;
+import com.dati.mcp.server.pojo.SqlExecution;
+import com.dati.mcp.server.pojo.StatementResult;
+import com.dati.mcp.server.resolver.SnapshotToolResolver;
+import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.permission.repository.dao.UserDataGrantDAO;
+import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.domain.service.AssistantGovernedQuery;
+import com.dati.semantic.domain.service.SemanticSearchService;
+import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +54,9 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +66,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -93,6 +112,115 @@ class McpServicePublishServiceTest {
     private McpServicePublishService publishService;
 
     private McpServicePO testServicePO;
+
+    @Test
+    void assistantAndExternalMcpReadTheSameActiveMetricAcrossDraftEditsPublishAndRollback() {
+        String serviceId = testServicePO.getId();
+        String subjectId = "quality";
+        var scope = new McpServiceDataScope();
+        scope.setServiceId(serviceId);
+        scope.setScopeType(McpDataScopeType.SUBJECT);
+        scope.setReferenceId(subjectId);
+        var metric = new Metric();
+        metric.setId("fpy");
+        metric.setCode("first_pass_yield");
+        metric.setSubjectId(subjectId);
+        metric.setDataSourceId("warehouse");
+        setDraftRevision(metric, 1);
+        var configured = List.of(McpToolType.SEARCH_SEMANTICS, McpToolType.INSPECT_METRIC, McpToolType.QUERY_METRIC)
+            .stream().map(type -> {
+                var config = new McpPrebuiltToolConfig();
+                config.setToolType(type);
+                config.setEnabled(true);
+                config.setConfig(type.getDefaultConfig());
+                return config;
+            }).toList();
+        when(mcpServiceDAO.findById(serviceId)).thenReturn(Optional.of(testServicePO));
+        when(mcpServiceDAO.findByCode(testServicePO.getCode())).thenReturn(Optional.of(testServicePO));
+        when(dataScopeService.getDataScope(serviceId)).thenReturn(List.of(scope));
+        when(subjectTableDAO.findTablesBySubjectId(eq(subjectId), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        when(metricService.getMetricsBySubjectIds(List.of(subjectId))).thenReturn(List.of(metric));
+        when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(configured, List.of()));
+        when(permissionService.can(anyString(), anyString(), eq(com.dati.permission.domain.model.ResourceType.MCP_SERVICE),
+            eq(serviceId), eq(Permission.VIEW), anyString())).thenReturn(true);
+        when(permissionService.canSubject(subjectId, Permission.VIEW)).thenReturn(true);
+        var stored = new HashMap<String, McpServiceSnapshotPO>();
+        when(snapshotDAO.findMaxVersionNumberByServiceId(serviceId)).thenAnswer(invocation -> stored.size());
+        when(snapshotDAO.save(any(McpServiceSnapshotPO.class))).thenAnswer(invocation -> {
+            McpServiceSnapshotPO record = invocation.getArgument(0);
+            record.setId("snapshot-" + record.getVersionNumber());
+            stored.put(record.getId(), record);
+            return record;
+        });
+        when(snapshotDAO.findById(anyString())).thenAnswer(invocation -> Optional.ofNullable(stored.get(invocation.getArgument(0))));
+        when(snapshotDAO.findByServiceIdAndVersionNumber(serviceId, 1)).thenAnswer(invocation -> Optional.of(stored.get("snapshot-1")));
+        var sql = mock(ParameterizedSqlExecutor.class);
+        when(sql.execute(any())).thenAnswer(invocation -> {
+            ToolExecutionContext context = invocation.getArgument(0);
+            String template = ((ToolConfig.ParamSqlConfig) context.config()).getSqlTemplate();
+            int value = Integer.parseInt(template.substring("SELECT ".length()));
+            return new SqlExecution(template,
+                List.of(StatementResult.select(List.of("fpy"), List.of(List.of(value)), false)), null);
+        });
+        var dispatcher = new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(
+            new SearchSemanticsExecutor(mock(SemanticSearchService.class), tableInfoDAO, mock(ColumnInfoDAO.class)),
+            new InspectMetricExecutor(), new QueryMetricExecutor(sql, mock(UserDataGrantDAO.class), permissionService)));
+        var snapshots = new McpActiveSnapshotCache(snapshotDAO);
+        var publisher = new McpServicePublishService(mcpServiceDAO, snapshotDAO, dataScopeService, toolService,
+            promptService, permissionService, tableInfoDAO, subjectTableDAO, metricService, relationSnapshotService,
+            validationCaseService, snapshots);
+        var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService);
+        var protocol = new McpProtocolHandler(new ToolDefinitionConverter(new McpParameterSchemaGenerator()), dispatcher,
+            new ToolResultConverter(), new PromptDefinitionConverter(), new ToolResultCache());
+        var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, permissionService, null, "");
+
+        publisher.publish(serviceId, "First release");
+        setDraftRevision(metric, 2);
+        assertMetricRevision(assistant, endpoint, 1);
+        configured.stream().filter(tool -> tool.getToolType() == McpToolType.SEARCH_SEMANTICS)
+            .findFirst().orElseThrow().setEnabled(false);
+        publisher.publish(serviceId, "Second release");
+        assertMetricRevision(assistant, endpoint, 2);
+        var disabledSearch = endpoint.handle(testServicePO.getCode(), """
+            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_semantics","arguments":{}}}
+            """, null, "2025-11-25", "127.0.0.1");
+        assertThat(((McpSchema.JSONRPCResponse) disabledSearch.body()).error().message()).contains("Unknown tool: search_semantics");
+        publisher.rollback(serviceId, 1, null);
+        assertThat(testServicePO.getActiveVersionNumber()).isEqualTo(3);
+        assertMetricRevision(assistant, endpoint, 1);
+
+        when(permissionService.canSubject(subjectId, Permission.VIEW)).thenReturn(false);
+        assertThat(assistant.search(serviceId, "yield", null)).isEmpty();
+        assertThatThrownBy(() -> assistant.detail(serviceId, "fpy"))
+            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_METRIC_NOT_FOUND));
+        assertThatThrownBy(() -> assistant.query(serviceId, Map.of("metric", "fpy"))).isInstanceOf(DatiException.class);
+    }
+
+    private static void setDraftRevision(Metric metric, int version) {
+        metric.setName("Yield v" + version);
+        metric.setSqlTemplate("SELECT " + version);
+        metric.setRevision(version);
+    }
+
+    private void assertMetricRevision(AssistantGovernedQuery assistant, McpEndpointService endpoint, int expected) {
+        String serviceId = testServicePO.getId();
+        assertThat(assistant.search(serviceId, "yield", null)).singleElement()
+            .satisfies(metric -> assertThat(metric.revision()).isEqualTo(expected));
+        assertThat(assistant.detail(serviceId, "fpy").revision()).isEqualTo(expected);
+        assertThat(assistant.inspect(serviceId, "fpy").metric().revision()).isEqualTo(expected);
+        assertThat(assistant.query(serviceId, Map.of("metric", "fpy")).getFirst().rows()).containsExactly(List.of(expected));
+
+        var rpc = endpoint.handle(testServicePO.getCode(), """
+            {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"query_metric","arguments":{"metric":"fpy"}}}
+            """, null, "2025-11-25", "127.0.0.1");
+        assertThat(rpc.status().is2xxSuccessful()).isTrue();
+        var response = (McpSchema.JSONRPCResponse) rpc.body();
+        assertThat(response.error()).isNull();
+        var result = (McpSchema.CallToolResult) response.result();
+        assertThat(result.isError()).isNotEqualTo(true);
+        assertThat(JsonUtils.parseJson(JsonUtils.toJson(result.structuredContent())).path("metric").path("revision").asInt())
+            .isEqualTo(expected);
+    }
 
     @BeforeEach
     void setUp() {

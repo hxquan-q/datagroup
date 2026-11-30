@@ -34,9 +34,10 @@ class AssistantToolScopeTest {
         var viewer = resolver.resolve(context);
         verify(permissions).requireMcpService("service", Permission.VIEW);
         assertThat(viewer.subjects()).containsExactly("subject");
-        assertThat(viewer.serviceId()).isNull();
+        assertThat(viewer.serviceId()).isEqualTo("service");
+        assertThat(viewer.canQuery()).isFalse();
 
         when(permissions.canMcpService("service", Permission.EDIT)).thenReturn(true);
-        assertThat(resolver.resolve(context).serviceId()).isEqualTo("service");
+        assertThat(resolver.resolve(context).canQuery()).isTrue();
     }
 }

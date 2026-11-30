@@ -28,13 +28,7 @@ public class InspectMetricExecutor implements ToolExecutor {
     public ToolTestData execute(ToolExecutionContext ctx) {
         InspectMetricArgs args = ctx.args(InspectMetricArgs.class);
         McpServiceSnapshot.MetricDraft metric = PublishedMetricResolver.resolve(ctx.metrics(), args.metric());
-        boolean structured = StructuredMetricSqlBuilder.isStructured(metric);
-
-        MetricInspection.MetricDetail detail = new MetricInspection.MetricDetail(
-            metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.description(),
-            metric.aliases(), metric.owner(), metric.grain(), metric.timeField(), metric.timeZone(),
-            structured, metric.measureExpression(), metric.numeratorExpression(), metric.denominatorExpression(),
-            metric.permissionDimension(), metric.factSchema(), metric.factTableName(), metric.revision());
+        var detail = describe(metric);
 
         List<MetricInspection.DimensionDetail> dimensions = metric.dimensionMappings().stream()
             .map(dimension -> new MetricInspection.DimensionDetail(
@@ -56,7 +50,7 @@ public class InspectMetricExecutor implements ToolExecutor {
 
         List<String> grains = StructuredMetricSqlBuilder.availableGrains(metric);
         var filters = new LinkedHashSet<String>();
-        if (structured) {
+        if (detail.structured()) {
             metric.dimensionMappings().stream().filter(Objects::nonNull).map(MetricDimension::getName)
                 .filter(Objects::nonNull).forEach(filters::add);
             if (metric.timeField() != null && !metric.timeField().isBlank()) {
@@ -67,6 +61,15 @@ public class InspectMetricExecutor implements ToolExecutor {
             metric.parameters().stream().map(MetricParameter::getName).forEach(filters::add);
         }
         return new MetricInspection(detail, dimensions, parameters, joinPaths, grains, List.copyOf(filters), example(metric, grains));
+    }
+
+    public static MetricInspection.MetricDetail describe(McpServiceSnapshot.MetricDraft metric) {
+        return new MetricInspection.MetricDetail(
+            metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.description(),
+            metric.aliases(), metric.owner(), metric.grain(), metric.timeField(), metric.timeZone(),
+            StructuredMetricSqlBuilder.isStructured(metric), metric.measureExpression(), metric.numeratorExpression(),
+            metric.denominatorExpression(), metric.permissionDimension(), metric.factSchema(), metric.factTableName(),
+            metric.revision());
     }
 
     private boolean touchesFactTable(McpServiceSnapshot.TableRelationDraft relation, McpServiceSnapshot.MetricDraft metric) {
