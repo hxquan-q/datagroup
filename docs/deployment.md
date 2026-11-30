@@ -86,11 +86,11 @@ docker compose up -d --build
 
 1. Record the current application image version. Stop `dati-app` and pause any other writers during a maintenance window. For the default H2 deployment, back up all of `/app/db` from the `dati_data` volume, including `dati.mv.db`. For external MySQL or PostgreSQL, take a database snapshot or use the engine's native backup tool.
 2. Preserve `DATI_ENCRYPTION_KEY` or its fallback, `JWT_SECRET`, using your existing secret backup process. Back up the local key file if your deployment uses one. The restored instance needs the same key to read stored data source credentials.
-3. Restore into an isolated volume or database. Start the target image and check application health, admin login, a saved data source, and a published service. Flyway runs V1 and V2 on an empty metadata database. On an existing database without Flyway history it baselines at V1 and applies V2 without recreating existing tables. The existing schema must already match the V1 release; do not use Hibernate `update` to repair mismatches. Keep a verified backup before updating the live database and use it with the original image to roll back.
+3. Restore into an isolated volume or database. Start the target image and check application health, admin login, a saved data source, and a published service. For new installations, start with an empty metadata database; Flyway applies migrations starting at V1. Keep a verified backup before updating the live database and use it with the original image to roll back.
 
 MCP audit entries expire after 30 days by default. Set `MCP_AUDIT_RETENTION_DAYS` to a positive number to change retention. Only administrators and service owners may read a service's audit entries, which can contain SQL text.
 
-On pull requests, CI creates an H2 backup with the base revision and restores, updates, and validates it with the proposed revision. Rehearse separately with the database engine and backup method used by your deployment.
+On pull requests, CI creates and restores an H2 backup using the same application build. Rehearse separately with the database engine and backup method used by your deployment.
 
 ## Semantic Search Recovery
 

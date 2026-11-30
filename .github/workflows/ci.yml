@@ -47,18 +47,6 @@ jobs:
       - name: Test and package backend
         run: mvn -B package
 
-      - name: Check out the upgrade baseline
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: .ci-base
-
-      - name: Package the upgrade baseline
-        if: github.event_name == 'pull_request'
-        run: mvn -B -DskipTests package
-        working-directory: .ci-base
-
       - name: Start Elasticsearch for production smoke test
         run: |
           docker run -d --name dati-ci-es -p 127.0.0.1:9200:9200 \
@@ -67,18 +55,13 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors \
             --max-time 5 http://127.0.0.1:9200/ >/dev/null
 
-      - name: Verify production startup, upgrade and H2 restore
+      - name: Verify production startup and H2 restore
         env:
           XIAOAI_ELASTICSEARCH_INDEX_ANALYZER: ik_max_word
           XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER: ik_smart
         run: |
           target=(backend/app/target/dati-app-*.jar)
-          if [[ -d .ci-base ]]; then
-            baseline=(.ci-base/backend/app/target/dati-app-*.jar)
-            bash scripts/smoke-prod-restore.sh "${target[0]}" "${baseline[0]}"
-          else
-            bash scripts/smoke-prod-restore.sh "${target[0]}"
-          fi
+          bash scripts/smoke-prod-restore.sh "${target[0]}"
 
       - name: Show Elasticsearch logs on failure
         if: failure()
