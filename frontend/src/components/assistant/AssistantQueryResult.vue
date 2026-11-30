@@ -1,16 +1,25 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
 import type { EChartsOption } from "echarts";
-import { Download } from "@lucide/vue";
+import { Download, ImageDown } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantResult } from "~/api/assistantChat";
 import { recommendQueryChart } from "~/components/chat/rich/queryResultChart";
 import BaseChart from "~/components/common/BaseChart.vue";
-import { downloadQueryResultCsv } from "./queryResultExport";
+import { downloadDataUrl, downloadQueryResultCsv } from "./queryResultExport";
 
 const { t } = useI18n();
 const props = defineProps<{ result: AssistantResult; question?: string }>();
 const chart = computed(() => recommendQueryChart(props.result, props.question));
+const chartComponent = useTemplateRef<{ pngDataUrl?: () => string | undefined }>("chart");
+function downloadChartPng() {
+  const dataUrl = chartComponent.value?.pngDataUrl?.();
+  if (!dataUrl) return;
+  downloadDataUrl(
+    dataUrl,
+    `governed-query-chart-${new Date().toISOString().replaceAll(/[:.]/g, "-")}.png`,
+  );
+}
 const variant = computed(() => {
   if (!chart.value) return "bar";
   return chart.value.type === "scatter" ? "scatter" : chart.value.type;
@@ -114,10 +123,16 @@ const option = computed<EChartsOption>(() => {
   <section class="query-result">
     <header class="result-header">
       <h3>{{ t("assistantChat.queryResult") }}</h3>
-      <button type="button" class="export-button" @click="downloadQueryResultCsv(result)">
-        <Download :size="14" />
-        <span>{{ t("assistantChat.exportCsv") }}</span>
-      </button>
+      <div class="result-actions">
+        <button v-if="chart" type="button" class="export-button" @click="downloadChartPng">
+          <ImageDown :size="14" />
+          <span>{{ t("assistantChat.exportChart") }}</span>
+        </button>
+        <button type="button" class="export-button" @click="downloadQueryResultCsv(result)">
+          <Download :size="14" />
+          <span>{{ t("assistantChat.exportCsv") }}</span>
+        </button>
+      </div>
     </header>
     <p v-if="!result.rows.length">{{ t("assistantChat.emptyResult") }}</p>
     <template v-else>
@@ -143,7 +158,13 @@ const option = computed<EChartsOption>(() => {
       <p v-if="result.truncated">{{ t("assistantChat.truncated") }}</p>
       <figure v-if="chart">
         <figcaption>{{ caption }}</figcaption>
-        <BaseChart :variant="variant" :option="option" :height="height" aria-hidden="true" />
+        <BaseChart
+          ref="chart"
+          :variant="variant"
+          :option="option"
+          :height="height"
+          aria-hidden="true"
+        />
       </figure>
     </template>
   </section>
@@ -168,6 +189,11 @@ const option = computed<EChartsOption>(() => {
 .query-result h3 {
   font-size: 14px;
   font-weight: 600;
+}
+.result-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 .export-button {
   display: inline-flex;

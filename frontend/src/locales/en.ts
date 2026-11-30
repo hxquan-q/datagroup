@@ -502,6 +502,7 @@ export default {
     emptyResult: "No rows matched the query.",
     truncated: "Only a preview of the results is shown.",
     exportCsv: "Export CSV",
+    exportChart: "Export chart",
     metricComparison: "Metric comparison",
     chartRows: "{summary} · {count}/{total} rows",
     prompts: {

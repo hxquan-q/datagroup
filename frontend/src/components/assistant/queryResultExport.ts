@@ -12,12 +12,23 @@ export function queryResultToCsv({ columns, rows }: AssistantResult) {
 
 export function downloadQueryResultCsv(result: AssistantResult) {
   const blob = new Blob([queryResultToCsv(result)], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
+  downloadUrl(URL.createObjectURL(blob), `governed-query-${timestamp()}.csv`, true);
+}
+
+export function downloadDataUrl(dataUrl: string, filename: string) {
+  downloadUrl(dataUrl, filename, false);
+}
+
+function downloadUrl(url: string, filename: string, revoke: boolean) {
   const link = document.createElement("a");
   link.href = url;
-  link.download = `governed-query-${new Date().toISOString().replaceAll(/[:.]/g, "-")}.csv`;
+  link.download = filename;
   link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  if (revoke) window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function timestamp() {
+  return new Date().toISOString().replaceAll(/[:.]/g, "-");
 }
 
 function csvValue(value: AssistantCell | undefined) {

@@ -489,6 +489,7 @@ export default {
     emptyResult: "没有匹配的结果。",
     truncated: "仅显示部分结果。",
     exportCsv: "导出 CSV",
+    exportChart: "导出图表",
     metricComparison: "指标对比",
     chartRows: "{summary} · {count}/{total} 行",
     prompts: {

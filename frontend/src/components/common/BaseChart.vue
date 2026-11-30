@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { shallowRef, watch } from "vue";
+import { shallowRef, useTemplateRef, watch } from "vue";
 import VChart from "vue-echarts";
 import { use, type EChartsCoreOption } from "echarts/core";
 import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
@@ -21,7 +21,12 @@ const props = withDefaults(
   },
 );
 const ready = shallowRef(false);
+const chart = useTemplateRef<InstanceType<typeof VChart>>("chart");
 const theme = useEchartsTheme();
+function pngDataUrl() {
+  return chart.value?.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: "#ffffff" });
+}
+defineExpose({ pngDataUrl });
 watch(
   () => props.variant,
   async (variant, _previous, onCleanup) => {
@@ -45,6 +50,7 @@ watch(
 <template>
   <VChart
     v-if="ready"
+    ref="chart"
     class="base-chart"
     :style="{ height }"
     :option="option"
