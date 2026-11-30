@@ -12,7 +12,7 @@ defineEmits<{ open: [] }>();
       :title="label"
       @click="$emit('open')"
     >
-      {{ label }}
+      <span class="block truncate">{{ label }}</span>
     </el-button>
     <span
       v-if="identifier"
@@ -26,6 +26,7 @@ defineEmits<{ open: [] }>();
 
 <style scoped>
 .identity-label {
+  flex-shrink: 0;
   min-width: 0;
   max-width: 80%;
 }
@@ -35,8 +36,7 @@ defineEmits<{ open: [] }>();
 }
 
 .identity-label > :deep(span) {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  display: block;
+  min-width: 0;
 }
 </style>
