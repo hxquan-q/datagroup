@@ -368,6 +368,7 @@ export default {
       query: { name: "查询数据", prompt: "请通过选定的 MCP 服务查询：" },
     },
     reasoningProgress: "正在分析请求…",
+    reasoningComplete: "已分析请求",
     welcomeDetailWithoutMcp: "了解指标口径和业务术语。",
     emptyTitle: "我是你的语义配置助手",
     title: "AI 语义助手",
