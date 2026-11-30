@@ -29,6 +29,16 @@ const messages = {
     governedMcp: "Governed MCP tools",
     governedMcpHelp: "Let the assistant call MCP tools that users are permitted to use.",
     range: "Enter a whole number from {min} to {max}.",
+    modelCount: "{count} models",
+    sharedModelsHint: "Shared by Experience Chat and Platform Assistant",
+    scopeChat: "Experience Chat",
+    scopeChatHint: "Sidebar Experience Chat (/chat): governed MCP data Q&A and metric analysis.",
+    scopePlatform: "Platform Assistant",
+    scopePlatformHint:
+      "Floating Platform Assistant: platform configuration, data dictionary import, schemas, relations, and semantic governance.",
+    expandModels: "Show models",
+    collapseModels: "Hide models",
+    deleteModelConfirm: "Delete model {name}?",
   },
   zh: {
     baseUrl: "基础 URL",
@@ -58,6 +68,16 @@ const messages = {
     governedMcp: "受治理的 MCP 工具",
     governedMcpHelp: "允许助手调用当前用户有权使用的 MCP 工具。",
     range: "请输入 {min} 到 {max} 之间的整数。",
+    modelCount: "{count} 个模型",
+    sharedModelsHint: "供体验对话与平台助手共用",
+    scopeChat: "体验对话",
+    scopeChatHint: "侧边栏「体验对话」（/chat）：面向 MCP 服务的受控问数与指标分析。",
+    scopePlatform: "平台助手",
+    scopePlatformHint:
+      "右下角悬浮「平台助手」：面向平台配置、数据字典导入、表结构/表关系与语义治理。",
+    expandModels: "展开模型",
+    collapseModels: "收起模型",
+    deleteModelConfirm: "确认删除模型「{name}」？",
   },
 };
 

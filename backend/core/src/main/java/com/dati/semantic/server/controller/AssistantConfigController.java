@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -279,6 +280,12 @@ public class AssistantConfigController {
     public IdResponse setDefault(@PathVariable String id) {
         requireAdmin();
         var target = findModel(id);
+        var provider = providerDAO.findById(target.getProviderId())
+            .filter(p -> !Boolean.TRUE.equals(p.getDeleted()))
+            .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "provider not found"));
+        if (!Boolean.TRUE.equals(provider.getEnabled())) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "provider is disabled");
+        }
         markDefault(target);
         return new IdResponse(target.getId());
     }
@@ -297,19 +304,23 @@ public class AssistantConfigController {
     }
 
     @GetMapping("/settings")
-    public AssistantSettingsVO settings() {
+    public AssistantSettingsVO settings(@RequestParam(name = "scope", required = false) String scope) {
         requireAdmin();
-        AssistantSettingsPO po = configService.loadOrCreateSettings();
+        String normalized = AssistantConfigService.normalizeScope(scope);
+        AssistantSettingsPO po = configService.loadOrCreateSettings(normalized);
+        AssistantConfigService.BehaviorSettings behavior = configService.behavior(normalized);
         AssistantConfigService.EffectiveConfig effective = configService.resolveChat(null, null).config();
-        return new AssistantSettingsVO(po.getSystemPrompt(), po.getMaxRounds(), po.getTimeoutSeconds(),
-            effective.source(), effective.model(), effective.usable(), po.commandsEnabled(), po.mcpEnabled());
+        return new AssistantSettingsVO(po.getSystemPrompt(), behavior.maxRounds(), behavior.timeoutSeconds(),
+            effective.source(), effective.model(), effective.usable(), behavior.commandsEnabled(), behavior.mcpEnabled());
     }
 
     @PutMapping("/settings")
-    public void updateSettings(@RequestBody AssistantSettingsRequest request) {
+    public void updateSettings(@RequestParam(name = "scope", required = false) String scope,
+                               @RequestBody AssistantSettingsRequest request) {
         requireAdmin();
-        AssistantSettingsPO po = configService.loadOrCreateSettings();
-        po.setId("default");
+        String normalized = AssistantConfigService.normalizeScope(scope);
+        AssistantSettingsPO po = configService.loadOrCreateSettings(normalized);
+        po.setId(AssistantConfigService.settingsRowId(normalized));
         po.setSystemPrompt(request.system_prompt());
         po.setMaxRounds(request.max_rounds());
         po.setTimeoutSeconds(request.timeout_seconds());

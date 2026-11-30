@@ -108,6 +108,12 @@ class AssistantConfigControllerTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.reasoning_efforts").isEmpty())
             .andExpect(jsonPath("$.chat_capable").value(true));
         assertThat(model.getDefaultReasoningEffort()).isNull();
+        var provider = new AssistantProviderPO();
+        provider.setId(model.getProviderId());
+        provider.setEnabled(false);
+        when(providers.findById(model.getProviderId())).thenReturn(Optional.of(provider));
+        mvc.perform(post("/v1/assistant/admin/models/m1/default")).andExpect(status().isBadRequest());
+        provider.setEnabled(true);
         mvc.perform(post("/v1/assistant/admin/models/m1/default")).andExpect(status().isOk());
         assertThat(model.getIsDefault()).isTrue();
     }

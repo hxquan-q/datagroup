@@ -1,24 +1,48 @@
 <script setup lang="ts">
-import { Plus } from "@lucide/vue";
+import { Box, ChevronDown, ChevronRight, Plus } from "@lucide/vue";
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from "element-plus";
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
+  createModel,
   createProvider,
+  deleteModel,
   deleteProvider,
+  listModels,
   listProviders,
+  setDefaultModel,
   testProvider,
+  updateAssistantModel,
   updateProvider,
+  type AssistantReasoningEffort,
+  type ModelVO,
   type ProviderVO,
 } from "~/api/assistantChat";
+import ProviderModelList from "~/components/settings/assistant/ProviderModelList.vue";
 import { useAssistantSettingsMessages } from "~/components/settings/assistant/assistantSettingsMessages";
 import { useAssistantConfiguration } from "~/components/settings/assistant/useAssistantConfiguration";
 
 const { t } = useI18n({ useScope: "global" });
 const settingsT = useAssistantSettingsMessages();
 const { useResource, refreshConfiguration, report } = useAssistantConfiguration();
-const { data: providers, isPending, isError, refetch } = useResource("providers", listProviders);
+const providersQuery = useResource("providers", listProviders);
+const modelsQuery = useResource("models", listModels);
+const { data: providers } = providersQuery;
+const { data: models } = modelsQuery;
+const isPending = computed(() => providersQuery.isPending.value || modelsQuery.isPending.value);
+const isError = computed(() => providersQuery.isError.value || modelsQuery.isError.value);
 
+const modelsByProvider = computed(() => {
+  const map = new Map<string, ModelVO[]>();
+  for (const model of models.value ?? []) {
+    const list = map.get(model.provider_id) ?? [];
+    list.push(model);
+    map.set(model.provider_id, list);
+  }
+  return map;
+});
+
+const collapsed = ref<Record<string, boolean>>({});
 const dialogOpen = ref(false);
 const editing = ref<ProviderVO>();
 const formRef = useTemplateRef<FormInstance>("provider-form");
@@ -26,7 +50,19 @@ const form = ref({ name: "", baseUrl: "", apiKey: "", description: "" });
 const saving = ref(false);
 const busyProvider = ref<string>();
 const testingProvider = ref<string>();
-const discovered = ref<Record<string, string[]>>({});
+
+const efforts: AssistantReasoningEffort[] = ["low", "medium", "high"];
+const modelDialogOpen = ref(false);
+const editingModel = ref<ModelVO>();
+const modelFormRef = useTemplateRef<FormInstance>("model-form");
+const savingModel = ref(false);
+const busyModel = ref<string>();
+const modelForm = ref({
+  providerId: "",
+  modelName: "",
+  reasoningEfforts: [] as AssistantReasoningEffort[],
+  defaultEffort: "" as AssistantReasoningEffort | "",
+});
 
 const rules = computed<FormRules>(() => ({
   name: [
@@ -45,12 +81,54 @@ const rules = computed<FormRules>(() => ({
   ],
 }));
 
+const modelRules = computed<FormRules>(() => ({
+  providerId: [
+    {
+      required: true,
+      message: t("common.required", { name: t("assistantSettings.providerName") }),
+    },
+  ],
+  modelName: [
+    {
+      required: true,
+      whitespace: true,
+      message: t("common.required", { name: t("assistantSettings.modelName") }),
+    },
+  ],
+}));
+
+watch(
+  () => modelForm.value.reasoningEfforts,
+  (supported) => {
+    if (modelForm.value.defaultEffort && !supported.includes(modelForm.value.defaultEffort)) {
+      modelForm.value.defaultEffort = "";
+    }
+  },
+);
+
 const keyWillBeCleared = computed(
   () =>
     editing.value?.api_key_masked &&
     editing.value.base_url.trim().replace(/\/+$/, "") !==
       form.value.baseUrl.trim().replace(/\/+$/, ""),
 );
+
+function formatHost(url: string) {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
+}
+
+function retryLoad() {
+  if (providersQuery.isError.value) void providersQuery.refetch();
+  if (modelsQuery.isError.value) void modelsQuery.refetch();
+}
+
+function toggleExpand(providerId: string) {
+  collapsed.value[providerId] = !collapsed.value[providerId];
+}
 
 function openProvider(provider?: ProviderVO) {
   editing.value = provider;
@@ -73,7 +151,6 @@ async function saveProvider() {
   try {
     if (provider) {
       await updateProvider(provider.id, { ...fields, ...(apiKey ? { api_key: apiKey } : {}) });
-      delete discovered.value[provider.id];
     } else {
       await createProvider({ ...fields, api_key: apiKey });
     }
@@ -107,11 +184,10 @@ async function removeProvider(provider: ProviderVO) {
       type: "warning",
     });
     await deleteProvider(provider.id);
-    delete discovered.value[provider.id];
     ElMessage.success(t("common.deleteSuccess"));
     await refreshConfiguration();
   } catch (error) {
-    report(error, t("common.operationFailed"));
+    if (error !== "cancel") report(error, t("common.operationFailed"));
   } finally {
     busyProvider.value = undefined;
   }
@@ -119,14 +195,13 @@ async function removeProvider(provider: ProviderVO) {
 
 async function discoverModels(provider: ProviderVO) {
   testingProvider.value = provider.id;
-  delete discovered.value[provider.id];
   try {
     const result = await testProvider(provider.id);
     if (!result.ok) {
       ElMessage.error(t("assistantSettings.testFailed"));
       return;
     }
-    discovered.value[provider.id] = result.models;
+    collapsed.value[provider.id] = false;
     ElMessage.success(t("assistantSettings.testSuccess", { count: result.models.length }));
     await refreshConfiguration();
   } catch (error) {
@@ -135,12 +210,86 @@ async function discoverModels(provider: ProviderVO) {
     testingProvider.value = undefined;
   }
 }
+
+function openAddModel(provider: ProviderVO) {
+  editingModel.value = undefined;
+  modelForm.value = {
+    providerId: provider.id,
+    modelName: "",
+    reasoningEfforts: [],
+    defaultEffort: "",
+  };
+  modelDialogOpen.value = true;
+}
+
+function openEditModel(model: ModelVO) {
+  editingModel.value = model;
+  modelForm.value = {
+    providerId: model.provider_id,
+    modelName: model.model_name,
+    reasoningEfforts: [...model.reasoning_efforts],
+    defaultEffort: model.default_reasoning_effort ?? "",
+  };
+  modelDialogOpen.value = true;
+}
+
+async function saveModel() {
+  if (savingModel.value || !(await modelFormRef.value?.validate().catch(() => false))) return;
+  savingModel.value = true;
+  const { providerId, modelName, defaultEffort, reasoningEfforts } = modelForm.value;
+  try {
+    if (editingModel.value) {
+      await updateAssistantModel(editingModel.value.id, {
+        reasoning_efforts: efforts.filter((effort) => reasoningEfforts.includes(effort)),
+        default_reasoning_effort: defaultEffort || null,
+      });
+    } else {
+      await createModel(providerId, modelName.trim());
+      collapsed.value[providerId] = false;
+    }
+    modelDialogOpen.value = false;
+    ElMessage.success(t("common.saveSuccess"));
+    await refreshConfiguration();
+  } catch (error) {
+    report(error, t("common.operationFailed"));
+  } finally {
+    savingModel.value = false;
+  }
+}
+
+async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "default" | "delete") {
+  busyModel.value = model.id;
+  try {
+    if (action === "toggle" || action === "allowChat") {
+      await updateAssistantModel(model.id, { enabled: action === "allowChat" || !model.enabled });
+    } else if (action === "default") {
+      await setDefaultModel(model.id);
+    } else {
+      await ElMessageBox.confirm(
+        settingsT("deleteModelConfirm", { name: model.model_name }),
+        t("common.warning"),
+        { type: "warning" },
+      );
+      await deleteModel(model.id);
+    }
+    await refreshConfiguration();
+  } catch (error) {
+    if (error !== "cancel") report(error, t("common.operationFailed"));
+  } finally {
+    busyModel.value = undefined;
+  }
+}
 </script>
 
 <template>
   <div class="flex min-w-0 flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="m-0 text-lg font-bold">{{ t("assistantSettings.tab_providers") }}</h2>
+      <div class="min-w-0">
+        <h2 class="m-0 text-lg font-bold">{{ t("assistantSettings.tab_providers") }}</h2>
+        <p class="m-0 mt-0.5 text-[13px] text-[var(--ep-text-color-secondary)]">
+          {{ settingsT("sharedModelsHint") }}
+        </p>
+      </div>
       <el-button
         type="primary"
         :icon="Plus"
@@ -153,92 +302,139 @@ async function discoverModels(provider: ProviderVO) {
 
     <el-skeleton v-if="isPending" :rows="3" animated />
     <el-empty v-else-if="isError" :description="t('common.loadFailed')">
-      <el-button @click="refetch()">{{ t("common.refresh") }}</el-button>
+      <el-button @click="retryLoad()">{{ t("common.refresh") }}</el-button>
     </el-empty>
     <el-empty v-else-if="!providers?.length" :description="t('assistantSettings.emptyProviders')" />
+
     <article v-for="provider in providers" v-else :key="provider.id" class="console-card">
-      <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <h3 class="console-card-title truncate" :title="provider.name">{{ provider.name }}</h3>
-        <el-tag :type="provider.enabled ? 'success' : 'info'" size="small" effect="plain">
-          {{ provider.enabled ? t("assistantSettings.enabled") : t("assistantSettings.disabled") }}
-        </el-tag>
-      </div>
-      <p v-if="provider.description" class="console-card-description" :title="provider.description">
-        {{ provider.description }}
-      </p>
-      <div
-        class="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-[13px] text-[var(--ep-text-color-secondary)]"
-      >
-        <span class="min-w-0 break-all font-mono">{{ provider.base_url }}</span>
-        <span>{{
-          provider.api_key_masked ? settingsT("apiKeySaved") : settingsT("noApiKey")
-        }}</span>
+      <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        <div class="flex min-w-0 flex-1 items-start gap-3">
+          <button
+            type="button"
+            class="mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[var(--ep-color-primary-light-9)] text-[var(--ep-color-primary)] border-0"
+            :aria-label="
+              collapsed[provider.id] ? settingsT('expandModels') : settingsT('collapseModels')
+            "
+            :aria-expanded="!collapsed[provider.id]"
+            @click="toggleExpand(provider.id)"
+          >
+            <Box :size="18" />
+          </button>
+
+          <div class="min-w-0 flex-1">
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <h3 class="console-card-title truncate" :title="provider.name">
+                {{ provider.name }}
+              </h3>
+              <el-tag :type="provider.enabled ? 'success' : 'info'" size="small" effect="plain">
+                {{
+                  provider.enabled
+                    ? t("assistantSettings.enabled")
+                    : t("assistantSettings.disabled")
+                }}
+              </el-tag>
+            </div>
+            <div
+              class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-[var(--ep-text-color-secondary)]"
+            >
+              <span class="min-w-0 break-all font-mono" :title="provider.base_url">
+                {{ formatHost(provider.base_url) }}
+              </span>
+              <span>·</span>
+              <span>
+                {{
+                  settingsT("modelCount", {
+                    count: (modelsByProvider.get(provider.id) ?? []).length,
+                  })
+                }}
+              </span>
+              <span>·</span>
+              <span>
+                {{ provider.api_key_masked ? settingsT("apiKeySaved") : settingsT("noApiKey") }}
+              </span>
+            </div>
+            <p
+              v-if="provider.description"
+              class="console-card-description mt-1"
+              :title="provider.description"
+            >
+              {{ provider.description }}
+            </p>
+          </div>
+        </div>
+
+        <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            :loading="testingProvider === provider.id"
+            :disabled="!!(busyProvider || testingProvider)"
+            @click="discoverModels(provider)"
+          >
+            {{ settingsT("discoverModels") }}
+          </el-button>
+          <el-button
+            size="small"
+            :icon="Plus"
+            :disabled="!!(busyProvider || testingProvider)"
+            @click="openAddModel(provider)"
+          >
+            {{ t("assistantSettings.addModel") }}
+          </el-button>
+          <el-button
+            link
+            type="primary"
+            class="!ml-0"
+            :disabled="!!(busyProvider || testingProvider)"
+            @click="openProvider(provider)"
+          >
+            {{ t("common.edit") }}
+          </el-button>
+          <el-button
+            link
+            type="primary"
+            class="!ml-0"
+            :disabled="!!(busyProvider || testingProvider)"
+            @click="toggleProvider(provider)"
+          >
+            {{ provider.enabled ? t("assistantSettings.disable") : t("assistantSettings.enable") }}
+          </el-button>
+          <el-button
+            link
+            type="danger"
+            class="!ml-0"
+            :disabled="!!(busyProvider || testingProvider)"
+            @click="removeProvider(provider)"
+          >
+            {{ t("common.delete") }}
+          </el-button>
+          <el-button
+            link
+            class="!ml-0"
+            :aria-label="
+              collapsed[provider.id] ? settingsT('expandModels') : settingsT('collapseModels')
+            "
+            @click="toggleExpand(provider.id)"
+          >
+            <ChevronRight v-if="collapsed[provider.id]" :size="16" />
+            <ChevronDown v-else :size="16" />
+          </el-button>
+        </div>
       </div>
 
-      <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-        <el-button
-          type="primary"
-          plain
-          :loading="testingProvider === provider.id"
-          :disabled="!!(busyProvider || testingProvider)"
-          @click="discoverModels(provider)"
-        >
-          {{ settingsT("discoverModels") }}
-        </el-button>
-        <el-button
-          link
-          type="primary"
-          class="!ml-0"
-          :disabled="!!(busyProvider || testingProvider)"
-          @click="openProvider(provider)"
-        >
-          {{ t("common.edit") }}
-        </el-button>
-        <el-button
-          link
-          type="primary"
-          class="!ml-0"
-          :disabled="!!(busyProvider || testingProvider)"
-          @click="toggleProvider(provider)"
-        >
-          {{ provider.enabled ? t("assistantSettings.disable") : t("assistantSettings.enable") }}
-        </el-button>
-        <el-button
-          link
-          type="danger"
-          class="!ml-0"
-          :disabled="!!(busyProvider || testingProvider)"
-          @click="removeProvider(provider)"
-        >
-          {{ t("common.delete") }}
-        </el-button>
-      </div>
-
-      <div
-        v-if="discovered[provider.id]"
-        class="border-t border-[var(--ep-border-color-lighter)] pt-3 text-[13px]"
-        role="status"
-      >
-        <details v-if="discovered[provider.id].length">
-          <summary class="cursor-pointer font-medium">
-            {{ settingsT("discoveredModels", { count: discovered[provider.id].length }) }}
-          </summary>
-          <ul class="my-2 max-h-44 overflow-auto pl-5 font-mono">
-            <li v-for="model in discovered[provider.id]" :key="model" class="break-all">
-              {{ model }}
-            </li>
-          </ul>
-        </details>
-        <p v-else class="m-0 text-[var(--ep-text-color-secondary)]">
-          {{ t("assistantSettings.noModels") }}
-        </p>
-        <RouterLink
-          to="/settings/assistant/models"
-          class="mt-2 inline-block text-[var(--ep-color-primary)] hover:underline"
-        >
-          {{ settingsT("viewModels") }}
-        </RouterLink>
-      </div>
+      <ProviderModelList
+        v-if="!collapsed[provider.id]"
+        :models="modelsByProvider.get(provider.id) ?? []"
+        :busy-model="busyModel"
+        :disabled="!!(busyProvider || testingProvider)"
+        :provider-enabled="provider.enabled"
+        @edit="openEditModel"
+        @toggle="changeModel($event, 'toggle')"
+        @allow-chat="changeModel($event, 'allowChat')"
+        @set-default="changeModel($event, 'default')"
+        @delete="changeModel($event, 'delete')"
+      />
     </article>
 
     <el-dialog
@@ -282,12 +478,68 @@ async function discoverModels(provider: ProviderVO) {
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button :disabled="saving" @click="dialogOpen = false">{{
-          t("common.cancel")
-        }}</el-button>
-        <el-button type="primary" :loading="saving" @click="saveProvider">{{
-          t("common.save")
-        }}</el-button>
+        <el-button :disabled="saving" @click="dialogOpen = false">
+          {{ t("common.cancel") }}
+        </el-button>
+        <el-button type="primary" :loading="saving" @click="saveProvider">
+          {{ t("common.save") }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="modelDialogOpen"
+      :title="editingModel ? settingsT('configureReasoning') : t('assistantSettings.addModel')"
+      width="460px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!savingModel"
+      :show-close="!savingModel"
+      destroy-on-close
+    >
+      <el-form
+        ref="model-form"
+        :model="modelForm"
+        :rules="modelRules"
+        label-position="top"
+        :disabled="savingModel"
+        @submit.prevent="saveModel"
+      >
+        <template v-if="!editingModel">
+          <el-form-item :label="t('assistantSettings.modelName')" prop="modelName">
+            <el-input v-model="modelForm.modelName" placeholder="deepseek-v4-1-flash-1017" />
+          </el-form-item>
+        </template>
+        <template v-else>
+          <p class="m-0 mb-4 font-mono text-[13px] text-[var(--ep-text-color-secondary)]">
+            {{ editingModel.model_name }}
+          </p>
+          <el-form-item :label="settingsT('reasoningEfforts')">
+            <el-checkbox-group v-model="modelForm.reasoningEfforts">
+              <el-checkbox v-for="effort in efforts" :key="effort" :value="effort">
+                {{ settingsT(effort) }}
+              </el-checkbox>
+            </el-checkbox-group>
+          </el-form-item>
+          <el-form-item :label="settingsT('defaultEffort')">
+            <el-select v-model="modelForm.defaultEffort" class="w-full">
+              <el-option value="" :label="settingsT('noDefaultEffort')" />
+              <el-option
+                v-for="effort in modelForm.reasoningEfforts"
+                :key="effort"
+                :value="effort"
+                :label="settingsT(effort)"
+              />
+            </el-select>
+          </el-form-item>
+        </template>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="savingModel" @click="modelDialogOpen = false">
+          {{ t("common.cancel") }}
+        </el-button>
+        <el-button type="primary" :loading="savingModel" @click="saveModel">
+          {{ t("common.save") }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

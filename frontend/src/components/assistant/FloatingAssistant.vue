@@ -153,8 +153,8 @@ function onWindowResize() {
 onMounted(() => window.addEventListener("resize", onWindowResize));
 onUnmounted(() => window.removeEventListener("resize", onWindowResize));
 const { data: capabilities } = useQuery({
-  queryKey: computed(() => assistantChatKeys.capabilities(auth.user?.id)),
-  queryFn: ({ signal }) => listAssistantCapabilities(signal),
+  queryKey: computed(() => assistantChatKeys.capabilities(auth.user?.id, "platform")),
+  queryFn: ({ signal }) => listAssistantCapabilities(signal, "platform"),
   enabled: computed(() => open.value && !!auth.user),
 });
 
@@ -184,6 +184,7 @@ const {
   stop,
 } = useAssistantChat({
   context: () => page.value.context,
+  mode: "platform",
   historyChanged: () => {
     void loadHistory();
   },
