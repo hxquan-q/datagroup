@@ -11,5 +11,6 @@ public interface AssistantModelAdapter {
 
     JsonNode complete(Map<String, Object> payload, Duration timeout);
 
-    void stream(Map<String, Object> payload, Duration timeout, Consumer<JsonNode> events);
+    void stream(AssistantConfigService.ChatModel model, Map<String, Object> payload,
+                Duration timeout, Consumer<JsonNode> events);
 }

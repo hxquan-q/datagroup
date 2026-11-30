@@ -78,14 +78,16 @@ class QueryMetricExecutorTest {
     void queriesMetricByCode() {
         SqlExecution sqlExecution = new SqlExecution("SELECT * FROM quality_daily WHERE date >= ?",
             List.of(StatementResult.select(List.of("fpy"), List.of(List.of(95.46)), false)),
-            List.of("2026-09-01"));
+            List.of("2026-09-01"), Map.of("start_date", com.dati.common.template.PreparedSql.ParameterUse.VALUE,
+                "enabled", com.dati.common.template.PreparedSql.ParameterUse.PRESENT));
         when(parameterizedSqlExecutor.execute(any())).thenReturn(sqlExecution);
 
         long deadline = 123L;
         ToolExecutionContext ctx = new ToolExecutionContext(
             "svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
             new com.dati.mcp.domain.model.param.QueryMetricArgs(
-                "quality_daily_fpy", Map.of("start_date", "2026-09-01"), List.of("workshop")),
+                "quality_daily_fpy", Map.of("start_date", "2026-09-01",
+                    "unused", Map.of("arbitrary", "not a query input"), "enabled", "private nonempty text"), List.of("workshop")),
             List.of(), List.of(metric()), List.of(), deadline);
 
         MetricExecution result = (MetricExecution) executor.execute(ctx);
@@ -95,6 +97,10 @@ class QueryMetricExecutorTest {
         assertThat(result.metric().revision()).isEqualTo(3);
         assertThat(result.parameters()).containsEntry("start_date", "2026-09-01");
         assertThat(result.execution()).isSameAs(sqlExecution);
+        assertThat(result.replayArguments().metric()).isEqualTo("metric-1");
+        assertThat(result.replayArguments().arguments()).containsExactlyInAnyOrderEntriesOf(Map.of("start_date", "2026-09-01", "enabled", true));
+        assertThat(result.replayArguments().dimensions()).containsExactly("workshop");
+        assertThat(com.dati.common.JsonUtils.toJson(result)).doesNotContain("replay_arguments", "used_parameters");
 
         ArgumentCaptor<ToolExecutionContext> captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
         verify(parameterizedSqlExecutor).execute(captor.capture());

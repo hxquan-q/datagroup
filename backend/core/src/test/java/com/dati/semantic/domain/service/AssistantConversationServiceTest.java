@@ -1,6 +1,10 @@
 package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
+import com.dati.semantic.domain.model.AssistantPageContext;
+import com.dati.semantic.domain.model.AssistantTrace;
+import com.dati.semantic.repository.po.AssistantMessagePO.Feedback;
 import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
@@ -14,7 +18,14 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +36,8 @@ import static org.mockito.Mockito.verify;
 @ActiveProfiles("test")
 @Import({AssistantConversationService.class, AssistantProposalService.class})
 class AssistantConversationServiceTest {
+    private static final Duration TIMEOUT = Duration.ofSeconds(90);
+
     @Autowired
     private AssistantConversationService service;
     @Autowired
@@ -39,11 +52,13 @@ class AssistantConversationServiceTest {
     @Test
     void proposalDecisionsUseTheStoredChangeAndKeepApplicationAudit() {
         var conversation = service.create("alice");
-        var turn = service.start("alice", conversation.id(), "Change FPY", false, null, java.time.Duration.ofSeconds(90));
+        var turn = service.start("alice", conversation.id(), "Change FPY", false, null, null, TIMEOUT);
         var draft = new Proposal("metric", "m1", "FPY", "description", "old", "new", "test", "v1");
-        var saved = service.finish("alice", turn, new ChatReply("Drafted", List.of(draft, draft), true, AssistantArtifacts.EMPTY));
+        var saved = service.finish("alice", turn, new ChatReply("Drafted", List.of(draft, draft), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
         String applied = saved.turn().proposals().getFirst().id();
         String rejected = saved.turn().proposals().getLast().id();
+        assertThat(service.read("alice", conversation.id()).turns()).singleElement()
+            .satisfies(item -> assertThat(item.proposals()).containsExactlyElementsOf(saved.turn().proposals()));
 
         assertThatThrownBy(() -> proposalService.decide("bob", applied, true)).isInstanceOf(DatiException.class);
         assertThat(proposalService.decide("alice", applied, true).status().name()).isEqualTo("APPLIED");
@@ -59,16 +74,18 @@ class AssistantConversationServiceTest {
     @Test
     void conversationIsOwnedAndASecondTurnReceivesPersistedHistory() {
         var conversation = service.create("alice");
-        var first = service.start("alice", conversation.id(), "Find yield", false, null, java.time.Duration.ofSeconds(90));
-        var query = new QueryReference("query", "service", Map.of("metric", "m1"));
+        var first = service.start("alice", conversation.id(), "Find yield", false, null, null, TIMEOUT);
+        var query = new QueryReference("query", "service", Map.of("metric", "m1", "arguments", Map.of("line", "L1")));
         var artifacts = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")),
             List.of(new QueryResult(List.of("yield"), List.of(List.of(17)), false)), List.of(query));
-        assertThat(service.finish("alice", first, new ChatReply("Found yield", List.of(), true, artifacts)).turn().artifacts())
-            .isEqualTo(artifacts);
+        assertThat(service.finish("alice", first, new ChatReply("Found yield", List.of(), true, artifacts, AssistantTrace.EMPTY)).turn().artifacts())
+            .isEqualTo(artifacts.forClient());
         entityManager.flush();
         entityManager.clear();
-        assertThat(service.read("alice", conversation.id()).turns()).singleElement()
-            .satisfies(turn -> assertThat(turn.artifacts()).isEqualTo(artifacts.persisted().view()));
+        assertThat(service.read("alice", conversation.id()).turns()).singleElement().satisfies(turn -> {
+            assertThat(turn.artifacts()).isEqualTo(artifacts.persisted().view());
+            assertThat(turn.artifacts().queries().getFirst().arguments()).isEqualTo(Map.of("metric", "m1"));
+        });
         assertThat(service.queryReference("alice", conversation.id(), first.turnId(), "query")).isEqualTo(query);
         assertThatThrownBy(() -> service.queryReference("bob", conversation.id(), first.turnId(), "query"))
             .isInstanceOf(DatiException.class);
@@ -79,50 +96,218 @@ class AssistantConversationServiceTest {
         assertThat(service.list("bob")).isEmpty();
         assertThatThrownBy(() -> service.read("bob", conversation.id())).isInstanceOf(DatiException.class);
 
-        var second = service.start("alice", conversation.id(), "Inspect it", false, null, java.time.Duration.ofSeconds(90));
+        var second = service.start("alice", conversation.id(), "Inspect it", false, null, null, TIMEOUT);
         assertThat(second.history()).extracting(message -> message.get("content"))
             .containsExactly("Find yield", "Found yield", "Inspect it");
     }
 
     @Test
-    void aFailedReplacementKeepsTheAnswerAndProposalsUntilASuccessfulRetry() {
-        var conversation = service.create("alice");
-        var first = service.start("alice", conversation.id(), "Find yield", false, null, java.time.Duration.ofSeconds(90));
-        var draft = new Proposal("metric", "m1", "FPY", "description", "old", "new", "test", "v1");
-        var original = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")), List.of(), List.of());
-        var result = service.finish("alice", first, new ChatReply("Original", List.of(draft, draft, draft), true, original));
-        var pending = result.turn().proposals().get(0).id();
-        var applied = result.turn().proposals().get(1).id();
-        var rejected = result.turn().proposals().get(2).id();
+    void editingEarlierTurnReusesContextAndTruncatesMessagesAndUnappliedProposals() {
+        var session = service.create("alice").id();
+        var context = new AssistantPageContext(null, "mcp-original", null, null);
+        var first = service.start("alice", session, "Find yield", false, null, context, TIMEOUT);
+        var draft = new Proposal("metric", "m1", "Yield", "description", "old", "new", "test", "v1");
+        var firstResult = service.finish("alice", first, new ChatReply("Original", List.of(draft), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+        var pending = firstResult.turn().proposals().getFirst().id();
+        service.setFeedback("alice", firstResult.turn().replyId(), Feedback.UP);
+        var second = service.start("alice", session, "Follow-up", false, null, null, TIMEOUT);
+        var secondResult = service.finish("alice", second, new ChatReply("Follow-up answer", List.of(draft, draft), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+        var applied = secondResult.turn().proposals().getFirst().id();
+        var removed = secondResult.turn().proposals().getLast().id();
         proposalService.decide("alice", applied, true);
-        proposalService.decide("alice", rejected, false);
-
-        var retry = service.start("alice", conversation.id(), null, true, null, java.time.Duration.ofSeconds(90));
-        service.fail("alice", retry);
-        assertThat(service.read("alice", conversation.id()).turns()).singleElement().satisfies(turn -> {
-            assertThat(turn.reply()).isEqualTo("Original");
-            assertThat(turn.artifacts()).isEqualTo(original);
-            assertThat(turn.proposals()).hasSize(3);
-        });
-
-        var replacement = service.start("alice", conversation.id(), null, true, null, java.time.Duration.ofSeconds(90));
-        var replaced = service.finish("alice", replacement, new ChatReply("Replacement", List.of(), true, AssistantArtifacts.EMPTY));
-        assertThat(replaced.turn().reply()).isEqualTo("Replacement");
-        assertThat(replaced.turn().proposals()).extracting(proposal -> proposal.id()).containsExactlyInAnyOrder(applied, rejected);
         entityManager.flush();
         entityManager.clear();
+
+        var edit = service.start("alice", session, "Find weekly yield", false, first.turnId(),
+            new AssistantPageContext("ignored", null, null, null), TIMEOUT);
+        assertThat(edit.turnId()).isEqualTo(first.turnId());
+        assertThat(edit.context()).isEqualTo(context);
+        assertThat(edit.history()).containsExactly(Map.of("role", "user", "content", "Find weekly yield"));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(service.read("alice", session).turns()).singleElement().satisfies(turn -> {
+            assertThat(turn.status()).isEqualTo(AssistantConversationService.Status.RUNNING);
+            assertThat(turn.replyId()).isNull();
+            assertThat(turn.proposals()).isEmpty();
+        });
         assertThat(proposals.findById(pending).orElseThrow().getStatus().name()).isEqualTo("SUPERSEDED");
+        assertThat(proposals.findById(removed)).isEmpty();
+        assertThat(proposals.findById(applied)).isPresent();
+        assertThatThrownBy(() -> service.setFeedback("alice", firstResult.turn().replyId(), Feedback.UP))
+            .isInstanceOf(DatiException.class);
+        service.fail("alice", edit);
+        var retry = service.start("alice", session, null, true, first.turnId(), null, TIMEOUT);
+        assertThat(retry.history()).isEqualTo(edit.history());
+        assertThat(retry.context()).isEqualTo(context);
+        service.fail("alice", edit);
+        var replacement = service.finish("alice", retry, new ChatReply("Replacement", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+        assertThat(replacement.turn().replyId()).isNotEqualTo(firstResult.turn().replyId());
+        assertThat(replacement.turn().feedback()).isNull();
+    }
+
+    @Test
+    void rejectsForeignAndUnknownTurnIdsAndStoresOwnerFeedbackWithTheReply() {
+        var session = service.create("alice").id();
+        var otherSession = service.create("alice").id();
+        var turn = service.start("alice", session, "Find yield", false, null, null, TIMEOUT);
+        var trace = new AssistantTrace("Checking the catalog", List.of());
+        var result = service.finish("alice", turn, new ChatReply("Found it", List.of(), true, AssistantArtifacts.EMPTY, trace));
+        var reply = result.turn().replyId();
+        assertThat(result.turn().trace()).isEqualTo(trace);
+        assertNotFound(() -> service.start("alice", otherSession, null, true, turn.turnId(), null, TIMEOUT));
+        assertNotFound(() -> service.start("bob", session, null, true, turn.turnId(), null, TIMEOUT));
+        assertNotFound(() -> service.start("alice", session, null, true, "missing", null, TIMEOUT));
+        assertNotFound(() -> service.setFeedback("bob", reply, Feedback.UP));
+        assertNotFound(() -> service.setFeedback("alice", turn.turnId(), Feedback.UP));
+
+        service.setFeedback("alice", reply, Feedback.DOWN);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(service.read("alice", session).turns()).singleElement().satisfies(saved -> {
+            assertThat(saved.replyId()).isEqualTo(reply);
+            assertThat(saved.feedback()).isEqualTo(Feedback.DOWN);
+            assertThat(saved.trace()).isEqualTo(trace);
+        });
+        service.setFeedback("alice", reply, null);
+        assertThat(service.read("alice", session).turns().getFirst().feedback()).isNull();
+    }
+
+    private void assertNotFound(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(DatiException.class,
+            ex -> assertThat(ex.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    void searchesNonEmptyOwnedSessionsByLiteralTitleIgnoringCase() {
+        var session = service.create("alice").id();
+        var foreign = service.create("bob").id();
+        service.create("alice");
+        service.start("alice", session, "Q4 Yield_Review", false, null, null, TIMEOUT);
+        service.start("bob", foreign, "Q4 Yield_Review", false, null, null, TIMEOUT);
+        assertThat(service.list("alice", "yIeLd_")).extracting(AssistantConversationService.Conversation::id)
+            .containsExactly(session);
+        assertThat(service.list("alice", "Yield%")).isEmpty();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void concurrentStartsAllowExactlyOneCommittedTurnAndBlockAnEditUntilItEnds() throws Exception {
+        var session = service.create("alice").id();
+        var first = service.start("alice", session, "Earlier", false, null, null, TIMEOUT);
+        service.finish("alice", first, new ChatReply("Earlier answer", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            java.util.concurrent.Callable<Object> submit = () -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                try {
+                    return service.start("alice", session, "Follow-up", false, null, null, TIMEOUT);
+                } catch (DatiException e) {
+                    return e.getCode();
+                }
+            };
+            var a = pool.submit(submit);
+            var b = pool.submit(submit);
+            var outcomes = List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS));
+            assertThat(outcomes).contains(ErrorCode.SM_ASSISTANT_CONFLICT);
+            var winner = outcomes.stream().filter(AssistantConversationService.StartedTurn.class::isInstance)
+                .map(AssistantConversationService.StartedTurn.class::cast).findFirst().orElseThrow();
+            try {
+                assertThat(service.read("alice", session).turns()).hasSize(2);
+                assertThatThrownBy(() -> service.start("alice", session, "Edit", false, first.turnId(), null, TIMEOUT))
+                    .isInstanceOfSatisfying(DatiException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo(ErrorCode.SM_ASSISTANT_CONFLICT));
+            } finally {
+                service.fail("alice", winner);
+            }
+        } finally {
+            service.delete("alice", session);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void cancellationClearsTheCommittedAttemptWithoutAStreamAndIgnoresStaleWorkerCleanup() throws Exception {
+        var session = service.create("alice").id();
+        var first = service.start("alice", session, "Find yield", false, null, null, TIMEOUT);
+        try {
+            assertThat(service.cancelActive("bob", session, first.attemptId())).isNull();
+            assertThat(service.isActive("alice", first)).isTrue();
+            assertThat(service.cancelActive("alice", session, first.attemptId())).isEqualTo(first.attemptId());
+            assertThat(service.isActive("alice", first)).isFalse();
+            assertThat(service.read("alice", session).turns().getFirst().status())
+                .isEqualTo(AssistantConversationService.Status.FAILED);
+            var racing = service.start("alice", session, null, true, null, null, TIMEOUT);
+            var barrier = new CyclicBarrier(2);
+            try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+                var workerFinally = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    service.fail("alice", racing);
+                    return null;
+                });
+                var cancelEndpoint = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    return service.cancelActive("alice", session, racing.attemptId());
+                });
+                String canceled = cancelEndpoint.get(10, TimeUnit.SECONDS);
+                assertThat(canceled == null || canceled.equals(racing.attemptId())).isTrue();
+                var next = service.start("alice", session, null, true, null, null, TIMEOUT);
+                workerFinally.get(10, TimeUnit.SECONDS);
+                service.fail("alice", racing);
+                assertThat(service.cancelActive("alice", session, racing.attemptId())).isNull();
+                assertThat(service.isActive("alice", next)).isTrue();
+            }
+        } finally {
+            service.cancelActive("alice", session, null);
+            service.delete("alice", session);
+        }
+    }
+
+    @Test
+    void oldRetryKeepsTheAnswerFeedbackAndProposalUntilASuccessfulReplacement() {
+        var session = service.create("alice").id();
+        var first = service.start("alice", session, "Find yield", false, null, null, TIMEOUT);
+        var draft = new Proposal("metric", "m1", "Yield", "description", "old", "new", "test", "v1");
+        var original = service.finish("alice", first,
+            new ChatReply("Original answer", List.of(draft), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY)).turn();
+        service.setFeedback("alice", original.replyId(), Feedback.UP);
+
+        var retry = service.start("alice", session, null, true, null, null, TIMEOUT);
+        assertThat(service.read("alice", session).turns().getFirst()).satisfies(turn -> {
+            assertThat(turn.status()).isEqualTo(AssistantConversationService.Status.RUNNING);
+            assertThat(turn.replyId()).isEqualTo(original.replyId());
+            assertThat(turn.proposals()).isEqualTo(original.proposals());
+        });
+        service.cancelActive("alice", session, null);
+        assertThat(service.read("alice", session).turns().getFirst())
+            .isEqualTo(new AssistantConversationService.Turn(first.turnId(), "Find yield", original.reply(),
+                AssistantConversationService.Status.SUCCEEDED, original.proposals(), AssistantArtifacts.EMPTY,
+                original.replyId(), Feedback.UP, AssistantTrace.EMPTY));
+
+        var unavailable = service.start("alice", session, null, true, null, null, TIMEOUT);
+        assertThat(service.finish("alice", unavailable,
+            new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY)).turn().replyId())
+            .isEqualTo(original.replyId());
+        var succeeds = service.start("alice", session, null, true, null, null, TIMEOUT);
+        var replacement = service.finish("alice", succeeds,
+            new ChatReply("Replacement", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY)).turn();
+        assertThat(replacement.reply()).isEqualTo("Replacement");
+        assertThat(replacement.replyId()).isNotEqualTo(original.replyId());
+        assertThat(replacement.proposals()).isEmpty();
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(proposals.findById(original.proposals().getFirst().id()).orElseThrow().getStatus().name())
+            .isEqualTo("SUPERSEDED");
     }
 
     @Test
     void retryReusesTheLastPromptWithoutAddingADuplicateTurn() {
         var conversation = service.create("alice");
-        var first = service.start("alice", conversation.id(), "Find yield", false, null, java.time.Duration.ofSeconds(90));
+        var first = service.start("alice", conversation.id(), "Find yield", false, null, null, TIMEOUT);
         service.fail("alice", first);
 
-        var retry = service.start("alice", conversation.id(), null, true, null, java.time.Duration.ofSeconds(90));
+        var retry = service.start("alice", conversation.id(), null, true, null, null, TIMEOUT);
         assertThat(retry.turnId()).isEqualTo(first.turnId());
-        service.finish("alice", retry, new ChatReply("Found it", List.of(), true, AssistantArtifacts.EMPTY));
+        service.finish("alice", retry, new ChatReply("Found it", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
         assertThat(service.read("alice", conversation.id()).turns()).hasSize(1);
         service.delete("alice", conversation.id());
         assertThat(service.list("alice")).isEmpty();

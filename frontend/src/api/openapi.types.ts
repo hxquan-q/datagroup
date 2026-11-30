@@ -1061,6 +1061,291 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assistant/messages/{id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setAssistantMessageFeedback"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["settings"];
+        put: operations["updateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/admin/providers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateProvider"];
+        post?: never;
+        delete: operations["deleteProvider"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAssistantSessions"];
+        put?: never;
+        post: operations["createAssistantSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/sessions/{id}/turns/{turnId}/queries/{queryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rerunAssistantQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/proposals/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rejectAssistantProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/proposals/{id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyAssistantProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Streams ready ({attempt_id}), delta and reasoning (both with {text}), tool, done, and failed events.
+         *     Reasoning text is a fixed progress message, never model reasoning text.
+         *     Tool events contain id, name and phase (start or end). End adds status (succeeded or failed),
+         *     an output summary and duration_ms; raw arguments and result rows are not included in tool events.
+         *     Done contains turn and llm_configured. Failed contains message, code and status.
+         *     An explicit turn_id preserves that turn's context, replaces the answer and removes later turns.
+         *     A retry without turn_id keeps the latest answer until the replacement succeeds.
+         *     Omit model_id to use the default. An explicit reasoning_effort must be supported by the selected model.
+         *     If MCP is disabled, a service context still restricts catalog access, but query tools are unavailable.
+         */
+        post: operations["streamAssistantChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/admin/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["providers"];
+        put?: never;
+        post: operations["createProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/admin/providers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/admin/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["models"];
+        put?: never;
+        post: operations["createModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/admin/models/{id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setDefault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssistantSession"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteAssistantSession"];
+        options?: never;
+        head?: never;
+        patch: operations["renameAssistantSession"];
+        trace?: never;
+    };
+    "/v1/assistant/admin/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["access_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/sessions/{id}/active-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Cancels the matching attempt. A stale attempt ID is a no-op; omit it to cancel the current turn. */
+        delete: operations["cancelAssistantTurn"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/admin/models/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteModel"];
+        options?: never;
+        head?: never;
+        /** @description Enabling a model explicitly confirms it can serve chat. Discovery alone does not confirm chat capability. */
+        patch: operations["updateAssistantModel"];
+        trace?: never;
+    };
+    "/v1/assistant/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssistantCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2247,6 +2532,194 @@ export interface components {
             terms?: number;
             /** Format: int64 */
             field_values?: number;
+        };
+        SettingsRequest: {
+            public_base_url?: string;
+            /** @enum {string} */
+            access_scope?: "LOCAL" | "LAN" | "PUBLIC";
+        };
+        FeedbackRequest: {
+            /** @enum {string|null} */
+            feedback: "UP" | "DOWN" | null;
+        };
+        ProviderRequest: {
+            name?: string;
+            base_url?: string;
+            api_key?: string;
+            enabled?: boolean;
+            description?: string;
+        };
+        Conversation: {
+            id?: string;
+            title?: string;
+            updated_at?: string;
+        };
+        QueryResult: {
+            columns?: string[];
+            rows?: unknown[][];
+            truncated?: boolean;
+        };
+        Proposal: {
+            kind?: string;
+            target_id?: string;
+            target_name?: string;
+            field?: string;
+            current_value?: string;
+            proposed_value?: string;
+            reason?: string;
+            object_version?: string;
+        };
+        SavedProposal: {
+            id?: string;
+            /** @enum {string} */
+            status?: "PENDING" | "APPLIED" | "REJECTED" | "SUPERSEDED";
+            change?: components["schemas"]["Proposal"];
+        };
+        AssistantPageContext: {
+            subject_id?: string;
+            mcp_service_id?: string;
+            datasource_id?: string;
+            table_id?: string;
+        };
+        ChatRequest: {
+            conversation_id?: string;
+            message?: string;
+            retry?: boolean;
+            context?: components["schemas"]["AssistantPageContext"];
+            /** @description User message ID of the turn to edit or retry. Retry defaults to the latest turn. */
+            turn_id?: string;
+            model_id?: string;
+            /** @enum {string} */
+            reasoning_effort?: "low" | "medium" | "high";
+        };
+        ErrorResponse: {
+            code?: string;
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+        };
+        TestResponse: {
+            ok?: boolean;
+            models?: string[];
+        };
+        ModelRequest: {
+            provider_id?: string;
+            model_name?: string;
+        };
+        RenameRequest: {
+            title?: string;
+        };
+        AssistantArtifacts: {
+            sources?: components["schemas"]["Source"][];
+            results?: components["schemas"]["QueryResult"][];
+            queries?: components["schemas"]["QueryReference"][];
+        };
+        AssistantTrace: {
+            reasoning?: string | null;
+            tools?: components["schemas"]["Tool"][];
+        };
+        ConversationDetail: {
+            conversation?: components["schemas"]["Conversation"];
+            turns?: components["schemas"]["Turn"][];
+        };
+        QueryReference: {
+            id?: string;
+            service_id?: string;
+            arguments?: {
+                [key: string]: unknown;
+            };
+        };
+        Source: {
+            kind?: string;
+            id?: string;
+            label?: string;
+            subject_id?: string;
+        };
+        Tool: {
+            id?: string;
+            name?: string;
+            arguments?: string | null;
+            /** @enum {string} */
+            status?: "succeeded" | "failed";
+            output?: string;
+            /** Format: int64 */
+            duration_ms?: number;
+        };
+        Turn: {
+            id?: string;
+            message?: string;
+            reply?: string | null;
+            /** @enum {string} */
+            status?: "FAILED" | "RUNNING" | "SUCCEEDED";
+            proposals?: components["schemas"]["SavedProposal"][];
+            artifacts?: components["schemas"]["AssistantArtifacts"];
+            reply_id?: string | null;
+            /** @enum {string|null} */
+            feedback?: "UP" | "DOWN" | null;
+            trace?: components["schemas"]["AssistantTrace"];
+        };
+        ProviderVO: {
+            id?: string;
+            name?: string;
+            base_url?: string;
+            api_key_masked?: string;
+            enabled?: boolean;
+            description?: string;
+        };
+        ModelVO: {
+            id?: string;
+            provider_id?: string;
+            model_name?: string;
+            is_default?: boolean;
+            enabled?: boolean;
+            chat_capable?: boolean;
+            reasoning_efforts?: ("low" | "medium" | "high")[];
+            /** @enum {string|null} */
+            default_reasoning_effort?: "low" | "medium" | "high" | null;
+        };
+        AssistantSettingsRequest: {
+            system_prompt?: string;
+            /** Format: int32 */
+            max_rounds?: number;
+            /** Format: int32 */
+            timeout_seconds?: number;
+            commands_enabled?: boolean;
+            mcp_enabled?: boolean;
+        };
+        ModelPatch: {
+            enabled?: boolean;
+            reasoning_efforts?: ("low" | "medium" | "high")[];
+            /**
+             * @description Omit to preserve; use null to clear.
+             * @enum {string|null}
+             */
+            default_reasoning_effort?: "low" | "medium" | "high" | null;
+        };
+        AvailableModel: {
+            id?: string;
+            name?: string;
+            provider_name?: string;
+            is_default?: boolean;
+            reasoning_efforts?: ("low" | "medium" | "high")[];
+            /** @enum {string|null} */
+            default_reasoning_effort?: "low" | "medium" | "high" | null;
+        };
+        Capabilities: {
+            models?: components["schemas"]["AvailableModel"][];
+            commands_enabled?: boolean;
+            mcp_enabled?: boolean;
+        };
+        AssistantSettingsVO: {
+            system_prompt?: string;
+            /** Format: int32 */
+            max_rounds?: number;
+            /** Format: int32 */
+            timeout_seconds?: number;
+            effective_source?: string;
+            effective_model?: string;
+            configured?: boolean;
+            commands_enabled?: boolean;
+            mcp_enabled?: boolean;
         };
     };
     responses: never;
@@ -3479,6 +3952,7 @@ export interface operations {
                 pageReq: components["schemas"]["PageReq"];
                 keyword?: string;
                 status?: "DRAFT" | "PUBLISHED" | "DISABLED";
+                editable?: boolean;
             };
             header?: never;
             path?: never;
@@ -4575,6 +5049,589 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RebuildResult"];
+                };
+            };
+        };
+    };
+    setAssistantMessageFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AssistantSettingsVO"];
+                };
+            };
+        };
+    };
+    updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    deleteProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAssistantSessions: {
+        parameters: {
+            query?: {
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Conversation"][];
+                };
+            };
+        };
+    };
+    createAssistantSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Conversation"];
+                };
+            };
+        };
+    };
+    rerunAssistantQuery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                turnId: string;
+                queryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Governed query results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryResult"][];
+                };
+            };
+            /** @description MCP queries are disabled */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rejectAssistantProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SavedProposal"];
+                };
+            };
+        };
+    };
+    applyAssistantProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SavedProposal"];
+                };
+            };
+        };
+    };
+    streamAssistantChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Assistant event stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Invalid model or reasoning effort */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The session already has a running turn */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProviderVO"][];
+                };
+            };
+        };
+    };
+    createProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    testProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TestResponse"];
+                };
+            };
+        };
+    };
+    models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ModelVO"][];
+                };
+            };
+        };
+    };
+    createModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    setDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    getAssistantSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationDetail"];
+                };
+            };
+        };
+    };
+    deleteAssistantSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    renameAssistantSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Conversation"];
+                };
+            };
+        };
+    };
+    access_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+        };
+    };
+    cancelAssistantTurn: {
+        parameters: {
+            query?: {
+                attempt_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attempt settled or already inactive */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateAssistantModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ModelVO"];
+                };
+            };
+        };
+    };
+    getAssistantCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Capabilities"];
                 };
             };
         };

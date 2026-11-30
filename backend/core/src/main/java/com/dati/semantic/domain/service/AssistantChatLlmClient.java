@@ -11,14 +11,12 @@ import java.util.function.Consumer;
  */
 public interface AssistantChatLlmClient {
 
-    boolean configured();
-
     /**
      * Runs one chat completion round. Returns either assistant content or the
      * tool calls the model requested (or both, depending on the provider).
      */
-    ChatResult chat(List<Map<String, Object>> messages, List<Map<String, Object>> tools,
-                    Duration timeout, Consumer<String> deltas);
+    ChatResult chat(AssistantConfigService.ChatModel model, List<Map<String, Object>> messages, List<Map<String, Object>> tools,
+                    Duration timeout, Consumer<String> deltas, Consumer<String> reasoning);
 
     record ToolCall(String id, String name, String argumentsJson) {
     }

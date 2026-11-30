@@ -37,13 +37,18 @@ public class OpenAiAssistantModelAdapter implements AssistantModelAdapter {
 
     @Override
     public JsonNode complete(Map<String, Object> payload, Duration timeout) {
-        String body = send(payload, timeout, false, HttpResponse.BodyHandlers.ofString());
+        String body = send(configService.resolve(), payload, timeout, false, HttpResponse.BodyHandlers.ofString());
         return JsonUtils.parseJson(body);
     }
 
     @Override
-    public void stream(Map<String, Object> payload, Duration timeout, Consumer<JsonNode> events) {
-        try (Stream<String> body = send(payload, timeout, true, HttpResponse.BodyHandlers.ofLines())) {
+    public void stream(AssistantConfigService.ChatModel model, Map<String, Object> payload,
+                       Duration timeout, Consumer<JsonNode> events) {
+        Map<String, Object> streamPayload = new LinkedHashMap<>(payload);
+        if (model.reasoningEffort() != null) {
+            streamPayload.put("reasoning_effort", model.reasoningEffort().name());
+        }
+        try (Stream<String> body = send(model.config(), streamPayload, timeout, true, HttpResponse.BodyHandlers.ofLines())) {
             var lines = body.iterator();
             StringBuilder event = new StringBuilder();
             while (lines.hasNext()) {
@@ -68,23 +73,23 @@ public class OpenAiAssistantModelAdapter implements AssistantModelAdapter {
         }
     }
 
-    private <T> T send(Map<String, Object> payload, Duration timeout, boolean stream,
-                       HttpResponse.BodyHandler<T> handler) {
+    private <T> T send(AssistantConfigService.EffectiveConfig config, Map<String, Object> payload,
+                       Duration timeout, boolean stream, HttpResponse.BodyHandler<T> handler) {
         Map<String, Object> body = new LinkedHashMap<>(payload);
-        var config = configService.resolve();
         if (!config.usable()) throw new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED);
         body.put("model", config.model());
         if (stream) body.put("stream", true);
         var completions = URI.create(config.baseUrl().replaceFirst("/+$", "") + "/chat/completions");
-        HttpRequest request = HttpRequest.newBuilder(completions)
+        var request = HttpRequest.newBuilder(completions)
             .timeout(timeout)
             .header("Content-Type", "application/json")
             .header("Accept", stream ? "text/event-stream" : "application/json")
-            .header("Authorization", "Bearer " + config.apiKey())
-            .POST(HttpRequest.BodyPublishers.ofString(JsonUtils.toJson(body)))
-            .build();
+            .POST(HttpRequest.BodyPublishers.ofString(JsonUtils.toJson(body)));
+        if (config.apiKey() != null && !config.apiKey().isBlank()) {
+            request.header("Authorization", "Bearer " + config.apiKey());
+        }
         try {
-            HttpResponse<T> response = http.send(request, handler);
+            HttpResponse<T> response = http.send(request.build(), handler);
             if (response.statusCode() != 200) {
                 if (response.body() instanceof Stream<?> lines) lines.close();
                 log.warn("Assistant model request failed with status {}", response.statusCode());

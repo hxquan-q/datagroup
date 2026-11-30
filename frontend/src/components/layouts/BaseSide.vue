@@ -6,6 +6,7 @@ import {
   FlaskConical,
   Layers,
   LayoutDashboard,
+  MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
   PlugZap,
@@ -44,6 +45,12 @@ const navItems = computed(() => [
     path: "/",
     label: t("layout.side.overview"),
     icon: LayoutDashboard,
+    exact: true,
+  },
+  {
+    path: "/chat",
+    label: t("layout.side.chat"),
+    icon: MessagesSquare,
     exact: true,
   },
   {

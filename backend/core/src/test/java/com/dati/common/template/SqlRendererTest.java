@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -21,6 +22,14 @@ class SqlRendererTest {
     void setUp() { parser = new HandlebarsStyleParser(); renderer = new SqlRenderer(); }
 
     // ---- 纯文本 ----
+    @Test
+    void tracksEvaluatedFiltersButNotInputsToInactiveBranches() {
+        var rendered = renderer.render(parser.parse("a={{base}} {{#if flag}}AND b={{nested}}{{/if}}"),
+            Map.of("base", "value", "flag", "", "nested", "unused"));
+        assertEquals(Map.of("base", PreparedSql.ParameterUse.VALUE, "flag", PreparedSql.ParameterUse.EMPTY),
+            rendered.usedParameters());
+    }
+
     @Test @DisplayName("plain text → as-is, no binding")
     void testPlainText() {
         PreparedSql r = renderer.render(parser.parse("SELECT * FROM t"), Map.of());

@@ -6,23 +6,29 @@ import com.dati.common.JsonUtils;
 import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantPageContext;
+import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
 import com.dati.semantic.domain.service.AssistantChatService.Proposal;
 import com.dati.semantic.repository.dao.AssistantSessionDAO;
+import com.dati.semantic.repository.dao.AssistantSessionDAO.ConversationRow;
 import com.dati.semantic.repository.dao.AssistantProposalDAO;
 import com.dati.semantic.repository.dao.AssistantMessageDAO;
 import com.dati.semantic.repository.po.AssistantSessionPO;
 import com.dati.semantic.repository.po.AssistantProposalPO;
 import com.dati.semantic.repository.po.AssistantMessagePO;
+import com.dati.semantic.repository.po.AssistantMessagePO.Feedback;
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.Duration;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.stream.Collectors;
 
 import static com.dati.semantic.domain.service.AssistantConversationService.Status.FAILED;
@@ -36,16 +42,20 @@ public class AssistantConversationService {
 
     public record Conversation(String id, String title, String updatedAt) {}
     public record ConversationDetail(Conversation conversation, List<Turn> turns) {}
-    public record Turn(String id, String message, String reply, Status status,
-                       List<SavedProposal> proposals, AssistantArtifacts artifacts) {}
-    public record StartedTurn(String conversationId, String turnId, Instant expiresAt,
+    public record Turn(String id, String message, @Schema(nullable = true) String reply, Status status,
+                       List<SavedProposal> proposals, AssistantArtifacts artifacts,
+                       @Schema(nullable = true) String replyId, @Schema(nullable = true) Feedback feedback,
+                       AssistantTrace trace) {}
+    public record StartedTurn(String conversationId, String turnId, String attemptId,
                               AssistantPageContext context, List<Map<String, String>> history) {}
     public record TurnResult(Turn turn, boolean llmConfigured) {}
     public record SavedProposal(String id, AssistantProposalPO.Status status, Proposal change) {}
 
     private record Messages(AssistantMessagePO prompt, AssistantMessagePO answer) {
         Status status() {
-            if (prompt.getAttemptExpiresAt() != null && prompt.getAttemptExpiresAt().isAfter(Instant.now())) return RUNNING;
+            if (prompt.getAttemptExpiresAt() != null && prompt.getAttemptExpiresAt().isAfter(Instant.now())) {
+                return RUNNING;
+            }
             return answer == null ? FAILED : SUCCEEDED;
         }
     }
@@ -70,17 +80,26 @@ public class AssistantConversationService {
 
     @Transactional(readOnly = true)
     public List<Conversation> list(String userId) {
-        return sessions.findNonEmptyByCreatedByOrderByUpdatedAtDesc(userId).stream().map(this::view).toList();
+        return list(userId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Conversation> list(String userId, String keyword) {
+        String filter = keyword == null || keyword.isBlank() ? null : keyword.strip();
+        return sessions.findNonEmptyByCreatedByOrderByUpdatedAtDesc(userId, filter).stream().map(this::view).toList();
     }
 
     @Transactional(readOnly = true)
     public ConversationDetail read(String userId, String id) {
-        var session = owned(userId, id);
-        var byTurn = proposals.findByConversationIdOrderByCreatedAtAsc(id).stream()
-            .filter(p -> p.getStatus() != AssistantProposalPO.Status.SUPERSEDED)
+        var rows = sessions.readOwned(id, userId, AssistantProposalPO.Status.SUPERSEDED);
+        if (rows.isEmpty()) {
+            throw notFound();
+        }
+        var byTurn = rows.stream().map(ConversationRow::getProposal).filter(Objects::nonNull)
             .collect(Collectors.groupingBy(AssistantProposalPO::getTurnId,
                 Collectors.mapping(this::view, Collectors.toList())));
-        return new ConversationDetail(view(session), turns(id).stream()
+        var stored = rows.stream().map(ConversationRow::getMessage).filter(Objects::nonNull).distinct().toList();
+        return new ConversationDetail(view(rows.getFirst().getConversation()), turns(stored).stream()
             .map(turn -> view(turn, byTurn.getOrDefault(turn.prompt().getId(), List.of()))).toList());
     }
 
@@ -89,7 +108,11 @@ public class AssistantConversationService {
         owned(userId, id);
         var turn = turns(id).stream().filter(item -> item.prompt().getId().equals(turnId)).findFirst()
             .orElseThrow(this::notFound);
-        return artifacts(turn).queries().stream().filter(query -> query.id().equals(queryId))
+        var persisted = turn.answer() == null ? null : turn.answer().getArtifacts();
+        if (persisted == null) {
+            throw notFound();
+        }
+        return persisted.queries().stream().filter(query -> query.id().equals(queryId))
             .findFirst().orElseThrow(this::notFound);
     }
 
@@ -114,24 +137,47 @@ public class AssistantConversationService {
     }
 
     @Transactional
-    public StartedTurn start(String userId, String id, String message, boolean retry, AssistantPageContext context,
-                             Duration timeout) {
+    public void setFeedback(String userId, String replyId, Feedback feedback) {
+        var id = messages.findOwnedReplySession(replyId, userId).orElseThrow(this::notFound);
+        lock(userId, id);
+        messages.lockReply(replyId, id).orElseThrow(this::notFound).setFeedback(feedback);
+    }
+
+    @Transactional
+    public StartedTurn start(String userId, String id, String message, boolean retry, String turnId,
+                             AssistantPageContext context, Duration timeout) {
         var session = lock(userId, id);
         var stored = turns(id);
-        Messages last = stored.isEmpty() ? null : stored.getLast();
-        if (last != null && last.status() == RUNNING) throw conflict();
+        if (!stored.isEmpty() && stored.getLast().status() == RUNNING) {
+            throw conflict();
+        }
+        if (retry ? message != null : message == null || message.isBlank() || message.length() > 8_000) {
+            throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT,
+                retry ? "retry cannot include a message" : "invalid assistant message");
+        }
 
         AssistantMessagePO prompt;
-        if (retry) {
-            if (last == null) throw notFound();
-            if (message != null) throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "retry cannot include a message");
-            prompt = last.prompt();
-            context = prompt.getContext() == null ? null : JsonUtils.fromJson(prompt.getContext(), AssistantPageContext.class);
-            stored.removeLast();
-        } else {
-            if (message == null || message.isBlank() || message.length() > 8_000) {
-                throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "invalid assistant message");
+        if (retry || turnId != null) {
+            int index = stored.size() - 1;
+            if (turnId != null) {
+                while (index >= 0 && !turnId.equals(stored.get(index).prompt().getId())) {
+                    index--;
+                }
             }
+            if (index < 0) {
+                throw notFound();
+            }
+            var target = stored.get(index);
+            prompt = target.prompt();
+            context = prompt.getContext() == null ? null : JsonUtils.fromJson(prompt.getContext(), AssistantPageContext.class);
+            if (!retry) {
+                prompt.setContent(message.strip());
+            }
+            if (turnId != null) {
+                replaceFrom(target, stored.subList(index + 1, stored.size()));
+            }
+            stored.subList(index, stored.size()).clear();
+        } else {
             prompt = newMessage(id, "user", message.strip());
             prompt.setContext(context == null ? null : JsonUtils.toJson(context));
             if (session.getTitle() == null) {
@@ -139,9 +185,10 @@ public class AssistantConversationService {
                     .limit(60).collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString());
             }
         }
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        var expiry = now.plus(timeout).plusSeconds(5);
-        prompt.setAttemptExpiresAt(expiry);
+        Instant now = Instant.now();
+        String attemptId = UUID.randomUUID().toString();
+        prompt.setAttemptId(attemptId);
+        prompt.setAttemptExpiresAt(now.plus(timeout).plusSeconds(5));
         messages.save(prompt);
         session.setUpdatedAt(now);
 
@@ -151,28 +198,49 @@ public class AssistantConversationService {
             history.add(Map.of("role", "assistant", "content", turn.answer().getContent()));
         });
         history.add(Map.of("role", "user", "content", prompt.getContent()));
-        return new StartedTurn(id, prompt.getId(), expiry, context, List.copyOf(history));
+        return new StartedTurn(id, prompt.getId(), attemptId, context, List.copyOf(history));
+    }
+
+    private void replaceFrom(Messages target, List<Messages> tail) {
+        proposals.transitionTurnProposals(target.prompt().getId(), AssistantProposalPO.Status.PENDING,
+            AssistantProposalPO.Status.SUPERSEDED);
+        if (!tail.isEmpty()) {
+            proposals.deleteByTurnIdsAndStatusNot(tail.stream().map(turn -> turn.prompt().getId()).toList(),
+                AssistantProposalPO.Status.APPLIED);
+        }
+        if (target.answer() != null) {
+            messages.delete(target.answer());
+        }
+        for (var turn : tail) {
+            messages.delete(turn.prompt());
+            if (turn.answer() != null) {
+                messages.delete(turn.answer());
+            }
+        }
     }
 
     @Transactional
     public TurnResult finish(String userId, StartedTurn started, ChatReply reply) {
         var session = lock(userId, started.conversationId());
-        var stored = turns(session.getId());
-        if (stored.isEmpty() || !matches(stored.getLast().prompt(), started)) throw conflict();
-        var turn = stored.getLast();
-        turn.prompt().setAttemptExpiresAt(null);
-        session.setUpdatedAt(Instant.now());
-        if (!reply.llmConfigured()) return new TurnResult(view(turn, currentProposals(started.turnId())), false);
-
-        var answer = turn.answer();
-        if (answer == null) {
-            answer = newMessage(session.getId(), "assistant", reply.reply());
-        } else {
-            proposals.transitionTurnProposals(started.turnId(), AssistantProposalPO.Status.PENDING,
-                AssistantProposalPO.Status.SUPERSEDED);
-            answer.setContent(reply.reply());
+        if (Thread.currentThread().isInterrupted()) {
+            throw new CancellationException("Assistant turn ended");
         }
-        answer.setArtifacts(reply.artifacts().persisted());
+        var stored = turns(session.getId());
+        if (stored.isEmpty() || !matches(stored.getLast().prompt(), started) || stored.getLast().status() != RUNNING) {
+            throw conflict();
+        }
+        var turn = stored.getLast();
+        clearAttempt(turn.prompt());
+        session.setUpdatedAt(Instant.now());
+        if (!reply.llmConfigured()) {
+            return new TurnResult(view(turn, currentProposals(started.turnId())), false);
+        }
+
+        if (turn.answer() != null) {
+            replaceFrom(turn, List.of());
+        }
+        var answer = newMessage(session.getId(), "assistant", reply.reply());
+        answer.setArtifacts(reply.artifacts().persisted(reply.trace()));
         messages.save(answer);
         for (Proposal draft : reply.proposals()) {
             var proposal = new AssistantProposalPO();
@@ -184,23 +252,53 @@ public class AssistantConversationService {
             proposals.save(proposal);
         }
         return new TurnResult(new Turn(started.turnId(), turn.prompt().getContent(), answer.getContent(), SUCCEEDED,
-            currentProposals(started.turnId()), reply.artifacts()), true);
+            currentProposals(started.turnId()), reply.artifacts().forClient(), answer.getId(), answer.getFeedback(), reply.trace()), true);
+    }
+
+    @Transactional
+    public String cancelActive(String userId, String id, String expectedAttemptId) {
+        if (sessions.lockOwned(id, userId).isEmpty()) {
+            return null;
+        }
+        return messages.findFirstBySessionIdAndRoleOrderByCreatedAtDesc(id, "user").map(prompt -> {
+            String attemptId = prompt.getAttemptId();
+            if (attemptId == null || expectedAttemptId != null && !expectedAttemptId.equals(attemptId)) {
+                return null;
+            }
+            clearAttempt(prompt);
+            return attemptId;
+        }).orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isActive(String userId, StartedTurn started) {
+        return messages.hasActiveAttempt(started.turnId(), started.conversationId(), userId, started.attemptId(), Instant.now());
     }
 
     @Transactional
     public void fail(String userId, StartedTurn started) {
-        if (sessions.lockOwned(started.conversationId(), userId).isEmpty()) return;
-        messages.findById(started.turnId()).filter(prompt -> matches(prompt, started))
-            .ifPresent(prompt -> prompt.setAttemptExpiresAt(null));
+        if (sessions.lockOwned(started.conversationId(), userId).isEmpty()) {
+            return;
+        }
+        messages.findById(started.turnId()).filter(prompt -> matches(prompt, started)).ifPresent(this::clearAttempt);
+    }
+
+    private void clearAttempt(AssistantMessagePO prompt) {
+        prompt.setAttemptId(null);
+        prompt.setAttemptExpiresAt(null);
     }
 
     private boolean matches(AssistantMessagePO prompt, StartedTurn started) {
-        return prompt.getId().equals(started.turnId()) && started.expiresAt().equals(prompt.getAttemptExpiresAt());
+        return prompt.getId().equals(started.turnId()) && started.attemptId().equals(prompt.getAttemptId());
     }
 
     private ArrayList<Messages> turns(String id) {
+        return turns(messages.findBySessionIdOrderByCreatedAtAsc(id));
+    }
+
+    private ArrayList<Messages> turns(List<AssistantMessagePO> ordered) {
         var turns = new ArrayList<Messages>();
-        for (var message : messages.findBySessionIdOrderByCreatedAtAsc(id)) {
+        for (var message : ordered) {
             if ("user".equals(message.getRole())) {
                 turns.add(new Messages(message, null));
             } else if ("assistant".equals(message.getRole()) && !turns.isEmpty() && turns.getLast().answer() == null) {
@@ -245,8 +343,12 @@ public class AssistantConversationService {
     }
 
     private Turn view(Messages turn, List<SavedProposal> saved) {
+        var answer = turn.answer();
+        var persisted = answer == null ? null : answer.getArtifacts();
         return new Turn(turn.prompt().getId(), turn.prompt().getContent(),
-            turn.answer() == null ? null : turn.answer().getContent(), turn.status(), saved, artifacts(turn));
+            answer == null ? null : answer.getContent(), turn.status(), saved, artifacts(turn),
+            answer == null ? null : answer.getId(), answer == null ? null : answer.getFeedback(),
+            persisted == null || persisted.trace() == null ? AssistantTrace.EMPTY : persisted.trace());
     }
 
     private AssistantArtifacts artifacts(Messages turn) {

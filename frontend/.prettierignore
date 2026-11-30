@@ -3,6 +3,7 @@ src/components/ui/
 src/components/ai-elements/
 
 # Generated files
+public/docs/
 **/*.d.ts
 src/api/openapi.types.ts
 .eslintrc-auto-import.json

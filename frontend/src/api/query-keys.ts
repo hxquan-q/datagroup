@@ -28,3 +28,12 @@ export const mcpServiceKeys = {
   all: ["mcp-services"] as const,
   featured: () => [...mcpServiceKeys.all, "featured"] as const,
 };
+
+export const assistantChatKeys = {
+  all: ["assistant-chat"] as const,
+  histories: (userId?: string) => [...assistantChatKeys.all, userId, "history"] as const,
+  history: (userId: string | undefined, keyword: string) =>
+    [...assistantChatKeys.histories(userId), keyword] as const,
+  services: (userId?: string) => [...assistantChatKeys.all, userId, "services"] as const,
+  capabilities: (userId?: string) => [...assistantChatKeys.all, userId, "capabilities"] as const,
+};

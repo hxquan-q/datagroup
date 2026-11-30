@@ -11,6 +11,9 @@ import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.model.AssistantArtifacts.Source;
 import com.dati.semantic.domain.model.AssistantPageContext;
+import com.dati.semantic.domain.model.AssistantTrace;
+import com.dati.semantic.domain.model.AssistantTrace.Tool;
+import com.dati.semantic.domain.model.AssistantTrace.ToolEvent;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.Term;
 import com.dati.semantic.repository.dao.MetricDAO;
@@ -35,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -51,6 +55,10 @@ import java.util.regex.Pattern;
 public class AssistantChatService {
 
     private static final int MAX_HISTORY = 20;
+    private static final String REASONING_PROGRESS = "正在分析问题";
+    private static final int MAX_TRACE_TOOLS = 24;
+    private static final String TOOL_FAILED = "{\"error\":\"tool execution failed\"}";
+    private static final String TOOL_UNAVAILABLE = "{\"error\":\"tool unavailable in this scope\"}";
     private static final int MAX_MODEL_QUERY_ROWS = 20;
     private static final int CATALOG_PAGE_SIZE = 100;
     private static final int MAX_CATALOG_RESULTS = 20;
@@ -60,7 +68,8 @@ public class AssistantChatService {
                            String currentValue, String proposedValue, String reason, String objectVersion) {
     }
 
-    public record ChatReply(String reply, List<Proposal> proposals, boolean llmConfigured, AssistantArtifacts artifacts) {
+    public record ChatReply(String reply, List<Proposal> proposals, boolean llmConfigured, AssistantArtifacts artifacts,
+                            AssistantTrace trace) {
     }
 
     private static final List<String> METRIC_FIELDS = List.of(
@@ -98,12 +107,12 @@ public class AssistantChatService {
      * the model produces a final reply.
      */
     public ChatReply chat(List<Map<String, String>> history, AssistantPageContext context,
-                          AssistantConfigService.BehaviorSettings behavior, long deadline,
-                          Consumer<String> deltas, Consumer<String> onTool) {
-        if (!llmClient.configured()) {
-            return new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY);
+                          AssistantConfigService.ChatModel model, AssistantConfigService.BehaviorSettings behavior, long deadline,
+                          Consumer<String> deltas, Consumer<String> onReasoning, Consumer<ToolEvent> onTool) {
+        if (!model.config().usable()) {
+            return new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
         }
-        var scope = scopes.resolve(context);
+        var scope = scopes.resolve(context, behavior.mcpEnabled());
         var tools = new TurnTools(scope, deadline);
         List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt(behavior) + (context == null ? "" :
@@ -117,19 +126,23 @@ public class AssistantChatService {
             messages.add(Map.of("role", role, "content", msg.getOrDefault("content", "")));
         }
 
+        var schemas = toolSchemas(scope.canQuery());
+        var trace = new TurnTrace(onReasoning, onTool);
         List<Proposal> proposals = new ArrayList<>();
         for (int round = 0; round < behavior.maxRounds(); round++) {
-            AssistantChatLlmClient.ChatResult result = llmClient.chat(messages, toolSchemas(scope.canQuery()),
-                remaining(deadline), deltas);
+            AssistantChatLlmClient.ChatResult result =
+                llmClient.chat(model, messages, schemas, remaining(deadline), deltas, trace::reasoning);
             remaining(deadline);
             messages.add(result.rawAssistantMessage());
             if (result.toolCalls().isEmpty()) {
-                return new ChatReply(result.content(), proposals, true, tools.artifacts());
+                return new ChatReply(result.content(), proposals, true, tools.artifacts(), trace.snapshot());
             }
             for (AssistantChatLlmClient.ToolCall call : result.toolCalls()) {
                 remaining(deadline);
-                onTool.accept(call.name());
+                String traceId = trace.start(call.name());
+                long started = System.nanoTime();
                 String toolResult = executeTool(call, proposals, tools);
+                trace.end(traceId, call.name(), toolResult, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
                 Map<String, Object> toolMessage = new LinkedHashMap<>();
                 toolMessage.put("role", "tool");
                 toolMessage.put("tool_call_id", call.id());
@@ -138,7 +151,7 @@ public class AssistantChatService {
             }
         }
         return new ChatReply("Reached the maximum number of reasoning rounds; please narrow the request.",
-            proposals, true, tools.artifacts());
+            proposals, true, tools.artifacts(), trace.snapshot());
     }
 
     private Duration remaining(long deadline) {
@@ -150,6 +163,9 @@ public class AssistantChatService {
     }
 
     private String executeTool(AssistantChatLlmClient.ToolCall call, List<Proposal> proposals, TurnTools tools) {
+        if (("query_metric".equals(call.name()) || "inspect_metric".equals(call.name())) && !tools.scope.canQuery()) {
+            return TOOL_UNAVAILABLE;
+        }
         try {
             JsonNode args = JsonUtils.parseJson(call.argumentsJson());
             return switch (call.name()) {
@@ -166,12 +182,12 @@ public class AssistantChatService {
                 default -> "{\"error\": \"unknown tool\"}";
             };
         } catch (DatiException e) {
-            return JsonUtils.toJson(Map.of("error", e.getMessage()));
+            return JsonUtils.toJson(Map.of("error", e.getCode().name()));
         } catch (CancellationException e) {
             throw e;
         } catch (RuntimeException e) {
-            log.warn("Assistant tool {} failed: {}", call.name(), e.getMessage());
-            return "{\"error\": \"tool execution failed\"}";
+            log.warn("Assistant tool execution failed ({})", e.getClass().getSimpleName());
+            return TOOL_FAILED;
         }
     }
 
@@ -548,7 +564,7 @@ public class AssistantChatService {
     }
 
     private String inspectMetric(String id, TurnTools tools) {
-        if (!tools.discovered.contains(id)) throw new DatiException(ErrorCode.INVALID_PARAMETER, "search for the metric first");
+        if (!tools.discovered.contains(id)) return "{\"error\":\"search for the metric first\"}";
         var inspection = queries.inspect(tools.scope.serviceId(), id);
         if (!id.equals(inspection.metric().metricId())) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
@@ -558,13 +574,15 @@ public class AssistantChatService {
     }
 
     private String queryMetric(String json, String id, TurnTools tools) {
-        if (!tools.inspected.contains(id)) throw new DatiException(ErrorCode.INVALID_PARAMETER, "inspect the metric first");
-        if (tools.queries.size() >= 3) throw new DatiException(ErrorCode.INVALID_PARAMETER, "query limit reached");
-        var arguments = JsonUtils.toMap(json);
-        var results = queries.query(tools.scope.serviceId(), arguments, tools.deadline);
-        tools.results.addAll(results);
-        tools.queries.add(new QueryReference(UUID.randomUUID().toString(), tools.scope.serviceId(), arguments));
-        return JsonUtils.toJson(Map.of("results", results.stream().map(this::modelQueryResult).toList()));
+        if (!tools.inspected.contains(id)) return "{\"error\":\"inspect the metric first\"}";
+        if (tools.queryCount >= 3) return "{\"error\":\"query limit reached\"}";
+        var run = queries.run(tools.scope.serviceId(), JsonUtils.toMap(json), tools.deadline);
+        tools.queryCount++;
+        tools.results.addAll(run.results());
+        if (run.replayArguments() != null) {
+            tools.queries.add(new QueryReference(UUID.randomUUID().toString(), tools.scope.serviceId(), run.replayArguments()));
+        }
+        return JsonUtils.toJson(Map.of("results", run.results().stream().map(this::modelQueryResult).toList()));
     }
 
     private Map<String, Object> modelQueryResult(QueryResult result) {
@@ -572,6 +590,75 @@ public class AssistantChatService {
             .map(row -> row.stream().map(AssistantGovernedQuery::boundedCell).toList()).toList();
         return Map.of("columns", result.columns(), "rows", rows, "row_count", result.rows().size(),
             "truncated", result.truncated() || rows.size() < result.rows().size());
+    }
+
+    private static final class TurnTrace {
+        private final Consumer<String> onReasoning;
+        private final Consumer<ToolEvent> onTool;
+        private final List<Tool> completed = new ArrayList<>();
+        private boolean reasoning;
+
+        TurnTrace(Consumer<String> onReasoning, Consumer<ToolEvent> onTool) {
+            this.onReasoning = onReasoning;
+            this.onTool = onTool;
+        }
+
+        void reasoning(String ignored) {
+            if (!reasoning) {
+                reasoning = true;
+                onReasoning.accept(REASONING_PROGRESS);
+            }
+        }
+
+        String start(String name) {
+            if (completed.size() >= MAX_TRACE_TOOLS) {
+                return null;
+            }
+            String id = UUID.randomUUID().toString();
+            onTool.accept(ToolEvent.start(id, toolName(name)));
+            return id;
+        }
+
+        void end(String id, String name, String json, long elapsed) {
+            if (id == null) {
+                return;
+            }
+            var result = JsonUtils.parseJson(json);
+            boolean failed = result.has("error");
+            var tool = new Tool(id, toolName(name), null,
+                failed ? AssistantTrace.Status.failed : AssistantTrace.Status.succeeded,
+                failed ? TOOL_FAILED : previewOutput(result), elapsed);
+            completed.add(tool);
+            onTool.accept(ToolEvent.end(tool));
+        }
+
+        AssistantTrace snapshot() {
+            return new AssistantTrace(reasoning ? REASONING_PROGRESS : null, List.copyOf(completed));
+        }
+
+        private static String toolName(String name) {
+            return switch (name) {
+                case "list_subjects", "search_metrics", "search_terms", "get_metric_detail", "get_term_detail",
+                    "propose_change", "inspect_metric", "query_metric" -> name;
+                default -> "unknown_tool";
+            };
+        }
+
+        private static String previewOutput(JsonNode result) {
+            for (String key : List.of("subjects", "metrics", "terms")) {
+                if (result.path(key).isArray()) {
+                    return JsonUtils.toJson(Map.of("count", result.path(key).size(),
+                        "truncated", result.path("truncated").asBoolean(false)));
+                }
+            }
+            if (result.path("results").isArray()) {
+                return JsonUtils.toJson(Map.of("results", result.path("results").values().stream()
+                    .map(item -> Map.of("row_count", item.path("row_count").asInt(),
+                        "truncated", item.path("truncated").asBoolean(false))).toList()));
+            }
+            return "{\"status\":\"completed\"}";
+        }
+
     }
 
     private static final class TurnTools {
@@ -582,6 +669,7 @@ public class AssistantChatService {
         final HashSet<String> inspected = new HashSet<>();
         final List<QueryResult> results = new ArrayList<>();
         final List<QueryReference> queries = new ArrayList<>();
+        int queryCount;
 
         TurnTools(AssistantToolScope.Scope scope, long deadline) {
             this.scope = scope;

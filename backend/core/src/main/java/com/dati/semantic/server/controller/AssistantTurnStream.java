@@ -4,6 +4,8 @@ import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.base.exception.ErrorResponse;
+import com.dati.semantic.domain.model.AssistantTrace.ToolEvent;
 import jakarta.annotation.PreDestroy;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -19,49 +21,68 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiFunction;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.function.Consumer;
 
 @Component
 public class AssistantTurnStream {
-    private record Key(String userId, String conversationId) {}
+    record Events(Consumer<String> delta, Consumer<String> reasoning, Consumer<ToolEvent> tool) {}
 
-    private final Map<Key, Runnable> sessions = new ConcurrentHashMap<>();
+    private final Map<String, Runnable> attempts = new ConcurrentHashMap<>();
     private final ScheduledExecutorService timer =
         Executors.newScheduledThreadPool(2, Thread.ofVirtual().factory());
 
-    public SseEmitter open(User user, String conversationId, Duration budget,
-                          BiFunction<Consumer<String>, Consumer<String>, ?> turn,
+    public SseEmitter open(User user, String attemptId, Duration budget,
+                          Function<Events, ?> turn,
                           Runnable unsuccessful) {
-        var key = new Key(user.getId(), conversationId);
         long timeout = budget.toMillis();
         var emitter = new SseEmitter(timeout + 5_000);
+        var settled = new AtomicBoolean();
+        Runnable release = () -> {
+            if (settled.compareAndSet(false, true)) {
+                unsuccessful.run();
+            }
+        };
         var worker = new FutureTask<Void>(() -> {
             RequestContext.setUser(user);
             try {
-                send(emitter, "ready", Map.of());
-                Object reply = turn.apply(text -> send(emitter, "delta", Map.of("text", text)),
-                    tool -> send(emitter, "status", Map.of("tool", tool)));
-                if (!Thread.currentThread().isInterrupted()) send(emitter, "done", reply);
+                send(emitter, "ready", Map.of("attempt_id", attemptId));
+                var events = new Events(text -> send(emitter, "delta", Map.of("text", text)),
+                    text -> send(emitter, "reasoning", Map.of("text", text)),
+                    tool -> send(emitter, "tool", tool));
+                Object reply = turn.apply(events);
+                settled.set(true);
+                if (!Thread.currentThread().isInterrupted()) {
+                    send(emitter, "done", reply);
+                }
             } catch (CancellationException ignored) {
             } catch (DatiException e) {
-                send(emitter, "failed", Map.of("message", e.getMessage()));
+                sendFailure(emitter, e.getCode(), e.getArgs());
             } catch (RuntimeException e) {
-                send(emitter, "failed", Map.of("message", ErrorCode.SM_ASSISTANT_LLM_FAILED.getTemplate()));
+                sendFailure(emitter, ErrorCode.SM_ASSISTANT_LLM_FAILED);
             } finally {
                 RequestContext.clear();
                 Thread.interrupted();
-                unsuccessful.run();
-                emitter.complete();
+                try {
+                    release.run();
+                } finally {
+                    emitter.complete();
+                }
             }
             return null;
         });
         Runnable stop = () -> {
-            worker.cancel(true);
-            unsuccessful.run();
-            emitter.complete();
+            if (!settled.get()) {
+                worker.cancel(true);
+                try {
+                    release.run();
+                } finally {
+                    emitter.complete();
+                }
+            }
         };
-        sessions.put(key, stop);
+        attempts.put(attemptId, stop);
         ScheduledFuture<?> heartbeat = timer.scheduleWithFixedDelay(() -> {
             try {
                 emitter.send(SseEmitter.event().comment("keepalive"));
@@ -73,7 +94,8 @@ public class AssistantTurnStream {
         Runnable cancel = () -> {
             heartbeat.cancel(false);
             deadline.cancel(false);
-            if (sessions.remove(key, stop) && !worker.isDone()) worker.cancel(true);
+            attempts.remove(attemptId, stop);
+            stop.run();
         };
         emitter.onCompletion(cancel);
         emitter.onError(ignored -> cancel.run());
@@ -82,9 +104,16 @@ public class AssistantTurnStream {
         return emitter;
     }
 
-    public void cancel(String userId, String conversationId) {
-        Runnable stop = sessions.get(new Key(userId, conversationId));
-        if (stop != null) stop.run();
+    public void cancel(String attemptId) {
+        Runnable stop = attempts.get(attemptId);
+        if (stop != null) {
+            stop.run();
+        }
+    }
+
+    private void sendFailure(SseEmitter emitter, ErrorCode code, Object... args) {
+        var error = ErrorResponse.of(code, args);
+        send(emitter, "failed", Map.of("message", error.getMessage(), "code", error.getCode(), "status", code.getStatus()));
     }
 
     private void send(SseEmitter emitter, String name, Object payload) {

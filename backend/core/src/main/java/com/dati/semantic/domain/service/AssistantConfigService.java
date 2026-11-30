@@ -4,6 +4,9 @@ import com.dati.base.EncryptionUtils;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
+import com.dati.semantic.domain.model.AssistantReasoningEffort;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.dati.semantic.repository.dao.AssistantModelDAO;
 import com.dati.semantic.repository.dao.AssistantProviderDAO;
 import com.dati.semantic.repository.dao.AssistantSettingsDAO;
@@ -22,6 +25,9 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Resolves the effective model configuration for the assistant. A default model
@@ -37,14 +43,27 @@ public class AssistantConfigService {
             if (baseUrl == null || baseUrl.isBlank() || model == null || model.isBlank()) {
                 return false;
             }
-            // The key is optional for local OpenAI-compatible servers, but calling
-            // the hosted OpenAI endpoint without one can never succeed.
+            // Local OpenAI-compatible servers may not require a key; hosted OpenAI does.
             boolean keyless = apiKey == null || apiKey.isBlank();
-            return !keyless || !baseUrl.toLowerCase().contains("api.openai.com");
+            return !keyless || !baseUrl.toLowerCase(java.util.Locale.ROOT).contains("api.openai.com");
         }
     }
 
-    public record BehaviorSettings(String systemPrompt, int maxRounds, int timeoutSeconds) {
+    public record ChatModel(EffectiveConfig config, AssistantReasoningEffort reasoningEffort) {}
+
+    public record AvailableModel(String id, String name,
+                                 @JsonProperty("provider_name") String providerName,
+                                 @JsonProperty("is_default") boolean isDefault,
+                                 @JsonProperty("reasoning_efforts") List<AssistantReasoningEffort> reasoningEfforts,
+                                 @JsonProperty("default_reasoning_effort") @Schema(nullable = true)
+                                 AssistantReasoningEffort defaultReasoningEffort) {}
+
+    public record Capabilities(List<AvailableModel> models,
+                               @JsonProperty("commands_enabled") boolean commandsEnabled,
+                               @JsonProperty("mcp_enabled") boolean mcpEnabled) {}
+
+    public record BehaviorSettings(String systemPrompt, int maxRounds, int timeoutSeconds,
+                                   boolean commandsEnabled, boolean mcpEnabled) {
         public java.time.Duration timeout() {
             return java.time.Duration.ofSeconds(Math.clamp(timeoutSeconds, 1, MAX_TIMEOUT_SECONDS));
         }
@@ -77,28 +96,117 @@ public class AssistantConfigService {
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
-    /** Resolves the effective config: default model's provider first, env fallback. */
+    /** Legacy default resolution for non-conversational assistant callers. */
     public EffectiveConfig resolve() {
-        AssistantModelPO model = modelDAO.findFirstByIsDefaultTrueAndDeletedFalseOrderByCreatedAtAsc().orElse(null);
+        var model = defaultModel();
         if (model != null && Boolean.TRUE.equals(model.getEnabled())) {
-            AssistantProviderPO provider = providerDAO.findById(model.getProviderId()).orElse(null);
-            if (provider != null && Boolean.TRUE.equals(provider.getEnabled())
-                && !Boolean.TRUE.equals(provider.getDeleted())) {
-                return new EffectiveConfig(provider.getBaseUrl(), EncryptionUtils.decrypt(provider.getApiKey()),
-                    model.getModelName(), "database");
-            }
+            var provider = enabledProvider(model);
+            if (provider != null) return databaseConfig(model, provider);
         }
+        return environmentConfig();
+    }
+
+    public ChatModel resolveChat(String modelId, AssistantReasoningEffort requestedEffort) {
+        var model = modelId == null ? defaultModel() : modelDAO.findById(modelId).orElse(null);
+        boolean confirmed = model != null && Boolean.TRUE.equals(model.getChatCapable());
+        // An existing default continues to work for callers that never selected a model.
+        // New defaults and selectable models require an explicit administrator action.
+        var selected = enabledModel(model) && (modelId == null || confirmed)
+            ? usableChatConfig(model, enabledProvider(model)) : null;
+        if (selected == null) {
+            if (modelId != null) throw new DatiException(ErrorCode.INVALID_PARAMETER, "model_id");
+            if (requestedEffort != null) throw new DatiException(ErrorCode.INVALID_PARAMETER, "reasoning_effort");
+            return new ChatModel(environmentConfig(), null);
+        }
+        if (requestedEffort != null && (!confirmed || !allowedEfforts(model).contains(requestedEffort))) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "reasoning_effort");
+        }
+        return new ChatModel(selected, requestedEffort != null ? requestedEffort : defaultEffort(model));
+    }
+
+    private AssistantModelPO defaultModel() {
+        return modelDAO.findFirstByIsDefaultTrueAndDeletedFalseOrderByCreatedAtAsc().orElse(null);
+    }
+
+    private AssistantProviderPO enabledProvider(AssistantModelPO model) {
+        if (model.getProviderId() == null) return null;
+        return providerDAO.findById(model.getProviderId())
+            .filter(AssistantConfigService::enabledProvider).orElse(null);
+    }
+
+    private EffectiveConfig environmentConfig() {
         return new EffectiveConfig(envBaseUrl, envApiKey, envModel, "environment");
+    }
+
+    private EffectiveConfig databaseConfig(AssistantModelPO model, AssistantProviderPO provider) {
+        return new EffectiveConfig(provider.getBaseUrl(), EncryptionUtils.decrypt(provider.getApiKey()),
+            model.getModelName(), "database");
+    }
+
+    public Capabilities capabilities() {
+        var models = modelDAO.findByDeletedFalse().stream().filter(AssistantConfigService::enabledModel)
+            .filter(model -> Boolean.TRUE.equals(model.getChatCapable())).toList();
+        var ids = models.stream().map(AssistantModelPO::getProviderId).distinct().toList();
+        Map<String, AssistantProviderPO> providers = providerDAO.findAllById(ids).stream()
+            .collect(Collectors.toMap(AssistantProviderPO::getId, Function.identity()));
+        var available = new ArrayList<AvailableModel>();
+        for (var model : models) {
+            var provider = providers.get(model.getProviderId());
+            if (!enabledProvider(provider) || usableChatConfig(model, provider) == null) continue;
+            available.add(new AvailableModel(model.getId(), model.getModelName(), provider.getName(),
+                Boolean.TRUE.equals(model.getIsDefault()), allowedEfforts(model), defaultEffort(model)));
+        }
+        var settings = behavior();
+        return new Capabilities(available, settings.commandsEnabled(), settings.mcpEnabled());
+    }
+
+    public static List<AssistantReasoningEffort> allowedEfforts(AssistantModelPO model) {
+        return model.getReasoningEfforts() == null ? List.of() : model.getReasoningEfforts();
+    }
+
+    private static AssistantReasoningEffort defaultEffort(AssistantModelPO model) {
+        var effort = model.getDefaultReasoningEffort();
+        return Boolean.TRUE.equals(model.getChatCapable()) && effort != null && allowedEfforts(model).contains(effort)
+            ? effort : null;
+    }
+
+    private static boolean enabledModel(AssistantModelPO model) {
+        return model != null && model.getProviderId() != null && !Boolean.TRUE.equals(model.getDeleted())
+            && Boolean.TRUE.equals(model.getEnabled()) && model.getModelName() != null && !model.getModelName().isBlank();
+    }
+
+    private static boolean enabledProvider(AssistantProviderPO provider) {
+        return provider != null && Boolean.TRUE.equals(provider.getEnabled()) && !Boolean.TRUE.equals(provider.getDeleted());
+    }
+
+    private EffectiveConfig usableChatConfig(AssistantModelPO model, AssistantProviderPO provider) {
+        if (provider == null) return null;
+        EffectiveConfig candidate;
+        try {
+            candidate = databaseConfig(model, provider);
+        } catch (IllegalStateException e) {
+            log.warn("Assistant provider {} has an unreadable credential", provider.getId());
+            return null;
+        }
+        if (!candidate.usable()) return null;
+        try {
+            var uri = URI.create(candidate.baseUrl());
+            return uri.getHost() != null && ("https".equalsIgnoreCase(uri.getScheme())
+                || "http".equalsIgnoreCase(uri.getScheme())) ? candidate : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     public BehaviorSettings behavior() {
         AssistantSettingsPO po = settingsDAO.findById("default").orElse(null);
         if (po == null) {
-            return new BehaviorSettings(null, DEFAULT_MAX_ROUNDS, DEFAULT_TIMEOUT);
+            return new BehaviorSettings(null, DEFAULT_MAX_ROUNDS, DEFAULT_TIMEOUT, true, true);
         }
         return new BehaviorSettings(po.getSystemPrompt(),
             po.getMaxRounds() == null ? DEFAULT_MAX_ROUNDS : po.getMaxRounds(),
-            po.getTimeoutSeconds() == null ? DEFAULT_TIMEOUT : po.getTimeoutSeconds());
+            po.getTimeoutSeconds() == null ? DEFAULT_TIMEOUT : po.getTimeoutSeconds(),
+            po.commandsEnabled(), po.mcpEnabled());
     }
 
     public AssistantSettingsPO loadOrCreateSettings() {

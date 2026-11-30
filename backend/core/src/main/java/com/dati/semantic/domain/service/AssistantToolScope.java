@@ -38,7 +38,7 @@ public class AssistantToolScope {
         this.scopes = scopes;
     }
 
-    public Scope resolve(AssistantPageContext context) {
+    public Scope resolve(AssistantPageContext context, boolean mcpEnabled) {
         if (context == null) return new Scope(null, null, false);
         if (context.subjectId() != null) {
             permissions.requireSubject(context.subjectId(), Permission.VIEW);
@@ -51,7 +51,8 @@ public class AssistantToolScope {
             for (var scope : scopes.findAllByServiceId(serviceId)) {
                 if (scope.getScopeType() == McpDataScopeType.SUBJECT) ids.add(scope.getReferenceId());
             }
-            return new Scope(Set.copyOf(ids), serviceId, permissions.canMcpService(serviceId, Permission.EDIT));
+            return new Scope(Set.copyOf(ids), serviceId,
+                mcpEnabled && permissions.canMcpService(serviceId, Permission.EDIT));
         }
         if (context.datasourceId() != null) {
             String source = context.datasourceId();

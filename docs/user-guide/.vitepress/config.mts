@@ -86,6 +86,7 @@ export default defineConfig({
             items: [
               { text: '平台介绍', link: '/' },
               { text: '快速上手', link: '/quickstart' },
+              { text: 'AI 语义助手', link: '/assistant-chat' },
               { text: '模板语法详解', link: '/template-syntax' },
               { text: '常见问题', link: '/faq' },
             ],
@@ -119,6 +120,7 @@ export default defineConfig({
             items: [
               { text: 'Introduction', link: '/en/' },
               { text: 'Quick Start', link: '/en/quickstart' },
+              { text: 'AI Assistant', link: '/en/assistant-chat' },
               { text: 'Template Syntax', link: '/en/template-syntax' },
               { text: 'FAQ', link: '/en/faq' },
             ],

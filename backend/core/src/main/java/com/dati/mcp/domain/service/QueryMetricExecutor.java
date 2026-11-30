@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.common.template.PreparedSql.ParameterUse;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
@@ -131,7 +132,51 @@ public class QueryMetricExecutor implements ToolExecutor {
         MetricExecution.MetricInfo info = new MetricExecution.MetricInfo(
             metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.owner(),
             metric.grain(), metric.timeField(), metric.timeZone(), metric.allowedDimensions(), metric.revision());
-        return new MetricExecution(info, parameters, args.dimensions(), execution);
+        return new MetricExecution(info, parameters, args.dimensions(), execution,
+            replayArguments(metric, args, parameters, execution.usedParameters(), temporalWindow));
+    }
+
+    private QueryMetricArgs replayArguments(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs args,
+                                             Map<String, Object> executed, Map<String, ParameterUse> used,
+                                             boolean temporalWindow) {
+        Set<String> required = new HashSet<>(used.keySet());
+        metric.parameters().stream().filter(MetricParameter::isRequired)
+            .map(MetricParameter::getName).forEach(required::add);
+        if (temporalWindow) {
+            required.add(StructuredMetricSqlBuilder.START_TIME);
+            required.add(StructuredMetricSqlBuilder.END_TIME);
+        }
+
+        Map<String, Object> replay = new HashMap<>();
+        for (var input : args.arguments().entrySet()) {
+            String name = input.getKey();
+            if (!required.contains(name) || SystemVariableResolver.isSystemVariable(name) || input.getValue() == null) {
+                continue;
+            }
+            // Keep caller-supplied time bounds (before timezone conversion) and never persist implicit row grants.
+            Object value;
+            if (name.equals(metric.permissionDimension())) {
+                value = executed.get(name);
+            } else if (!requiredTimeBound(name, temporalWindow) && used.get(name) != ParameterUse.VALUE) {
+                // Only the condition outcome (or the required parameter's presence) affected execution.
+                value = used.get(name) == ParameterUse.EMPTY ? "" : true;
+            } else {
+                value = input.getValue();
+            }
+            if (!replayScalar(value) && !(value instanceof List<?> list && list.stream().allMatch(this::replayScalar))) {
+                return null;
+            }
+            replay.put(name, value);
+        }
+        return new QueryMetricArgs(metric.metricId(), replay, args.dimensions(), args.timeGrain(), args.orderBy(), args.limit());
+    }
+
+    private boolean requiredTimeBound(String name, boolean temporalWindow) {
+        return temporalWindow && (name.equals(StructuredMetricSqlBuilder.START_TIME) || name.equals(StructuredMetricSqlBuilder.END_TIME));
+    }
+
+    private boolean replayScalar(Object value) {
+        return value instanceof String || value instanceof Number || value instanceof Boolean;
     }
 
     /**
