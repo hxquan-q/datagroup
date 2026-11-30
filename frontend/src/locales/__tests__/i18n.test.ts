@@ -3,7 +3,7 @@ import zh from "../zh";
 import en from "../en";
 
 function flattenKeys(obj: Record<string, any>, prefix = ""): Record<string, string> {
-  let result: Record<string, string> = {};
+  const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(obj)) {
     const fullKey = prefix ? `${prefix}.${key}` : key;
     if (typeof value === "object" && value !== null && !Array.isArray(value)) {
