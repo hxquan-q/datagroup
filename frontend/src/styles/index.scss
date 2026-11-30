@@ -161,10 +161,14 @@ code {
 }
 
 /* Reference-style data surfaces: compact, quiet, no boxed-in-table look. */
+:root .ep-table,
+:root .el-table {
+  --el-table-header-bg-color: var(--surface-canvas);
+  --ep-table-header-bg-color: var(--surface-canvas);
+}
+
 .ep-table,
 .el-table {
-  --el-table-header-bg-color: var(--ep-fill-color-light);
-  --ep-table-header-bg-color: var(--surface-canvas);
   --ep-table-header-text-color: var(--ink-secondary);
   --el-table-tr-bg-color: var(--ep-bg-color);
   --ep-table-tr-bg-color: var(--ep-bg-color);
@@ -442,7 +446,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 /* ============ Tables ============ */
 .ep-table th.ep-table__cell,
 .el-table th.el-table__cell {
-  background: var(--ep-fill-color-light) !important;
   color: var(--ep-text-color-secondary);
   font-weight: 650;
 }
