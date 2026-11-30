@@ -46,16 +46,25 @@ function trendPoints(index: number) {
   return toTrendSparkPoints(statsOf(index));
 }
 
+function trendColor(index: number): string {
+  const colors = chartColors.value;
+  return [colors.primary, colors.success, colors.warning][index % 3];
+}
+
 function statusLabel(status: string): string {
   const key = `mcpService.status.${status.toLowerCase()}`;
   const label = t(key);
   return label === key ? status : label;
 }
 
-function statusTagType(status: string): "success" | "info" | "warning" {
-  if (status === "PUBLISHED") return "success";
-  if (status === "DISABLED") return "info";
-  return "warning";
+function statusColor(status: string): string {
+  if (status === "PUBLISHED") return "var(--ep-color-success)";
+  if (status === "DISABLED") return "var(--ep-text-color-placeholder)";
+  return "var(--ep-color-warning)";
+}
+
+function endpointText(service: McpServiceVO): string {
+  return service.endpoint_path || service.description || service.code;
 }
 
 const emptyDescription = computed(() =>
@@ -80,24 +89,17 @@ const emptyDescription = computed(() =>
     >
       <div class="card-topline">
         <span class="card-icon"><Server :size="20" /></span>
-        <el-tag :type="statusTagType(service.status)" size="small" effect="plain">
-          {{ statusLabel(service.status) }}
-        </el-tag>
         <span class="card-arrow" aria-hidden="true"><ArrowUpRight :size="17" /></span>
       </div>
 
       <div class="card-stat-row">
         <div class="card-count">
-          <el-skeleton v-if="isStatsPending(index)" animated class="count-skeleton" />
+          <span v-if="isStatsPending(index)" class="count-skeleton"></span>
           <template v-else>{{ statsOf(index)?.total_calls ?? 0 }}</template>
         </div>
         <div v-if="trendPoints(index).length" class="card-sparkline-wrap">
           <div class="card-sparkline">
-            <SparklineChart
-              :points="trendPoints(index)"
-              :color="chartColors.primary"
-              :height="42"
-            />
+            <SparklineChart :points="trendPoints(index)" :color="trendColor(index)" :height="42" />
           </div>
           <span class="card-trend-caption">{{ t("mcpService.cardTrendCaption") }}</span>
         </div>
@@ -105,12 +107,17 @@ const emptyDescription = computed(() =>
 
       <h3 class="card-name" :title="service.name">{{ service.name }}</h3>
       <p class="card-desc">
-        <span class="card-endpoint font-mono" :title="service.endpoint_path">
-          {{ service.endpoint_path }}
-        </span>
-        <span v-if="statsOf(index)" class="card-success">
-          {{ t("mcpService.stats.successRate") }}
-          {{ Math.round(statsOf(index)?.success_rate ?? 0) }}%
+        <span class="card-endpoint" :title="endpointText(service)">{{
+          endpointText(service)
+        }}</span>
+        <span class="card-meta">
+          <span :style="{ color: statusColor(service.status) }">{{
+            statusLabel(service.status)
+          }}</span>
+          <template v-if="statsOf(index)">
+            · {{ t("mcpService.stats.successRate") }}
+            {{ Math.round(statsOf(index)?.success_rate ?? 0) }}%
+          </template>
         </span>
       </p>
     </article>
@@ -122,13 +129,10 @@ const emptyDescription = computed(() =>
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 18px;
-  padding: 4px 0;
 }
 
 .service-card {
   position: relative;
-  display: flex;
-  flex-direction: column;
   min-height: 188px;
   padding: 20px;
   border: 1px solid var(--ep-border-color-lighter);
@@ -156,7 +160,7 @@ const emptyDescription = computed(() =>
 .card-topline {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
 }
 
 .card-icon {
@@ -172,7 +176,6 @@ const emptyDescription = computed(() =>
 .card-arrow {
   display: grid;
   place-items: center;
-  margin-inline-start: auto;
   padding: 4px;
   border-radius: 8px;
   color: var(--ep-text-color-placeholder);
@@ -194,23 +197,6 @@ const emptyDescription = computed(() =>
   margin-top: 16px;
 }
 
-.card-count {
-  color: var(--ep-text-color-primary);
-  font-size: 32px;
-  font-weight: 760;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-
-.count-skeleton {
-  width: 54px;
-}
-
-.count-skeleton :deep(.el-skeleton__item) {
-  height: 34px;
-  border-radius: 8px;
-}
-
 .card-sparkline-wrap {
   width: 112px;
   flex: 0 0 112px;
@@ -227,39 +213,51 @@ const emptyDescription = computed(() =>
   color: var(--ep-text-color-placeholder);
 }
 
-.card-name {
-  margin: 10px 0 0;
-  overflow: hidden;
+.card-count {
   color: var(--ep-text-color-primary);
-  font-size: 14px;
+  font-size: 32px;
+  font-weight: 760;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.count-skeleton {
+  display: inline-block;
+  width: 54px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--ep-fill-color);
+}
+
+.card-name {
+  margin: 8px 0 0;
+  overflow: hidden;
+  color: var(--ep-text-color-secondary);
+  font-size: 13px;
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .card-desc {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
-  margin: 6px 0 0;
-  overflow: hidden;
-  color: var(--ep-text-color-secondary);
-  font-size: 12px;
-  line-height: 1.5;
+  margin: 10px 0 12px;
+  color: var(--ep-text-color-regular);
+  font-size: 13px;
+  line-height: 1.65;
 }
 
 .card-endpoint {
-  min-width: 0;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.card-success {
-  flex: none;
+.card-meta {
+  display: block;
+  margin-top: 2px;
   color: var(--ep-text-color-placeholder);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .card-empty {
