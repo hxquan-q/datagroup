@@ -110,7 +110,8 @@ public class PlaygroundChatService {
                                     String modelId, String reasoningEffort,
                                     java.util.function.Consumer<ToolTrace> onToolTrace,
                                     java.util.function.Consumer<String> onDelta) {
-        LlmChatClient llmClient = clientFactory == null ? this.llmClient : clientFactory.create(modelId);
+        LlmChatClient resolved = clientFactory == null ? null : clientFactory.create(modelId);
+        LlmChatClient llmClient = resolved != null ? resolved : this.llmClient;
         if (!llmClient.configured()) {
             throw new DatiException(ErrorCode.MS_LLM_NOT_CONFIGURED);
         }

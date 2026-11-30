@@ -202,7 +202,7 @@ class PlaygroundChatServiceTest {
     void chat_pinsSnapshotAcrossToolRounds() {
         var firstCall = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of());
         var secondCall = new LlmChatClient.ToolCall("call-2", "search_metadata", Map.of());
-        when(llmClient.chat(anyList(), anyList()))
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(firstCall)))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(secondCall)))
             .thenReturn(new LlmChatClient.ChatOutcome("Done", List.of()));

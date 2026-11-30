@@ -177,7 +177,7 @@ class McpServicePublishServiceTest {
         var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, permissionService, null, "");
         var llm = mock(LlmChatClient.class);
         when(llm.configured()).thenReturn(true);
-        var playground = new PlaygroundChatService(llm, mcpServiceDAO, snapshots, toolDefinitions, dispatcher,
+        var playground = new PlaygroundChatService(llm, null, mcpServiceDAO, snapshots, toolDefinitions, dispatcher,
             permissionService, 2);
 
         publisher.publish(serviceId, "First release");
@@ -218,7 +218,7 @@ class McpServicePublishServiceTest {
     private static void assertPlaygroundMetricRevision(PlaygroundChatService playground, LlmChatClient llm,
                                                        String serviceId, int expected) {
         var call = new LlmChatClient.ToolCall("query", "query_metric", Map.of("metric", "fpy"));
-        when(llm.chat(anyList(), anyList()))
+        when(llm.chatStreaming(anyList(), anyList(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)))
             .thenReturn(new LlmChatClient.ChatOutcome("Fetched yield", List.of()));
 
