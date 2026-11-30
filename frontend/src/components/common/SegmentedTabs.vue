@@ -99,7 +99,7 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   gap: 2px;
   overflow-x: auto;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
   background: var(--ep-fill-color);
   scrollbar-width: none;
 }
@@ -116,7 +116,7 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   min-height: 32px;
   padding: 0 14px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ep-text-color-secondary);
   cursor: pointer;
@@ -146,7 +146,7 @@ function handleKeydown(event: KeyboardEvent, index: number) {
 .segmented-tab-badge {
   min-width: 18px;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--ep-fill-color);
   color: var(--ep-text-color-secondary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

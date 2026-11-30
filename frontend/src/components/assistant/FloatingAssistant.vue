@@ -434,7 +434,7 @@ function openSettings() {
             <template #empty>
               <div class="flex flex-col items-center gap-2 px-6 py-10 text-center">
                 <div
-                  class="w-11 h-11 rounded-xl bg-[var(--ep-color-primary-light-9)] flex items-center justify-center"
+                  class="w-11 h-11 rounded-control bg-[var(--surface-subtle)] flex items-center justify-center"
                 >
                   <Sparkles :size="20" class="text-[var(--ep-color-primary)]" />
                 </div>
@@ -599,9 +599,8 @@ function openSettings() {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  background: var(--xiaoai-blue, #2563eb);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+  color: var(--brand-on-primary);
+  background: var(--brand-primary);
   transition: transform 0.15s ease;
 }
 
@@ -625,8 +624,8 @@ function openSettings() {
   overflow: hidden;
   background: var(--background);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-overlay);
 }
 
 .chat-header {

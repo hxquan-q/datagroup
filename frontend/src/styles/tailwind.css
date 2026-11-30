@@ -1,12 +1,29 @@
 @import "tailwindcss";
+@import "./tokens.css";
 
 /* `dark:` utilities follow the `html.dark` class toggled by useDark(), like Element Plus. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+@layer base {
+  [data-slot="card"] {
+    --radius-xl: var(--radius-panel);
+  }
+}
+
+@layer utilities {
+  :where([data-slot="card"]).shadow-sm {
+    --tw-shadow: 0 0 transparent;
+  }
+}
+
+:where(.overflow-y-auto) > [role="dialog"].relative {
+  border-radius: var(--radius-panel);
+}
+
 /*
  * shadcn-vue theme tokens used by components/ui and components/ai-elements.
  * They resolve to Element Plus variables, so both light and dark mode follow
- * the palette defined in index.scss.
+ * the palette defined in tokens.css.
  */
 :root {
   --background: var(--ep-bg-color);
@@ -16,7 +33,7 @@
   --popover: var(--ep-bg-color-overlay);
   --popover-foreground: var(--ep-text-color-primary);
   --primary: var(--ep-color-primary);
-  --primary-foreground: var(--ep-color-white);
+  --primary-foreground: var(--brand-on-primary);
   --secondary: var(--ep-fill-color-light);
   --secondary-foreground: var(--ep-text-color-primary);
   --muted: var(--ep-fill-color-light);
@@ -28,7 +45,6 @@
   --border: var(--ep-border-color);
   --input: var(--ep-border-color);
   --ring: var(--ep-color-primary);
-  --radius: 0.5rem;
 }
 
 @theme inline {
@@ -51,8 +67,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xs: var(--radius-control);
+  --radius-sm: var(--radius-control);
+  --radius-md: var(--radius-panel);
+  --radius-lg: var(--radius-panel);
 }

@@ -44,7 +44,7 @@ onMounted(async () => {
 
     <div
       v-loading="loading"
-      class="min-h-[420px] min-w-0 flex-1 rounded-2xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] p-3 md:p-5"
+      class="min-h-[420px] min-w-0 flex-1 rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] p-3 md:p-5"
     >
       <el-empty
         v-if="!loading && services.length === 0"

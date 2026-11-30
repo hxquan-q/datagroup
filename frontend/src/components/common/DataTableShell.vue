@@ -100,6 +100,13 @@ const emit = defineEmits<{
   flex-shrink: 0;
 }
 
+@media (width >= 768px) {
+  .data-table-toolbar {
+    padding-block: 6px 5px;
+    min-height: var(--toolbar-height);
+  }
+}
+
 .data-table-body {
   display: flex;
   flex-direction: column;

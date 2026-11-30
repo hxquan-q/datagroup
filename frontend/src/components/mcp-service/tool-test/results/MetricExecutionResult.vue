@@ -39,7 +39,7 @@ const statusText = computed(() => {
 
 <template>
   <div
-    class="metric-result-card overflow-hidden rounded-xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)]"
+    class="metric-result-card overflow-hidden rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)]"
   >
     <div
       class="border-b border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] px-4 py-3"

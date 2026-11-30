@@ -278,7 +278,7 @@ async function save() {
         </el-form>
       </div>
       <div
-        class="rounded-xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] p-4"
+        class="rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] p-4"
       >
         <div class="mb-3 flex items-start justify-between gap-3">
           <div>
@@ -376,7 +376,7 @@ async function save() {
 
     <div
       v-show="activeStep === 2"
-      class="rounded-xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] p-4"
+      class="rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] p-4"
     >
       <div class="mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)]">
         {{ t("metric.reviewTitle") }}

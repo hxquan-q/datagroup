@@ -180,10 +180,9 @@ function goToDocs() {
   height: 38px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  background: linear-gradient(145deg, rgba(37, 99, 235, 0.1), rgba(6, 182, 212, 0.08));
-  border: 1px solid rgba(37, 99, 235, 0.14);
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.12);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  border: 1px solid var(--stroke-default);
 }
 
 .brand-copy {
@@ -213,7 +212,7 @@ function goToDocs() {
   margin-left: 2px;
   padding: 3px 6px;
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--ep-fill-color-light);
   color: var(--ep-text-color-secondary);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -242,7 +241,7 @@ function goToDocs() {
   height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
 }
 
 .header-breadcrumbs {
@@ -279,7 +278,7 @@ function goToDocs() {
 .header-text-button {
   height: 34px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   font-size: 13px;
   font-weight: 600;
 }
@@ -306,12 +305,13 @@ function goToDocs() {
   align-items: center;
   gap: 8px;
   padding: 4px 8px 4px 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
 }
 
 .user-avatar {
-  background: linear-gradient(135deg, var(--xiaoai-blue), var(--xiaoai-cyan));
-  color: white;
+  background: var(--surface-subtle);
+  color: var(--ink-primary);
+  border-radius: var(--radius-control);
   font-size: 12px;
   font-weight: 700;
 }

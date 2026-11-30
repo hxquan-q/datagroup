@@ -1,0 +1,149 @@
+@theme static {
+  --font-sans:
+    Inter, "PingFang SC", "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-control: 4px;
+  --radius-panel: 6px;
+}
+
+@theme inline {
+  --color-bg-canvas: var(--surface-canvas);
+  --color-bg-surface: var(--surface-default);
+  --color-bg-subtle: var(--surface-subtle);
+  --color-border-default: var(--stroke-default);
+  --color-border-strong: var(--stroke-strong);
+  --color-text-primary: var(--ink-primary);
+  --color-text-secondary: var(--ink-secondary);
+  --color-text-muted: var(--ink-muted);
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
+  --color-status-danger: var(--status-danger);
+}
+
+html:root {
+  --surface-canvas: #f8fafc;
+  --surface-default: #ffffff;
+  --surface-subtle: #f1f5f9;
+  --stroke-default: #e2e8f0;
+  --stroke-strong: #cbd5e1;
+  --ink-primary: #0f172a;
+  --ink-secondary: #475569;
+  --ink-muted: #94a3b8;
+  --brand-primary: #2563eb;
+  --brand-hover: #1d4ed8;
+  --brand-soft: #eff6ff;
+  --brand-on-primary: #ffffff;
+  --brand-light-3: #60a5fa;
+  --brand-light-5: #93c5fd;
+  --brand-light-7: #bfdbfe;
+  --brand-light-8: #dbeafe;
+  --status-success: #15803d;
+  --status-warning: #b45309;
+  --status-danger: #dc2626;
+
+  --font-size-body: 13px;
+  --font-size-support: 12px;
+  --font-size-section: 14px;
+  --font-size-page: 18px;
+  --table-row-min: 36px;
+  --toolbar-height: 44px;
+  --shadow-overlay: 0 1px 3px rgb(15 23 42 / 8%);
+
+  --ep-font-family: var(--font-sans);
+  --ep-font-size-base: var(--font-size-body);
+  --ep-font-size-small: var(--font-size-support);
+  --ep-color-primary: var(--brand-primary);
+  --ep-color-primary-dark-2: var(--brand-hover);
+  --ep-color-primary-light-3: var(--brand-light-3);
+  --ep-color-primary-light-5: var(--brand-light-5);
+  --ep-color-primary-light-7: var(--brand-light-7);
+  --ep-color-primary-light-8: var(--brand-light-8);
+  --ep-color-primary-light-9: var(--brand-soft);
+  --ep-color-success: var(--status-success);
+  --ep-color-warning: var(--status-warning);
+  --ep-color-danger: var(--status-danger);
+  --ep-color-error: var(--status-danger);
+  --ep-color-success-light-9: color-mix(in srgb, var(--status-success) 12%, var(--surface-default));
+  --ep-color-warning-light-9: color-mix(in srgb, var(--status-warning) 12%, var(--surface-default));
+  --ep-color-danger-light-9: color-mix(in srgb, var(--status-danger) 12%, var(--surface-default));
+  --ep-color-error-light-9: var(--ep-color-danger-light-9);
+  --ep-text-color-primary: var(--ink-primary);
+  --ep-text-color-regular: var(--ink-secondary);
+  --ep-text-color-secondary: var(--ink-secondary);
+  --ep-text-color-placeholder: var(--ink-muted);
+  --ep-bg-color: var(--surface-default);
+  --ep-bg-color-page: var(--surface-canvas);
+  --ep-bg-color-overlay: var(--surface-default);
+  --ep-fill-color: var(--surface-subtle);
+  --ep-fill-color-light: var(--surface-subtle);
+  --ep-fill-color-lighter: var(--surface-canvas);
+  --ep-border-color: var(--stroke-default);
+  --ep-border-color-light: var(--stroke-default);
+  --ep-border-color-lighter: var(--surface-subtle);
+  --ep-border-radius-base: var(--radius-control);
+  --ep-border-radius-small: var(--radius-control);
+  --ep-box-shadow-light: var(--shadow-overlay);
+
+  --xiaoai-canvas: var(--surface-canvas);
+  --xiaoai-side-bg: var(--surface-canvas);
+  --xiaoai-side-text: var(--ink-secondary);
+  --xiaoai-side-muted: var(--ink-muted);
+  --xiaoai-side-border: var(--stroke-default);
+  --xiaoai-header-bg: var(--surface-default);
+  --xiaoai-header-border: var(--stroke-default);
+  --xiaoai-surface-radius: var(--radius-panel);
+  --xiaoai-surface-border: var(--stroke-default);
+  --xiaoai-surface-shadow: none;
+}
+
+html:root.dark {
+  --surface-canvas: #0b1224;
+  --surface-default: #0f172a;
+  --surface-subtle: #1e293b;
+  --stroke-default: #334155;
+  --stroke-strong: #64748b;
+  --ink-primary: #f8fafc;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
+  --brand-primary: #60a5fa;
+  --brand-hover: #93c5fd;
+  --brand-soft: #172b4d;
+  --brand-on-primary: #0b1224;
+  --brand-light-3: #3b82f6;
+  --brand-light-5: #315e9b;
+  --brand-light-7: #254570;
+  --brand-light-8: #1d365d;
+  --status-success: #86efac;
+  --status-warning: #fcd34d;
+  --status-danger: #fca5a5;
+  --status-on-solid: var(--surface-canvas);
+  --shadow-overlay: 0 1px 3px rgb(0 0 0 / 45%);
+}
+
+html.dark :is(.ep-button--success, .ep-button--warning):not(.is-link, .is-text, .is-dashed) {
+  --ep-button-hover-text-color: var(--status-on-solid);
+  --ep-button-active-text-color: var(--status-on-solid);
+}
+
+html.dark
+  :is(.ep-button--success, .ep-button--warning):not(.is-plain, .is-link, .is-text, .is-dashed) {
+  --ep-button-text-color: var(--status-on-solid);
+}
+
+html.dark .ep-button--success,
+html.dark .ep-button--warning {
+  --ep-color-success-light-3: color-mix(in srgb, var(--status-success) 85%, var(--ink-primary));
+  --ep-color-success-dark-2: color-mix(in srgb, var(--status-success) 85%, var(--status-on-solid));
+  --ep-color-warning-light-3: color-mix(in srgb, var(--status-warning) 85%, var(--ink-primary));
+  --ep-color-warning-dark-2: color-mix(in srgb, var(--status-warning) 85%, var(--status-on-solid));
+}
+
+@media (width >= 768px) {
+  html:root {
+    --ep-component-size: 30px;
+    --ep-component-size-small: 26px;
+  }
+}

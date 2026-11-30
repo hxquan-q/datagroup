@@ -43,10 +43,7 @@ const highlights = [
   display: grid;
   place-items: center;
   padding: 32px 20px;
-  background:
-    radial-gradient(circle at 15% 8%, rgba(37, 99, 235, 0.14), transparent 32%),
-    radial-gradient(circle at 88% 18%, rgba(6, 182, 212, 0.14), transparent 30%),
-    var(--xiaoai-canvas);
+  background: var(--surface-canvas);
 }
 
 .auth-panel {
@@ -56,9 +53,8 @@ const highlights = [
   grid-template-columns: minmax(0, 1.05fr) 430px;
   overflow: hidden;
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--ep-bg-color) 92%, transparent);
-  box-shadow: 0 28px 80px rgba(15, 23, 42, 0.11);
+  border-radius: var(--radius-panel);
+  background: var(--surface-default);
 }
 
 .auth-brand {
@@ -67,10 +63,8 @@ const highlights = [
   flex-direction: column;
   justify-content: center;
   padding: 56px;
-  color: var(--xiaoai-ink-strong);
-  background:
-    radial-gradient(circle at 20% 0%, rgba(37, 99, 235, 0.26), transparent 36%),
-    linear-gradient(145deg, var(--xiaoai-sidebar-start), var(--xiaoai-sidebar-end));
+  color: var(--ink-primary);
+  background: var(--surface-subtle);
 }
 
 .auth-logo {
@@ -78,7 +72,7 @@ const highlights = [
   align-items: center;
   gap: 10px;
   margin-bottom: 56px;
-  color: var(--xiaoai-ink-strong);
+  color: var(--ink-primary);
   font-size: 17px;
   font-weight: 760;
   letter-spacing: 0.02em;
@@ -89,9 +83,9 @@ const highlights = [
   width: 38px;
   height: 38px;
   padding: 6px;
-  border: 1px solid rgba(96, 165, 250, 0.22);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-default);
 }
 
 .auth-brand h1 {
@@ -106,7 +100,7 @@ const highlights = [
 .auth-brand p {
   max-width: 440px;
   margin: 20px 0 0;
-  color: var(--xiaoai-ink);
+  color: var(--ink-secondary);
   font-size: 14px;
   line-height: 1.75;
 }
@@ -124,17 +118,16 @@ const highlights = [
   gap: 8px;
   min-height: 40px;
   padding: 9px 11px;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.22);
-  color: var(--xiaoai-ink);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  color: var(--ink-secondary);
   font-size: 12px;
   font-weight: 620;
 }
 
 .auth-highlight svg {
   flex: 0 0 auto;
-  color: var(--xiaoai-cyan-soft);
+  color: var(--ink-secondary);
 }
 
 .auth-card {

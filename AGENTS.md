@@ -93,28 +93,32 @@ src/
 
 ## Design System
 
-The project follows an **enterprise data-console** style: calm, spacious, precise, and technically credible. Element Plus provides the base controls; XIAOAI brand tokens define the shell, sidebar, dashboard surfaces, and blue/cyan accents.
+The project follows a compact **enterprise data-console** style: quiet neutral surfaces, clear hierarchy and a single blue brand color.
 
 **Key rules (always apply):**
 
 | Rule | Standard |
 |------|----------|
-| **Colors** | Use `var(--ep-color-*)` semantic variables plus `var(--xiaoai-*)` brand tokens. Never raw hex in component templates or scoped styles. |
-| **Typography** | Page title `24px/700+`, section title `18–20px/700`, card title `15–17px`, body `13–14px`, meta `11–13px`. |
+| **Colors** | Use the light/dark semantic tokens in `frontend/src/styles/tokens.css`. Slate neutrals, one blue brand color, and red/amber/green only for semantic states. No raw hex in component styles or templates. |
+| **Typography** | Page title `16–18px` semibold, section title `14px` semibold, body `13px`, supporting text `12px`. Local system font stacks only; no CDN or bundled fonts. |
 | **Spacing** | Tailwind 4px base unit: `gap-1`=`4px`, `gap-2`=`8px`, `gap-4`=`16px`. |
 | **Page layout** | Fixed header + light collapsible sidebar; only main content scrolls. List/detail pages use flat headings. Toolbar controls belong in `DataTableShell`'s toolbar slot; detail tabs use full-width `SegmentedTabs`; avoid nested page frames. |
-| **Buttons** | Primary CTA: `el-button type="primary"`. Table actions: `type="primary" link`. Danger: `type="danger" link`. |
-| **Icons** | Prefer Lucide SVG icons via `@lucide/vue`; Element Plus icons only where established. **Never emoji as structural icons.** |
+| **Buttons** | At most one solid primary action per visible viewport; use outlines, text, or icon buttons for supporting actions. Use compact links for table actions. |
+| **Icons** | Lucide Vue, 15–16px and 1.75 stroke for new or restyled icons. No colored backplates on ordinary icons or non-status labels; no structural emoji. |
 | **Loading** | Tables: `v-loading="loading"`. Card grids: `el-skeleton`. Buttons: `:loading="loading"`. |
 | **Empty states** | Use `el-empty` with contextual `description` via i18n `t('xxx.emptyList')`. |
-| **Dark mode** | `useDark()` from `@vueuse/core`. Element Plus CSS vars auto-switch. Test both modes. |
-| **Accessibility** | Icon-only buttons need `aria-label` or `el-tooltip`. Deletions need `ElMessageBox.confirm`. Add `cursor-pointer` to all clickables. |
-| **Responsive** | `p-5 md:p-6` for page padding, flex-wrap + flex-col on mobile breakpoints (768px). |
+| **Dark mode** | `useDark()` switches the shared palette on `html.dark`. Test both modes for contrast and focus visibility. |
+| **Accessibility** | Give icon-only buttons an accessible name. Destructive actions require confirmation. Do not introduce purely explanatory overlays. |
+| **Responsive** | Desktop: 30/26px controls, 36–40px operational rows, 44px single-row filter toolbar where controls fit. Preserve mobile touch targets, wrapping toolbars, and stacked rows below 768px. |
+
+- No cards inside cards, decorative gradients, `bg-gradient-*`, `rounded-xl` or `rounded-2xl` on product surfaces. Use flat surfaces, 1px dividers, 4px control radii and 6px panel radii, including the homepage. Elevation is reserved for overlays; `shadow-md` and `shadow-lg` are not for in-flow surfaces.
+- Tailwind 4 owns layout, spacing and typography; do not use `el-row`, `el-col` or `el-card` as the page skeleton. Reka UI owns new or rebuilt dialogs, drawers, popovers, dropdowns, tabs, tooltips and command palettes. Retain Element Plus for heavy data controls (tables, date pickers, tree, pagination, cascader); align its `--ep-*` theme with the shared tokens.
+- CodeMirror, Vue Flow and ECharts must consume the shared palette and type system when themed, not introduce independent product skins.
 
 **Page templates available for copy-paste:**
 - List page (table) — MCP Services / Data Sources pattern
 - List page (card grid) — Subjects pattern
-- Detail page (tabs inside card) — Subject detail pattern
+- Detail page (flat tabs) — Subject detail pattern
 - Detail page (side nav) — MCP Service detail pattern
 
 → Full design system details (colors, typography scale, spacing, component patterns, anti-patterns): [.agents/rules/design-system.md](.agents/rules/design-system.md)

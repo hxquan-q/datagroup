@@ -311,7 +311,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
         <div class="flex min-w-0 flex-1 items-start gap-3">
           <button
             type="button"
-            class="mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[var(--ep-color-primary-light-9)] text-[var(--ep-color-primary)] border-0"
+            class="mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-control bg-[var(--surface-subtle)] text-[var(--ink-secondary)] border-0"
             :aria-label="
               collapsed[provider.id] ? settingsT('expandModels') : settingsT('collapseModels')
             "

@@ -337,7 +337,7 @@ function handleRetry(turnIdx: number) {
         <ConversationEmptyState v-if="!turns.length && !sending">
           <div class="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <div
-              class="w-11 h-11 rounded-xl bg-[var(--ep-color-primary-light-9)] flex items-center justify-center"
+              class="w-11 h-11 rounded-control bg-[var(--surface-subtle)] flex items-center justify-center"
             >
               <FlaskConical :size="20" class="text-[var(--ep-color-primary)]" />
             </div>

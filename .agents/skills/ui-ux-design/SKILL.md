@@ -26,12 +26,12 @@ description: Use when designing, building, auditing, or refining XIAOAI's produc
 - 每屏只有一个视觉主角:列表页是表格,详情页是当前 tab 内容,首页是 Hero。其他元素必须退后。
 - 标题层级只用字重/字号/颜色区分,不靠加边框、加底色卡片套卡片。
 - 对齐:同一列的控件左边缘对齐;工具栏控件同一基线;表格操作列右对齐。
-- 页面标题(24px/720)→ 区块标题(18-20px)→ 卡片标题(15-17px)→ 正文(13-14px)→ 元信息(11-13px),跳级即缺陷。
+- 页面标题(16–18px 半粗) → 区块/卡片标题(14px 半粗) → 正文(13px) → 辅助文字(12px)。
 
 ### 第 2 轮:间距与密度(Spacing)
 
-- 4px 基准网格:控件间距 8/12/16,卡片内边距 20-28,区块间距 20-24。出现 13px/17px 这类零碎值即缺陷。
-- 同类页面同样式:所有列表页同一 padding(24px 28px),所有详情页同一结构。两页并排截图对比,间距不一致即缺陷。
+- 4px 基准网格，控件圆角 4px、面板 6px；用 1px 分割线替代卡片套卡片和阴影。首页同样适用。
+- 桌面表格行 36–40px、控件 30/26px、筛选栏能放下时保持 44px 单行。保留移动端触控尺寸和换行。
 - 检查"拥挤的工具栏"和"嵌套的框":表格外只许一层容器(DataTableShell),不允许页面再套卡片。
 
 ### 第 3 轮:排版与截断(Typography & Overflow)
@@ -51,13 +51,13 @@ description: Use when designing, building, auditing, or refining XIAOAI's produc
 
 ### 第 5 轮:色彩与令牌(Tokens)
 
-- 模板和 scoped style 中不允许出现裸 hex(除 styles/index.scss 令牌定义)。grep `#[0-9a-fA-F]{3,6}` 扫描 pages/components 即审计。
+- 模板和 scoped style 中不允许出现裸 hex；语义色由 `styles/tokens.css` 定义。
 - 每页只有一种主色(--ep-color-primary),页面级不允许引入新强调色。
-- 深色模式:not 反色,是重设计——画布近黑蓝、阴影更深更软、品牌面(侧边栏/signal card)保持稳定。
+- 深色模式用中性深蓝表面和高对比蓝色交互；仅弹层允许阴影。禁止装饰渐变和普通图标彩色底。
 
 ### 第 6 轮:交互与文案(Interaction & Copy)
 
-- 一个表面一个主行动:heading-actions 里 primary 按钮只有一个。
+- 同一视口最多一个实心主行动；次操作使用描边、文本或图标按钮。
 - 按钮文案是动作("发布变更"/"添加别名"),不是名词;`+` 按钮文案不能直接用名词复数(反例:`+ 别名`)。
 - 危险操作:confirm + danger 色 + 说明后果;不可逆操作文案要说清不可逆。
 - 重复信息即噪音:同一时间戳/ID 在 header meta 和表单 footer 重复出现,保留决策性位置(footer,与保存动作相邻),删掉另一处。
