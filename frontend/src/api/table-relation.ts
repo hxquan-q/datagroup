@@ -80,8 +80,10 @@ export function deleteTableRelation(id: string): Promise<IdResponse> {
   return del<IdResponse>(`/v1/relations/${encodeURIComponent(id)}`);
 }
 
+export type RelationColumnVO = TableColumnVO & { foreign_key: boolean };
+
 export function listRelationColumns(subjectId: string, tableId: string, signal?: AbortSignal) {
-  return get<TableColumnVO[]>(
+  return get<RelationColumnVO[]>(
     `/v1/subjects/${encodeURIComponent(subjectId)}/tables/${encodeURIComponent(tableId)}/relation-columns`,
     undefined,
     signal,

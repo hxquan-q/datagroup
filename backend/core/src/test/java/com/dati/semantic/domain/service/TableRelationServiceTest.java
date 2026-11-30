@@ -6,7 +6,10 @@ import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.DataSourceDAO;
+import com.dati.datasource.repository.dao.TableForeignKeyDAO;
+import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.DataSourcePO;
+import com.dati.datasource.repository.po.TableForeignKeyPO;
 import com.dati.db.DbType;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
@@ -27,6 +30,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +49,7 @@ class TableRelationServiceTest {
     @Mock private SubjectTableDAO subjectTableDAO;
     @Mock private ColumnInfoDAO columnInfoDAO;
     @Mock private DataSourceDAO dataSourceDAO;
+    @Mock private TableForeignKeyDAO tableForeignKeyDAO;
     @Mock private PermissionService permissionService;
     @InjectMocks private TableRelationService service;
 
@@ -79,6 +84,22 @@ class TableRelationServiceTest {
         service.getRelationColumns("subject-1", "fact-1");
         verify(permissionService).requireCurrentUser(ResourceType.SUBJECT, "subject-1", Permission.VIEW, TestFixtures.TEST_USER_ID);
         verify(columnInfoDAO).findByTableId("fact-1");
+    }
+
+    @Test
+    @DisplayName("relation columns retain physical foreign keys independently of recommendations")
+    void relationColumnsIncludePhysicalForeignKeys() {
+        ColumnInfoPO linked = new ColumnInfoPO();
+        linked.setName("WO_ID");
+        ColumnInfoPO unlinked = new ColumnInfoPO();
+        unlinked.setName("NOTE");
+        TableForeignKeyPO key = new TableForeignKeyPO();
+        key.setColumnName("WO_ID");
+        when(columnInfoDAO.findByTableId("fact-1")).thenReturn(List.of(linked, unlinked));
+        when(tableForeignKeyDAO.findByTableId("fact-1")).thenReturn(List.of(key));
+        assertThat(service.getRelationColumns("subject-1", "fact-1"))
+            .extracting(column -> column.getForeignKey())
+            .containsExactly(true, false);
     }
 
     @Test

@@ -17,8 +17,11 @@ import {
 } from "@xyflow/vue";
 import "@xyflow/vue/dist/style.css";
 import type { TableInfoVO } from "~/api/subject";
-import type { TableColumnVO } from "~/api/column";
-import type { TableRelationRecommendationVO, TableRelationVO } from "~/api/table-relation";
+import type {
+  RelationColumnVO,
+  TableRelationRecommendationVO,
+  TableRelationVO,
+} from "~/api/table-relation";
 import { listRelationColumns } from "~/api/table-relation";
 import { oneHopFocus } from "./relationGraphFocus";
 
@@ -185,15 +188,7 @@ const displayEdges = computed(() =>
 const activeTableId = computed(() => hoveredTableId.value || focusedTableId.value);
 const activeNeighborhood = computed(() => oneHopFocus(activeTableId.value, displayEdges.value));
 const pinnedNeighborhood = computed(() => oneHopFocus(focusedTableId.value, displayEdges.value));
-const columnMetadata = shallowReactive(new Map<string, Map<string, TableColumnVO>>());
-const foreignKeys = computed(
-  () =>
-    new Set(
-      props.recommendations
-        .filter((item) => item.source === "FOREIGN_KEY")
-        .map((item) => `${item.fact_table_id}|${item.fact_column}`),
-    ),
-);
+const columnMetadata = shallowReactive(new Map<string, Map<string, RelationColumnVO>>());
 
 const relationColumns = computed(() => {
   const result = new Map<string, string[]>();
@@ -809,7 +804,7 @@ watch(hoveredTableId, () => {
                     >PK</span
                   >
                   <span
-                    v-if="foreignKeys.has(`${nodeData(data).table.id}|${column}`)"
+                    v-if="fieldMetadata(nodeData(data).table.id, column)?.foreign_key"
                     class="key-badge"
                     >FK</span
                   >
