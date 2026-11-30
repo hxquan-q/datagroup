@@ -7,6 +7,7 @@ import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.model.param.InspectMetricArgs;
+import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
@@ -50,6 +51,30 @@ class InspectMetricExecutorTest {
         return new ToolExecutionContext(
             "svc-1", McpToolType.INSPECT_METRIC, new ToolConfig.QueryMetricConfig(),
             new InspectMetricArgs(key), List.of(), List.of(structuredMetric()), List.of(relation()));
+    }
+
+    @Test
+    void inspectsOnlyTheLastMappingThatQueryUsesForADuplicateDimensionName() {
+        var original = structuredMetric();
+        var metric = new McpServiceSnapshot.MetricDraft(original.metricId(), original.subjectId(), original.dataSourceId(),
+            original.code(), original.name(), original.description(), original.aliases(), original.owner(), original.grain(),
+            original.timeField(), original.timeZone(), original.allowedDimensions(),
+            List.of(new MetricDimension("station", "mes", "unrelated", "old_name", null), original.dimensionMappings().getFirst()),
+            original.measureExpression(), original.factSchema(), original.factTableName(), original.sqlTemplate(),
+            original.parameters(), original.timeout(), original.maxRows(), original.revision());
+        var relations = List.of(relation());
+        var query = new QueryMetricArgs(metric.metricId(), Map.of(), List.of("station"));
+        assertThat(StructuredMetricSqlBuilder.build(metric, query, null, null, relations, Map.of()))
+            .contains("LEFT JOIN mes.t_mes_station").doesNotContain("unrelated");
+
+        var ctx = new ToolExecutionContext("svc-1", McpToolType.INSPECT_METRIC, new ToolConfig.QueryMetricConfig(),
+            new InspectMetricArgs(metric.metricId()), List.of(), List.of(metric), relations);
+        var result = (MetricInspection) executor.execute(ctx);
+        assertThat(result.dimensions()).extracting(MetricInspection.DimensionDetail::tableName).containsExactly("t_mes_station");
+        assertThat(result.joinPaths()).extracting(MetricInspection.JoinPath::dimensionTable).containsExactly("t_mes_station");
+        assertThat(result.joinRejections()).isEmpty();
+        assertThat(result.filterableFields()).contains("station");
+        assertThat(result.example().arguments()).containsEntry("dimensions", List.of("station"));
     }
 
     @Test
