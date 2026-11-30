@@ -34,7 +34,7 @@ public class ColumnValuePO extends BasePO {
     @Column(name = "column_id", nullable = false, length = 36)
     private String columnId;
 
-    @Column(name = "value", nullable = false, length = 1024)
+    @Column(name = "value_text", nullable = false, length = 1024)
     private String value;
 
     @JdbcTypeCode(SqlTypes.JSON)
