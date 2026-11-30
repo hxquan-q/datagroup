@@ -7,6 +7,9 @@ import com.dati.semantic.domain.model.Term;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.TermDAO;
 import com.dati.semantic.repository.po.TermPO;
+import com.dati.datasource.repository.dao.TableInfoDAO;
+import com.dati.semantic.repository.dao.SubjectDAO;
+import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.po.MetricPO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -43,8 +47,31 @@ class MetricGitopsServiceTest {
     @Mock
     private TermDAO termDAO;
 
+    @Mock
+    private TableRelationService tableRelationService;
+
+    @Mock
+    private TableInfoDAO tableInfoDAO;
+
+    @Mock
+    private SubjectDAO subjectDAO;
+
+    @Mock
+    private TableRelationDAO tableRelationDAO;
+
+    @Mock
+    private com.dati.permission.domain.service.PermissionService permissionService;
+
     @InjectMocks
     private MetricGitopsService gitopsService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void stubSubject() {
+        com.dati.semantic.repository.po.SubjectPO subject = new com.dati.semantic.repository.po.SubjectPO();
+        subject.setId("subject-1");
+        subject.setDatasourceId("ds-1");
+        lenient().when(subjectDAO.findById("subject-1")).thenReturn(Optional.of(subject));
+    }
 
     private Metric sampleMetric() {
         Metric metric = new Metric();
@@ -74,6 +101,8 @@ class MetricGitopsServiceTest {
         when(metricService.getMetrics(eq("subject-1"), any(), any()))
             .thenReturn(new PageImpl<>(List.of(sampleMetric())));
         when(termService.getTermsBySubject(eq("subject-1"), any(), any()))
+            .thenReturn(new PageImpl<>(List.of()));
+        when(tableRelationService.getRelations(eq("subject-1"), any()))
             .thenReturn(new PageImpl<>(List.of()));
 
         String yaml = gitopsService.exportYaml("subject-1");
@@ -133,6 +162,8 @@ class MetricGitopsServiceTest {
             .thenReturn(new PageImpl<>(List.of(original)));
         when(termService.getTermsBySubject(eq("subject-1"), any(), any()))
             .thenReturn(new PageImpl<>(List.of()));
+        when(tableRelationService.getRelations(eq("subject-1"), any()))
+            .thenReturn(new PageImpl<>(List.of()));
         String yaml = gitopsService.exportYaml("subject-1");
 
         when(metricDAO.findBySubjectIdAndCode("subject-1", "fpy")).thenReturn(Optional.empty());
@@ -179,5 +210,30 @@ class MetricGitopsServiceTest {
 
         assertThat(result.updated()).isEqualTo(1);
         verify(termService).updateTerm(eq("term-1"), any());
+    }
+
+    @Test
+    @DisplayName("import creates relations resolving table names to ids")
+    void importCreatesRelations() {
+        com.dati.semantic.repository.po.SubjectPO subject = new com.dati.semantic.repository.po.SubjectPO();
+        subject.setId("subject-1");
+        subject.setDatasourceId("ds-1");
+        when(subjectDAO.findById("subject-1")).thenReturn(Optional.of(subject));
+        com.dati.datasource.repository.po.TableInfoPO factTable = new com.dati.datasource.repository.po.TableInfoPO();
+        factTable.setId("tbl-fact");
+        factTable.setName("mes_inspection");
+        com.dati.datasource.repository.po.TableInfoPO dimTable = new com.dati.datasource.repository.po.TableInfoPO();
+        dimTable.setId("tbl-dim");
+        dimTable.setName("mes_line");
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(factTable, dimTable));
+        when(tableRelationDAO.findBySubjectId("subject-1")).thenReturn(List.of());
+        when(tableRelationService.createRelation(eq("subject-1"), any())).thenAnswer(inv -> new com.dati.semantic.domain.model.TableRelation());
+
+        String yaml = "version: 1\nrelations:\n  - fact_table: mes_inspection\n    fact_column: line\n"
+                + "    dimension_table: mes_line\n    dimension_column: code\n    cardinality: N:1\n";
+        MetricGitopsService.ImportResult result = gitopsService.importYaml("subject-1", yaml);
+
+        assertThat(result.created()).isEqualTo(1);
+        verify(tableRelationService).createRelation(eq("subject-1"), any());
     }
 }
