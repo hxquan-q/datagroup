@@ -172,14 +172,19 @@ public class AssistantConfigController {
             boolean exists = modelDAO.findByProviderIdAndDeletedFalse(id).stream()
                 .anyMatch(m -> m.getModelName().equals(modelName));
             if (!exists) {
-                boolean noDefaultYet = modelDAO.findByDeletedFalse().stream()
-                    .noneMatch(m -> Boolean.TRUE.equals(m.getIsDefault()));
                 AssistantModelPO model = new AssistantModelPO();
                 model.setProviderId(id);
                 model.setModelName(modelName);
-                model.setIsDefault(noDefaultYet);
                 modelDAO.save(model);
             }
+        }
+        if (!hasUsableDefault() && Boolean.TRUE.equals(po.getEnabled())) {
+            List<AssistantModelPO> own = modelDAO.findByProviderIdAndDeletedFalse(id);
+            own.stream()
+                .filter(m -> !looksLikeNonChatModel(m.getModelName()))
+                .filter(m -> !Boolean.FALSE.equals(m.getEnabled()))
+                .findFirst()
+                .ifPresent(this::markDefault);
         }
         return new TestResponse(true, models);
     }
@@ -202,6 +207,31 @@ public class AssistantConfigController {
         boolean first = modelDAO.findByDeletedFalse().isEmpty();
         po.setIsDefault(first);
         return new IdResponse(modelDAO.save(po).getId());
+    }
+
+    private boolean hasUsableDefault() {
+        return modelDAO.findByDeletedFalse().stream()
+            .filter(m -> Boolean.TRUE.equals(m.getIsDefault()))
+            .filter(m -> !Boolean.FALSE.equals(m.getEnabled()))
+            .anyMatch(m -> providerDAO.findById(m.getProviderId())
+                .map(p -> Boolean.TRUE.equals(p.getEnabled())).orElse(false));
+    }
+
+    private static boolean looksLikeNonChatModel(String name) {
+        String n = name.toLowerCase();
+        return n.contains("embed") || n.contains("rerank") || n.contains("bge-") || n.contains("moderation");
+    }
+
+    private void markDefault(AssistantModelPO target) {
+        for (AssistantModelPO po : modelDAO.findByDeletedFalse()) {
+            boolean shouldBeDefault = po.getId().equals(target.getId());
+            if (!shouldBeDefault && Boolean.TRUE.equals(po.getIsDefault())) {
+                po.setIsDefault(false);
+                modelDAO.save(po);
+            }
+        }
+        target.setIsDefault(true);
+        modelDAO.save(target);
     }
 
     @PostMapping("/models/{id}/default")
