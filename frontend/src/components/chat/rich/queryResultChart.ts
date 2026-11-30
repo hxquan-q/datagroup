@@ -86,8 +86,9 @@ export function recommendQueryChart(
     .slice(0, MAX_SERIES);
   if (!measures.length) return;
 
-  if (hint === "proportion" && rows.length <= 12) {
-    const pie = pieChart(dimension, choosePieMeasure(measures), rows);
+  if (hint === "proportion" && rows.length <= 10 && !result.truncated) {
+    const pieMeasure = choosePieMeasure(measures);
+    const pie = pieMeasure ? pieChart(dimension, pieMeasure, rows) : undefined;
     if (pie) return pie;
   }
 
@@ -96,7 +97,7 @@ export function recommendQueryChart(
   }
 
   if (rows.length >= 2) {
-    return barChart(dimension, measures, rows);
+    return barChart(dimension, measures, rows, question);
   }
 }
 
@@ -125,10 +126,13 @@ function barChart(
   dimension: ColumnProfile,
   measures: ColumnProfile[],
   rows: AssistantCell[][],
+  question?: string,
 ): QueryChart {
-  const ordered = [...rows].sort(
-    (a, b) => (b[measures[0].index] as number) - (a[measures[0].index] as number),
-  );
+  const lowestFirst = /最低|最少|垫底|倒数|lowest|smallest|bottom/i.test(question ?? "");
+  const ordered = [...rows].sort((a, b) => {
+    const difference = (a[measures[0].index] as number) - (b[measures[0].index] as number);
+    return lowestFirst ? difference : -difference;
+  });
   const selected = ordered.slice(0, MAX_CATEGORY_POINTS);
   return {
     type: "bar",
@@ -149,7 +153,11 @@ function lineChart(
   sortByDimension: boolean,
 ): QueryChart {
   const ordered = sortByDimension
-    ? [...rows].sort((a, b) => String(a[dimension.index]).localeCompare(String(b[dimension.index])))
+    ? [...rows].sort((a, b) =>
+        temporalSortKey(String(a[dimension.index])).localeCompare(
+          temporalSortKey(String(b[dimension.index])),
+        ),
+      )
     : rows;
   const selected = ordered.slice(0, MAX_LINE_POINTS);
   return {
@@ -195,10 +203,9 @@ function scatterChart(x: ColumnProfile, y: ColumnProfile, rows: AssistantCell[][
 }
 
 function choosePieMeasure(measures: ColumnProfile[]) {
-  return (
-    measures.find(
-      (measure) => !/(?:pct|percent|ratio|rate|占比|比例|百分比|%)/i.test(measure.name),
-    ) ?? measures[0]
+  return measures.find(
+    (measure) =>
+      !/(?:^metric_value$|pct|percent|ratio|rate|占比|比例|百分比|%)/i.test(measure.name),
   );
 }
 
@@ -226,6 +233,21 @@ function identifierLike(name: string) {
     /(?:^|[_\s])(?:id|code)$|编号|序号|编码/i.test(name.trim()) ||
     /(?:Id|ID|Code)$/.test(name.trim())
   );
+}
+
+function temporalSortKey(value: string) {
+  const [datePart, timePart = ""] = value.trim().split(/[ T]/);
+  const date = datePart
+    .split(/[-/]/)
+    .map((part, index) => (index === 0 ? part.padStart(4, "0") : part.padStart(2, "0")))
+    .join("-");
+  const time = timePart
+    ? timePart
+        .split(":")
+        .map((part) => part.padStart(2, "0"))
+        .join(":")
+    : "";
+  return `${date} ${time}`;
 }
 
 function dateLike(value: string) {

@@ -132,6 +132,67 @@ describe("query result chart recommendation", () => {
     expect(chart.sampled).toBe(true);
   });
 
+  it("sorts unpadded year-month periods chronologically", () => {
+    const chart = recommendQueryChart(
+      result(
+        ["month", "output"],
+        [
+          ["2026-10", 30],
+          ["2026-2", 20],
+        ],
+      ),
+      "产量趋势",
+    );
+    expect(chart?.type).toBe("line");
+    if (chart?.type !== "line") throw new Error("expected line chart");
+    expect(chart.categories).toEqual(["2026-2", "2026-10"]);
+  });
+
+  it("keeps the lowest values for a lowest-first ranking", () => {
+    const rows: AssistantResult["rows"] = Array.from({ length: 18 }, (_, index) => [
+      `Line ${18 - index}`,
+      17 - index,
+    ]);
+    const chart = recommendQueryChart(result(["line", "output"], rows), "产量最低的产线排名");
+    expect(chart?.type).toBe("bar");
+    if (chart?.type !== "bar") throw new Error("expected bar chart");
+    expect(chart.categories[0]).toBe("Line 1");
+    expect(chart.series[0].values[0]).toBe(0);
+  });
+
+  it("does not treat incomplete or generic metric results as parts of a whole", () => {
+    const elevenRows: AssistantResult["rows"] = Array.from({ length: 11 }, (_, index) => [
+      `Line ${index + 1}`,
+      index + 1,
+    ]);
+    expect(recommendQueryChart(result(["line", "output"], elevenRows), "占比")?.type).toBe("bar");
+    expect(
+      recommendQueryChart(
+        {
+          columns: ["line", "output"],
+          rows: [
+            ["L1", 1],
+            ["L2", 2],
+          ],
+          truncated: true,
+        },
+        "占比",
+      )?.type,
+    ).toBe("bar");
+    expect(
+      recommendQueryChart(
+        result(
+          ["line", "metric_value"],
+          [
+            ["L1", 0.96],
+            ["L2", 0.84],
+          ],
+        ),
+        "what percentage of units passed by line",
+      )?.type,
+    ).toBe("bar");
+  });
+
   it("ignores measures containing non-finite values instead of blocking valid measures", () => {
     const chart = recommendQueryChart(
       result(
