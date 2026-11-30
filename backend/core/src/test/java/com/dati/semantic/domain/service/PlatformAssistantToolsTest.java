@@ -312,9 +312,73 @@ class PlatformAssistantToolsTest {
         assertThat(tools.applyProposal(proposals.get(0))).isEqualTo("applied");
         var captor = ArgumentCaptor.forClass(AssistantModelPO.class);
         verify(modelDAO).save(captor.capture());
+        assertThat(captor.getValue().getId()).isNull();
         assertThat(captor.getValue().getProviderId()).isEqualTo("p-1");
         assertThat(captor.getValue().getModelName()).isEqualTo("deepseek-v4-pro");
         assertThat(captor.getValue().getChatCapable()).isTrue();
+    }
+
+    @Test
+    @DisplayName("subject_create requires datasource_id and sets owner; subject_update preserves aliases")
+    void subjectCreateAndUpdatePreserveInvariants() {
+        var proposals = new ArrayList<Proposal>();
+        var missingDs = JsonUtils.parseJson(JsonUtils.toJson(Map.of(
+            "kind", "subject_create",
+            "target_id", "",
+            "payload", Map.of("name", "Sales"),
+            "reason", "Create sales subject"
+        )));
+        assertThat(tools.proposePlatformAction(missingDs, proposals)).contains("error");
+        assertThat(proposals).isEmpty();
+
+        var validCreate = JsonUtils.parseJson(JsonUtils.toJson(Map.of(
+            "kind", "subject_create",
+            "target_id", "ds-1",
+            "payload", Map.of("name", "Sales", "description", "Sales analytics"),
+            "reason", "Create sales subject"
+        )));
+        tools.proposePlatformAction(validCreate, proposals);
+        assertThat(proposals).hasSize(1);
+        assertThat(tools.applyProposal(proposals.get(0))).isEqualTo("applied");
+        var createCaptor = ArgumentCaptor.forClass(com.dati.semantic.domain.model.Subject.class);
+        verify(subjectService).createSubject(createCaptor.capture());
+        assertThat(createCaptor.getValue().getDatasourceId()).isEqualTo("ds-1");
+        assertThat(createCaptor.getValue().getCreatedBy()).isEqualTo("u1");
+
+        var subjectPo = new SubjectPO();
+        subjectPo.setId("sub-1");
+        subjectPo.setName("Sales");
+        when(subjectDAO.findById("sub-1")).thenReturn(Optional.of(subjectPo));
+        when(permissionService.canSubject("sub-1", Permission.EDIT)).thenReturn(true);
+
+        var updateProposals = new ArrayList<Proposal>();
+        var updateArgs = JsonUtils.parseJson(JsonUtils.toJson(Map.of(
+            "kind", "subject_update",
+            "target_id", "sub-1",
+            "payload", Map.of("field", "description", "value", "Updated desc"),
+            "reason", "Clarify subject"
+        )));
+        tools.proposePlatformAction(updateArgs, updateProposals);
+        assertThat(tools.applyProposal(updateProposals.get(0))).isEqualTo("applied");
+        var updateCaptor = ArgumentCaptor.forClass(com.dati.semantic.domain.model.Subject.class);
+        verify(subjectService).updateSubject(eq("sub-1"), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().getAliases()).isNull();
+        assertThat(updateCaptor.getValue().getDescription()).isEqualTo("Updated desc");
+    }
+
+    @Test
+    @DisplayName("listTables matches table aliases")
+    void listTablesMatchesAliases() {
+        var table = new TableInfoPO();
+        table.setId("t-1");
+        table.setDataSourceId("ds-1");
+        table.setSchema("public");
+        table.setName("fct_wo");
+        table.setAliases(List.of("工单表"));
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(table));
+
+        var json = tools.listTables(null, "ds-1", "工单");
+        assertThat(json).contains("fct_wo");
     }
 
     @Test

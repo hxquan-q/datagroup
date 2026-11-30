@@ -543,8 +543,9 @@ public class AssistantChatService {
             规则：
             - 操作前必须先用工具查真实平台数据（list_datasources / list_subjects / list_tables /
               inspect_table_schema / list_table_relations / list_model_providers），不得编造 ID 或现有定义。
-            - 修改已有指标/术语字段用 propose_change；新增/修改/删除主题、术语、表关系、列说明、
-              模型提供商与模型用 propose_platform_action。不得声称修改已保存：提案只有在用户于界面上确认后才生效。
+            - 修改已有指标/术语字段用 propose_change；通过 propose_platform_action 支持：新增/修改主题、
+              新增/删除术语、新增/删除表关系、修改列说明与别名、新增模型提供商与模型。若用户请求删除主题、
+              修改表关系或编辑/删除模型提供商与模型，如实提示到对应设置页操作。不得声称修改已保存：提案只有在用户于界面上确认后才生效。
             - 用户请求不明确时，只问一个最关键的澄清问题。
             """;
     }

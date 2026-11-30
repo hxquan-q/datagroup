@@ -43,7 +43,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Platform configuration and metadata governance tools exposed exclusively to
@@ -149,8 +148,9 @@ public class PlatformAssistantTools {
         List<Map<String, Object>> rows = new ArrayList<>();
         boolean truncated = false;
         for (TableInfoPO t : tables) {
+            String aliasText = t.getAliases() == null ? "" : String.join(" ", t.getAliases());
             String haystack = (nullSafe(t.getSchema()) + "." + nullSafe(t.getName()) + " "
-                + nullSafe(t.getDescription())).toLowerCase(Locale.ROOT);
+                + nullSafe(t.getDescription()) + " " + aliasText).toLowerCase(Locale.ROOT);
             if (!kw.isEmpty() && !haystack.contains(kw)) {
                 continue;
             }
@@ -189,6 +189,8 @@ public class PlatformAssistantTools {
         List<Map<String, Object>> foreignKeys = new ArrayList<>();
         for (TableForeignKeyPO fk : tableForeignKeyDAO.findByTableId(tableId)) {
             Map<String, Object> f = new LinkedHashMap<>();
+            f.put("constraint_name", nullSafe(fk.getName()));
+            f.put("key_seq", fk.getKeySeq() == null ? 1 : fk.getKeySeq());
             f.put("column_name", nullSafe(fk.getColumnName()));
             f.put("ref_schema", nullSafe(fk.getRefSchema()));
             f.put("ref_table", nullSafe(fk.getRefTable()));
@@ -218,8 +220,12 @@ public class PlatformAssistantTools {
         List<TableRelationPO> relations = tableRelationDAO.findBySubjectId(subjectId);
         Set<String> tableIds = new LinkedHashSet<>();
         for (TableRelationPO rel : relations) {
-            if (rel.getFactTableId() != null) tableIds.add(rel.getFactTableId());
-            if (rel.getDimensionTableId() != null) tableIds.add(rel.getDimensionTableId());
+            if (rel.getFactTableId() != null) {
+                tableIds.add(rel.getFactTableId());
+            }
+            if (rel.getDimensionTableId() != null) {
+                tableIds.add(rel.getDimensionTableId());
+            }
         }
         Map<String, String> tableNames = new HashMap<>();
         if (!tableIds.isEmpty()) {
@@ -282,14 +288,14 @@ public class PlatformAssistantTools {
         Proposal proposal = switch (kind) {
             case "subject_create" -> {
                 String name = payload.path("name").asText("").trim();
-                if (name.isEmpty()) yield null;
-                if (!targetId.isBlank()) {
-                    permissionService.requireDataSource(targetId, Permission.VIEW);
+                if (name.isEmpty() || targetId.isBlank()) {
+                    yield null;
                 }
+                permissionService.requireDataSource(targetId, Permission.VIEW);
                 Map<String, Object> spec = new LinkedHashMap<>();
                 spec.put("name", name);
                 spec.put("description", payload.path("description").asText(""));
-                if (!targetId.isBlank()) spec.put("datasource_id", targetId);
+                spec.put("datasource_id", targetId);
                 yield new Proposal(kind, targetId, name, "create", "", JsonUtils.toJson(spec), reason, "new");
             }
             case "subject_update" -> {
@@ -300,7 +306,9 @@ public class PlatformAssistantTools {
                 }
                 String field = payload.path("field").asText("");
                 String value = payload.path("value").asText("").trim();
-                if ((!"name".equals(field) && !"description".equals(field)) || value.isEmpty()) yield null;
+                if ((!"name".equals(field) && !"description".equals(field)) || value.isEmpty()) {
+                    yield null;
+                }
                 String current = "name".equals(field) ? nullSafe(subject.getName()) : nullSafe(subject.getDescription());
                 yield new Proposal(kind, targetId, subject.getName(), field, current, value, reason,
                     Objects.toString(subject.getUpdatedAt()));
@@ -312,7 +320,9 @@ public class PlatformAssistantTools {
                     throw new DatiException(ErrorCode.PERMISSION_DENIED);
                 }
                 String name = payload.path("name").asText("").trim();
-                if (name.isEmpty()) yield null;
+                if (name.isEmpty()) {
+                    yield null;
+                }
                 Map<String, Object> spec = new LinkedHashMap<>();
                 spec.put("name", name);
                 spec.put("description", payload.path("description").asText(""));
@@ -339,7 +349,9 @@ public class PlatformAssistantTools {
                 String factCol = payload.path("fact_column").asText("").trim();
                 String dimTableId = payload.path("dimension_table_id").asText("").trim();
                 String dimCol = payload.path("dimension_column").asText("").trim();
-                if (factTableId.isEmpty() || factCol.isEmpty() || dimTableId.isEmpty() || dimCol.isEmpty()) yield null;
+                if (factTableId.isEmpty() || factCol.isEmpty() || dimTableId.isEmpty() || dimCol.isEmpty()) {
+                    yield null;
+                }
                 Map<String, Object> spec = new LinkedHashMap<>();
                 spec.put("fact_table_id", factTableId);
                 spec.put("fact_column", factCol);
@@ -368,7 +380,9 @@ public class PlatformAssistantTools {
                 permissionService.requireDataSource(table.getDataSourceId(), Permission.EDIT);
                 String field = payload.path("field").asText("");
                 String value = payload.path("value").asText("").trim();
-                if ((!"description".equals(field) && !"aliases".equals(field)) || value.isEmpty()) yield null;
+                if ((!"description".equals(field) && !"aliases".equals(field)) || value.isEmpty()) {
+                    yield null;
+                }
                 String current = "description".equals(field)
                     ? nullSafe(col.getDescription())
                     : col.getAliases() == null ? "" : String.join(",", col.getAliases());
@@ -379,7 +393,9 @@ public class PlatformAssistantTools {
                 requireAdmin();
                 String name = payload.path("name").asText("").trim();
                 String baseUrl = payload.path("base_url").asText("").trim();
-                if (name.isEmpty() || baseUrl.isEmpty()) yield null;
+                if (name.isEmpty() || baseUrl.isEmpty()) {
+                    yield null;
+                }
                 Map<String, Object> spec = new LinkedHashMap<>();
                 spec.put("name", name);
                 spec.put("base_url", baseUrl);
@@ -392,7 +408,9 @@ public class PlatformAssistantTools {
                     .filter(p -> !Boolean.TRUE.equals(p.getDeleted()))
                     .orElseThrow(() -> new DatiException(ErrorCode.NOT_FOUND, targetId));
                 String modelName = payload.path("model_name").asText("").trim();
-                if (modelName.isEmpty()) yield null;
+                if (modelName.isEmpty()) {
+                    yield null;
+                }
                 Map<String, Object> spec = new LinkedHashMap<>();
                 spec.put("model_name", modelName);
                 spec.put("is_default", payload.path("is_default").asBoolean(false));
@@ -413,19 +431,32 @@ public class PlatformAssistantTools {
         return switch (proposal.kind()) {
             case "subject_create" -> {
                 JsonNode spec = JsonUtils.parseJson(proposal.proposedValue());
+                String dsId = spec.path("datasource_id").asText("").trim();
+                if (dsId.isEmpty()) {
+                    throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "datasource_id is required");
+                }
                 Subject subject = new Subject();
                 subject.setName(spec.path("name").asText());
                 subject.setDescription(spec.path("description").asText(""));
-                String dsId = spec.path("datasource_id").asText("");
-                if (!dsId.isBlank()) subject.setDatasourceId(dsId);
+                subject.setDatasourceId(dsId);
+                var user = RequestContext.getUser();
+                if (user != null) {
+                    subject.setCreatedBy(user.getId());
+                    subject.setUpdatedBy(user.getId());
+                }
                 subjectService.createSubject(subject);
                 yield "applied";
             }
             case "subject_update" -> {
                 Subject patch = new Subject();
-                if ("name".equals(proposal.field())) patch.setName(proposal.proposedValue());
-                else if ("description".equals(proposal.field())) patch.setDescription(proposal.proposedValue());
-                else throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "unsupported subject field");
+                patch.setAliases(null);
+                if ("name".equals(proposal.field())) {
+                    patch.setName(proposal.proposedValue());
+                } else if ("description".equals(proposal.field())) {
+                    patch.setDescription(proposal.proposedValue());
+                } else {
+                    throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "unsupported subject field");
+                }
                 subjectService.updateSubject(proposal.targetId(), patch);
                 yield "applied";
             }
@@ -465,9 +496,13 @@ public class PlatformAssistantTools {
                 TableInfoPO table = tableInfoDAO.findById(col.getTableId())
                     .orElseThrow(() -> new DatiException(ErrorCode.DS_TABLE_NOT_FOUND, col.getTableId()));
                 ColumnInfo patch = new ColumnInfo();
-                if ("description".equals(proposal.field())) patch.setDescription(proposal.proposedValue());
-                else if ("aliases".equals(proposal.field())) patch.setAliases(splitAliases(proposal.proposedValue()));
-                else throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "unsupported column field");
+                if ("description".equals(proposal.field())) {
+                    patch.setDescription(proposal.proposedValue());
+                } else if ("aliases".equals(proposal.field())) {
+                    patch.setAliases(splitAliases(proposal.proposedValue()));
+                } else {
+                    throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "unsupported column field");
+                }
                 columnService.updateColumn(table.getDataSourceId(), table.getId(), col.getId(), patch);
                 yield "applied";
             }
@@ -475,7 +510,6 @@ public class PlatformAssistantTools {
                 requireAdmin();
                 JsonNode spec = JsonUtils.parseJson(proposal.proposedValue());
                 AssistantProviderPO po = new AssistantProviderPO();
-                po.setId(UUID.randomUUID().toString());
                 po.setName(spec.path("name").asText());
                 po.setBaseUrl(spec.path("base_url").asText());
                 po.setDescription(spec.path("description").asText(""));
@@ -503,7 +537,6 @@ public class PlatformAssistantTools {
                     }
                 }
                 AssistantModelPO po = new AssistantModelPO();
-                po.setId(UUID.randomUUID().toString());
                 po.setProviderId(provider.getId());
                 po.setModelName(modelName);
                 po.setEnabled(true);

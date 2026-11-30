@@ -70,11 +70,17 @@ public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
 
         void append(JsonNode fragment) {
             String nextId = fragment.path("id").asText("");
-            if (!nextId.isEmpty()) id = nextId;
+            if (!nextId.isEmpty()) {
+                id = nextId;
+            }
             JsonNode fn = fragment.path("function");
             String nextName = fn.path("name").asText("");
-            if (!nextName.isEmpty()) name = nextName;
-            if (fn.path("arguments").isTextual()) arguments.append(fn.path("arguments").asText());
+            if (!nextName.isEmpty()) {
+                name = nextName;
+            }
+            if (fn.path("arguments").isTextual()) {
+                arguments.append(fn.path("arguments").asText());
+            }
         }
 
         ToolCall finish() {
