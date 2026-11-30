@@ -1,4 +1,4 @@
-import { onUnmounted, ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessageBox } from "element-plus";
 import {
@@ -14,6 +14,7 @@ import {
   type AssistantConversation,
   type AssistantProposal,
   type AssistantResult,
+  type AssistantToolEvent,
   type AssistantTurn,
 } from "~/api/assistantChat";
 import { normalizeError, notifyError } from "~/api/http";
@@ -23,17 +24,28 @@ interface Options {
   historyChanged: () => void;
   conversationCreated?: (id: string) => void;
   conversationDeleted?: () => void;
+  traceEnabled?: boolean;
 }
 
 export function useAssistantChat(options: Options) {
   const { t } = useI18n();
   const composerRevision = ref(0);
+  const transcriptRevision = ref(0);
   const conversations = ref<AssistantConversation[]>([]);
   const current = ref<string>();
+  const currentTitle = ref<string | null>(null);
   const turns = ref<AssistantTurn[]>([]);
   const input = ref("");
   const draft = ref("");
   const activeTool = ref("");
+  const trace = ref<{ reasoning: string; tools: AssistantToolEvent[] }>({
+    reasoning: "",
+    tools: [],
+  });
+  const pendingIndex = ref<number>();
+  const visibleTurns = computed(() =>
+    pendingIndex.value === undefined ? turns.value : turns.value.slice(0, pendingIndex.value),
+  );
   const inFlight = ref("");
   const busy = ref(false);
   const loading = ref(false);
@@ -43,33 +55,45 @@ export function useAssistantChat(options: Options) {
   const rerunning = ref(new Set<string>());
   const rerunResults = ref<Record<string, AssistantResult[]>>({});
   let active: AbortController | undefined;
+  let reading: AbortSignal | undefined;
   let canceling: Promise<void> | undefined;
   let stopped = false;
-  async function resume(id: string) {
-    if (busy.value || loading.value) return;
+  async function resume(id: string, signal?: AbortSignal) {
+    if (busy.value || (loading.value && !reading?.aborted)) return;
+    reading = signal;
     loading.value = true;
     try {
-      turns.value = (await readAssistantConversation(id)).turns;
+      const detail = await readAssistantConversation(id, signal);
+      if (signal?.aborted) return;
+      turns.value = detail.turns;
       rerunResults.value = {};
       current.value = id;
+      currentTitle.value = detail.conversation.title;
       notice.value = "";
       input.value = "";
       composerRevision.value++;
+      transcriptRevision.value++;
       return true;
     } catch (error) {
-      notifyError(error, t("common.loadFailed"));
+      if (!signal) notifyError(error, t("common.loadFailed"));
     } finally {
-      loading.value = false;
+      if (reading === signal) {
+        reading = undefined;
+        loading.value = false;
+      }
     }
   }
 
-  function newChat() {
-    if (busy.value || loading.value) return;
+  function newChat(resetDraft = false) {
+    if (busy.value || (loading.value && !reading?.aborted)) return;
     current.value = undefined;
+    currentTitle.value = null;
     turns.value = [];
     rerunResults.value = {};
     input.value = "";
     notice.value = "";
+    if (resetDraft) composerRevision.value++;
+    transcriptRevision.value++;
     return true;
   }
 
@@ -81,7 +105,7 @@ export function useAssistantChat(options: Options) {
           type: "warning",
         });
         await deleteAssistantConversation(item.id);
-        if (current.value === item.id && newChat()) {
+        if (current.value === item.id && newChat(!!options.conversationDeleted)) {
           options.conversationDeleted?.();
         }
       } else {
@@ -90,11 +114,12 @@ export function useAssistantChat(options: Options) {
           t("assistantChat.rename"),
           {
             inputValue: item.title || "",
-            inputPattern: /^\s*\S.{0,119}$/s,
+            inputValidator: (value) => !!value.trim() && value.trim().length <= 120,
             inputErrorMessage: t("assistantChat.titleInvalid"),
           },
         );
-        await renameAssistantConversation(item.id, value.trim());
+        const updated = await renameAssistantConversation(item.id, value.trim());
+        if (current.value === item.id) currentTitle.value = updated.title;
       }
       options.historyChanged();
     } catch (error) {
@@ -102,16 +127,22 @@ export function useAssistantChat(options: Options) {
     }
   }
 
-  async function send(retry = false, prompt = input.value) {
+  async function send(retry = false, prompt = input.value, turnId?: string) {
     const message = prompt.trim();
     if (busy.value || loading.value || (!retry && !message) || (retry && !current.value)) return;
+    const target = turnId === undefined ? -1 : turns.value.findIndex((turn) => turn.id === turnId);
+    if (turnId !== undefined && target < 0) return;
+    const previousCount = turns.value.length;
     const context = options.context();
     const controller = new AbortController();
     busy.value = true;
     active = controller;
     stopped = false;
     notice.value = "";
-    if (!retry) {
+    if (target >= 0) {
+      pendingIndex.value = target;
+      inFlight.value = retry ? turns.value[target]!.message : message;
+    } else if (!retry) {
       input.value = "";
       inFlight.value = message;
     }
@@ -120,12 +151,15 @@ export function useAssistantChat(options: Options) {
       if (!id) {
         const created = await createAssistantConversation();
         id = current.value = created.id;
+        currentTitle.value = created.title;
         options.conversationCreated?.(created.id);
         conversations.value = [created, ...conversations.value];
       }
       if (controller.signal.aborted) throw new Error();
       const result = await streamAssistantTurn(
-        retry ? { conversation_id: id, retry: true } : { conversation_id: id, message, context },
+        retry
+          ? { conversation_id: id, retry: true, turn_id: turnId }
+          : { conversation_id: id, message, context, turn_id: turnId },
         controller,
         (delta) => {
           activeTool.value = "";
@@ -134,15 +168,41 @@ export function useAssistantChat(options: Options) {
         (tool) => {
           activeTool.value = tool;
         },
+        options.traceEnabled
+          ? {
+              onReasoning: (text) => {
+                trace.value.reasoning += text;
+              },
+              onToolEvent: (event) => {
+                const index = trace.value.tools.findIndex(({ id }) => id === event.id);
+                if (index < 0) trace.value.tools.push(event);
+                else
+                  trace.value.tools[index] = {
+                    ...event,
+                    arguments: event.arguments ?? trace.value.tools[index]?.arguments,
+                  };
+              },
+            }
+          : undefined,
       );
-      turns.value = [...turns.value.filter((turn) => turn.id !== result.turn.id), result.turn];
+      turns.value = [
+        ...(target >= 0
+          ? turns.value.slice(0, target)
+          : turns.value.filter((turn) => turn.id !== result.turn.id)),
+        result.turn,
+      ];
       if (!result.llm_configured) notice.value = "notConfigured";
-    } catch {
+    } catch (error) {
       await canceling;
-      notice.value = stopped ? "stopped" : "turnFailed";
+      notice.value = stopped
+        ? "stopped"
+        : options.traceEnabled && normalizeError(error).status === 409
+          ? "busyElsewhere"
+          : "turnFailed";
       if (id) {
         try {
           const detail = await readAssistantConversation(id);
+          currentTitle.value = detail.conversation.title;
           turns.value = detail.turns.map((turn) => {
             const previous = turns.value.find((item) => item.id === turn.id);
             if (previous && turn.artifacts.queries[0]?.id === previous.artifacts.queries[0]?.id) {
@@ -150,19 +210,21 @@ export function useAssistantChat(options: Options) {
             }
             return turn;
           });
-          if (!retry && !detail.turns.some((turn) => turn.message === message))
+          if (!retry && target < 0 && detail.turns[previousCount]?.message !== message)
             restoreInput(message);
         } catch {
-          if (!retry) restoreInput(message);
+          if (!retry && target < 0) restoreInput(message);
         }
-      } else if (!retry) restoreInput(message);
+      } else if (!retry && target < 0) restoreInput(message);
     } finally {
       active = undefined;
       canceling = undefined;
+      pendingIndex.value = undefined;
       busy.value = false;
       draft.value = "";
       activeTool.value = "";
       inFlight.value = "";
+      trace.value = { reasoning: "", tools: [] };
       options.historyChanged();
     }
   }
@@ -214,11 +276,14 @@ export function useAssistantChat(options: Options) {
 
   return {
     activeTool,
+    trace,
+    transcriptRevision,
     busy,
     composerRevision,
     conflicts,
     conversations,
     current,
+    currentTitle,
     draft,
     inFlight,
     input,
@@ -228,6 +293,7 @@ export function useAssistantChat(options: Options) {
     rerunResults,
     rerunning,
     turns,
+    visibleTurns,
     decide,
     editConversation,
     newChat,

@@ -1,12 +1,24 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
-import { Link } from "@lucide/vue";
-import type { AssistantProposal, AssistantResult, AssistantTurn } from "~/api/assistantChat";
-import { Message, MessageContent, MessageResponse } from "~/components/ai-elements/message";
+import { Copy, Link, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "@lucide/vue";
+import type {
+  AssistantFeedback,
+  AssistantProposal,
+  AssistantResult,
+  AssistantTurn,
+} from "~/api/assistantChat";
+import {
+  Message,
+  MessageAction,
+  MessageActions,
+  MessageContent,
+  MessageResponse,
+} from "~/components/ai-elements/message";
 import AssistantQueryResult from "~/components/assistant/AssistantQueryResult.vue";
 import { assistantSourcePath } from "~/components/assistant/assistantRoute";
 import ChatProposal from "./ChatProposal.vue";
+import ChatProcess from "./ChatProcess.vue";
 
 interface Props {
   turn: AssistantTurn;
@@ -15,22 +27,40 @@ interface Props {
   conflicts: Set<string>;
   rerunning: Set<string>;
   rerunResults: Record<string, AssistantResult[]>;
+  fullPage?: boolean;
+  busy?: boolean;
+  feedbackPending?: boolean;
 }
 defineProps<Props>();
 const emit = defineEmits<{
   decide: [proposal: AssistantProposal, action: "apply" | "reject"];
   rerun: [turnId: string, queryId: string];
+  copy: [];
+  edit: [];
+  retry: [];
+  feedback: [rating: NonNullable<AssistantFeedback>];
 }>();
 const { t } = useI18n();
 </script>
 
 <template>
-  <article class="flex min-w-0 flex-col gap-2">
+  <article class="chat-turn flex min-w-0 flex-col gap-2">
     <Message from="user"
       ><MessageContent>{{ turn.message }}</MessageContent></Message
     >
-    <Message v-if="turn.reply" from="assistant">
-      <MessageContent><MessageResponse :content="turn.reply" /></MessageContent>
+    <Message
+      v-if="turn.reply || (fullPage && (turn.trace?.reasoning || turn.trace?.tools.length))"
+      from="assistant"
+    >
+      <MessageContent>
+        <ChatProcess
+          v-if="fullPage && turn.trace && (turn.trace.reasoning || turn.trace.tools.length)"
+          :reasoning="turn.trace.reasoning"
+          :tools="turn.trace.tools"
+          class="mb-3"
+        />
+        <MessageResponse v-if="turn.reply" :content="turn.reply" />
+      </MessageContent>
     </Message>
     <p v-if="turn.status === 'FAILED' && showFailure" class="text-xs text-muted-foreground">
       {{ t("assistantChat.turnFailed") }}
@@ -78,6 +108,39 @@ const { t } = useI18n();
       :conflict="conflicts.has(proposal.id)"
       @decide="emit('decide', proposal, $event)"
     />
+    <MessageActions v-if="fullPage" class="turn-actions text-muted-foreground">
+      <MessageAction v-if="turn.reply" :tooltip="t('assistantChat.copyReply')" @click="emit('copy')"
+        ><Copy :size="16"
+      /></MessageAction>
+      <MessageAction
+        :tooltip="t('assistantChat.retryTurn')"
+        :disabled="busy"
+        @click="emit('retry')"
+      >
+        <RotateCcw :size="16" />
+      </MessageAction>
+      <MessageAction :tooltip="t('assistantChat.editTurn')" :disabled="busy" @click="emit('edit')">
+        <Pencil :size="16" />
+      </MessageAction>
+      <template v-if="turn.reply_id && turn.reply">
+        <MessageAction
+          :tooltip="t('assistantChat.like')"
+          :aria-pressed="turn.feedback === 'UP'"
+          :disabled="feedbackPending || busy"
+          class="rating"
+          @click="emit('feedback', 'UP')"
+          ><ThumbsUp :size="16"
+        /></MessageAction>
+        <MessageAction
+          :tooltip="t('assistantChat.dislike')"
+          :aria-pressed="turn.feedback === 'DOWN'"
+          :disabled="feedbackPending || busy"
+          class="rating"
+          @click="emit('feedback', 'DOWN')"
+          ><ThumbsDown :size="16"
+        /></MessageAction>
+      </template>
+    </MessageActions>
   </article>
 </template>
 
@@ -95,5 +158,16 @@ const { t } = useI18n();
 .source-chip:hover {
   color: var(--ep-color-primary);
   border-color: var(--ep-color-primary);
+}
+
+.rating[aria-pressed="true"] {
+  color: var(--ep-color-primary);
+  background: var(--ep-color-primary-light-9);
+}
+
+@media (hover: hover) {
+  .chat-turn:not(:hover, :focus-within) .turn-actions:not(:has([aria-pressed="true"])) {
+    opacity: 0;
+  }
 }
 </style>

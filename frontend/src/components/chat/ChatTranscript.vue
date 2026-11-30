@@ -1,6 +1,13 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import type { AssistantProposal, AssistantResult, AssistantTurn } from "~/api/assistantChat";
+import type {
+  AssistantFeedback,
+  AssistantProposal,
+  AssistantResult,
+  AssistantToolEvent,
+  AssistantTurn,
+} from "~/api/assistantChat";
 import {
   Conversation,
   ConversationContent,
@@ -9,7 +16,9 @@ import {
 } from "~/components/ai-elements/conversation";
 import { Loader } from "~/components/ai-elements/loader";
 import { Message, MessageContent, MessageResponse } from "~/components/ai-elements/message";
+import ChatProcess from "./ChatProcess.vue";
 import ChatTurn from "./ChatTurn.vue";
+import ChatViewport from "./ChatViewport.vue";
 
 interface Props {
   turns: AssistantTurn[];
@@ -24,23 +33,37 @@ interface Props {
   rerunning: Set<string>;
   rerunResults: Record<string, AssistantResult[]>;
   contentClass?: string;
+  fullPage?: boolean;
+  trace?: { reasoning: string; tools: AssistantToolEvent[] };
+  feedbackPending?: Set<string>;
 }
-defineProps<Props>();
+const props = defineProps<Props>();
 const emit = defineEmits<{
   decide: [proposal: AssistantProposal, action: "apply" | "reject"];
   rerun: [turnId: string, queryId: string];
+  copy: [turn: AssistantTurn];
+  edit: [turn: AssistantTurn];
+  retry: [turn: AssistantTurn];
+  feedback: [turn: AssistantTurn, rating: NonNullable<AssistantFeedback>];
 }>();
 const { t } = useI18n();
+const empty = computed(() => !props.turns.length && !props.busy && !props.loading && !props.notice);
+const viewport = computed(() => (props.fullPage ? ChatViewport : Conversation));
 </script>
 
 <template>
-  <Conversation v-loading="loading" class="min-h-0 flex-1" :aria-label="t('assistantChat.title')">
+  <component
+    :is="viewport"
+    v-loading="loading"
+    class="min-h-0 flex-1"
+    v-bind="fullPage ? { busy, loading, empty } : { ariaLabel: t('assistantChat.title') }"
+  >
     <ConversationContent :class="contentClass">
-      <ConversationEmptyState v-if="!turns.length && !busy && !loading">
+      <ConversationEmptyState v-if="empty" :class="fullPage && 'p-0'">
         <slot name="empty" />
       </ConversationEmptyState>
       <ChatTurn
-        v-for="turn in turns"
+        v-for="turn in loading && fullPage ? [] : turns"
         :key="turn.id"
         :turn="turn"
         :show-failure="!busy && !notice"
@@ -48,8 +71,15 @@ const { t } = useI18n();
         :conflicts="conflicts"
         :rerunning="rerunning"
         :rerun-results="rerunResults"
+        :full-page="fullPage"
+        :busy="busy || turn.status === 'RUNNING'"
+        :feedback-pending="!!turn.reply_id && feedbackPending?.has(turn.reply_id)"
         @decide="(proposal, action) => emit('decide', proposal, action)"
         @rerun="(turnId, queryId) => emit('rerun', turnId, queryId)"
+        @copy="emit('copy', turn)"
+        @edit="emit('edit', turn)"
+        @retry="emit('retry', turn)"
+        @feedback="emit('feedback', turn, $event)"
       />
       <slot />
       <Message v-if="inFlight" from="user"
@@ -57,11 +87,18 @@ const { t } = useI18n();
       >
       <Message v-if="busy" from="assistant">
         <MessageContent>
-          <p v-if="activeTool" class="text-xs text-muted-foreground" role="status">
+          <ChatProcess
+            v-if="trace"
+            :active="!draft"
+            :reasoning="trace.reasoning"
+            :tools="trace.tools"
+            class="mb-3"
+          />
+          <p v-else-if="activeTool" class="text-xs text-muted-foreground" role="status">
             {{ t("assistantChat.callingTool", { tool: activeTool }) }}
           </p>
           <MessageResponse v-if="draft" :content="draft" />
-          <Loader v-else :size="16" :aria-label="t('assistantChat.thinking')" />
+          <Loader v-else-if="!trace" :size="16" :aria-label="t('assistantChat.thinking')" />
         </MessageContent>
       </Message>
       <p v-if="notice" class="text-xs text-muted-foreground" role="status">
@@ -69,6 +106,6 @@ const { t } = useI18n();
       </p>
       <slot name="after" />
     </ConversationContent>
-    <ConversationScrollButton />
-  </Conversation>
+    <ConversationScrollButton v-if="!fullPage" :aria-label="t('assistantChat.scrollToLatest')" />
+  </component>
 </template>
