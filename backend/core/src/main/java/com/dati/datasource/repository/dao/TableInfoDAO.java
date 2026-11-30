@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,4 +27,12 @@ public interface TableInfoDAO extends JpaRepository<TableInfoPO, String> {
     List<TableInfoPO> findByDataSourceIdAndSchema(String dataSourceId, String schema);
     Optional<TableInfoPO> findFirstByDataSourceIdAndSchemaAndNameIgnoreCase(
             String dataSourceId, String schema, String name);
+
+    @Query("""
+            SELECT t.dataSourceId, COUNT(t)
+            FROM TableInfoPO t
+            WHERE t.dataSourceId IN :dataSourceIds
+            GROUP BY t.dataSourceId
+            """)
+    List<Object[]> countByDataSourceIdIn(@Param("dataSourceIds") Collection<String> dataSourceIds);
 }

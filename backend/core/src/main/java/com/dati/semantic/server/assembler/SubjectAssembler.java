@@ -4,12 +4,14 @@ import com.dati.base.BaseAssembler;
 import com.dati.base.pojo.PageResponse;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.semantic.domain.model.Subject;
+import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.server.pojo.vo.SubjectVO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,9 +22,11 @@ import java.util.stream.Collectors;
 public class SubjectAssembler extends BaseAssembler {
 
     private final DataSourceService dataSourceService;
+    private final SubjectTableDAO subjectTableDAO;
 
-    public SubjectAssembler(DataSourceService dataSourceService) {
+    public SubjectAssembler(DataSourceService dataSourceService, SubjectTableDAO subjectTableDAO) {
         this.dataSourceService = dataSourceService;
+        this.subjectTableDAO = subjectTableDAO;
     }
 
     public SubjectVO toVO(Subject subject) {
@@ -31,6 +35,7 @@ public class SubjectAssembler extends BaseAssembler {
         }
         SubjectVO vo = mapFields(subject);
         fillDatasourceInfo(List.of(vo));
+        fillTableCount(List.of(vo));
         super.fillUserInfo(List.of(vo));
         return vo;
     }
@@ -40,6 +45,7 @@ public class SubjectAssembler extends BaseAssembler {
                 .map(this::mapFields)
                 .collect(Collectors.toList());
         fillDatasourceInfo(vos);
+        fillTableCount(vos);
         super.fillUserInfo(vos);
         return PageResponse.of(new PageImpl<>(vos, page.getPageable(), page.getTotalElements()));
     }
@@ -62,5 +68,22 @@ public class SubjectAssembler extends BaseAssembler {
         }
         Map<String, String> nameMap = dataSourceService.getDataSourceNameMap(ids);
         vos.forEach(vo -> vo.setDatasourceName(nameMap.get(vo.getDatasourceId())));
+    }
+
+    private void fillTableCount(List<SubjectVO> vos) {
+        Set<String> ids = vos.stream()
+                .map(SubjectVO::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (ids.isEmpty()) {
+            return;
+        }
+        Map<String, Long> countMap = new HashMap<>();
+        for (Object[] row : subjectTableDAO.countBySubjectIdIn(ids)) {
+            if (row[0] != null && row[1] instanceof Number count) {
+                countMap.put(row[0].toString(), count.longValue());
+            }
+        }
+        vos.forEach(vo -> vo.setTableCount(countMap.getOrDefault(vo.getId(), 0L)));
     }
 }

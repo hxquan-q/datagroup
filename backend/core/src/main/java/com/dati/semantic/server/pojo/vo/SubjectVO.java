@@ -17,4 +17,6 @@ public class SubjectVO extends BaseResourceVO {
 
     private List<String> aliases = new ArrayList<>();
 
+    private long tableCount;
+
 }
