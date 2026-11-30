@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import { KeyRound, FlaskConical, Network, Sparkles } from "@lucide/vue";
+import { KeyRound, Network, Sparkles } from "@lucide/vue";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -9,7 +9,6 @@ const subNavItems = computed(() => [
   { path: "/settings/network-access", label: t("settings.nav.networkAccess"), icon: Network },
   { path: "/settings/api-keys", label: t("settings.nav.apiKeys"), icon: KeyRound },
   { path: "/settings/assistant", label: t("settings.nav.assistant"), icon: Sparkles },
-  { path: "/settings/playground", label: t("settings.nav.playground"), icon: FlaskConical },
 ]);
 </script>
 

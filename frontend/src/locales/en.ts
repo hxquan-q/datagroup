@@ -93,7 +93,6 @@ export default {
       networkAccess: "Network",
       apiKeys: "API Keys",
       assistant: "AI Assistant",
-      playground: "Proving Ground",
     },
   },
 
@@ -198,9 +197,8 @@ export default {
       help: "Help",
     },
     side: {
-      playground: "Proving Ground",
+      playground: "Experience Chat",
       overview: "Overview",
-      chat: "Chat",
       workspace: "Workspace",
       openNavigation: "Open navigation",
       expand: "Expand",
@@ -882,21 +880,6 @@ export default {
     publicOn: "Resource is now public (read-only for all logged-in users)",
   },
 
-  playgroundSettings: {
-    title: "Proving Ground Settings",
-    subtitle: "Default behavior for proving-ground chats (stored on this device)",
-    defaultModel: "Default model",
-    defaultModelHint:
-      "Model picked by default in the proving ground; can be overridden per chat in the composer",
-    platformDefault: "Platform default",
-    thinkingStrength: "Thinking strength",
-    thinkingStrengthHint:
-      "Passed to models that support it; higher means deeper reasoning but slower responses",
-    low: "Low",
-    medium: "Medium",
-    high: "High",
-  },
-
   aiElements: {
     reasoning: {
       thinking: "Thinking…",
@@ -919,12 +902,12 @@ export default {
     toolFailed: "Call failed",
     ioDetails: "Input/output details",
     statsLine: "{tools} tool calls · {seconds}s",
-    pageTitle: "Proving Ground",
+    pageTitle: "Experience Chat",
     pageSubtitle:
       "Simulate how an external agent really calls it — acceptance-test the semantic Q&A of a published MCP service",
     pickService: "Select service",
     noPublishedService: "No published MCP service yet — publish one on the MCP Services page first",
-    emptyTitle: "Proving Ground",
+    emptyTitle: "Experience Chat",
     suggestion1: "What tables are there?",
     suggestion2: "What is the first pass yield?",
     suggestion3: "First pass yield grouped by line",
@@ -1030,7 +1013,7 @@ export default {
       prompts: "Prompts",
       version: "Version History",
       usageStats: "Usage Stats",
-      playground: "Proving Ground",
+      playground: "Experience Chat",
     },
     stats: {
       title: "Usage Stats",
