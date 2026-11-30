@@ -38,4 +38,12 @@ public interface LlmChatClient {
                                       java.util.function.Consumer<String> onDelta, String reasoningEffort) {
         return chatStreaming(messages, tools, onDelta);
     }
+
+    /** Streaming variant that also emits reasoning/thinking deltas for models that produce them. */
+    default ChatOutcome chatStreaming(List<Map<String, Object>> messages, List<ToolSpec> tools,
+                                      java.util.function.Consumer<String> onDelta,
+                                      java.util.function.Consumer<String> onReasoning,
+                                      String reasoningEffort) {
+        return chatStreaming(messages, tools, onDelta, reasoningEffort);
+    }
 }

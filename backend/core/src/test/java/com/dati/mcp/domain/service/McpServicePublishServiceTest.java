@@ -218,7 +218,7 @@ class McpServicePublishServiceTest {
     private static void assertPlaygroundMetricRevision(PlaygroundChatService playground, LlmChatClient llm,
                                                        String serviceId, int expected) {
         var call = new LlmChatClient.ToolCall("query", "query_metric", Map.of("metric", "fpy"));
-        when(llm.chatStreaming(anyList(), anyList(), any(), any()))
+        when(llm.chatStreaming(anyList(), anyList(), any(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)))
             .thenReturn(new LlmChatClient.ChatOutcome("Fetched yield", List.of()));
 
