@@ -9,6 +9,8 @@ export interface ValidationCaseVO extends BaseResourceVO {
   dimensions?: string[];
   assertion_type?: string;
   expected_value?: string;
+  absolute_tolerance?: string;
+  relative_tolerance?: string;
   owner?: string;
   enabled?: boolean;
   last_status?: "PASS" | "FAIL" | "ERROR" | string;
@@ -28,6 +30,8 @@ export interface ValidationCasePayload {
   dimensions?: string[];
   assertion_type?: string;
   expected_value?: string;
+  absolute_tolerance?: string;
+  relative_tolerance?: string;
   owner?: string;
   enabled?: boolean;
 }

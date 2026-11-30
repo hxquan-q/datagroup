@@ -20,6 +20,8 @@ public class ValidationCaseVO extends BaseResourceVO {
     private List<String> dimensions = new ArrayList<>();
     private String assertionType;
     private String expectedValue;
+    private String absoluteTolerance;
+    private String relativeTolerance;
     private String owner;
     private Boolean enabled;
     private String lastStatus;

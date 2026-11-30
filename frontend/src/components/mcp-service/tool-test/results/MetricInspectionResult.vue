@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { MetricInspection } from "~/api/mcp-tool-test";
+import MetricJoinDiagnostics from "~/components/subject/MetricJoinDiagnostics.vue";
 
 defineProps<{ data: MetricInspection }>();
 const { t } = useI18n();
@@ -37,17 +38,9 @@ const grainLabels = computed(() => ({
       </el-table>
     </div>
 
-    <div v-if="data.join_paths.length" class="detail-section">
+    <div v-if="data.join_paths.length || data.join_rejections.length" class="detail-section">
       <div class="section-caption">{{ t("mcpService.toolTest.joinPaths") }}</div>
-      <el-table :data="data.join_paths" border size="small">
-        <el-table-column min-width="240">
-          <template #header>{{ t("mcpService.toolTest.joinPath") }}</template>
-          <template #default="{ row }">
-            <span class="font-mono text-xs">{{ row.fact_table }}.{{ row.fact_column }} → {{ row.dimension_table }}.{{ row.dimension_column }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="cardinality" label="Cardinality" width="110" />
-      </el-table>
+      <MetricJoinDiagnostics :plan="data" />
     </div>
 
     <div v-if="data.parameters.length" class="detail-section">

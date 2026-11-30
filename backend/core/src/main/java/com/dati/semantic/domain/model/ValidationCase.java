@@ -18,6 +18,8 @@ public class ValidationCase extends BaseResource {
     private List<String> dimensions;
     private String assertionType;
     private String expectedValue;
+    private String absoluteTolerance;
+    private String relativeTolerance;
     private String owner;
     private Boolean enabled;
     private String lastStatus;

@@ -46,13 +46,8 @@ public class InspectMetricExecutor implements ToolExecutor {
             .map(this::toDetail)
             .toList();
 
-        List<MetricInspection.JoinPath> joinPaths = ctx.relations().stream()
-            .filter(relation -> touchesFactTable(relation, metric))
-            .map(relation -> new MetricInspection.JoinPath(
-                relation.factSchema(), relation.factTableName(), relation.factColumn(),
-                relation.dimensionSchema(), relation.dimensionTableName(), relation.dimensionColumn(),
-                relation.cardinality()))
-            .toList();
+        var joins = inspectJoins(metric, ctx.relations());
+        var rejectedDimensions = joins.joinRejections().stream().map(MetricInspection.JoinRejection::dimension).toList();
 
         List<String> grains = StructuredMetricSqlBuilder.availableGrains(metric);
         if (!grains.isEmpty() && !trendTime.supports(metric)) {
@@ -61,7 +56,7 @@ public class InspectMetricExecutor implements ToolExecutor {
         var filters = new LinkedHashSet<String>();
         if (detail.structured()) {
             metric.dimensionMappings().stream().filter(Objects::nonNull).map(MetricDimension::getName)
-                .filter(Objects::nonNull).forEach(filters::add);
+                .filter(Objects::nonNull).filter(name -> !rejectedDimensions.contains(name)).forEach(filters::add);
             if (metric.timeField() != null && !metric.timeField().isBlank()) {
                 filters.add(StructuredMetricSqlBuilder.START_TIME);
                 filters.add(StructuredMetricSqlBuilder.END_TIME);
@@ -69,7 +64,8 @@ public class InspectMetricExecutor implements ToolExecutor {
         } else {
             metric.parameters().stream().map(MetricParameter::getName).forEach(filters::add);
         }
-        return new MetricInspection(detail, dimensions, parameters, joinPaths, grains, List.copyOf(filters), example(metric, grains));
+        return new MetricInspection(detail, dimensions, parameters, joins.joinPaths(), joins.joinRejections(),
+            grains, List.copyOf(filters), example(metric, grains, rejectedDimensions));
     }
 
     public static MetricInspection.MetricDetail describe(McpServiceSnapshot.MetricDraft metric) {
@@ -81,14 +77,9 @@ public class InspectMetricExecutor implements ToolExecutor {
             metric.revision());
     }
 
-    private boolean touchesFactTable(McpServiceSnapshot.TableRelationDraft relation, McpServiceSnapshot.MetricDraft metric) {
-        if (metric.factTableName() == null) {
-            return false;
-        }
-        boolean tableMatches = metric.factTableName().equalsIgnoreCase(relation.factTableName());
-        boolean schemaMatches = metric.factSchema() == null || relation.factSchema() == null
-            || metric.factSchema().equalsIgnoreCase(relation.factSchema());
-        return tableMatches && schemaMatches;
+    public static MetricInspection.JoinPlan inspectJoins(McpServiceSnapshot.MetricDraft metric,
+                                                          List<McpServiceSnapshot.TableRelationDraft> relations) {
+        return StructuredMetricSqlBuilder.inspectJoins(metric, relations);
     }
 
     private MetricInspection.ParameterDetail toDetail(MetricParameter parameter) {
@@ -96,12 +87,13 @@ public class InspectMetricExecutor implements ToolExecutor {
             parameter.isRequired(), parameter.getDefaultValue(), parameter.getDescription());
     }
 
-    private MetricInspection.ExampleCall example(McpServiceSnapshot.MetricDraft metric, List<String> grains) {
+    private MetricInspection.ExampleCall example(McpServiceSnapshot.MetricDraft metric, List<String> grains,
+                                                 List<String> rejectedDimensions) {
         Map<String, Object> invocation = new LinkedHashMap<>();
         invocation.put("metric", metric.metricId());
-        if (!metric.allowedDimensions().isEmpty()) {
-            invocation.put("dimensions", List.of(metric.allowedDimensions().getFirst()));
-        }
+        metric.allowedDimensions().stream()
+            .filter(name -> !rejectedDimensions.contains(name))
+            .findFirst().ifPresent(name -> invocation.put("dimensions", List.of(name)));
         Map<String, Object> arguments = new LinkedHashMap<>();
         for (MetricParameter parameter : metric.parameters()) {
             if (parameter.isRequired()) {

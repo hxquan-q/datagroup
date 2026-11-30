@@ -41,6 +41,10 @@ public class ValidationCasePO extends BaseResourcePO {
     private String assertionType = "EXECUTION_SUCCESS";
     @Column(name = "expected_value", length = 1024)
     private String expectedValue;
+    @Column(name = "absolute_tolerance", length = 128)
+    private String absoluteTolerance;
+    @Column(name = "relative_tolerance", length = 128)
+    private String relativeTolerance;
     @Column(length = 128)
     private String owner;
     @Column(nullable = false)

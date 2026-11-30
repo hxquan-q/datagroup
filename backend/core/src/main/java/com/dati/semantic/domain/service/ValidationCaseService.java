@@ -39,6 +39,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -47,6 +48,7 @@ import java.util.Objects;
 
 @Service
 public class ValidationCaseService {
+    private static final String METRIC_VALUE = "METRIC_VALUE";
     private final ValidationCaseDAO validationCaseDAO;
     private final SubjectDAO subjectDAO;
     private final MetricDAO metricDAO;
@@ -99,17 +101,26 @@ public class ValidationCaseService {
         if (patch.getArguments() != null && !Objects.equals(po.getArguments(), patch.getArguments())) executableInputChanged = true;
         if (patch.getDimensions() != null && !Objects.equals(po.getDimensions(), patch.getDimensions())) executableInputChanged = true;
         if (patch.getAssertionType() != null && !Objects.equals(po.getAssertionType(), patch.getAssertionType())) executableInputChanged = true;
-        boolean expectedValueIsExecutable = "ROW_COUNT".equals(assertionBefore) || "ROW_COUNT".equals(assertionAfter);
+        boolean metricValueIsExecutable = METRIC_VALUE.equals(assertionBefore) || METRIC_VALUE.equals(assertionAfter);
+        boolean expectedValueIsExecutable = metricValueIsExecutable
+            || "ROW_COUNT".equals(assertionBefore) || "ROW_COUNT".equals(assertionAfter);
         if (patch.getExpectedValue() != null && expectedValueIsExecutable
             && !Objects.equals(po.getExpectedValue(), patch.getExpectedValue())) executableInputChanged = true;
+        if (metricValueIsExecutable && ((patch.getAbsoluteTolerance() != null
+            && !Objects.equals(po.getAbsoluteTolerance(), patch.getAbsoluteTolerance()))
+            || (patch.getRelativeTolerance() != null
+            && !Objects.equals(po.getRelativeTolerance(), patch.getRelativeTolerance())))) executableInputChanged = true;
         if (patch.getQuestion() != null) po.setQuestion(patch.getQuestion());
         if (patch.getArguments() != null) po.setArguments(patch.getArguments());
         if (patch.getDimensions() != null) po.setDimensions(patch.getDimensions());
         if (patch.getAssertionType() != null) po.setAssertionType(patch.getAssertionType());
         if (patch.getExpectedValue() != null) po.setExpectedValue(patch.getExpectedValue());
+        if (patch.getAbsoluteTolerance() != null) po.setAbsoluteTolerance(patch.getAbsoluteTolerance());
+        if (patch.getRelativeTolerance() != null) po.setRelativeTolerance(patch.getRelativeTolerance());
         if (patch.getOwner() != null) po.setOwner(patch.getOwner());
         if (patch.getEnabled() != null) po.setEnabled(patch.getEnabled());
         if (patch.getUpdatedBy() != null) po.setUpdatedBy(patch.getUpdatedBy());
+        validateMetricValue(po.getAssertionType(), po.getExpectedValue(), po.getAbsoluteTolerance(), po.getRelativeTolerance());
         if (executableInputChanged) clearLastResult(po);
         return ValidationCaseMapper.toModel(validationCaseDAO.save(po));
     }
@@ -352,8 +363,44 @@ public class ValidationCaseService {
                     po.setLastMessage("expected row count " + expected + " but got " + returnedRows);
                 }
             }
+            case METRIC_VALUE -> applyMetricValueAssertion(po, execution);
             default -> throw new DatiException(ErrorCode.INVALID_PARAMETER, "unsupported assertion type: " + assertionType);
         }
+    }
+
+    private void applyMetricValueAssertion(ValidationCasePO po, SqlExecution execution) {
+        var selects = execution.results().stream().filter(StatementResult.SelectResult.class::isInstance)
+            .map(StatementResult.SelectResult.class::cast).toList();
+        if (selects.size() != 1 || selects.getFirst().truncated() || selects.getFirst().returnedRows() != 1) {
+            po.setLastStatus("FAIL");
+            po.setLastMessage("metric value assertion requires exactly one complete result row");
+            return;
+        }
+        var result = selects.getFirst();
+        List<String> columns = result.columns();
+        int index = -1;
+        for (int i = 0; i < columns.size(); i++) {
+            if (!"metric_value".equalsIgnoreCase(columns.get(i))) continue;
+            if (index >= 0) {
+                index = -1;
+                break;
+            }
+            index = i;
+        }
+        if (columns.size() == 1) index = 0;
+        var row = result.rows().getFirst();
+        if (index < 0 || index >= row.size() || !(row.get(index) instanceof Number number)) {
+            po.setLastStatus("FAIL");
+            po.setLastMessage("metric value assertion requires a numeric metric_value column or a single numeric column");
+            return;
+        }
+        BigDecimal expected = decimal(po.getExpectedValue(), "expected_value");
+        BigDecimal allowed = tolerance(po.getAbsoluteTolerance(), "absolute_tolerance")
+            .max(expected.abs().multiply(tolerance(po.getRelativeTolerance(), "relative_tolerance")));
+        BigDecimal difference = decimal(number.toString(), "metric_value").subtract(expected).abs();
+        boolean matches = difference.compareTo(allowed) <= 0;
+        po.setLastStatus(matches ? "PASS" : "FAIL");
+        po.setLastMessage(matches ? "metric value matched within tolerance" : "metric value is outside the configured tolerance");
     }
 
     private int firstSelectRows(SqlExecution execution) {
@@ -424,6 +471,34 @@ public class ValidationCaseService {
             || item.getName() == null || item.getName().isBlank()) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "name, metricId and question are required");
         }
+        validateMetricValue(item.getAssertionType(), item.getExpectedValue(), item.getAbsoluteTolerance(), item.getRelativeTolerance());
+    }
+
+    private void validateMetricValue(String assertion, String expected, String absoluteTolerance, String relativeTolerance) {
+        if (!METRIC_VALUE.equals(assertion)) return;
+        decimal(expected, "expected_value");
+        tolerance(absoluteTolerance, "absolute_tolerance");
+        tolerance(relativeTolerance, "relative_tolerance");
+    }
+
+    private BigDecimal tolerance(String value, String field) {
+        if (value == null || value.isBlank()) return BigDecimal.ZERO;
+        BigDecimal parsed = decimal(value, field);
+        if (parsed.signum() < 0) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, field + " must be non-negative");
+        }
+        return parsed;
+    }
+
+    private BigDecimal decimal(String text, String field) {
+        if (text != null) {
+            try {
+                BigDecimal value = new BigDecimal(text.strip());
+                if (value.precision() <= 100 && value.scale() >= -1000 && value.scale() <= 1000) return value;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        throw new DatiException(ErrorCode.INVALID_PARAMETER, field + " must be a finite decimal with supported precision");
     }
 
     private void requireMetricInSubject(String subjectId, String metricId) {

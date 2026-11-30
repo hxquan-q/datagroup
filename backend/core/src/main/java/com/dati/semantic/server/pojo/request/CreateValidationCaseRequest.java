@@ -24,6 +24,10 @@ public class CreateValidationCaseRequest {
     @Size(max = 1024)
     private String expectedValue;
     @Size(max = 128)
+    private String absoluteTolerance;
+    @Size(max = 128)
+    private String relativeTolerance;
+    @Size(max = 128)
     private String owner;
     private Boolean enabled = true;
 }

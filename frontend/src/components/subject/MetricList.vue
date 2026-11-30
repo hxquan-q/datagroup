@@ -3,10 +3,11 @@ import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, Search } from "@lucide/vue";
-import type { MetricVO } from "~/api/metric";
-import { deleteMetric, listMetrics } from "~/api/metric";
+import type { MetricJoinPlan, MetricVO } from "~/api/metric";
+import { deleteMetric, getMetricJoinPlan, listMetrics } from "~/api/metric";
 import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables";
+import MetricJoinDiagnostics from "./MetricJoinDiagnostics.vue";
 
 const props = defineProps<{ subjectId: string }>();
 const { t } = useI18n();
@@ -19,6 +20,11 @@ const size = ref(20);
 const keyword = ref("");
 const wizardVisible = ref(false);
 const editingMetric = ref<MetricVO | null>(null);
+const joinPlan = ref<MetricJoinPlan | null>(null);
+const joinMetric = ref<MetricVO | null>(null);
+const joinVisible = ref(false);
+const joinLoading = ref(false);
+let joinRequest = 0;
 
 async function loadMetrics() {
   loading.value = true;
@@ -41,6 +47,25 @@ function openCreate() {
 function openEdit(metric: MetricVO) {
   editingMetric.value = metric;
   wizardVisible.value = true;
+}
+
+async function openJoinPlan(metric: MetricVO) {
+  const request = ++joinRequest;
+  joinMetric.value = metric;
+  joinPlan.value = null;
+  joinVisible.value = true;
+  joinLoading.value = true;
+  try {
+    const result = await getMetricJoinPlan(metric.id);
+    if (request === joinRequest) joinPlan.value = result;
+  } catch (error) {
+    if (request === joinRequest && joinVisible.value) {
+      notifyError(error, t("common.loadFailed"));
+      joinVisible.value = false;
+    }
+  } finally {
+    if (request === joinRequest) joinLoading.value = false;
+  }
 }
 
 async function removeMetric(metric: MetricVO) {
@@ -103,8 +128,9 @@ onMounted(loadMetrics);
         <template #default="{ row }">{{ row.updated_at ? formatDateTime(row.updated_at) : "-" }}</template>
       </el-table-column>
       <!-- @vue-generic {MetricVO} -->
-      <el-table-column :label="t('common.actions')" width="130" fixed="right">
+      <el-table-column :label="t('common.actions')" min-width="210" fixed="right">
         <template #default="{ row }">
+          <el-button type="primary" link @click="openJoinPlan(row)">{{ t("metric.joinPlan") }}</el-button>
           <el-button type="primary" link @click="openEdit(row)">{{ t("common.edit") }}</el-button>
           <el-button type="danger" link @click="removeMetric(row)">{{ t("common.delete") }}</el-button>
         </template>
@@ -128,6 +154,12 @@ onMounted(loadMetrics);
     </div>
 
     <MetricWizard v-model:visible="wizardVisible" :subject-id="subjectId" :metric="editingMetric" @saved="handleSaved" />
+    <el-dialog v-model="joinVisible" :title="t('metric.joinPlanFor', { name: joinMetric?.name || '' })"
+      width="min(640px, calc(100vw - 32px))">
+      <div v-loading="joinLoading" class="min-h-16">
+        <MetricJoinDiagnostics v-if="joinPlan" :plan="joinPlan" />
+      </div>
+    </el-dialog>
   </div>
 </template>
 

@@ -1,4 +1,5 @@
 import { post } from "./http";
+import type { MetricJoinPlan } from "./metric";
 
 export interface ToolTestRequest {
   arguments: Record<string, any>;
@@ -67,7 +68,7 @@ export interface BatchExecution {
   steps: { sql: string; success: boolean; execution?: SqlExecution; error?: string }[];
 }
 
-export interface MetricInspection {
+export interface MetricInspection extends MetricJoinPlan {
   type: "METRIC_INSPECTION";
   metric: {
     metric_id: string;
@@ -88,7 +89,6 @@ export interface MetricInspection {
   };
   dimensions: { name: string; schema?: string; table_name?: string; column?: string; description?: string }[];
   parameters: { name: string; type?: string; required: boolean; default_value?: string; description?: string }[];
-  join_paths: { fact_schema?: string; fact_table: string; fact_column: string; dimension_schema?: string; dimension_table: string; dimension_column: string; cardinality?: string }[];
   available_grains: ("day" | "week" | "month")[];
   filterable_fields: string[];
   example: { tool: string; arguments: Record<string, any> };
