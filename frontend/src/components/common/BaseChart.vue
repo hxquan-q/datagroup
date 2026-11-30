@@ -24,7 +24,10 @@ const ready = shallowRef(false);
 const chart = useTemplateRef<InstanceType<typeof VChart>>("chart");
 const theme = useEchartsTheme();
 function pngDataUrl() {
-  return chart.value?.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: "#ffffff" });
+  const backgroundColor = getComputedStyle(document.documentElement)
+    .getPropertyValue("--surface-default")
+    .trim();
+  return chart.value?.getDataURL({ type: "png", pixelRatio: 2, backgroundColor });
 }
 defineExpose({ pngDataUrl });
 watch(
