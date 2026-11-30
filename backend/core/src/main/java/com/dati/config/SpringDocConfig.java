@@ -21,7 +21,7 @@ public class SpringDocConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("XIAOAI API")
-                        .version("0.10.1"));
+                        .version("0.11.0"));
     }
 
     /**
