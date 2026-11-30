@@ -185,6 +185,7 @@ export default {
       mcpServices: "MCP Services",
       subjects: "Data Subjects",
       dataSources: "Data Sources",
+      systemSettings: "System Settings",
     },
   },
 
@@ -1214,14 +1215,16 @@ export default {
 
   networkAccess: {
     title: "Network & Access",
-    settingsEntry: "System Settings · Network & Access",
-    listen: "Server Network",
+    listen: "Listeners & Interfaces",
     listenAddress: "Listen address",
     listenPort: "Listen port",
     interfaces: "Detected interfaces",
+    interfaceName: "Interface",
+    interfaceAddresses: "IP addresses",
+    interfaceType: "Type",
     noInterfaces: "No network interfaces detected",
     interfaceKind: { LOOPBACK: "Loopback", LAN: "LAN", CONTAINER: "Container" },
-    advertisedAddress: "MCP Access",
+    advertisedAddress: "External Access",
     baseUrl: "Public base URL",
     scope: "Intended access scope",
     accessScope: { LOCAL: "Local only", LAN: "Local network", PUBLIC: "Public network" },

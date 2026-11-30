@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { useQuery } from "@tanstack/vue-query";
 import { useLocalStorage } from "@vueuse/core";
 import {
   Database,
@@ -7,12 +8,22 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PlugZap,
+  Settings,
 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
+import { networkAdminAccess } from "~/api/network-access";
+import { useAuthStore } from "~/stores/auth";
 
 const { t } = useI18n();
 const collapsed = useLocalStorage("xiaoai.sidebar.collapsed", false);
 const route = useRoute();
+const authStore = useAuthStore();
+const { data: networkAccess } = useQuery({
+  queryKey: computed(() => ["network-admin-access", authStore.user?.id]),
+  queryFn: networkAdminAccess,
+  enabled: computed(() => !!authStore.user),
+  retry: false,
+});
 
 const navItems = computed(() => [
   {
@@ -36,6 +47,11 @@ const navItems = computed(() => [
     label: t("layout.side.dataSources"),
     icon: Database,
   },
+  ...(networkAccess.value?.admin ? [{
+    path: "/settings/network-access",
+    label: t("layout.side.systemSettings"),
+    icon: Settings,
+  }] : []),
 ]);
 
 function isActive(path: string, exact = false) {

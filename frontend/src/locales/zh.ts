@@ -185,6 +185,7 @@ export default {
       mcpServices: "MCP 服务",
       subjects: "业务主题",
       dataSources: "数据源",
+      systemSettings: "系统设置",
     },
   },
 
@@ -1214,14 +1215,16 @@ export default {
 
   networkAccess: {
     title: "网络与访问",
-    settingsEntry: "系统设置 · 网络与访问",
-    listen: "服务器网络",
+    listen: "监听与网卡",
     listenAddress: "监听地址",
     listenPort: "监听端口",
     interfaces: "检测到的网卡",
+    interfaceName: "网卡",
+    interfaceAddresses: "IP 地址",
+    interfaceType: "类型",
     noInterfaces: "未检测到网卡",
     interfaceKind: { LOOPBACK: "回环", LAN: "局域网", CONTAINER: "容器" },
-    advertisedAddress: "MCP 接入",
+    advertisedAddress: "对外访问",
     baseUrl: "对外基础地址",
     scope: "预期访问范围",
     accessScope: { LOCAL: "仅本机", LAN: "局域网", PUBLIC: "公网" },

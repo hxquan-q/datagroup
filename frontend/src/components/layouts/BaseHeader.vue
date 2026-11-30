@@ -1,14 +1,12 @@
 <script lang="ts" setup>
 import { isDark, toggleDark } from "~/composables";
-import { BookOpen, KeyRound, LogOut, Moon, Network, Sun } from "@lucide/vue";
+import { BookOpen, KeyRound, LogOut, Moon, Sun } from "@lucide/vue";
 import { computed, inject } from "vue";
-import { useQuery } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { type AppLang, setI18nLanguage } from "~/plugins/i18n";
 import { useAuthStore } from "~/stores/auth";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
-import { networkAdminAccess } from "~/api/network-access";
 
 const { t, locale } = useI18n();
 const authStore = useAuthStore();
@@ -20,12 +18,6 @@ const userDisplayName = computed(
   () => authStore.user?.display_name || authStore.user?.name || "",
 );
 const appVersion = __APP_VERSION__;
-const { data: networkAccess } = useQuery({
-  queryKey: computed(() => ["network-admin-access", authStore.user?.id]),
-  queryFn: networkAdminAccess,
-  enabled: computed(() => !!authStore.user),
-  retry: false,
-});
 
 async function changeLocale(lang: AppLang) {
   await setI18nLanguage(lang);
@@ -36,8 +28,6 @@ function handleCommand(command: string) {
     authStore.logout();
   } else if (command === "api-keys") {
     router.push("/settings/api-keys");
-  } else if (command === "network-access") {
-    router.push({ path: "/settings/network-access" });
   }
 }
 
@@ -111,10 +101,6 @@ function goToDocs() {
         </button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item v-if="networkAccess?.admin" command="network-access">
-              <el-icon><Network :size="15" /></el-icon>
-              <span>{{ t("networkAccess.settingsEntry") }}</span>
-            </el-dropdown-item>
             <el-dropdown-item command="api-keys">
               <el-icon><KeyRound :size="15" /></el-icon>
               <span>{{ t("apiKeys.title") }}</span>
