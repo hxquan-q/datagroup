@@ -29,13 +29,16 @@ public class QueryMetricExecutor implements ToolExecutor {
     private final ParameterizedSqlExecutor parameterizedSqlExecutor;
     private final UserDataGrantDAO userDataGrantDAO;
     private final PermissionService permissionService;
+    private final MetricTrendTime trendTime;
 
     public QueryMetricExecutor(ParameterizedSqlExecutor parameterizedSqlExecutor,
                                UserDataGrantDAO userDataGrantDAO,
-                               PermissionService permissionService) {
+                               PermissionService permissionService,
+                               MetricTrendTime trendTime) {
         this.parameterizedSqlExecutor = parameterizedSqlExecutor;
         this.userDataGrantDAO = userDataGrantDAO;
         this.permissionService = permissionService;
+        this.trendTime = trendTime;
     }
 
     @Override
@@ -76,9 +79,14 @@ public class QueryMetricExecutor implements ToolExecutor {
             }
         });
         if (structured) {
-            StructuredMetricSqlBuilder.applyTrendWindow(metric, args, argumentsWithDefaults);
             enforceRowPermission(metric, argumentsWithDefaults);
-            sqlTemplate = StructuredMetricSqlBuilder.build(metric, args, rowLimit, ctx.relations(), argumentsWithDefaults);
+            boolean timestamp = false;
+            if (trend) {
+                StructuredMetricSqlBuilder.requireTrendGrain(metric, args);
+                timestamp = trendTime.isTimestamp(metric, StructuredMetricSqlBuilder.mysqlTimeZone(metric), ctx.deadlineNanos());
+                StructuredMetricSqlBuilder.applyTrendWindow(metric, args, argumentsWithDefaults, timestamp);
+            }
+            sqlTemplate = StructuredMetricSqlBuilder.build(metric, args, rowLimit, timestamp, ctx.relations(), argumentsWithDefaults);
         }
         if (containsRawPlaceholder(sqlTemplate)) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID,

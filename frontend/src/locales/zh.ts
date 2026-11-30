@@ -398,7 +398,7 @@ export default {
     owner: "负责人",
     grain: "统计粒度",
     trendGrainHint: "日粒度指标支持按日、周、月查询。周或月粒度的指标仅支持按其存储粒度查询。",
-    trendTimezoneHint: "请填写时间字段实际存储时间戳所用的 IANA 时区。留空时使用 UTC。",
+    trendTimezoneHint: "请填写日历分桶和无偏移时间边界所用的 IANA 时区。DATETIME 字段按该时区的本地时间处理。留空时使用 UTC。",
     revision: "版本",
     timeField: "时间字段",
     timeZone: "时区",

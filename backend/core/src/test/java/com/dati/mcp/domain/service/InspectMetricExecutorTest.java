@@ -81,7 +81,7 @@ class InspectMetricExecutorTest {
             var call = (com.dati.mcp.domain.model.param.QueryMetricArgs) binder.bind(
                 com.dati.mcp.domain.model.param.QueryMetricArgs.class, result.example().arguments());
             var arguments = new java.util.HashMap<>(call.arguments());
-            StructuredMetricSqlBuilder.applyTrendWindow(structuredMetric(), call, arguments);
+            StructuredMetricSqlBuilder.applyTrendWindow(structuredMetric(), call, arguments, false);
             assertThat(arguments.get("start_time")).isInstanceOf(java.time.LocalDateTime.class);
         } finally {
             binder.close();

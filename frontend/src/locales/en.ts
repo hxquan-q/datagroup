@@ -398,7 +398,7 @@ export default {
     owner: "Owner",
     grain: "Grain",
     trendGrainHint: "Day-grain metrics support day, week, and month. Stored week or month grain limits the trend to that grain.",
-    trendTimezoneHint: "Use the IANA time zone in which the time column stores timestamps. An empty time zone means UTC.",
+    trendTimezoneHint: "Use an IANA time zone for calendar buckets and bounds without an offset. DATETIME values are treated as local time in that zone. Leave empty for UTC.",
     revision: "Revision",
     timeField: "Time Field",
     timeZone: "Time Zone",

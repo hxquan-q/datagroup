@@ -52,12 +52,14 @@ class QueryMetricExecutorTest {
     private UserDataGrantDAO userDataGrantDAO;
     @Mock
     private PermissionService permissionService;
+    @Mock
+    private MetricTrendTime trendTime;
 
     private QueryMetricExecutor executor;
 
     @BeforeEach
     void setUp() {
-        executor = new QueryMetricExecutor(parameterizedSqlExecutor, userDataGrantDAO, permissionService);
+        executor = new QueryMetricExecutor(parameterizedSqlExecutor, userDataGrantDAO, permissionService, trendTime);
     }
 
     private McpServiceSnapshot.MetricDraft metric() {
@@ -295,6 +297,26 @@ class QueryMetricExecutorTest {
             query, List.of(), List.of(fpyMetric())));
         assertThat(capturedTemplate()).contains(bucket + " AS bucket_start", "GROUP BY " + bucket,
             "ORDER BY bucket_start ASC", "LIMIT 1001");
+    }
+
+    @Test
+    void bucketsTimestampsInMetricZoneAndComparesInstantBounds() {
+        when(trendTime.isTimestamp(fpyMetric(), "Asia/Shanghai", null)).thenReturn(true);
+        when(parameterizedSqlExecutor.execute(any())).thenReturn(new SqlExecution("SELECT", List.of(), List.of()));
+        var query = new QueryMetricArgs("fpy", Map.of("start_time", "2026-01-01", "end_time", "2026-01-01T18:00:00Z"),
+            List.of(), "day", null, null);
+        executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+            query, List.of(), List.of(fpyMetric())));
+        var captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(parameterizedSqlExecutor).execute(captor.capture());
+        var execution = captor.getValue();
+        var config = (ToolConfig.ParamSqlConfig) execution.config();
+        var sql = new SqlRenderer().render(new HandlebarsStyleParser().parse(config.getSqlTemplate()), execution.argumentsMap());
+        assertThat(sql.sql()).contains("DATE(CONVERT_TZ(", "'+00:00', 'Asia/Shanghai')",
+            "UNIX_TIMESTAMP(f.inspect_time) >= ?", "UNIX_TIMESTAMP(f.inspect_time) < ?");
+        assertThat(sql.bindings()).extracting(binding -> binding.value().toString())
+            .containsExactly("1767196800", "1767290400");
+        new SqlPolicy().validate(SqlAnalyzer.analyze(sql.sql()));
     }
 
     @Test
