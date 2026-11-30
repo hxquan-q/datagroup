@@ -84,33 +84,31 @@ watch(
 </script>
 
 <template>
-  <div v-loading="loading" class="debug-publish-tab flex flex-col gap-4">
-    <!-- Snapshot History Table -->
+  <DataTableShell :loading="loading" compact>
     <el-table
       :data="snapshots"
       size="default"
-      class="w-full"
+      class="console-list-table w-full"
       :empty-text="t('mcpService.emptyVersionHistory')"
     >
       <el-table-column prop="version_number" :label="t('mcpService.versionNumber')" width="120">
         <template #default="{ row }">
           <div class="flex items-center gap-2 font-mono font-semibold text-xs">
             <span>v{{ row.version_number }}</span>
-            <span
+            <el-tag
               v-if="row.version_number === service?.active_version_number"
-              class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium"
+              size="small"
+              type="success"
             >
               {{ t("mcpService.activeTag") }}
-            </span>
+            </el-tag>
           </div>
         </template>
       </el-table-column>
 
       <el-table-column prop="release_note" :label="t('mcpService.releaseNote')">
         <template #default="{ row }">
-          <span class="text-xs text-[var(--ep-text-color-primary)]">{{
-            row.release_note || "-"
-          }}</span>
+          <ListCellText :value="row.release_note" />
         </template>
       </el-table-column>
 
@@ -140,5 +138,5 @@ watch(
         </template>
       </el-table-column>
     </el-table>
-  </div>
+  </DataTableShell>
 </template>

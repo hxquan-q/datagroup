@@ -71,13 +71,13 @@ const goToApiKeys = () => {
 </script>
 
 <template>
-  <aside class="mcp-access-card panel p-6 flex flex-col justify-between">
+  <aside class="mcp-access-card console-card justify-between">
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <label class="text-sm text-[var(--ep-text-color-regular)]">
+          <h2 class="console-card-title">
             {{ t("mcpService.accessConfig.endpointTitle") }}
-          </label>
+          </h2>
           <div class="flex items-center gap-2 flex-wrap">
             <span
               class="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--ep-fill-color-light)] text-[var(--ep-text-color-secondary)] border border-[var(--ep-border-color-lighter)]"
@@ -160,12 +160,6 @@ const goToApiKeys = () => {
 </template>
 
 <style scoped>
-.mcp-access-card {
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 12px;
-  background: var(--ep-bg-color);
-}
-
 .mcp-access-card :deep(.el-button .el-icon svg) {
   width: 16px;
   height: 16px;

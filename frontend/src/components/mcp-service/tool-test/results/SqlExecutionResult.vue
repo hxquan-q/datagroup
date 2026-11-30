@@ -80,13 +80,20 @@ const { t } = useI18n();
       <div class="result-card-body p-0">
         <!-- SELECT success -->
         <template v-if="r.success && r.type === 'SELECT'">
-          <el-table :data="(r as SelectResult).rows" border size="small" max-height="360" stripe>
+          <el-table
+            :data="(r as SelectResult).rows"
+            class="console-list-table"
+            max-height="360"
+            stripe
+          >
             <el-table-column
               v-for="(col, ci) in (r as SelectResult).columns"
               :key="ci"
               :prop="String(ci)"
               :label="col"
-            />
+            >
+              <template #default="{ row }"><ListCellText :value="row[ci]" /></template>
+            </el-table-column>
           </el-table>
         </template>
         <!-- WRITE success -->

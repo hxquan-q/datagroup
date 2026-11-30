@@ -103,95 +103,95 @@ onMounted(loadMetrics);
 
 <template>
   <div class="metric-list flex flex-col gap-4">
-    <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-      <el-input
-        v-model="keyword"
-        :placeholder="t('metric.searchPlaceholder')"
-        clearable
-        class="metric-search"
-        :prefix-icon="Search"
-        @keyup.enter="
-          page = 1;
-          loadMetrics();
-        "
-        @clear="
-          page = 1;
-          loadMetrics();
-        "
-      />
-      <div class="flex flex-wrap gap-2">
-        <el-button class="!ml-0" @click="dbtImportVisible = true">{{
-          t("dbtImport.title")
-        }}</el-button>
-        <el-button class="!ml-0" type="primary" :icon="Plus" @click="openCreate">{{
-          t("metric.createButton")
-        }}</el-button>
-      </div>
-    </div>
-
-    <el-table v-loading="loading" :data="metrics" class="console-list-table w-full">
-      <el-table-column prop="code" :label="t('metric.code')" min-width="170">
-        <template #default="{ row }">
-          <code class="rounded bg-[var(--ep-fill-color)] px-1.5 py-0.5 text-xs">{{
-            row.code
-          }}</code>
-        </template>
-      </el-table-column>
-      <el-table-column
-        prop="name"
-        :label="t('common.name')"
-        min-width="180"
-        show-overflow-tooltip
-      />
-      <el-table-column prop="owner" :label="t('metric.owner')" width="110" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.owner || "-" }}</template>
-      </el-table-column>
-      <el-table-column prop="grain" :label="t('metric.grain')" width="130" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.grain || "-" }}</template>
-      </el-table-column>
-      <el-table-column :label="t('metric.allowedDimensions')" min-width="180" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.allowed_dimensions?.join(", ") || "-" }}</template>
-      </el-table-column>
-      <el-table-column :label="t('metric.revision')" width="90" align="center">
-        <template #default="{ row }">v{{ row.revision || 1 }}</template>
-      </el-table-column>
-      <el-table-column :label="t('common.updatedAt')" width="190">
-        <template #default="{ row }">{{
-          row.updated_at ? formatDateTime(row.updated_at) : "-"
-        }}</template>
-      </el-table-column>
-      <!-- @vue-generic {MetricVO} -->
-      <el-table-column :label="t('common.actions')" min-width="210" fixed="right">
-        <template #default="{ row }">
-          <el-button type="primary" link @click="openJoinPlan(row)">{{
-            t("metric.joinPlan")
-          }}</el-button>
-          <el-button type="primary" link @click="openEdit(row)">{{ t("common.edit") }}</el-button>
-          <el-button type="danger" link @click="removeMetric(row)">{{
-            t("common.delete")
-          }}</el-button>
-        </template>
-      </el-table-column>
-      <template #empty>
-        <el-empty :description="t('metric.emptyList')" :image-size="88" />
+    <DataTableShell
+      compact
+      :loading="loading"
+      :total="total"
+      :page="page"
+      :page-size="size"
+      :page-sizes="[10, 20, 50]"
+      @page-change="
+        page = $event;
+        loadMetrics();
+      "
+      @page-size-change="
+        size = $event;
+        page = 1;
+        loadMetrics();
+      "
+    >
+      <template #toolbar>
+        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <el-input
+            v-model="keyword"
+            :placeholder="t('metric.searchPlaceholder')"
+            clearable
+            class="metric-search"
+            :prefix-icon="Search"
+            @keyup.enter="
+              page = 1;
+              loadMetrics();
+            "
+            @clear="
+              page = 1;
+              loadMetrics();
+            "
+          />
+          <div class="flex flex-wrap gap-2">
+            <el-button class="!ml-0" @click="dbtImportVisible = true">{{
+              t("dbtImport.title")
+            }}</el-button>
+            <el-button class="!ml-0" type="primary" :icon="Plus" @click="openCreate">{{
+              t("metric.createButton")
+            }}</el-button>
+          </div>
+        </div>
       </template>
-    </el-table>
-
-    <div class="flex justify-end">
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="size"
-        :total="total"
-        :page-sizes="[10, 20, 50]"
-        layout="total, sizes, prev, pager, next"
-        background
-        @current-change="loadMetrics"
-        @size-change="
-          page = 1;
-          loadMetrics();
-        "
-      />
-    </div>
+      <el-table :data="metrics" class="console-list-table w-full">
+        <el-table-column prop="code" :label="t('metric.code')" min-width="170">
+          <template #default="{ row }">
+            <ListCellText :value="row.code" mono />
+          </template>
+        </el-table-column>
+        <el-table-column prop="name" :label="t('common.name')" min-width="180">
+          <template #default="{ row }"><ListCellText :value="row.name" /></template>
+        </el-table-column>
+        <el-table-column prop="owner" :label="t('metric.owner')" width="110">
+          <template #default="{ row }"><ListCellText :value="row.owner || '-'" /></template>
+        </el-table-column>
+        <el-table-column prop="grain" :label="t('metric.grain')" width="130">
+          <template #default="{ row }"><ListCellText :value="row.grain || '-'" /></template>
+        </el-table-column>
+        <el-table-column :label="t('metric.allowedDimensions')" min-width="180">
+          <template #default="{ row }"
+            ><ListCellText :value="row.allowed_dimensions?.join(', ') || '-'"
+          /></template>
+        </el-table-column>
+        <el-table-column :label="t('metric.revision')" width="90" align="center">
+          <template #default="{ row }">v{{ row.revision || 1 }}</template>
+        </el-table-column>
+        <el-table-column :label="t('common.updatedAt')" width="190">
+          <template #default="{ row }">{{
+            row.updated_at ? formatDateTime(row.updated_at) : "-"
+          }}</template>
+        </el-table-column>
+        <!-- @vue-generic {MetricVO} -->
+        <el-table-column :label="t('common.actions')" min-width="210" fixed="right" align="right">
+          <template #default="{ row }">
+            <el-button type="primary" link @click="openJoinPlan(row)">{{
+              t("metric.joinPlan")
+            }}</el-button>
+            <el-button type="primary" link @click="openEdit(row)">{{ t("common.edit") }}</el-button>
+            <el-button type="danger" link @click="removeMetric(row)">{{
+              t("common.delete")
+            }}</el-button>
+          </template>
+        </el-table-column>
+        <template #empty>
+          <el-empty :description="t('metric.emptyList')" :image-size="88" />
+        </template>
+      </el-table>
+    </DataTableShell>
 
     <MetricWizard
       v-model:visible="wizardVisible"

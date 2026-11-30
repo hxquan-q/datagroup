@@ -292,8 +292,8 @@ watch(
 <template>
   <div class="flex flex-col gap-6">
     <!-- Top Row: Metric Overview Cards -->
-    <div v-loading="statsLoading" class="grid grid-cols-2 md:grid-cols-4 gap-4">
-      <div class="metric-card">
+    <div v-loading="statsLoading" class="console-card-grid [--console-card-column:168px]">
+      <div class="console-card">
         <div class="metric-label">{{ t("mcpService.stats.totalCalls") }}</div>
         <div class="metric-value font-semibold">
           {{ stats?.total_calls ?? 0 }}
@@ -301,7 +301,7 @@ watch(
         </div>
       </div>
 
-      <div class="metric-card">
+      <div class="console-card">
         <div class="metric-label">{{ t("mcpService.stats.todayCalls") }}</div>
         <div class="metric-value font-semibold">
           {{ stats?.today_calls ?? 0 }}
@@ -309,7 +309,7 @@ watch(
         </div>
       </div>
 
-      <div class="metric-card">
+      <div class="console-card">
         <div class="metric-label">{{ t("mcpService.stats.successRate") }}</div>
         <div
           class="metric-value font-semibold"
@@ -324,7 +324,7 @@ watch(
         </div>
       </div>
 
-      <div class="metric-card">
+      <div class="console-card">
         <div class="metric-label">{{ t("mcpService.stats.avgDuration") }}</div>
         <div class="metric-value font-semibold">
           {{ stats?.avg_duration_ms ?? 0 }}
@@ -334,11 +334,11 @@ watch(
     </div>
 
     <!-- Middle Row: 15-day trend & Tool distribution -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="console-card-grid [--console-card-column:420px]">
       <!-- 15-Day Trend -->
-      <div class="section-card">
+      <div class="console-card">
         <div class="section-header flex items-center justify-between mb-4">
-          <span class="section-title text-[15px] font-semibold text-[var(--ep-text-color-primary)]">
+          <span class="console-card-title">
             {{ t("mcpService.stats.trendTitle") }}
           </span>
         </div>
@@ -349,9 +349,9 @@ watch(
       </div>
 
       <!-- Tool Distribution -->
-      <div class="section-card">
+      <div class="console-card">
         <div class="section-header flex items-center justify-between mb-4">
-          <span class="section-title text-[15px] font-semibold text-[var(--ep-text-color-primary)]">
+          <span class="console-card-title">
             {{ t("mcpService.stats.toolDistributionTitle") }}
           </span>
         </div>
@@ -372,7 +372,7 @@ watch(
             </thead>
             <tbody>
               <tr v-for="tool in topTools" :key="tool.tool_name">
-                <td class="font-mono">{{ tool.tool_name }}</td>
+                <td><ListCellText :value="tool.tool_name" mono /></td>
                 <td>{{ tool.call_count }}</td>
                 <td>{{ tool.success_rate }}%</td>
                 <td>{{ tool.percentage }}%</td>
@@ -429,7 +429,7 @@ watch(
       >
         <el-table
           :data="logs"
-          class="w-full log-table"
+          class="console-list-table w-full log-table"
           stripe
           row-key="id"
           @row-click="openLogDetail"
@@ -716,16 +716,6 @@ watch(
   font-weight: 600;
 }
 
-.metric-card {
-  padding: 16px 20px;
-  background: var(--ep-bg-color);
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .metric-label {
   font-size: 13px;
   color: var(--ep-text-color-secondary);
@@ -743,13 +733,6 @@ watch(
   font-size: 12px;
   font-weight: normal;
   color: var(--ep-text-color-secondary);
-}
-
-.section-card {
-  padding: 20px;
-  background: var(--ep-bg-color);
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 8px;
 }
 
 .log-table :deep(tbody tr) {

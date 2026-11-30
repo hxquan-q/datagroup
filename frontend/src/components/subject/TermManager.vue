@@ -637,12 +637,9 @@ onMounted(() => {
             />
           </template>
         </el-table-column>
-        <el-table-column
-          prop="description"
-          :label="t('common.description')"
-          min-width="220"
-          show-overflow-tooltip
-        />
+        <el-table-column prop="description" :label="t('common.description')" min-width="220">
+          <template #default="{ row }"><ListCellText :value="row.description" /></template>
+        </el-table-column>
         <!-- @vue-generic {TermVO} -->
         <el-table-column :label="t('subject.linkedEntities')" width="300">
           <template #default="{ row }">
@@ -866,14 +863,12 @@ onMounted(() => {
                   @row-click="handleRowClick"
                 >
                   <el-table-column type="selection" width="42" />
-                  <el-table-column
-                    prop="name"
-                    :label="t('common.name')"
-                    min-width="140"
-                    show-overflow-tooltip
-                  >
+                  <el-table-column prop="name" :label="t('common.name')" min-width="140">
                     <template #default="{ row }">
-                      <span class="font-medium text-[var(--ep-text-color-primary)]">
+                      <span
+                        class="font-medium text-[var(--ep-text-color-primary)]"
+                        :title="row.name"
+                      >
                         {{ row.name }}
                       </span>
                     </template>

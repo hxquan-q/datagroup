@@ -191,14 +191,16 @@ async function saveBehavior() {
 </script>
 
 <template>
-  <div class="p-5 md:p-6 flex flex-col gap-4 max-w-5xl">
-    <div>
-      <h1 class="text-2xl font-bold text-[var(--ep-text-color-primary)]">
-        {{ t("assistantSettings.title") }}
-      </h1>
-      <p class="text-[13px] text-[var(--ep-text-color-secondary)] mt-1">
-        {{ t("assistantSettings.subtitle") }}
-      </p>
+  <div class="list-page !max-w-5xl">
+    <div class="page-heading">
+      <div>
+        <h1>
+          {{ t("assistantSettings.title") }}
+        </h1>
+        <p>
+          {{ t("assistantSettings.subtitle") }}
+        </p>
+      </div>
     </div>
 
     <div v-if="settings" class="panel p-4 flex flex-wrap items-center gap-3 text-[13px]">
@@ -243,15 +245,15 @@ async function saveBehavior() {
         </el-button>
       </div>
 
-      <div v-for="p in providers" :key="p.id" class="panel overflow-hidden">
+      <div v-for="p in providers" :key="p.id" class="console-card">
         <div
-          class="flex flex-wrap items-center gap-3 px-5 py-4 border-b border-[var(--ep-border-color-lighter)]"
+          class="flex flex-wrap items-center gap-3 border-b border-[var(--ep-border-color-lighter)] pb-3"
         >
-          <span class="font-semibold text-[15px]">{{ p.name }}</span>
+          <span class="console-card-title truncate" :title="p.name">{{ p.name }}</span>
           <el-tag size="small" effect="light" :type="p.enabled ? 'success' : 'info'">
             {{ p.enabled ? t("assistantSettings.enabled") : t("assistantSettings.disabled") }}
           </el-tag>
-          <span v-if="p.description" class="text-xs text-[var(--ep-text-color-secondary)]">{{
+          <span v-if="p.description" class="console-card-description" :title="p.description">{{
             p.description
           }}</span>
           <span class="flex-1" />
@@ -280,12 +282,12 @@ async function saveBehavior() {
             <Trash2 :size="14" />
           </el-button>
         </div>
-        <div class="px-5 py-3 flex flex-col gap-3">
+        <div class="flex flex-col gap-3">
           <div
             class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[var(--ep-text-color-secondary)]"
           >
-            <span class="font-mono">{{ p.base_url }}</span>
-            <span class="font-mono">{{ p.api_key_masked || "—" }}</span>
+            <ListCellText :value="p.base_url" mono />
+            <ListCellText :value="p.api_key_masked" mono />
           </div>
           <div>
             <div
@@ -294,46 +296,44 @@ async function saveBehavior() {
               {{ t("assistantSettings.models") }}
             </div>
             <div class="flex flex-wrap gap-2">
-              <el-tooltip
+              <div
                 v-for="m in modelsOf(p.id)"
                 :key="m.id"
-                :content="
+                class="flex min-w-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors"
+                :class="
                   m.is_default
-                    ? t('assistantSettings.defaultModel')
-                    : t('assistantSettings.makeDefault')
+                    ? 'border-[var(--ep-color-warning-light-5)] bg-[var(--ep-color-warning-light-9)]'
+                    : 'border-[var(--ep-border-color-light)] hover:border-[var(--ep-color-primary-light-5)]'
                 "
-                placement="top"
               >
-                <div
-                  class="flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors"
-                  :class="
-                    m.is_default
-                      ? 'border-[var(--ep-color-warning-light-5)] bg-[var(--ep-color-warning-light-9)]'
-                      : 'border-[var(--ep-border-color-light)] hover:border-[var(--ep-color-primary-light-5)]'
-                  "
+                <Star
+                  v-if="m.is_default"
+                  :size="12"
+                  class="shrink-0 text-[var(--ep-color-warning)] fill-[var(--ep-color-warning)]"
+                  role="img"
+                  :aria-label="t('assistantSettings.defaultModel')"
+                />
+                <el-button
+                  v-else
+                  link
+                  size="small"
+                  class="!ml-0"
+                  :aria-label="t('assistantSettings.makeDefault')"
+                  @click="makeDefault(m)"
                 >
-                  <Star
-                    :size="12"
-                    class="cursor-pointer"
-                    :class="
-                      m.is_default
-                        ? 'text-[var(--ep-color-warning)] fill-[var(--ep-color-warning)]'
-                        : 'text-[var(--ep-text-color-secondary)]'
-                    "
-                    @click="m.is_default ? null : makeDefault(m)"
-                  />
-                  <span class="font-mono">{{ m.model_name }}</span>
-                  <el-button
-                    link
-                    size="small"
-                    class="!ml-0.5"
-                    :aria-label="t('common.delete')"
-                    @click="removeModel(m)"
-                  >
-                    <Trash2 :size="11" />
-                  </el-button>
-                </div>
-              </el-tooltip>
+                  <Star :size="12" />
+                </el-button>
+                <ListCellText :value="m.model_name" mono />
+                <el-button
+                  link
+                  size="small"
+                  class="!ml-0.5"
+                  :aria-label="t('common.delete')"
+                  @click="removeModel(m)"
+                >
+                  <Trash2 :size="11" />
+                </el-button>
+              </div>
               <span
                 v-if="!modelsOf(p.id).length"
                 class="text-xs text-[var(--ep-text-color-secondary)]"
@@ -351,7 +351,7 @@ async function saveBehavior() {
       />
     </div>
 
-    <div v-if="tab === 'behavior'" class="panel p-5 flex flex-col gap-4 max-w-2xl">
+    <div v-if="tab === 'behavior'" class="console-card max-w-2xl">
       <div>
         <div class="text-sm font-semibold mb-1">{{ t("assistantSettings.systemPrompt") }}</div>
         <el-input

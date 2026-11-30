@@ -461,6 +461,77 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   }
 }
 
+.console-cell-scroll {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  > * {
+    flex-shrink: 0;
+  }
+}
+
+.console-card-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, var(--console-card-column, 320px)), 1fr)
+  );
+  grid-auto-rows: 1fr;
+  gap: 16px;
+}
+
+.console-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--xiaoai-surface-border);
+  border-radius: var(--xiaoai-surface-radius);
+  background: var(--ep-bg-color);
+  box-shadow: var(--xiaoai-surface-shadow);
+}
+
+.console-card-title {
+  min-width: 0;
+  margin: 0;
+  color: var(--ep-text-color-primary);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.console-card-description {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ep-text-color-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.console-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.console-card-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
 /* ============ Dialogs and form feedback ============ */
 .ep-dialog,
 .el-dialog {

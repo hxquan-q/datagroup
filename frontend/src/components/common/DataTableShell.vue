@@ -6,15 +6,18 @@ const { t } = useI18n();
 
 interface Props {
   loading?: boolean;
-  total: number;
-  page: number;
-  pageSize: number;
+  total?: number;
+  page?: number;
+  pageSize?: number;
   pageSizes?: number[];
   compact?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   loading: false,
+  total: 0,
+  page: 1,
+  pageSize: 10,
   pageSizes: () => [10, 20, 50, 100],
   compact: false,
 });

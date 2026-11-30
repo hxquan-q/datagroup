@@ -55,8 +55,10 @@ const grainLabels = computed(() => ({
 
     <div v-if="data.dimensions.length" class="detail-section">
       <div class="section-caption">{{ t("mcpService.toolTest.dimensions") }}</div>
-      <el-table :data="data.dimensions" border size="small">
-        <el-table-column prop="name" :label="t('semantic.name')" min-width="110" />
+      <el-table :data="data.dimensions" class="console-list-table">
+        <el-table-column prop="name" :label="t('semantic.name')" min-width="110">
+          <template #default="{ row }"><ListCellText :value="row.name" /></template>
+        </el-table-column>
         <el-table-column
           prop="table_name"
           :label="t('mcpService.toolTest.dimensionTable')"
@@ -77,9 +79,13 @@ const grainLabels = computed(() => ({
 
     <div v-if="data.parameters.length" class="detail-section">
       <div class="section-caption">{{ t("mcpService.toolTest.parameters") }}</div>
-      <el-table :data="data.parameters" border size="small">
-        <el-table-column prop="name" :label="t('semantic.name')" min-width="110" />
-        <el-table-column prop="type" label="Type" width="90" />
+      <el-table :data="data.parameters" class="console-list-table">
+        <el-table-column prop="name" :label="t('semantic.name')" min-width="110">
+          <template #default="{ row }"><ListCellText :value="row.name" /></template>
+        </el-table-column>
+        <el-table-column prop="type" label="Type" width="90">
+          <template #default="{ row }"><ListCellText :value="row.type" mono /></template>
+        </el-table-column>
         <el-table-column :label="t('mcpService.toolTest.required')" width="90">
           <template #default="{ row }">{{ row.required ? "✓" : "—" }}</template>
         </el-table-column>

@@ -107,14 +107,15 @@ const statusText = computed(() => {
       <el-tab-pane :label="t('mcpService.toolTest.metricDataTab')" name="data">
         <div class="pb-4 pt-1">
           <template v-if="firstResult">
-            <el-table :data="firstResult.rows" border size="small" max-height="360" stripe>
+            <el-table :data="firstResult.rows" class="console-list-table" max-height="360" stripe>
               <el-table-column
                 v-for="(col, ci) in firstResult.columns"
                 :key="ci"
                 :prop="String(ci)"
                 :label="col"
-                show-overflow-tooltip
-              />
+              >
+                <template #default="{ row }"><ListCellText :value="row[ci]" /></template>
+              </el-table-column>
             </el-table>
             <div class="mt-2 text-xs text-[var(--ep-text-color-secondary)]">
               {{ t("mcpService.toolTest.returnedRows", { total: firstResult.returned_rows }) }}

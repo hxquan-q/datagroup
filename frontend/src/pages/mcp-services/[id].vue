@@ -380,19 +380,15 @@ const handleSave = async () => {
     <SegmentedTabs v-model="activeTab" :tabs="tabs" class="shrink-0" />
 
     <main class="detail-main min-w-0 flex-1 min-h-0 overflow-y-auto pr-1 pb-2">
-      <div v-if="activeTab === 'basic'" class="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
-        <section class="panel p-6 flex flex-col justify-between">
+      <div v-if="activeTab === 'basic'" class="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
+        <section class="console-card justify-between">
           <el-form label-position="top" class="detail-form flex flex-col gap-4">
             <el-form-item :label="t('mcpService.serviceCodeWithFormat')" class="!mb-0">
-              <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">
-                {{ service?.code || "-" }}
-              </span>
+              <ListCellText :value="service?.code" mono class="select-all" />
             </el-form-item>
 
             <el-form-item :label="t('mcpService.serviceId')" class="!mb-0">
-              <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">
-                {{ service?.id || "-" }}
-              </span>
+              <ListCellText :value="service?.id" mono class="select-all" />
             </el-form-item>
 
             <el-form-item :label="t('common.name')" required class="!mb-0">
@@ -441,7 +437,7 @@ const handleSave = async () => {
         <McpAccessConfigCard :service="service" />
       </div>
 
-      <div v-else class="scope-panel p-5 shadow-sm">
+      <div v-else :class="{ 'scope-panel p-5': activeTab === 'playground' }">
         <RouterView v-slot="{ Component }">
           <component
             :is="Component"

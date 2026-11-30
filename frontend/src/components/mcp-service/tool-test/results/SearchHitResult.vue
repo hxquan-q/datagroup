@@ -110,10 +110,16 @@ const getDbTypeLabel = (type?: string) => {
                   — {{ tbl.description }}</span
                 >
               </div>
-              <el-table v-if="tbl.columns?.length" :data="tbl.columns" border size="small">
-                <el-table-column prop="name" label="Column" width="140" />
-                <el-table-column prop="type" label="Type" width="120" />
-                <el-table-column prop="comment" label="Comment" min-width="120" />
+              <el-table v-if="tbl.columns?.length" :data="tbl.columns" class="console-list-table">
+                <el-table-column prop="name" label="Column" width="140">
+                  <template #default="{ row }"><ListCellText :value="row.name" /></template>
+                </el-table-column>
+                <el-table-column prop="type" label="Type" width="120">
+                  <template #default="{ row }"><ListCellText :value="row.type" mono /></template>
+                </el-table-column>
+                <el-table-column prop="comment" label="Comment" min-width="120">
+                  <template #default="{ row }"><ListCellText :value="row.comment" /></template>
+                </el-table-column>
                 <el-table-column label="Aliases" width="140">
                   <template #default="{ row }">
                     <el-tag v-for="a in row.aliases" :key="a" size="small" class="mr-1">{{

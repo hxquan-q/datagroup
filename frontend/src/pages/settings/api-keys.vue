@@ -195,7 +195,7 @@ onMounted(loadKeys);
 
         <el-table-column prop="key_mask" :label="t('apiKeys.key')" min-width="180">
           <template #default="{ row }">
-            <span class="font-mono text-sm">{{ row.key_mask }}</span>
+            <ListCellText :value="row.key_mask" mono />
           </template>
         </el-table-column>
 

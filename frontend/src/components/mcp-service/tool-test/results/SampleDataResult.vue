@@ -13,8 +13,7 @@ const { t } = useI18n();
     </div>
     <el-table
       :data="data.rows.map((r) => Object.fromEntries(r.map((v, i) => [String(i), v])))"
-      border
-      size="small"
+      class="console-list-table"
       max-height="430"
     >
       <el-table-column
@@ -23,7 +22,9 @@ const { t } = useI18n();
         :prop="String(i)"
         :label="col"
         min-width="120"
-      />
+      >
+        <template #default="{ row }"><ListCellText :value="row[i]" /></template>
+      </el-table-column>
     </el-table>
   </div>
 </template>

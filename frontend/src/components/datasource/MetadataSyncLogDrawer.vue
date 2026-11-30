@@ -124,25 +124,19 @@ function changeTypeLabel(changeType: string): string {
           v-if="log.changes && log.changes.length > 0"
           :data="log.changes"
           size="small"
-          class="sync-log-changes"
+          class="console-list-table sync-log-changes"
         >
-          <el-table-column
-            prop="table_name"
-            :label="t('metadataSync.table')"
-            min-width="140"
-            show-overflow-tooltip
-          />
+          <el-table-column prop="table_name" :label="t('metadataSync.table')" min-width="140">
+            <template #default="{ row }"><ListCellText :value="row.table_name" /></template>
+          </el-table-column>
           <el-table-column :label="t('metadataSync.change')" min-width="150">
             <template #default="{ row }">
               {{ changeTypeLabel(row.change_type) }}
             </template>
           </el-table-column>
-          <el-table-column
-            prop="detail"
-            :label="t('metadataSync.detail')"
-            min-width="180"
-            show-overflow-tooltip
-          />
+          <el-table-column prop="detail" :label="t('metadataSync.detail')" min-width="180">
+            <template #default="{ row }"><ListCellText :value="row.detail" /></template>
+          </el-table-column>
         </el-table>
       </div>
       <el-pagination

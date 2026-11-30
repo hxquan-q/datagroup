@@ -437,10 +437,10 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div class="console-card-grid [--console-card-column:168px]">
       <button
         type="button"
-        class="kpi-card"
+        class="console-card kpi-card"
         :class="{ 'kpi-card-active': statusFilter === 'ALL' }"
         @click="setStatusFilter('ALL')"
       >
@@ -462,7 +462,7 @@ onMounted(() => {
       </button>
       <button
         type="button"
-        class="kpi-card"
+        class="console-card kpi-card"
         :class="{ 'kpi-card-active': statusFilter === 'ALL' }"
         @click="setStatusFilter('ALL')"
       >
@@ -473,7 +473,7 @@ onMounted(() => {
       </button>
       <button
         type="button"
-        class="kpi-card"
+        class="console-card kpi-card"
         :class="{ 'kpi-card-active': statusFilter === 'PASS' }"
         @click="setStatusFilter('PASS')"
       >
@@ -484,7 +484,7 @@ onMounted(() => {
       </button>
       <button
         type="button"
-        class="kpi-card"
+        class="console-card kpi-card"
         :class="{ 'kpi-card-active': statusFilter === 'ISSUES' }"
         @click="setStatusFilter('ISSUES')"
       >
@@ -498,20 +498,14 @@ onMounted(() => {
     </div>
 
     <el-table v-loading="loading" :data="pagedCases" stripe class="console-list-table w-full">
-      <el-table-column
-        prop="name"
-        :label="t('common.name')"
-        min-width="170"
-        show-overflow-tooltip
-      />
-      <el-table-column
-        prop="question"
-        :label="t('validation.question')"
-        min-width="240"
-        show-overflow-tooltip
-      />
-      <el-table-column :label="t('validation.metric')" min-width="180" show-overflow-tooltip>
-        <template #default="{ row }">{{ metricLabel(row.metric_id) }}</template>
+      <el-table-column prop="name" :label="t('common.name')" min-width="170">
+        <template #default="{ row }"><ListCellText :value="row.name" /></template>
+      </el-table-column>
+      <el-table-column prop="question" :label="t('validation.question')" min-width="240">
+        <template #default="{ row }"><ListCellText :value="row.question" /></template>
+      </el-table-column>
+      <el-table-column :label="t('validation.metric')" min-width="180">
+        <template #default="{ row }"><ListCellText :value="metricLabel(row.metric_id)" /></template>
       </el-table-column>
       <!-- @vue-generic {ValidationCaseVO} -->
       <el-table-column :label="t('validation.status')" width="155" align="center">
@@ -532,8 +526,8 @@ onMounted(() => {
           row.last_run_at ? formatDateTime(row.last_run_at) : "-"
         }}</template>
       </el-table-column>
-      <el-table-column :label="t('validation.lastMessage')" min-width="210" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.last_message || "-" }}</template>
+      <el-table-column :label="t('validation.lastMessage')" min-width="210">
+        <template #default="{ row }"><ListCellText :value="row.last_message || '-'" /></template>
       </el-table-column>
       <!-- @vue-generic {ValidationCaseVO} -->
       <el-table-column
@@ -779,10 +773,6 @@ onMounted(() => {
   }
 }
 .kpi-card {
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 12px;
-  background: var(--ep-bg-color);
-  padding: 16px;
   text-align: left;
   cursor: pointer;
   transition:

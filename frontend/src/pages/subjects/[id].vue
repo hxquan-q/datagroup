@@ -165,7 +165,7 @@ watch(
     <SegmentedTabs v-model="activeTab" :tabs="tabs" />
 
     <main class="main-content flex-1 min-w-0 min-h-0 overflow-y-auto pr-1 pb-2">
-      <div v-if="activeTab === 'basic'" class="panel p-6 flex flex-col gap-6">
+      <div v-if="activeTab === 'basic'" class="console-card">
         <el-form label-position="top" class="subject-form flex flex-col gap-5">
           <el-form-item label="ID" class="!mb-0">
             <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">{{
@@ -269,7 +269,6 @@ watch(
   margin: 0 auto;
 }
 
-.panel,
 .scope-panel {
   padding: 18px;
   border: 1px solid var(--xiaoai-surface-border);
@@ -278,9 +277,6 @@ watch(
   box-shadow: var(--xiaoai-surface-shadow);
 }
 
-.panel {
-  padding: 24px;
-}
 .validation-panel {
   min-height: 320px;
 }

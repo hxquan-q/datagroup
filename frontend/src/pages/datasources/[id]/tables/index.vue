@@ -377,12 +377,7 @@ onMounted(async () => {
       </template>
       <el-table :data="tableList" stripe class="console-list-table w-full">
         <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column
-          prop="name"
-          :label="t('common.tableName')"
-          min-width="180"
-          show-overflow-tooltip
-        >
+        <el-table-column prop="name" :label="t('common.tableName')" min-width="180">
           <template #default="{ row }">
             <div class="group inline-flex items-center gap-1.5 max-w-full">
               <el-button
@@ -408,12 +403,9 @@ onMounted(async () => {
             <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
           </template>
         </el-table-column>
-        <el-table-column
-          prop="description"
-          :label="t('common.description')"
-          min-width="150"
-          show-overflow-tooltip
-        />
+        <el-table-column prop="description" :label="t('common.description')" min-width="150">
+          <template #default="{ row }"><ListCellText :value="row.description" /></template>
+        </el-table-column>
         <el-table-column prop="schema" :label="t('common.schema')" min-width="120" />
         <el-table-column prop="updated_at" :label="t('common.updatedAt')" min-width="140">
           <template #default="{ row }">
