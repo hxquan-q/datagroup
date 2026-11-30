@@ -1,35 +1,54 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import type { EChartsOption } from "echarts";
 import { useI18n } from "vue-i18n";
 import type { AssistantResult } from "~/api/assistantChat";
+import { selectQueryBar } from "~/components/chat/rich/queryResultChart";
+import BaseChart from "~/components/common/BaseChart.vue";
+import { useChartColors } from "~/composables/useChartColors";
 
 const { t } = useI18n();
 const props = defineProps<{ result: AssistantResult }>();
-const chart = computed(() => {
-  const { columns, rows } = props.result;
-  const numeric = columns.findIndex((_, i) =>
-    rows.some((row) => typeof row[i] === "number" && Number.isFinite(row[i])),
-  );
-  if (numeric < 0) return;
-  const label = columns.findIndex(
-    (_, i) => i !== numeric && rows.some((row) => typeof row[i] === "string"),
-  );
-  const points = rows.slice(0, 12).flatMap((row, i) => {
-    const value = row[numeric];
-    return typeof value === "number" && Number.isFinite(value)
-      ? [{ name: String(row[label] ?? i + 1), value }]
-      : [];
-  });
-  const min = Math.min(0, ...points.map((point) => point.value));
-  const max = Math.max(0, ...points.map((point) => point.value));
-  const range = max - min || 1;
+const colors = useChartColors();
+const chart = computed(() => selectQueryBar(props.result));
+const option = computed<EChartsOption>(() => {
+  if (!chart.value) return {};
+  const { labels, measure, values } = chart.value;
+  const { primary, textPrimary, textSecondary, border, background } = colors.value;
   return {
-    label: columns[numeric],
-    points: points.map((point) => ({
-      ...point,
-      left: (100 * (Math.min(0, point.value) - min)) / range,
-      width: (100 * Math.abs(point.value)) / range,
-    })),
+    animation: false,
+    grid: { top: 12, right: 18, bottom: 6, left: 8, outerBoundsMode: "same" },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      renderMode: "richText",
+      confine: true,
+      backgroundColor: background,
+      borderColor: border,
+      textStyle: { color: textPrimary },
+    },
+    xAxis: {
+      type: "value",
+      axisLabel: { color: textSecondary },
+      splitLine: { lineStyle: { color: border } },
+    },
+    yAxis: {
+      type: "category",
+      data: labels,
+      inverse: true,
+      axisLabel: { color: textSecondary, width: 96, overflow: "truncate" },
+      axisLine: { lineStyle: { color: border } },
+      axisTick: { show: false },
+    },
+    series: [
+      {
+        type: "bar",
+        name: measure,
+        data: values,
+        barMaxWidth: 20,
+        itemStyle: { color: primary },
+      },
+    ],
   };
 });
 </script>
@@ -59,15 +78,14 @@ const chart = computed(() => {
         </table>
       </div>
       <p v-if="result.truncated">{{ t("assistantChat.truncated") }}</p>
-      <figure v-if="chart?.points.length">
-        <figcaption>{{ t("assistantChat.chart", { measure: chart.label }) }}</figcaption>
-        <div v-for="(point, i) in chart.points" :key="i" class="result-bar">
-          <span :title="point.name">{{ point.name }}</span>
-          <span class="bar-track" aria-hidden="true"
-            ><span :style="{ left: point.left + '%', width: point.width + '%' }"></span
-          ></span>
-          <span>{{ point.value }}</span>
-        </div>
+      <figure v-if="chart">
+        <figcaption>{{ chart.measure }} · {{ chart.category }}</figcaption>
+        <BaseChart
+          variant="bar"
+          :option="option"
+          :height="`${chart.labels.length * 30 + 60}px`"
+          aria-hidden="true"
+        />
       </figure>
     </template>
   </section>
@@ -115,29 +133,5 @@ thead {
   position: sticky;
   top: 0;
   background: var(--ep-fill-color-light);
-}
-.result-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 28%) minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-  font-size: 12px;
-}
-.result-bar > span:first-child {
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.bar-track {
-  position: relative;
-  height: 8px;
-  background: var(--ep-fill-color-light);
-  border-radius: 4px;
-}
-.bar-track > span {
-  position: absolute;
-  height: 100%;
-  background: var(--ep-color-primary);
-  border-radius: 4px;
 }
 </style>
