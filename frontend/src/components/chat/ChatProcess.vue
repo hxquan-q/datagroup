@@ -1,19 +1,28 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { useIntervalFn } from "@vueuse/core";
-import { Check, ChevronDown, LoaderCircle, X } from "@lucide/vue";
+import { Check, LoaderCircle, X } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantToolEvent, AssistantTrace } from "~/api/assistantChat";
-import { ChainOfThoughtStep } from "~/components/ai-elements/chain-of-thought";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
+import {
+  ChainOfThought,
+  ChainOfThoughtContent,
+  ChainOfThoughtHeader,
+  ChainOfThoughtStep,
+} from "~/components/ai-elements/chain-of-thought";
 
-const props = defineProps<{
+interface Props {
   reasoning: string | null;
   tools: ReadonlyArray<AssistantToolEvent | AssistantTrace["tools"][number]>;
   active?: boolean;
-}>();
+  defaultOpen?: boolean;
+}
+const props = withDefaults(defineProps<Props>(), { defaultOpen: undefined });
+const emit = defineEmits<{ toggle: [open: boolean] }>();
 const { t } = useI18n();
-const open = ref(false);
+const open = ref(props.defaultOpen ?? false);
+// Once the reader opens or closes the block, streaming updates leave it alone.
+let userOwned = props.defaultOpen !== undefined;
 const seconds = ref(0);
 let startedAt = 0;
 const { pause, resume } = useIntervalFn(
@@ -27,7 +36,7 @@ const { pause, resume } = useIntervalFn(
 watch(
   () => props.active,
   (active) => {
-    open.value = !!active;
+    if (!userOwned) open.value = !!active;
     if (active) {
       startedAt = Date.now();
       seconds.value = 0;
@@ -36,6 +45,12 @@ watch(
   },
   { immediate: true },
 );
+
+function onToggle(value: boolean) {
+  userOwned = true;
+  open.value = value;
+  emit("toggle", value);
+}
 
 function formatArguments(value: string) {
   try {
@@ -47,24 +62,21 @@ function formatArguments(value: string) {
 </script>
 
 <template>
-  <Collapsible v-if="reasoning || tools.length" v-model:open="open" class="min-w-0">
-    <CollapsibleTrigger
-      class="flex min-h-8 w-full items-center justify-between gap-3 rounded-sm text-start text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+  <ChainOfThought
+    v-if="reasoning || tools.length"
+    :model-value="open"
+    class="min-w-0 max-w-none space-y-0"
+    @update:model-value="onToggle"
+  >
+    <ChainOfThoughtHeader
+      class="min-h-8 gap-3 rounded-sm text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <span>
-        {{ active ? t("assistantChat.thinking") : t("assistantChat.process") }}
-        <span v-if="seconds" class="ms-2 font-normal tabular-nums">
-          {{ t("assistantChat.thinkingTime", { seconds }) }}
-        </span>
+      {{ active ? t("assistantChat.thinking") : t("assistantChat.process") }}
+      <span v-if="seconds" class="ms-2 font-normal tabular-nums">
+        {{ t("assistantChat.thinkingTime", { seconds }) }}
       </span>
-      <ChevronDown
-        :size="15"
-        :class="{ 'rotate-180': open }"
-        class="shrink-0 motion-safe:transition-transform"
-        aria-hidden="true"
-      />
-    </CollapsibleTrigger>
-    <CollapsibleContent class="my-1 space-y-3 border-s border-border ps-3">
+    </ChainOfThoughtHeader>
+    <ChainOfThoughtContent class="my-1 space-y-3 border-s border-border ps-3">
       <p v-if="reasoning" class="break-words text-[13px] text-muted-foreground">
         {{ active ? t("assistantChat.reasoningProgress") : t("assistantChat.reasoningComplete") }}
       </p>
@@ -106,8 +118,8 @@ function formatArguments(value: string) {
           </template>
         </details>
       </ChainOfThoughtStep>
-    </CollapsibleContent>
-  </Collapsible>
+    </ChainOfThoughtContent>
+  </ChainOfThought>
   <p v-else-if="active" class="min-h-8 py-1.5 text-[13px] text-muted-foreground" role="status">
     {{ t("assistantChat.thinking") }}
   </p>

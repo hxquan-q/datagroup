@@ -35,9 +35,10 @@ interface Props {
   latest?: boolean;
   busy?: boolean;
   feedbackPending?: boolean;
+  processOpen?: boolean;
   queriesDisabled?: boolean;
 }
-defineProps<Props>();
+withDefaults(defineProps<Props>(), { processOpen: undefined });
 const emit = defineEmits<{
   decide: [proposal: AssistantProposal, action: "apply" | "reject"];
   rerun: [turnId: string, queryId: string];
@@ -67,6 +68,7 @@ const { t } = useI18n();
           v-if="fullPage && turn.trace && (turn.trace.reasoning || turn.trace.tools.length)"
           :reasoning="turn.trace.reasoning"
           :tools="turn.trace.tools"
+          :default-open="processOpen"
         />
         <ChatRichResponse
           v-if="fullPage && turn.reply"
@@ -129,7 +131,11 @@ const { t } = useI18n();
       class="turn-actions -ms-1.5 w-fit gap-0.5 text-muted-foreground motion-safe:transition-opacity"
       :class="{ 'turn-actions--latest': latest }"
     >
-      <MessageAction v-if="turn.reply" :tooltip="t('assistantChat.copyReply')" @click="emit('copy')">
+      <MessageAction
+        v-if="turn.reply"
+        :tooltip="t('assistantChat.copyReply')"
+        @click="emit('copy')"
+      >
         <Copy :size="15" />
       </MessageAction>
       <template v-if="turn.reply_id && turn.reply">
@@ -150,7 +156,11 @@ const { t } = useI18n();
           ><ThumbsDown :size="15"
         /></MessageAction>
       </template>
-      <MessageAction :tooltip="t('assistantChat.retryTurn')" :disabled="busy" @click="emit('retry')">
+      <MessageAction
+        :tooltip="t('assistantChat.retryTurn')"
+        :disabled="busy"
+        @click="emit('retry')"
+      >
         <RotateCcw :size="15" />
       </MessageAction>
       <MessageAction :tooltip="t('assistantChat.editTurn')" :disabled="busy" @click="emit('edit')">

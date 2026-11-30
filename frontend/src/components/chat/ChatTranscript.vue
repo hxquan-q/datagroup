@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type {
   AssistantFeedback,
@@ -16,6 +16,7 @@ import {
 } from "~/components/ai-elements/conversation";
 import { Loader } from "~/components/ai-elements/loader";
 import { Message, MessageContent, MessageResponse } from "~/components/ai-elements/message";
+import { useStreamingReveal } from "~/composables/useStreamingReveal";
 import ChatProcess from "./ChatProcess.vue";
 import ChatTurn from "./ChatTurn.vue";
 import ChatViewport from "./ChatViewport.vue";
@@ -55,6 +56,15 @@ const { t } = useI18n();
 const empty = computed(() => !props.turns.length && !props.busy && !props.loading && !props.notice);
 const displayedTurns = computed(() => (props.fullPage && props.loading ? [] : props.turns));
 const viewport = computed(() => (props.fullPage ? ChatViewport : Conversation));
+const shownDraft = useStreamingReveal(() => props.draft);
+// The live process block hands its manual state to the final block once the reply lands.
+const liveProcessOpen = ref<boolean>();
+watch(
+  () => props.busy,
+  (busy) => {
+    if (busy) liveProcessOpen.value = undefined;
+  },
+);
 </script>
 
 <template>
@@ -84,6 +94,7 @@ const viewport = computed(() => (props.fullPage ? ChatViewport : Conversation));
         :rerun-results="rerunResults"
         :full-page="fullPage"
         :latest="!busy && index === displayedTurns.length - 1"
+        :process-open="index === displayedTurns.length - 1 ? liveProcessOpen : undefined"
         :busy="busy || turn.status === 'RUNNING'"
         :feedback-pending="!!turn.reply_id && feedbackPending?.has(turn.reply_id)"
         :queries-disabled="queriesDisabled"
@@ -109,6 +120,7 @@ const viewport = computed(() => (props.fullPage ? ChatViewport : Conversation));
               :active="!draft || trace.tools.some((tool) => !tool.status)"
               :reasoning="trace.reasoning"
               :tools="trace.tools"
+              @toggle="liveProcessOpen = $event"
             />
             <p v-else-if="activeTool" class="text-xs text-muted-foreground" role="status">
               {{ t("assistantChat.callingTool", { tool: activeTool }) }}
@@ -116,11 +128,11 @@ const viewport = computed(() => (props.fullPage ? ChatViewport : Conversation));
             <ChatRichResponse
               v-if="draft && fullPage"
               id="draft"
-              :text="draft"
+              :text="shownDraft"
               :enable-artifacts="false"
               streaming
             />
-            <MessageResponse v-else-if="draft" :content="draft" />
+            <MessageResponse v-else-if="draft" :content="shownDraft" />
             <div
               v-else-if="fullPage"
               class="w-full max-w-[42rem] space-y-2.5 py-1 motion-safe:animate-pulse"

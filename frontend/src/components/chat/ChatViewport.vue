@@ -23,8 +23,11 @@ const activeId = ref<string>();
 const railTurns = computed(() => (props.turns.length > 1 ? props.turns : undefined));
 const latestThreshold = 32;
 const turnScrollMargin = 16;
+const scrollableOverflow = new Set(["auto", "scroll", "overlay"]);
 let anchors: HTMLElement[] = [];
 let jump: { id: string; scrollTop: number } | undefined;
+let lastTop = 0;
+let lastDistance = 0;
 
 function measure() {
   const node = viewport.value;
@@ -65,9 +68,63 @@ function readAnchors() {
   if (!anchors.length) activeId.value = undefined;
 }
 
+// Nested blocks such as tool details scroll on their own; wheel gestures inside them
+// do not mean the reader wants to leave the latest reply.
+function nestedCanScrollUp(target: EventTarget | null, node: HTMLElement) {
+  let element = target instanceof Element ? target : null;
+  while (element && element !== node) {
+    if (
+      element instanceof HTMLElement &&
+      element.scrollTop > 0 &&
+      element.scrollHeight > element.clientHeight + 1 &&
+      scrollableOverflow.has(getComputedStyle(element).overflowY)
+    )
+      return true;
+    element = element.parentElement;
+  }
+  return false;
+}
+
 function onScroll() {
+  const node = viewport.value;
+  if (!node) return;
   measure();
-  following.value = nearLatest.value && !jump;
+  const { scrollTop, scrollHeight, clientHeight } = node;
+  const distance = scrollHeight - scrollTop - clientHeight;
+  if (jump) {
+    following.value = false;
+  } else if (scrollTop < lastTop - 1 && distance > lastDistance + 1) {
+    // A shrinking document or a taller viewport moves scrollTop without growing the distance.
+    following.value = false;
+  } else if (nearLatest.value && scrollTop > lastTop) {
+    following.value = true;
+  }
+  lastTop = scrollTop;
+  lastDistance = distance;
+}
+
+function onWheel(event: WheelEvent) {
+  const node = viewport.value;
+  if (!node) return;
+  if (event.deltaY >= 0 || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
+  if (node.scrollTop <= 0 || nestedCanScrollUp(event.target, node)) return;
+  following.value = false;
+}
+
+function onKeydown(event: KeyboardEvent) {
+  const node = viewport.value;
+  if (!node) return;
+  const key = event.key;
+  if (key !== "ArrowUp" && key !== "PageUp" && key !== "Home" && !(key === " " && event.shiftKey))
+    return;
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+  )
+    return;
+  if (node.scrollTop <= 0) return;
+  following.value = false;
 }
 
 function showLatest() {
@@ -77,6 +134,8 @@ function showLatest() {
   node.scrollTop = node.scrollHeight;
   following.value = true;
   measure();
+  lastTop = node.scrollTop;
+  lastDistance = node.scrollHeight - node.scrollTop - node.clientHeight;
 }
 
 function jumpToTurn(id: string) {
@@ -127,6 +186,8 @@ useResizeObserver([viewport, content], () => {
       :aria-label="t('assistantChat.title')"
       :aria-busy="busy || loading"
       @scroll.passive="onScroll"
+      @wheel.passive="onWheel"
+      @keydown="onKeydown"
     >
       <div ref="content" :class="{ 'grid min-h-full place-items-center': empty }">
         <slot />
