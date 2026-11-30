@@ -1,8 +1,13 @@
 package com.dati.mcp.domain.model.param;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.Collections;
@@ -16,13 +21,35 @@ public record QueryMetricArgs(
     @JsonPropertyDescription("Metric ID, stable code, business name, or alias from search_semantics")
     String metric,
 
-    @JsonPropertyDescription("Metric-specific parameter values, such as time range and filter values")
+    @JsonPropertyDescription("Metric-specific parameter and filter values. Structured time windows use start_time inclusive and end_time exclusive.")
     Map<String, Object> arguments,
 
     @Size(max = 20, message = "must contain at most 20 items")
     @JsonPropertyDescription("Optional grouping dimensions. Every dimension must be allowed by the published metric definition")
-    List<String> dimensions
+    List<String> dimensions,
+
+    @JsonProperty("time_grain")
+    @Pattern(regexp = "day|week|month")
+    @JsonPropertyDescription("Optional MySQL time bucket: day, ISO week (Monday start), or month. Requires arguments.start_time (inclusive) and arguments.end_time (exclusive). Bounds without offsets are in the metric time zone (UTC if unset). MySQL DATETIME is treated as local time; TIMESTAMP is bucketed in the metric time zone independently of the session zone.")
+    String timeGrain,
+
+    @JsonProperty("order_by")
+    @Valid
+    @JsonPropertyDescription("Optional structured metric sort. Only bucket_start (with time_grain), metric_value, or a selected dimension is allowed.")
+    OrderBy orderBy,
+
+    @Min(1) @Max(MAX_LIMIT)
+    @JsonPropertyDescription("Optional structured metric row limit (1–1000, capped by the metric's maximum).")
+    Integer limit
 ) {
+    public static final int MAX_LIMIT = 1000;
+
+    public record OrderBy(@NotBlank String field, @NotNull @Pattern(regexp = "asc|desc") String direction) {}
+
+    public QueryMetricArgs(String metric, Map<String, Object> arguments, List<String> dimensions) {
+        this(metric, arguments, dimensions, null, null, null);
+    }
+
     public QueryMetricArgs {
         arguments = arguments == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(arguments));
         dimensions = dimensions == null ? List.of() : List.copyOf(dimensions);

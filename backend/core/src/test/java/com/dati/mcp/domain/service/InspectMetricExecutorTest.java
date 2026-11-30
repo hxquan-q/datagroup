@@ -1,5 +1,8 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.datasource.domain.model.DataSource;
+import com.dati.datasource.domain.service.DataSourceService;
+import com.dati.db.DbType;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
@@ -12,14 +15,18 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @DisplayName("InspectMetricExecutor tests")
 class InspectMetricExecutorTest {
 
-    private final InspectMetricExecutor executor = new InspectMetricExecutor();
+    private final DataSourceService sources = mock(DataSourceService.class);
+    private final InspectMetricExecutor executor = new InspectMetricExecutor(new MetricTrendTime(sources));
 
     private McpServiceSnapshot.MetricDraft structuredMetric() {
         return new McpServiceSnapshot.MetricDraft(
@@ -48,6 +55,7 @@ class InspectMetricExecutorTest {
     @Test
     @DisplayName("inspects a structured metric with dimensions, joins, parameters, and example")
     void inspectsStructuredMetric() {
+        sourceType(DbType.MYSQL);
         MetricInspection result = (MetricInspection) executor.execute(ctx("sinter_pass_count"));
 
         assertThat(result.metric().metricId()).isEqualTo("metric-1");
@@ -72,6 +80,34 @@ class InspectMetricExecutorTest {
         assertThat(result.example().tool()).isEqualTo("query_metric");
         assertThat(result.example().arguments()).containsEntry("metric", "metric-1");
         assertThat(result.example().arguments()).containsEntry("dimensions", List.of("station"));
+        assertThat(result.availableGrains()).containsExactly("day", "week", "month");
+        assertThat(result.filterableFields()).containsExactly("station", "start_time", "end_time");
+        assertThat(result.example().arguments()).containsEntry("time_grain", "day")
+            .containsEntry("limit", 100);
+        var binder = new ToolParameterBinder();
+        try {
+            var call = (com.dati.mcp.domain.model.param.QueryMetricArgs) binder.bind(
+                com.dati.mcp.domain.model.param.QueryMetricArgs.class, result.example().arguments());
+            var arguments = new java.util.HashMap<>(call.arguments());
+            StructuredMetricSqlBuilder.applyTrendWindow(structuredMetric(), call, arguments, false);
+            assertThat(arguments.get("start_time")).isInstanceOf(java.time.LocalDateTime.class);
+        } finally {
+            binder.close();
+        }
+    }
+
+    @Test
+    void doesNotAdvertiseMysqlTrendsOnPostgres() {
+        sourceType(DbType.POSTGRESQL);
+        MetricInspection result = (MetricInspection) executor.execute(ctx("sinter_pass_count"));
+        assertThat(result.availableGrains()).isEmpty();
+        assertThat(result.example().arguments()).doesNotContainKey("time_grain");
+    }
+
+    private void sourceType(DbType type) {
+        var dataSource = new DataSource();
+        dataSource.setType(type);
+        when(sources.getDataSourceInternal("ds-1")).thenReturn(Optional.of(dataSource));
     }
 
     @Test

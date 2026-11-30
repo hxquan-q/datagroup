@@ -8,6 +8,8 @@ public record MetricInspection(
     List<DimensionDetail> dimensions,
     List<ParameterDetail> parameters,
     List<JoinPath> joinPaths,
+    List<String> availableGrains,
+    List<String> filterableFields,
     ExampleCall example
 ) implements ToolTestData {
 

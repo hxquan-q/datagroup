@@ -2,8 +2,17 @@ package com.dati.mcp.domain.service;
 
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.ToolError;
+import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.semantic.domain.model.MetricDimension;
 
+import java.math.BigDecimal;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -14,6 +23,10 @@ import java.util.Objects;
 import java.util.Set;
 
 final class StructuredMetricSqlBuilder {
+    static final String START_TIME = "start_time";
+    static final String END_TIME = "end_time";
+    private static final String BUCKET = "bucket_start";
+    private static final String VALUE = "metric_value";
 
     private StructuredMetricSqlBuilder() {
     }
@@ -31,8 +44,106 @@ final class StructuredMetricSqlBuilder {
             && metric.denominatorExpression() != null && !metric.denominatorExpression().isBlank();
     }
 
-    static String build(McpServiceSnapshot.MetricDraft metric, List<String> requestedDimensions,
+    static List<String> availableGrains(McpServiceSnapshot.MetricDraft metric) {
+        if (!isStructured(metric) || metric.timeField() == null || metric.timeField().isBlank()) return List.of();
+        if (hasWindowConflict(metric)) return List.of();
+        try {
+            timeZone(metric);
+        } catch (DateTimeException invalidZone) {
+            return List.of();
+        }
+        String grain = metric.grain() == null ? "" : metric.grain().strip().toLowerCase(Locale.ROOT);
+        return switch (grain) {
+            case "month" -> List.of("month");
+            case "week" -> List.of("week");
+            default -> List.of("day", "week", "month");
+        };
+    }
+
+    static void requireTrendGrain(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query) {
+        if (!availableGrains(metric).contains(query.timeGrain())) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, "time_grain is not available for this metric; inspect the metric");
+        }
+    }
+
+    static void applyTrendWindow(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Map<String, Object> arguments,
+                                 boolean timestamp) {
+        ZoneId zone = timeZone(metric);
+        LocalDateTime start = windowBound(query.arguments().get(START_TIME), START_TIME, zone, timestamp);
+        LocalDateTime end = windowBound(query.arguments().get(END_TIME), END_TIME, zone, timestamp);
+        if (!start.isBefore(end)) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, "start_time must be before end_time");
+        }
+        arguments.put(START_TIME, timestamp ? epochSeconds(start) : start);
+        arguments.put(END_TIME, timestamp ? epochSeconds(end) : end);
+    }
+
+    private static BigDecimal epochSeconds(LocalDateTime utc) {
+        BigDecimal seconds = BigDecimal.valueOf(utc.toEpochSecond(ZoneOffset.UTC));
+        return utc.getNano() == 0 ? seconds : seconds.add(BigDecimal.valueOf(utc.getNano(), 9));
+    }
+
+    static String mysqlTimeZone(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query) {
+        ZoneId zone = timeZone(metric).normalized();
+        if (zone instanceof ZoneOffset offset) return mysqlOffset(offset, zone.getId());
+        var rules = zone.getRules();
+        if (!rules.getTransitionRules().isEmpty()) return zone.getId();
+        try {
+            var start = windowBound(query.arguments().get(START_TIME), START_TIME, zone, true).toInstant(ZoneOffset.UTC);
+            var end = windowBound(query.arguments().get(END_TIME), END_TIME, zone, true).toInstant(ZoneOffset.UTC);
+            var next = rules.nextTransition(start);
+            if (next == null || !next.getInstant().isBefore(end)) {
+                return mysqlOffset(rules.getOffset(start), zone.getId());
+            }
+        } catch (ToolExecuteException ignored) {
+            // The column type determines whether local bounds must resolve to instants.
+        }
+        return zone.getId();
+    }
+
+    private static String mysqlOffset(ZoneOffset offset, String zoneId) {
+        int seconds = offset.getTotalSeconds();
+        if (seconds % 60 != 0 || seconds < -50_340 || seconds > 50_400) return zoneId;
+        return seconds == 0 ? "+00:00" : offset.getId();
+    }
+
+    private static boolean hasWindowConflict(McpServiceSnapshot.MetricDraft metric) {
+        return START_TIME.equals(metric.permissionDimension()) || END_TIME.equals(metric.permissionDimension())
+            || metric.dimensionMappings().stream().filter(Objects::nonNull)
+                .anyMatch(d -> START_TIME.equals(d.getName()) || END_TIME.equals(d.getName()));
+    }
+
+    private static ZoneId timeZone(McpServiceSnapshot.MetricDraft metric) {
+        String zone = metric.timeZone();
+        return ZoneId.of(zone == null || zone.isBlank() ? "UTC" : zone.strip());
+    }
+
+    private static LocalDateTime windowBound(Object value, String field, ZoneId zone, boolean timestamp) {
+        if (!(value instanceof String text) || text.isBlank()) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, field + " must be an explicit ISO date or timestamp");
+        }
+        String iso = text.strip().replace(' ', 'T');
+        try {
+            return OffsetDateTime.parse(iso).atZoneSameInstant(timestamp ? ZoneOffset.UTC : zone).toLocalDateTime();
+        } catch (DateTimeParseException ignored) {
+            LocalDateTime local;
+            try {
+                local = iso.contains("T") ? LocalDateTime.parse(iso) : LocalDate.parse(iso).atStartOfDay();
+            } catch (DateTimeParseException e) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, field + " must be an explicit ISO date or timestamp");
+            }
+            if (!timestamp) return local;
+            var offsets = zone.getRules().getValidOffsets(local);
+            if (offsets.size() != 1) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, field + " needs an explicit UTC offset at this time zone transition");
+            }
+            return LocalDateTime.ofInstant(local.toInstant(offsets.getFirst()), ZoneOffset.UTC);
+        }
+    }
+
+    static String build(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Integer rowLimit, String timestampZone,
                         List<McpServiceSnapshot.TableRelationDraft> relations, Map<String, Object> arguments) {
+        List<String> requestedDimensions = query.dimensions();
         String measureExpression = effectiveMeasure(metric);
         for (String expression : new String[]{metric.measureExpression(), metric.numeratorExpression(), metric.denominatorExpression()}) {
             if (expression != null && (expression.contains(";") || expression.contains("--")
@@ -88,20 +199,25 @@ final class StructuredMetricSqlBuilder {
         }
 
         List<String> selectedDimensions = requestedDimensions.stream().distinct().toList();
-        StringBuilder sql = new StringBuilder("SELECT ");
-        if (selectedDimensions.isEmpty()) {
-            sql.append(measureExpression).append(" AS metric_value");
-        } else {
-            for (int i = 0; i < selectedDimensions.size(); i++) {
-                if (i > 0) sql.append(", ");
-                String name = selectedDimensions.get(i);
-                validateIdentifier(name, "dimension name");
-                MetricDimension dimension = mappings.get(name);
-                sql.append(dimensionAliases.get(name)).append('.').append(dimension.getColumn())
-                    .append(" AS ").append(name);
-            }
-            sql.append(", ").append(measureExpression).append(" AS metric_value");
+        List<String> projections = new ArrayList<>();
+        List<String> groups = new ArrayList<>();
+        if (query.timeGrain() != null) {
+            String bucket = bucketExpression(metric, query.timeGrain(), timestampZone);
+            projections.add(bucket + " AS " + BUCKET);
+            groups.add(bucket);
         }
+        for (String name : selectedDimensions) {
+            validateIdentifier(name, "dimension name");
+            if ((query.timeGrain() != null && BUCKET.equalsIgnoreCase(name))
+                || ((query.timeGrain() != null || query.orderBy() != null) && VALUE.equalsIgnoreCase(name))) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, "Dimension name conflicts with a metric output column: " + name);
+            }
+            String column = dimensionAliases.get(name) + "." + mappings.get(name).getColumn();
+            projections.add(column + " AS " + name);
+            groups.add(column);
+        }
+        projections.add(measureExpression + " AS " + VALUE);
+        StringBuilder sql = new StringBuilder("SELECT ").append(String.join(", ", projections));
         sql.append("\nFROM ").append(qualified(metric.factSchema(), metric.factTableName())).append(" f");
         for (String join : joins) {
             sql.append('\n').append(join);
@@ -113,8 +229,10 @@ final class StructuredMetricSqlBuilder {
             validateIdentifier(metric.timeField(), "time field");
             sql.append("\n{{#where}}\n");
             if (hasTimeFilter) {
-                sql.append("{{#if start_time}}AND f.").append(metric.timeField()).append(" >= {{start_time}}{{/if}}\n");
-                sql.append("{{#if end_time}}AND f.").append(metric.timeField()).append(" <= {{end_time}}{{/if}}\n");
+                String timeColumn = "f." + metric.timeField();
+                String timeValue = timestampZone != null ? unixTimestamp(timeColumn) : timeColumn;
+                sql.append("{{#if start_time}}AND ").append(timeValue).append(" >= {{start_time}}{{/if}}\n");
+                sql.append("{{#if end_time}}AND ").append(timeValue).append(" < {{end_time}}{{/if}}\n");
             }
             for (Map.Entry<String, MetricDimension> entry : mappings.entrySet()) {
                 if (arguments.get(entry.getKey()) == null) continue;
@@ -125,15 +243,41 @@ final class StructuredMetricSqlBuilder {
             }
             sql.append("{{/where}}");
         }
-        if (!selectedDimensions.isEmpty()) {
-            sql.append("\nGROUP BY ");
-            for (int i = 0; i < selectedDimensions.size(); i++) {
-                if (i > 0) sql.append(", ");
-                String name = selectedDimensions.get(i);
-                sql.append(dimensionAliases.get(name)).append('.').append(mappings.get(name).getColumn());
-            }
+        if (!groups.isEmpty()) {
+            sql.append("\nGROUP BY ").append(String.join(", ", groups));
         }
+        if (query.orderBy() != null) {
+            String field = query.orderBy().field();
+            String direction = query.orderBy().direction();
+            if (!(VALUE.equals(field) || (query.timeGrain() != null && BUCKET.equals(field)) || selectedDimensions.contains(field))
+                || !("asc".equals(direction) || "desc".equals(direction))) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, "order_by requires a selected output field and direction asc or desc");
+            }
+            sql.append("\nORDER BY ").append(field).append(' ').append("desc".equals(direction) ? "DESC" : "ASC");
+        } else if (query.timeGrain() != null) {
+            sql.append("\nORDER BY ").append(BUCKET).append(" ASC");
+        }
+        if (rowLimit != null) sql.append("\nLIMIT ").append(SqlExecutorHelper.probeRowLimit(rowLimit));
         return sql.toString();
+    }
+
+    private static String unixTimestamp(String column) {
+        return "UNIX_TIMESTAMP(" + column + ")";
+    }
+
+    private static String bucketExpression(McpServiceSnapshot.MetricDraft metric, String grain, String timestampZone) {
+        validateIdentifier(metric.timeField(), "time field");
+        String column = "f." + metric.timeField();
+        if (timestampZone != null) {
+            column = "CONVERT_TZ(TIMESTAMPADD(SECOND, FLOOR(" + unixTimestamp(column)
+                + "), '1970-01-01 00:00:00'), '+00:00', '" + timestampZone + "')";
+        }
+        return switch (grain) {
+            case "day" -> "DATE(" + column + ")";
+            case "week" -> "DATE_SUB(DATE(" + column + "), INTERVAL WEEKDAY(" + column + ") DAY)";
+            case "month" -> "CAST(DATE_FORMAT(" + column + ", '%Y-%m-01') AS DATE)";
+            default -> throw new ToolExecuteException(ToolError.PARAM_INVALID, "Unsupported time_grain");
+        };
     }
 
     /** Ratio metrics compile to numerator over NULLIF-guarded denominator; plain metrics use measureExpression. */

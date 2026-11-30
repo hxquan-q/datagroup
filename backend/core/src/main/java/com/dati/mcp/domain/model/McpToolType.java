@@ -51,7 +51,9 @@ public enum McpToolType {
     QUERY_METRIC(
         "query_metric",
         "Query Metric",
-        "Execute a published governed metric by metric ID, stable code, business name, or alias. Use search_semantics first; pass the metric-specific parameters in arguments.",
+        "Execute a published governed metric by ID, code, name, or alias. Use search_semantics then inspect_metric. "
+            + "MySQL trends support day, ISO week (starts Monday), or month as advertised by the metric. "
+            + "Pass an explicit half-open window [start_time, end_time) in arguments when using time_grain.",
         QueryMetricArgs.class,
         "{\"readOnlyHint\":true}",
         true

@@ -66,6 +66,15 @@ class ToolResultConverterTest {
     }
 
     @Test
+    void missingMysqlZoneIncludesErrorCodeInMcpResult() {
+        var result = converter.toError(new ToolExecuteException(ToolError.TIME_ZONE_UNAVAILABLE, "America/New_York"));
+        assertTrue(result.isError());
+        String text = ((McpSchema.TextContent) result.content().getFirst()).text();
+        assertTrue(text.contains("TIME_ZONE_UNAVAILABLE"));
+        assertTrue(text.contains("load the MySQL time zone tables"));
+    }
+
+    @Test
     @DisplayName("metadata update results serialize with snake_case and old/new keys")
     void convertsMetadataUpdate() {
         com.dati.mcp.server.pojo.MetadataUpdateData data =

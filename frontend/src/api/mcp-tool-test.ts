@@ -17,6 +17,7 @@ export interface ToolTestError {
     | "SCOPE_ERROR"
     | "PERMISSION_DENIED"
     | "SQL_ERROR"
+    | "TIME_ZONE_UNAVAILABLE"
     | "TIMEOUT";
   message: string;
 }
@@ -88,6 +89,8 @@ export interface MetricInspection {
   dimensions: { name: string; schema?: string; table_name?: string; column?: string; description?: string }[];
   parameters: { name: string; type?: string; required: boolean; default_value?: string; description?: string }[];
   join_paths: { fact_schema?: string; fact_table: string; fact_column: string; dimension_schema?: string; dimension_table: string; dimension_column: string; cardinality?: string }[];
+  available_grains: ("day" | "week" | "month")[];
+  filterable_fields: string[];
   example: { tool: string; arguments: Record<string, any> };
 }
 

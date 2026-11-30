@@ -233,6 +233,7 @@ async function save() {
         </el-form-item>
         <el-form-item :label="t('metric.grain')">
           <el-input v-model="form.grain" placeholder="day / work_order / line" />
+          <div class="text-xs text-[var(--ep-text-color-secondary)]">{{ t('metric.trendGrainHint') }}</div>
         </el-form-item>
         <el-form-item :label="t('common.description')" class="md:col-span-2">
           <el-input v-model="form.description" type="textarea" :rows="3" :placeholder="t('metric.descriptionPlaceholder')" />
@@ -248,6 +249,7 @@ async function save() {
           </el-form-item>
           <el-form-item :label="t('metric.timeZone')">
             <el-input v-model="form.time_zone" placeholder="Asia/Shanghai" />
+            <div class="text-xs text-[var(--ep-text-color-secondary)]">{{ t('metric.trendTimezoneHint') }}</div>
           </el-form-item>
           <el-form-item :label="t('metric.allowedDimensions')">
             <el-input-tag v-model="form.allowed_dimensions" :placeholder="t('metric.dimensionsPlaceholder')" class="w-full" />

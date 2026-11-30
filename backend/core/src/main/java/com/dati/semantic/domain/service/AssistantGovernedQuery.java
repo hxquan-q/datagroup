@@ -32,7 +32,7 @@ public class AssistantGovernedQuery {
     private static final int MAX_SEARCH_RESULTS = 20;
     private static final int MAX_ROWS = 50;
     private static final int MAX_COLUMNS = 24;
-    private static final Set<String> QUERY_FIELDS = Set.of("metric", "arguments", "dimensions");
+    private static final Set<String> QUERY_FIELDS = Set.of("metric", "arguments", "dimensions", "time_grain", "order_by", "limit");
 
     private final McpServiceDAO services;
     private final McpActiveSnapshotCache snapshots;

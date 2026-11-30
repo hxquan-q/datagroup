@@ -1,9 +1,15 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { MetricInspection } from "~/api/mcp-tool-test";
 
 defineProps<{ data: MetricInspection }>();
 const { t } = useI18n();
+const grainLabels = computed(() => ({
+  day: t("mcpService.toolTest.grain_day"),
+  week: t("mcpService.toolTest.grain_week"),
+  month: t("mcpService.toolTest.grain_month"),
+}));
 </script>
 
 <template>
@@ -17,6 +23,8 @@ const { t } = useI18n();
         <div><dt>{{ t("mcpService.toolTest.measureExpression") }}</dt><dd class="font-mono">{{ data.metric.measure_expression || "—" }}</dd></div>
         <div><dt>{{ t("mcpService.toolTest.factTable") }}</dt><dd class="font-mono">{{ data.metric.fact_table_name || "—" }}</dd></div>
         <div><dt>{{ t("mcpService.toolTest.metricTimeField") }}</dt><dd class="font-mono">{{ data.metric.time_field || "—" }}</dd></div>
+        <div><dt>{{ t("mcpService.toolTest.availableGrains") }}</dt><dd>{{ data.available_grains.map(grain => grainLabels[grain]).join(" / ") || "—" }}</dd></div>
+        <div><dt>{{ t("mcpService.toolTest.filterableFields") }}</dt><dd class="font-mono">{{ data.filterable_fields.join(", ") || "—" }}</dd></div>
       </dl>
     </div>
 

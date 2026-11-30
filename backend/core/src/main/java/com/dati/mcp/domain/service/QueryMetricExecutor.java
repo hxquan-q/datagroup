@@ -29,13 +29,16 @@ public class QueryMetricExecutor implements ToolExecutor {
     private final ParameterizedSqlExecutor parameterizedSqlExecutor;
     private final UserDataGrantDAO userDataGrantDAO;
     private final PermissionService permissionService;
+    private final MetricTrendTime trendTime;
 
     public QueryMetricExecutor(ParameterizedSqlExecutor parameterizedSqlExecutor,
                                UserDataGrantDAO userDataGrantDAO,
-                               PermissionService permissionService) {
+                               PermissionService permissionService,
+                               MetricTrendTime trendTime) {
         this.parameterizedSqlExecutor = parameterizedSqlExecutor;
         this.userDataGrantDAO = userDataGrantDAO;
         this.permissionService = permissionService;
+        this.trendTime = trendTime;
     }
 
     @Override
@@ -54,6 +57,16 @@ public class QueryMetricExecutor implements ToolExecutor {
         }
         String sqlTemplate = metric.sqlTemplate();
         boolean structured = StructuredMetricSqlBuilder.isStructured(metric);
+        boolean trend = args.timeGrain() != null;
+        if (!structured && (trend || args.orderBy() != null || args.limit() != null)) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, "time_grain, order_by, and limit require a structured metric");
+        }
+        if (args.limit() != null && (args.limit() < 1 || args.limit() > QueryMetricArgs.MAX_LIMIT)) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, "limit must be between 1 and " + QueryMetricArgs.MAX_LIMIT);
+        }
+        Integer rowLimit = trend || args.limit() != null
+            ? Math.min(metric.maxRows(), args.limit() == null ? QueryMetricArgs.MAX_LIMIT : args.limit())
+            : null;
         Map<String, Object> argumentsWithDefaults = new HashMap<>(args.arguments());
         // Defaults never apply to the permission dimension: row grants are authoritative,
         // so a default outside the caller's grants must not deny or narrow the query.
@@ -67,7 +80,14 @@ public class QueryMetricExecutor implements ToolExecutor {
         });
         if (structured) {
             enforceRowPermission(metric, argumentsWithDefaults);
-            sqlTemplate = StructuredMetricSqlBuilder.build(metric, args.dimensions(), ctx.relations(), argumentsWithDefaults);
+            String timestampZone = null;
+            if (trend) {
+                StructuredMetricSqlBuilder.requireTrendGrain(metric, args);
+                String mysqlZone = StructuredMetricSqlBuilder.mysqlTimeZone(metric, args);
+                if (trendTime.isTimestamp(metric, mysqlZone, ctx.deadlineNanos())) timestampZone = mysqlZone;
+                StructuredMetricSqlBuilder.applyTrendWindow(metric, args, argumentsWithDefaults, timestampZone != null);
+            }
+            sqlTemplate = StructuredMetricSqlBuilder.build(metric, args, rowLimit, timestampZone, ctx.relations(), argumentsWithDefaults);
         }
         if (containsRawPlaceholder(sqlTemplate)) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID,
@@ -75,6 +95,10 @@ public class QueryMetricExecutor implements ToolExecutor {
         }
 
         Map<String, Object> parameters = new HashMap<>(args.arguments());
+        if (trend) {
+            parameters.put(StructuredMetricSqlBuilder.START_TIME, argumentsWithDefaults.get(StructuredMetricSqlBuilder.START_TIME));
+            parameters.put(StructuredMetricSqlBuilder.END_TIME, argumentsWithDefaults.get(StructuredMetricSqlBuilder.END_TIME));
+        }
         // Row permission enforcement rewrites the permission-dimension filter in
         // argumentsWithDefaults; the enforced values must reach the executed parameters.
         if (metric.permissionDimension() != null && argumentsWithDefaults.containsKey(metric.permissionDimension())) {
@@ -95,7 +119,7 @@ public class QueryMetricExecutor implements ToolExecutor {
         }
         config.setParameters(toolParameters);
         config.setTimeout(metric.timeout());
-        config.setMaxRows(metric.maxRows());
+        config.setMaxRows(rowLimit == null ? metric.maxRows() : rowLimit);
 
         ToolExecutionContext delegated = new ToolExecutionContext(
             ctx.serviceId(), McpToolType.PARAMETERIZED_SQL, config, parameters, ctx.scopeItems(),

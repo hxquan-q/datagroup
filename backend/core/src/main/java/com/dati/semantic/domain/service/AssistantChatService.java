@@ -512,11 +512,18 @@ public class AssistantChatService {
             tools.add(tool("inspect_metric", "Inspect the governed metric parameters before querying; use a metric ID from search_metrics",
                 Map.of("type", "object", "properties", Map.of("metric", Map.of("type", "string")),
                     "required", List.of("metric"))));
-            tools.add(tool("query_metric", "Run the inspected governed metric in the current MCP service, read-only",
+            tools.add(tool("query_metric", "Run the inspected governed metric in the current MCP service, read-only. "
+                    + "For a time grain, pass explicit arguments.start_time (inclusive) and arguments.end_time (exclusive). Weeks start Monday.",
                 Map.of("type", "object", "properties", Map.of(
                     "metric", Map.of("type", "string"),
                     "arguments", Map.of("type", "object"),
-                    "dimensions", Map.of("type", "array", "items", Map.of("type", "string"))),
+                    "dimensions", Map.of("type", "array", "items", Map.of("type", "string")),
+                    "time_grain", Map.of("type", "string", "enum", List.of("day", "week", "month")),
+                    "order_by", Map.of("type", "object", "properties", Map.of(
+                        "field", Map.of("type", "string", "description", "bucket_start, metric_value, or a selected dimension"),
+                        "direction", Map.of("type", "string", "enum", List.of("asc", "desc"))),
+                        "required", List.of("field", "direction")),
+                    "limit", Map.of("type", "integer", "minimum", 1, "maximum", 1000)),
                     "required", List.of("metric"))));
         }
         tools.add(tool("propose_change", "Draft a change to a metric or term field. Creates a proposal "
