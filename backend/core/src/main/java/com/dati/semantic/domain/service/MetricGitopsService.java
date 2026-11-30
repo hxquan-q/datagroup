@@ -47,6 +47,7 @@ public class MetricGitopsService {
     private final TableInfoDAO tableInfoDAO;
     private final SubjectDAO subjectDAO;
     private final TableRelationDAO tableRelationDAO;
+    private final com.dati.permission.domain.service.PermissionService permissionService;
 
     public record ImportResult(int created, int updated, List<String> codes) {
     }
@@ -79,6 +80,7 @@ public class MetricGitopsService {
             put(entry, "dimension_column", relation.getDimensionColumn());
             put(entry, "cardinality", relation.getCardinality());
             put(entry, "owner", relation.getOwner());
+            put(entry, "description", relation.getDescription());
             relationEntries.add(entry);
         }
         doc.put("relations", relationEntries);
@@ -87,6 +89,10 @@ public class MetricGitopsService {
 
     @Transactional
     public ImportResult importYaml(String subjectId, String yaml) {
+        SubjectPO importSubject = subjectDAO.findById(subjectId)
+            .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
+        permissionService.requireCurrentUser(com.dati.permission.domain.model.ResourceType.SUBJECT,
+            subjectId, com.dati.permission.domain.model.Permission.EDIT, importSubject.getCreatedBy());
         Object parsed = YAMLMapper.shared().readValue(yaml, Object.class);
         if (!(parsed instanceof Map<?, ?> doc)) {
             throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
@@ -141,6 +147,7 @@ public class MetricGitopsService {
                 relation.setDimensionColumn(str(item.get("dimension_column")));
                 relation.setCardinality(str(item.get("cardinality")));
                 relation.setOwner(str(item.get("owner")));
+                relation.setDescription(str(item.get("description")));
                 codes.add("relation:" + item.get("fact_table") + "." + relation.getFactColumn()
                     + "->" + item.get("dimension_table") + "." + relation.getDimensionColumn());
                 TableRelationPO existingRelation = existingRelations.stream()
@@ -316,12 +323,16 @@ public class MetricGitopsService {
             schema = reference.substring(0, dot);
             name = reference.substring(dot + 1);
         }
+        List<TableInfoPO> matches = new ArrayList<>();
         for (TableInfoPO table : tableInfoDAO.findByDataSourceId(dataSourceId)) {
             boolean nameMatches = reference.equals(table.getName()) || name.equals(table.getName());
-            boolean schemaMatches = schema == null || schema.equals(table.getSchema());
+            boolean schemaMatches = schema == null || (table.getSchema() != null && schema.equals(table.getSchema()));
             if (nameMatches && schemaMatches) {
-                return table.getId();
+                matches.add(table);
             }
+        }
+        if (matches.size() == 1) {
+            return matches.getFirst().getId();
         }
         throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
     }

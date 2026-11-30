@@ -59,8 +59,19 @@ class MetricGitopsServiceTest {
     @Mock
     private TableRelationDAO tableRelationDAO;
 
+    @Mock
+    private com.dati.permission.domain.service.PermissionService permissionService;
+
     @InjectMocks
     private MetricGitopsService gitopsService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void stubSubject() {
+        com.dati.semantic.repository.po.SubjectPO subject = new com.dati.semantic.repository.po.SubjectPO();
+        subject.setId("subject-1");
+        subject.setDatasourceId("ds-1");
+        lenient().when(subjectDAO.findById("subject-1")).thenReturn(Optional.of(subject));
+    }
 
     private Metric sampleMetric() {
         Metric metric = new Metric();
