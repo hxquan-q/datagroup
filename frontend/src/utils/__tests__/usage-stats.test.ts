@@ -43,19 +43,47 @@ function statsWithTrend(dailyTrend: DailyStatItem[]): McpUsageStatsVO {
 }
 
 describe("toTrendSparkPoints", () => {
-  it("returns an empty list when stats or trend is missing", () => {
+  it("returns an empty list when stats is missing", () => {
     expect(toTrendSparkPoints(null)).toEqual([]);
     expect(toTrendSparkPoints(undefined)).toEqual([]);
-    expect(toTrendSparkPoints(statsWithTrend([]))).toEqual([]);
   });
 
-  it("maps daily totals and fills idle days with zero", () => {
-    const points = toTrendSparkPoints(statsWithTrend([row("2026-01-01", 4), row("2026-01-03", 6)]));
+  it("fills the full day window with zeros when there are no calls", () => {
+    const points = toTrendSparkPoints(statsWithTrend([]), 3, "2026-01-03");
+
+    expect(points).toEqual([
+      { label: "2026-01-01", value: 0 },
+      { label: "2026-01-02", value: 0 },
+      { label: "2026-01-03", value: 0 },
+    ]);
+  });
+
+  it("maps active days and fills idle days with zero across the window", () => {
+    const points = toTrendSparkPoints(
+      statsWithTrend([row("2026-01-01", 4), row("2026-01-03", 6)]),
+      3,
+      "2026-01-03",
+    );
 
     expect(points).toEqual([
       { label: "2026-01-01", value: 4 },
       { label: "2026-01-02", value: 0 },
       { label: "2026-01-03", value: 6 },
+    ]);
+  });
+
+  it("retains calls from an earlier server date when the browser date is ahead", () => {
+    const points = toTrendSparkPoints(
+      statsWithTrend([row("2026-01-01", 2), row("2026-01-03", 5)]),
+      3,
+      "2026-01-04",
+    );
+
+    expect(points).toEqual([
+      { label: "2026-01-01", value: 2 },
+      { label: "2026-01-02", value: 0 },
+      { label: "2026-01-03", value: 5 },
+      { label: "2026-01-04", value: 0 },
     ]);
   });
 });

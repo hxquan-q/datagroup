@@ -13,6 +13,7 @@ interface Props {
   pageSize?: number;
   pageSizes?: number[];
   compact?: boolean;
+  frameless?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -22,6 +23,7 @@ const props = withDefaults(defineProps<Props>(), {
   pageSize: 10,
   pageSizes: () => [10, 20, 50, 100],
   compact: false,
+  frameless: false,
 });
 
 const paginationLayout = computed(() =>
@@ -38,7 +40,10 @@ const emit = defineEmits<{
   <div
     v-loading="props.loading"
     class="data-table-shell"
-    :class="{ 'data-table-shell--compact': props.compact }"
+    :class="{
+      'data-table-shell--compact': props.compact,
+      'data-table-shell--frameless': props.frameless,
+    }"
   >
     <div v-if="$slots.toolbar || $slots.toolbarActions" class="data-table-toolbar">
       <ConsoleToolbar v-if="$slots.toolbarActions">
@@ -123,6 +128,31 @@ const emit = defineEmits<{
 .data-table-shell--compact .data-table-body :deep(.el-table),
 .data-table-shell--compact .data-table-body :deep(.ep-table) {
   height: auto;
+}
+
+.data-table-shell--frameless {
+  gap: 16px;
+  overflow: visible;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.data-table-shell--frameless .data-table-toolbar {
+  border: 1px solid var(--xiaoai-surface-border);
+  border-radius: var(--xiaoai-surface-radius);
+  background: var(--ep-bg-color);
+  box-shadow: var(--xiaoai-surface-shadow);
+}
+
+.data-table-shell--frameless .data-table-body {
+  overflow: visible;
+}
+
+.data-table-shell--frameless .data-table-footer {
+  padding-inline: 2px !important;
+  border-top: none;
 }
 
 .data-table-footer {

@@ -204,6 +204,7 @@ onMounted(() => {
       :total="total"
       :page="page"
       :page-size="pageSize"
+      :frameless="viewMode === 'cards'"
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >

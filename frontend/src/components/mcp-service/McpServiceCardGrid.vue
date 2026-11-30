@@ -43,7 +43,12 @@ function isStatsPending(index: number): boolean {
 }
 
 function trendPoints(index: number) {
-  return toTrendSparkPoints(statsOf(index));
+  return toTrendSparkPoints(statsOf(index), TREND_DAYS);
+}
+
+function trendColor(index: number): string {
+  const colors = chartColors.value;
+  return [colors.primary, colors.success, colors.warning][index % 3];
 }
 
 function statusLabel(status: string): string {
@@ -52,10 +57,14 @@ function statusLabel(status: string): string {
   return label === key ? status : label;
 }
 
-function statusTagType(status: string): "success" | "info" | "warning" {
-  if (status === "PUBLISHED") return "success";
-  if (status === "DISABLED") return "info";
-  return "warning";
+function statusColor(status: string): string {
+  if (status === "PUBLISHED") return "var(--ep-color-success)";
+  if (status === "DISABLED") return "var(--ep-text-color-placeholder)";
+  return "var(--ep-color-warning)";
+}
+
+function endpointText(service: McpServiceVO): string {
+  return service.endpoint_path || service.description || service.code;
 }
 
 const emptyDescription = computed(() =>
@@ -79,34 +88,74 @@ const emptyDescription = computed(() =>
       @keydown.space.prevent="emit('detail', service)"
     >
       <div class="card-topline">
-        <span class="card-icon"><Server :size="18" /></span>
-        <el-tag :type="statusTagType(service.status)" size="small" effect="plain">
-          {{ statusLabel(service.status) }}
-        </el-tag>
-        <span class="card-arrow" aria-hidden="true"><ArrowUpRight :size="16" /></span>
+        <span class="card-icon"><Server :size="20" /></span>
+        <span class="card-arrow" aria-hidden="true"><ArrowUpRight :size="17" /></span>
       </div>
 
       <div class="card-stat-row">
         <div class="card-count">
-          <el-skeleton v-if="isStatsPending(index)" animated class="count-skeleton" />
+          <span v-if="isStatsPending(index)" class="count-skeleton"></span>
           <template v-else>{{ statsOf(index)?.total_calls ?? 0 }}</template>
         </div>
-        <div v-if="trendPoints(index).length" class="card-sparkline">
-          <SparklineChart :points="trendPoints(index)" :color="chartColors.primary" :height="44" />
+        <div v-if="!isStatsPending(index) && trendPoints(index).length" class="card-sparkline-wrap">
+          <div
+            class="card-sparkline"
+            role="img"
+            :aria-label="`${service.name}: ${t('mcpService.stats.trendTitle')}`"
+          >
+            <SparklineChart :points="trendPoints(index)" :color="trendColor(index)" :height="42" />
+          </div>
+          <div @click.stop @keydown.enter.stop @keydown.space.stop>
+            <el-popover placement="bottom-end" :width="230" trigger="click">
+              <template #reference>
+                <button
+                  type="button"
+                  class="card-trend-caption"
+                  :aria-label="`${service.name}: ${t('mcpService.stats.trendTitle')}`"
+                >
+                  {{ t("mcpService.cardTrendCaption") }}
+                </button>
+              </template>
+              <div
+                class="card-trend-table-wrap"
+                tabindex="0"
+                :aria-label="`${service.name}: ${t('mcpService.stats.trendTitle')}`"
+              >
+                <table class="card-trend-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ t("home.stats.trendDate") }}</th>
+                      <th scope="col">{{ t("mcpService.cardTrendCalls") }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="point in trendPoints(index)" :key="point.label">
+                      <td>{{ point.label }}</td>
+                      <td>{{ point.value }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </el-popover>
+          </div>
         </div>
       </div>
 
       <h3 class="card-name" :title="service.name">{{ service.name }}</h3>
-      <p class="card-endpoint font-mono" :title="service.endpoint_path">
-        {{ service.endpoint_path }}
-      </p>
-      <div class="card-meta">
-        <span>{{ t("mcpService.stats.trendTitle") }}</span>
-        <span v-if="statsOf(index)">
-          {{ t("mcpService.stats.successRate") }}
-          {{ Math.round(statsOf(index)?.success_rate ?? 0) }}%
+      <p class="card-desc">
+        <span class="card-endpoint font-mono" :title="endpointText(service)">{{
+          endpointText(service)
+        }}</span>
+        <span class="card-meta">
+          <span :style="{ color: statusColor(service.status) }">{{
+            statusLabel(service.status)
+          }}</span>
+          <template v-if="statsOf(index)">
+            · {{ t("mcpService.stats.successRate") }}
+            {{ Math.round(statsOf(index)?.success_rate ?? 0) }}%
+          </template>
         </span>
-      </div>
+      </p>
     </article>
   </div>
 </template>
@@ -114,124 +163,190 @@ const emptyDescription = computed(() =>
 <style scoped>
 .service-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
-  padding: 4px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
 }
 
 .service-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px;
+  position: relative;
+  min-height: 188px;
+  padding: 20px;
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 10px;
-  background: var(--ep-bg-color);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--ep-bg-color) 90%, transparent);
+  box-shadow: 0 14px 40px rgba(15, 23, 42, 0.05);
   cursor: pointer;
   transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+    transform var(--xiaoai-motion),
+    border-color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
 }
 
 .service-card:hover {
-  border-color: var(--ep-color-primary-light-5);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.06);
+  transform: translateY(-3px);
+  border-color: rgba(37, 99, 235, 0.32);
+  box-shadow: 0 22px 52px rgba(37, 99, 235, 0.11);
 }
 
 .service-card:focus-visible {
   outline: 2px solid var(--ep-color-primary);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 .card-topline {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
 }
 
 .card-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(6, 182, 212, 0.1));
   color: var(--ep-color-primary);
-  background: color-mix(in srgb, var(--ep-color-primary) 10%, transparent);
 }
 
 .card-arrow {
-  margin-inline-start: auto;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: 8px;
   color: var(--ep-text-color-placeholder);
+  transition:
+    transform var(--xiaoai-motion),
+    color var(--xiaoai-motion);
 }
 
 .service-card:hover .card-arrow {
   color: var(--ep-color-primary);
+  transform: translate(2px, -2px);
 }
 
 .card-stat-row {
   display: flex;
-  align-items: flex-end;
+  align-items: end;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 48px;
+  gap: 14px;
+  margin-top: 16px;
 }
 
-.card-count {
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1.1;
-  color: var(--ep-text-color-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.count-skeleton {
-  width: 64px;
-}
-
-.count-skeleton :deep(.el-skeleton__item) {
-  height: 26px;
-  border-radius: 6px;
+.card-sparkline-wrap {
+  width: 112px;
+  flex: 0 0 112px;
+  text-align: right;
 }
 
 .card-sparkline {
-  width: 120px;
-  flex: none;
+  height: 42px;
+}
+
+.card-trend-caption {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ep-text-color-placeholder);
+  cursor: pointer;
+  font-size: 10px;
+  line-height: 1.2;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.card-trend-caption:focus-visible {
+  outline: 2px solid var(--ep-color-primary);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.card-trend-table-wrap {
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.card-trend-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.card-trend-table th,
+.card-trend-table td {
+  padding: 5px 6px;
+  text-align: left;
+}
+
+.card-trend-table th {
+  color: var(--ep-text-color-secondary);
+  font-weight: 650;
+}
+
+.card-trend-table td {
+  color: var(--ep-text-color-regular);
+}
+
+.card-trend-table th:last-child,
+.card-trend-table td:last-child {
+  text-align: right;
+}
+
+.card-count {
+  color: var(--ep-text-color-primary);
+  font-size: 32px;
+  font-weight: 760;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.count-skeleton {
+  display: inline-block;
+  width: 54px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--ep-fill-color);
 }
 
 .card-name {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ep-text-color-primary);
+  margin: 8px 0 0;
   overflow: hidden;
+  color: var(--ep-text-color-secondary);
+  font-size: 13px;
+  font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.card-desc {
+  margin: 10px 0 12px;
+  color: var(--ep-text-color-regular);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
 .card-endpoint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ep-text-color-secondary);
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .card-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--ep-border-color-lighter);
+  display: block;
+  margin-top: 2px;
+  color: var(--ep-text-color-placeholder);
   font-size: 12px;
-  color: var(--ep-text-color-secondary);
 }
 
 .card-empty {
   padding: 32px 0;
+}
+
+@media (width < 1100px) {
+  .service-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (width < 768px) {
