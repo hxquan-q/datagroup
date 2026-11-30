@@ -8,7 +8,6 @@ import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.semantic.domain.SemanticEntityType;
 import com.dati.semantic.domain.TermRelationType;
 import com.dati.semantic.domain.model.Term;
 import com.dati.semantic.domain.model.TermRelation;
@@ -16,10 +15,9 @@ import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TermDAO;
 import com.dati.semantic.repository.dao.TermRelationDAO;
+import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
 import com.dati.semantic.repository.mapper.TermMapper;
 import com.dati.semantic.repository.mapper.TermRelationMapper;
-import com.dati.semantic.repository.po.EntityReference;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.TermPO;
 import com.dati.semantic.repository.po.TermRelationPO;
@@ -72,25 +70,7 @@ public class TermService {
         // Flush before indexing so DB errors surface before the derived document is written.
         termDAO.saveAndFlush(termPO);
 
-        String id = termPO.getId();
-        String name = term.getName();
-        String description = term.getDescription();
-        List<String> aliases = term.getAliases();
-
-        List<String> keywords = new java.util.ArrayList<>();
-        keywords.add(name);
-        if (aliases != null) {
-            keywords.addAll(aliases);
-        }
-
-        SemanticSearchDocument doc = SemanticSearchDocument.builder()
-                .id("term:" + id)
-                .type(SemanticEntityType.TERM)
-                .keywords(keywords.stream().distinct().toList())
-                .description(description)
-                .entity(EntityReference.builder().subjectId(term.getSubjectId()).build())
-                .build();
-        semanticIndexService.save(doc);
+        semanticIndexService.save(SemanticDocumentMapper.fromTerm(termPO));
 
         return TermMapper.toTerm(termPO);
     }
@@ -116,21 +96,7 @@ public class TermService {
         // Flush before re-indexing for the same reason as create.
         termDAO.saveAndFlush(termPO);
 
-        List<String> keywords = new java.util.ArrayList<>();
-        keywords.add(termPO.getName());
-        List<String> aliases = termPO.getAliases();
-        if (aliases != null) {
-            keywords.addAll(aliases);
-        }
-
-        SemanticSearchDocument doc = SemanticSearchDocument.builder()
-                .id("term:" + id)
-                .type(SemanticEntityType.TERM)
-                .keywords(keywords.stream().distinct().toList())
-                .description(termPO.getDescription())
-                .entity(EntityReference.builder().subjectId(termPO.getSubjectId()).build())
-                .build();
-        semanticIndexService.save(doc);
+        semanticIndexService.save(SemanticDocumentMapper.fromTerm(termPO));
 
         return TermMapper.toTerm(termPO);
     }

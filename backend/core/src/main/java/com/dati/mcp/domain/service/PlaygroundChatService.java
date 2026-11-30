@@ -4,18 +4,13 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
-import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.repository.dao.McpServiceDAO;
-import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
-import com.dati.mcp.repository.mapper.McpServiceSnapshotMapper;
 import com.dati.mcp.repository.po.McpServicePO;
-import com.dati.mcp.repository.po.McpServiceSnapshotPO;
 import com.dati.mcp.server.converter.ToolDefinitionConverter;
-import com.dati.mcp.server.resolver.SnapshotToolResolver;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.common.JsonUtils;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,10 +19,9 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Set;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 
 /**
  * Orchestrates playground conversations for a published MCP service: the model decides
@@ -51,11 +45,9 @@ public class PlaygroundChatService {
 
     private final LlmChatClient llmClient;
     private final McpServiceDAO mcpServiceDAO;
-    private final McpServiceSnapshotDAO snapshotDAO;
+    private final McpActiveSnapshotCache snapshots;
     private final ToolDefinitionConverter toolDefinitionConverter;
-    private final SnapshotToolResolver snapshotToolResolver;
-    private final ToolParameterBinder parameterBinder;
-    private final Map<McpToolType, ToolExecutor> executorMap;
+    private final PublishedToolDispatcher dispatcher;
     private final PermissionService permissionService;
     private final PlaygroundLlmClientFactory clientFactory;
     private final int maxRounds;
@@ -63,33 +55,37 @@ public class PlaygroundChatService {
     public PlaygroundChatService(LlmChatClient llmClient,
                                  PlaygroundLlmClientFactory clientFactory,
                                  McpServiceDAO mcpServiceDAO,
-                                 McpServiceSnapshotDAO snapshotDAO,
+                                 McpActiveSnapshotCache snapshots,
                                  ToolDefinitionConverter toolDefinitionConverter,
-                                 SnapshotToolResolver snapshotToolResolver,
-                                 ToolParameterBinder parameterBinder,
-                                 List<ToolExecutor> executors,
+                                 PublishedToolDispatcher dispatcher,
                                  PermissionService permissionService,
                                  @Value("${dati.llm.max-rounds:12}") int maxRounds) {
         this.llmClient = llmClient;
         this.clientFactory = clientFactory;
         this.mcpServiceDAO = mcpServiceDAO;
-        this.snapshotDAO = snapshotDAO;
+        this.snapshots = snapshots;
         this.toolDefinitionConverter = toolDefinitionConverter;
-        this.snapshotToolResolver = snapshotToolResolver;
-        this.parameterBinder = parameterBinder;
-        this.executorMap = new HashMap<>();
-        for (ToolExecutor executor : executors) {
-            this.executorMap.put(executor.getToolType(), executor);
-        }
+        this.dispatcher = dispatcher;
         this.permissionService = permissionService;
         this.maxRounds = maxRounds;
     }
 
     /** Verifies the current user may use the playground of this service; call before allocating resources. */
     public void requireAccess(String serviceId) {
+        requirePublishedService(serviceId);
+    }
+
+    private McpServicePO requirePublishedService(String serviceId) {
         McpServicePO service = mcpServiceDAO.findById(serviceId)
             .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND));
         permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, service.getCreatedBy());
+        if (service.getStatus() == McpServiceStatus.DISABLED) {
+            throw new DatiException(ErrorCode.MS_SERVICE_STATUS_INVALID, service.getStatus());
+        }
+        if (service.getStatus() != McpServiceStatus.PUBLISHED || service.getActiveVersionId() == null) {
+            throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
+        }
+        return service;
     }
 
     public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message) {
@@ -118,11 +114,8 @@ public class PlaygroundChatService {
         if (!llmClient.configured()) {
             throw new DatiException(ErrorCode.MS_LLM_NOT_CONFIGURED);
         }
-        McpServicePO service = mcpServiceDAO.findById(serviceId)
-            .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, service.getCreatedBy());
-
-        McpServiceSnapshot.SnapshotContent content = loadActiveSnapshot(service);
+        McpServicePO service = requirePublishedService(serviceId);
+        McpServiceSnapshot.SnapshotContent content = snapshots.get(serviceId, service.getActiveVersionId());
         if (content == null) {
             throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
         }
@@ -184,21 +177,12 @@ public class PlaygroundChatService {
 
     private ToolTrace executeTool(String serviceId, McpServiceSnapshot.SnapshotContent content,
                                   LlmChatClient.ToolCall call, Map<String, String> nameMapping) {
-        SnapshotToolResolver.ResolvedTool tool = snapshotToolResolver.resolve(content, nameMapping.getOrDefault(call.name(), call.name())).orElse(null);
+        var tool = dispatcher.resolve(content, nameMapping.getOrDefault(call.name(), call.name())).orElse(null);
         if (tool == null) {
             return new ToolTrace(call.name(), call.arguments(), false, "Unknown tool: " + call.name());
         }
-        ToolExecutor executor = executorMap.get(tool.toolType());
-        if (executor == null) {
-            return new ToolTrace(call.name(), call.arguments(), false, "No executor for tool type: " + tool.toolType());
-        }
         try {
-            Object data = executor.execute(new ToolExecutionContext(
-                serviceId, tool.toolType(), tool.config(),
-                parameterBinder.bind(tool.toolType().getParameterType(), call.arguments()),
-                snapshotToolResolver.buildScopeItems(serviceId, content),
-                content.getMetrics() == null ? List.of() : content.getMetrics(),
-                content.getRelations() == null ? List.of() : content.getRelations()));
+            var data = dispatcher.execute(serviceId, content, tool, call.arguments(), null, subjectId -> true);
             return new ToolTrace(call.name(), call.arguments(), true, truncate(JsonUtils.toJson(data)));
         } catch (Exception e) {
             log.warn("Playground tool {} failed: {}", call.name(), e.getMessage());
@@ -232,14 +216,6 @@ public class PlaygroundChatService {
             candidate = sanitized.substring(0, Math.min(sanitized.length(), 64 - tail.length())) + tail;
         }
         return candidate;
-    }
-
-    private McpServiceSnapshot.SnapshotContent loadActiveSnapshot(McpServicePO service) {
-        if (service.getActiveVersionId() == null) {
-            return null;
-        }
-        Optional<McpServiceSnapshotPO> po = snapshotDAO.findById(service.getActiveVersionId());
-        return po.map(snapshotPO -> McpServiceSnapshotMapper.toModel(snapshotPO).getContent()).orElse(null);
     }
 
     private String systemPrompt(McpServicePO service, McpServiceSnapshot.SnapshotContent content,

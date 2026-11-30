@@ -40,16 +40,31 @@ public class SemanticIndexInitializer {
         }
 
         IndexOperations indexOps = operations.indexOps(SemanticSearchDocument.class);
+        if (indexOps.exists()) {
+            reportExistingIndexState(indexOps, indexOps.getIndexCoordinates().getIndexName());
+        } else {
+            createIndex(indexOps);
+        }
+    }
+
+    public void recreateIndex() {
+        IndexOperations indexOps = operationsProvider.getObject().indexOps(SemanticSearchDocument.class);
+        if (indexOps.exists() && !indexOps.delete()) {
+            throw new IllegalStateException("Semantic search index deletion was not acknowledged");
+        }
+        createIndex(indexOps);
+    }
+
+    private void createIndex(IndexOperations indexOps) {
         String indexName = indexOps.getIndexCoordinates().getIndexName();
         try {
-            if (indexOps.exists()) {
-                reportExistingIndexState(indexOps, indexName);
-                return;
-            }
             // Settings and mapping are sent in a single atomic create-index request,
             // so a failure cannot leave behind an index without its mapping.
-            indexOps.create(SemanticIndexSettings.build(analyzerConfig.getIndexAnalyzer(),
+            boolean created = indexOps.create(SemanticIndexSettings.build(analyzerConfig.getIndexAnalyzer(),
                     analyzerConfig.getSearchAnalyzer()), indexOps.createMapping());
+            if (!created) {
+                throw new IllegalStateException("Semantic search index creation was not acknowledged");
+            }
             log.info("Created semantic search index [{}]: index analyzer [{}], search analyzer [{}]",
                     indexName, analyzerConfig.getIndexAnalyzer(), resolvedSearchAnalyzer());
         } catch (RuntimeException e) {
@@ -68,8 +83,8 @@ public class SemanticIndexInitializer {
             if (!SemanticIndexSettings.hasExpectedMapping(mapping)) {
                 log.warn("Semantic search index [{}] already exists but its mapping does not match the expected "
                                 + "semantic document structure (it may have been created outside the application or "
-                                + "left over by a partial creation). Delete the index and restart the application "
-                                + "to rebuild it (data is rebuilt on the next sync).", indexName);
+                                + "left over by a partial creation). Run the admin rebuild operation in a maintenance window.",
+                        indexName);
                 return;
             }
             SemanticIndexSettings.AppliedAnalyzers applied =
@@ -82,8 +97,7 @@ public class SemanticIndexInitializer {
             } else {
                 log.warn("Semantic search index [{}] already exists with different analyzers: index [{}], search [{}] "
                                 + "(configured: index [{}], search [{}]). The analyzer configuration only applies when the "
-                                + "index is created; to apply it, delete the index and restart the application "
-                                + "(data is rebuilt on the next sync).",
+                                + "index is created. Run the admin rebuild operation in a maintenance window.",
                         indexName, applied.indexAnalyzer(), applied.searchAnalyzer(), configuredIndex, configuredSearch);
             }
         } catch (RuntimeException e) {

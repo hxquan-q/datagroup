@@ -26,10 +26,9 @@ import java.util.Optional;
  * Maintains the semantic search index.
  *
  * <p>The relational database is the source of truth; this index is derived data. Index
- * writes and deletes are therefore best-effort: Elasticsearch failures are logged and never
- * propagated, because the business transaction has already succeeded and the index is derived
- * data that can be rebuilt from the relational store. Programming errors still propagate.
- * Search queries still fail normally when Elasticsearch is unavailable.
+ * writes and deletes from business operations are best-effort. Elasticsearch failures are
+ * logged so the business transaction can proceed. Explicit rebuild writes and search queries
+ * propagate Elasticsearch failures to their caller.
  *
  * <p>Callers persist and flush business data before invoking the write methods, so database
  * constraint violations surface before the index is touched.
@@ -58,13 +57,21 @@ public class SemanticIndexService {
     }
 
     public void saveBatch(List<SemanticSearchDocument> docs) {
-        runIndexUpdate("save batch of " + docs.size(), () -> {
-            LocalDateTime now = utcNow();
+        runIndexUpdate("save batch of " + docs.size(), () -> writeBatch(docs, true));
+    }
+
+    void rebuildBatch(List<SemanticSearchDocument> docs) {
+        writeBatch(docs, false);
+    }
+
+    private void writeBatch(List<SemanticSearchDocument> docs, boolean lookUpCreatedTimes) {
+        LocalDateTime now = utcNow();
+        Map<String, LocalDateTime> existingCreatedTimes = new HashMap<>();
+        if (lookUpCreatedTimes) {
             List<String> idsToLookup = docs.stream()
                     .filter(doc -> doc.getCreatedTime() == null && doc.getId() != null)
                     .map(SemanticSearchDocument::getId)
                     .toList();
-            Map<String, LocalDateTime> existingCreatedTimes = new HashMap<>();
             if (!idsToLookup.isEmpty()) {
                 semanticSearchDAO.findAllById(idsToLookup).forEach(existingDoc -> {
                     if (existingDoc.getCreatedTime() != null) {
@@ -72,14 +79,14 @@ public class SemanticIndexService {
                     }
                 });
             }
-            docs.forEach(doc -> {
-                doc.setUpdatedTime(now);
-                if (doc.getCreatedTime() == null) {
-                    doc.setCreatedTime(existingCreatedTimes.getOrDefault(doc.getId(), now));
-                }
-            });
-            semanticSearchDAO.saveAll(docs);
+        }
+        docs.forEach(doc -> {
+            doc.setUpdatedTime(now);
+            if (doc.getCreatedTime() == null) {
+                doc.setCreatedTime(existingCreatedTimes.getOrDefault(doc.getId(), now));
+            }
         });
+        semanticSearchDAO.saveAll(docs);
     }
 
     private Optional<LocalDateTime> existingCreatedTime(String id) {

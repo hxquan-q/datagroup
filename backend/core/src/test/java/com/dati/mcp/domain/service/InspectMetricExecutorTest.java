@@ -64,7 +64,7 @@ class InspectMetricExecutorTest {
             original.parameters(), original.timeout(), original.maxRows(), original.revision());
         var relations = List.of(relation());
         var query = new QueryMetricArgs(metric.metricId(), Map.of(), List.of("station"));
-        assertThat(StructuredMetricSqlBuilder.build(metric, query, null, null, relations, Map.of()))
+        assertThat(StructuredMetricSqlBuilder.build(metric, query, null, false, null, relations, Map.of()))
             .contains("LEFT JOIN mes.t_mes_station").doesNotContain("unrelated");
 
         var ctx = new ToolExecutionContext("svc-1", McpToolType.INSPECT_METRIC, new ToolConfig.QueryMetricConfig(),
@@ -167,7 +167,7 @@ class InspectMetricExecutorTest {
             var call = (com.dati.mcp.domain.model.param.QueryMetricArgs) binder.bind(
                 com.dati.mcp.domain.model.param.QueryMetricArgs.class, result.example().arguments());
             var arguments = new java.util.HashMap<>(call.arguments());
-            StructuredMetricSqlBuilder.applyTrendWindow(structuredMetric(), call, arguments, false);
+            StructuredMetricSqlBuilder.applyTimeWindow(structuredMetric(), call, arguments, false);
             assertThat(arguments.get("start_time")).isInstanceOf(java.time.LocalDateTime.class);
         } finally {
             binder.close();

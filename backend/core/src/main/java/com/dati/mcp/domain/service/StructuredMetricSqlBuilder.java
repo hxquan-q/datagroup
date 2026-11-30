@@ -69,16 +69,34 @@ final class StructuredMetricSqlBuilder {
         }
     }
 
-    static void applyTrendWindow(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Map<String, Object> arguments,
-                                 boolean timestamp) {
-        ZoneId zone = timeZone(metric);
-        LocalDateTime start = windowBound(query.arguments().get(START_TIME), START_TIME, zone, timestamp);
-        LocalDateTime end = windowBound(query.arguments().get(END_TIME), END_TIME, zone, timestamp);
-        if (!start.isBefore(end)) {
+    static boolean hasTimeWindow(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
+        return metric.timeField() != null && !metric.timeField().isBlank() && !hasWindowConflict(metric)
+            && (hasBound(arguments.get(START_TIME)) || hasBound(arguments.get(END_TIME)));
+    }
+
+    static void applyTimeWindow(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Map<String, Object> arguments,
+                                boolean timestamp) {
+        ZoneId zone;
+        try {
+            zone = timeZone(metric);
+        } catch (DateTimeException e) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, "Metric time zone is invalid");
+        }
+        boolean trend = query.timeGrain() != null;
+        Map<String, Object> supplied = trend ? query.arguments() : arguments;
+        Object startValue = supplied.get(START_TIME);
+        Object endValue = supplied.get(END_TIME);
+        LocalDateTime start = trend || hasBound(startValue) ? windowBound(startValue, START_TIME, zone, timestamp) : null;
+        LocalDateTime end = trend || hasBound(endValue) ? windowBound(endValue, END_TIME, zone, timestamp) : null;
+        if (start != null && end != null && !start.isBefore(end)) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID, "start_time must be before end_time");
         }
-        arguments.put(START_TIME, timestamp ? epochSeconds(start) : start);
-        arguments.put(END_TIME, timestamp ? epochSeconds(end) : end);
+        if (start != null) arguments.put(START_TIME, timestamp ? epochSeconds(start) : start);
+        if (end != null) arguments.put(END_TIME, timestamp ? epochSeconds(end) : end);
+    }
+
+    private static boolean hasBound(Object value) {
+        return value != null && !(value instanceof String text && text.isEmpty());
     }
 
     private static BigDecimal epochSeconds(LocalDateTime utc) {
@@ -144,7 +162,8 @@ final class StructuredMetricSqlBuilder {
         }
     }
 
-    static String build(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Integer rowLimit, String timestampZone,
+    static String build(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Integer rowLimit, boolean timestamp,
+                        String timestampZone,
                         List<McpServiceSnapshot.TableRelationDraft> relations, Map<String, Object> arguments) {
         List<String> requestedDimensions = query.dimensions();
         String measureExpression = effectiveMeasure(metric);
@@ -230,7 +249,7 @@ final class StructuredMetricSqlBuilder {
             sql.append("\n{{#where}}\n");
             if (hasTimeFilter) {
                 String timeColumn = "f." + metric.timeField();
-                String timeValue = timestampZone != null ? unixTimestamp(timeColumn) : timeColumn;
+                String timeValue = timestamp ? unixTimestamp(timeColumn) : timeColumn;
                 sql.append("{{#if start_time}}AND ").append(timeValue).append(" >= {{start_time}}{{/if}}\n");
                 sql.append("{{#if end_time}}AND ").append(timeValue).append(" < {{end_time}}{{/if}}\n");
             }
@@ -246,6 +265,8 @@ final class StructuredMetricSqlBuilder {
         if (!groups.isEmpty()) {
             sql.append("\nGROUP BY ").append(String.join(", ", groups));
         }
+        List<String> order = new ArrayList<>();
+        String requestedOrderField = null;
         if (query.orderBy() != null) {
             String field = query.orderBy().field();
             String direction = query.orderBy().direction();
@@ -253,10 +274,16 @@ final class StructuredMetricSqlBuilder {
                 || !("asc".equals(direction) || "desc".equals(direction))) {
                 throw new ToolExecuteException(ToolError.PARAM_INVALID, "order_by requires a selected output field and direction asc or desc");
             }
-            sql.append("\nORDER BY ").append(field).append(' ').append("desc".equals(direction) ? "DESC" : "ASC");
-        } else if (query.timeGrain() != null) {
-            sql.append("\nORDER BY ").append(BUCKET).append(" ASC");
+            order.add(field + ("desc".equals(direction) ? " DESC" : " ASC"));
+            requestedOrderField = field;
         }
+        if (query.timeGrain() != null) {
+            if (!BUCKET.equals(requestedOrderField)) order.add(BUCKET + " ASC");
+            for (String dimension : selectedDimensions) {
+                if (!dimension.equals(requestedOrderField)) order.add(dimension + " ASC");
+            }
+        }
+        if (!order.isEmpty()) sql.append("\nORDER BY ").append(String.join(", ", order));
         if (rowLimit != null) sql.append("\nLIMIT ").append(SqlExecutorHelper.probeRowLimit(rowLimit));
         return sql.toString();
     }

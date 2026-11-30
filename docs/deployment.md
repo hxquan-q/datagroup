@@ -18,7 +18,7 @@ XIAOAI runs as two container services via Docker Compose, configured by default 
 2. **`elasticsearch` (Semantic Search Container)**
    - **Image & Plugin**: Uses `davyinsa/elasticsearch-ik:9.5.5` (pre-installed IK Chinese analyzer), protocol-aligned with the application's ES 9 Java Client, listening on port `9200`. The compose file accordingly injects `XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=ik_max_word` / `XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER=ik_smart`; if you switch to a vanilla Elasticsearch image (no IK plugin), set both to `standard`. Analyzers apply when the index is first created.
    - **Data Persistence**: Semantic search indices persisted in the `es_data9` volume.
-   - **Upgrading from the ES 8 image**: Elasticsearch 9 cannot read ES 8 volume data, so the upgrade starts with an empty index. Table/column metadata is rebuilt on the next metadata sync. Curated column values and synonyms are persisted in the relational database (the source of truth), so after the new cluster is up, rebuild their search-index copy with `POST /v1/data-sources/{id}/column-values/reindex` per data source; no data needs to be re-entered.
+   - **Upgrading from the ES 8 image**: Use a fresh ES 9 volume. Follow the recovery instructions below to rebuild subjects, tables, fields, terms, and curated column values and synonyms from the relational database.
    - **Resource Budget**: Memory limit capped at 1GB, JVM heap pinned to `-Xms512m -Xmx512m`.
 
 ---
@@ -37,6 +37,7 @@ cp .env.example .env
 ```
 Edit `.env` and fill in the required secrets:
 - `JWT_SECRET`: Secret key for signing tokens (random string, minimum 32 characters).
+- `ADMIN_PASSWORD`: Initial password for the administrator created on an empty database.
 - `SPRING_ELASTICSEARCH_PASSWORD`: Password for Elasticsearch authentication.
 
 ### 2. Start Services
@@ -60,7 +61,7 @@ docker compose up -d --build
      docker volume rm datagroup_es_data9
      docker compose up -d --build
      ```
-     (Semantic indices can be rebuilt by re-syncing metadata in the platform; business data in H2/MySQL remains intact).
+     Then rebuild the semantic search index as described below.
 
 2. **External Database Configuration**
    - Uses embedded H2 by default (persisted in `dati_data` volume).
@@ -77,11 +78,25 @@ docker compose up -d --build
 
 ---
 
+## Metadata Database Backup and Upgrade
+
+1. Record the current application image version. Stop `dati-app` and pause any other writers during a maintenance window. For the default H2 deployment, back up all of `/app/db` from the `dati_data` volume, including `dati.mv.db`. For external MySQL or PostgreSQL, take a database snapshot or use the engine's native backup tool.
+2. Preserve `DATI_ENCRYPTION_KEY` or its fallback, `JWT_SECRET`, using your existing secret backup process. Back up the local key file if your deployment uses one. The restored instance needs the same key to read stored data source credentials.
+3. Restore into an isolated volume or database. Start the target image and check application health, admin login, a saved data source, and a published service. If Hibernate must update the schema, start the target against the copy with `SPRING_JPA_HIBERNATE_DDL_AUTO=update`, then restart with `validate` to check the resulting schema. Keep a verified backup before updating the live database. Roll back using the original image and its pre-upgrade backup together.
+
+On pull requests, CI creates an H2 backup with the base revision and restores, updates, and validates it with the proposed revision. Rehearse separately with the database engine and backup method used by your deployment.
+
+## Semantic Search Recovery
+
+After the application, metadata database, and Elasticsearch are ready, pause semantic metadata edits and synchronization during a maintenance window. Call `POST /v1/semantic-index/rebuild` with an administrator Bearer token. The application replaces the index using the current analyzers and mapping, then writes documents with their original IDs. Search results may be incomplete during the rebuild. If it fails, the operation can be retried.
+
+Check the five document counts in the response and confirm that semantic search finds a curated column value and synonym. If the request fails, check the application log for `Semantic index rebuild failed` and the Elasticsearch error, then retry after resolving it. The application logs `Scheduled metadata sync started`, `Scheduled metadata sync finished`, and `Metadata sync incomplete`. The completion log reports the number of attempted and incomplete data sources and the run duration.
+
 ## Common Operations
 
 | Operation | Command | Description |
 |-----------|---------|-------------|
-| Upgrade | `git pull && docker compose up -d --build` | Pull latest images and restart containers; volumes preserved |
+| Upgrade | `git pull && docker compose up -d --build` | Back up and rehearse the upgrade before updating and restarting |
 | View App Logs | `docker compose logs -f dati-app` | Tail application and API access logs |
 | View ES Logs | `docker compose logs -f elasticsearch` | Tail Elasticsearch runtime and indexing logs |
 | Restart Services | `docker compose restart` | Restart containers without modifying data |

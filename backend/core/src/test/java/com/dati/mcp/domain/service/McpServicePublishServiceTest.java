@@ -114,7 +114,7 @@ class McpServicePublishServiceTest {
     private McpServicePO testServicePO;
 
     @Test
-    void assistantAndExternalMcpReadTheSameActiveMetricAcrossDraftEditsPublishAndRollback() {
+    void assistantExternalMcpAndPlaygroundUseThePublishedMetricAcrossVersionChanges() {
         String serviceId = testServicePO.getId();
         String subjectId = "quality";
         var scope = new McpServiceDataScope();
@@ -171,17 +171,25 @@ class McpServicePublishServiceTest {
             promptService, permissionService, tableInfoDAO, subjectTableDAO, metricService, relationSnapshotService,
             validationCaseService, snapshots);
         var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService);
-        var protocol = new McpProtocolHandler(new ToolDefinitionConverter(new McpParameterSchemaGenerator()), dispatcher,
+        var toolDefinitions = new ToolDefinitionConverter(new McpParameterSchemaGenerator());
+        var protocol = new McpProtocolHandler(toolDefinitions, dispatcher,
             new ToolResultConverter(), new PromptDefinitionConverter(), new ToolResultCache());
         var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, permissionService, null, "");
+        var llm = mock(LlmChatClient.class);
+        when(llm.configured()).thenReturn(true);
+        var playground = new PlaygroundChatService(llm, mcpServiceDAO, snapshots, toolDefinitions, dispatcher,
+            permissionService, 2);
 
         publisher.publish(serviceId, "First release");
+        assertPlaygroundMetricRevision(playground, llm, serviceId, 1);
         setDraftRevision(metric, 2);
         assertMetricRevision(assistant, endpoint, 1);
+        assertPlaygroundMetricRevision(playground, llm, serviceId, 1);
         configured.stream().filter(tool -> tool.getToolType() == McpToolType.SEARCH_SEMANTICS)
             .findFirst().orElseThrow().setEnabled(false);
         publisher.publish(serviceId, "Second release");
         assertMetricRevision(assistant, endpoint, 2);
+        assertPlaygroundMetricRevision(playground, llm, serviceId, 2);
         var disabledSearch = endpoint.handle(testServicePO.getCode(), """
             {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_semantics","arguments":{}}}
             """, null, "2025-11-25", "127.0.0.1");
@@ -189,12 +197,42 @@ class McpServicePublishServiceTest {
         publisher.rollback(serviceId, 1, null);
         assertThat(testServicePO.getActiveVersionNumber()).isEqualTo(3);
         assertMetricRevision(assistant, endpoint, 1);
+        assertPlaygroundMetricRevision(playground, llm, serviceId, 1);
+
+        publisher.disable(serviceId);
+        assertThatThrownBy(() -> playground.chat(serviceId, List.of(), "Current yield?"))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.MS_SERVICE_STATUS_INVALID));
+        publisher.enable(serviceId);
+        assertThat(testServicePO.getActiveVersionNumber()).isEqualTo(3);
+        assertPlaygroundMetricRevision(playground, llm, serviceId, 1);
 
         when(permissionService.canSubject(subjectId, Permission.VIEW)).thenReturn(false);
         assertThat(assistant.search(serviceId, "yield", null)).isEmpty();
         assertThatThrownBy(() -> assistant.detail(serviceId, "fpy"))
             .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_METRIC_NOT_FOUND));
         assertThatThrownBy(() -> assistant.query(serviceId, Map.of("metric", "fpy"))).isInstanceOf(DatiException.class);
+        assertPlaygroundMetricRevision(playground, llm, serviceId, 1);
+    }
+
+    private static void assertPlaygroundMetricRevision(PlaygroundChatService playground, LlmChatClient llm,
+                                                       String serviceId, int expected) {
+        var call = new LlmChatClient.ToolCall("query", "query_metric", Map.of("metric", "fpy"));
+        when(llm.chat(anyList(), anyList()))
+            .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)))
+            .thenReturn(new LlmChatClient.ChatOutcome("Fetched yield", List.of()));
+
+        var result = playground.chat(serviceId, List.of(), "Current yield?");
+
+        assertThat(result.reply()).isEqualTo("Fetched yield");
+        assertThat(result.toolCalls()).singleElement().satisfies(trace -> {
+            assertThat(trace.name()).isEqualTo("query_metric");
+            assertThat(trace.success()).as(trace.resultPreview()).isTrue();
+            var preview = JsonUtils.parseJson(trace.resultPreview());
+            assertThat(preview.path("metric").path("revision").asInt()).isEqualTo(expected);
+            assertThat(preview.path("execution").path("results").path(0).path("rows").path(0).path(0).asInt())
+                .isEqualTo(expected);
+        });
     }
 
     private static void setDraftRevision(Metric metric, int version) {
