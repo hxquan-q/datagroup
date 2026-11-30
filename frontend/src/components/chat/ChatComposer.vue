@@ -23,16 +23,17 @@ const { t } = useI18n();
 <template>
   <PromptInput :initial-input="input" :class="formClass" @submit="({ text }) => emit('send', text)">
     <PromptInputBody>
-      <PromptInputTextarea
-        :disabled="busy || loading"
-        maxlength="8000"
-        :placeholder="t('assistantChat.placeholder')"
-        :aria-label="t('assistantChat.message')"
-      />
+      <slot name="textarea">
+        <PromptInputTextarea
+          :disabled="busy || loading"
+          maxlength="8000"
+          :placeholder="t('assistantChat.placeholder')"
+          :aria-label="t('assistantChat.message')"
+        />
+      </slot>
     </PromptInputBody>
     <PromptInputFooter>
-      <slot name="tools" />
-      <span class="flex-1" />
+      <div class="flex min-w-0 flex-1"><slot name="tools" /></div>
       <el-button v-if="busy" :aria-label="t('assistantChat.stop')" @click="emit('stop')"
         ><Square :size="16"
       /></el-button>

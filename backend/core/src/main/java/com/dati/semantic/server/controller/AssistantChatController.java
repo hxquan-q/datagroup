@@ -6,6 +6,7 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.exception.ErrorResponse;
 import com.dati.semantic.domain.model.AssistantPageContext;
+import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.service.AssistantChatService;
 import com.dati.semantic.domain.service.AssistantConfigService;
@@ -54,7 +55,9 @@ public class AssistantChatController {
                               AssistantPageContext context,
                               @JsonProperty("turn_id")
                               @Schema(description = "User message ID of the turn to edit or retry. Retry defaults to the latest turn.")
-                              String turnId) {}
+                              String turnId,
+                              @JsonProperty("model_id") String modelId,
+                              @JsonProperty("reasoning_effort") AssistantReasoningEffort reasoningEffort) {}
     public record RenameRequest(String title) {}
     public record FeedbackRequest(@JsonProperty(value = "feedback", required = true)
                                   @Schema(nullable = true) Feedback feedback) {}
@@ -77,39 +80,52 @@ public class AssistantChatController {
         this.config = config;
     }
 
+    @Operation(operationId = "getAssistantCapabilities")
+    @GetMapping("/capabilities")
+    public AssistantConfigService.Capabilities capabilities() {
+        actor();
+        return config.capabilities();
+    }
+
+    @Operation(operationId = "listAssistantSessions")
     @GetMapping("/sessions")
     public List<Conversation> list(@RequestParam(name = "keyword", required = false) String keyword) {
         return conversations.list(actor(), keyword);
     }
 
+    @Operation(operationId = "createAssistantSession")
     @PostMapping("/sessions")
     public Conversation create() {
         return conversations.create(actor());
     }
 
+    @Operation(operationId = "getAssistantSession")
     @GetMapping("/sessions/{id}")
     public ConversationDetail read(@PathVariable String id) {
         return conversations.read(actor(), id);
     }
 
+    @Operation(operationId = "renameAssistantSession")
     @PatchMapping("/sessions/{id}")
     public Conversation rename(@PathVariable String id, @RequestBody RenameRequest request) {
         return conversations.rename(actor(), id, request.title());
     }
 
+    @Operation(operationId = "deleteAssistantSession")
     @DeleteMapping("/sessions/{id}")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         conversations.delete(actor(), id);
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(operationId = "setAssistantMessageFeedback")
     @PutMapping("/messages/{id}/feedback")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void setFeedback(@PathVariable String id, @RequestBody FeedbackRequest request) {
         conversations.setFeedback(actor(), id, request.feedback());
     }
 
-    @Operation(description = """
+    @Operation(operationId = "streamAssistantChat", description = """
         Streams ready ({attempt_id}), delta and reasoning (both with {text}), tool, done, and failed events.
         Reasoning text is a fixed progress message, never model reasoning text.
         Tool events contain id, name and phase (start or end). End adds status (succeeded or failed),
@@ -117,9 +133,13 @@ public class AssistantChatController {
         Done contains turn and llm_configured. Failed contains message, code and status.
         An explicit turn_id preserves that turn's context, replaces the answer and removes later turns.
         A retry without turn_id keeps the latest answer until the replacement succeeds.
+        Omit model_id to use the default. An explicit reasoning_effort must be supported by the selected model.
+        If MCP is disabled, a service context still restricts catalog access, but query tools are unavailable.
         """)
     @ApiResponse(responseCode = "200", description = "Assistant event stream",
         content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE, schema = @Schema(type = "string")))
+    @ApiResponse(responseCode = "400", description = "Invalid model or reasoning effort",
+        content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "The session already has a running turn",
         content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -129,6 +149,7 @@ public class AssistantChatController {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "conversation_id");
         }
         var behavior = config.behavior();
+        var model = config.resolveChat(request.modelId(), request.reasoningEffort());
         var timeout = behavior.timeout();
         var started = conversations.start(userId, request.conversationId(), request.message(), Boolean.TRUE.equals(request.retry()),
             request.turnId(), request.context(), timeout);
@@ -137,7 +158,7 @@ public class AssistantChatController {
             if (!conversations.isActive(userId, started)) {
                 throw new CancellationException("Assistant turn ended");
             }
-            var reply = chatService.chat(started.history(), started.context(), behavior, deadline,
+            var reply = chatService.chat(started.history(), started.context(), model, behavior, deadline,
                 events.delta(), events.reasoning(), events.tool());
             if (Thread.currentThread().isInterrupted()) {
                 throw new CancellationException("Assistant turn ended");
@@ -147,7 +168,7 @@ public class AssistantChatController {
         return ResponseEntity.ok().header("X-Accel-Buffering", "no").header("Cache-Control", "no-store").body(emitter);
     }
 
-    @Operation(description = "Cancels the matching attempt. A stale attempt ID is a no-op; omit it to cancel the current turn.")
+    @Operation(operationId = "cancelAssistantTurn", description = "Cancels the matching attempt. A stale attempt ID is a no-op; omit it to cancel the current turn.")
     @ApiResponse(responseCode = "204", description = "Attempt settled or already inactive")
     @DeleteMapping("/sessions/{id}/active-turn")
     public ResponseEntity<Void> cancel(@PathVariable String id,
@@ -159,15 +180,22 @@ public class AssistantChatController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(operationId = "rerunAssistantQuery")
     @ApiResponse(responseCode = "200", description = "Governed query results",
         content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
             array = @ArraySchema(schema = @Schema(implementation = QueryResult.class))))
+    @ApiResponse(responseCode = "400", description = "MCP queries are disabled",
+        content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @PostMapping("/sessions/{id}/turns/{turnId}/queries/{queryId}")
     public WebAsyncTask<ResponseEntity<List<QueryResult>>> rerunQuery(@PathVariable String id, @PathVariable String turnId,
                                                                       @PathVariable String queryId) {
         String userId = actor();
         var user = RequestContext.getUser();
-        var timeout = config.behavior().timeout();
+        var behavior = config.behavior();
+        if (!behavior.mcpEnabled()) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "MCP queries are disabled");
+        }
+        var timeout = behavior.timeout();
         long deadline = System.nanoTime() + timeout.toNanos();
         var task = new WebAsyncTask<ResponseEntity<List<QueryResult>>>(timeout.toMillis(), () -> {
             RequestContext.setUser(user);
@@ -183,11 +211,13 @@ public class AssistantChatController {
         return task;
     }
 
+    @Operation(operationId = "applyAssistantProposal")
     @PostMapping("/proposals/{id}/apply")
     public SavedProposal apply(@PathVariable String id) {
         return proposals.decide(actor(), id, true);
     }
 
+    @Operation(operationId = "rejectAssistantProposal")
     @PostMapping("/proposals/{id}/reject")
     public SavedProposal reject(@PathVariable String id) {
         return proposals.decide(actor(), id, false);

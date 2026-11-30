@@ -1,0 +1,156 @@
+package com.dati.semantic.server.controller;
+
+import com.dati.auth.authentication.User;
+import com.dati.base.RequestContext;
+import com.dati.base.exception.GlobalExceptionHandler;
+import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.AssistantReasoningEffort;
+import com.dati.semantic.domain.service.AssistantConfigService;
+import com.dati.semantic.repository.dao.AssistantModelDAO;
+import com.dati.semantic.repository.dao.AssistantProviderDAO;
+import com.dati.semantic.repository.dao.AssistantSettingsDAO;
+import com.dati.semantic.repository.po.AssistantModelPO;
+import com.dati.semantic.repository.po.AssistantProviderPO;
+import com.dati.semantic.repository.po.AssistantSettingsPO;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class AssistantConfigControllerTest {
+    private MockMvc mvc;
+    private AssistantModelPO model;
+    private AssistantModelDAO models;
+    private AssistantProviderDAO providers;
+    private AssistantConfigService config;
+    private AssistantSettingsPO settings;
+    private PermissionService permission;
+
+    @BeforeEach
+    void setUp() {
+        models = mock(AssistantModelDAO.class);
+        providers = mock(AssistantProviderDAO.class);
+        var settingsDAO = mock(AssistantSettingsDAO.class);
+        permission = mock(PermissionService.class);
+        when(permission.isAdmin("operator")).thenReturn(true);
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("operator");
+        RequestContext.setUser(user);
+        model = new AssistantModelPO();
+        model.setId("m1");
+        model.setModelName("chat");
+        model.setReasoningEfforts(List.of(AssistantReasoningEffort.low));
+        model.setDefaultReasoningEffort(AssistantReasoningEffort.low);
+        when(models.findById("m1")).thenReturn(Optional.of(model));
+        when(models.findByDeletedFalse()).thenReturn(List.of(model));
+        when(models.save(any())).thenAnswer(call -> call.getArgument(0));
+        settings = new AssistantSettingsPO();
+        when(settingsDAO.findById("default")).thenReturn(Optional.of(settings));
+        config = spy(new AssistantConfigService(providers, models, settingsDAO, "http://localhost/v1", "", "fallback"));
+        mvc = MockMvcBuilders.standaloneSetup(new AssistantConfigController(providers, models, settingsDAO, config, permission))
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    @AfterEach
+    void clearUser() {
+        RequestContext.clear();
+    }
+
+    @Test
+    void modelPatchValidatesTheResultAndDistinguishesNullFromOmission() throws Exception {
+        mvc.perform(patch("/v1/assistant/admin/models/m1").contentType("application/json")
+                .content("""
+                    {"reasoning_efforts":["medium"]}
+                    """))
+            .andExpect(status().isBadRequest());
+        mvc.perform(patch("/v1/assistant/admin/models/m1").contentType("application/json")
+                .content("""
+                    {"default_reasoning_effort":"invalid"}
+                    """))
+            .andExpect(status().isBadRequest());
+        assertThat(model.getReasoningEfforts()).containsExactly(AssistantReasoningEffort.low);
+        mvc.perform(patch("/v1/assistant/admin/models/m1").contentType("application/json")
+                .content("""
+                    {"reasoning_efforts":["medium","high","medium"],"default_reasoning_effort":"high"}
+                    """))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.reasoning_efforts.length()").value(2))
+            .andExpect(jsonPath("$.default_reasoning_effort").value("high"));
+        mvc.perform(patch("/v1/assistant/admin/models/m1").contentType("application/json")
+                .content("""
+                    {"enabled":false}
+                    """))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false))
+            .andExpect(jsonPath("$.default_reasoning_effort").value("high"));
+        mvc.perform(patch("/v1/assistant/admin/models/m1").contentType("application/json")
+                .content("""
+                    {"enabled":true,"reasoning_efforts":[],"default_reasoning_effort":null}
+                    """))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.reasoning_efforts").isEmpty())
+            .andExpect(jsonPath("$.chat_capable").value(true));
+        assertThat(model.getDefaultReasoningEffort()).isNull();
+        mvc.perform(post("/v1/assistant/admin/models/m1/default")).andExpect(status().isOk());
+        assertThat(model.getIsDefault()).isTrue();
+    }
+
+    @Test
+    void providerDiscoveryDoesNotConfirmModelsOrChooseADefault() throws Exception {
+        var provider = new AssistantProviderPO();
+        provider.setId("p");
+        provider.setBaseUrl("http://provider.example/v1");
+        when(providers.findById("p")).thenReturn(Optional.of(provider));
+        doReturn(List.of("gpt-4o-mini-tts", "openai/whisper-1")).when(config).fetchRemoteModels(provider.getBaseUrl(), null);
+        mvc.perform(post("/v1/assistant/admin/providers/p/test")).andExpect(status().isOk());
+        var saved = ArgumentCaptor.forClass(AssistantModelPO.class);
+        verify(models, times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).allSatisfy(discovered -> {
+            assertThat(discovered.getChatCapable()).isNull();
+            assertThat(discovered.getIsDefault()).isFalse();
+        });
+    }
+
+    @Test
+    void missingFlagsDefaultTrueAndOldSettingsPutPreservesBothFlags() throws Exception {
+        mvc.perform(get("/v1/assistant/admin/settings"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.commands_enabled").value(true)).andExpect(jsonPath("$.mcp_enabled").value(true));
+        mvc.perform(put("/v1/assistant/admin/settings").contentType("application/json")
+                .content("""
+                    {"commands_enabled":false,"mcp_enabled":false}
+                    """))
+            .andExpect(status().isOk());
+        mvc.perform(put("/v1/assistant/admin/settings").contentType("application/json")
+                .content("""
+                    {"system_prompt":"prompt","max_rounds":5,"timeout_seconds":100}
+                    """))
+            .andExpect(status().isOk());
+        mvc.perform(get("/v1/assistant/admin/settings"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.commands_enabled").value(false)).andExpect(jsonPath("$.mcp_enabled").value(false))
+            .andExpect(jsonPath("$.system_prompt").value("prompt"));
+        when(permission.isAdmin("operator")).thenReturn(false);
+        mvc.perform(patch("/v1/assistant/admin/models/m1").contentType("application/json").content("{}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(put("/v1/assistant/admin/settings").contentType("application/json").content("{}"))
+            .andExpect(status().isForbidden());
+    }
+}

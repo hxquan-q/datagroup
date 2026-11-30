@@ -94,6 +94,7 @@ const option = computed<EChartsOption>(() => {
 <style scoped>
 .query-result {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
   padding: 12px;

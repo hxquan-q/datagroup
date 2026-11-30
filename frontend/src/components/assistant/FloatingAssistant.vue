@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ElMessageBox } from "element-plus";
+import { useQuery } from "@tanstack/vue-query";
 import {
   History,
   MessageCircleMore,
@@ -15,19 +16,26 @@ import {
   Trash2,
   X,
 } from "@lucide/vue";
-import { assistantAccess, listAssistantConversations } from "~/api/assistantChat";
+import {
+  assistantAccess,
+  listAssistantCapabilities,
+  listAssistantConversations,
+} from "~/api/assistantChat";
 import { notifyError } from "~/api/http";
 import { previewAssistant, applyAssistantItem, type AssistantDraftItem } from "~/api/assistant";
+import { assistantChatKeys } from "~/api/query-keys";
 import { listSubjects, type SubjectVO } from "~/api/subject";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
 import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
 import { useAssistantChat } from "~/composables/useAssistantChat";
+import { useAuthStore } from "~/stores/auth";
 import { assistantPage } from "./assistantRoute";
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
 const isAdmin = ref(false);
 assistantAccess()
   .then((result) => {
@@ -42,6 +50,11 @@ const prompts = computed(() =>
 );
 const open = ref(false);
 const showHistory = ref(false);
+const { data: capabilities } = useQuery({
+  queryKey: computed(() => assistantChatKeys.capabilities(auth.user?.id)),
+  queryFn: ({ signal }) => listAssistantCapabilities(signal),
+  enabled: computed(() => open.value && !!auth.user),
+});
 
 const historyFailed = ref(false);
 const {
@@ -302,6 +315,7 @@ function openSettings() {
             :conflicts="conflicts"
             :rerunning="rerunning"
             :rerun-results="rerunResults"
+            :queries-disabled="capabilities?.mcp_enabled !== true"
             @decide="decide"
             @rerun="rerun"
           >

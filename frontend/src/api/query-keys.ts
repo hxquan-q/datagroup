@@ -35,4 +35,5 @@ export const assistantChatKeys = {
   history: (userId: string | undefined, keyword: string) =>
     [...assistantChatKeys.histories(userId), keyword] as const,
   services: (userId?: string) => [...assistantChatKeys.all, userId, "services"] as const,
+  capabilities: (userId?: string) => [...assistantChatKeys.all, userId, "capabilities"] as const,
 };

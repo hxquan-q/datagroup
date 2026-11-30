@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
+import type { ElInput } from "element-plus";
 import { Pencil, Plus, Search, Trash2, X } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantConversation } from "~/api/assistantChat";
@@ -20,6 +21,9 @@ const emit = defineEmits<{
   close: [];
 }>();
 const { t } = useI18n();
+const searchInput = useTemplateRef<InstanceType<typeof ElInput>>("searchInput");
+
+defineExpose({ focusSearch: () => searchInput.value?.focus() });
 
 const groups = computed(() => {
   const today = new Date();
@@ -63,6 +67,7 @@ const groups = computed(() => {
       <Plus :size="16" class="mr-1.5" />{{ t("assistantChat.newChat") }}
     </el-button>
     <el-input
+      ref="searchInput"
       v-model="search"
       clearable
       :placeholder="t('assistantChat.search')"
@@ -89,12 +94,12 @@ const groups = computed(() => {
           <li
             v-for="item in group.items"
             :key="item.id"
-            class="history-item flex min-w-0 items-center rounded-lg"
+            class="history-item relative flex min-w-0 items-center rounded-lg"
             :class="{ 'is-current': activeId === item.id }"
           >
             <button
               type="button"
-              class="min-w-0 flex-1 truncate rounded-lg px-2 py-2.5 text-left text-sm"
+              class="history-title min-w-0 flex-1 truncate rounded-lg px-2 py-2.5 text-left text-sm"
               :disabled="busy"
               :title="item.title || t('assistantChat.untitled')"
               :aria-current="activeId === item.id ? 'true' : undefined"
@@ -161,10 +166,18 @@ const groups = computed(() => {
 
 @media (hover: hover) {
   .history-actions {
+    position: absolute;
+    inset-inline-end: 0;
+    pointer-events: none;
     opacity: 0;
   }
 
+  .history-item:is(:hover, :focus-within) .history-title {
+    padding-inline-end: 4.5rem;
+  }
+
   .history-item:is(:hover, :focus-within) .history-actions {
+    pointer-events: auto;
     opacity: 1;
   }
 }

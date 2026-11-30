@@ -32,4 +32,16 @@ public class AssistantSettingsPO extends BasePO {
 
     @Column(name = "timeout_seconds")
     private Integer timeoutSeconds;
+
+    private Boolean commandsEnabled;
+
+    private Boolean mcpEnabled;
+
+    public boolean commandsEnabled() {
+        return !Boolean.FALSE.equals(commandsEnabled);
+    }
+
+    public boolean mcpEnabled() {
+        return !Boolean.FALSE.equals(mcpEnabled);
+    }
 }

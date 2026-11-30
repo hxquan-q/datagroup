@@ -6,6 +6,7 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.RequestContext;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.dati.semantic.domain.service.AssistantConfigService;
 import com.dati.semantic.repository.dao.AssistantModelDAO;
 import com.dati.semantic.repository.dao.AssistantProviderDAO;
@@ -13,8 +14,14 @@ import com.dati.semantic.repository.dao.AssistantSettingsDAO;
 import com.dati.semantic.repository.po.AssistantModelPO;
 import com.dati.semantic.repository.po.AssistantProviderPO;
 import com.dati.semantic.repository.po.AssistantSettingsPO;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -24,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Assistant administration endpoints: model providers, models, behavior settings.
@@ -42,20 +50,41 @@ public class AssistantConfigController {
     }
 
     public record ModelVO(String id, String provider_id, String model_name,
-                          boolean is_default, boolean enabled) {
+                          boolean is_default, boolean enabled, boolean chat_capable,
+                          List<AssistantReasoningEffort> reasoning_efforts,
+                          @Schema(nullable = true) AssistantReasoningEffort default_reasoning_effort) {
     }
 
     public record ModelRequest(String provider_id, String model_name) {
     }
 
+    public static final class ModelPatch {
+        @JsonProperty
+        private Boolean enabled;
+        @JsonProperty("reasoning_efforts")
+        private List<AssistantReasoningEffort> reasoningEfforts;
+        @JsonProperty("default_reasoning_effort")
+        @Schema(nullable = true, description = "Omit to preserve; use null to clear.")
+        private AssistantReasoningEffort defaultReasoningEffort;
+        private boolean defaultSpecified;
+
+        @JsonSetter("default_reasoning_effort")
+        public void setDefaultReasoningEffort(AssistantReasoningEffort value) {
+            defaultSpecified = true;
+            defaultReasoningEffort = value;
+        }
+    }
+
     public record TestResponse(boolean ok, List<String> models) {
     }
 
-    public record SettingsVO(String system_prompt, Integer max_rounds, Integer timeout_seconds,
-                             String effective_source, String effective_model, boolean configured) {
+    public record AssistantSettingsVO(String system_prompt, Integer max_rounds, Integer timeout_seconds,
+                             String effective_source, String effective_model, boolean configured,
+                             boolean commands_enabled, boolean mcp_enabled) {
     }
 
-    public record SettingsRequest(String system_prompt, Integer max_rounds, Integer timeout_seconds) {
+    public record AssistantSettingsRequest(String system_prompt, Integer max_rounds, Integer timeout_seconds,
+                                  Boolean commands_enabled, Boolean mcp_enabled) {
     }
 
     private final AssistantProviderDAO providerDAO;
@@ -178,24 +207,46 @@ public class AssistantConfigController {
                 modelDAO.save(model);
             }
         }
-        if (!hasUsableDefault() && Boolean.TRUE.equals(po.getEnabled())) {
-            List<AssistantModelPO> own = modelDAO.findByProviderIdAndDeletedFalse(id);
-            own.stream()
-                .filter(m -> !looksLikeNonChatModel(m.getModelName()))
-                .filter(m -> !Boolean.FALSE.equals(m.getEnabled()))
-                .findFirst()
-                .ifPresent(this::markDefault);
-        }
         return new TestResponse(true, models);
     }
 
     @GetMapping("/models")
     public List<ModelVO> models() {
         requireAdmin();
-        return modelDAO.findByDeletedFalse().stream()
-            .map(po -> new ModelVO(po.getId(), po.getProviderId(), po.getModelName(),
-                Boolean.TRUE.equals(po.getIsDefault()), Boolean.TRUE.equals(po.getEnabled())))
-            .toList();
+        return modelDAO.findByDeletedFalse().stream().map(this::toVO).toList();
+    }
+
+    private ModelVO toVO(AssistantModelPO po) {
+        return new ModelVO(po.getId(), po.getProviderId(), po.getModelName(),
+            Boolean.TRUE.equals(po.getIsDefault()), Boolean.TRUE.equals(po.getEnabled()),
+            Boolean.TRUE.equals(po.getChatCapable()), AssistantConfigService.allowedEfforts(po), po.getDefaultReasoningEffort());
+    }
+
+    @Operation(operationId = "updateAssistantModel",
+        description = "Enabling a model explicitly confirms it can serve chat. Discovery alone does not confirm chat capability.")
+    @PatchMapping("/models/{id}")
+    @Transactional
+    public ModelVO updateModel(@PathVariable String id, @RequestBody ModelPatch request) {
+        requireAdmin();
+        var model = findModel(id);
+        var efforts = AssistantConfigService.allowedEfforts(model);
+        if (request.reasoningEfforts != null) {
+            if (request.reasoningEfforts.stream().anyMatch(Objects::isNull)) {
+                throw new DatiException(ErrorCode.INVALID_PARAMETER, "reasoning_efforts");
+            }
+            efforts = request.reasoningEfforts.stream().distinct().toList();
+        }
+        var defaultEffort = request.defaultSpecified ? request.defaultReasoningEffort : model.getDefaultReasoningEffort();
+        if (defaultEffort != null && !efforts.contains(defaultEffort)) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "default_reasoning_effort");
+        }
+        if (request.enabled != null) {
+            model.setEnabled(request.enabled);
+            if (request.enabled) model.setChatCapable(true);
+        }
+        if (request.reasoningEfforts != null) model.setReasoningEfforts(efforts);
+        if (request.defaultSpecified) model.setDefaultReasoningEffort(defaultEffort);
+        return toVO(modelDAO.save(model));
     }
 
     @PostMapping("/models")
@@ -204,22 +255,10 @@ public class AssistantConfigController {
         AssistantModelPO po = new AssistantModelPO();
         po.setProviderId(request.provider_id());
         po.setModelName(request.model_name());
+        po.setChatCapable(true);
         boolean first = modelDAO.findByDeletedFalse().isEmpty();
         po.setIsDefault(first);
         return new IdResponse(modelDAO.save(po).getId());
-    }
-
-    private boolean hasUsableDefault() {
-        return modelDAO.findByDeletedFalse().stream()
-            .filter(m -> Boolean.TRUE.equals(m.getIsDefault()))
-            .filter(m -> !Boolean.FALSE.equals(m.getEnabled()))
-            .anyMatch(m -> providerDAO.findById(m.getProviderId())
-                .map(p -> Boolean.TRUE.equals(p.getEnabled())).orElse(false));
-    }
-
-    private static boolean looksLikeNonChatModel(String name) {
-        String n = name.toLowerCase();
-        return n.contains("embed") || n.contains("rerank") || n.contains("bge-") || n.contains("moderation");
     }
 
     private void markDefault(AssistantModelPO target) {
@@ -231,51 +270,51 @@ public class AssistantConfigController {
             }
         }
         target.setIsDefault(true);
+        target.setChatCapable(true);
         modelDAO.save(target);
     }
 
     @PostMapping("/models/{id}/default")
+    @Transactional
     public IdResponse setDefault(@PathVariable String id) {
         requireAdmin();
-        AssistantModelPO target = modelDAO.findById(id)
-            .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "model not found"));
-        for (AssistantModelPO po : modelDAO.findByDeletedFalse()) {
-            boolean shouldBeDefault = po.getId().equals(id);
-            if (!shouldBeDefault == Boolean.TRUE.equals(po.getIsDefault())) {
-                po.setIsDefault(false);
-                modelDAO.save(po);
-            }
-        }
-        target.setIsDefault(true);
-        return new IdResponse(modelDAO.save(target).getId());
+        var target = findModel(id);
+        markDefault(target);
+        return new IdResponse(target.getId());
     }
 
     @DeleteMapping("/models/{id}")
     public void deleteModel(@PathVariable String id) {
         requireAdmin();
-        AssistantModelPO po = modelDAO.findById(id)
+        var model = findModel(id);
+        model.setDeleted(true);
+        modelDAO.save(model);
+    }
+
+    private AssistantModelPO findModel(String id) {
+        return modelDAO.findById(id).filter(model -> !Boolean.TRUE.equals(model.getDeleted()))
             .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "model not found"));
-        po.setDeleted(true);
-        modelDAO.save(po);
     }
 
     @GetMapping("/settings")
-    public SettingsVO settings() {
+    public AssistantSettingsVO settings() {
         requireAdmin();
         AssistantSettingsPO po = configService.loadOrCreateSettings();
-        AssistantConfigService.EffectiveConfig effective = configService.resolve();
-        return new SettingsVO(po.getSystemPrompt(), po.getMaxRounds(), po.getTimeoutSeconds(),
-            effective.source(), effective.model(), effective.usable());
+        AssistantConfigService.EffectiveConfig effective = configService.resolveChat(null, null).config();
+        return new AssistantSettingsVO(po.getSystemPrompt(), po.getMaxRounds(), po.getTimeoutSeconds(),
+            effective.source(), effective.model(), effective.usable(), po.commandsEnabled(), po.mcpEnabled());
     }
 
     @PutMapping("/settings")
-    public void updateSettings(@RequestBody SettingsRequest request) {
+    public void updateSettings(@RequestBody AssistantSettingsRequest request) {
         requireAdmin();
         AssistantSettingsPO po = configService.loadOrCreateSettings();
         po.setId("default");
         po.setSystemPrompt(request.system_prompt());
         po.setMaxRounds(request.max_rounds());
         po.setTimeoutSeconds(request.timeout_seconds());
+        if (request.commands_enabled() != null) po.setCommandsEnabled(request.commands_enabled());
+        if (request.mcp_enabled() != null) po.setMcpEnabled(request.mcp_enabled());
         settingsDAO.save(po);
     }
 }

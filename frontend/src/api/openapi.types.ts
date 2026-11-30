@@ -1069,7 +1069,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["setFeedback"];
+        put: operations["setAssistantMessageFeedback"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1116,9 +1116,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_5"];
+        get: operations["listAssistantSessions"];
         put?: never;
-        post: operations["create_4"];
+        post: operations["createAssistantSession"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1134,7 +1134,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["rerunQuery"];
+        post: operations["rerunAssistantQuery"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1150,7 +1150,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["reject"];
+        post: operations["rejectAssistantProposal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1166,7 +1166,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["apply_1"];
+        post: operations["applyAssistantProposal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1190,8 +1190,10 @@ export interface paths {
          *     Done contains turn and llm_configured. Failed contains message, code and status.
          *     An explicit turn_id preserves that turn's context, replaces the answer and removes later turns.
          *     A retry without turn_id keeps the latest answer until the replacement succeeds.
+         *     Omit model_id to use the default. An explicit reasoning_effort must be supported by the selected model.
+         *     If MCP is disabled, a service context still restricts catalog access, but query tools are unavailable.
          */
-        post: operations["chat_1"];
+        post: operations["streamAssistantChat"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1269,13 +1271,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["read"];
+        get: operations["getAssistantSession"];
         put?: never;
         post?: never;
-        delete: operations["delete_2"];
+        delete: operations["deleteAssistantSession"];
         options?: never;
         head?: never;
-        patch: operations["rename"];
+        patch: operations["renameAssistantSession"];
         trace?: never;
     };
     "/v1/assistant/admin/access": {
@@ -1305,7 +1307,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** @description Cancels the matching attempt. A stale attempt ID is a no-op; omit it to cancel the current turn. */
-        delete: operations["cancel"];
+        delete: operations["cancelAssistantTurn"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1322,6 +1324,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["deleteModel"];
+        options?: never;
+        head?: never;
+        /** @description Enabling a model explicitly confirms it can serve chat. Discovery alone does not confirm chat capability. */
+        patch: operations["updateAssistantModel"];
+        trace?: never;
+    };
+    "/v1/assistant/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssistantCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2569,6 +2588,9 @@ export interface components {
             context?: components["schemas"]["AssistantPageContext"];
             /** @description User message ID of the turn to edit or retry. Retry defaults to the latest turn. */
             turn_id?: string;
+            model_id?: string;
+            /** @enum {string} */
+            reasoning_effort?: "low" | "medium" | "high";
         };
         ErrorResponse: {
             code?: string;
@@ -2636,16 +2658,6 @@ export interface components {
             feedback?: "UP" | "DOWN" | null;
             trace?: components["schemas"]["AssistantTrace"];
         };
-        SettingsVO: {
-            system_prompt?: string;
-            /** Format: int32 */
-            max_rounds?: number;
-            /** Format: int32 */
-            timeout_seconds?: number;
-            effective_source?: string;
-            effective_model?: string;
-            configured?: boolean;
-        };
         ProviderVO: {
             id?: string;
             name?: string;
@@ -2660,6 +2672,54 @@ export interface components {
             model_name?: string;
             is_default?: boolean;
             enabled?: boolean;
+            chat_capable?: boolean;
+            reasoning_efforts?: ("low" | "medium" | "high")[];
+            /** @enum {string|null} */
+            default_reasoning_effort?: "low" | "medium" | "high" | null;
+        };
+        AssistantSettingsRequest: {
+            system_prompt?: string;
+            /** Format: int32 */
+            max_rounds?: number;
+            /** Format: int32 */
+            timeout_seconds?: number;
+            commands_enabled?: boolean;
+            mcp_enabled?: boolean;
+        };
+        ModelPatch: {
+            enabled?: boolean;
+            reasoning_efforts?: ("low" | "medium" | "high")[];
+            /**
+             * @description Omit to preserve; use null to clear.
+             * @enum {string|null}
+             */
+            default_reasoning_effort?: "low" | "medium" | "high" | null;
+        };
+        AvailableModel: {
+            id?: string;
+            name?: string;
+            provider_name?: string;
+            is_default?: boolean;
+            reasoning_efforts?: ("low" | "medium" | "high")[];
+            /** @enum {string|null} */
+            default_reasoning_effort?: "low" | "medium" | "high" | null;
+        };
+        Capabilities: {
+            models?: components["schemas"]["AvailableModel"][];
+            commands_enabled?: boolean;
+            mcp_enabled?: boolean;
+        };
+        AssistantSettingsVO: {
+            system_prompt?: string;
+            /** Format: int32 */
+            max_rounds?: number;
+            /** Format: int32 */
+            timeout_seconds?: number;
+            effective_source?: string;
+            effective_model?: string;
+            configured?: boolean;
+            commands_enabled?: boolean;
+            mcp_enabled?: boolean;
         };
     };
     responses: never;
@@ -4993,7 +5053,7 @@ export interface operations {
             };
         };
     };
-    setFeedback: {
+    setAssistantMessageFeedback: {
         parameters: {
             query?: never;
             header?: never;
@@ -5032,7 +5092,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["SettingsVO"];
+                    "*/*": components["schemas"]["AssistantSettingsVO"];
                 };
             };
         };
@@ -5046,7 +5106,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SettingsRequest"];
+                "application/json": components["schemas"]["AssistantSettingsRequest"];
             };
         };
         responses: {
@@ -5105,7 +5165,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    listAssistantSessions: {
         parameters: {
             query?: {
                 keyword?: string;
@@ -5127,7 +5187,7 @@ export interface operations {
             };
         };
     };
-    create_4: {
+    createAssistantSession: {
         parameters: {
             query?: never;
             header?: never;
@@ -5147,7 +5207,7 @@ export interface operations {
             };
         };
     };
-    rerunQuery: {
+    rerunAssistantQuery: {
         parameters: {
             query?: never;
             header?: never;
@@ -5169,9 +5229,18 @@ export interface operations {
                     "application/json": components["schemas"]["QueryResult"][];
                 };
             };
+            /** @description MCP queries are disabled */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
-    reject: {
+    rejectAssistantProposal: {
         parameters: {
             query?: never;
             header?: never;
@@ -5193,7 +5262,7 @@ export interface operations {
             };
         };
     };
-    apply_1: {
+    applyAssistantProposal: {
         parameters: {
             query?: never;
             header?: never;
@@ -5215,7 +5284,7 @@ export interface operations {
             };
         };
     };
-    chat_1: {
+    streamAssistantChat: {
         parameters: {
             query?: never;
             header?: never;
@@ -5235,6 +5304,15 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": string;
+                };
+            };
+            /** @description Invalid model or reasoning effort */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description The session already has a running turn */
@@ -5380,7 +5458,7 @@ export interface operations {
             };
         };
     };
-    read: {
+    getAssistantSession: {
         parameters: {
             query?: never;
             header?: never;
@@ -5402,7 +5480,7 @@ export interface operations {
             };
         };
     };
-    delete_2: {
+    deleteAssistantSession: {
         parameters: {
             query?: never;
             header?: never;
@@ -5422,7 +5500,7 @@ export interface operations {
             };
         };
     };
-    rename: {
+    renameAssistantSession: {
         parameters: {
             query?: never;
             header?: never;
@@ -5470,7 +5548,7 @@ export interface operations {
             };
         };
     };
-    cancel: {
+    cancelAssistantTurn: {
         parameters: {
             query?: {
                 attempt_id?: string;
@@ -5509,6 +5587,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    updateAssistantModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ModelVO"];
+                };
+            };
+        };
+    };
+    getAssistantCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Capabilities"];
+                };
             };
         };
     };

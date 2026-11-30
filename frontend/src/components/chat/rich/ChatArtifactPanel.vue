@@ -92,7 +92,7 @@ function downloadSource() {
             :key="artifact.id"
             :title="title"
             :srcdoc="srcdoc"
-            sandbox="allow-scripts"
+            sandbox=""
             referrerpolicy="no-referrer"
           />
         </WebPreview>

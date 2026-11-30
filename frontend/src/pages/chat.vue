@@ -1,28 +1,35 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { refDebounced, until } from "@vueuse/core";
-import { History, PlugZap } from "@lucide/vue";
+import { refDebounced, until, useLocalStorage, useMediaQuery } from "@vueuse/core";
+import { AtSign, BrainCircuit, Cpu, PanelLeftClose, PanelLeftOpen, Slash } from "@lucide/vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import {
+  listAssistantCapabilities,
   listAssistantConversations,
   setAssistantFeedback,
   type AssistantFeedback,
+  type AssistantReasoningEffort,
   type AssistantTurn,
 } from "~/api/assistantChat";
 import { notifyError } from "~/api/http";
 import { listMcpServices, type McpServiceVO } from "~/api/mcp-service";
 import { assistantChatKeys } from "~/api/query-keys";
 import { Suggestion } from "~/components/ai-elements/suggestion";
+import ChatCommandTextarea from "~/components/chat/ChatCommandTextarea.vue";
 import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatHistory from "~/components/chat/ChatHistory.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
+import type { ChatArtifact } from "~/components/chat/rich/chatArtifact";
 import { useAssistantChat } from "~/composables/useAssistantChat";
 import { useAuthStore } from "~/stores/auth";
 import { copyToClipboard } from "~/utils/clipboard";
 
+const ChatArtifactPanel = defineAsyncComponent(
+  () => import("~/components/chat/rich/ChatArtifactPanel.vue"),
+);
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
@@ -35,14 +42,28 @@ const keyword = refDebounced(
   250,
 );
 const historyOpen = ref(false);
+const compactHistory = useMediaQuery("(max-width: 960px)");
+const historyCollapsed = useLocalStorage("xiaoai.chat.history-collapsed", false);
+const historyVisible = computed(() =>
+  compactHistory.value ? historyOpen.value : !historyCollapsed.value,
+);
+const historyPanel = ref<InstanceType<typeof ChatHistory>>();
+const commandInput = ref<InstanceType<typeof ChatCommandTextarea>>();
 const loadFailed = ref(false);
 const loadAttempt = ref(0);
 const serviceId = ref<string>();
+const modelId = ref<string>();
+const reasoningEffort = ref<AssistantReasoningEffort>();
 const editTarget = ref<AssistantTurn>();
 const editedText = ref("");
 const editorOpen = ref(false);
 const feedbackPending = ref(new Set<string>());
 const historyControl = ref<{ $el: HTMLElement }>();
+const artifact = shallowRef<ChatArtifact>();
+const artifactRegion = ref<HTMLElement>();
+const replacesMain = useMediaQuery("(max-width: 1279px)");
+const previewOnly = computed(() => !!artifact.value && replacesMain.value);
+let previewOpener: HTMLElement | undefined;
 const prompts = ["suggestion1", "suggestion2", "suggestion3"] as const;
 
 const history = useQuery({
@@ -50,6 +71,20 @@ const history = useQuery({
   queryFn: ({ signal }) => listAssistantConversations(keyword.value || undefined, signal),
   enabled: computed(() => !!auth.user),
 });
+const capabilities = useQuery({
+  queryKey: computed(() => assistantChatKeys.capabilities(auth.user?.id)),
+  queryFn: ({ signal }) => listAssistantCapabilities(signal),
+  enabled: computed(() => !!auth.user),
+});
+const commandsEnabled = computed(() => capabilities.data.value?.commands_enabled === true);
+const mcpEnabled = computed(() => capabilities.data.value?.mcp_enabled === true);
+const models = computed(() => capabilities.data.value?.models ?? []);
+const effectiveModel = computed(() =>
+  modelId.value
+    ? models.value.find(({ id }) => id === modelId.value)
+    : models.value.find(({ is_default }) => is_default),
+);
+const efforts = computed(() => effectiveModel.value?.reasoning_efforts ?? []);
 const services = useQuery({
   queryKey: computed(() => assistantChatKeys.services(auth.user?.id)),
   queryFn: async ({ signal }) => {
@@ -60,7 +95,7 @@ const services = useQuery({
       if (items.length >= response.total || response.data.length === 0) return items;
     }
   },
-  enabled: computed(() => !!auth.user),
+  enabled: computed(() => !!auth.user && mcpEnabled.value),
 });
 
 const {
@@ -90,14 +125,17 @@ const {
   stop,
 } = useAssistantChat({
   traceEnabled: true,
-  context: () => (serviceId.value ? { mcp_service_id: serviceId.value } : undefined),
+  context: () =>
+    mcpEnabled.value && serviceId.value ? { mcp_service_id: serviceId.value } : undefined,
+  modelOptions: () => ({ model_id: modelId.value, reasoning_effort: reasoningEffort.value }),
   historyChanged: () => {
     void queryClient.invalidateQueries({ queryKey: assistantChatKeys.histories(auth.user?.id) });
   },
   conversationCreated: (id) => {
-    void navigate(id, true);
+    if (router.currentRoute.value.path === "/chat" && !requestedId.value) void navigate(id, true);
   },
   conversationDeleted: () => {
+    clearPreview();
     void navigate(undefined, true);
   },
 });
@@ -119,6 +157,7 @@ watch(
     onCleanup(() => controller.abort());
     historyOpen.value = false;
     editorOpen.value = false;
+    clearPreview();
     loadFailed.value = false;
     if (busy.value) {
       stop();
@@ -134,6 +173,26 @@ watch(
   { immediate: true },
 );
 
+watch(mcpEnabled, (enabled) => {
+  if (!enabled) serviceId.value = undefined;
+});
+
+watch(models, (items) => {
+  if (modelId.value && !items.some(({ id }) => id === modelId.value)) modelId.value = undefined;
+});
+
+watch(
+  () => effectiveModel.value?.id,
+  () => {
+    reasoningEffort.value = undefined;
+  },
+);
+
+watch(efforts, () => {
+  if (reasoningEffort.value && !efforts.value.includes(reasoningEffort.value))
+    reasoningEffort.value = undefined;
+});
+
 watch(services.data, (items) => {
   if (items && !items.some(({ id }) => id === serviceId.value)) serviceId.value = undefined;
 });
@@ -144,7 +203,8 @@ function navigate(id?: string, replace = false) {
 }
 
 function startNew() {
-  historyOpen.value = false;
+  clearPreview();
+  if (compactHistory.value && historyOpen.value) void closeHistory();
   if (requestedId.value) void navigate();
   else {
     newChat(true);
@@ -153,12 +213,24 @@ function startNew() {
 }
 
 function selectConversation(id: string) {
-  historyOpen.value = false;
+  if (compactHistory.value && historyOpen.value) void closeHistory();
   void navigate(id);
 }
 
+async function toggleHistory() {
+  if (historyVisible.value) {
+    await closeHistory();
+    return;
+  }
+  if (compactHistory.value) historyOpen.value = true;
+  else historyCollapsed.value = false;
+  await nextTick();
+  historyPanel.value?.focusSearch();
+}
+
 async function closeHistory() {
-  historyOpen.value = false;
+  if (compactHistory.value) historyOpen.value = false;
+  else historyCollapsed.value = true;
   await nextTick();
   historyControl.value?.$el.focus();
 }
@@ -186,7 +258,10 @@ async function retry(turn: AssistantTurn) {
       return;
     }
   }
-  if (current.value === id) await send(true, turn.message, turn.id);
+  if (current.value === id) {
+    clearPreview();
+    await send(true, turn.message, turn.id);
+  }
 }
 
 function openEditor(turn: AssistantTurn) {
@@ -198,7 +273,30 @@ function openEditor(turn: AssistantTurn) {
 function resend() {
   if (!editTarget.value) return;
   editorOpen.value = false;
+  clearPreview();
   void send(false, editedText.value, editTarget.value.id);
+}
+
+async function openPreview(item: ChatArtifact) {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && !artifactRegion.value?.contains(focused)) {
+    previewOpener = focused;
+  }
+  artifact.value = item;
+  await nextTick();
+  artifactRegion.value?.focus();
+}
+
+function clearPreview() {
+  artifact.value = undefined;
+  previewOpener = undefined;
+}
+
+async function closePreview() {
+  const opener = previewOpener;
+  clearPreview();
+  await nextTick();
+  opener?.focus();
 }
 
 async function copyReply(turn: AssistantTurn) {
@@ -224,11 +322,17 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
 </script>
 
 <template>
-  <div class="chat-workspace">
+  <div
+    class="chat-workspace"
+    :class="{ 'with-preview': artifact, 'history-collapsed': !historyVisible }"
+  >
     <ChatHistory
+      v-show="historyVisible"
+      ref="historyPanel"
       v-model="search"
       class="chat-history"
       :class="{ 'is-open': historyOpen }"
+      :inert="previewOnly"
       :items="history.data.value ?? []"
       :active-id="requestedId"
       :busy="busy || loading"
@@ -244,19 +348,22 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
     <section
       class="chat-main"
       :class="{ 'history-open': historyOpen }"
+      :inert="previewOnly"
       aria-labelledby="chat-title"
     >
       <header class="chat-header">
         <el-button
           ref="historyControl"
           class="history-control"
+          :title="t(historyVisible ? 'assistantChat.hideHistory' : 'assistantChat.history')"
           text
-          :aria-label="t('assistantChat.history')"
-          :aria-expanded="historyOpen"
+          :aria-label="t(historyVisible ? 'assistantChat.hideHistory' : 'assistantChat.history')"
+          :aria-expanded="historyVisible"
           aria-controls="chat-history"
-          @click="historyOpen = !historyOpen"
+          @click="toggleHistory"
         >
-          <History :size="19" />
+          <PanelLeftClose v-if="historyVisible" :size="18" />
+          <PanelLeftOpen v-else :size="18" />
         </el-button>
         <h1 id="chat-title" class="truncate text-sm font-semibold">
           {{ switching ? t("assistantChat.title") : title }}
@@ -288,6 +395,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           :rerunning="rerunning"
           :rerun-results="rerunResults"
           :feedback-pending="feedbackPending"
+          :queries-disabled="!mcpEnabled"
           content-class="mx-auto w-full max-w-3xl gap-6 px-5 py-6 sm:px-6"
           full-page
           @decide="decide"
@@ -296,6 +404,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           @edit="openEditor"
           @retry="retry"
           @feedback="feedback"
+          @preview="openPreview"
         >
           <template #empty>
             <div class="mx-auto flex max-w-xl flex-col items-center gap-3 py-8 text-center">
@@ -303,7 +412,13 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
                 {{ t("assistantChat.welcome") }}
               </h2>
               <p class="text-sm leading-relaxed text-muted-foreground">
-                {{ t("assistantChat.welcomeDetail") }}
+                {{
+                  t(
+                    mcpEnabled
+                      ? "assistantChat.welcomeDetail"
+                      : "assistantChat.welcomeDetailWithoutMcp",
+                  )
+                }}
               </p>
               <div class="mt-3 flex flex-wrap justify-center gap-2">
                 <Suggestion
@@ -325,40 +440,121 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
             @send="send(false, $event)"
             @stop="stop"
           >
+            <template #textarea>
+              <ChatCommandTextarea
+                ref="commandInput"
+                :disabled="busy || loading || switching"
+                :commands-enabled="commandsEnabled"
+                :mentions-enabled="mcpEnabled"
+                :services="services.data.value ?? []"
+                @mention="serviceId = $event"
+              />
+            </template>
             <template #tools>
-              <el-select
-                v-model="serviceId"
-                class="service-select"
-                clearable
-                filterable
-                size="small"
-                :aria-label="t('assistantChat.service')"
-                :placeholder="t('assistantChat.service')"
-                :no-data-text="t('assistantChat.noServices')"
-                :loading="services.isPending.value"
-                :disabled="busy || loading || switching || services.isError.value"
-              >
-                <template #prefix><PlugZap :size="14" /></template>
-                <el-option
-                  v-for="item in services.data.value"
-                  :key="item.id"
-                  :value="item.id"
-                  :label="item.name"
-                />
-              </el-select>
-              <el-button
-                v-if="services.isError.value"
-                link
-                size="small"
-                type="primary"
-                @click="services.refetch()"
-                >{{ t("assistantChat.serviceFailed") }} · {{ t("common.refresh") }}</el-button
-              >
+              <div class="agent-controls" @click.stop>
+                <el-select
+                  v-if="models.length"
+                  v-model="modelId"
+                  class="model-select"
+                  filterable
+                  clearable
+                  size="small"
+                  :disabled="busy || loading || switching"
+                  :aria-label="t('assistantChat.model')"
+                  :placeholder="effectiveModel?.name ?? t('assistantChat.defaultModel')"
+                >
+                  <template #prefix><Cpu :size="13" /></template>
+                  <el-option
+                    v-for="model in models"
+                    :key="model.id"
+                    :value="model.id"
+                    :label="model.name"
+                  >
+                    <span class="mr-3">{{ model.name }}</span>
+                    <span class="text-xs text-muted-foreground">{{ model.provider_name }}</span>
+                  </el-option>
+                </el-select>
+                <el-select
+                  v-if="efforts.length"
+                  v-model="reasoningEffort"
+                  class="effort-select"
+                  size="small"
+                  clearable
+                  :disabled="busy || loading || switching"
+                  :aria-label="t('assistantChat.reasoningEffort')"
+                  :placeholder="
+                    t(
+                      effectiveModel?.default_reasoning_effort
+                        ? `assistantChat.effort.${effectiveModel.default_reasoning_effort}`
+                        : 'assistantChat.reasoningEffort',
+                    )
+                  "
+                >
+                  <template #prefix><BrainCircuit :size="13" /></template>
+                  <el-option
+                    v-for="effort in efforts"
+                    :key="effort"
+                    :value="effort"
+                    :label="t(`assistantChat.effort.${effort}`)"
+                  />
+                </el-select>
+                <el-select
+                  v-if="mcpEnabled"
+                  v-model="serviceId"
+                  class="service-select"
+                  clearable
+                  filterable
+                  size="small"
+                  :aria-label="t('assistantChat.service')"
+                  :placeholder="t('assistantChat.service')"
+                  :no-data-text="t('assistantChat.noServices')"
+                  :loading="services.isPending.value"
+                  :disabled="busy || loading || switching || services.isError.value"
+                >
+                  <template #prefix><AtSign :size="13" /></template>
+                  <el-option
+                    v-for="item in services.data.value"
+                    :key="item.id"
+                    :value="item.id"
+                    :label="item.name"
+                  />
+                </el-select>
+                <button
+                  v-if="commandsEnabled"
+                  type="button"
+                  class="command-button"
+                  :disabled="busy || loading || switching"
+                  :aria-label="t('assistantChat.commandMenu')"
+                  :title="t('assistantChat.commandMenu')"
+                  @click="commandInput?.openCommands()"
+                >
+                  <Slash :size="13" />
+                </button>
+                <el-button
+                  v-if="capabilities.isError.value || (mcpEnabled && services.isError.value)"
+                  link
+                  size="small"
+                  type="primary"
+                  @click="capabilities.isError.value ? capabilities.refetch() : services.refetch()"
+                >
+                  {{ t("common.refresh") }}
+                </el-button>
+              </div>
             </template>
           </ChatComposer>
         </div>
       </template>
     </section>
+    <aside
+      v-if="artifact"
+      ref="artifactRegion"
+      class="chat-preview"
+      tabindex="-1"
+      :aria-label="t('assistantChat.artifactPreview')"
+      @keydown.esc.stop="closePreview"
+    >
+      <ChatArtifactPanel :artifact="artifact" @close="closePreview" />
+    </aside>
     <el-dialog v-model="editorOpen" :title="t('assistantChat.editTurn')" width="min(36rem, 92vw)">
       <el-input
         v-model="editedText"
@@ -414,8 +610,12 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
   border-bottom: 1px solid var(--border);
 }
 
+.chat-workspace.history-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .history-control {
-  display: none;
+  display: inline-flex;
 }
 
 .chat-composer {
@@ -425,8 +625,72 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
   padding: 0 1.25rem 1rem;
 }
 
+.chat-composer :deep([data-slot="input-group"]) {
+  overflow: visible;
+}
+
+.agent-controls {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.model-select,
 .service-select {
-  width: min(12rem, 55vw);
+  width: min(11rem, 39vw);
+}
+
+.effort-select {
+  width: 7.5rem;
+}
+
+.command-button {
+  display: grid;
+  width: 1.75rem;
+  height: 1.5rem;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+}
+
+.command-button:not(:disabled):hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.command-button:disabled {
+  opacity: 0.55;
+}
+
+.chat-preview {
+  min-width: 0;
+  min-height: 0;
+  padding: 0.75rem;
+  border-left: 1px solid var(--border);
+  background: var(--background);
+}
+
+@media (min-width: 1280px) {
+  .chat-workspace.with-preview {
+    grid-template-columns: 15rem minmax(0, 1fr) minmax(20rem, min(34vw, 38rem));
+  }
+
+  .chat-workspace.with-preview.history-collapsed {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, min(34vw, 38rem));
+  }
+}
+
+@media (max-width: 1279px) {
+  .chat-preview {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    border-left: 0;
+  }
 }
 
 @media (max-width: 960px) {

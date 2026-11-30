@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import {
   cancelAssistantTurn,
+  createAssistantConversation,
   listAssistantCapabilities,
   listAssistantConversations,
   readAssistantEvents,
@@ -28,6 +29,29 @@ it("reads assistant events across UTF-8 and CRLF boundaries and skips heartbeat 
     { name: "delta", data: '{"text":"良率"}' },
     { name: "done", data: "{}" },
   ]);
+});
+
+it("can cancel conversation creation without changing the existing call", async () => {
+  const request = vi.spyOn(http, "post").mockResolvedValue({ id: "created" });
+  try {
+    const signal = new AbortController().signal;
+    await createAssistantConversation(signal);
+    await createAssistantConversation();
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/v1/assistant/sessions",
+      undefined,
+      expect.objectContaining({ signal }),
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      "/v1/assistant/sessions",
+      undefined,
+      expect.objectContaining({ signal: undefined }),
+    );
+  } finally {
+    request.mockRestore();
+  }
 });
 
 it("gives query reruns the same client timeout as streamed turns", async () => {
@@ -180,7 +204,7 @@ it("passes model selection, capability cancellation and explicit default clearin
   const get = vi
     .spyOn(http, "get")
     .mockResolvedValue({ models: [], commands_enabled: true, mcp_enabled: true });
-  const patch = vi.spyOn(http, "patch").mockResolvedValue({});
+  const patch = vi.spyOn(http, "patch").mockResolvedValue({ chat_capable: true });
   const put = vi.spyOn(http, "put").mockResolvedValue(undefined);
   const post = vi.spyOn(http, "post").mockResolvedValueOnce(
     new ReadableStream({
@@ -193,11 +217,12 @@ it("passes model selection, capability cancellation and explicit default clearin
   try {
     const abort = new AbortController();
     await listAssistantCapabilities(abort.signal);
-    await updateAssistantModel("model/1", {
+    const model = await updateAssistantModel("model/1", {
       enabled: false,
       reasoning_efforts: [],
       default_reasoning_effort: null,
     });
+    expect(model.chat_capable).toBe(true);
     await updateAssistantSettings({
       system_prompt: null,
       max_rounds: null,

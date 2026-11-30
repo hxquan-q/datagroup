@@ -13,6 +13,7 @@ import {
   type AssistantContext,
   type AssistantConversation,
   type AssistantProposal,
+  type AssistantReasoningEffort,
   type AssistantResult,
   type AssistantToolEvent,
   type AssistantTurn,
@@ -25,6 +26,7 @@ interface Options {
   conversationCreated?: (id: string) => void;
   conversationDeleted?: () => void;
   traceEnabled?: boolean;
+  modelOptions?: () => { model_id?: string; reasoning_effort?: AssistantReasoningEffort };
 }
 
 export function useAssistantChat(options: Options) {
@@ -54,9 +56,8 @@ export function useAssistantChat(options: Options) {
   const conflicts = ref(new Set<string>());
   const rerunning = ref(new Set<string>());
   const rerunResults = ref<Record<string, AssistantResult[]>>({});
-  let active: AbortController | undefined;
+  let stopCurrent: (() => void) | undefined;
   let reading: AbortSignal | undefined;
-  let canceling: Promise<void> | undefined;
   let stopped = false;
   async function resume(id: string, signal?: AbortSignal) {
     if (busy.value || (loading.value && !reading?.aborted)) return;
@@ -133,10 +134,11 @@ export function useAssistantChat(options: Options) {
     const target = turnId === undefined ? -1 : turns.value.findIndex((turn) => turn.id === turnId);
     if (turnId !== undefined && target < 0) return;
     const previousCount = turns.value.length;
-    const context = options.context();
+    const context = !retry && turnId === undefined ? options.context() : undefined;
+    const modelOptions = options.modelOptions?.();
     const controller = new AbortController();
     busy.value = true;
-    active = controller;
+    stopCurrent = () => controller.abort();
     stopped = false;
     notice.value = "";
     if (target >= 0) {
@@ -147,19 +149,28 @@ export function useAssistantChat(options: Options) {
       inFlight.value = message;
     }
     let id = current.value;
+    let readyDeadline: ReturnType<typeof setTimeout> | undefined;
+    let stopDeadline: ReturnType<typeof setTimeout> | undefined;
+    let canceling: Promise<void> | undefined;
     try {
       if (!id) {
-        const created = await createAssistantConversation();
+        const created = await createAssistantConversation(controller.signal);
+        controller.signal.throwIfAborted();
         id = current.value = created.id;
         currentTitle.value = created.title;
         options.conversationCreated?.(created.id);
         conversations.value = [created, ...conversations.value];
       }
-      if (controller.signal.aborted) throw new Error();
+      const conversationId = id;
+      // Wait briefly for the owned attempt ID; abort the connection if no ID arrives.
+      readyDeadline = setTimeout(() => controller.abort(), 15_000);
+      stopCurrent = () => {
+        stopDeadline = setTimeout(() => controller.abort(), 2_000);
+      };
       const result = await streamAssistantTurn(
         retry
-          ? { conversation_id: id, retry: true, turn_id: turnId }
-          : { conversation_id: id, message, context, turn_id: turnId },
+          ? { conversation_id: id, retry: true, turn_id: turnId, ...modelOptions }
+          : { conversation_id: id, message, context, turn_id: turnId, ...modelOptions },
         controller,
         (delta) => {
           activeTool.value = "";
@@ -168,22 +179,33 @@ export function useAssistantChat(options: Options) {
         (tool) => {
           activeTool.value = tool;
         },
-        options.traceEnabled
-          ? {
-              onReasoning: (text) => {
-                trace.value.reasoning += text;
-              },
-              onToolEvent: (event) => {
-                const index = trace.value.tools.findIndex(({ id }) => id === event.id);
-                if (index < 0) trace.value.tools.push(event);
-                else
-                  trace.value.tools[index] = {
-                    ...event,
-                    arguments: event.arguments ?? trace.value.tools[index]?.arguments,
-                  };
-              },
-            }
-          : undefined,
+        {
+          onReady: (attemptId) => {
+            clearTimeout(readyDeadline);
+            clearTimeout(stopDeadline);
+            stopCurrent = () => {
+              canceling = cancelAssistantTurn(conversationId, attemptId).catch((error) => {
+                notifyError(error, t("common.operationFailed"));
+              });
+              controller.abort();
+            };
+            if (stopped) stopCurrent();
+          },
+          ...(options.traceEnabled && {
+            onReasoning: (text: string) => {
+              trace.value.reasoning += text;
+            },
+            onToolEvent: (event: AssistantToolEvent) => {
+              const index = trace.value.tools.findIndex(({ id }) => id === event.id);
+              if (index < 0) trace.value.tools.push(event);
+              else
+                trace.value.tools[index] = {
+                  ...event,
+                  arguments: event.arguments ?? trace.value.tools[index]?.arguments,
+                };
+            },
+          }),
+        },
       );
       turns.value = [
         ...(target >= 0
@@ -217,8 +239,9 @@ export function useAssistantChat(options: Options) {
         }
       } else if (!retry && target < 0) restoreInput(message);
     } finally {
-      active = undefined;
-      canceling = undefined;
+      clearTimeout(readyDeadline);
+      clearTimeout(stopDeadline);
+      stopCurrent = undefined;
       pendingIndex.value = undefined;
       busy.value = false;
       draft.value = "";
@@ -230,13 +253,9 @@ export function useAssistantChat(options: Options) {
   }
 
   function stop() {
-    if (!active || active.signal.aborted) return;
+    if (!stopCurrent || stopped) return;
     stopped = true;
-    if (current.value)
-      canceling = cancelAssistantTurn(current.value).catch((error) => {
-        notifyError(error, t("common.operationFailed"));
-      });
-    active.abort();
+    stopCurrent();
   }
 
   async function decide(proposal: AssistantProposal, action: "apply" | "reject") {
@@ -272,7 +291,7 @@ export function useAssistantChat(options: Options) {
     composerRevision.value++;
   }
 
-  onUnmounted(() => active?.abort());
+  onUnmounted(stop);
 
   return {
     activeTool,

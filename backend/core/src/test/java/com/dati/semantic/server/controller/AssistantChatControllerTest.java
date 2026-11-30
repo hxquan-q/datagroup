@@ -8,6 +8,8 @@ import com.dati.base.exception.GlobalExceptionHandler;
 import com.dati.common.JsonUtils;
 import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
+import com.dati.semantic.domain.model.AssistantPageContext;
+import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.domain.model.AssistantTrace.Tool;
 import com.dati.semantic.domain.model.AssistantTrace.ToolEvent;
@@ -32,11 +34,13 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -45,11 +49,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class AssistantChatControllerTest {
     private final AssistantConfigService.BehaviorSettings behavior =
-        new AssistantConfigService.BehaviorSettings(null, 6, 125);
+        new AssistantConfigService.BehaviorSettings(null, 6, 125, true, true);
+    private final AssistantConfigService.ChatModel model = new AssistantConfigService.ChatModel(
+        new AssistantConfigService.EffectiveConfig("http://localhost/v1", null, "chosen", "database"), null);
 
     private AssistantConfigService config() {
         var config = mock(AssistantConfigService.class);
         when(config.behavior()).thenReturn(behavior);
+        when(config.resolveChat(null, null)).thenReturn(model);
         return config;
     }
     @Test
@@ -147,9 +154,9 @@ class AssistantChatControllerTest {
             .thenReturn(canceled, live);
         when(conversations.isActive("alice", live)).thenReturn(true);
         var reply = new AssistantChatService.ChatReply("answer", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
-        when(chat.chat(eq(List.of()), eq(null), eq(behavior), anyLong(), any(), any(), any())).thenAnswer(call -> {
-            Consumer<String> reasoning = call.getArgument(5);
-            Consumer<ToolEvent> tool = call.getArgument(6);
+        when(chat.chat(eq(List.of()), eq(null), eq(model), eq(behavior), anyLong(), any(), any(), any())).thenAnswer(call -> {
+            Consumer<String> reasoning = call.getArgument(6);
+            Consumer<ToolEvent> tool = call.getArgument(7);
             reasoning.accept("Analyzing");
             tool.accept(ToolEvent.start("safe-id", "list_subjects"));
             tool.accept(ToolEvent.end(new Tool("safe-id", "list_subjects", null, AssistantTrace.Status.succeeded, "summary", 1)));
@@ -172,6 +179,90 @@ class AssistantChatControllerTest {
                 "\"phase\":\"end\"", "\"status\":\"succeeded\"", "event:done");
         } finally {
             RequestContext.clear();
+            streams.close();
+        }
+    }
+
+    @Test
+    void capabilitiesRequireOnlyAuthenticationAndModelValidationPrecedesTheAttempt() throws Exception {
+        var conversations = mock(AssistantConversationService.class);
+        var config = config();
+        when(config.capabilities()).thenReturn(new AssistantConfigService.Capabilities(List.of(), false, true));
+        when(config.resolveChat("missing", AssistantReasoningEffort.high))
+            .thenThrow(new DatiException(ErrorCode.INVALID_PARAMETER, "model_id"));
+        var controller = new AssistantChatController(mock(AssistantChatService.class), conversations,
+            mock(AssistantProposalService.class), mock(AssistantTurnStream.class), mock(AssistantGovernedQuery.class), config);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("ordinary-user");
+        RequestContext.setUser(user);
+        try {
+            mvc.perform(get("/v1/assistant/capabilities"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.models").isEmpty())
+                .andExpect(jsonPath("$.commands_enabled").value(false))
+                .andExpect(jsonPath("$.mcp_enabled").value(true));
+            mvc.perform(post("/v1/assistant/chat").contentType("application/json").accept("text/event-stream")
+                    .content("""
+                        {"conversation_id":"c","message":"ask","model_id":"missing","reasoning_effort":"high"}
+                        """))
+                .andExpect(status().isBadRequest());
+            mvc.perform(post("/v1/assistant/chat").contentType("application/json").accept("text/event-stream")
+                    .content("""
+                        {"conversation_id":"c","message":"ask","reasoning_effort":0}
+                        """))
+                .andExpect(status().isBadRequest());
+            verifyNoInteractions(conversations);
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    @Test
+    void disablingMcpBlocksQueryRerunsButKeepsServiceContextForNewMessagesAndRetries() throws Exception {
+        var conversations = mock(AssistantConversationService.class);
+        var chat = mock(AssistantChatService.class);
+        var queries = mock(AssistantGovernedQuery.class);
+        var config = config();
+        var disabled = new AssistantConfigService.BehaviorSettings(null, 6, 125, false, false);
+        when(config.behavior()).thenReturn(disabled);
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("alice");
+        var stored = new AssistantConversationService.StartedTurn("c", "t", "attempt",
+            new AssistantPageContext(null, "old-service", null, null), List.of());
+        when(conversations.start("alice", "c", null, true, null, null, disabled.timeout())).thenReturn(stored);
+        when(conversations.start("alice", "c", "ask", false, null, stored.context(), disabled.timeout())).thenReturn(stored);
+        when(conversations.isActive("alice", stored)).thenReturn(true);
+        var reply = new AssistantChatService.ChatReply("answer", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
+        when(conversations.finish("alice", stored, reply)).thenReturn(new AssistantConversationService.TurnResult(null, true));
+        var streams = new AssistantTurnStream();
+        try {
+            var controller = new AssistantChatController(chat, conversations, mock(AssistantProposalService.class),
+                streams, queries, config);
+            var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+            RequestContext.setUser(user);
+            try {
+                mvc.perform(post("/v1/assistant/sessions/c/turns/t/queries/q")).andExpect(status().isBadRequest());
+                verifyNoInteractions(conversations, queries);
+
+                var catalogContext = stored.context();
+                when(chat.chat(eq(List.of()), eq(catalogContext), eq(model), eq(disabled), anyLong(), any(), any(), any()))
+                    .thenReturn(reply);
+                for (String body : List.of("""
+                    {"conversation_id":"c","message":"ask","context":{"mcp_service_id":"old-service"}}
+                    """, "{\"conversation_id\":\"c\",\"retry\":true}")) {
+                    var result = mvc.perform(post("/v1/assistant/chat").contentType("application/json")
+                            .accept("text/event-stream").content(body))
+                        .andExpect(request().asyncStarted()).andReturn();
+                    var response = mvc.perform(asyncDispatch(result)).andExpect(status().isOk()).andReturn().getResponse();
+                    assertThat(response.getContentAsString()).contains("event:done");
+                }
+                verify(chat, times(2)).chat(eq(List.of()), eq(catalogContext), eq(model), eq(disabled),
+                    anyLong(), any(), any(), any());
+                verifyNoInteractions(queries);
+            } finally {
+                RequestContext.clear();
+            }
+        } finally {
             streams.close();
         }
     }

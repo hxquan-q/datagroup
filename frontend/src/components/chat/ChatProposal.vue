@@ -60,7 +60,7 @@ const { t } = useI18n();
       <el-tag size="small" type="success">{{ t("assistantChat.status.APPLIED") }}</el-tag>
     </ConfirmationAccepted>
     <ConfirmationRejected>
-      <el-tag size="small" type="info">{{ t("assistantChat.status." + proposal.status) }}</el-tag>
+      <el-tag size="small" type="info">{{ t(`assistantChat.status.${proposal.status}`) }}</el-tag>
     </ConfirmationRejected>
   </Confirmation>
 </template>

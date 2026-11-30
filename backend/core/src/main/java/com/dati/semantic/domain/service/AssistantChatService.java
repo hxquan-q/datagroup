@@ -107,12 +107,12 @@ public class AssistantChatService {
      * the model produces a final reply.
      */
     public ChatReply chat(List<Map<String, String>> history, AssistantPageContext context,
-                          AssistantConfigService.BehaviorSettings behavior, long deadline,
+                          AssistantConfigService.ChatModel model, AssistantConfigService.BehaviorSettings behavior, long deadline,
                           Consumer<String> deltas, Consumer<String> onReasoning, Consumer<ToolEvent> onTool) {
-        if (!llmClient.configured()) {
+        if (!model.config().usable()) {
             return new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
         }
-        var scope = scopes.resolve(context);
+        var scope = scopes.resolve(context, behavior.mcpEnabled());
         var tools = new TurnTools(scope, deadline);
         List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt(behavior) + (context == null ? "" :
@@ -131,7 +131,7 @@ public class AssistantChatService {
         List<Proposal> proposals = new ArrayList<>();
         for (int round = 0; round < behavior.maxRounds(); round++) {
             AssistantChatLlmClient.ChatResult result =
-                llmClient.chat(messages, schemas, remaining(deadline), deltas, trace::reasoning);
+                llmClient.chat(model, messages, schemas, remaining(deadline), deltas, trace::reasoning);
             remaining(deadline);
             messages.add(result.rawAssistantMessage());
             if (result.toolCalls().isEmpty()) {

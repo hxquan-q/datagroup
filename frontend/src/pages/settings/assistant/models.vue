@@ -111,11 +111,11 @@ async function saveModel() {
   }
 }
 
-async function changeModel(model: ModelVO, action: "toggle" | "default" | "delete") {
+async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "default" | "delete") {
   busyModel.value = model.id;
   try {
-    if (action === "toggle") {
-      await updateAssistantModel(model.id, { enabled: !model.enabled });
+    if (action === "toggle" || action === "allowChat") {
+      await updateAssistantModel(model.id, { enabled: action === "allowChat" || !model.enabled });
     } else if (action === "default") {
       await setDefaultModel(model.id);
     } else {
@@ -141,6 +141,9 @@ function rowActions(model: ModelVO) {
   const disabled = !!busyModel.value;
   return [
     { label: settingsT("configureReasoning"), run: () => openModel(model), inline: true, disabled },
+    ...(model.enabled && !model.chat_capable
+      ? [{ label: settingsT("allowChat"), run: () => changeModel(model, "allowChat"), disabled }]
+      : []),
     ...(!model.is_default
       ? [
           {
@@ -227,6 +230,14 @@ function rowActions(model: ModelVO) {
               <el-tag v-if="row.is_default" size="small" effect="light">{{
                 settingsT("platformDefault")
               }}</el-tag>
+              <el-tag
+                v-if="row.enabled && !row.chat_capable"
+                size="small"
+                type="info"
+                effect="plain"
+              >
+                {{ settingsT("notAvailableInChat") }}
+              </el-tag>
             </div>
           </template>
         </el-table-column>

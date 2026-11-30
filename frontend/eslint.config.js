@@ -24,7 +24,7 @@ export default defineConfigWithVueTs(
   },
   {
     name: "app/ignores",
-    ignores: ["dist/**", "**/*.d.ts", "src/api/openapi.types.ts", ...VENDORED],
+    ignores: ["dist/**", "public/docs/**", "**/*.d.ts", "src/api/openapi.types.ts", ...VENDORED],
   },
   pluginVue.configs["flat/recommended"],
   vueTsConfigs.recommended,

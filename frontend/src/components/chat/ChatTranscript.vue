@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, defineAsyncComponent } from "vue";
 import { useI18n } from "vue-i18n";
 import type {
   AssistantFeedback,
@@ -19,6 +19,9 @@ import { Message, MessageContent, MessageResponse } from "~/components/ai-elemen
 import ChatProcess from "./ChatProcess.vue";
 import ChatTurn from "./ChatTurn.vue";
 import ChatViewport from "./ChatViewport.vue";
+import type { ChatArtifact } from "./rich/chatArtifact";
+
+const ChatRichResponse = defineAsyncComponent(() => import("./rich/ChatRichResponse.vue"));
 
 interface Props {
   turns: AssistantTurn[];
@@ -36,6 +39,7 @@ interface Props {
   fullPage?: boolean;
   trace?: { reasoning: string; tools: AssistantToolEvent[] };
   feedbackPending?: Set<string>;
+  queriesDisabled?: boolean;
 }
 const props = defineProps<Props>();
 const emit = defineEmits<{
@@ -45,9 +49,11 @@ const emit = defineEmits<{
   edit: [turn: AssistantTurn];
   retry: [turn: AssistantTurn];
   feedback: [turn: AssistantTurn, rating: NonNullable<AssistantFeedback>];
+  preview: [artifact: ChatArtifact];
 }>();
 const { t } = useI18n();
 const empty = computed(() => !props.turns.length && !props.busy && !props.loading && !props.notice);
+const displayedTurns = computed(() => (props.fullPage && props.loading ? [] : props.turns));
 const viewport = computed(() => (props.fullPage ? ChatViewport : Conversation));
 </script>
 
@@ -56,15 +62,20 @@ const viewport = computed(() => (props.fullPage ? ChatViewport : Conversation));
     :is="viewport"
     v-loading="loading"
     class="min-h-0 flex-1"
-    v-bind="fullPage ? { busy, loading, empty } : { ariaLabel: t('assistantChat.title') }"
+    v-bind="
+      fullPage
+        ? { busy, loading, empty, turns: displayedTurns }
+        : { ariaLabel: t('assistantChat.title') }
+    "
   >
     <ConversationContent :class="contentClass">
       <ConversationEmptyState v-if="empty" :class="fullPage && 'p-0'">
         <slot name="empty" />
       </ConversationEmptyState>
       <ChatTurn
-        v-for="turn in loading && fullPage ? [] : turns"
+        v-for="turn in displayedTurns"
         :key="turn.id"
+        :data-chat-turn-id="fullPage ? turn.id : undefined"
         :turn="turn"
         :show-failure="!busy && !notice"
         :proposal-busy="proposalBusy"
@@ -74,22 +85,26 @@ const viewport = computed(() => (props.fullPage ? ChatViewport : Conversation));
         :full-page="fullPage"
         :busy="busy || turn.status === 'RUNNING'"
         :feedback-pending="!!turn.reply_id && feedbackPending?.has(turn.reply_id)"
+        :queries-disabled="queriesDisabled"
         @decide="(proposal, action) => emit('decide', proposal, action)"
         @rerun="(turnId, queryId) => emit('rerun', turnId, queryId)"
         @copy="emit('copy', turn)"
         @edit="emit('edit', turn)"
         @retry="emit('retry', turn)"
         @feedback="emit('feedback', turn, $event)"
+        @preview="emit('preview', $event)"
       />
       <slot />
-      <Message v-if="inFlight" from="user"
-        ><MessageContent>{{ inFlight }}</MessageContent></Message
-      >
-      <Message v-if="busy" from="assistant">
-        <MessageContent>
+      <Message v-if="inFlight" from="user">
+        <MessageContent :class="fullPage ? 'whitespace-pre-wrap break-words' : undefined">
+          {{ inFlight }}
+        </MessageContent>
+      </Message>
+      <Message v-if="busy" from="assistant" :class="fullPage ? 'max-w-full' : undefined">
+        <MessageContent :class="fullPage ? 'w-full min-w-0' : undefined">
           <ChatProcess
             v-if="trace"
-            :active="!draft"
+            :active="!draft || trace.tools.some((tool) => !tool.status)"
             :reasoning="trace.reasoning"
             :tools="trace.tools"
             class="mb-3"
@@ -97,7 +112,14 @@ const viewport = computed(() => (props.fullPage ? ChatViewport : Conversation));
           <p v-else-if="activeTool" class="text-xs text-muted-foreground" role="status">
             {{ t("assistantChat.callingTool", { tool: activeTool }) }}
           </p>
-          <MessageResponse v-if="draft" :content="draft" />
+          <ChatRichResponse
+            v-if="draft && fullPage"
+            id="draft"
+            :text="draft"
+            :enable-artifacts="false"
+            streaming
+          />
+          <MessageResponse v-else-if="draft" :content="draft" />
           <Loader v-else-if="!trace" :size="16" :aria-label="t('assistantChat.thinking')" />
         </MessageContent>
       </Message>

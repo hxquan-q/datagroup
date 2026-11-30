@@ -38,6 +38,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/chat': RouteRecordInfo<
+      '/chat',
+      '/chat',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/datasources/': RouteRecordInfo<
       '/datasources/',
       '/datasources',
@@ -141,6 +148,9 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | '/settings/api-keys'
       | '/settings/assistant'
+      | '/settings/assistant/behavior'
+      | '/settings/assistant/models'
+      | '/settings/assistant/providers'
       | '/settings/network-access'
       | '/settings/playground'
     >,
@@ -154,6 +164,29 @@ declare module 'vue-router/auto-routes' {
     '/settings/assistant': RouteRecordInfo<
       '/settings/assistant',
       '/settings/assistant',
+      Record<never, never>,
+      Record<never, never>,
+      | '/settings/assistant/behavior'
+      | '/settings/assistant/models'
+      | '/settings/assistant/providers'
+    >,
+    '/settings/assistant/behavior': RouteRecordInfo<
+      '/settings/assistant/behavior',
+      '/settings/assistant/behavior',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/settings/assistant/models': RouteRecordInfo<
+      '/settings/assistant/models',
+      '/settings/assistant/models',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/settings/assistant/providers': RouteRecordInfo<
+      '/settings/assistant/providers',
+      '/settings/assistant/providers',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -249,6 +282,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/index.vue': {
       routes:
         | '/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/chat.vue': {
+      routes:
+        | '/chat'
       views:
         | never
       pathParamNames:
@@ -369,6 +410,9 @@ declare module 'vue-router/auto-routes' {
         | '/settings'
         | '/settings/api-keys'
         | '/settings/assistant'
+        | '/settings/assistant/behavior'
+        | '/settings/assistant/models'
+        | '/settings/assistant/providers'
         | '/settings/network-access'
         | '/settings/playground'
       views:
@@ -387,6 +431,33 @@ declare module 'vue-router/auto-routes' {
     'src/pages/settings/assistant.vue': {
       routes:
         | '/settings/assistant'
+        | '/settings/assistant/behavior'
+        | '/settings/assistant/models'
+        | '/settings/assistant/providers'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/settings/assistant/behavior.vue': {
+      routes:
+        | '/settings/assistant/behavior'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/settings/assistant/models.vue': {
+      routes:
+        | '/settings/assistant/models'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/settings/assistant/providers.vue': {
+      routes:
+        | '/settings/assistant/providers'
       views:
         | never
       pathParamNames:

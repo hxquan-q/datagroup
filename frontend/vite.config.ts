@@ -15,6 +15,9 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(process.env.VITE_APP_VERSION || pkg.version),
   },
+  optimizeDeps: {
+    include: ["dompurify", "shiki"],
+  },
   build: {
     rolldownOptions: {
       output: {
@@ -27,7 +30,7 @@ export default defineConfig({
   server: {
     allowedHosts: [".trycloudflare.com", ".preview.devinapps.com"],
     warmup: {
-      clientFiles: ["./src/pages/**/*.vue", "./src/components/**/*.vue"],
+      clientFiles: ["./src/main.ts", "./src/App.vue"],
     },
     proxy: {
       "/docs": {

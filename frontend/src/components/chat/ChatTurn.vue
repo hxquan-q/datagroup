@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Copy, Link, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "@lucide/vue";
@@ -19,6 +20,9 @@ import AssistantQueryResult from "~/components/assistant/AssistantQueryResult.vu
 import { assistantSourcePath } from "~/components/assistant/assistantRoute";
 import ChatProposal from "./ChatProposal.vue";
 import ChatProcess from "./ChatProcess.vue";
+import type { ChatArtifact } from "./rich/chatArtifact";
+
+const ChatRichResponse = defineAsyncComponent(() => import("./rich/ChatRichResponse.vue"));
 
 interface Props {
   turn: AssistantTurn;
@@ -30,6 +34,7 @@ interface Props {
   fullPage?: boolean;
   busy?: boolean;
   feedbackPending?: boolean;
+  queriesDisabled?: boolean;
 }
 defineProps<Props>();
 const emit = defineEmits<{
@@ -39,6 +44,7 @@ const emit = defineEmits<{
   edit: [];
   retry: [];
   feedback: [rating: NonNullable<AssistantFeedback>];
+  preview: [artifact: ChatArtifact];
 }>();
 const { t } = useI18n();
 </script>
@@ -46,20 +52,29 @@ const { t } = useI18n();
 <template>
   <article class="chat-turn flex min-w-0 flex-col gap-2">
     <Message from="user"
-      ><MessageContent>{{ turn.message }}</MessageContent></Message
+      ><MessageContent :class="fullPage ? 'whitespace-pre-wrap break-words' : undefined">
+        {{ turn.message }}
+      </MessageContent></Message
     >
     <Message
       v-if="turn.reply || (fullPage && (turn.trace?.reasoning || turn.trace?.tools.length))"
       from="assistant"
+      :class="fullPage ? 'max-w-full' : undefined"
     >
-      <MessageContent>
+      <MessageContent :class="fullPage ? 'w-full min-w-0' : undefined">
         <ChatProcess
           v-if="fullPage && turn.trace && (turn.trace.reasoning || turn.trace.tools.length)"
           :reasoning="turn.trace.reasoning"
           :tools="turn.trace.tools"
           class="mb-3"
         />
-        <MessageResponse v-if="turn.reply" :content="turn.reply" />
+        <ChatRichResponse
+          v-if="fullPage && turn.reply"
+          :text="turn.reply"
+          :id="turn.reply_id ?? turn.id"
+          @preview="emit('preview', $event)"
+        />
+        <MessageResponse v-else-if="turn.reply" :content="turn.reply" />
       </MessageContent>
     </Message>
     <p v-if="turn.status === 'FAILED' && showFailure" class="text-xs text-muted-foreground">
@@ -83,6 +98,7 @@ const { t } = useI18n();
     <AssistantQueryResult v-for="(result, i) in turn.artifacts.results" :key="i" :result="result" />
     <div v-for="query in turn.artifacts.queries" :key="query.id">
       <el-button
+        v-if="!queriesDisabled"
         link
         type="primary"
         :loading="rerunning.has(query.id)"

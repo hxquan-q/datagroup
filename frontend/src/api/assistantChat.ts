@@ -100,7 +100,8 @@ export const listAssistantCapabilities = (signal?: AbortSignal) =>
   get<AssistantCapabilities>(`${root}/capabilities`, undefined, signal);
 export const listAssistantConversations = (keyword?: string, signal?: AbortSignal) =>
   get<AssistantConversation[]>(conversations, { keyword }, signal);
-export const createAssistantConversation = () => post<AssistantConversation>(conversations);
+export const createAssistantConversation = (signal?: AbortSignal) =>
+  post<AssistantConversation>(conversations, undefined, signal);
 export const readAssistantConversation = (id: string, signal?: AbortSignal) =>
   get<{ conversation: AssistantConversation; turns: AssistantTurn[] }>(
     conversationUrl(id),
@@ -229,6 +230,7 @@ export interface ModelVO {
   model_name: string;
   is_default: boolean;
   enabled: boolean;
+  chat_capable: boolean;
   reasoning_efforts: AssistantReasoningEffort[];
   default_reasoning_effort: AssistantReasoningEffort | null;
 }

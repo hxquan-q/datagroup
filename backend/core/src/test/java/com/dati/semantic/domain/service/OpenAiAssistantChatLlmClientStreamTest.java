@@ -4,7 +4,6 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -24,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OpenAiAssistantChatLlmClientStreamTest {
 
     private HttpServer server;
+    private AssistantConfigService.ChatModel selected;
 
     @AfterEach
     void tearDown() {
@@ -47,10 +47,9 @@ class OpenAiAssistantChatLlmClientStreamTest {
     }
 
     private OpenAiAssistantChatLlmClient client(String baseUrl) {
-        AssistantConfigService configService = Mockito.mock(AssistantConfigService.class);
-        Mockito.when(configService.resolve()).thenReturn(
-            new AssistantConfigService.EffectiveConfig(baseUrl, "key", "model", "test"));
-        return new OpenAiAssistantChatLlmClient(new OpenAiAssistantModelAdapter(configService));
+        selected = new AssistantConfigService.ChatModel(
+            new AssistantConfigService.EffectiveConfig(baseUrl, "key", "model", "test"), null);
+        return new OpenAiAssistantChatLlmClient(new OpenAiAssistantModelAdapter(null));
     }
 
     @Test
@@ -66,7 +65,7 @@ class OpenAiAssistantChatLlmClientStreamTest {
         var client = client(startStub(sse));
         List<String> answer = new CopyOnWriteArrayList<>();
         List<String> reasoning = new CopyOnWriteArrayList<>();
-        var result = client.chat(List.of(), List.of(), Duration.ofSeconds(5), answer::add, reasoning::add);
+        var result = client.chat(selected, List.of(), List.of(), Duration.ofSeconds(5), answer::add, reasoning::add);
 
         assertThat(reasoning).containsExactly("Checking ", "the catalog");
         assertThat(answer).containsExactly("Found it");
@@ -87,7 +86,7 @@ class OpenAiAssistantChatLlmClientStreamTest {
         OpenAiAssistantChatLlmClient client = client(startStub(sse));
         List<String> deltas = new CopyOnWriteArrayList<>();
         AssistantChatLlmClient.ChatResult result = client.chat(
-            List.of(Map.of("role", "user", "content", "hi")), List.of(), Duration.ofSeconds(5), deltas::add, ignored -> {});
+            selected, List.of(Map.of("role", "user", "content", "hi")), List.of(), Duration.ofSeconds(5), deltas::add, ignored -> {});
         assertThat(deltas).containsExactly("Hello", " world");
         assertThat(result.content()).isEqualTo("Hello world");
         assertThat(result.toolCalls()).isEmpty();
@@ -106,7 +105,7 @@ class OpenAiAssistantChatLlmClientStreamTest {
             """;
         OpenAiAssistantChatLlmClient client = client(startStub(sse));
         AtomicReference<AssistantChatLlmClient.ChatResult> ref = new AtomicReference<>();
-        ref.set(client.chat(List.of(Map.of("role", "user", "content", "hi")), List.of(), Duration.ofSeconds(5), ignored -> {}, ignored -> {}));
+        ref.set(client.chat(selected, List.of(Map.of("role", "user", "content", "hi")), List.of(), Duration.ofSeconds(5), ignored -> {}, ignored -> {}));
         assertThat(ref.get().toolCalls()).hasSize(1);
         assertThat(ref.get().toolCalls().get(0).name()).isEqualTo("search_metrics");
         assertThat(ref.get().toolCalls().get(0).argumentsJson()).isEqualTo("{\"query\":\"fpy\"}");

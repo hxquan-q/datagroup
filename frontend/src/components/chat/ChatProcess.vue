@@ -57,15 +57,14 @@ function formatArguments(value: string) {
     class="min-w-0 max-w-none rounded-lg border border-border px-3 py-2"
   >
     <ChainOfThoughtHeader class="min-h-7">
-      {{
-        active || seconds
-          ? t("assistantChat.thinkingTime", { seconds })
-          : t("assistantChat.process")
-      }}
+      {{ seconds ? t("assistantChat.thinkingTime", { seconds }) : t("assistantChat.process") }}
     </ChainOfThoughtHeader>
     <ChainOfThoughtContent>
-      <p v-if="reasoning" class="whitespace-pre-wrap break-words text-sm text-muted-foreground">
-        {{ reasoning }}
+      <p
+        v-if="reasoning || (active && !tools.length)"
+        class="whitespace-pre-wrap break-words text-sm text-muted-foreground"
+      >
+        {{ t("assistantChat.reasoningProgress") }}
       </p>
       <ChainOfThoughtStep
         v-for="tool in tools"
