@@ -814,6 +814,7 @@ export default {
     retry: "Retry",
     stop: "Stop",
     stopped: "(generation stopped)",
+    noModels: "No models available",
     processTrace: "Process trace ({count} steps)",
     toolFailed: "Call failed",
     ioDetails: "Input/output details",

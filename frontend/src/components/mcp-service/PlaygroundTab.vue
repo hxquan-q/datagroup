@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useLocalStorage } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
-import { Check, Copy, FlaskConical, History, RotateCcw, Trash2 } from "@lucide/vue";
+import { Check, ChevronDown, Copy, FlaskConical, History, RotateCcw, Trash2 } from "@lucide/vue";
 import { notifyError } from "~/api/http";
 import { listModels, type ModelVO } from "~/api/assistantChat";
 import {
@@ -18,6 +18,7 @@ import {
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "~/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "~/components/ai-elements/message";
 import { Loader } from "~/components/ai-elements/loader";
+import { ModelSelector, ModelSelectorDialog, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorInput, ModelSelectorItem, ModelSelectorList, ModelSelectorTrigger } from "~/components/ai-elements/model-selector";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from "~/components/ai-elements/prompt-input";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
 import { ChainOfThought, ChainOfThoughtContent, ChainOfThoughtHeader, ChainOfThoughtStep } from "~/components/ai-elements/chain-of-thought";
@@ -106,6 +107,15 @@ const thinkingStrength = useLocalStorage("xiaoai.playground.thinkingStrength", "
     }
   } catch { /* model list unavailable (non-admin) — fall back to server default */ }
 })();
+const modelPickerOpen = ref(false);
+const currentModelName = computed(() => {
+  const hit = models.value.find(m => m.id === selectedModelId.value);
+  return hit ? hit.model_name : t("playground.defaultModel");
+});
+function pickModel(id: string) {
+  selectedModelId.value = id;
+  modelPickerOpen.value = false;
+}
 const input = ref("");
 const sending = ref(false);
 const composerRevision = ref(0);
@@ -340,14 +350,39 @@ function handleRetry(turnIdx: number) {
       </PromptInputBody>
       <PromptInputFooter>
         <div v-if="models.length" class="flex items-center">
-          <select
-            v-model="selectedModelId"
-            class="h-7 rounded-md border border-[var(--ep-border-color)] bg-transparent px-1.5 text-xs text-[var(--ep-text-color-secondary)] cursor-pointer"
-            :aria-label="t('playground.modelPicker')"
-          >
-            <option value="">{{ t("playground.defaultModel") }}</option>
-            <option v-for="m in models" :key="m.id" :value="m.id">{{ m.model_name }}</option>
-          </select>
+          <ModelSelector v-model:open="modelPickerOpen">
+            <ModelSelectorTrigger
+              class="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--ep-border-color)] bg-transparent px-2 text-xs text-[var(--ep-text-color-secondary)] cursor-pointer hover:text-foreground"
+              :aria-label="t('playground.modelPicker')"
+            >
+              {{ currentModelName }}
+              <ChevronDown :size="12" />
+            </ModelSelectorTrigger>
+            <ModelSelectorDialog>
+              <ModelSelectorInput :placeholder="t('playground.modelPicker')" />
+              <ModelSelectorList>
+                <ModelSelectorEmpty>{{ t("playground.noModels") }}</ModelSelectorEmpty>
+                <ModelSelectorGroup>
+                  <ModelSelectorItem
+                    value=""
+                    @select="pickModel('')"
+                  >
+                    <span>{{ t("playground.defaultModel") }}</span>
+                    <Check v-if="!selectedModelId" :size="13" class="ml-auto" />
+                  </ModelSelectorItem>
+                  <ModelSelectorItem
+                    v-for="m in models"
+                    :key="m.id"
+                    :value="m.model_name"
+                    @select="pickModel(m.id)"
+                  >
+                    <span>{{ m.model_name }}</span>
+                    <Check v-if="m.id === selectedModelId" :size="13" class="ml-auto" />
+                  </ModelSelectorItem>
+                </ModelSelectorGroup>
+              </ModelSelectorList>
+            </ModelSelectorDialog>
+          </ModelSelector>
         </div>
         <div class="flex-1" />
         <button

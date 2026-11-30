@@ -814,6 +814,7 @@ export default {
     retry: "重试",
     stop: "停止",
     stopped: "（已停止生成）",
+    noModels: "没有可用模型",
     processTrace: "执行过程（{count} 步）",
     toolFailed: "调用失败",
     ioDetails: "输入/输出详情",
