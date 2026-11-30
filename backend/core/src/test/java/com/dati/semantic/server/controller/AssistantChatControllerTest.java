@@ -73,7 +73,7 @@ class AssistantChatControllerTest {
         Object response;
         RequestContext.setUser(user);
         try {
-            response = controller.rerunQuery("conversation", "turn", "query");
+            response = controller.rerunQuery("conversation", "turn", "query", null);
         } finally {
             RequestContext.clear();
         }
