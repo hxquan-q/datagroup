@@ -400,9 +400,7 @@ onMounted(() => {
         <template #default="{ row }">
           <div class="flex flex-col items-center gap-1">
             <el-tag :type="statusType(row.last_status)" size="small">{{ resultLabel(row) }}</el-tag>
-            <el-tooltip v-if="isMetricStale(row)" :content="t('validation.staleHint')" placement="top">
-              <span class="stale-warning">{{ t("validation.stale") }}</span>
-            </el-tooltip>
+            <span v-if="isMetricStale(row)" class="stale-warning">{{ t("validation.stale") }}</span>
           </div>
         </template>
       </el-table-column>
@@ -464,10 +462,9 @@ onMounted(() => {
             <div v-if="metricParameters.length" class="grid grid-cols-1 gap-4 md:grid-cols-2">
               <el-form-item v-for="parameter in metricParameters" :key="parameter.name" :label="parameter.name" :required="parameter.required">
                 <ParameterInput v-model="structuredArguments[parameter.name]" :parameter="parameter" />
-                <div v-if="parameter.description" class="mt-1 text-xs text-[var(--ep-text-color-secondary)]">{{ parameter.description }}</div>
               </el-form-item>
             </div>
-            <el-alert v-else type="info" :closable="false" :title="t('validation.noMetricParameters')" />
+            <p v-else class="text-sm text-[var(--ep-text-color-secondary)]">{{ t("validation.noMetricParameters") }}</p>
           </template>
           <el-form-item v-else :label="t('validation.argumentsJson')">
             <el-input v-model="form.argumentsJson" type="textarea" :rows="7" class="font-mono" />
@@ -492,13 +489,12 @@ onMounted(() => {
         <template v-if="form.assertion_type === 'METRIC_VALUE'">
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <el-form-item :label="t('validation.absoluteTolerance')">
-              <el-input v-model="form.absolute_tolerance" placeholder="0" maxlength="128" />
+              <el-input v-model="form.absolute_tolerance" maxlength="128" />
             </el-form-item>
             <el-form-item :label="t('validation.relativeTolerance')">
-              <el-input v-model="form.relative_tolerance" placeholder="0.01" maxlength="128" />
+              <el-input v-model="form.relative_tolerance" maxlength="128" />
             </el-form-item>
           </div>
-          <p class="mb-4 text-xs text-[var(--ep-text-color-secondary)]">{{ t("validation.metricValueHint") }}</p>
         </template>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <el-form-item :label="t('validation.dimensions')">

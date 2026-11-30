@@ -80,20 +80,18 @@ async function apply(item: AssistantDraftItem) {
   <section class="p-5 flex flex-col gap-4">
     <header>
       <h2 class="text-lg font-bold">{{ t("assistant.dictionary") }}</h2>
-      <p class="text-sm text-[var(--ep-text-color-secondary)]">{{ t("assistant.dictionaryDescription") }}</p>
     </header>
     <form class="flex flex-col gap-4" @submit.prevent="preview">
       <label class="flex flex-col gap-2 text-sm">
         {{ t("assistant.uploadDict") }}
         <input class="max-w-full" type="file" accept=".xlsx" :disabled="loading || !!applying" @change="selectFile" />
       </label>
-      <el-alert v-if="invalidFile" :title="t('assistant.invalidDictionary')" type="warning" :closable="false" />
-      <el-input v-model="instructions" type="textarea" :rows="3" :aria-label="t('assistant.instructionsPlaceholder')"
-        :placeholder="t('assistant.instructionsPlaceholder')" />
+      <p v-if="invalidFile" role="alert" class="text-sm text-[var(--ep-color-danger)]">{{ t("assistant.invalidDictionary") }}</p>
+      <el-input v-model="instructions" type="textarea" :rows="3" :aria-label="t('assistant.instructions')" />
       <el-button class="self-start" type="primary" native-type="submit" :loading="loading"
         :disabled="!!applying || (!file && !instructions.trim())">{{ t("assistant.generate") }}</el-button>
     </form>
-    <el-alert v-if="modelMissing" :title="t('assistant.llmMissing')" type="info" :closable="false" />
+    <p v-if="modelMissing" class="text-sm text-[var(--ep-text-color-secondary)]">{{ t("assistant.llmMissing") }}</p>
     <el-empty v-if="previewed && !items.length" :description="t('assistant.empty')" />
     <el-table v-if="items.length" :data="items">
       <el-table-column prop="target_key" :label="t('common.name')" min-width="160" show-overflow-tooltip />

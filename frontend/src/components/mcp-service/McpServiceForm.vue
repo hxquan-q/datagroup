@@ -85,11 +85,9 @@ defineExpose({
     <el-form-item :label="t('mcpService.serviceCode')" prop="code">
       <el-input
         v-model="modelValue.code"
-        :placeholder="'my-service'"
         maxlength="64"
         show-word-limit
       />
-      <div class="form-hint">{{ t("mcpService.codeHint") }}</div>
     </el-form-item>
     <el-form-item :label="t('common.name')" prop="name">
       <el-input
@@ -119,10 +117,4 @@ defineExpose({
   font-weight: 600;
 }
 
-.form-hint {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--ep-text-color-secondary);
-  line-height: 1.4;
-}
 </style>

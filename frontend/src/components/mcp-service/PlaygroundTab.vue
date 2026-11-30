@@ -27,7 +27,6 @@ interface ChatTurn {
 const turns = ref<ChatTurn[]>([]);
 const input = ref("");
 const sending = ref(false);
-const inFlight = ref("");
 const composerRevision = ref(0);
 
 function toolState(call: PlaygroundToolCallTrace) {
@@ -44,7 +43,6 @@ async function handleSend(text?: string) {
   input.value = "";
   composerRevision.value++;
   sending.value = true;
-  inFlight.value = message;
 
   // Backend accepts at most 40 history entries; cap to the most recent exchanges.
   const history: PlaygroundHistoryMessage[] = turns.value.slice(-20).map((turn) => ({
@@ -93,7 +91,6 @@ async function handleSend(text?: string) {
     notifyError(error, t("playground.sendFailed"));
   } finally {
     sending.value = false;
-    inFlight.value = "";
   }
 }
 
@@ -104,8 +101,7 @@ function handleReset() {
 
 <template>
   <div class="flex flex-col h-full min-h-[420px] max-w-3xl mx-auto w-full">
-    <div class="flex items-center justify-between pb-2 flex-shrink-0">
-      <span class="text-xs text-[var(--ep-text-color-secondary)]">{{ t("playground.hint") }}</span>
+    <div class="flex items-center justify-end pb-2 flex-shrink-0">
       <el-button link type="primary" :disabled="turns.length === 0" @click="handleReset">
         <RotateCcw :size="13" class="mr-1" />{{ t("playground.reset") }}
       </el-button>

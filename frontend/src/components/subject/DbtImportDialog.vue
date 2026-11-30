@@ -133,10 +133,9 @@ async function apply() {
     :show-close="!applying"
   >
     <div class="flex flex-col gap-4">
-      <p class="text-sm text-[var(--ep-text-color-secondary)]">{{ t("dbtImport.intro") }}</p>
       <el-form-item :label="t('dbtImport.yamlLabel')" label-position="top" class="!mb-0">
         <el-input v-model="yaml" type="textarea" :rows="6" :maxlength="maxLength" :disabled="busy"
-          :placeholder="t('dbtImport.yamlPlaceholder')" class="font-mono" />
+          class="font-mono" />
       </el-form-item>
       <div class="flex flex-wrap gap-2">
         <input ref="input" type="file" accept=".yml,.yaml,text/yaml,application/yaml" hidden @change="upload" />
@@ -196,7 +195,6 @@ async function apply() {
             </template>
           </el-table-column>
         </el-table>
-        <p class="text-xs text-[var(--ep-text-color-secondary)]">{{ t("dbtImport.cardinalityHint") }}</p>
       </template>
     </div>
     <template #footer>

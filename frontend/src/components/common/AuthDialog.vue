@@ -162,7 +162,6 @@ function getAvatarChar(name?: string): string {
     @update:model-value="emit('update:visible', $event)"
   >
     <div v-loading="loading" class="flex flex-col gap-4">
-      <!-- 1. 添加成员（主操作，置顶） -->
       <div class="flex gap-2 items-center">
         <el-select
           v-model="selectedUser"
@@ -202,7 +201,6 @@ function getAvatarChar(name?: string): string {
         </el-button>
       </div>
 
-      <!-- 2. 成员统计 + 公开控制（次要操作收敛到 header） -->
       <div class="flex items-center justify-between pt-1 pb-1 border-b border-[var(--ep-border-color-lighter)]">
         <div class="flex items-center gap-2">
           <span class="text-xs font-semibold text-[var(--ep-text-color-regular)] tracking-wide uppercase">
@@ -215,9 +213,6 @@ function getAvatarChar(name?: string): string {
 
         <div class="flex items-center gap-1.5">
           <span class="text-xs text-[var(--ep-text-color-secondary)]">{{ t('permission.publicLabel') }}</span>
-          <el-tooltip :content="t('permission.publicHint')" placement="top">
-            <span class="cursor-pointer text-xs text-[var(--ep-text-color-placeholder)]">ⓘ</span>
-          </el-tooltip>
           <el-switch
             size="small"
             v-model="isPublic"
@@ -227,7 +222,6 @@ function getAvatarChar(name?: string): string {
         </div>
       </div>
 
-      <!-- 3. 成员授权列表（紧凑分隔行） -->
       <div class="min-h-[180px] max-h-[300px] overflow-y-auto pr-1 custom-scrollbar -mt-1">
         <div v-if="!loading && entries.length === 0" class="h-[180px] flex items-center justify-center">
           <el-empty :description="t('permission.empty')" :image-size="60" class="py-0!" />

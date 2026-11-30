@@ -69,19 +69,9 @@ const { t } = useI18n();
             })
           }}
         </span>
-        <el-tooltip
-          v-if="r.success && r.type === 'SELECT' && (r as SelectResult).truncated"
-          :content="
-            t('mcpService.toolTest.truncated', {
-              total: (r as SelectResult).returned_rows,
-            })
-          "
-          placement="top"
-        >
-          <el-tag size="small" type="warning" effect="light" class="ml-1.5">
-            {{ t("mcpService.toolTest.truncatedTag") }}
-          </el-tag>
-        </el-tooltip>
+        <el-tag v-if="r.success && r.type === 'SELECT' && (r as SelectResult).truncated" size="small" type="warning" effect="light" class="ml-1.5">
+          {{ t("mcpService.toolTest.truncatedTag") }}
+        </el-tag>
         <span v-if="r.success && r.type === 'WRITE'" class="ml-auto font-normal">
           {{
             t("mcpService.toolTest.affectedRows", {

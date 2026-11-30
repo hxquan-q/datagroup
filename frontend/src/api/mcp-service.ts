@@ -32,6 +32,7 @@ export interface McpServiceSnapshotVO extends BaseResourceVO {
 }
 
 export interface McpServicePayload {
+  /** Immutable endpoint identifier: lowercase letters, digits, hyphens, and underscores. */
   code?: string;
   name: string;
   description?: string;
@@ -89,6 +90,7 @@ export interface DataScopeItem {
   scope_type: "DATA_SOURCE" | "SUBJECT";
   reference_id: string;
   reference_name?: string;
+  /** Subject scopes always use IMPORTED_TABLES. */
   access_mode?: DataScopeAccessMode;
   allowed_schemas?: string[];
   table_names?: string[];

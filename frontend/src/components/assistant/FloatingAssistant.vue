@@ -449,7 +449,7 @@ function openSettings() {
             <el-select v-model="dictSubject" :placeholder="t('assistant.subjectSelect')" class="w-full mb-2">
               <el-option v-for="subject in dictSubjects" :key="subject.id" :value="subject.id" :label="subject.name" />
             </el-select>
-            <el-input v-model="dictInstructions" type="textarea" :rows="3" :placeholder="t('assistant.instructionsPlaceholder')" />
+            <el-input v-model="dictInstructions" type="textarea" :rows="3" :aria-label="t('assistant.instructions')" />
             <template #footer>
               <el-button @click="dictDialog = false">{{ t("common.cancel") }}</el-button>
               <el-button type="primary" :loading="dictBusy" :disabled="!dictSubject" @click="generateDictDraft">{{ t("assistant.generate") }}</el-button>

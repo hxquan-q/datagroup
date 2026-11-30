@@ -18,6 +18,7 @@ export interface McpPromptVO {
 }
 
 export interface McpPromptPayload {
+  /** Identifier of 1–128 characters: letters, digits, underscores, hyphens, and dots. */
   name: string;
   description?: string;
   enabled?: boolean;

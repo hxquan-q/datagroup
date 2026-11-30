@@ -73,10 +73,10 @@ export interface ApiKey {
   last_used_at: string | null;
 }
 
-// POST /v1/auth/api-keys response (plaintext returned once)
 export interface ApiKeyCreated {
   id: string;
   name: string;
+  /** Plaintext bearer credential returned only at creation. */
   key: string;
   key_mask: string;
   expires_at: string | null;

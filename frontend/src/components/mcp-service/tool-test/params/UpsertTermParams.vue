@@ -156,18 +156,16 @@ defineExpose({
         <span class="text-xs font-semibold text-[var(--ep-text-color-secondary)]">
           {{ t("mcpService.toolTest.termRow", { n: i + 1 }) }}
         </span>
-        <el-tooltip :content="t('common.delete')" placement="top">
-          <el-button
-            size="small"
-            text
-            type="danger"
-            circle
-            :icon="Delete"
-            :aria-label="t('common.delete')"
-            @click="removeRow(i)"
-            :disabled="form.terms.length <= 1"
-          />
-        </el-tooltip>
+        <el-button
+          size="small"
+          text
+          type="danger"
+          circle
+          :icon="Delete"
+          :aria-label="t('common.delete')"
+          @click="removeRow(i)"
+          :disabled="form.terms.length <= 1"
+        />
       </div>
 
       <!-- Subject select -->

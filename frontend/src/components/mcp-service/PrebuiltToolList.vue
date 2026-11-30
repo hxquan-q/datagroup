@@ -152,32 +152,24 @@ const toolTypeLabel = (status: string) => {
       </div>
 
       <div class="tool-actions flex items-center gap-2 shrink-0">
-        <el-tooltip v-if="tool.tool_type === 'EXECUTE_SQL'" :trigger-keys="[]" :content="t('common.config')" placement="top">
-          <el-button
-            link
-            class="tool-action-button"
-            :aria-label="t('common.config')"
-            @click="sqlConfigVisible = true"
-          >
-            <Settings :size="16" />
-          </el-button>
-        </el-tooltip>
-        <el-tooltip
-          :trigger-keys="[]"
-          :content="tool.enabled ? t('common.test') : t('mcpService.tool.disabledTestHint')"
-          placement="top"
+        <el-button v-if="tool.tool_type === 'EXECUTE_SQL'"
+          link
+          class="tool-action-button"
+          :aria-label="t('common.config')"
+          @click="sqlConfigVisible = true"
         >
-          <el-button
-            link
-            class="tool-action-button"
-            :class="{ 'icon-disabled': !tool.enabled }"
-            :disabled="!tool.enabled"
-            :aria-label="t('common.test')"
-            @click="openTest(tool)"
-          >
-            <Play :size="16" />
-          </el-button>
-        </el-tooltip>
+          <Settings :size="16" />
+        </el-button>
+        <el-button
+          link
+          class="tool-action-button"
+          :class="{ 'icon-disabled': !tool.enabled }"
+          :disabled="!tool.enabled"
+          :aria-label="t('common.test')"
+          @click="openTest(tool)"
+        >
+          <Play :size="16" />
+        </el-button>
         <el-switch
           :model-value="tool.enabled"
           @change="handleToggle(tool)"

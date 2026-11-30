@@ -98,12 +98,8 @@ const handleCancel = () => {
     :close-on-click-modal="false"
     destroy-on-close
   >
-    <p class="dialog-note">
-      {{ t("mcpService.dialogNote") }}
-    </p>
     <McpServiceForm ref="formRef" v-model="formData" />
 
-    <!-- Data scope section -->
     <div class="mt-5 border-t border-[var(--ep-border-color-lighter)] pt-4">
       <div class="flex items-center justify-between gap-4">
         <div>
@@ -177,13 +173,6 @@ const handleCancel = () => {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-}
-
-.dialog-note {
-  margin: -4px 0 18px;
-  color: var(--ep-text-color-secondary);
-  font-size: 13px;
-  line-height: 20px;
 }
 
 .required-mark {
