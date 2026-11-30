@@ -219,48 +219,65 @@ async function saveBehavior() {
         </el-button>
       </div>
 
-      <div v-for="p in providers" :key="p.id" class="panel p-4 flex flex-col gap-3">
-        <div class="flex flex-wrap items-center gap-3">
+      <div v-for="p in providers" :key="p.id" class="panel overflow-hidden">
+        <div class="flex flex-wrap items-center gap-3 px-5 py-4 border-b border-[var(--ep-border-color-lighter)]">
           <span class="font-semibold text-[15px]">{{ p.name }}</span>
-          <el-tag size="small" :type="p.enabled ? 'success' : 'info'">
+          <el-tag size="small" effect="light" :type="p.enabled ? 'success' : 'info'">
             {{ p.enabled ? t("assistantSettings.enabled") : t("assistantSettings.disabled") }}
           </el-tag>
-          <span class="font-mono text-xs text-[var(--ep-text-color-secondary)]">{{ p.base_url }}</span>
-          <span class="font-mono text-xs text-[var(--ep-text-color-secondary)]">{{ p.api_key_masked || "—" }}</span>
+          <span v-if="p.description" class="text-xs text-[var(--ep-text-color-secondary)]">{{ p.description }}</span>
           <span class="flex-1" />
-          <el-button size="small" :loading="testing[p.id]" @click="testConnection(p)">
+          <el-button size="small" type="primary" plain :loading="testing[p.id]" @click="testConnection(p)">
             <Plug :size="13" class="mr-1" />{{ t("assistantSettings.test") }}
           </el-button>
-          <el-button size="small" @click="openEditProvider(p)">{{ t("common.edit") }}</el-button>
-          <el-button size="small" @click="toggleProvider(p)">
+          <el-button size="small" link type="primary" @click="openEditProvider(p)">{{ t("common.edit") }}</el-button>
+          <el-button size="small" link type="primary" @click="toggleProvider(p)">
             {{ p.enabled ? t("assistantSettings.disable") : t("assistantSettings.enable") }}
           </el-button>
-          <el-button size="small" type="danger" link @click="removeProvider(p)">
-            <Trash2 :size="13" />
+          <el-button size="small" type="danger" link :aria-label="t('common.delete')" @click="removeProvider(p)">
+            <Trash2 :size="14" />
           </el-button>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <div
-            v-for="m in modelsOf(p.id)"
-            :key="m.id"
-            class="flex items-center gap-1 rounded-md border border-[var(--ep-border-color-light)] px-2 py-1 text-xs"
-          >
-            <Star v-if="m.is_default" :size="12" class="text-[var(--ep-color-warning)]" />
-            <span class="font-mono">{{ m.model_name }}</span>
-            <el-button v-if="!m.is_default" link size="small" @click="makeDefault(m)">
-              <Check :size="12" />
-            </el-button>
-            <el-button link size="small" @click="removeModel(m)">
-              <Trash2 :size="12" />
-            </el-button>
+        <div class="px-5 py-3 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[var(--ep-text-color-secondary)]">
+            <span class="font-mono">{{ p.base_url }}</span>
+            <span class="font-mono">{{ p.api_key_masked || "—" }}</span>
           </div>
-          <span v-if="!modelsOf(p.id).length" class="text-xs text-[var(--ep-text-color-secondary)]">
-            {{ t("assistantSettings.noModels") }}
-          </span>
+          <div>
+            <div class="text-xs font-semibold text-[var(--ep-text-color-secondary)] mb-2 uppercase tracking-wide">
+              {{ t("assistantSettings.models") }}
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <el-tooltip v-for="m in modelsOf(p.id)" :key="m.id"
+                :content="m.is_default ? t('assistantSettings.defaultModel') : t('assistantSettings.makeDefault')"
+                placement="top">
+                <div
+                  class="flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors"
+                  :class="m.is_default
+                    ? 'border-[var(--ep-color-warning-light-5)] bg-[var(--ep-color-warning-light-9)]'
+                    : 'border-[var(--ep-border-color-light)] hover:border-[var(--ep-color-primary-light-5)]'"
+                >
+                  <Star
+                    :size="12"
+                    class="cursor-pointer"
+                    :class="m.is_default ? 'text-[var(--ep-color-warning)] fill-[var(--ep-color-warning)]' : 'text-[var(--ep-text-color-secondary)]'"
+                    @click="m.is_default ? null : makeDefault(m)"
+                  />
+                  <span class="font-mono">{{ m.model_name }}</span>
+                  <el-button link size="small" class="!ml-0.5" :aria-label="t('common.delete')" @click="removeModel(m)">
+                    <Trash2 :size="11" />
+                  </el-button>
+                </div>
+              </el-tooltip>
+              <span v-if="!modelsOf(p.id).length" class="text-xs text-[var(--ep-text-color-secondary)]">
+                {{ t("assistantSettings.noModels") }}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 
-      <el-empty v-if="!loading && !providers.length" :description="'assistantSettings.emptyProviders'" />
+      <el-empty v-if="!loading && !providers.length" :description="t('assistantSettings.emptyProviders')" />
     </div>
 
     <div v-if="tab === 'behavior'" class="panel p-5 flex flex-col gap-4 max-w-2xl">
@@ -270,7 +287,7 @@ async function saveBehavior() {
           v-model="behaviorForm.system_prompt"
           type="textarea"
           :rows="5"
-          :placeholder="'assistantSettings.systemPromptPlaceholder'"
+          :placeholder="t('assistantSettings.systemPromptPlaceholder')"
         />
       </div>
       <div class="flex gap-4">
@@ -289,17 +306,25 @@ async function saveBehavior() {
     </div>
 
     <el-dialog v-model="showProviderDialog" :title="providerForm.id ? t('assistantSettings.editProvider') : t('assistantSettings.addProvider')" width="480px">
-      <div class="flex flex-col gap-3">
-        <el-input v-model="providerForm.name" :placeholder="'assistantSettings.providerName'" />
-        <el-input v-model="providerForm.base_url" placeholder="https://api.example.com/v1" />
-        <el-input
-          v-model="providerForm.api_key"
-          type="password"
-          show-password
-          :placeholder="providerForm.id ? t('assistantSettings.apiKeyKeep') : 'sk-...'"
-        />
-        <el-input v-model="providerForm.description" :placeholder="'assistantSettings.providerDesc'" />
-      </div>
+      <el-form label-position="top" size="default">
+        <el-form-item :label="t('assistantSettings.providerName')" required>
+          <el-input v-model="providerForm.name" placeholder="qwen / deepseek / openai" />
+        </el-form-item>
+        <el-form-item label="Base URL" required>
+          <el-input v-model="providerForm.base_url" placeholder="https://api.example.com/v1" />
+        </el-form-item>
+        <el-form-item label="API Key" :required="!providerForm.id">
+          <el-input
+            v-model="providerForm.api_key"
+            type="password"
+            show-password
+            :placeholder="providerForm.id ? t('assistantSettings.apiKeyKeep') : 'sk-...'"
+          />
+        </el-form-item>
+        <el-form-item :label="t('assistantSettings.providerDesc')">
+          <el-input v-model="providerForm.description" />
+        </el-form-item>
+      </el-form>
       <template #footer>
         <el-button @click="showProviderDialog = false">{{ t("common.cancel") }}</el-button>
         <el-button type="primary" :disabled="!providerForm.name || !providerForm.base_url" @click="saveProvider">
@@ -308,13 +333,17 @@ async function saveBehavior() {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="showModelDialog" :title="'assistantSettings.addModel'" width="420px">
-      <div class="flex flex-col gap-3">
-        <el-select v-model="modelForm.provider_id" :placeholder="'assistantSettings.providerName'">
-          <el-option v-for="p in providers" :key="p.id" :label="p.name" :value="p.id" />
-        </el-select>
-        <el-input v-model="modelForm.model_name" placeholder="qwen3.8-27b" />
-      </div>
+    <el-dialog v-model="showModelDialog" :title="t('assistantSettings.addModel')" width="420px">
+      <el-form label-position="top" size="default">
+        <el-form-item :label="t('assistantSettings.providerName')" required>
+          <el-select v-model="modelForm.provider_id" class="w-full">
+            <el-option v-for="p in providers" :key="p.id" :label="p.name" :value="p.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('assistantSettings.modelName')" required>
+          <el-input v-model="modelForm.model_name" placeholder="qwen3.8-27b" />
+        </el-form-item>
+      </el-form>
       <template #footer>
         <el-button @click="showModelDialog = false">{{ t("common.cancel") }}</el-button>
         <el-button type="primary" :disabled="!modelForm.provider_id || !modelForm.model_name" @click="saveModel">

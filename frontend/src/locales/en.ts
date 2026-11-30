@@ -313,6 +313,10 @@ export default {
     addProvider: "Add provider",
     editProvider: "Edit provider",
     addModel: "Add model",
+    models: "Models",
+    modelName: "Model name",
+    defaultModel: "Default model",
+    makeDefault: "Set as default",
     providerName: "Provider name",
     providerDesc: "Description (optional)",
     apiKeyKeep: "Leave blank to keep the existing key",
@@ -332,6 +336,7 @@ export default {
     timeout: "Timeout (seconds)",
   },
   assistantChat: {
+    emptyTitle: "Your semantic configuration assistant",
     title: "AI Semantic Assistant",
     newChat: "New chat",
     history: "History",

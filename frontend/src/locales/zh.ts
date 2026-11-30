@@ -313,6 +313,10 @@ export default {
     addProvider: "添加提供商",
     editProvider: "编辑提供商",
     addModel: "添加模型",
+    models: "模型",
+    modelName: "模型名称",
+    defaultModel: "默认模型",
+    makeDefault: "设为默认模型",
     providerName: "提供商名称",
     providerDesc: "备注（可选）",
     apiKeyKeep: "留空则保持原密钥不变",
@@ -332,6 +336,7 @@ export default {
     timeout: "请求超时（秒）",
   },
   assistantChat: {
+    emptyTitle: "我是你的语义配置助手",
     title: "AI 语义助手",
     newChat: "新会话",
     history: "历史会话",
