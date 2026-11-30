@@ -895,6 +895,7 @@ export default {
     viewToggle: "视图切换",
     viewTable: "表格视图",
     viewCards: "卡片视图",
+    cardTrendCaption: "15日调用",
     createTitle: "创建 MCP 服务",
     status: {
       label: "状态",

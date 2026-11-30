@@ -934,6 +934,7 @@ export default {
     viewToggle: "View switcher",
     viewTable: "Table view",
     viewCards: "Card view",
+    cardTrendCaption: "15-day calls",
     createTitle: "Create MCP Service",
     status: {
       label: "Status",
