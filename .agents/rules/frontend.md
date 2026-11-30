@@ -96,7 +96,7 @@ import { get, post, put, del } from './http'
 
 **Charts**:
 - Use `BaseChart` (`vue-echarts`) for operational charts; keep `echarts/core` imports limited to the chart types/components actually used
-- Chart colors must come from `useChartColors()` so light/dark mode follows Element Plus tokens
+- `BaseChart` applies the shared `components/chart/xiaoaiEchartsTheme.ts` theme. Use its defaults and the `--chart-*` tokens in `styles/tokens.css` so light/dark palettes stay consistent; reserve series-specific colors for data semantics.
 - Charts must visualize real API data; do not add decorative or hard-coded data series
 
 **Domain API conventions**:
