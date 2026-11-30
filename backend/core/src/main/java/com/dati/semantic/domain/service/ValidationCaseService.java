@@ -85,6 +85,11 @@ public class ValidationCaseService {
         item.setSubjectId(subjectId);
         if (item.getEnabled() == null) item.setEnabled(true);
         if (item.getAssertionType() == null || item.getAssertionType().isBlank()) item.setAssertionType("EXECUTION_SUCCESS");
+        if (!usesExpectedValue(item.getAssertionType())) item.setExpectedValue(null);
+        if (!METRIC_VALUE.equals(item.getAssertionType())) {
+            item.setAbsoluteTolerance(null);
+            item.setRelativeTolerance(null);
+        }
         return ValidationCaseMapper.toModel(validationCaseDAO.save(ValidationCaseMapper.toPO(item)));
     }
 
@@ -106,10 +111,9 @@ public class ValidationCaseService {
         if (patch.getArguments() != null && !Objects.equals(po.getArguments(), patch.getArguments())) executableInputChanged = true;
         if (patch.getDimensions() != null && !Objects.equals(po.getDimensions(), patch.getDimensions())) executableInputChanged = true;
         if (patch.getAssertionType() != null && !Objects.equals(po.getAssertionType(), patch.getAssertionType())) executableInputChanged = true;
-        boolean metricValueIsExecutable = METRIC_VALUE.equals(assertionBefore) || METRIC_VALUE.equals(assertionAfter);
-        boolean expectedValueIsExecutable = metricValueIsExecutable
-            || "ROW_COUNT".equals(assertionBefore) || "ROW_COUNT".equals(assertionAfter);
-        if (patch.getExpectedValue() != null && expectedValueIsExecutable
+        boolean metricValueIsExecutable = METRIC_VALUE.equals(assertionAfter);
+        boolean expectedValueIsExecutable = usesExpectedValue(assertionAfter);
+        if (expectedValueIsExecutable && patch.getExpectedValue() != null
             && !Objects.equals(po.getExpectedValue(), patch.getExpectedValue())) executableInputChanged = true;
         if (metricValueIsExecutable && ((patch.getAbsoluteTolerance() != null
             && !Objects.equals(po.getAbsoluteTolerance(), patch.getAbsoluteTolerance()))
@@ -119,9 +123,15 @@ public class ValidationCaseService {
         if (patch.getArguments() != null) po.setArguments(patch.getArguments());
         if (patch.getDimensions() != null) po.setDimensions(patch.getDimensions());
         if (patch.getAssertionType() != null) po.setAssertionType(patch.getAssertionType());
-        if (patch.getExpectedValue() != null) po.setExpectedValue(patch.getExpectedValue());
-        if (patch.getAbsoluteTolerance() != null) po.setAbsoluteTolerance(patch.getAbsoluteTolerance());
-        if (patch.getRelativeTolerance() != null) po.setRelativeTolerance(patch.getRelativeTolerance());
+        if (!expectedValueIsExecutable || !Objects.equals(assertionBefore, assertionAfter)) po.setExpectedValue(null);
+        if (expectedValueIsExecutable && patch.getExpectedValue() != null) po.setExpectedValue(patch.getExpectedValue());
+        if (!metricValueIsExecutable) {
+            po.setAbsoluteTolerance(null);
+            po.setRelativeTolerance(null);
+        } else {
+            if (patch.getAbsoluteTolerance() != null) po.setAbsoluteTolerance(patch.getAbsoluteTolerance());
+            if (patch.getRelativeTolerance() != null) po.setRelativeTolerance(patch.getRelativeTolerance());
+        }
         if (patch.getOwner() != null) po.setOwner(patch.getOwner());
         if (patch.getEnabled() != null) po.setEnabled(patch.getEnabled());
         if (patch.getUpdatedBy() != null) po.setUpdatedBy(patch.getUpdatedBy());
@@ -510,6 +520,10 @@ public class ValidationCaseService {
         decimal(expected, "expected_value");
         tolerance(absoluteTolerance, "absolute_tolerance");
         tolerance(relativeTolerance, "relative_tolerance");
+    }
+
+    private boolean usesExpectedValue(String assertion) {
+        return METRIC_VALUE.equals(assertion) || "ROW_COUNT".equals(assertion);
     }
 
     private BigDecimal tolerance(String value, String field) {

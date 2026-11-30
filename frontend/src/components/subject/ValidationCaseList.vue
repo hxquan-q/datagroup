@@ -207,12 +207,16 @@ async function saveCase() {
       arguments: args,
       dimensions: Array.isArray(form.value.dimensions) ? form.value.dimensions : (form.value.dimensionsText || "").split(",").map((item) => item.trim()).filter(Boolean),
       assertion_type: form.value.assertion_type,
-      expected_value: form.value.expected_value || "",
-      absolute_tolerance: form.value.assertion_type === "METRIC_VALUE" ? form.value.absolute_tolerance?.trim() || "" : "",
-      relative_tolerance: form.value.assertion_type === "METRIC_VALUE" ? form.value.relative_tolerance?.trim() || "" : "",
       owner: form.value.owner || "",
       enabled: form.value.enabled,
     };
+    if (payload.assertion_type === "ROW_COUNT" || payload.assertion_type === "METRIC_VALUE") {
+      payload.expected_value = form.value.expected_value || "";
+    }
+    if (payload.assertion_type === "METRIC_VALUE") {
+      payload.absolute_tolerance = form.value.absolute_tolerance?.trim() || "";
+      payload.relative_tolerance = form.value.relative_tolerance?.trim() || "";
+    }
     if (editingCase.value?.id) {
       const updatePayload = { ...payload };
       delete updatePayload.metric_id;
@@ -229,6 +233,12 @@ async function saveCase() {
   } finally {
     saving.value = false;
   }
+}
+
+function resetAssertionInputs() {
+  form.value.expected_value = "";
+  form.value.absolute_tolerance = "";
+  form.value.relative_tolerance = "";
 }
 
 async function runCase(item: ValidationCaseVO) {
@@ -465,7 +475,7 @@ onMounted(() => {
         </div>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
           <el-form-item :label="t('validation.assertionType')">
-            <el-select v-model="form.assertion_type" class="w-full">
+            <el-select v-model="form.assertion_type" class="w-full" @change="resetAssertionInputs">
               <el-option label="EXECUTION_SUCCESS" value="EXECUTION_SUCCESS" />
               <el-option label="NON_EMPTY" value="NON_EMPTY" />
               <el-option label="ROW_COUNT" value="ROW_COUNT" />

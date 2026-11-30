@@ -420,6 +420,55 @@ class ValidationCaseServiceTest {
     }
 
     @Test
+    void clearsMetricValueFieldsWhenSwitchingToExecutionOnlyEvenIfSentByTheClient() {
+        var item = passingMetricValueCase();
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        var patch = new ValidationCase();
+        patch.setAssertionType("EXECUTION_SUCCESS");
+        patch.setExpectedValue("123.45");
+        patch.setAbsoluteTolerance("0");
+        patch.setRelativeTolerance("0");
+
+        var result = service.updateCase("case-1", patch);
+
+        assertThat(result.getExpectedValue()).isNull();
+        assertThat(result.getAbsoluteTolerance()).isNull();
+        assertThat(result.getRelativeTolerance()).isNull();
+        assertThat(result.getLastStatus()).isNull();
+        assertThat(item.getExpectedValue()).isNull();
+        assertThat(item.getAbsoluteTolerance()).isNull();
+        assertThat(item.getRelativeTolerance()).isNull();
+    }
+
+    @Test
+    void switchingToRowCountWithoutAnExpectedCountDoesNotCarryOverTheMetricValue() {
+        var item = passingMetricValueCase();
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        var patch = new ValidationCase();
+        patch.setAssertionType("ROW_COUNT");
+
+        var result = service.updateCase("case-1", patch);
+
+        assertThat(result.getExpectedValue()).isNull();
+        assertThat(result.getAbsoluteTolerance()).isNull();
+        assertThat(result.getRelativeTolerance()).isNull();
+    }
+
+    @Test
+    void rowCountKeepsItsOwnExpectedCountButIgnoresMetricValueTolerances() {
+        var item = existingCase("ROW_COUNT");
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        var patch = new ValidationCase();
+        patch.setExpectedValue("4");
+        patch.setAbsoluteTolerance("0");
+
+        var result = service.updateCase("case-1", patch);
+
+        assertThat(result.getExpectedValue()).isEqualTo("4");
+        assertThat(result.getAbsoluteTolerance()).isNull();
+    }
+
+    @Test
     void cannotExposeAMetricValueExpectationByChangingTheAssertionTypeWithoutSourceAccess() {
         var item = passingMetricValueCase();
         when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
