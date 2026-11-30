@@ -17,11 +17,12 @@ const tool = ref("");
 const status = ref("");
 const time = ref<[Date, Date]>();
 const selectedSql = ref<string>();
+type AuditPage = components["schemas"]["PageResponseMcpAuditEvent"];
 const serviceId = computed(() => route.params.id);
 watch([tool, status, time, serviceId], () => {
   page.value = 1;
 });
-const { data, isFetching, isError } = useQuery({
+const { data, isFetching, isError } = useQuery<AuditPage>({
   placeholderData: (previousData, previousQuery) =>
     previousQuery?.queryKey[1] === serviceId.value ? keepPreviousData(previousData) : undefined,
   queryKey: computed(() => [
@@ -33,7 +34,7 @@ const { data, isFetching, isError } = useQuery({
     time.value,
   ]),
   queryFn: ({ signal }) =>
-    get<components["schemas"]["PageResponseMcpAuditEvent"]>(
+    get<AuditPage>(
       `/v1/mcp-services/${encodeURIComponent(serviceId.value)}/audit-logs`,
       {
         page: page.value,
