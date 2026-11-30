@@ -122,7 +122,7 @@ public class ElasticsearchSemanticSearchEngine implements SemanticSearchEngine {
         deleteByEntityTableIds(List.of(tableId));
     }
 
-    public void deleteByEntity_SubjectId(String subjectId) {
+    public void deleteBySubjectId(String subjectId) {
         runIndexUpdate("delete by subject " + subjectId, () -> semanticSearchDAO.deleteByEntity_SubjectId(subjectId));
     }
 

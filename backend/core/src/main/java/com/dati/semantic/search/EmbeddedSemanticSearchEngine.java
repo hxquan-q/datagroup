@@ -62,7 +62,7 @@ public class EmbeddedSemanticSearchEngine implements SemanticSearchEngine {
     }
 
     @Override
-    public void deleteByEntity_SubjectId(String subjectId) {
+    public void deleteBySubjectId(String subjectId) {
         delete(doc -> Objects.equals(subjectId, doc.getEntity().getSubjectId()));
     }
 
