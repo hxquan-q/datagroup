@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useQueries } from "@tanstack/vue-query";
 import { RotateCcw, Search, Sparkles } from "@lucide/vue";
 import type { ElkNode } from "elkjs";
 import ELK, { type ELK as ElkEngine } from "elkjs/lib/elk-api.js";
@@ -17,12 +18,9 @@ import {
 } from "@xyflow/vue";
 import "@xyflow/vue/dist/style.css";
 import type { TableInfoVO } from "~/api/subject";
-import type {
-  RelationColumnVO,
-  TableRelationRecommendationVO,
-  TableRelationVO,
-} from "~/api/table-relation";
+import type { TableRelationRecommendationVO, TableRelationVO } from "~/api/table-relation";
 import { listRelationColumns } from "~/api/table-relation";
+import { relationColumnKeys } from "~/api/query-keys";
 import { oneHopFocus } from "./relationGraphFocus";
 
 type EdgeKind = "confirmed" | "physical" | "inferred";
@@ -188,7 +186,6 @@ const displayEdges = computed(() =>
 const activeTableId = computed(() => hoveredTableId.value || focusedTableId.value);
 const activeNeighborhood = computed(() => oneHopFocus(activeTableId.value, displayEdges.value));
 const pinnedNeighborhood = computed(() => oneHopFocus(focusedTableId.value, displayEdges.value));
-const columnMetadata = shallowReactive(new Map<string, Map<string, RelationColumnVO>>());
 
 const relationColumns = computed(() => {
   const result = new Map<string, string[]>();
@@ -218,26 +215,28 @@ const tableColumns = computed(() => {
   }
   return result;
 });
-watch(
-  [() => props.subjectId, tableColumns],
-  async ([subjectId, columnsByTable], previous, onCleanup) => {
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    if (subjectId !== previous?.[0]) columnMetadata.clear();
-    const pending = [...columnsByTable.keys()].filter((id) => !columnMetadata.has(id));
-    async function load() {
-      while (pending.length && !controller.signal.aborted) {
-        const id = pending.shift()!;
-        const columns = await listRelationColumns(subjectId, id, controller.signal).catch(
-          () => undefined,
-        );
-        if (columns && !controller.signal.aborted)
-          columnMetadata.set(id, new Map(columns.map((item) => [item.name, item])));
-      }
-    }
-    await Promise.all(Array.from({ length: 4 }, load));
+const metadataTableIds = computed(() => [...tableColumns.value.keys()]);
+const columnQueries = useQueries({
+  queries: () => {
+    const subjectId = props.subjectId;
+    return metadataTableIds.value.map((tableId) => ({
+      queryKey: relationColumnKeys.table(subjectId, tableId),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        listRelationColumns(subjectId, tableId, signal),
+      select: (columns: Awaited<ReturnType<typeof listRelationColumns>>) => ({
+        tableId,
+        fields: new Map(columns.map((column) => [column.name, column])),
+      }),
+    }));
   },
-  { immediate: true },
+});
+const columnMetadata = computed(
+  () =>
+    new Map(
+      columnQueries.value.flatMap(({ data }) =>
+        data ? [[data.tableId, data.fields] as const] : [],
+      ),
+    ),
 );
 const selectedEdge = computed(
   () => relationEdges.value.find((edge) => edge.key === selectedKey.value) || null,
@@ -272,7 +271,7 @@ function columnsFor(tableId: string) {
   return tableColumns.value.get(tableId) || [];
 }
 function fieldMetadata(tableId: string, column: string) {
-  return columnMetadata.get(tableId)?.get(column);
+  return columnMetadata.value.get(tableId)?.get(column);
 }
 function heightFor(tableId: string) {
   return headerHeight + Math.max(1, columnsFor(tableId).length) * rowHeight + 2;

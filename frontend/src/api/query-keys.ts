@@ -19,6 +19,12 @@ export const mcpUsageKeys = {
   ) => [...mcpUsageKeys.all, "logs", serviceId, { page, size, toolName, success }] as const,
 };
 
+export const relationColumnKeys = {
+  subject: (subjectId: string) => ["relation-columns", subjectId] as const,
+  table: (subjectId: string, tableId: string) =>
+    [...relationColumnKeys.subject(subjectId), tableId] as const,
+};
+
 export const dashboardKeys = {
   all: ["dashboard"] as const,
   overview: (days: number) => [...dashboardKeys.all, "overview", days] as const,
