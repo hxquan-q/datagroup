@@ -2,17 +2,19 @@
 
 > **Project**: XIAOAI — Intelligent Data Q&A Platform
 > **Stack**: Vue 3 + TypeScript + Element Plus + TailwindCSS 4
-> **Visual direction**: enterprise data console — calm, spacious, precise, and technically credible
+> **Visual direction**: enterprise data console — dense, calm, and precise
 
-XIAOAI is a professional data product, not a marketing site. The interface should feel like a modern operational console: clear hierarchy, generous whitespace, quiet surfaces, strong typography, and focused use of the blue/cyan brand palette.
+XIAOAI is a professional data product, not a marketing site. Use quiet neutral surfaces, visible hierarchy, and one blue brand color.
 
 ## 1. Design Principles
 
 1. **Clarity before decoration**: every visual treatment must improve scanning, orientation, or confidence.
-2. **One primary action per surface**: use secondary/quiet styles for supporting actions.
+2. **One solid primary action per viewport**: use outlined, text, or icon actions for supporting actions.
 3. **Use real product state**: dashboards and Hero cards should show live counts, service names, endpoints, and statuses whenever available.
 4. **Density is contextual**: overview surfaces are spacious; operational tables remain compact but breathable.
-5. **Dark surfaces are intentional**: the sidebar and dashboard signal card use deep navy as brand surfaces. Do not darken every panel.
+5. **Use the same palette in both themes**: use dark-specific neutral surfaces and accessible blue contrast rather than simple inversion.
+
+Tailwind owns layout, spacing and type; do not build page skeletons with `el-row`, `el-col` or `el-card`. Use Reka UI for new or rebuilt Dialog, Drawer, Popover, Dropdown, Tabs, Tooltip and Command primitives, and Element Plus for heavy data controls (tables, date pickers, trees, pagination and cascaders). CodeMirror, Vue Flow and ECharts should consume shared visual tokens rather than independently introducing a product palette.
 
 ## 2. Application Shell
 
@@ -31,28 +33,22 @@ Rules:
 
 - Keep the header and sidebar fixed in the application frame; only `.app-main` scrolls.
 - Sidebar width is `216px` expanded and `72px` collapsed. Persist the collapsed state.
-- Sidebar navigation uses 18px Lucide icons. Labels are hidden when collapsed; every item keeps a `title`.
-- Active navigation uses a pale-blue pill with a blue icon/text treatment; do not reintroduce heavy gradient menu items.
+- Sidebar navigation uses Lucide icons. Labels are hidden when collapsed; every item keeps a `title`.
+- Use the shared focus and selection tokens for active navigation, not gradients.
 - Do not place page content inside extra nested white frames. Pages should sit directly on the canvas.
 
 ## 3. Color Tokens
 
-Use Element Plus semantic tokens for state, text, borders, and form controls. Use XIAOAI tokens for brand surfaces and accents. Raw hex values belong only in `frontend/src/styles/index.scss` where tokens are defined.
+Use `frontend/src/styles/tokens.css` as the source of truth for Tailwind, Reka UI and the actual Element Plus `--ep-*` namespace. Use semantic tokens for state, text, borders and surfaces. Do not use raw hex in components.
 
 ### 3.1 Brand tokens
 
 | Token | Purpose |
 |---|---|
 | `--xiaoai-canvas` | Main application canvas |
-| `--xiaoai-blue` | Primary brand blue and gradient start |
-| `--xiaoai-cyan` | Secondary brand accent and gradient end |
-| `--xiaoai-cyan-bright` | High-emphasis accent on dark surfaces |
-| `--xiaoai-cyan-soft` | Numeric highlight on dark surfaces |
-| `--xiaoai-success-soft` | Positive status on dark surfaces |
-| `--xiaoai-sidebar-start` / `--xiaoai-sidebar-end` | Sidebar gradient |
-| `--xiaoai-ink-strong` | Primary text on dark surfaces |
-| `--xiaoai-ink` | Secondary text on dark surfaces |
-| `--xiaoai-ink-muted` | Metadata text on dark surfaces |
+| `--brand-primary` / `--brand-hover` / `--brand-soft` | Blue action, hover and subtle selection colors |
+| `--surface-canvas` / `--surface-default` / `--surface-subtle` | Neutral page, panel and secondary surfaces |
+| `--ink-primary` / `--ink-secondary` / `--ink-muted` | Text and metadata hierarchy |
 | `--xiaoai-header-bg` / `--xiaoai-header-border` | Header surface and border |
 
 ### 3.2 Element Plus tokens
@@ -71,28 +67,25 @@ Rules:
 - Primary actions use `--ep-color-primary`; never introduce page-specific primary colors.
 - Destructive actions use `--ep-color-danger` and require confirmation.
 - Status must not depend on color alone; pair color with a label or icon.
-- Use translucent gradients sparingly and only for shell/hero emphasis.
+- No decorative gradients or colorful backplates on ordinary icons, stats or non-status labels. Red, amber and green indicate semantic states only.
 
 ## 4. Typography
 
-Use the existing system font stack:
+Use local fonts only; do not bundle fonts or load from a CDN:
 
 ```css
--apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif
+Inter, 'PingFang SC', 'Noto Sans SC', system-ui, -apple-system, BlinkMacSystemFont, sans-serif
+'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace
 ```
 
 Recommended scale:
 
 | Level | Size | Weight | Usage |
 |---|---:|---:|---|
-| Hero title | `clamp(32px, 4.6vw, 46px)` | 780 | Home Hero only |
-| Page title | 24px | 700–720 | List/detail page headings |
-| Section title | 18–20px | 700 | Dashboard sections |
-| Card title | 15–17px | 650–700 | Cards and panels |
-| Body | 13–14px | 400–500 | Descriptions, table content |
-| Metadata | 11–13px | 500–600 | Captions, labels, endpoints |
-| Micro label | 10–11px | 700–800 | Eyebrows, badges, status chips |
+| Page title | 16–18px | 600 | Page headings |
+| Section and card title | 14px | 600 | Section, card and panel headings |
+| Body | 13px | 400–500 | Form controls, navigation and table content |
+| Supporting text | 12px | 400–500 | Captions, labels and endpoints |
 
 Rules:
 
@@ -115,11 +108,9 @@ Spacing uses the Tailwind 4px scale. Typical values:
 
 Shape and elevation:
 
-- Base control radius: `9px`.
-- Navigation pills and small cards: `12–14px`.
-- Dashboard cards, tables, and detail panels: `14–18px`.
-- Hero panels: `24–28px`.
-- Shadows should be soft and low-contrast; use stronger shadows only in dark mode.
+- Controls and tags use `4px`; cards, dialogs and panels use `6px`. Use the same tokens on the homepage.
+- Use flat surfaces and 1px dividers; do not nest cards. No `rounded-xl` or `rounded-2xl` on product surfaces.
+- Only overlays may use shadows. Do not use `shadow-md` or `shadow-lg` on in-flow surfaces.
 
 ## 6. Core Component Patterns
 
@@ -132,29 +123,29 @@ Shape and elevation:
 ### 6.2 Sidebar
 
 - The sidebar is a light neutral navigation rail in light mode and a deep navy rail in dark mode.
-- Section caption (`Workspace`) is subtle and collapses to a minimal marker.
+- Hide the workspace caption when the sidebar is an icon rail.
 - Collapse control sits at the bottom and has an accessible label.
-- Icons should remain legible at 18px in both expanded and collapsed states.
+- Icons should remain legible in both expanded and collapsed states.
 
 ### 6.3 Home dashboard
 
 The home page is a data console, not a static landing page:
 
 1. Hero panel with product proposition and primary action.
-2. Dark signal card showing real MCP service and live counts.
+2. Flat signal area showing real MCP service and live counts.
 3. Three module cards for Data Sources, Data Subjects, and MCP Services.
 4. Workflow path connecting the same three modules.
 5. Small capability cards for security, semantics, and integration.
 
-Module cards are clickable, keyboard-focusable, and navigate on Enter.
+Use flat, neutral surfaces without decorative gradients or elevation. Module cards are clickable, keyboard-focusable, and navigate on Enter.
 
 ### 6.4 Tables and list pages
 
 - List pages use a flat page heading, not an elevated or gradient header card.
 - Toolbar controls belong in `DataTableShell`'s `toolbar` slot so search/filter, table, and pagination read as one workbench surface.
-- Table surfaces are white/neutral panels with a thin border, `14px` radius, and very low-contrast shadow. Do not box a table inside another card.
+- Table surfaces are flat neutral panels with a 1px border and `6px` radius. Do not box a table inside another card.
 - Tables use quiet light-gray headers, horizontal row separators, compact action links, and no zebra striping.
-- Table body text is `13px`; standard operational rows should remain close to `40px` high unless content genuinely requires expansion.
+- Desktop: `13px` table body, operational rows `36–40px`, controls `30px / 26px`, single-row toolbar `44px` where space allows. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
 - Loading uses `v-loading`; empty states use `el-empty` with contextual copy.
 
 ### 6.5 Detail pages
@@ -175,19 +166,17 @@ Module cards are clickable, keyboard-focusable, and navigate on Enter.
 
 ## 7. Icons
 
-- Prefer `@lucide/vue` for product icons.
-- Use Element Plus icons only where already established or where no Lucide equivalent exists.
+- Use `@lucide/vue` for new or restyled product icons.
 - Never use emoji as structural icons.
-- Sizes: navigation 18px; buttons, table actions, and copy actions 16px.
+- Sizes: 15–16px with a 1.75 stroke width for new or restyled icons.
 - Icon-only buttons require accessible names and visible focus states.
 
 ## 8. Dark Mode
 
 - Test every page in light and dark mode.
 - Dark mode uses a near-black blue canvas and brighter blue primary tokens.
-- Keep the sidebar visually stable across themes; it is a brand surface.
 - Avoid pure black cards and overly bright saturated backgrounds.
-- Shadows become deeper but softer in dark mode.
+- Verify foreground contrast on primary actions. Use elevation only for overlays in both themes.
 
 ## 9. Accessibility
 

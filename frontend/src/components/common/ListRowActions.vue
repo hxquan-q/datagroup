@@ -61,7 +61,7 @@ const { t } = useI18n();
 <style scoped>
 .row-action-trigger {
   min-width: 32px;
-  min-height: 32px;
+  min-height: var(--ep-component-size-small);
 }
 @media (min-width: 1280px) {
   .desktop-hidden-action,

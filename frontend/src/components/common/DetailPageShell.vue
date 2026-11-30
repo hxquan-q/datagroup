@@ -99,8 +99,8 @@ onBeforeUnmount(() => {
 .detail-shell-title-row h1 {
   margin: 0;
   color: var(--ep-text-color-primary);
-  font-size: 24px;
-  font-weight: 720;
+  font-size: var(--font-size-page);
+  font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.25;
   overflow-wrap: anywhere;

@@ -632,7 +632,7 @@ watch(focusedTableId, () => {
 <template>
   <div class="flex flex-col gap-4" v-loading="loading ?? false">
     <div
-      class="flex flex-col gap-3 rounded-xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] px-4 py-3 xl:flex-row xl:items-center xl:justify-between"
+      class="flex flex-col gap-3 rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] px-4 py-3 xl:flex-row xl:items-center xl:justify-between"
     >
       <div class="flex flex-wrap items-center gap-4 text-xs text-[var(--ep-text-color-secondary)]">
         <span class="font-medium text-[var(--ep-text-color-primary)]">{{
@@ -687,7 +687,7 @@ watch(focusedTableId, () => {
 
     <div class="flex flex-col gap-4 xl:flex-row">
       <div
-        class="relation-canvas relative min-h-[620px] flex-1 overflow-hidden rounded-2xl border border-[var(--ep-border-color-lighter)]"
+        class="relation-canvas relative min-h-[620px] flex-1 overflow-hidden rounded-panel border border-[var(--ep-border-color-lighter)]"
         v-loading="layoutLoading"
       >
         <div class="absolute left-4 top-4 z-10 flex max-w-[calc(100%-32px)] flex-wrap gap-2">
@@ -786,7 +786,7 @@ watch(focusedTableId, () => {
       </div>
 
       <div
-        class="w-full shrink-0 rounded-2xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] p-4 shadow-sm xl:w-[350px]"
+        class="w-full shrink-0 rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] p-4 xl:w-[350px]"
       >
         <div class="mb-3 flex items-center justify-between">
           <div class="font-semibold">{{ t("relation.inspector") }}</div>

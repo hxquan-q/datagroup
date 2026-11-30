@@ -219,12 +219,12 @@ const handleConfirm = async () => {
 }
 
 .mode-card:hover {
-  border-color: var(--ep-color-primary-light-5, #a0cfff);
+  border-color: var(--ep-color-primary-light-5);
 }
 
 .mode-card.active {
   border-color: var(--ep-color-primary);
-  background-color: var(--ep-color-primary-light-9, #ecf5ff);
+  background-color: var(--ep-color-primary-light-9);
 }
 
 .mode-radio {

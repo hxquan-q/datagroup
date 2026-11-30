@@ -196,7 +196,7 @@ defineExpose({ openCommands });
     />
     <div
       v-if="trigger"
-      class="absolute bottom-full z-20 mb-2 w-[min(100%,24rem)] rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-md"
+      class="absolute bottom-full z-20 mb-2 w-[min(100%,24rem)] rounded-panel border border-border bg-popover p-1.5 text-popover-foreground shadow-md"
     >
       <p class="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-muted-foreground">
         <Slash v-if="trigger.kind === '/'" :size="13" />

@@ -172,8 +172,6 @@ function go(path: string) {
       </div>
 
       <div class="hero-visual">
-        <div class="visual-glow visual-glow-a"></div>
-        <div class="visual-glow visual-glow-b"></div>
         <div class="signal-card">
           <div class="signal-card-header"><span></span><span></span><span></span></div>
           <div v-if="loadingFeatured" class="signal-service signal-empty">
@@ -348,24 +346,9 @@ function go(path: string) {
   gap: 28px;
   overflow: hidden;
   padding: 28px;
-  border: 1px solid rgba(37, 99, 235, 0.14);
-  border-radius: 24px;
-  background:
-    linear-gradient(135deg, rgba(37, 99, 235, 0.12), transparent 42%),
-    linear-gradient(
-      180deg,
-      var(--ep-bg-color),
-      color-mix(in srgb, var(--ep-bg-color) 82%, var(--ep-color-primary-light-9))
-    );
-  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.08);
-}
-
-:global(html.dark) .hero-panel {
-  border-color: rgba(96, 165, 250, 0.18);
-  background:
-    linear-gradient(135deg, rgba(37, 99, 235, 0.22), transparent 46%),
-    linear-gradient(180deg, rgba(15, 23, 42, 0.92), rgba(2, 6, 23, 0.94));
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.32);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-panel);
+  background: var(--surface-default);
 }
 
 .hero-copy {
@@ -378,10 +361,10 @@ function go(path: string) {
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border: 1px solid rgba(37, 99, 235, 0.15);
-  border-radius: 999px;
-  background: rgba(37, 99, 235, 0.08);
-  color: var(--ep-color-primary);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -391,24 +374,22 @@ function go(path: string) {
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: var(--xiaoai-cyan-bright);
-  box-shadow: 0 0 0 5px rgba(34, 211, 238, 0.12);
+  background: var(--ink-muted);
 }
 
 .hero-copy h1 {
   margin: 16px 0 12px;
   color: var(--ep-text-color-primary);
-  font-size: clamp(30px, 4vw, 40px);
-  font-weight: 780;
-  letter-spacing: -0.045em;
-  line-height: 1.04;
+  font-size: var(--font-size-page);
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .hero-copy p {
   margin: 0;
   max-width: 560px;
   color: var(--ep-text-color-regular);
-  font-size: 16px;
+  font-size: var(--font-size-body);
   line-height: 1.75;
 }
 
@@ -423,7 +404,7 @@ function go(path: string) {
 .hero-actions :deep(.ep-button) {
   height: 42px;
   padding-inline: 18px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   font-weight: 650;
 }
 
@@ -434,37 +415,12 @@ function go(path: string) {
   place-items: center;
 }
 
-.visual-glow {
-  position: absolute;
-  border-radius: 999px;
-  filter: blur(8px);
-}
-
-.visual-glow-a {
-  width: 220px;
-  height: 220px;
-  background: rgba(37, 99, 235, 0.16);
-  transform: translate(-64px, -52px);
-}
-
-.visual-glow-b {
-  width: 180px;
-  height: 180px;
-  background: rgba(6, 182, 212, 0.17);
-  transform: translate(88px, 82px);
-}
-
 .signal-card {
   position: relative;
   width: min(390px, 100%);
   padding: 18px;
-  border: 1px solid rgba(96, 165, 250, 0.22);
-  border-radius: 22px;
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(2, 6, 23, 0.96));
-  box-shadow:
-    0 30px 80px rgba(2, 6, 23, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  color: var(--xiaoai-ink);
+  border-inline-start: 1px solid var(--stroke-default);
+  color: var(--ink-primary);
 }
 
 .signal-card-header {
@@ -477,11 +433,11 @@ function go(path: string) {
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.4);
+  background: var(--stroke-strong);
 }
 
 .signal-card-header span:first-child {
-  background: var(--xiaoai-cyan-bright);
+  background: var(--ink-secondary);
 }
 
 .signal-service {
@@ -490,9 +446,7 @@ function go(path: string) {
   align-items: center;
   gap: 12px;
   padding: 14px;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 16px;
-  background: rgba(15, 23, 42, 0.72);
+  border-block-end: 1px solid var(--stroke-default);
 }
 
 .service-icon {
@@ -500,9 +454,7 @@ function go(path: string) {
   height: 38px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  background: linear-gradient(135deg, var(--xiaoai-blue), var(--xiaoai-cyan));
-  color: white;
+  color: var(--ink-secondary);
 }
 
 .signal-service-copy {
@@ -520,8 +472,8 @@ function go(path: string) {
 }
 .signal-service small {
   margin-top: 3px;
-  color: var(--xiaoai-ink-muted);
-  font-family: ui-monospace, monospace;
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
   font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
@@ -529,9 +481,9 @@ function go(path: string) {
 }
 .signal-service em {
   padding: 4px 7px;
-  border-radius: 999px;
-  background: rgba(16, 185, 129, 0.13);
-  color: var(--xiaoai-success-soft);
+  border-radius: var(--radius-control);
+  background: var(--ep-color-success-light-9);
+  color: var(--status-success);
   font-size: 10px;
   font-style: normal;
   font-weight: 800;
@@ -544,8 +496,8 @@ function go(path: string) {
 
 .text-skeleton {
   display: block;
-  border-radius: 6px;
-  background: rgba(148, 163, 184, 0.2);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
 }
 
 .text-skeleton-title {
@@ -569,9 +521,7 @@ function go(path: string) {
 
 .signal-grid div {
   padding: 12px;
-  border: 1px solid rgba(148, 163, 184, 0.12);
-  border-radius: 14px;
-  background: rgba(30, 41, 59, 0.5);
+  border-inline-start: 1px solid var(--stroke-default);
 }
 
 .signal-grid b,
@@ -580,12 +530,12 @@ function go(path: string) {
 }
 
 .signal-grid b {
-  color: var(--xiaoai-cyan-soft);
+  color: var(--ink-primary);
   font-size: 20px;
 }
 .signal-grid span {
   margin-top: 3px;
-  color: var(--xiaoai-ink-muted);
+  color: var(--ink-secondary);
   font-size: 11px;
 }
 
@@ -600,20 +550,17 @@ function go(path: string) {
   min-height: 188px;
   padding: 20px;
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--ep-bg-color) 90%, transparent);
-  box-shadow: 0 14px 40px rgba(15, 23, 42, 0.05);
+  border-radius: var(--radius-panel);
+  background: var(--surface-default);
   cursor: pointer;
   transition:
     transform var(--xiaoai-motion),
-    border-color var(--xiaoai-motion),
-    box-shadow var(--xiaoai-motion);
+    border-color var(--xiaoai-motion);
 }
 
 .module-card:hover {
   transform: translateY(-3px);
-  border-color: rgba(37, 99, 235, 0.32);
-  box-shadow: 0 22px 52px rgba(37, 99, 235, 0.11);
+  border-color: var(--stroke-strong);
 }
 
 .module-card:focus-visible {
@@ -632,9 +579,7 @@ function go(path: string) {
 .step-icon {
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(6, 182, 212, 0.1));
-  color: var(--ep-color-primary);
+  color: var(--ink-secondary);
 }
 
 .module-icon {
@@ -647,7 +592,7 @@ function go(path: string) {
   place-items: center;
   padding: 4px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ep-text-color-placeholder);
   cursor: pointer;
@@ -745,7 +690,7 @@ function go(path: string) {
   display: inline-block;
   width: 54px;
   height: 34px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--ep-fill-color);
 }
 
@@ -766,8 +711,8 @@ function go(path: string) {
 .workflow-panel {
   padding: 24px;
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--ep-bg-color) 92%, transparent);
+  border-radius: var(--radius-panel);
+  background: var(--surface-default);
 }
 
 .section-heading {
@@ -788,8 +733,8 @@ function go(path: string) {
 .section-heading h2 {
   margin: 5px 0 0;
   color: var(--ep-text-color-primary);
-  font-size: 20px;
-  font-weight: 720;
+  font-size: var(--font-size-section);
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
@@ -802,7 +747,7 @@ function go(path: string) {
 .step-status {
   margin-left: auto;
   padding: 3px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--ep-fill-color);
   color: var(--ep-text-color-secondary);
   font-size: 11px;
@@ -836,9 +781,10 @@ function go(path: string) {
   align-items: center;
   gap: 12px;
   padding: 14px;
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 16px;
-  background: var(--ep-fill-color-lighter);
+  border: 0;
+  border-block-start: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: transparent;
   color: inherit;
   cursor: pointer;
   text-align: left;
@@ -846,8 +792,8 @@ function go(path: string) {
 }
 
 .workflow-step:hover {
-  border-color: rgba(37, 99, 235, 0.28);
-  background: var(--ep-color-primary-light-9);
+  border-color: var(--stroke-strong);
+  background: var(--surface-subtle);
 }
 
 .step-index {
@@ -890,8 +836,8 @@ function go(path: string) {
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--ep-bg-color) 84%, transparent);
+  border-radius: var(--radius-panel);
+  background: var(--surface-default);
 }
 
 .feature-icon {
@@ -918,10 +864,6 @@ function go(path: string) {
   .hero-panel {
     padding: 24px;
   }
-
-  .hero-copy h1 {
-    font-size: clamp(28px, 3.5vw, 36px);
-  }
 }
 
 @media (max-width: 980px) {
@@ -947,11 +889,6 @@ function go(path: string) {
 
   .hero-panel {
     padding: 28px 20px;
-    border-radius: 22px;
-  }
-
-  .hero-copy h1 {
-    font-size: 32px;
   }
 }
 </style>

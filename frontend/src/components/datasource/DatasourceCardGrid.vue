@@ -76,20 +76,17 @@ function metaText(datasource: DatasourceVO): string {
   min-height: 188px;
   padding: 20px;
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--ep-bg-color) 90%, transparent);
-  box-shadow: 0 14px 40px rgba(15, 23, 42, 0.05);
+  border-radius: var(--radius-panel);
+  background: var(--surface-default);
   cursor: pointer;
   transition:
     transform var(--xiaoai-motion),
-    border-color var(--xiaoai-motion),
-    box-shadow var(--xiaoai-motion);
+    border-color var(--xiaoai-motion);
 }
 
 .resource-card:hover {
   transform: translateY(-3px);
-  border-color: rgba(37, 99, 235, 0.32);
-  box-shadow: 0 22px 52px rgba(37, 99, 235, 0.11);
+  border-color: var(--stroke-strong);
 }
 
 .resource-card:focus-visible {
@@ -108,16 +105,14 @@ function metaText(datasource: DatasourceVO): string {
   place-items: center;
   width: 42px;
   height: 42px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(6, 182, 212, 0.1));
-  color: var(--ep-color-primary);
+  color: var(--ink-secondary);
 }
 
 .card-arrow {
   display: grid;
   place-items: center;
   padding: 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--ep-text-color-placeholder);
   transition:
     transform var(--xiaoai-motion),

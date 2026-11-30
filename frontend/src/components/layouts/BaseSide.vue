@@ -178,7 +178,7 @@ function isActive(path: string, exact = false) {
   padding: 0 12px;
   overflow: hidden;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   color: var(--xiaoai-side-text);
   text-decoration: none;
   transition: all 160ms ease;
@@ -203,7 +203,7 @@ function isActive(path: string, exact = false) {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   color: var(--xiaoai-side-muted);
 }
 
@@ -237,7 +237,7 @@ function isActive(path: string, exact = false) {
   gap: 8px;
   padding: 0 10px;
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--ep-bg-color);
   color: var(--ep-text-color-secondary);
   cursor: pointer;
