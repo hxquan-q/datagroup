@@ -24,6 +24,7 @@ import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.service.MetricService;
 import com.dati.semantic.domain.service.ValidationCaseService;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,7 +50,7 @@ public class McpServicePublishService {
     private final MetricService metricService;
     private final McpTableRelationSnapshotService relationSnapshotService;
     private final ValidationCaseService validationCaseService;
-    private final McpActiveSnapshotCache activeSnapshotCache;
+    private final ApplicationEventPublisher events;
 
     public McpServicePublishService(McpServiceDAO mcpServiceDAO,
                                      McpServiceSnapshotDAO snapshotDAO,
@@ -62,7 +63,7 @@ public class McpServicePublishService {
                                      MetricService metricService,
                                      McpTableRelationSnapshotService relationSnapshotService,
                                      ValidationCaseService validationCaseService,
-                                     McpActiveSnapshotCache activeSnapshotCache) {
+                                     ApplicationEventPublisher events) {
         this.mcpServiceDAO = mcpServiceDAO;
         this.snapshotDAO = snapshotDAO;
         this.dataScopeService = dataScopeService;
@@ -74,7 +75,7 @@ public class McpServicePublishService {
         this.metricService = metricService;
         this.relationSnapshotService = relationSnapshotService;
         this.validationCaseService = validationCaseService;
-        this.activeSnapshotCache = activeSnapshotCache;
+        this.events = events;
     }
 
     @Transactional
@@ -138,7 +139,8 @@ public class McpServicePublishService {
         servicePO.setActiveVersionId(snapshotPO.getId());
         servicePO.setActiveVersionNumber(nextVersion);
         mcpServiceDAO.save(servicePO);
-        activeSnapshotCache.invalidateAfterCommit(serviceId, previousVersionId);
+        events.publishEvent(new SnapshotPublishedEvent(serviceId, previousVersionId, nextVersion,
+            SnapshotCacheScope.subjects(content)));
 
         return McpServiceSnapshotMapper.toModel(snapshotPO);
     }

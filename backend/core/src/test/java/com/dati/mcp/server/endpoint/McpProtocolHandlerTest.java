@@ -47,7 +47,9 @@ class McpProtocolHandlerTest {
         handler = new McpProtocolHandler(
             new ToolDefinitionConverter(new McpParameterSchemaGenerator()),
             new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(executor)),
-            new ToolResultConverter(), new PromptDefinitionConverter(), new com.dati.mcp.domain.service.ToolResultCache());
+            new ToolResultConverter(), new PromptDefinitionConverter(), new com.dati.mcp.domain.service.ToolResultCache(),
+            org.mockito.Mockito.mock(com.dati.permission.domain.service.PermissionService.class),
+            org.mockito.Mockito.mock(com.dati.permission.repository.dao.UserDataGrantDAO.class));
         service = TestFixtures.createTestMcpServicePO();
         service.setStatus(com.dati.mcp.domain.model.McpServiceStatus.PUBLISHED);
         service.setActiveVersionId("snapshot-001");

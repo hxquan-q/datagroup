@@ -861,6 +861,18 @@ StatementResult.writeFailure(errorMessage)           // WRITE 失败
 - `dati.query-guardrails` 配置默认值：`max-rows=500`、`max-result-bytes=2097152`、`timeout-seconds=15`、`max-scan-rows=500000`。工具级限制可以收紧全局上限。返回结果达到行数或字节限制时标记 `truncated=true`。
 - PARAMETERIZED_SQL 的 MCP annotations 支持显式配置 —— `ParamSqlConfig` 包含可空的 `readOnly`、`idempotent`、`destructive` 字段，默认保持为 `null`；当作者配置时由 `ToolDefinitionConverter` 组装对应 `ToolAnnotations` 下发给 MCP Client。
 
+#### 已发布 MCP 工具缓存
+
+| 层级 | 内容 | 默认 TTL | 默认容量 |
+| --- | --- | --- | --- |
+| L1 | 已发布快照、元数据和指标定义 | 30 分钟 | 快照 512 项，元数据 2,000 项 |
+| L2 | 指标结果：有明确结束时间且早于当前时刻为历史，其余为实时 | 历史 60 分钟，实时 60 秒 | 历史 5,000 项，实时 2,000 项 |
+| L3 | 自由 SQL、批量 SQL、参数化工具结果 | 2 分钟 | 按序列化大小估算，64 MiB |
+
+- 结果缓存按服务、快照版本、数据源、发布范围、调用者和行权限隔离；自由及批量 SQL 使用 JSqlParser 规范化后与参数一起计算摘要。
+- 发布及回滚在提交后按服务和关联主题失效；数据源同步、数据源变更及表设置变更按数据源失效。已加载的快照是发布时的配置，不随实时元数据变化而改写。
+- 可通过 `dati.cache.{snapshot,metadata,metric-realtime,metric-historical,sql}.ttl` 与 `maximum-size` 配置；L3 使用 `dati.cache.sql.maximum-weight-bytes` 代替条数上限。各层均记录命中、未命中及淘汰统计。
+
 #### SQL 安全分析引擎独立于 MCP 模块
 
 - `com.dati.db.analysis` 包是数据库层的 SQL 分析工具，不依赖 MCP 模块。

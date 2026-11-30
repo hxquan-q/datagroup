@@ -83,7 +83,7 @@ class TableServiceTest {
     private TableStructureSyncService tableStructureSyncService;
 
     @Mock
-    private com.dati.mcp.domain.service.ToolResultCache toolResultCache;
+    private org.springframework.context.ApplicationEventPublisher events;
 
     @InjectMocks
     private TableService tableService;
@@ -471,7 +471,7 @@ class TableServiceTest {
         assertThat(testTableInfoPO.getUpdatedBy()).isEqualTo("user-2");
         verify(tableInfoDAO).saveAndFlush(testTableInfoPO);
         verify(semanticIndexService).save(any());
-        verify(toolResultCache).invalidateResults();
+        verify(events).publishEvent(new DatasourceRefreshedEvent(TestFixtures.TEST_DATASOURCE_ID));
     }
 
     @Test

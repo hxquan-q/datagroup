@@ -84,7 +84,8 @@ class McpEndpointControllerTest {
         service.setStatus(McpServiceStatus.PUBLISHED);
         service.setActiveVersionId("snapshot-001");
         service.setActiveVersionNumber(1);
-        activeSnapshotCache.invalidateAfterCommit(service.getId(), service.getActiveVersionId());
+        activeSnapshotCache.onSnapshotPublished(new com.dati.mcp.domain.service.SnapshotPublishedEvent(
+            service.getId(), service.getActiveVersionId(), 1, java.util.Set.of()));
         when(mcpServiceDAO.findByCode("test-mcp-service")).thenReturn(Optional.of(service));
         when(authenticationService.authenticate(any())).thenReturn(Optional.of(new User()));
         when(permissionService.can(any(), any(), any(), any(), any(), any())).thenReturn(true);
