@@ -35,6 +35,10 @@ function onPointerUp() {
 }
 
 function onKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape") {
+    if (panel.open) panel.setOpen(false);
+    return;
+  }
   if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "j") return;
   const target = event.target as HTMLElement | null;
   if (
@@ -55,12 +59,6 @@ onBeforeUnmount(() => {
 
 <template>
   <template v-if="panel.open">
-    <div
-      v-if="isPhone"
-      class="assistant-backdrop"
-      aria-hidden="true"
-      @click="panel.setOpen(false)"
-    />
     <aside
       class="assistant-dock"
       :class="{ 'assistant-dock--overlay': isPhone, 'assistant-dock--resizing': panel.resizing }"
@@ -114,21 +112,29 @@ onBeforeUnmount(() => {
   position: relative;
 }
 
-.assistant-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgb(15 23 42 / 40%);
-  z-index: 1999;
-}
-
 .assistant-dock--overlay {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   width: 100% !important;
   z-index: 2000;
   border-left: none;
+  animation: assistant-slide-in 160ms ease-out;
+}
+
+@keyframes assistant-slide-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-dock--overlay {
+    animation: none;
+  }
 }
 </style>

@@ -237,7 +237,7 @@ function openSettings() {
   <div class="assistant-body">
     <div class="chat-header">
       <div class="min-w-0">
-        <div class="font-semibold text-[15px]">{{ t("assistantChat.title") }}</div>
+        <div class="font-semibold text-[15px]">{{ t("assistantChat.floatingTitle") }}</div>
         <div v-if="current" class="truncate text-xs text-muted-foreground">{{ title }}</div>
       </div>
       <div class="flex items-center gap-1 shrink-0">
@@ -342,7 +342,7 @@ function openSettings() {
             >
               <Sparkles :size="20" class="text-[var(--ep-color-primary)]" />
             </div>
-            <p class="text-sm font-semibold">{{ t("assistantChat.emptyTitle") }}</p>
+            <p class="text-sm font-semibold">{{ t("assistantChat.floatingEmptyTitle") }}</p>
             <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[300px]">
               {{ t("assistantChat.floatingEmpty") }}
             </p>
