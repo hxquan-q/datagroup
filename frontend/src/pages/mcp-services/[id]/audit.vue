@@ -7,6 +7,7 @@ import { get } from "~/api/http";
 import type { components } from "~/api/openapi.types";
 import { formatDateTime } from "~/composables/datetime";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
+import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
 
 const route = useRoute("/mcp-services/[id]/audit");
 const { t } = useI18n();
@@ -135,7 +136,17 @@ const { data, isFetching, isError } = useQuery({
       </el-table-column>
     </el-table>
   </DataTableShell>
-  <el-dialog :model-value="!!selectedSql" title="SQL" @close="selectedSql = undefined">
-    <SqlViewer v-if="selectedSql" :value="selectedSql" label="SQL" />
-  </el-dialog>
+  <Dialog
+    :open="!!selectedSql"
+    @update:open="
+      (open) => {
+        if (!open) selectedSql = undefined;
+      }
+    "
+  >
+    <DialogContent :aria-describedby="undefined" class="max-w-[calc(100%-2rem)] sm:max-w-2xl">
+      <DialogTitle>SQL</DialogTitle>
+      <SqlViewer v-if="selectedSql" :value="selectedSql" label="SQL" />
+    </DialogContent>
+  </Dialog>
 </template>
