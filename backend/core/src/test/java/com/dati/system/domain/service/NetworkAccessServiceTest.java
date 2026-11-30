@@ -1,0 +1,81 @@
+package com.dati.system.domain.service;
+
+import com.dati.base.exception.DatiException;
+import com.dati.mcp.domain.model.McpServiceStatus;
+import com.dati.mcp.repository.dao.McpServiceDAO;
+import com.dati.mcp.repository.po.McpServicePO;
+import com.dati.system.repository.NetworkAccessSettingsDAO;
+import com.dati.system.repository.NetworkAccessSettingsPO;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.net.InetAddress;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class NetworkAccessServiceTest {
+    private final NetworkAccessSettingsDAO dao = mock(NetworkAccessSettingsDAO.class);
+    private final NetworkAccessService service = new NetworkAccessService(dao, "127.0.0.1", 8085);
+
+    @Test
+    void savesAndClearsNormalizedSettings() {
+        when(dao.save(any(NetworkAccessSettingsPO.class))).thenAnswer(call -> {
+            NetworkAccessSettingsPO row = call.getArgument(0);
+            when(dao.findById(row.getId())).thenReturn(Optional.of(row));
+            return row;
+        });
+
+        service.save(" HTTPS://mcp.example.com:8443/ ", NetworkAccessService.AccessScope.PUBLIC);
+        assertThat(service.get().publicBaseUrl()).isEqualTo("https://mcp.example.com:8443");
+        assertThat(service.get().accessScope()).isEqualTo(NetworkAccessService.AccessScope.PUBLIC);
+        assertThat(service.get().listenAddress()).isEqualTo("127.0.0.1");
+        assertThat(service.get().listenPort()).isEqualTo(8085);
+        service.save(null, NetworkAccessService.AccessScope.LOCAL);
+        assertThat(service.publicBaseUrl()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file:///etc", "//mcp.example.com", "https://name@mcp.example.com",
+        "https://mcp.example.com/a/../", "https://mcp.example.com/%2F", "https://mcp.example.com//",
+        "https://mcp.example.com/?q=1", "https://mcp.example.com/#a", "https://mcp.example.com:65536"})
+    void rejectsNonOriginUrls(String url) {
+        assertThatThrownBy(() -> service.save(url, NetworkAccessService.AccessScope.PUBLIC))
+                .isInstanceOf(DatiException.class);
+    }
+
+    @Test
+    void probeRejectsNonPublicAndSpecialUseAddresses() throws Exception {
+        for (String ip : new String[] {"127.0.0.1", "10.0.0.1", "169.254.169.254", "100.64.0.1",
+                "192.0.2.1", "0.0.0.0", "198.18.0.1", "::1", "::ffff:10.0.0.1", "fc00::1",
+                "2001:db8::1", "2002:7f00:1::1"}) {
+            assertThat(McpConnectivityProbe.isPublicAddress(InetAddress.getByName(ip))).as(ip).isFalse();
+        }
+        assertThat(McpConnectivityProbe.isPublicAddress(InetAddress.getByName("8.8.8.8"))).isTrue();
+        assertThat(McpConnectivityProbe.isPublicAddress(InetAddress.getByName("2606:4700::1111"))).isTrue();
+    }
+
+    @Test
+    void connectivityCheckRejectsConfiguredPrivateTarget() {
+        McpServiceDAO services = mock(McpServiceDAO.class);
+        McpServicePO published = new McpServicePO();
+        published.setStatus(McpServiceStatus.PUBLISHED);
+        when(services.findByCode("test-service")).thenReturn(Optional.of(published));
+        NetworkAccessService settings = mock(NetworkAccessService.class);
+        when(settings.publicBaseUrl()).thenReturn("http://127.0.0.1:8085");
+        McpConnectivityProbe probe = new McpConnectivityProbe(settings, services);
+        try {
+            var result = probe.check("test-service");
+            assertThat(result.reachable()).isFalse();
+            assertThat(result.failure()).isEqualTo(McpConnectivityProbe.Failure.ADDRESS_BLOCKED);
+            assertThat(result.status()).isNull();
+        } finally {
+            probe.stop();
+        }
+    }
+}

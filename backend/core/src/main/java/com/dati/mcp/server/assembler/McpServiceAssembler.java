@@ -7,6 +7,7 @@ import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.service.McpToolService;
 import com.dati.mcp.server.pojo.McpServiceSnapshotVO;
 import com.dati.mcp.server.pojo.McpServiceVO;
+import com.dati.system.domain.service.NetworkAccessService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -19,13 +20,15 @@ import java.util.stream.Collectors;
 public class McpServiceAssembler extends BaseAssembler {
 
     private final McpToolService mcpToolService;
+    private final NetworkAccessService networkAccess;
 
     /** MCP endpoint 基础 URL（如 https://mcp.example.com），空则返回相对路径 /{code}/mcp */
     @Value("${dati.mcp.endpoint-base-url:}")
     private String endpointBaseUrl;
 
-    public McpServiceAssembler(McpToolService mcpToolService) {
+    public McpServiceAssembler(McpToolService mcpToolService, NetworkAccessService networkAccess) {
         this.mcpToolService = mcpToolService;
+        this.networkAccess = networkAccess;
     }
 
     /** 快照列表 VO：仅暴露元信息（版本号/Release Note/时间），不携带快照全文 content */
@@ -39,37 +42,41 @@ public class McpServiceAssembler extends BaseAssembler {
     }
 
     public McpServiceVO toMcpServiceVO(McpService service) {
-        McpServiceVO vo = mapFields(service);
+        McpServiceVO vo = mapFields(service, effectiveBaseUrl());
         super.fillUserInfo(List.of(vo));
         return vo;
     }
 
     public PageResponse<McpServiceVO> toPageResponse(Page<McpService> page) {
+        String base = effectiveBaseUrl();
         List<McpServiceVO> vos = page.getContent().stream()
-                .map(this::mapFields)
+                .map(service -> mapFields(service, base))
                 .collect(Collectors.toList());
         super.fillUserInfo(vos);
         return PageResponse.of(new PageImpl<>(vos, page.getPageable(), page.getTotalElements()));
     }
 
-    private McpServiceVO mapFields(McpService service) {
+    private McpServiceVO mapFields(McpService service, String base) {
         McpServiceVO vo = new McpServiceVO();
         super.copyBaseInfo(service, vo);
         vo.setCode(service.getCode());
         vo.setStatus(service.getStatus() != null ? service.getStatus().name() : null);
-        vo.setEndpointPath(buildEndpointPath(service.getCode()));
+        vo.setEndpointPath(base + "/" + service.getCode() + "/mcp");
         vo.setToolCount((int) mcpToolService.countToolsByServiceId(service.getId()));
         vo.setActiveVersionNumber(service.getActiveVersionNumber());
         return vo;
     }
 
-    /** 拼接完整 endpoint URL：baseUrl 去除尾部斜杠 + /{code}/mcp；baseUrl 未配置时保持相对路径 */
-    private String buildEndpointPath(String code) {
+    private String effectiveBaseUrl() {
+        String configured = networkAccess.publicBaseUrl();
+        if (configured != null) {
+            return configured;
+        }
         String base = endpointBaseUrl == null ? "" : endpointBaseUrl.trim();
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
-        return base + "/" + code + "/mcp";
+        return base;
     }
 
 }

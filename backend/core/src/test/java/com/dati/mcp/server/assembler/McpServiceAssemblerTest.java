@@ -5,14 +5,17 @@ import com.dati.mcp.domain.model.McpService;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.service.McpToolService;
 import com.dati.mcp.server.pojo.McpServiceVO;
+import com.dati.system.domain.service.NetworkAccessService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,9 +34,12 @@ class McpServiceAssemblerTest {
     @Mock
     private UserService userService;
 
+    @Mock
+    private NetworkAccessService networkAccess;
+
     @BeforeEach
     void setUp() {
-        assembler = new McpServiceAssembler(mcpToolService);
+        assembler = new McpServiceAssembler(mcpToolService, networkAccess);
         ReflectionTestUtils.setField(assembler, "userService", userService);
         when(userService.getUserMap(any())).thenReturn(Map.of());
         when(mcpToolService.countToolsByServiceId(anyString())).thenReturn(3L);
@@ -75,5 +81,16 @@ class McpServiceAssemblerTest {
         McpServiceVO vo = assembler.toMcpServiceVO(buildService());
 
         assertThat(vo.getEndpointPath()).isEqualTo("/test-service/mcp");
+    }
+
+    @Test
+    void endpointPathUsesRuntimeSettingForListAndDetail() {
+        ReflectionTestUtils.setField(assembler, "endpointBaseUrl", "http://localhost:8085");
+        when(networkAccess.publicBaseUrl()).thenReturn("https://mcp.example.com");
+
+        assertThat(assembler.toMcpServiceVO(buildService()).getEndpointPath())
+                .isEqualTo("https://mcp.example.com/test-service/mcp");
+        assertThat(assembler.toPageResponse(new PageImpl<>(List.of(buildService()))).getData())
+                .extracting(McpServiceVO::getEndpointPath).containsExactly("https://mcp.example.com/test-service/mcp");
     }
 }
