@@ -13,7 +13,7 @@ import { Message, MessageContent, MessageResponse } from "~/components/ai-elemen
 import { Loader } from "~/components/ai-elements/loader";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from "~/components/ai-elements/prompt-input";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
-import { Tool, ToolContent, ToolHeader, ToolOutput } from "~/components/ai-elements/tool";
+import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from "~/components/ai-elements/tool";
 
 const props = defineProps<{ serviceId: string }>();
 const { t } = useI18n();
@@ -23,6 +23,7 @@ interface ChatTurn {
   role: "user" | "assistant";
   content: string;
   toolCalls?: PlaygroundToolCallTrace[];
+  stats?: { tools: number; seconds: number };
 }
 
 const turns = ref<ChatTurn[]>([]);
@@ -30,6 +31,7 @@ const input = ref("");
 const sending = ref(false);
 const composerRevision = ref(0);
 let nextTurnId = 1;
+let activeAbort: AbortController | null = null;
 
 function toolState(call: PlaygroundToolCallTrace) {
   return call.success ? "output-available" as const : "output-error" as const;
@@ -45,6 +47,8 @@ async function handleSend(text?: string) {
   input.value = "";
   composerRevision.value++;
   sending.value = true;
+  const startedAt = Date.now();
+  activeAbort = new AbortController();
 
   // Backend accepts at most 40 history entries; cap to the most recent exchanges.
   const history: PlaygroundHistoryMessage[] = turns.value.slice(-20).map((turn) => ({
@@ -64,7 +68,7 @@ async function handleSend(text?: string) {
         if (!assistantTurn()) return;
         assistantTurn()!.toolCalls!.push({
           name: trace.name,
-          arguments: {},
+          arguments: trace.arguments ?? {},
           success: trace.success,
           result_preview: trace.preview,
         });
@@ -73,11 +77,13 @@ async function handleSend(text?: string) {
         if (!assistantTurn()) return;
         assistantTurn()!.content = resp.reply || t("playground.emptyReply");
         assistantTurn()!.toolCalls = (resp.tool_calls ?? []).length > 0 ? resp.tool_calls : assistantTurn()!.toolCalls;
+        const count = assistantTurn()!.toolCalls?.length ?? 0;
+        assistantTurn()!.stats = { tools: count, seconds: Math.round((Date.now() - startedAt) / 100) / 10 };
       },
       onError: (message) => {
         failed = message;
       },
-    });
+    }, activeAbort.signal);
     if (failed) {
       throw new Error(failed);
     }
@@ -85,15 +91,25 @@ async function handleSend(text?: string) {
       assistantTurn()!.content = t("playground.emptyReply");
     }
   } catch (error) {
-    if (turns.value.length > turnCountBefore) {
-      turns.value = turns.value.slice(0, turnCountBefore);
-      input.value = message;
-      composerRevision.value++;
+    const aborted = error instanceof DOMException && error.name === "AbortError";
+    if (!aborted) {
+      if (turns.value.length > turnCountBefore) {
+        turns.value = turns.value.slice(0, turnCountBefore);
+        input.value = message;
+        composerRevision.value++;
+      }
+      notifyError(error, t("playground.sendFailed"));
+    } else if (assistantTurn() && !assistantTurn()!.content) {
+      assistantTurn()!.content = t("playground.stopped");
     }
-    notifyError(error, t("playground.sendFailed"));
   } finally {
     sending.value = false;
+    activeAbort = null;
   }
+}
+
+function handleStop() {
+  activeAbort?.abort();
 }
 
 function handleReset() {
@@ -131,10 +147,14 @@ function handleReset() {
                     :state="toolState(call)"
                   />
                   <ToolContent>
+                    <ToolInput :input="call.arguments" />
                     <ToolOutput :output="call.success ? call.result_preview : undefined" :error-text="call.success ? undefined : call.result_preview" />
                   </ToolContent>
                 </Tool>
                 <MessageResponse v-if="turn.content" :content="turn.content" />
+                <p v-if="turn.stats" class="mt-2 text-[11px] text-muted-foreground">
+                  {{ t("playground.statsLine", { tools: turn.stats.tools, seconds: turn.stats.seconds }) }}
+                </p>
               </template>
               <template v-else>{{ turn.content }}</template>
             </MessageContent>
@@ -168,7 +188,16 @@ function handleReset() {
         />
       </PromptInputBody>
       <PromptInputFooter class="justify-end">
-        <PromptInputSubmit :disabled="sending" :status="sending ? 'streaming' : 'ready'" />
+        <button
+          v-if="sending"
+          type="button"
+          class="inline-flex items-center gap-1 rounded-md border border-[var(--ep-border-color)] px-2.5 py-1 text-xs text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-color-primary)] hover:border-[var(--ep-color-primary-light-5)] cursor-pointer"
+          :aria-label="t('playground.stop')"
+          @click="handleStop"
+        >
+          {{ t("playground.stop") }}
+        </button>
+        <PromptInputSubmit v-else :status="'ready'" />
       </PromptInputFooter>
     </PromptInput>
   </div>

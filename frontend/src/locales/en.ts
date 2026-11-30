@@ -774,8 +774,11 @@ export default {
   },
 
   playground: {
+    stop: "Stop",
+    stopped: "(generation stopped)",
+    statsLine: "{tools} tool calls · {seconds}s",
     pageTitle: "Proving Ground",
-    pageSubtitle: "Pick a published MCP service and prove the semantic Q&A quality in natural language",
+    pageSubtitle: "Simulate how an external agent really calls it — acceptance-test the semantic Q&A of a published MCP service",
     pickService: "Select service",
     noPublishedService: "No published MCP service yet — publish one on the MCP Services page first",
     emptyTitle: "Proving Ground",
