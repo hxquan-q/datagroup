@@ -76,7 +76,9 @@ function isActive(path: string, exact = false) {
 <template>
   <aside class="app-sidebar" :class="{ 'is-collapsed': iconRail, 'is-drawer': drawer }">
     <div class="sidebar-inner">
-      <div v-if="!drawer" class="sidebar-caption">{{ t("layout.side.workspace") }}</div>
+      <div v-if="!drawer && !iconRail" class="sidebar-caption">
+        {{ t("layout.side.workspace") }}
+      </div>
 
       <nav class="sidebar-nav" :aria-label="t('layout.side.workspace')">
         <RouterLink
@@ -144,21 +146,18 @@ function isActive(path: string, exact = false) {
   white-space: nowrap;
 }
 
-.is-collapsed .sidebar-caption {
-  padding-inline: 0;
-  text-align: center;
-  font-size: 0;
-}
-
-.is-collapsed .sidebar-caption::after {
-  content: "•";
-  font-size: 16px;
-}
-
 .sidebar-nav {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.is-collapsed .sidebar-nav {
+  overflow-y: auto;
+}
+
+.is-collapsed .sidebar-link {
+  flex-shrink: 0;
 }
 
 .sidebar-link {
