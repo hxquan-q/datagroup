@@ -1,7 +1,6 @@
 package com.dati.semantic.search;
 
 import com.dati.semantic.domain.SemanticEntityType;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -22,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 @Service
-@ConditionalOnProperty(name = "xiaoai.search.engine", havingValue = "embedded", matchIfMissing = true)
+@ConditionalOnSearchEngine(SearchEngineMode.EMBEDDED)
 public class EmbeddedSemanticSearchEngine implements SemanticSearchEngine {
     private final Map<String, Entry> index = new ConcurrentHashMap<>();
 
@@ -63,7 +62,7 @@ public class EmbeddedSemanticSearchEngine implements SemanticSearchEngine {
     }
 
     @Override
-    public void deleteByEntity_SubjectId(String subjectId) {
+    public void deleteBySubjectId(String subjectId) {
         delete(doc -> Objects.equals(subjectId, doc.getEntity().getSubjectId()));
     }
 

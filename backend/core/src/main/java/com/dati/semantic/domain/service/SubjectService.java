@@ -135,7 +135,7 @@ public class SubjectService {
         // Flush the cascade before removing the derived subject/term documents.
         subjectDAO.flush();
         permissionService.onResourceDeleted(ResourceType.SUBJECT, id);
-        semanticIndexService.deleteByEntity_SubjectId(id);
+        semanticIndexService.deleteBySubjectId(id);
     }
 
     @Transactional
