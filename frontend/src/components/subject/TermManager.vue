@@ -936,18 +936,11 @@ onMounted(() => {
                   </el-table-column>
                   <el-table-column :label="t('common.schema')" width="125">
                     <template #default="{ row }">
-                      <el-tooltip
-                        v-if="row.schema"
-                        :content="row.schema"
-                        placement="top"
-                        :show-after="300"
+                      <span v-if="row.schema"
+                        class="inline-block max-w-full truncate rounded border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] px-1.5 py-0.5 font-mono text-xs text-[var(--ep-text-color-secondary)] align-middle leading-tight"
                       >
-                        <span
-                          class="inline-block max-w-full truncate rounded border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] px-1.5 py-0.5 font-mono text-xs text-[var(--ep-text-color-secondary)] align-middle leading-tight"
-                        >
-                          {{ row.schema }}
-                        </span>
-                      </el-tooltip>
+                        {{ row.schema }}
+                      </span>
                       <span
                         v-else
                         class="text-[var(--ep-text-color-placeholder)]"
@@ -1106,24 +1099,17 @@ onMounted(() => {
           <el-button @click="relationDialogVisible = false">{{
             t("common.cancel")
           }}</el-button>
-          <el-tooltip
-            :disabled="!confirmDisabledReason"
-            :content="confirmDisabledReason"
-            placement="top"
+          <p v-if="confirmDisabledReason" class="text-sm text-[var(--ep-text-color-secondary)]">
+            {{ confirmDisabledReason }}
+          </p>
+          <el-button
+            type="primary"
+            :disabled="!!confirmDisabledReason"
+            :loading="relationDialogLoading"
+            @click="handleSubmitRelation"
           >
-            <span class="inline-flex">
-              <el-button
-                type="primary"
-                :disabled="
-                  selectedTableIds.size === 0 || selectedRelationCount === 0
-                "
-                :loading="relationDialogLoading"
-                @click="handleSubmitRelation"
-              >
-                {{ t("common.confirm") }}
-              </el-button>
-            </span>
-          </el-tooltip>
+            {{ t("common.confirm") }}
+          </el-button>
         </div>
       </template>
     </el-dialog>

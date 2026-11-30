@@ -2,7 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { ElMessage, type FormInstance, type FormRules } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { Trash2 as Delete, Plus, Info as InfoFilled, WandSparkles as MagicStick } from "@lucide/vue";
+import { Trash2 as Delete, Plus, WandSparkles as MagicStick } from "@lucide/vue";
 import type { McpToolVO, ToolParameter } from "~/api/mcp-tool";
 import { createCustomTool, updateTool, detectToolAnnotations } from "~/api/mcp-tool";
 import { notifyError } from "~/api/http";
@@ -118,7 +118,6 @@ const loadDataSources = async () => {
       name: ds.name,
     }));
   } catch {
-    // Ignore
   }
 };
 
@@ -262,7 +261,6 @@ const handleSave = async () => {
   >
     <div ref="scrollBodyRef" class="dialog-body-scroll flex flex-col overflow-y-auto px-3 py-1">
     <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
-      <!-- Basic Info -->
       <section class="flex flex-col mb-6">
         <h4 class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2">{{ t("mcpService.tool.basicInfo") }}</h4>
         <div class="grid grid-cols-2 gap-3">
@@ -271,7 +269,6 @@ const handleSave = async () => {
               {{ t("mcpService.tool.toolName") }}
             </template>
             <el-input v-model="form.name" maxlength="128" placeholder="only_letters_and_123" />
-            <span class="block mt-1 text-[11px] leading-none text-[var(--ep-text-color-placeholder)]">{{ t("mcpService.tool.nameFormatHint") }}</span>
           </el-form-item>
           <el-form-item>
             <template #label>
@@ -293,7 +290,6 @@ const handleSave = async () => {
         </el-form-item>
       </section>
 
-      <!-- Execution Config -->
       <section class="flex flex-col mb-6">
         <h4 class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2">{{ t("mcpService.tool.execConfig") }}</h4>
         <el-form-item prop="dataSourceId">
@@ -313,7 +309,6 @@ const handleSave = async () => {
         </el-form-item>
       </section>
 
-      <!-- Parameters -->
       <section class="flex flex-col mb-6">
         <h4 class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2">{{ t("mcpService.tool.parameters") }}</h4>
         <div class="flex gap-2 mb-4">
@@ -359,7 +354,6 @@ const handleSave = async () => {
         </el-table>
       </section>
 
-      <!-- Execution Limits -->
       <section class="flex flex-col mb-6">
         <h4 class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2">{{ t("mcpService.tool.execLimit") }}</h4>
         <div class="flex items-start gap-8">
@@ -374,7 +368,6 @@ const handleSave = async () => {
         </div>
       </section>
 
-      <!-- MCP Annotations -->
       <section class="flex flex-col">
         <div class="flex items-center justify-between mb-4">
           <h4 class="m-0 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2">
@@ -392,39 +385,27 @@ const handleSave = async () => {
           </el-button>
         </div>
         <div class="flex flex-wrap items-start gap-8">
-          <!-- readOnly -->
           <div>
             <div class="flex items-center gap-1 mb-1.5">
               <label class="text-[var(--ep-text-color-primary)]">{{ t("mcpService.tool.readOnlyLabel") }}</label>
-              <el-tooltip :content="t('mcpService.tool.readOnlyDesc')" placement="top">
-                <el-icon class="text-[var(--ep-text-color-secondary)] cursor-pointer text-xs"><InfoFilled /></el-icon>
-              </el-tooltip>
             </div>
             <el-radio-group v-model="form.readOnly">
               <el-radio v-for="opt in triStateOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</el-radio>
             </el-radio-group>
           </div>
 
-          <!-- idempotent -->
           <div>
             <div class="flex items-center gap-1 mb-1.5">
               <label class="text-[var(--ep-text-color-primary)]">{{ t("mcpService.tool.idempotentLabel") }}</label>
-              <el-tooltip :content="t('mcpService.tool.idempotentDesc')" placement="top">
-                <el-icon class="text-[var(--ep-text-color-secondary)] cursor-pointer text-xs"><InfoFilled /></el-icon>
-              </el-tooltip>
             </div>
             <el-radio-group v-model="form.idempotent">
               <el-radio v-for="opt in triStateOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</el-radio>
             </el-radio-group>
           </div>
 
-          <!-- destructive -->
           <div>
             <div class="flex items-center gap-1 mb-1.5">
               <label class="text-[var(--ep-text-color-primary)]">{{ t("mcpService.tool.destructiveLabel") }}</label>
-              <el-tooltip :content="t('mcpService.tool.destructiveDesc')" placement="top">
-                <el-icon class="text-[var(--ep-text-color-secondary)] cursor-pointer text-xs"><InfoFilled /></el-icon>
-              </el-tooltip>
             </div>
             <el-radio-group v-model="form.destructive">
               <el-radio v-for="opt in triStateOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</el-radio>
@@ -462,7 +443,6 @@ const handleSave = async () => {
 .dialog-body-scroll {
   max-height: calc(85vh - 180px);
 }
-/* ── h4 左侧蓝色装饰条（保留伪元素） ── */
 h4::before {
   content: "";
   width: 3px;
@@ -470,7 +450,6 @@ h4::before {
   background-color: var(--ep-color-primary);
   border-radius: 2px;
 }
-/* ── el-table 单元格紧凑内边距 ── */
 .param-table :deep(.el-table__cell) {
   padding: 8px 0;
 }

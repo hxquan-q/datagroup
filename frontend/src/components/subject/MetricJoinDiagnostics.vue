@@ -30,16 +30,13 @@ function pathLabel(path: MetricJoinPath) {
         <el-tag v-if="path.cardinality" size="small" type="info">{{ path.cardinality }}</el-tag>
       </li>
     </ul>
-    <el-alert v-for="rejection in plan.join_rejections" :key="rejection.dimension"
-      type="warning" :closable="false" :title="`${rejection.dimension}: ${reasons[rejection.code]}`">
+    <div v-for="rejection in plan.join_rejections" :key="rejection.dimension">
+      <p class="text-sm font-medium text-[var(--ep-color-warning)]">{{ rejection.dimension }}: {{ reasons[rejection.code] }}</p>
       <ul v-if="rejection.candidates.length" class="flex flex-col gap-1">
         <li v-for="path in rejection.candidates" :key="pathLabel(path)">
           <code class="break-all text-xs">{{ pathLabel(path) }} ({{ path.cardinality }})</code>
         </li>
       </ul>
-    </el-alert>
-    <p v-if="plan.join_paths.length" class="text-xs text-[var(--ep-text-color-secondary)]">
-      {{ t("metric.joinDeclarationHint") }}
-    </p>
+    </div>
   </div>
 </template>

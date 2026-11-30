@@ -15,7 +15,6 @@ const props = defineProps<{
 const { t } = useI18n();
 const router = useRouter();
 
-// ── 端点与 URL ──
 const endpointUrl = computed(() => {
   if (!props.service?.endpoint_path) return "";
   const path = props.service.endpoint_path;
@@ -36,7 +35,6 @@ const configStateHint = computed(() => {
   return "";
 });
 
-// ── 通用 JSON 接入配置 ──
 const jsonConfigSnippet = computed(() => {
   if (!endpointUsable.value) return "";
   const code = props.service?.code || "my-mcp-service";
@@ -76,9 +74,7 @@ const goToApiKeys = () => {
   <aside
     class="mcp-access-card panel p-6 flex flex-col justify-between"
   >
-    <!-- Top Configuration Content Area -->
     <div class="flex flex-col gap-4">
-      <!-- 1. 服务访问端点 (Endpoint Box) -->
       <div class="flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <label class="text-sm text-[var(--ep-text-color-regular)]">
@@ -114,70 +110,46 @@ const goToApiKeys = () => {
           >
             {{ endpointUrl || t("mcpService.notPublished") }}
           </span>
-          <el-tooltip v-if="endpointUsable" :trigger-keys="[]" :content="t('mcpService.accessConfig.copyEndpoint')" placement="top">
-            <el-button
-              link
-              :icon="Copy"
-              :aria-label="t('mcpService.accessConfig.copyEndpoint')"
-              class="copy-icon-button !p-1 text-[var(--ep-color-primary)] hover:opacity-80 shrink-0"
-              @click="handleCopy(endpointUrl)"
-            />
-          </el-tooltip>
+          <el-button v-if="endpointUsable"
+            link
+            :icon="Copy"
+            :aria-label="t('mcpService.accessConfig.copyEndpoint')"
+            class="copy-icon-button !p-1 text-[var(--ep-color-primary)] hover:opacity-80 shrink-0"
+            @click="handleCopy(endpointUrl)"
+          />
         </div>
       </div>
 
-      <!-- 2. JSON 配置 -->
       <div class="flex flex-col gap-2">
         <div class="flex items-center gap-1.5">
           <span class="text-sm text-[var(--ep-text-color-regular)]">
             {{ t("mcpService.accessConfig.configTitle") }}
           </span>
-          <el-tooltip
-            :trigger-keys="[]"
-            :content="t('mcpService.accessConfig.configGuide')"
-            placement="top"
-          >
-            <el-icon
-              class="text-[var(--ep-text-color-placeholder)] hover:text-[var(--ep-text-color-secondary)] cursor-help !text-sm transition-colors"
-            >
-              <span class="icon-[codicon--question]" />
-            </el-icon>
-          </el-tooltip>
         </div>
 
-        <el-alert
-          v-if="configStateHint"
-          type="warning"
-          :title="configStateHint"
-          :closable="false"
-          show-icon
-        />
-        <!-- Code block container with embedded top-right copy button -->
+        <p v-if="configStateHint" class="text-sm text-[var(--ep-text-color-secondary)]">{{ configStateHint }}</p>
         <div v-else-if="jsonConfigSnippet" class="relative group">
           <pre
             tabindex="0"
             class="m-0 font-mono text-xs text-[var(--ep-text-color-primary)] whitespace-pre overflow-x-auto leading-relaxed select-text rounded-lg bg-[var(--ep-fill-color-light)] border border-[var(--ep-border-color-lighter)] p-3.5 pr-10"
             >{{ jsonConfigSnippet }}</pre
           >
-          <el-tooltip :trigger-keys="[]" :content="t('mcpService.accessConfig.copyConfig')" placement="top">
-            <el-button
-              link
-              :icon="Copy"
-              :aria-label="t('mcpService.accessConfig.copyConfig')"
-              class="copy-icon-button !absolute top-2 right-2 !p-1.5 !h-auto text-[var(--ep-text-color-placeholder)] hover:text-[var(--ep-color-primary)] hover:bg-[var(--ep-bg-color)] rounded transition-all"
-              @click="
-                handleCopy(
-                  jsonConfigSnippet,
-                  t('mcpService.accessConfig.copySuccess'),
-                )
-              "
-            />
-          </el-tooltip>
+          <el-button
+            link
+            :icon="Copy"
+            :aria-label="t('mcpService.accessConfig.copyConfig')"
+            class="copy-icon-button !absolute top-2 right-2 !p-1.5 !h-auto text-[var(--ep-text-color-placeholder)] hover:text-[var(--ep-color-primary)] hover:bg-[var(--ep-bg-color)] rounded transition-all"
+            @click="
+              handleCopy(
+                jsonConfigSnippet,
+                t('mcpService.accessConfig.copySuccess'),
+              )
+            "
+          />
         </div>
       </div>
     </div>
 
-    <!-- 3. 底部 API Key 获取入口（与左侧操作栏分割线平齐） -->
     <div
       class="mt-4 pt-4 border-t border-[var(--ep-border-color-lighter)] flex items-center"
     >

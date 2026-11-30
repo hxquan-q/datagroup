@@ -143,7 +143,6 @@ public class ValidationCaseService {
     }
 
     @Transactional
-    /** Runs every enabled case of the subject and aggregates pass/fail counts. */
     public BatchRunSummary runCasesBySubject(String subjectId) {
         SubjectPO subject = requireSubject(subjectId);
         permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subject.getCreatedBy());

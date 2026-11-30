@@ -17,6 +17,7 @@ export interface MetricJoinPath {
   dimension_schema?: string;
   dimension_table: string;
   dimension_column: string;
+  /** Declared relationship cardinality, not a guarantee of physical key uniqueness. */
   cardinality?: string;
 }
 
@@ -73,11 +74,14 @@ export interface MetricPayload {
   description?: string;
   aliases?: string[];
   owner?: string;
+  /** A MySQL day-grain metric supports day, ISO-week, and month trends; stored week and month grains only support their own grain. */
   grain?: string;
   time_field?: string;
+  /** IANA time zone for calendar buckets and offset-free timestamps. DATETIME values are interpreted locally. Defaults to UTC. */
   time_zone?: string;
   allowed_dimensions?: string[];
   dimension_mappings?: MetricDimension[];
+  /** Aggregate expression for a structured metric; the fact table and mappings drive joins, filters, and grouping. */
   measure_expression?: string;
   numerator_expression?: string;
   denominator_expression?: string;
@@ -85,6 +89,7 @@ export interface MetricPayload {
   fact_schema?: string;
   fact_table_name?: string;
   sql_template?: string;
+  /** Named SQL inputs, optionally typed and required, such as an ISO start date. */
   parameters?: MetricParameter[];
   timeout?: number;
   max_rows?: number;

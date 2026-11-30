@@ -61,7 +61,6 @@ public class McpEndpointService {
             .collect(Collectors.toSet());
     }
 
-    /** Endpoint result: HTTP status plus optional JSON-RPC response body. */
     public record McpEndpointResult(HttpStatus status, Object body) {
     }
 

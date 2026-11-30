@@ -15,7 +15,7 @@ defineEmits<{ (e: "update:modelValue", v: any): void }>();
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"
     :size="size"
-    :placeholder="placeholder || parameter.description"
+    :placeholder="placeholder"
     class="w-full"
   />
   <el-input
@@ -55,7 +55,7 @@ defineEmits<{ (e: "update:modelValue", v: any): void }>();
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"
     :size="size"
-    :placeholder="placeholder || parameter.description"
+    :placeholder="placeholder"
     class="w-full"
   />
 </template>

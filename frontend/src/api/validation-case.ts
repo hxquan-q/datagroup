@@ -29,8 +29,11 @@ export interface ValidationCasePayload {
   arguments?: Record<string, unknown>;
   dimensions?: string[];
   assertion_type?: string;
+  /** A row count or a decimal target for a single-row numeric metric result. */
   expected_value?: string;
+  /** Nonnegative difference in metric units; defaults to zero. The larger of the two allowances applies. */
   absolute_tolerance?: string;
+  /** Nonnegative fraction of the absolute expected value (0.01 is 1%); defaults to zero. */
   relative_tolerance?: string;
   owner?: string;
   enabled?: boolean;

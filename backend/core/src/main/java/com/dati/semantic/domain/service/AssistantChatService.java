@@ -56,7 +56,6 @@ public class AssistantChatService {
     private static final int MAX_CATALOG_RESULTS = 20;
     private static final Pattern CATALOG_TOKEN = Pattern.compile("[\\p{L}\\p{N}]+");
 
-    /** A change the user still has to confirm. */
     public record Proposal(String kind, String targetId, String targetName, String field,
                            String currentValue, String proposedValue, String reason, String objectVersion) {
     }

@@ -87,7 +87,6 @@ const activeTab = useDetailTabs("/mcp-services", isDirty, () => {
   }
 });
 
-/** 变更摘要（右上角 popover + 发布弹窗共用） */
 const diffSummary = computed(() => {
   const d = diff.value;
   if (!d) return [];
@@ -162,7 +161,6 @@ const refreshAll = async () => {
   await Promise.all([loadService(), loadDiff(), loadPrompts()]);
 };
 
-// ── 发布 / 停用 / 启用（页面级状态操作）──
 
 const openPublishDialog = () => {
   releaseNote.value = "";
@@ -307,7 +305,6 @@ const handleSave = async () => {
       </template>
 
       <template #actions>
-        <!-- DRAFT：首次发布 -->
         <el-button
           v-if="service?.status === 'DRAFT'"
           type="primary"
@@ -318,7 +315,6 @@ const handleSave = async () => {
           {{ t("mcpService.publish") }}
         </el-button>
 
-        <!-- PUBLISHED：发布变更（有变更时）+ 停用 -->
         <template v-if="service?.status === 'PUBLISHED'">
           <el-popover
             v-if="diff?.has_changes"
@@ -344,7 +340,6 @@ const handleSave = async () => {
           </el-button>
         </template>
 
-        <!-- DISABLED：启用 + 发布变更（有变更时） -->
         <template v-if="service?.status === 'DISABLED'">
           <el-button
             type="success"
@@ -370,14 +365,10 @@ const handleSave = async () => {
 
     <SegmentedTabs v-model="activeTab" :tabs="tabs" class="shrink-0" />
 
-    <!-- Tab Content Body -->
     <main class="detail-main min-w-0 flex-1 min-h-0 overflow-y-auto pr-1 pb-2">
-      <!-- Full-Width Responsive Dual-Card Grid Layout (1:1 Equal Split) -->
       <div v-if="activeTab === 'basic'" class="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
-        <!-- Left Card: Basic Settings Form -->
         <section class="panel p-6 flex flex-col justify-between">
           <el-form label-position="top" class="detail-form flex flex-col gap-4">
-            <!-- 只读元数据：服务标识 / 服务 ID -->
             <el-form-item :label="t('mcpService.serviceCodeWithFormat')" class="!mb-0">
               <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">
                 {{ service?.code || '-' }}
@@ -424,7 +415,6 @@ const handleSave = async () => {
           </div>
         </section>
 
-        <!-- Right Card: Technical Access & Client Connection Configuration (5 cols out of 12) -->
         <McpAccessConfigCard :service="service" />
       </div>
 
@@ -435,7 +425,6 @@ const handleSave = async () => {
       </div>
     </main>
 
-    <!-- Publish Confirmation Dialog -->
     <el-dialog
       v-model="publishDialogVisible"
       :title="service?.status === 'PUBLISHED' ? t('mcpService.publishChangesConfirmTitle') : t('mcpService.publishConfirmTitle')"
@@ -457,7 +446,6 @@ const handleSave = async () => {
           @navigate="handleHealthNavigate"
         />
 
-        <!-- 将发布内容摘要 -->
         <div
           v-if="diffSummary.length"
           class="rounded-lg p-3 bg-[var(--ep-fill-color-lighter)] border border-[var(--ep-border-color-lighter)] flex flex-col gap-2"

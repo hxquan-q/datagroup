@@ -42,7 +42,6 @@ const metadataDialogVisible = ref(false);
 const syncLogVisible = ref(false);
 const currentTable = ref<TableInfoVO | null>(null);
 
-// 添加表弹窗相关
 const addTableDialogVisible = ref(false);
 const schemas = ref<string[]>([]);
 const selectedSchema = ref("");
@@ -54,7 +53,6 @@ const schemaLoading = ref(false);
 const tablesLoading = ref(false);
 const addTableLoading = ref(false);
 
-// Transfer 组件数据
 interface TransferItem {
   key: string;
   label: string;
@@ -80,7 +78,6 @@ const filterTableMethod = (query: string, item: TransferItem) => {
   );
 };
 
-// 加载表列表
 const loadTables = async () => {
   try {
     loading.value = true;
@@ -221,13 +218,11 @@ const handleRemoveTable = async (table: TableInfoVO) => {
   }
 };
 
-// 配置元数据
 const handleConfigMetadata = (table: TableInfoVO) => {
   currentTable.value = { ...table, aliases: table.aliases || [] };
   metadataDialogVisible.value = true;
 };
 
-// 别名管理
 const newAlias = ref('');
 const newAliasInputVisible = ref(false);
 const newAliasInputRef = ref<InputInstance>();
@@ -272,7 +267,6 @@ const handleCopyTableName = async (name: string) => {
   }
 };
 
-// 保存元数据配置
 const handleSaveMetadata = async () => {
   try {
     await updateTable(datasourceId.value, currentTable.value!.id!, currentTable.value!);
@@ -285,7 +279,6 @@ const handleSaveMetadata = async () => {
   }
 };
 
-// 分页事件
 const handlePageChange = (p: number) => {
   page.value = p;
   loadTables();
@@ -380,15 +373,13 @@ onMounted(async () => {
               >
                 {{ row.name }}
               </el-button>
-              <el-tooltip :content="t('common.copy')" placement="top" :show-after="300">
-                <el-button
-                  link
-                  :icon="CopyDocument"
-                  class="opacity-0 group-hover:opacity-100 transition-opacity !p-0.5 text-[var(--ep-text-color-placeholder)] hover:!text-[var(--ep-color-primary)] cursor-pointer shrink-0"
-                  :aria-label="t('common.copy')"
-                  @click.stop="handleCopyTableName(row.name)"
-                />
-              </el-tooltip>
+              <el-button
+                link
+                :icon="CopyDocument"
+                class="opacity-0 group-hover:opacity-100 transition-opacity !p-0.5 text-[var(--ep-text-color-placeholder)] hover:!text-[var(--ep-color-primary)] cursor-pointer shrink-0"
+                :aria-label="t('common.copy')"
+                @click.stop="handleCopyTableName(row.name)"
+              />
             </div>
           </template>
         </el-table-column>
@@ -459,7 +450,6 @@ onMounted(async () => {
       </el-table>
     </DataTableShell>
 
-    <!-- 元数据配置弹窗 -->
     <el-dialog
       v-model="metadataDialogVisible"
       :title="t('common.edit')"
@@ -511,7 +501,6 @@ onMounted(async () => {
       </template>
     </el-dialog>
 
-    <!-- 添加表弹窗 -->
     <el-dialog
       v-model="addTableDialogVisible"
       :title="t('tableInfo.addTable')"
@@ -585,7 +574,6 @@ onMounted(async () => {
       </template>
     </el-dialog>
 
-    <!-- 同步列弹窗 -->
     <el-dialog
       v-model="syncDialogVisible"
       :title="t('tableInfo.syncColumns')"

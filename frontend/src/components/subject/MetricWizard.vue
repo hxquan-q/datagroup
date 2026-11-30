@@ -232,8 +232,7 @@ async function save() {
           <el-input v-model="form.owner" :placeholder="t('metric.ownerPlaceholder')" />
         </el-form-item>
         <el-form-item :label="t('metric.grain')">
-          <el-input v-model="form.grain" placeholder="day / work_order / line" />
-          <div class="text-xs text-[var(--ep-text-color-secondary)]">{{ t('metric.trendGrainHint') }}</div>
+          <el-input v-model="form.grain" />
         </el-form-item>
         <el-form-item :label="t('common.description')" class="md:col-span-2">
           <el-input v-model="form.description" type="textarea" :rows="3" :placeholder="t('metric.descriptionPlaceholder')" />
@@ -245,11 +244,10 @@ async function save() {
       <div class="grid gap-4 md:grid-cols-3">
         <el-form label-position="top" class="contents">
           <el-form-item :label="t('metric.timeField')">
-            <el-input v-model="form.time_field" placeholder="stat_date" />
+            <el-input v-model="form.time_field" />
           </el-form-item>
           <el-form-item :label="t('metric.timeZone')">
-            <el-input v-model="form.time_zone" placeholder="Asia/Shanghai" />
-            <div class="text-xs text-[var(--ep-text-color-secondary)]">{{ t('metric.trendTimezoneHint') }}</div>
+            <el-input v-model="form.time_zone" />
           </el-form-item>
           <el-form-item :label="t('metric.allowedDimensions')">
             <el-input-tag v-model="form.allowed_dimensions" :placeholder="t('metric.dimensionsPlaceholder')" class="w-full" />
@@ -260,20 +258,19 @@ async function save() {
         <div class="mb-3 flex items-start justify-between gap-3">
           <div>
             <div class="text-sm font-semibold text-[var(--ep-text-color-primary)]">{{ t("metric.structuredTitle") }}</div>
-            <div class="mt-1 text-xs leading-5 text-[var(--ep-text-color-secondary)]">{{ t("metric.structuredHint") }}</div>
           </div>
           <el-button size="small" type="primary" plain @click="addDimensionMapping">{{ t("metric.addDimensionMapping") }}</el-button>
         </div>
         <div class="grid gap-3 md:grid-cols-3">
           <el-form label-position="top" class="contents">
             <el-form-item :label="t('metric.measureExpression')">
-              <el-input v-model="form.measure_expression" placeholder="COUNT(*) / SUM(amount)" />
+              <el-input v-model="form.measure_expression" />
             </el-form-item>
             <el-form-item :label="t('metric.numeratorExpression')">
-              <el-input v-model="form.numerator_expression" placeholder="COUNT(CASE WHEN ... THEN 1 END)" />
+              <el-input v-model="form.numerator_expression" />
             </el-form-item>
             <el-form-item :label="t('metric.denominatorExpression')">
-              <el-input v-model="form.denominator_expression" placeholder="COUNT(*)" />
+              <el-input v-model="form.denominator_expression" />
             </el-form-item>
             <el-form-item :label="t('metric.permissionDimension')">
               <el-select v-model="form.permission_dimension" clearable :placeholder="t('metric.permissionDimensionPlaceholder')" class="w-full">
@@ -286,10 +283,10 @@ async function save() {
               </el-select>
             </el-form-item>
             <el-form-item :label="t('metric.factSchema')">
-              <el-input v-model="form.fact_schema" placeholder="public" />
+              <el-input v-model="form.fact_schema" />
             </el-form-item>
             <el-form-item :label="t('metric.factTable')">
-              <el-input v-model="form.fact_table_name" placeholder="orders" />
+              <el-input v-model="form.fact_table_name" />
             </el-form-item>
           </el-form>
         </div>
@@ -307,7 +304,6 @@ async function save() {
       <el-form label-position="top">
         <el-form-item :label="t('metric.parametersJson')">
           <el-input v-model="parametersJson" type="textarea" :rows="7" spellcheck="false" />
-          <div class="mt-1 text-xs text-[var(--ep-text-color-secondary)]">{{ t("metric.parametersHint") }}</div>
         </el-form-item>
       </el-form>
       <div class="grid gap-4 md:grid-cols-2">
@@ -333,7 +329,6 @@ async function save() {
         <el-descriptions-item :label="t('metric.parameters')" :span="2">{{ form.parameters?.length || 0 }}</el-descriptions-item>
       </el-descriptions>
       <pre class="mt-4 max-h-52 overflow-auto rounded-lg bg-[var(--ep-bg-color)] p-3 text-xs leading-6">{{ form.sql_template }}</pre>
-      <div class="mt-3 text-xs leading-5 text-[var(--ep-text-color-secondary)]">{{ t("metric.reviewHint") }}</div>
     </div>
 
     <template #footer>

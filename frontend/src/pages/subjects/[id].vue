@@ -133,7 +133,6 @@ watch(subjectId, () => {
 
 <template>
   <div v-loading="loading" class="subject-detail-page flex flex-col flex-1 min-h-0 gap-6 p-6 overflow-hidden">
-    <!-- Top Navigation Header -->
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
       :title="subject?.name || subjectId"
@@ -149,16 +148,11 @@ watch(subjectId, () => {
       </template>
     </DetailPageShell>
 
-    <!-- Top Horizontal Underline Tabs -->
     <SegmentedTabs v-model="activeTab" :tabs="tabs" />
 
-    <!-- Tab Content Container -->
     <main class="main-content flex-1 min-w-0 min-h-0 overflow-y-auto pr-1 pb-2">
-      <!-- Tab 1: Basic Info (Single Panel Container) -->
       <div v-if="activeTab === 'basic'" class="panel p-6 flex flex-col gap-6">
-        <!-- Form Fields -->
         <el-form label-position="top" class="subject-form flex flex-col gap-5">
-          <!-- Static Readonly ID Field -->
           <el-form-item label="ID" class="!mb-0">
             <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">{{ subject?.id || '-' }}</span>
           </el-form-item>
@@ -202,7 +196,6 @@ watch(subjectId, () => {
             />
           </el-form-item>
 
-          <!-- Static Readonly Datasource Field -->
           <el-form-item :label="t('subject.datasource')" class="!mb-0">
             <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">
               {{ subject?.datasource_name || subject?.datasource_id || '-' }}
@@ -210,7 +203,6 @@ watch(subjectId, () => {
           </el-form-item>
         </el-form>
 
-        <!-- Panel Footer Action Bar -->
         <div class="flex items-center justify-between border-t border-[var(--ep-border-color-lighter)] pt-4">
           <el-button
             type="primary"

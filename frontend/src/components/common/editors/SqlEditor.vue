@@ -36,20 +36,15 @@ const cm = useCodeMirror({
         <span v-if="required" class="text-[var(--ep-color-danger)] mr-0.5">*</span>{{ label }}
       </span>
       <span v-else />
-      <el-tooltip
-        :content="isFullscreen ? t('common.exitFullscreen') : t('common.fullscreen')"
-        :show-after="500"
+      <el-button
+        :icon="isFullscreen ? undefined : FullScreen"
+        size="small"
+        text
+        :aria-label="isFullscreen ? t('common.exitFullscreen') : t('common.fullscreen')"
+        @click="toggle"
       >
-        <el-button
-          :icon="isFullscreen ? undefined : FullScreen"
-          size="small"
-          text
-          :aria-label="isFullscreen ? t('common.exitFullscreen') : t('common.fullscreen')"
-          @click="toggle"
-        >
-          <span v-if="isFullscreen" class="icon-[mdi--fullscreen-exit]"></span>
-        </el-button>
-      </el-tooltip>
+        <span v-if="isFullscreen" class="icon-[mdi--fullscreen-exit]"></span>
+      </el-button>
     </div>
     <div :ref="cm.containerRef" class="cm-editor-wrapper sql-editor flex-1" />
   </div>

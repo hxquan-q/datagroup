@@ -39,7 +39,6 @@ final class StructuredMetricSqlBuilder {
         return hasMeasure(metric) && metric.factTableName() != null && !metric.factTableName().isBlank();
     }
 
-    /** A metric has a measure either as a plain expression or as a numerator/denominator ratio pair. */
     static boolean hasMeasure(McpServiceSnapshot.MetricDraft metric) {
         if (metric.measureExpression() != null && !metric.measureExpression().isBlank()) {
             return true;
@@ -281,7 +280,6 @@ final class StructuredMetricSqlBuilder {
         };
     }
 
-    /** Ratio metrics compile to numerator over NULLIF-guarded denominator; plain metrics use measureExpression. */
     static String effectiveMeasure(McpServiceSnapshot.MetricDraft metric) {
         if (metric.numeratorExpression() != null && !metric.numeratorExpression().isBlank()
             && metric.denominatorExpression() != null && !metric.denominatorExpression().isBlank()) {

@@ -114,13 +114,11 @@ const handleSave = async () => {
   >
     <div ref="scrollBodyRef" class="dialog-body-scroll flex flex-col overflow-y-auto px-3 py-1">
     <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
-      <!-- Basic Info -->
       <section class="flex flex-col mb-6">
         <h4 class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2">{{ t("mcpService.prompt.basicInfo") }}</h4>
         <el-form-item prop="name">
           <template #label>{{ t("mcpService.prompt.promptName") }}</template>
-          <el-input v-model="form.name" maxlength="128" placeholder="e.g. analyze_table" />
-          <span class="block mt-1 text-[11px] leading-none text-[var(--ep-text-color-placeholder)]">{{ t("mcpService.tool.nameFormatHint") }}</span>
+          <el-input v-model="form.name" maxlength="128" />
         </el-form-item>
         <el-form-item>
           <template #label>{{ t("common.description") }}</template>
@@ -133,14 +131,12 @@ const handleSave = async () => {
         </el-form-item>
       </section>
 
-      <!-- Content -->
       <section class="flex flex-col mb-6">
         <el-form-item prop="content">
           <PromptTemplateEditor v-model="form.content" :label="t('mcpService.prompt.content')" required />
         </el-form-item>
       </section>
 
-      <!-- Parameters -->
       <section class="flex flex-col">
         <h4 class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2">{{ t("mcpService.prompt.parameters") }}</h4>
         <div class="flex gap-2 mb-4">
@@ -204,7 +200,6 @@ const handleSave = async () => {
 .dialog-body-scroll {
   max-height: calc(85vh - 180px);
 }
-/* ── h4 左侧蓝色装饰条（保留伪元素） ── */
 h4::before {
   content: "";
   width: 3px;
@@ -212,7 +207,6 @@ h4::before {
   background-color: var(--ep-color-primary);
   border-radius: 2px;
 }
-/* ── el-table 单元格紧凑内边距 ── */
 .param-table :deep(.el-table__cell) {
   padding: 8px 0;
 }

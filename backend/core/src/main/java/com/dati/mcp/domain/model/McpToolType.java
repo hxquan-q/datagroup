@@ -156,7 +156,6 @@ public enum McpToolType {
         };
     }
 
-    /** 是否为预置工具 */
     public boolean isPrebuilt() {
         return this != PARAMETERIZED_SQL;
     }

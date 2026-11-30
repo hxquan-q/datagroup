@@ -6,10 +6,15 @@ export interface SqlPolicy {
   allow_insert: boolean;
   allow_update: boolean;
   allow_delete: boolean;
+  /** Allows schema changes such as CREATE, ALTER, DROP, and TRUNCATE. */
   allow_ddl: boolean;
+  /** Allows multiple statements separated by semicolons. */
   allow_multi: boolean;
+  /** Allows metadata statements such as SHOW, DESCRIBE, and EXPLAIN. */
   allow_metadata: boolean;
+  /** Allows transaction control statements. */
   allow_transaction: boolean;
+  /** Allows SET statements. */
   allow_set: boolean;
 }
 
@@ -18,6 +23,7 @@ export interface ToolParameter {
   type: "String" | "Number" | "Boolean" | "DateTime" | "Array";
   required: boolean;
   default_value?: string;
+  /** Semantic description stored with the tool parameter. */
   description?: string;
 }
 
@@ -27,8 +33,11 @@ export interface ParamSqlConfig {
   parameters: ToolParameter[];
   timeout: number;
   max_rows: number;
+  /** MCP annotation declaring that the tool does not change state. */
   read_only?: boolean | null;
+  /** MCP annotation declaring that repeating a call with the same arguments has no additional effect. */
   idempotent?: boolean | null;
+  /** MCP annotation declaring that the tool may perform destructive changes. */
   destructive?: boolean | null;
 }
 
@@ -67,11 +76,23 @@ export interface PrebuiltToolPayload {
 
 export interface CustomToolPayload {
   tool_type: string;
+  /** Identifier of 1–128 characters: letters, digits, underscores, hyphens, and dots. */
   name: string;
   title?: string;
   description?: string;
   enabled?: boolean;
-  config?: string;   // JSON of ParamSqlConfig
+  /** Serialized ParamSqlConfig. */
+  config?: string;
+}
+
+export interface QueryMetricToolArguments {
+  metric: string;
+  /** Named filters. Trend windows use inclusive start_time and exclusive end_time; ISO dates and offset-free timestamps use the metric time zone. */
+  arguments: Record<string, unknown>;
+  dimensions: string[];
+  time_grain?: string;
+  order_by?: { field: string; direction: string };
+  limit?: number;
 }
 
 export function listTools(serviceId: string, signal?: AbortSignal): Promise<ToolsResponse> {

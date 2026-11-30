@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { TriangleAlert as WarningFilled, Info as InfoFilled } from "@lucide/vue";
+import { TriangleAlert as WarningFilled } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -48,13 +48,13 @@ const ops = computed(() => {
     { key: "allowInsert", label: "INSERT" },
     { key: "allowUpdate", label: "UPDATE" },
     { key: "allowDelete", label: "DELETE" },
-    { key: "allowDdl", label: "DDL", tooltip: t("mcpService.tool.allowDdlTooltip") },
-    { key: "allowMetadata", label: "METADATA", tooltip: t("mcpService.tool.allowMetadataTooltip") },
-    { key: "allowTransaction", label: "TRANSACTION", tooltip: t("mcpService.tool.allowTransactionTooltip") },
-    { key: "allowSet", label: "SET", tooltip: t("mcpService.tool.allowSetTooltip") },
+    { key: "allowDdl", label: "DDL" },
+    { key: "allowMetadata", label: "METADATA" },
+    { key: "allowTransaction", label: "TRANSACTION" },
+    { key: "allowSet", label: "SET" },
   ];
   if (props.showMulti) {
-    base.push({ key: "allowMulti", label: "MULTI", tooltip: t("mcpService.tool.allowMultiTooltip") });
+    base.push({ key: "allowMulti", label: "MULTI" });
   }
   return base;
 });
@@ -87,29 +87,19 @@ const annotations = computed(() => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <!-- Allowed Operations -->
     <div>
       <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{ t("mcpService.tool.allowedOps") }}</label>
       <div class="flex flex-wrap gap-2">
-        <el-tooltip
+        <button
           v-for="op in ops"
           :key="op.key"
-          :content="op.tooltip"
-          :disabled="!op.tooltip"
-          placement="bottom"
-          :show-after="300"
-          :hide-after="0"
-          :enterable="false"
+          type="button"
+          class="perm-pill"
+          :class="{ active: (props as any)[op.key] }"
+          @click="toggleOp(op.key)"
         >
-          <button
-            type="button"
-            class="perm-pill"
-            :class="{ active: (props as any)[op.key] }"
-            @click="toggleOp(op.key)"
-          >
-            {{ op.label }}
-          </button>
-        </el-tooltip>
+          {{ op.label }}
+        </button>
       </div>
       <p class="flex items-start gap-1 mt-2 text-xs text-[var(--ep-color-warning)]">
         <el-icon><WarningFilled /></el-icon>
@@ -117,7 +107,6 @@ const annotations = computed(() => {
       </p>
     </div>
 
-    <!-- Numeric Limits -->
     <div class="flex items-start gap-8">
       <div class="w-44">
         <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{ t("mcpService.tool.maxRows") }}</label>
@@ -143,7 +132,6 @@ const annotations = computed(() => {
       </div>
     </div>
 
-    <!-- Annotations Preview -->
     <div v-if="showAnnotations">
       <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{ t("mcpService.tool.annotationsPreview") }}</label>
       <div class="bg-[var(--ep-fill-color-lighter)] px-5 py-4 rounded-lg border border-[var(--ep-border-color-lighter)]">
@@ -155,17 +143,12 @@ const annotations = computed(() => {
             </el-tag>
           </div>
         </div>
-        <p class="text-[10px] text-[var(--ep-text-color-placeholder)] mt-3 flex items-center gap-1">
-          <el-icon><InfoFilled /></el-icon>
-          {{ t("mcpService.tool.annotationsHint") }}
-        </p>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* ── SQL 权限按钮（需 JS 切换 .active 类 + hover 交互） ── */
 .perm-pill {
   padding: 4px 12px;
   border: 1.5px solid var(--ep-border-color);

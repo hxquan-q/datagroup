@@ -14,8 +14,15 @@ export interface DbtImportItem {
 }
 
 export interface DbtImportPreview {
+  /** Binds selected mappings to the current preview for draft-only apply. */
   token: string;
+  /** Relation entries carry declared cardinality; preview does not check key uniqueness. */
   items: DbtImportItem[];
+}
+
+export interface DbtImportPayload {
+  /** YAML containing dbt semantic_models and metrics definitions. */
+  yaml: string;
 }
 
 function importPath(subjectId: string) {
@@ -23,7 +30,7 @@ function importPath(subjectId: string) {
 }
 
 export function previewDbtImport(subjectId: string, yaml: string) {
-  return post<DbtImportPreview>(`${importPath(subjectId)}/preview`, { yaml });
+  return post<DbtImportPreview, DbtImportPayload>(`${importPath(subjectId)}/preview`, { yaml });
 }
 
 export function applyDbtImport(subjectId: string, yaml: string, token: string, selectedIds: string[]) {
