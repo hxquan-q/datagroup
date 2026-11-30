@@ -9,6 +9,8 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AliasOverflowCell: typeof import('./components/common/AliasOverflowCell.vue')['default']
+    AssistantChatBody: typeof import('./components/assistant/AssistantChatBody.vue')['default']
+    AssistantPanel: typeof import('./components/assistant/AssistantPanel.vue')['default']
     AssistantQueryResult: typeof import('./components/assistant/AssistantQueryResult.vue')['default']
     AuthDialog: typeof import('./components/common/AuthDialog.vue')['default']
     AuthShell: typeof import('./components/common/AuthShell.vue')['default']
@@ -85,7 +87,6 @@ declare module 'vue' {
     ExecuteQueryBatchParams: typeof import('./components/mcp-service/tool-test/params/ExecuteQueryBatchParams.vue')['default']
     ExecuteSqlConfigDialog: typeof import('./components/mcp-service/ExecuteSqlConfigDialog.vue')['default']
     ExecuteSqlParams: typeof import('./components/mcp-service/tool-test/params/ExecuteSqlParams.vue')['default']
-    FloatingAssistant: typeof import('./components/assistant/FloatingAssistant.vue')['default']
     GetSampleDataParams: typeof import('./components/mcp-service/tool-test/params/GetSampleDataParams.vue')['default']
     GetTableInfoParams: typeof import('./components/mcp-service/tool-test/params/GetTableInfoParams.vue')['default']
     InspectMetricParams: typeof import('./components/mcp-service/tool-test/params/InspectMetricParams.vue')['default']

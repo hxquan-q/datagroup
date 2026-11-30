@@ -3,7 +3,7 @@ import { useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
-import FloatingAssistant from "~/components/assistant/FloatingAssistant.vue";
+import AssistantPanel from "~/components/assistant/AssistantPanel.vue";
 import BaseHeader from "~/components/layouts/BaseHeader.vue";
 import BaseSide from "~/components/layouts/BaseSide.vue";
 import { useSystemStore } from "~/stores/system";
@@ -74,7 +74,7 @@ watch(
           <main id="main-content" ref="mainRef" tabindex="-1" class="app-main">
             <RouterView :key="'id' in route.params ? route.params.id : ''" />
           </main>
-          <FloatingAssistant v-if="authStore.isLoggedIn && route.path !== '/chat'" />
+          <AssistantPanel v-if="authStore.isLoggedIn && route.path !== '/chat'" />
         </div>
       </div>
     </template>

@@ -407,6 +407,9 @@ export default {
     floatingEmptyTitle: "Your platform assistant",
     floatingEmpty:
       "I can inspect table schemas and relations, import data dictionaries, configure subjects, terms, and metrics in natural language, and manage model providers and models. Every write requires your confirmation before saving.",
+    toggle: "AI Assistant (Ctrl/⌘+J)",
+    changePreview: "Change preview",
+    moreLines: "⋯",
     newChat: "New chat",
     history: "History",
     settings: "Assistant settings",

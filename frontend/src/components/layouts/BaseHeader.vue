@@ -1,17 +1,22 @@
 <script lang="ts" setup>
 import { isDark, toggleDark } from "~/composables/dark";
-import { BookOpen, KeyRound, LogOut, Menu, Moon, Sun } from "@lucide/vue";
+import { BookOpen, KeyRound, LogOut, Menu, Moon, Sparkles, Sun } from "@lucide/vue";
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { type AppLang, setI18nLanguage } from "~/plugins/i18n";
 import { useAuthStore } from "~/stores/auth";
+import { useAssistantPanelStore } from "~/stores/assistant";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
 
 const { t, locale } = useI18n();
 const authStore = useAuthStore();
+const assistantPanel = useAssistantPanelStore();
 const router = useRouter();
+const route = useRoute();
 const breadcrumbs = inject(workspaceBreadcrumbs);
+
+const showAssistantToggle = computed(() => authStore.isLoggedIn && route.path !== "/chat");
 
 const localeLabel = computed(() => (locale.value === "zh" ? "中文" : "EN"));
 const userDisplayName = computed(() => authStore.user?.display_name || authStore.user?.name || "");
@@ -86,6 +91,19 @@ function goToDocs() {
     </nav>
 
     <div class="header-actions">
+      <button
+        v-if="showAssistantToggle"
+        type="button"
+        class="header-icon-button"
+        :class="{ 'header-icon-button--active': assistantPanel.isOpen }"
+        :title="t('assistantChat.toggle')"
+        :aria-label="t('assistantChat.toggle')"
+        :aria-pressed="assistantPanel.isOpen"
+        @click="assistantPanel.toggle()"
+      >
+        <Sparkles :size="17" />
+      </button>
+
       <button
         type="button"
         class="header-icon-button"
@@ -288,6 +306,13 @@ function goToDocs() {
   border-color: var(--ep-border-color-lighter);
   background: var(--ep-fill-color-light);
   color: var(--ep-text-color-primary);
+}
+
+.header-icon-button--active,
+.header-icon-button--active:hover {
+  border-color: var(--ep-color-primary-light-7);
+  background: var(--ep-color-primary-light-9);
+  color: var(--ep-color-primary);
 }
 
 .header-icon-button:focus-visible,

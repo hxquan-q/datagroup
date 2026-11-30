@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantProposal } from "~/api/assistantChat";
 import {
@@ -10,6 +11,7 @@ import {
   ConfirmationRequest,
   ConfirmationTitle,
 } from "~/components/ai-elements/confirmation";
+import { collapseDiff, diffLines } from "~/utils/diff";
 
 interface Props {
   proposal: AssistantProposal;
@@ -19,6 +21,16 @@ interface Props {
 const { proposal, busy, conflict } = defineProps<Props>();
 const emit = defineEmits<{ decide: [action: "apply" | "reject"] }>();
 const { t } = useI18n();
+
+const diff = computed(() =>
+  collapseDiff(diffLines(proposal.change.current_value, proposal.change.proposed_value)),
+);
+
+function sign(kind: string) {
+  if (kind === "remove") return "-";
+  if (kind === "add") return "+";
+  return " ";
+}
 </script>
 
 <template>
@@ -32,13 +44,26 @@ const { t } = useI18n();
     class="proposal-confirm"
   >
     <ConfirmationTitle class="block">
-      <strong>{{ proposal.change.target_name }} · {{ proposal.change.field }}</strong>
-      <dl class="grid grid-cols-[auto_1fr] gap-x-2 text-xs mt-1">
-        <dt>{{ t("assistant.current") }}</dt>
-        <dd>{{ proposal.change.current_value || "—" }}</dd>
-        <dt>{{ t("assistant.suggested") }}</dt>
-        <dd>{{ proposal.change.proposed_value }}</dd>
-      </dl>
+      <div class="flex items-center gap-2">
+        <strong>{{ proposal.change.target_name }} · {{ proposal.change.field }}</strong>
+        <el-tag size="small" type="info">{{ t(`assistantChat.${proposal.change.kind}`) }}</el-tag>
+      </div>
+      <div class="proposal-diff" role="group" :aria-label="t('assistantChat.changePreview')">
+        <div
+          v-for="(line, i) in diff"
+          :key="i"
+          class="proposal-diff-line"
+          :class="`is-${line.kind}`"
+        >
+          <span v-if="line.kind === 'gap'" class="proposal-diff-gap">{{
+            t("assistantChat.moreLines")
+          }}</span>
+          <template v-else>
+            <span class="proposal-diff-sign" aria-hidden="true">{{ sign(line.kind) }}</span>
+            <span class="proposal-diff-text">{{ line.text || " " }}</span>
+          </template>
+        </div>
+      </div>
       <p v-if="proposal.change.reason" class="text-xs text-muted-foreground mt-1">
         {{ proposal.change.reason }}
       </p>
@@ -64,3 +89,61 @@ const { t } = useI18n();
     </ConfirmationRejected>
   </Confirmation>
 </template>
+
+<style scoped>
+.proposal-diff {
+  margin-top: 8px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.proposal-diff-line {
+  display: flex;
+  min-width: max-content;
+  padding: 1px 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.proposal-diff-sign {
+  width: 14px;
+  flex: 0 0 14px;
+  color: var(--ep-text-color-secondary);
+  user-select: none;
+}
+
+.proposal-diff-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.proposal-diff-line.is-remove {
+  background: var(--ep-color-danger-light-9);
+}
+
+.proposal-diff-line.is-remove .proposal-diff-sign {
+  color: var(--ep-color-danger);
+}
+
+.proposal-diff-line.is-add {
+  background: var(--ep-color-success-light-9);
+}
+
+.proposal-diff-line.is-add .proposal-diff-sign {
+  color: var(--ep-color-success);
+}
+
+.proposal-diff-gap {
+  display: block;
+  padding: 2px 0;
+  color: var(--ep-text-color-secondary);
+  font-family: inherit;
+  text-align: center;
+  width: 100%;
+}
+</style>

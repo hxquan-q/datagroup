@@ -398,6 +398,9 @@ export default {
     floatingEmptyTitle: "我是你的平台助手",
     floatingEmpty:
       "我可以帮你解析表结构与表关系、导入数据字典、用自然语言配置业务主题/术语/指标，以及管理模型提供商与模型。所有变更都会先出提案，经你确认后保存。",
+    toggle: "AI 助手（Ctrl/⌘+J）",
+    changePreview: "变更对比",
+    moreLines: "⋯",
     newChat: "新会话",
     history: "历史会话",
     settings: "助手设置",
