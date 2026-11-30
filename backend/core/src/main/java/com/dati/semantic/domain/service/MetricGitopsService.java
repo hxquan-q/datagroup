@@ -7,6 +7,7 @@ import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
 import com.dati.semantic.domain.model.Term;
 import com.dati.semantic.repository.dao.TermDAO;
+import java.util.Optional;
 import com.dati.semantic.repository.dao.MetricDAO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -85,7 +86,12 @@ public class MetricGitopsService {
                 term.setDescription(str(item.get("description")));
                 term.setAliases(item.containsKey("aliases") ? strList(item.get("aliases")) : null);
                 codes.add("term:" + term.getName());
-                var existingTerm = termDAO.findBySubjectIdAndName(subjectId, term.getName());
+                Optional<com.dati.semantic.repository.po.TermPO> existingTerm;
+                try {
+                    existingTerm = termDAO.findBySubjectIdAndName(subjectId, term.getName());
+                } catch (RuntimeException e) {
+                    throw new DatiException(ErrorCode.SM_GITOPS_AMBIGUOUS_KEY, term.getName());
+                }
                 if (existingTerm.isPresent()) {
                     termService.updateTerm(existingTerm.get().getId(), term);
                     updated++;
@@ -259,7 +265,10 @@ public class MetricGitopsService {
 
     private static List<String> strList(Object value) {
         if (!(value instanceof List<?> list)) {
-            return new ArrayList<>();
+            if (value == null) {
+                return new ArrayList<>();
+            }
+            throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
         }
         List<String> result = new ArrayList<>();
         for (Object item : list) {

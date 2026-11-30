@@ -56,6 +56,7 @@ public enum ErrorCode {
     SM_ASSISTANT_INVALID_DRAFT("SM013", 400, "Invalid assistant draft item: {0}"),
     SM_ASSISTANT_CONFLICT("SM014", 409, "Assistant conversation or proposal has changed"),
     SM_GITOPS_INVALID_DOCUMENT("SM015", 400, "Invalid GitOps YAML document: missing metrics list or metric code"),
+    SM_GITOPS_AMBIGUOUS_KEY("SM016", 409, "GitOps import key is ambiguous in this subject: {0}"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 
