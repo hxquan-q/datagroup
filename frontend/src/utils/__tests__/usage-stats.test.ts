@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { DailyStatItem } from "~/api/mcp-usage";
-import { fillDailyTrendGaps } from "../usage-stats";
+import type { DailyStatItem, McpUsageStatsVO } from "~/api/mcp-usage";
+import { fillDailyTrendGaps, toTrendSparkPoints } from "../usage-stats";
 
 function row(date: string, successCalls: number): DailyStatItem {
   return {
@@ -28,5 +28,34 @@ describe("fillDailyTrendGaps", () => {
 
   it("keeps a single active day unchanged", () => {
     expect(fillDailyTrendGaps([row("2026-01-01", 1)])).toHaveLength(1);
+  });
+});
+
+function statsWithTrend(dailyTrend: DailyStatItem[]): McpUsageStatsVO {
+  return {
+    total_calls: 0,
+    today_calls: 0,
+    success_rate: 100,
+    avg_duration_ms: 0,
+    daily_trend: dailyTrend,
+    tool_distribution: [],
+  };
+}
+
+describe("toTrendSparkPoints", () => {
+  it("returns an empty list when stats or trend is missing", () => {
+    expect(toTrendSparkPoints(null)).toEqual([]);
+    expect(toTrendSparkPoints(undefined)).toEqual([]);
+    expect(toTrendSparkPoints(statsWithTrend([]))).toEqual([]);
+  });
+
+  it("maps daily totals and fills idle days with zero", () => {
+    const points = toTrendSparkPoints(statsWithTrend([row("2026-01-01", 4), row("2026-01-03", 6)]));
+
+    expect(points).toEqual([
+      { label: "2026-01-01", value: 4 },
+      { label: "2026-01-02", value: 0 },
+      { label: "2026-01-03", value: 6 },
+    ]);
   });
 });

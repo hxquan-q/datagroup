@@ -1,20 +1,26 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useLocalStorage } from "@vueuse/core";
+import { useQueryClient } from "@tanstack/vue-query";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { deleteMcpService, listMcpServices } from "~/api/mcp-service";
-import { Plus, RefreshCw as Refresh } from "@lucide/vue";
+import { mcpUsageKeys } from "~/api/query-keys";
+import { LayoutGrid, Plus, RefreshCw as Refresh, Table2 } from "@lucide/vue";
 import AuthDialog from "~/components/common/AuthDialog.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
+import McpServiceCardGrid from "~/components/mcp-service/McpServiceCardGrid.vue";
+import McpServiceTable from "~/components/mcp-service/McpServiceTable.vue";
 import { useListRoute } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
 const router = useRouter();
 
+const queryClient = useQueryClient();
 const loading = ref(false);
 const serviceList = ref<McpServiceVO[]>([]);
 const dialogVisible = ref(false);
@@ -35,6 +41,8 @@ const statusOptions = computed(() => [
 const activeFilters = computed(
   () => Number(Boolean(searchKeyword.value)) + Number(Boolean(statusFilter.value)),
 );
+
+const viewMode = useLocalStorage<"table" | "cards">("xiaoai.mcpServices.view", "table");
 
 const loadServices = async () => {
   try {
@@ -69,6 +77,7 @@ const handleClearSearch = () => {
 };
 
 const handleRefresh = () => {
+  void queryClient.invalidateQueries({ queryKey: mcpUsageKeys.all });
   loadServices();
 };
 
@@ -157,6 +166,30 @@ onMounted(() => {
         <p>{{ t("mcpService.listSubtitle") }}</p>
       </div>
       <div class="heading-actions">
+        <div class="view-toggle" role="group" :aria-label="t('mcpService.viewToggle')">
+          <button
+            type="button"
+            class="view-toggle-btn"
+            :class="{ active: viewMode === 'table' }"
+            :aria-label="t('mcpService.viewTable')"
+            :aria-pressed="viewMode === 'table'"
+            :title="t('mcpService.viewTable')"
+            @click="viewMode = 'table'"
+          >
+            <Table2 :size="16" />
+          </button>
+          <button
+            type="button"
+            class="view-toggle-btn"
+            :class="{ active: viewMode === 'cards' }"
+            :aria-label="t('mcpService.viewCards')"
+            :aria-pressed="viewMode === 'cards'"
+            :title="t('mcpService.viewCards')"
+            @click="viewMode = 'cards'"
+          >
+            <LayoutGrid :size="16" />
+          </button>
+        </div>
         <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
           {{ t("common.refresh") }}
         </el-button>
@@ -200,7 +233,14 @@ onMounted(() => {
           </el-button>
         </ListToolbar>
       </template>
+      <McpServiceCardGrid
+        v-if="viewMode === 'cards'"
+        :services="serviceList"
+        :has-filter="activeFilters > 0"
+        @detail="handleDetail"
+      />
       <McpServiceTable
+        v-else
         :data="serviceList"
         :has-filter="activeFilters > 0"
         @detail="handleDetail"
@@ -222,5 +262,38 @@ onMounted(() => {
 <style scoped>
 .toolbar-status {
   flex: 0 1 160px;
+}
+
+.view-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--ep-border-color-lighter);
+  border-radius: 8px;
+}
+
+.view-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ep-text-color-secondary);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.view-toggle-btn:hover {
+  color: var(--ep-color-primary);
+}
+
+.view-toggle-btn.active {
+  background: var(--ep-color-primary-light-9);
+  color: var(--ep-color-primary);
 }
 </style>

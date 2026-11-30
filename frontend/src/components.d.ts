@@ -94,6 +94,7 @@ declare module 'vue' {
     ListTablesParams: typeof import('./components/mcp-service/tool-test/params/ListTablesParams.vue')['default']
     ListToolbar: typeof import('./components/common/ListToolbar.vue')['default']
     McpAccessConfigCard: typeof import('./components/mcp-service/McpAccessConfigCard.vue')['default']
+    McpServiceCardGrid: typeof import('./components/mcp-service/McpServiceCardGrid.vue')['default']
     McpServiceDialog: typeof import('./components/mcp-service/McpServiceDialog.vue')['default']
     McpServiceForm: typeof import('./components/mcp-service/McpServiceForm.vue')['default']
     McpServiceTable: typeof import('./components/mcp-service/McpServiceTable.vue')['default']

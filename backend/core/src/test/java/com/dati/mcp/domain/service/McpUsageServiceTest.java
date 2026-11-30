@@ -143,6 +143,20 @@ class McpUsageServiceTest {
     }
 
     @Test
+    @DisplayName("Should query exactly the requested number of calendar days including today")
+    void shouldQueryExactDayWindow() {
+        when(dailyStatDAO.findByServiceIdAndStatDateGreaterThanEqualOrderByStatDateAsc(eq("svc-1"), any()))
+            .thenReturn(List.of());
+
+        usageService.getUsageStats("svc-1", 15);
+
+        ArgumentCaptor<String> dateCaptor = ArgumentCaptor.forClass(String.class);
+        verify(dailyStatDAO)
+            .findByServiceIdAndStatDateGreaterThanEqualOrderByStatDateAsc(eq("svc-1"), dateCaptor.capture());
+        assertThat(dateCaptor.getValue()).isEqualTo(LocalDate.now().minusDays(14).toString());
+    }
+
+    @Test
     @DisplayName("Should clean up expired logs and daily stats older than retention days")
     void shouldCleanupExpiredData() {
         when(logDAO.deleteByCreatedAtBefore(any(Instant.class))).thenReturn(5);
