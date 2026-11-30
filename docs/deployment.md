@@ -90,7 +90,7 @@ docker compose up -d --build
 
 MCP audit entries expire after 30 days by default. Set `MCP_AUDIT_RETENTION_DAYS` to a positive number to change retention. Only administrators and service owners may read a service's audit entries, which can contain SQL text.
 
-On pull requests, CI creates an H2 backup with the base revision and restores, updates, and validates it with the proposed revision. Rehearse separately with the database engine and backup method used by your deployment.
+On pull requests, CI creates and restores an H2 backup using the same application build. Rehearse separately with the database engine and backup method used by your deployment.
 
 ## Semantic Search Recovery
 
