@@ -777,7 +777,7 @@ export default {
     suggestion1: "有哪些表？",
     suggestion2: "一次通过率是多少？",
     suggestion3: "按产线分组看一次通过率",
-    empty: "输入问题开始试玩，例如：有哪些表？订单量是多少？",
+    empty: "输入问题开始试炼，例如：有哪些表？订单量是多少？",
     placeholder: "输入问题，Enter 发送，Shift+Enter 换行",
     send: "发送",
     reset: "清空对话",
