@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { mapChartTokens } from "./xiaoaiEchartsTheme";
+import { mapChartTokens } from "../xiaoaiEchartsTheme";
 
 it("maps CSS palette, typography, axes and tooltip tokens to ECharts defaults", () => {
   const tokens: Record<string, string> = {
