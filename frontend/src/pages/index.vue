@@ -189,7 +189,7 @@ function go(path: string) {
                 featuredService.endpoint_path
               }}</small>
             </div>
-            <em>{{ featuredService.status }}</em>
+            <em :data-status="featuredService.status">{{ featuredService.status }}</em>
           </div>
           <div v-else class="signal-service signal-empty">
             <div class="service-icon"><Zap :size="17" /></div>
@@ -482,12 +482,22 @@ function go(path: string) {
 .signal-service em {
   padding: 4px 7px;
   border-radius: var(--radius-control);
-  background: var(--ep-color-success-light-9);
-  color: var(--status-success);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
   font-size: 10px;
   font-style: normal;
   font-weight: 800;
   white-space: nowrap;
+}
+
+.signal-service em[data-status="PUBLISHED"] {
+  background: var(--ep-color-success-light-9);
+  color: var(--status-success);
+}
+
+.signal-service em[data-status="DISABLED"] {
+  background: var(--ep-color-warning-light-9);
+  color: var(--status-warning);
 }
 
 .signal-empty {
