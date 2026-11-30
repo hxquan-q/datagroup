@@ -59,7 +59,7 @@ const emit = defineEmits<{
       <slot />
     </div>
 
-    <div v-if="total > 0" class="data-table-footer py-3.5 px-4">
+    <div v-if="total > 0" class="data-table-footer">
       <span class="total-text">
         {{ t("common.total", { total }) }}
       </span>
@@ -87,7 +87,7 @@ const emit = defineEmits<{
   flex-shrink: 1;
   min-height: 0;
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid var(--xiaoai-surface-border);
   border-radius: var(--xiaoai-surface-radius);
   background: var(--ep-bg-color);
@@ -151,8 +151,8 @@ const emit = defineEmits<{
 }
 
 .data-table-shell--frameless .data-table-footer {
-  padding-inline: 2px !important;
-  border-top: none;
+  padding-inline: 2px;
+  border-top: 1px solid var(--ep-border-color-lighter);
 }
 
 .data-table-footer {
@@ -161,7 +161,7 @@ const emit = defineEmits<{
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  /* padding via Tailwind py-3.5 px-4 on template */
+  padding: 14px 16px;
   border-top: 1px solid var(--ep-border-color-lighter);
   flex-shrink: 0;
 }
@@ -172,7 +172,7 @@ const emit = defineEmits<{
 }
 
 .data-table-shell--compact .data-table-footer {
-  padding: 10px 12px !important;
+  padding: 10px 12px;
 }
 
 .total-text {
