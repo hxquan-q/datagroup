@@ -35,6 +35,15 @@ import {
 } from "~/api/assistantChat";
 import { normalizeError, notifyError } from "~/api/http";
 import { previewAssistant, applyAssistantItem, type AssistantDraftItem } from "~/api/assistant";
+import {
+  Confirmation,
+  ConfirmationAccepted,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationRejected,
+  ConfirmationRequest,
+  ConfirmationTitle,
+} from "~/components/ai-elements/confirmation";
 import { listSubjects, type SubjectVO } from "~/api/subject";
 import {
   Conversation,
@@ -237,6 +246,17 @@ function stop() {
       notifyError(error, t("common.operationFailed"));
     });
   active.abort();
+}
+
+function proposalState(proposal: AssistantProposal) {
+  return proposal.status === "PENDING"
+    ? ("approval-requested" as const)
+    : ("output-available" as const);
+}
+
+function proposalApproval(proposal: AssistantProposal) {
+  if (proposal.status === "PENDING") return { id: proposal.id };
+  return { id: proposal.id, approved: proposal.status === "APPLIED" };
 }
 
 async function decide(proposal: AssistantProposal, action: "apply" | "reject") {
@@ -526,50 +546,58 @@ function openSettings() {
                     {{ t("assistantChat.emptyResult") }}
                   </p>
                 </div>
-                <section
+                <Confirmation
                   v-for="proposal in turn.proposals"
                   :key="proposal.id"
-                  class="proposal-card"
+                  :state="proposalState(proposal)"
+                  :approval="proposalApproval(proposal)"
+                  class="proposal-confirm"
                 >
-                  <strong>{{ proposal.change.target_name }} · {{ proposal.change.field }}</strong>
-                  <dl class="grid grid-cols-[auto_1fr] gap-x-2 text-xs">
-                    <dt>{{ t("assistant.current") }}</dt>
-                    <dd>{{ proposal.change.current_value || "—" }}</dd>
-                    <dt>{{ t("assistant.suggested") }}</dt>
-                    <dd>{{ proposal.change.proposed_value }}</dd>
-                  </dl>
-                  <p v-if="proposal.change.reason" class="text-xs text-muted-foreground">
-                    {{ proposal.change.reason }}
-                  </p>
-                  <p
-                    v-if="conflicts.has(proposal.id)"
-                    class="text-xs text-[var(--ep-color-warning)]"
-                    role="alert"
-                  >
-                    {{ t("assistantChat.conflict") }}
-                  </p>
-                  <div v-if="proposal.status === 'PENDING'">
-                    <el-button
-                      size="small"
-                      type="primary"
-                      :disabled="proposalBusy.has(proposal.id) || conflicts.has(proposal.id)"
-                      @click="decide(proposal, 'apply')"
-                      >{{ t("assistantChat.confirm") }}</el-button
+                  <ConfirmationTitle class="block">
+                    <strong>{{ proposal.change.target_name }} · {{ proposal.change.field }}</strong>
+                    <dl class="grid grid-cols-[auto_1fr] gap-x-2 text-xs mt-1">
+                      <dt>{{ t("assistant.current") }}</dt>
+                      <dd>{{ proposal.change.current_value || "—" }}</dd>
+                      <dt>{{ t("assistant.suggested") }}</dt>
+                      <dd>{{ proposal.change.proposed_value }}</dd>
+                    </dl>
+                    <p v-if="proposal.change.reason" class="text-xs text-muted-foreground mt-1">
+                      {{ proposal.change.reason }}
+                    </p>
+                    <p
+                      v-if="conflicts.has(proposal.id)"
+                      class="text-xs text-[var(--ep-color-warning)] mt-1"
+                      role="alert"
                     >
-                    <el-button
-                      size="small"
-                      :disabled="proposalBusy.has(proposal.id)"
-                      @click="decide(proposal, 'reject')"
-                      >{{ t("assistantChat.reject") }}</el-button
-                    >
-                  </div>
-                  <el-tag
-                    v-else
-                    size="small"
-                    :type="proposal.status === 'APPLIED' ? 'success' : 'info'"
-                    >{{ t(`assistantChat.status.${proposal.status}`) }}</el-tag
-                  >
-                </section>
+                      {{ t("assistantChat.conflict") }}
+                    </p>
+                  </ConfirmationTitle>
+                  <ConfirmationRequest>
+                    <ConfirmationActions>
+                      <ConfirmationAction
+                        variant="outline"
+                        :disabled="proposalBusy.has(proposal.id)"
+                        @click="decide(proposal, 'reject')"
+                        >{{ t("assistantChat.reject") }}</ConfirmationAction
+                      >
+                      <ConfirmationAction
+                        :disabled="proposalBusy.has(proposal.id) || conflicts.has(proposal.id)"
+                        @click="decide(proposal, 'apply')"
+                        >{{ t("assistantChat.confirm") }}</ConfirmationAction
+                      >
+                    </ConfirmationActions>
+                  </ConfirmationRequest>
+                  <ConfirmationAccepted>
+                    <el-tag size="small" type="success">{{
+                      t("assistantChat.status.APPLIED")
+                    }}</el-tag>
+                  </ConfirmationAccepted>
+                  <ConfirmationRejected>
+                    <el-tag size="small" type="info">{{
+                      t("assistantChat.status.REJECTED")
+                    }}</el-tag>
+                  </ConfirmationRejected>
+                </Confirmation>
               </template>
 
               <section

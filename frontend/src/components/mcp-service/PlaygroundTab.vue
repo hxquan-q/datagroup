@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useLocalStorage } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
-import { Check, Copy, FlaskConical, History, RotateCcw, Trash2 } from "@lucide/vue";
+import { Check, ChevronDown, Copy, FlaskConical, History, RotateCcw, Trash2 } from "@lucide/vue";
 import { notifyError } from "~/api/http";
 import { listModels, type ModelVO } from "~/api/assistantChat";
 import {
@@ -24,6 +24,16 @@ import {
 import { Message, MessageContent, MessageResponse } from "~/components/ai-elements/message";
 import { Loader } from "~/components/ai-elements/loader";
 import {
+  ModelSelector,
+  ModelSelectorContent,
+  ModelSelectorEmpty,
+  ModelSelectorGroup,
+  ModelSelectorInput,
+  ModelSelectorItem,
+  ModelSelectorList,
+  ModelSelectorTrigger,
+} from "~/components/ai-elements/model-selector";
+import {
   PromptInput,
   PromptInputBody,
   PromptInputFooter,
@@ -31,14 +41,14 @@ import {
   PromptInputTextarea,
 } from "~/components/ai-elements/prompt-input";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
-import { Reasoning, ReasoningContent, ReasoningTrigger } from "~/components/ai-elements/reasoning";
 import {
-  Tool,
-  ToolContent,
-  ToolHeader,
-  ToolInput,
-  ToolOutput,
-} from "~/components/ai-elements/tool";
+  ChainOfThought,
+  ChainOfThoughtContent,
+  ChainOfThoughtHeader,
+  ChainOfThoughtStep,
+} from "~/components/ai-elements/chain-of-thought";
+import { Reasoning, ReasoningContent, ReasoningTrigger } from "~/components/ai-elements/reasoning";
+import { ToolInput, ToolOutput } from "~/components/ai-elements/tool";
 
 const props = defineProps<{ serviceId: string }>();
 const { t } = useI18n();
@@ -142,19 +152,20 @@ const thinkingStrength = useLocalStorage("xiaoai.playground.thinkingStrength", "
     /* model list unavailable (non-admin) — fall back to server default */
   }
 })();
+const modelPickerOpen = ref(false);
+const currentModelName = computed(() => {
+  const hit = models.value.find((m) => m.id === selectedModelId.value);
+  return hit ? hit.model_name : t("playground.defaultModel");
+});
+function pickModel(id: string) {
+  selectedModelId.value = id;
+  modelPickerOpen.value = false;
+}
 const input = ref("");
 const sending = ref(false);
 const composerRevision = ref(0);
 let nextTurnId = 1;
 let activeAbort: AbortController | null = null;
-
-function toolState(call: PlaygroundToolCallTrace) {
-  return call.success ? ("output-available" as const) : ("output-error" as const);
-}
-
-function toolType(name: string): `tool-${string}` {
-  return `tool-${name}`;
-}
 
 async function handleSend(text?: string) {
   const message = (text ?? input.value).trim();
@@ -343,20 +354,41 @@ function handleRetry(turnIdx: number) {
           <Message :from="turn.role">
             <MessageContent>
               <template v-if="turn.role === 'assistant'">
-                <Tool
-                  v-for="(call, callIdx) in turn.toolCalls ?? []"
-                  :key="callIdx"
-                  class="mb-0.5 border-0 rounded-none border-b border-border/40 last:border-b-0"
-                >
-                  <ToolHeader :type="toolType(call.name)" :state="toolState(call)" />
-                  <ToolContent>
-                    <ToolInput :input="call.arguments" />
-                    <ToolOutput
-                      :output="call.success ? call.result_preview : undefined"
-                      :error-text="call.success ? undefined : call.result_preview"
-                    />
-                  </ToolContent>
-                </Tool>
+                <ChainOfThought v-if="(turn.toolCalls ?? []).length" class="mb-2">
+                  <ChainOfThoughtHeader>{{
+                    t("playground.processTrace", { count: (turn.toolCalls ?? []).length })
+                  }}</ChainOfThoughtHeader>
+                  <ChainOfThoughtContent>
+                    <ChainOfThoughtStep
+                      v-for="(call, callIdx) in turn.toolCalls ?? []"
+                      :key="callIdx"
+                      :label="call.name"
+                      :status="
+                        callIdx === (turn.toolCalls ?? []).length - 1 &&
+                        sending &&
+                        turnIdx === turns.length - 1
+                          ? 'active'
+                          : 'complete'
+                      "
+                      :description="call.success ? undefined : t('playground.toolFailed')"
+                    >
+                      <div class="space-y-1 text-xs">
+                        <details class="group">
+                          <summary
+                            class="cursor-pointer text-muted-foreground hover:text-foreground select-none"
+                          >
+                            {{ t("playground.ioDetails") }}
+                          </summary>
+                          <ToolInput :input="call.arguments" class="mt-1" />
+                          <ToolOutput
+                            :output="call.success ? call.result_preview : undefined"
+                            :error-text="call.success ? undefined : call.result_preview"
+                          />
+                        </details>
+                      </div>
+                    </ChainOfThoughtStep>
+                  </ChainOfThoughtContent>
+                </ChainOfThought>
                 <Reasoning
                   v-if="turn.reasoning"
                   :is-streaming="sending && turnIdx === turns.length - 1 && !turn.content"
@@ -435,14 +467,36 @@ function handleRetry(turnIdx: number) {
       </PromptInputBody>
       <PromptInputFooter>
         <div v-if="models.length" class="flex items-center">
-          <select
-            v-model="selectedModelId"
-            class="h-7 rounded-md border border-[var(--ep-border-color)] bg-transparent px-1.5 text-xs text-[var(--ep-text-color-secondary)] cursor-pointer"
-            :aria-label="t('playground.modelPicker')"
-          >
-            <option value="">{{ t("playground.defaultModel") }}</option>
-            <option v-for="m in models" :key="m.id" :value="m.id">{{ m.model_name }}</option>
-          </select>
+          <ModelSelector v-model:open="modelPickerOpen">
+            <ModelSelectorTrigger
+              class="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--ep-border-color)] bg-transparent px-2 text-xs text-[var(--ep-text-color-secondary)] cursor-pointer hover:text-foreground"
+              :aria-label="t('playground.modelPicker')"
+            >
+              {{ currentModelName }}
+              <ChevronDown :size="12" />
+            </ModelSelectorTrigger>
+            <ModelSelectorContent>
+              <ModelSelectorInput :placeholder="t('playground.modelPicker')" />
+              <ModelSelectorList>
+                <ModelSelectorEmpty>{{ t("playground.noModels") }}</ModelSelectorEmpty>
+                <ModelSelectorGroup>
+                  <ModelSelectorItem value="" @select="pickModel('')">
+                    <span>{{ t("playground.defaultModel") }}</span>
+                    <Check v-if="!selectedModelId" :size="13" class="ml-auto" />
+                  </ModelSelectorItem>
+                  <ModelSelectorItem
+                    v-for="m in models"
+                    :key="m.id"
+                    :value="m.model_name"
+                    @select="pickModel(m.id)"
+                  >
+                    <span>{{ m.model_name }}</span>
+                    <Check v-if="m.id === selectedModelId" :size="13" class="ml-auto" />
+                  </ModelSelectorItem>
+                </ModelSelectorGroup>
+              </ModelSelectorList>
+            </ModelSelectorContent>
+          </ModelSelector>
         </div>
         <div class="flex-1" />
         <button
