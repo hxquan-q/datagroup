@@ -191,6 +191,8 @@ const emit = defineEmits<{
 
 @media (width >= 768px) {
   :where(.table-page) > .data-table-shell,
+  :where(.detail-page-content .scope-panel)
+    .data-table-shell--compact:not(.ep-dialog *, .ep-drawer *),
   :where(.detail-page-content)
     .data-table-shell:not(.data-table-shell--compact, .ep-dialog *, .ep-drawer *) {
     overflow: visible;
