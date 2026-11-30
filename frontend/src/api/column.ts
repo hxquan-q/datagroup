@@ -39,15 +39,12 @@ export async function saveColumnMetadata(
   tableId: string,
   column: TableColumnVO,
 ) {
-  return put(
-    `/v1/data-sources/${datasourceId}/tables/${tableId}/columns/${column.id}`,
-    {
-      description: column.description,
-      column_type: column.column_type,
-      aliases: column.aliases,
-      extract_value_enabled: column.extract_value_enabled,
-    },
-  );
+  return put(`/v1/data-sources/${datasourceId}/tables/${tableId}/columns/${column.id}`, {
+    description: column.description,
+    column_type: column.column_type,
+    aliases: column.aliases,
+    extract_value_enabled: column.extract_value_enabled,
+  });
 }
 
 export async function extractColumnValues(
@@ -83,15 +80,12 @@ export async function saveColumnValues(
   values: ColumnValueVO[],
   deletedIds: string[],
 ) {
-  return put(
-    `/v1/data-sources/${datasourceId}/tables/${tableId}/columns/${columnId}/values`,
-    {
-      values: values.map((v) => ({
-        id: v.id,
-        value: v.value,
-        synonyms: v.synonyms,
-      })),
-      deleted_ids: deletedIds,
-    },
-  );
+  return put(`/v1/data-sources/${datasourceId}/tables/${tableId}/columns/${columnId}/values`, {
+    values: values.map((v) => ({
+      id: v.id,
+      value: v.value,
+      synonyms: v.synonyms,
+    })),
+    deleted_ids: deletedIds,
+  });
 }

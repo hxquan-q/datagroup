@@ -52,7 +52,11 @@ export function listValidationCases(
   );
 }
 
-export function createValidationCase(subjectId: string, body: ValidationCasePayload, signal?: AbortSignal): Promise<IdResponse> {
+export function createValidationCase(
+  subjectId: string,
+  body: ValidationCasePayload,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
   return post<IdResponse, ValidationCasePayload>(
     `/v1/subjects/${encodeURIComponent(subjectId)}/validation-cases`,
     body,
@@ -60,12 +64,24 @@ export function createValidationCase(subjectId: string, body: ValidationCasePayl
   );
 }
 
-export function updateValidationCase(id: string, body: ValidationCasePayload, signal?: AbortSignal): Promise<IdResponse> {
-  return put<IdResponse, ValidationCasePayload>(`/v1/validation-cases/${encodeURIComponent(id)}`, body, signal);
+export function updateValidationCase(
+  id: string,
+  body: ValidationCasePayload,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
+  return put<IdResponse, ValidationCasePayload>(
+    `/v1/validation-cases/${encodeURIComponent(id)}`,
+    body,
+    signal,
+  );
 }
 
 export function runValidationCase(id: string, signal?: AbortSignal): Promise<ValidationCaseVO> {
-  return post<ValidationCaseVO>(`/v1/validation-cases/${encodeURIComponent(id)}/run`, undefined, signal);
+  return post<ValidationCaseVO>(
+    `/v1/validation-cases/${encodeURIComponent(id)}/run`,
+    undefined,
+    signal,
+  );
 }
 
 export function deleteValidationCase(id: string, signal?: AbortSignal): Promise<IdResponse> {

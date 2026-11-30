@@ -10,7 +10,7 @@ import { useEditorFullscreen } from "~/composables/useEditorFullscreen";
 import { templateDecorations } from "~/utils/codemirror/template-decorations";
 import { templateCompletions } from "~/utils/codemirror/completions/template-completions";
 import { templateAutoClose } from "~/utils/codemirror/completions/template-auto-close";
-import {bracketMatching} from "@codemirror/language";
+import { bracketMatching } from "@codemirror/language";
 
 const { t } = useI18n();
 
@@ -63,6 +63,10 @@ const cm = useCodeMirror({
 </template>
 
 <style scoped>
-:deep(.cm-editor) { max-height: 400px; }
-:deep(.cm-scroller) { overflow-y: auto; }
+:deep(.cm-editor) {
+  max-height: 400px;
+}
+:deep(.cm-scroller) {
+  overflow-y: auto;
+}
 </style>

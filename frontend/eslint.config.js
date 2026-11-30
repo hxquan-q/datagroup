@@ -1,0 +1,68 @@
+import pluginVue from "eslint-plugin-vue";
+import { defineConfigWithVueTs, vueTsConfigs } from "@vue/eslint-config-typescript";
+import skipFormatting from "@vue/eslint-config-prettier/skip-formatting";
+import autoImport from "./.eslintrc-auto-import.json" with { type: "json" };
+
+// Vendored shadcn-vue / AI Elements sources and generated files are not linted.
+const VENDORED = ["src/components/ui/**", "src/components/ai-elements/**"];
+
+export default defineConfigWithVueTs(
+  {
+    name: "app/files-to-lint",
+    files: ["**/*.{ts,mts,tsx,vue}"],
+  },
+  {
+    name: "app/ignores",
+    ignores: ["dist/**", "**/*.d.ts", "src/api/openapi.types.ts", ...VENDORED],
+  },
+  pluginVue.configs["flat/recommended"],
+  vueTsConfigs.recommended,
+  {
+    name: "app/auto-import-globals",
+    languageOptions: { globals: autoImport.globals },
+  },
+  {
+    name: "app/rules",
+    rules: {
+      // Form components edit fields of the object passed through v-model
+      "vue/no-mutating-props": ["error", { shallowOnly: true }],
+      "@typescript-eslint/no-explicit-any": "warn",
+      "@typescript-eslint/no-unused-expressions": [
+        "error",
+        { allowTernary: true, allowShortCircuit: true },
+      ],
+      // Module augmentation such as vue-i18n's DefineLocaleMessage
+      "@typescript-eslint/no-empty-object-type": [
+        "error",
+        { allowInterfaces: "with-single-extends" },
+      ],
+    },
+  },
+  {
+    name: "app/pages",
+    files: ["src/pages/**/*.vue"],
+    rules: {
+      // Page names come from file-based routing, e.g. index.vue and [id].vue
+      "vue/multi-word-component-names": "off",
+    },
+  },
+  {
+    name: "app/component-layers",
+    files: ["src/pages/**/*.{ts,tsx,vue}", "src/components/**/*.{ts,tsx,vue}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "(^~/components/ui|/components/ui|^(\\.\\.?/)+ui)(/|$)",
+              message:
+                "components/ui is the vendored shadcn-vue layer for AI Elements. Use Element Plus or components/common instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  skipFormatting,
+);

@@ -6,7 +6,7 @@
 src/
 ├── pages/                  # File-based routing (unplugin-vue-router)
 │   └── <feature>/[id]/     # Dynamic route params: [id].vue
-├── components/<feature>/   # Auto-imported, grouped by domain
+├── components/<feature>/   # Auto-imported, grouped by domain (see Component Layers)
 ├── api/
 │   ├── http.ts             # Axios instance, interceptors, typed wrappers (get/post/put/del)
 │   ├── types.ts            # Shared: IdResponse, PageResponse, BaseResourceVO, User
@@ -25,7 +25,28 @@ src/
 
 **Vite proxy**: `/api` → `http://localhost:8085` (strips `/api` prefix).
 
-**Auto-imports**: `vue`/`vue-router` APIs and `src/components/` are auto-imported. Element Plus components auto-imported with sass on-demand.
+**Auto-imports**: `vue`/`vue-router` APIs and `src/components/` (except `ui/` and `ai-elements/`) are auto-imported. Element Plus components auto-imported with sass on-demand.
+
+## Component Layers
+
+| Layer | Location | Responsibility |
+|---|---|---|
+| Vendored | `components/ui/`, `components/ai-elements/` | shadcn-vue and AI Elements sources, used only for the AI chat UI. Update them through the CLI (`components.json`); do not hand-edit. Not auto-registered: import explicitly. |
+| Common | `components/common/`, `components/layouts/` | Cross-feature shells and widgets built on Element Plus (`DataTableShell`, `DetailPageShell`, `SegmentedTabs`, `AuthDialog`, charts, editors) and the app layout. |
+| Feature | `components/<feature>/` | Business components for one domain (`datasource`, `mcp-service`, `subject`, `assistant`). |
+| Page | `pages/` | Route params, data fetching, and page layout. Compose feature and common components. |
+
+Rules:
+
+- Pages and business components use Element Plus or `components/common/` for controls. Importing `components/ui/` is an ESLint error (`no-restricted-imports`); chat views import `components/ai-elements/` explicitly.
+- shadcn theme tokens in `styles/tailwind.css` resolve to `--ep-*` variables, so `ui/` and `ai-elements/` follow the Element Plus palette and dark mode. Colors are defined only in `styles/index.scss`.
+
+## Lint and Format
+
+- `pnpm lint` runs ESLint (Vue recommended + TypeScript recommended). `pnpm lint:fix` applies autofixes.
+- `pnpm format` / `pnpm format:check` run Prettier: double quotes, semicolons, `printWidth` 100.
+- Vendored components and generated files (`*.d.ts`, `openapi.types.ts`, `.eslintrc-auto-import.json`) are excluded from both.
+- CI runs `lint` and `format:check` before tests and build.
 
 ## API Layer
 

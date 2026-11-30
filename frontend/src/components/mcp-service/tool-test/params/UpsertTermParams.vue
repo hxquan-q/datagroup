@@ -39,8 +39,7 @@ const removeRow = (i: number) => {
   }
 };
 
-const subjectIdByName = (name: string) =>
-  props.subjects.find((s) => s.name === name)?.id ?? "";
+const subjectIdByName = (name: string) => props.subjects.find((s) => s.name === name)?.id ?? "";
 
 // Term options per subject (platform API list carries current description/aliases)
 const termsBySubject = ref<Record<string, TermVO[]>>({});
@@ -177,12 +176,7 @@ defineExpose({
         filterable
         @change="onSubjectPicked(entry)"
       >
-        <el-option
-          v-for="s in subjects"
-          :key="s.id"
-          :label="s.name"
-          :value="s.name"
-        />
+        <el-option v-for="s in subjects" :key="s.id" :label="s.name" :value="s.name" />
       </el-select>
 
       <!-- Term name select / input -->
@@ -198,12 +192,7 @@ defineExpose({
         :loading="termLoading"
         @change="onTermPicked(entry)"
       >
-        <el-option
-          v-for="n in termNamesFor(entry)"
-          :key="n"
-          :label="n"
-          :value="n"
-        />
+        <el-option v-for="n in termNamesFor(entry)" :key="n" :label="n" :value="n" />
       </el-select>
 
       <!-- Description textarea -->

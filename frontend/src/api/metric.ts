@@ -109,7 +109,11 @@ export function listMetrics(
   );
 }
 
-export function createMetric(subjectId: string, body: MetricPayload, signal?: AbortSignal): Promise<IdResponse> {
+export function createMetric(
+  subjectId: string,
+  body: MetricPayload,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
   return post<IdResponse, MetricPayload>(
     `/v1/subjects/${encodeURIComponent(subjectId)}/metrics`,
     body,
@@ -117,7 +121,11 @@ export function createMetric(subjectId: string, body: MetricPayload, signal?: Ab
   );
 }
 
-export function updateMetric(id: string, body: MetricPayload, signal?: AbortSignal): Promise<IdResponse> {
+export function updateMetric(
+  id: string,
+  body: MetricPayload,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
   return put<IdResponse, MetricPayload>(`/v1/metrics/${encodeURIComponent(id)}`, body, signal);
 }
 

@@ -15,14 +15,24 @@ const subNavItems = computed(() => [
 
 <template>
   <div class="flex h-full min-h-0">
-    <nav class="w-44 flex-shrink-0 border-r border-[var(--ep-border-color-lighter)] px-3 py-5 flex flex-col gap-1" :aria-label="t('settings.nav.title')">
-      <p class="px-2 pb-2 text-[11px] font-bold tracking-widest text-[var(--ep-text-color-secondary)] uppercase">{{ t("settings.nav.title") }}</p>
+    <nav
+      class="w-44 flex-shrink-0 border-r border-[var(--ep-border-color-lighter)] px-3 py-5 flex flex-col gap-1"
+      :aria-label="t('settings.nav.title')"
+    >
+      <p
+        class="px-2 pb-2 text-[11px] font-bold tracking-widest text-[var(--ep-text-color-secondary)] uppercase"
+      >
+        {{ t("settings.nav.title") }}
+      </p>
       <RouterLink
         v-for="item in subNavItems"
         :key="item.path"
         :to="item.path"
         class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium text-[var(--ep-text-color-regular)] no-underline transition-colors hover:bg-[var(--ep-fill-color-light)] hover:text-[var(--ep-text-color-primary)]"
-        :class="{ 'bg-[var(--ep-color-primary-light-9)] text-[var(--ep-color-primary)]': route.path.startsWith(item.path) }"
+        :class="{
+          'bg-[var(--ep-color-primary-light-9)] text-[var(--ep-color-primary)]':
+            route.path.startsWith(item.path),
+        }"
       >
         <component :is="item.icon" :size="15" />
         {{ item.label }}

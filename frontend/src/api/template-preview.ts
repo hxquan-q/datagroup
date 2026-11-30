@@ -32,8 +32,5 @@ export function previewTemplate(
 export function extractTemplateVariables(
   body: TemplateExtractRequest,
 ): Promise<TemplateExtractResponse> {
-  return post<TemplateExtractResponse, TemplateExtractRequest>(
-    "/v1/template/extract",
-    body,
-  );
+  return post<TemplateExtractResponse, TemplateExtractRequest>("/v1/template/extract", body);
 }

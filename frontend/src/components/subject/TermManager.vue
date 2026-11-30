@@ -60,9 +60,7 @@ const availableTables = ref<TableInfoVO[]>([]);
 const tablePage = ref(1);
 const tableTotal = ref(0);
 const tableLoadingMore = ref(false);
-const tableHasMore = computed(
-  () => availableTables.value.length < tableTotal.value,
-);
+const tableHasMore = computed(() => availableTables.value.length < tableTotal.value);
 const selectedTableIds = ref<Set<string>>(new Set());
 const tableLevelTableIds = ref<Set<string>>(new Set());
 const selectedFieldsByTable = ref<Map<string, Set<string>>>(new Map());
@@ -109,8 +107,7 @@ const handleNewAliasConfirm = () => {
 };
 
 const removeTermAlias = (alias: string) => {
-  termFormData.value.aliases =
-    termFormData.value.aliases?.filter((a) => a !== alias) || [];
+  termFormData.value.aliases = termFormData.value.aliases?.filter((a) => a !== alias) || [];
 };
 
 const loadTerms = async () => {
@@ -173,26 +170,14 @@ const getRelationDisplayText = (relation: TermRelationVO) => {
   return `${tableName}.${relation.field_name}`;
 };
 
-const buildRelationKey = (
-  entityType: "TABLE" | "FIELD",
-  tableId: string,
-  fieldName?: string,
-) => {
-  return entityType === "TABLE"
-    ? `TABLE:${tableId}`
-    : `FIELD:${tableId}:${fieldName || ""}`;
+const buildRelationKey = (entityType: "TABLE" | "FIELD", tableId: string, fieldName?: string) => {
+  return entityType === "TABLE" ? `TABLE:${tableId}` : `FIELD:${tableId}:${fieldName || ""}`;
 };
 
 const getExistingRelationKeys = (relations: TermRelationVO[]) => {
   const keys = new Set<string>();
   for (const relation of relations) {
-    keys.add(
-      buildRelationKey(
-        relation.entity_type,
-        relation.table_id,
-        relation.field_name,
-      ),
-    );
+    keys.add(buildRelationKey(relation.entity_type, relation.table_id, relation.field_name));
   }
   return keys;
 };
@@ -214,16 +199,13 @@ const selectedRelationCount = computed(() => {
 
 const confirmDisabledReason = computed(() => {
   if (selectedTableIds.value.size === 0) return t("subject.selectTable");
-  if (selectedRelationCount.value === 0)
-    return t("subject.configureRelationHint");
+  if (selectedRelationCount.value === 0) return t("subject.configureRelationHint");
   return "";
 });
 
-const isTableLevelEnabled = (tableId: string) =>
-  tableLevelTableIds.value.has(tableId);
+const isTableLevelEnabled = (tableId: string) => tableLevelTableIds.value.has(tableId);
 
-const isTableColumnsLoading = (tableId: string) =>
-  loadingTableColumns.value.has(tableId);
+const isTableColumnsLoading = (tableId: string) => loadingTableColumns.value.has(tableId);
 
 const getSelectedFieldList = (tableId: string) => {
   return Array.from(selectedFieldsByTable.value.get(tableId) || []);
@@ -244,17 +226,14 @@ const getFilteredColumnsByTable = (tableId: string) => {
   return columns.filter(
     (col) =>
       col.name.toLowerCase().includes(keyword) ||
-      (col.aliases || []).some((alias) =>
-        alias.toLowerCase().includes(keyword),
-      ),
+      (col.aliases || []).some((alias) => alias.toLowerCase().includes(keyword)),
   );
 };
 
 const getFieldEmptyTextByTable = (tableId: string) => {
   const allColumns = tableColumnsData.value.get(tableId) || [];
   const filteredColumns = getFilteredColumnsByTable(tableId);
-  if (getFieldSearch(tableId) && filteredColumns.length === 0)
-    return t("subject.noSearchResults");
+  if (getFieldSearch(tableId) && filteredColumns.length === 0) return t("subject.noSearchResults");
   if (allColumns.length === 0) return t("subject.noFieldsInTable");
   return "";
 };
@@ -510,12 +489,7 @@ const loadColumnsForTable = async (tableId: string) => {
 
   try {
     loadingTableColumns.value.add(tableId);
-    const response = await listTableColumns(
-      table.datasource_id,
-      tableId,
-      1,
-      100,
-    );
+    const response = await listTableColumns(table.datasource_id, tableId, 1, 100);
     tableColumnsData.value.set(tableId, response.data || []);
   } catch (error) {
     console.error("Failed to load columns:", error);
@@ -535,8 +509,7 @@ const handleSubmitRelation = async () => {
     relationDialogLoading.value = true;
 
     const existingKeys = getExistingRelationKeys(
-      termList.value.find((t) => t.id === relationTermId.value)?.relations ||
-        [],
+      termList.value.find((t) => t.id === relationTermId.value)?.relations || [],
     );
     const payloads: LinkTermRelationRequest[] = [];
     let totalIntentCount = 0;
@@ -575,9 +548,7 @@ const handleSubmitRelation = async () => {
       return;
     }
 
-    await Promise.all(
-      payloads.map((body) => linkTermRelation(relationTermId.value, body)),
-    );
+    await Promise.all(payloads.map((body) => linkTermRelation(relationTermId.value, body)));
 
     ElMessage.success(
       t("subject.addRelationResult", {
@@ -597,20 +568,13 @@ const handleSubmitRelation = async () => {
   }
 };
 
-const handleRemoveRelation = async (
-  termId: string,
-  relation: TermRelationVO,
-) => {
+const handleRemoveRelation = async (termId: string, relation: TermRelationVO) => {
   try {
-    await ElMessageBox.confirm(
-      t("subject.removeRelationConfirm"),
-      t("common.warning"),
-      {
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      },
-    );
+    await ElMessageBox.confirm(t("subject.removeRelationConfirm"), t("common.warning"), {
+      confirmButtonText: t("common.confirm"),
+      cancelButtonText: t("common.cancel"),
+      type: "warning",
+    });
     await unlinkTermRelation(termId, relation.id);
     ElMessage.success(t("subject.removeRelationSuccess"));
     await loadTerms();
@@ -661,15 +625,16 @@ onMounted(() => {
       @page-size-change="handlePageSizeChange"
     >
       <el-table :data="termList">
-        <el-table-column
-          prop="name"
-          :label="t('common.name')"
-          width="170"
-        />
+        <el-table-column prop="name" :label="t('common.name')" width="170" />
         <!-- @vue-generic {TermVO} -->
         <el-table-column :label="t('common.aliases')" min-width="260">
           <template #default="{ row }">
-            <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" editable @edit="handleOpenTermDialog(row)" />
+            <AliasOverflowCell
+              :aliases="row.aliases"
+              :owner-name="row.name"
+              editable
+              @edit="handleOpenTermDialog(row)"
+            />
           </template>
         </el-table-column>
         <el-table-column
@@ -698,95 +663,85 @@ onMounted(() => {
                   <el-popover trigger="click" placement="bottom" :width="340">
                     <template #reference>
                       <el-button link type="primary" size="small">
-                        {{ getTermRelations(row).length > 1 ? `+${getTermRelations(row).length - 1}` : t("common.detail") }}
+                        {{
+                          getTermRelations(row).length > 1
+                            ? `+${getTermRelations(row).length - 1}`
+                            : t("common.detail")
+                        }}
                       </el-button>
                     </template>
                     <div class="chip-detail-card">
                       <div class="chip-detail-header">
                         <div>
                           <div class="chip-detail-title">{{ t("subject.linkedEntities") }}</div>
-                          <div class="chip-detail-meta">{{ row.name }} · {{ getTermRelations(row).length }}</div>
-                        </div>
-                        <el-button link type="primary" size="small" @click="handleOpenAddRelationDialog(row)">
-                          {{ t("subject.addRelation") }}
-                        </el-button>
-                      </div>
-                    <div class="space-y-1 max-h-60 overflow-y-auto">
-                      <div
-                        v-for="rel in getTermRelations(row)"
-                        :key="rel.id"
-                        class="flex items-center justify-between gap-2 py-1"
-                      >
-                        <div class="flex items-center gap-1.5 min-w-0">
-                          <el-tag
-                            :type="
-                              rel.entity_type === 'TABLE' ? 'info' : 'warning'
-                            "
-                            size="small"
-                          >
-                            {{
-                              rel.entity_type === "TABLE"
-                                ? t("subject.tableLevel")
-                                : t("subject.fieldLevel")
-                            }}
-                          </el-tag>
-                          <span
-                            class="text-xs truncate"
-                            :title="getRelationDisplayText(rel)"
-                            >{{ getRelationDisplayText(rel) }}</span
-                          >
+                          <div class="chip-detail-meta">
+                            {{ row.name }} · {{ getTermRelations(row).length }}
+                          </div>
                         </div>
                         <el-button
                           link
-                          type="danger"
+                          type="primary"
                           size="small"
-                          @click="handleRemoveRelation(row.id, rel)"
+                          @click="handleOpenAddRelationDialog(row)"
                         >
-                          {{ t("common.remove") }}
+                          {{ t("subject.addRelation") }}
                         </el-button>
                       </div>
-                    </div>
+                      <div class="space-y-1 max-h-60 overflow-y-auto">
+                        <div
+                          v-for="rel in getTermRelations(row)"
+                          :key="rel.id"
+                          class="flex items-center justify-between gap-2 py-1"
+                        >
+                          <div class="flex items-center gap-1.5 min-w-0">
+                            <el-tag
+                              :type="rel.entity_type === 'TABLE' ? 'info' : 'warning'"
+                              size="small"
+                            >
+                              {{
+                                rel.entity_type === "TABLE"
+                                  ? t("subject.tableLevel")
+                                  : t("subject.fieldLevel")
+                              }}
+                            </el-tag>
+                            <span class="text-xs truncate" :title="getRelationDisplayText(rel)">{{
+                              getRelationDisplayText(rel)
+                            }}</span>
+                          </div>
+                          <el-button
+                            link
+                            type="danger"
+                            size="small"
+                            @click="handleRemoveRelation(row.id, rel)"
+                          >
+                            {{ t("common.remove") }}
+                          </el-button>
+                        </div>
+                      </div>
                     </div>
                   </el-popover>
                 </template>
               </div>
             </template>
-            <span v-else class="text-sm text-[var(--ep-text-color-placeholder)]"
-              >-</span
-            >
+            <span v-else class="text-sm text-[var(--ep-text-color-placeholder)]">-</span>
           </template>
         </el-table-column>
         <!-- @vue-generic {TermVO} -->
-        <el-table-column
-          :label="t('common.actions')"
-          min-width="180"
-          fixed="right"
-          align="right"
-        >
+        <el-table-column :label="t('common.actions')" min-width="180" fixed="right" align="right">
           <template #default="{ row }">
             <div class="table-actions">
-              <el-button
-                link
-                type="primary"
-                @click="handleOpenAddRelationDialog(row)"
-              >
+              <el-button link type="primary" @click="handleOpenAddRelationDialog(row)">
                 {{ t("subject.addRelation") }}
               </el-button>
               <el-button link type="primary" @click="handleOpenTermDialog(row)">
                 {{ t("common.edit") }}
               </el-button>
               <el-dropdown trigger="click">
-                <el-button
-                  link
-                  :icon="MoreFilled"
-                  :aria-label="t('common.actions')"
-                />
+                <el-button link :icon="MoreFilled" :aria-label="t('common.actions')" />
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item @click="handleDeleteTerm(row)">
-                      <span class="text-[var(--ep-color-danger)]">{{
-                        t("common.delete")
-                      }}</span>
+                      <span class="text-[var(--ep-color-danger)]">{{ t("common.delete") }}</span>
                     </el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
@@ -859,14 +814,8 @@ onMounted(() => {
       </el-form>
       <template #footer>
         <div class="flex items-center justify-end gap-2">
-          <el-button @click="handleCloseTermDialog">{{
-            t("common.cancel")
-          }}</el-button>
-          <el-button
-            type="primary"
-            :loading="termDialogLoading"
-            @click="handleSubmitTerm"
-          >
+          <el-button @click="handleCloseTermDialog">{{ t("common.cancel") }}</el-button>
+          <el-button type="primary" :loading="termDialogLoading" @click="handleSubmitTerm">
             {{ editingTerm ? t("common.update") : t("common.create") }}
           </el-button>
         </div>
@@ -902,10 +851,7 @@ onMounted(() => {
                   </div>
                 </div>
               </template>
-              <div
-                class="max-h-[240px] overflow-y-auto"
-                @scroll.passive="handleTableListScroll"
-              >
+              <div class="max-h-[240px] overflow-y-auto" @scroll.passive="handleTableListScroll">
                 <el-table
                   ref="tableRef"
                   :data="availableTables"
@@ -927,41 +873,28 @@ onMounted(() => {
                     show-overflow-tooltip
                   >
                     <template #default="{ row }">
-                      <span
-                        class="font-medium text-[var(--ep-text-color-primary)]"
-                      >
+                      <span class="font-medium text-[var(--ep-text-color-primary)]">
                         {{ row.name }}
                       </span>
                     </template>
                   </el-table-column>
                   <el-table-column :label="t('common.schema')" width="125">
                     <template #default="{ row }">
-                      <span v-if="row.schema"
+                      <span
+                        v-if="row.schema"
                         class="inline-block max-w-full truncate rounded border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] px-1.5 py-0.5 font-mono text-xs text-[var(--ep-text-color-secondary)] align-middle leading-tight"
                       >
                         {{ row.schema }}
                       </span>
-                      <span
-                        v-else
-                        class="text-[var(--ep-text-color-placeholder)]"
-                        >-</span
-                      >
+                      <span v-else class="text-[var(--ep-text-color-placeholder)]">-</span>
                     </template>
                   </el-table-column>
                 </el-table>
                 <div
-                  v-if="
-                    !relationDialogLoading &&
-                    !tableLoadingMore &&
-                    availableTables.length === 0
-                  "
+                  v-if="!relationDialogLoading && !tableLoadingMore && availableTables.length === 0"
                   class="py-6 text-center text-sm text-[var(--ep-text-color-placeholder)]"
                 >
-                  {{
-                    tableSearchKeyword
-                      ? t("subject.noSearchResults")
-                      : t("subject.noTables")
-                  }}
+                  {{ tableSearchKeyword ? t("subject.noSearchResults") : t("subject.noTables") }}
                 </div>
                 <div
                   v-if="tableLoadingMore"
@@ -972,19 +905,14 @@ onMounted(() => {
               </div>
             </el-card>
 
-            <el-card
-              shadow="never"
-              class="border border-[var(--ep-border-color-lighter)]"
-            >
+            <el-card shadow="never" class="border border-[var(--ep-border-color-lighter)]">
               <template #header>
                 <div class="flex items-center justify-between">
-                  <span
-                    class="text-sm font-semibold text-[var(--ep-text-color-primary)]"
-                    >{{ t("subject.fieldConfig") }}</span
-                  >
+                  <span class="text-sm font-semibold text-[var(--ep-text-color-primary)]">{{
+                    t("subject.fieldConfig")
+                  }}</span>
                   <el-tag type="info" size="small"
-                    >{{ selectedTables.length }}
-                    {{ t("common.selectedItems") }}</el-tag
+                    >{{ selectedTables.length }} {{ t("common.selectedItems") }}</el-tag
                   >
                 </div>
               </template>
@@ -992,10 +920,7 @@ onMounted(() => {
                 v-if="selectedTables.length === 0"
                 class="min-h-[280px] flex items-center justify-center"
               >
-                <el-empty
-                  :description="t('subject.selectTable')"
-                  :image-size="56"
-                />
+                <el-empty :description="t('subject.selectTable')" :image-size="56" />
               </div>
               <div v-else class="space-y-3 min-h-[280px]">
                 <el-tabs
@@ -1004,20 +929,12 @@ onMounted(() => {
                   type="card"
                   @tab-change="handleFieldConfigTabChange"
                 >
-                  <el-tab-pane
-                    v-for="table in selectedTables"
-                    :key="table.id"
-                    :name="table.id"
-                  >
+                  <el-tab-pane v-for="table in selectedTables" :key="table.id" :name="table.id">
                     <template #label>
                       <div class="flex items-center gap-2">
                         <span
                           class="max-w-36 truncate"
-                          :title="
-                            table.schema
-                              ? `${table.schema}.${table.name}`
-                              : table.name
-                          "
+                          :title="table.schema ? `${table.schema}.${table.name}` : table.name"
                           >{{ table.name }}</span
                         >
                         <el-tag size="small" type="warning">{{
@@ -1034,10 +951,7 @@ onMounted(() => {
                           :model-value="isTableLevelEnabled(table.id)"
                           :active-text="t('subject.tableLevelRelation')"
                           inline-prompt
-                          @change="
-                            (value: unknown) =>
-                              handleToggleTableLevel(table.id, !!value)
-                          "
+                          @change="(value: unknown) => handleToggleTableLevel(table.id, !!value)"
                         />
                       </div>
 
@@ -1047,8 +961,7 @@ onMounted(() => {
                         :prefix-icon="Search"
                         clearable
                         @update:model-value="
-                          (value: unknown) =>
-                            setFieldSearch(table.id, String(value ?? ''))
+                          (value: unknown) => setFieldSearch(table.id, String(value ?? ''))
                         "
                       />
 
@@ -1059,15 +972,10 @@ onMounted(() => {
                         <el-checkbox-group
                           :model-value="getSelectedFieldList(table.id)"
                           class="grid grid-cols-1 gap-2 md:grid-cols-2"
-                          @change="
-                            (value) =>
-                              handleFieldsChange(table.id, value as string[])
-                          "
+                          @change="(value) => handleFieldsChange(table.id, value as string[])"
                         >
                           <el-checkbox
-                            v-for="column in getFilteredColumnsByTable(
-                              table.id,
-                            )"
+                            v-for="column in getFilteredColumnsByTable(table.id)"
                             :key="column.name"
                             :value="column.name"
                             border
@@ -1077,9 +985,7 @@ onMounted(() => {
                           </el-checkbox>
                         </el-checkbox-group>
                         <div
-                          v-if="
-                            getFilteredColumnsByTable(table.id).length === 0
-                          "
+                          v-if="getFilteredColumnsByTable(table.id).length === 0"
                           class="py-6 text-center text-sm text-[var(--ep-text-color-placeholder)]"
                         >
                           {{ getFieldEmptyTextByTable(table.id) }}
@@ -1096,9 +1002,7 @@ onMounted(() => {
 
       <template #footer>
         <div class="flex items-center justify-end gap-2">
-          <el-button @click="relationDialogVisible = false">{{
-            t("common.cancel")
-          }}</el-button>
+          <el-button @click="relationDialogVisible = false">{{ t("common.cancel") }}</el-button>
           <p v-if="confirmDisabledReason" class="text-sm text-[var(--ep-text-color-secondary)]">
             {{ confirmDisabledReason }}
           </p>

@@ -22,10 +22,10 @@ const grainLabels = computed(() => ({
   week: t("mcpService.toolTest.grain_week"),
   month: t("mcpService.toolTest.grain_month"),
 }));
-const sortFields = computed(() => [...new Set([
-  "metric_value", ...(form.timeGrain ? ["bucket_start"] : []), ...form.dimensions,
-])]);
-watch(sortFields, fields => {
+const sortFields = computed(() => [
+  ...new Set(["metric_value", ...(form.timeGrain ? ["bucket_start"] : []), ...form.dimensions]),
+]);
+watch(sortFields, (fields) => {
   if (!fields.includes(form.sortField)) form.sortField = "";
 });
 
@@ -80,11 +80,13 @@ function validate() {
   try {
     parseMetricArguments();
   } catch (error) {
-    errors.argumentsJson = error instanceof Error ? error.message : t("mcpService.toolTest.metricArgumentsInvalid");
+    errors.argumentsJson =
+      error instanceof Error ? error.message : t("mcpService.toolTest.metricArgumentsInvalid");
   }
-  errors.window = form.timeGrain && (!form.startTime || !form.endTime)
-    ? t("mcpService.toolTest.trendWindowRequired")
-    : "";
+  errors.window =
+    form.timeGrain && (!form.startTime || !form.endTime)
+      ? t("mcpService.toolTest.trendWindowRequired")
+      : "";
   return !errors.metric && !errors.argumentsJson && !errors.window;
 }
 
@@ -99,7 +101,9 @@ defineExpose({
         : metricArguments,
       dimensions: form.dimensions,
       ...(form.timeGrain ? { time_grain: form.timeGrain } : {}),
-      ...(form.sortField ? { order_by: { field: form.sortField, direction: form.sortDirection } } : {}),
+      ...(form.sortField
+        ? { order_by: { field: form.sortField, direction: form.sortDirection } }
+        : {}),
       ...(form.limit == null ? {} : { limit: form.limit }),
     };
   },
@@ -134,9 +138,18 @@ defineExpose({
       />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.timeGrain')">
-      <el-select v-model="form.timeGrain" clearable :placeholder="t('mcpService.toolTest.noTimeGrain')"
-        @change="errors.window = ''">
-        <el-option v-for="(label, grain) in grainLabels" :key="grain" :value="grain" :label="label" />
+      <el-select
+        v-model="form.timeGrain"
+        clearable
+        :placeholder="t('mcpService.toolTest.noTimeGrain')"
+        @change="errors.window = ''"
+      >
+        <el-option
+          v-for="(label, grain) in grainLabels"
+          :key="grain"
+          :value="grain"
+          :label="label"
+        />
       </el-select>
     </el-form-item>
     <template v-if="form.timeGrain">

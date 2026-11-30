@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { listMetadataSyncLogs, triggerMetadataSync, type MetadataSyncLogVO } from "~/api/metadata-sync";
+import {
+  listMetadataSyncLogs,
+  triggerMetadataSync,
+  type MetadataSyncLogVO,
+} from "~/api/metadata-sync";
 import { formatDateTime } from "~/composables";
 import { notifyError } from "~/api/http";
 
@@ -91,11 +95,7 @@ function changeTypeLabel(changeType: string): string {
 </script>
 
 <template>
-  <el-drawer
-    v-model="visible"
-    size="min(720px, 100vw)"
-    @close="handleClose"
-  >
+  <el-drawer v-model="visible" size="min(720px, 100vw)" @close="handleClose">
     <template #header="{ titleId, titleClass }">
       <div class="drawer-header">
         <span :id="titleId" :class="titleClass">{{ t("metadataSync.title") }}</span>
@@ -108,20 +108,41 @@ function changeTypeLabel(changeType: string): string {
       <el-empty v-if="!loading && logs.length === 0" :description="t('metadataSync.empty')" />
       <div v-for="log in logs" :key="log.id" class="sync-log-entry">
         <div class="sync-log-header">
-          <el-tag :type="statusType(log.status)" size="small">{{ t(`metadataSync.status.${log.status}`, log.status) }}</el-tag>
+          <el-tag :type="statusType(log.status)" size="small">{{
+            t(`metadataSync.status.${log.status}`, log.status)
+          }}</el-tag>
           <span class="sync-log-time">{{ formatDateTime(log.created_at) }}</span>
-          <span class="sync-log-meta">{{ t("metadataSync.duration", { ms: log.duration_ms }) }}</span>
-          <span v-if="log.change_count > 0" class="sync-log-meta">{{ t("metadataSync.changeCount", { count: log.change_count }) }}</span>
+          <span class="sync-log-meta">{{
+            t("metadataSync.duration", { ms: log.duration_ms })
+          }}</span>
+          <span v-if="log.change_count > 0" class="sync-log-meta">{{
+            t("metadataSync.changeCount", { count: log.change_count })
+          }}</span>
         </div>
         <div v-if="log.error_message" class="sync-log-error">{{ log.error_message }}</div>
-        <el-table v-if="log.changes && log.changes.length > 0" :data="log.changes" size="small" class="sync-log-changes">
-          <el-table-column prop="table_name" :label="t('metadataSync.table')" min-width="140" show-overflow-tooltip />
+        <el-table
+          v-if="log.changes && log.changes.length > 0"
+          :data="log.changes"
+          size="small"
+          class="sync-log-changes"
+        >
+          <el-table-column
+            prop="table_name"
+            :label="t('metadataSync.table')"
+            min-width="140"
+            show-overflow-tooltip
+          />
           <el-table-column :label="t('metadataSync.change')" min-width="150">
             <template #default="{ row }">
               {{ changeTypeLabel(row.change_type) }}
             </template>
           </el-table-column>
-          <el-table-column prop="detail" :label="t('metadataSync.detail')" min-width="180" show-overflow-tooltip />
+          <el-table-column
+            prop="detail"
+            :label="t('metadataSync.detail')"
+            min-width="180"
+            show-overflow-tooltip
+          />
         </el-table>
       </div>
       <el-pagination

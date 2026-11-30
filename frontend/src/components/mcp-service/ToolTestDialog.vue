@@ -40,12 +40,10 @@ watch(
       resetTablePickerCache();
       try {
         const resp = await getDataScope(props.serviceId);
-        dataSources.value = (resp.resolved_data_sources || []).map(
-          (ds: any) => ({
-            id: ds.id,
-            name: ds.name,
-          }),
-        );
+        dataSources.value = (resp.resolved_data_sources || []).map((ds: any) => ({
+          id: ds.id,
+          name: ds.name,
+        }));
         scopeSubjects.value = (resp.items || [])
           .filter((s) => s.scope_type === "SUBJECT")
           .map((s) => ({ id: s.reference_id, name: s.reference_name || s.reference_id }));
@@ -90,9 +88,7 @@ const handleTestClick = async () => {
   <el-dialog
     :model-value="visible"
     @update:model-value="emit('update:visible', $event)"
-    :title="
-      t('mcpService.toolTest.title', { name: tool?.title || tool?.name || '' })
-    "
+    :title="t('mcpService.toolTest.title', { name: tool?.title || tool?.name || '' })"
     width="960px"
     :close-on-click-modal="false"
     append-to-body
@@ -152,33 +148,19 @@ const handleTestClick = async () => {
           :subjects="scopeSubjects"
         />
         <SearchMetadataParams
-          v-else-if="tool?.tool_type === 'SEARCH_METADATA' || tool?.tool_type === 'SEARCH_SEMANTICS'"
+          v-else-if="
+            tool?.tool_type === 'SEARCH_METADATA' || tool?.tool_type === 'SEARCH_SEMANTICS'
+          "
           ref="paramRef"
           :require-keywords="tool?.tool_type === 'SEARCH_METADATA'"
         />
-        <QueryMetricParams
-          v-else-if="tool?.tool_type === 'QUERY_METRIC'"
-          ref="paramRef"
-        />
-        <InspectMetricParams
-          v-else-if="tool?.tool_type === 'INSPECT_METRIC'"
-          ref="paramRef"
-        />
-        <ListTablesParams
-          v-else-if="tool?.tool_type === 'LIST_TABLES'"
-          ref="paramRef"
-        />
+        <QueryMetricParams v-else-if="tool?.tool_type === 'QUERY_METRIC'" ref="paramRef" />
+        <InspectMetricParams v-else-if="tool?.tool_type === 'INSPECT_METRIC'" ref="paramRef" />
+        <ListTablesParams v-else-if="tool?.tool_type === 'LIST_TABLES'" ref="paramRef" />
 
         <!-- Execute button (bottom of left panel) -->
-        <div
-          class="execute-area mt-auto pt-4 border-t border-[var(--ep-border-color-lighter)]"
-        >
-          <el-button
-            type="primary"
-            :loading="loading"
-            @click="handleTestClick"
-            class="w-full"
-          >
+        <div class="execute-area mt-auto pt-4 border-t border-[var(--ep-border-color-lighter)]">
+          <el-button type="primary" :loading="loading" @click="handleTestClick" class="w-full">
             {{ t("mcpService.toolTest.runTest") }}
           </el-button>
         </div>

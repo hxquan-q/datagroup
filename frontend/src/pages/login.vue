@@ -25,7 +25,6 @@ async function handleLogin() {
     notifyError(err, t("auth.loginFailed"));
   }
 }
-
 </script>
 
 <template>
@@ -66,7 +65,6 @@ async function handleLogin() {
           </el-button>
         </el-form-item>
       </el-form>
-
     </div>
   </AuthShell>
 </template>
@@ -100,5 +98,4 @@ async function handleLogin() {
   margin-top: 4px;
   font-weight: 650;
 }
-
 </style>

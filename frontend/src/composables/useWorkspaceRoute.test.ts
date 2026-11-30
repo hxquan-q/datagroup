@@ -13,7 +13,10 @@ describe("workspace detail navigation", () => {
         { path: "/subjects/:id", component: View, children: [{ path: "terms", component: View }] },
       ],
     });
-    await router.push({ path: detailTabPath("/subjects/s1", "terms"), query: { q: "sales", page: "2", size: "20", terms: "buyer" } });
+    await router.push({
+      path: detailTabPath("/subjects/s1", "terms"),
+      query: { q: "sales", page: "2", size: "20", terms: "buyer" },
+    });
     expect(router.currentRoute.value.matched).toHaveLength(2);
     expect(router.currentRoute.value.params.id).toBe("s1");
     await router.push(workspaceListLocation("/subjects", router.currentRoute.value.query));

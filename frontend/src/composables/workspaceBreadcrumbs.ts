@@ -6,4 +6,5 @@ export interface WorkspaceBreadcrumb {
   to?: RouteLocationRaw;
 }
 
-export const workspaceBreadcrumbs: InjectionKey<ShallowRef<WorkspaceBreadcrumb[]>> = Symbol("workspaceBreadcrumbs");
+export const workspaceBreadcrumbs: InjectionKey<ShallowRef<WorkspaceBreadcrumb[]>> =
+  Symbol("workspaceBreadcrumbs");

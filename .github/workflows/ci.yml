@@ -103,6 +103,14 @@ jobs:
         run: pnpm install --frozen-lockfile
         working-directory: frontend
 
+      - name: Lint frontend
+        run: pnpm lint
+        working-directory: frontend
+
+      - name: Check frontend formatting
+        run: pnpm format:check
+        working-directory: frontend
+
       - name: Test frontend
         run: pnpm test
         working-directory: frontend

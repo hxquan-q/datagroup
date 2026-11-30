@@ -11,8 +11,12 @@ const loading = ref(false);
 const prompts = ref<McpPromptVO[]>([]);
 
 const loadPrompts = async () => {
-  try { loading.value = true; prompts.value = await listPrompts(props.serviceId); }
-  finally { loading.value = false; }
+  try {
+    loading.value = true;
+    prompts.value = await listPrompts(props.serviceId);
+  } finally {
+    loading.value = false;
+  }
 };
 
 const handleListRefresh = async () => {

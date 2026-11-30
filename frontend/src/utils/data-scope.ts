@@ -1,4 +1,4 @@
-import type {DataScopeAccessMode, DataScopeItem} from "~/api/mcp-service";
+import type { DataScopeAccessMode, DataScopeItem } from "~/api/mcp-service";
 
 /** Effective access mode: SUBJECT scopes and legacy items fall back to IMPORTED_TABLES. */
 export function accessModeOf(item: DataScopeItem): DataScopeAccessMode {

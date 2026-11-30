@@ -36,7 +36,11 @@ const successFilter = computed<boolean | null>(() =>
 );
 
 const statsQueryKey = computed(() => mcpUsageKeys.stats(props.serviceId, 15));
-const { data: stats, isFetching: statsLoading, refetch: refetchStats } = useQuery({
+const {
+  data: stats,
+  isFetching: statsLoading,
+  refetch: refetchStats,
+} = useQuery({
   queryKey: statsQueryKey,
   queryFn: ({ signal }) => getMcpUsageStats(props.serviceId, 15, signal),
 });
@@ -50,7 +54,11 @@ const logsQueryKey = computed(() =>
     successFilter.value,
   ),
 );
-const { data: logsPage, isFetching: logsLoading, refetch: refetchLogs } = useQuery({
+const {
+  data: logsPage,
+  isFetching: logsLoading,
+  refetch: refetchLogs,
+} = useQuery({
   queryKey: logsQueryKey,
   queryFn: ({ signal }) =>
     listMcpInvocationLogs(
@@ -224,8 +232,7 @@ const toolDistributionOption = computed<EChartsCoreOption>(() => {
 });
 
 const applyToolFilter = () => {
-  const isSameQuery =
-    appliedToolFilter.value === toolFilter.value.trim() && page.value === 1;
+  const isSameQuery = appliedToolFilter.value === toolFilter.value.trim() && page.value === 1;
   appliedToolFilter.value = toolFilter.value.trim();
   page.value = 1;
   return isSameQuery;
@@ -233,10 +240,7 @@ const applyToolFilter = () => {
 
 const handleRefresh = async () => {
   const needsManualRefetch = applyToolFilter();
-  await Promise.all([
-    refetchStats(),
-    needsManualRefetch ? refetchLogs() : Promise.resolve(),
-  ]);
+  await Promise.all([refetchStats(), needsManualRefetch ? refetchLogs() : Promise.resolve()]);
 };
 
 const handleStatusFilterChange = () => {
@@ -310,7 +314,8 @@ watch(
           class="metric-value font-semibold"
           :class="{
             'text-[var(--ep-color-success)]': (stats?.success_rate ?? 100) >= 95,
-            'text-[var(--ep-color-warning)]': (stats?.success_rate ?? 100) >= 90 && (stats?.success_rate ?? 100) < 95,
+            'text-[var(--ep-color-warning)]':
+              (stats?.success_rate ?? 100) >= 90 && (stats?.success_rate ?? 100) < 95,
             'text-[var(--ep-color-danger)]': (stats?.success_rate ?? 100) < 90,
           }"
         >
@@ -390,11 +395,7 @@ watch(
 
         <!-- Filter bar -->
         <div class="flex items-center gap-3">
-          <el-select
-            v-model="statusFilter"
-            style="width: 120px"
-            @change="handleStatusFilterChange"
-          >
+          <el-select v-model="statusFilter" style="width: 120px" @change="handleStatusFilterChange">
             <el-option :label="t('mcpService.stats.statusAll')" value="all" />
             <el-option :label="t('mcpService.stats.statusSuccess')" value="true" />
             <el-option :label="t('mcpService.stats.statusFailed')" value="false" />
@@ -436,10 +437,7 @@ watch(
             <el-empty :description="t('mcpService.stats.emptyLogs')" :image-size="80" />
           </template>
 
-          <el-table-column
-            :label="t('mcpService.stats.time')"
-            min-width="170"
-          >
+          <el-table-column :label="t('mcpService.stats.time')" min-width="170">
             <template #default="{ row }">
               <span class="font-mono text-xs whitespace-nowrap text-[var(--ep-text-color-regular)]">
                 {{ formatDateTime(row.created_at) }}
@@ -447,32 +445,25 @@ watch(
             </template>
           </el-table-column>
 
-          <el-table-column
-            :label="t('mcpService.stats.toolName')"
-            min-width="150"
-          >
+          <el-table-column :label="t('mcpService.stats.toolName')" min-width="150">
             <template #default="{ row }">
-              <span class="font-mono text-xs font-medium whitespace-nowrap text-[var(--ep-text-color-primary)]">
+              <span
+                class="font-mono text-xs font-medium whitespace-nowrap text-[var(--ep-text-color-primary)]"
+              >
                 {{ row.tool_name || "-" }}
               </span>
             </template>
           </el-table-column>
 
-          <el-table-column
-            :label="t('mcpService.stats.caller')"
-            min-width="130"
-          >
+          <el-table-column :label="t('mcpService.stats.caller')" min-width="130">
             <template #default="{ row }">
               <span class="text-xs text-[var(--ep-text-color-regular)]">
-                {{ row.caller_name || row.caller_id || t('mcpService.stats.unknownCaller') }}
+                {{ row.caller_name || row.caller_id || t("mcpService.stats.unknownCaller") }}
               </span>
             </template>
           </el-table-column>
 
-          <el-table-column
-            :label="t('mcpService.stats.clientIp')"
-            min-width="130"
-          >
+          <el-table-column :label="t('mcpService.stats.clientIp')" min-width="130">
             <template #default="{ row }">
               <span class="font-mono text-xs text-[var(--ep-text-color-secondary)]">
                 {{ row.client_ip || "-" }}
@@ -480,10 +471,7 @@ watch(
             </template>
           </el-table-column>
 
-          <el-table-column
-            :label="t('mcpService.stats.duration')"
-            min-width="110"
-          >
+          <el-table-column :label="t('mcpService.stats.duration')" min-width="110">
             <template #default="{ row }">
               <span class="font-mono text-xs text-[var(--ep-text-color-regular)]">
                 {{ row.duration_ms }} ms
@@ -491,26 +479,19 @@ watch(
             </template>
           </el-table-column>
 
-          <el-table-column
-            :label="t('mcpService.stats.status')"
-            width="100"
-            align="center"
-          >
+          <el-table-column :label="t('mcpService.stats.status')" width="100" align="center">
             <template #default="{ row }">
-              <el-tag
-                size="small"
-                :type="row.success ? 'success' : 'danger'"
-                effect="light"
-              >
-                {{ row.success ? t("mcpService.stats.statusSuccess") : t("mcpService.stats.statusFailed") }}
+              <el-tag size="small" :type="row.success ? 'success' : 'danger'" effect="light">
+                {{
+                  row.success
+                    ? t("mcpService.stats.statusSuccess")
+                    : t("mcpService.stats.statusFailed")
+                }}
               </el-tag>
             </template>
           </el-table-column>
 
-          <el-table-column
-            :label="t('mcpService.stats.errorMessage')"
-            min-width="180"
-          >
+          <el-table-column :label="t('mcpService.stats.errorMessage')" min-width="180">
             <template #default="{ row }">
               <div v-if="row.error_message" class="flex items-center gap-1.5">
                 <span class="text-xs text-[var(--ep-color-danger)] truncate max-w-[220px]">
@@ -524,7 +505,9 @@ watch(
                   :content="row.error_message"
                 >
                   <template #reference>
-                    <el-icon class="text-[var(--ep-color-danger)] cursor-pointer"><Warning /></el-icon>
+                    <el-icon class="text-[var(--ep-color-danger)] cursor-pointer"
+                      ><Warning
+                    /></el-icon>
                   </template>
                 </el-popover>
               </div>
@@ -533,19 +516,9 @@ watch(
           </el-table-column>
 
           <!-- @vue-generic {McpInvocationLogVO} -->
-          <el-table-column
-            :label="t('common.actions')"
-            width="90"
-            fixed="right"
-            align="center"
-          >
+          <el-table-column :label="t('common.actions')" width="90" fixed="right" align="center">
             <template #default="{ row }">
-              <el-button
-                type="primary"
-                link
-                size="small"
-                @click.stop="openLogDetail(row)"
-              >
+              <el-button type="primary" link size="small" @click.stop="openLogDetail(row)">
                 {{ t("common.detail") }}
               </el-button>
             </template>
@@ -553,7 +526,6 @@ watch(
         </el-table>
       </DataTableShell>
     </div>
-
 
     <el-drawer
       v-model="logDetailVisible"
@@ -567,16 +539,19 @@ watch(
             <div class="text-xs text-[var(--ep-text-color-secondary)] mb-1">
               {{ t("mcpService.stats.logDetailTitle") }}
             </div>
-            <div class="font-mono text-base font-semibold text-[var(--ep-text-color-primary)] break-all">
+            <div
+              class="font-mono text-base font-semibold text-[var(--ep-text-color-primary)] break-all"
+            >
               {{ selectedLog.tool_name || selectedLog.method }}
             </div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <el-tag
-              :type="selectedLog.success ? 'success' : 'danger'"
-              effect="light"
-            >
-              {{ selectedLog.success ? t("mcpService.stats.statusSuccess") : t("mcpService.stats.statusFailed") }}
+            <el-tag :type="selectedLog.success ? 'success' : 'danger'" effect="light">
+              {{
+                selectedLog.success
+                  ? t("mcpService.stats.statusSuccess")
+                  : t("mcpService.stats.statusFailed")
+              }}
             </el-tag>
             <el-button
               v-if="selectedLog.method === 'tools/call' && selectedLog.request_params"
@@ -617,7 +592,13 @@ watch(
             </div>
             <div>
               <dt>{{ t("mcpService.stats.caller") }}</dt>
-              <dd>{{ selectedLog.caller_name || selectedLog.caller_id || t("mcpService.stats.unknownCaller") }}</dd>
+              <dd>
+                {{
+                  selectedLog.caller_name ||
+                  selectedLog.caller_id ||
+                  t("mcpService.stats.unknownCaller")
+                }}
+              </dd>
             </div>
             <div>
               <dt>{{ t("mcpService.stats.clientIp") }}</dt>
@@ -668,14 +649,28 @@ watch(
           <dl class="detail-list">
             <div>
               <dt>{{ t("mcpService.stats.replaySuccess") }}</dt>
-              <dd>{{ replayResult.replay_success ? t("mcpService.stats.statusSuccess") : t("mcpService.stats.statusFailed") }}</dd>
+              <dd>
+                {{
+                  replayResult.replay_success
+                    ? t("mcpService.stats.statusSuccess")
+                    : t("mcpService.stats.statusFailed")
+                }}
+              </dd>
             </div>
             <div v-if="replayResult.replay_row_count != null">
               <dt>{{ t("mcpService.stats.rowCount") }}</dt>
               <dd>
                 {{ replayResult.replay_row_count }}
-                <el-tag v-if="replayResult.row_count_match" size="small" type="success" effect="plain">{{ t("mcpService.stats.rowsMatch") }}</el-tag>
-                <el-tag v-else size="small" type="warning" effect="plain">{{ t("mcpService.stats.rowsDiffer") }}</el-tag>
+                <el-tag
+                  v-if="replayResult.row_count_match"
+                  size="small"
+                  type="success"
+                  effect="plain"
+                  >{{ t("mcpService.stats.rowsMatch") }}</el-tag
+                >
+                <el-tag v-else size="small" type="warning" effect="plain">{{
+                  t("mcpService.stats.rowsDiffer")
+                }}</el-tag>
               </dd>
             </div>
             <div v-if="replayResult.sql_changed">
@@ -830,5 +825,4 @@ watch(
   font-size: 12px;
   line-height: 1.6;
 }
-
 </style>

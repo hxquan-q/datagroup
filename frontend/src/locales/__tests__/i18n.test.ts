@@ -3,7 +3,7 @@ import zh from "../zh";
 import en from "../en";
 
 function flattenKeys(obj: Record<string, any>, prefix = ""): Record<string, string> {
-  let result: Record<string, string> = {};
+  const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(obj)) {
     const fullKey = prefix ? `${prefix}.${key}` : key;
     if (typeof value === "object" && value !== null && !Array.isArray(value)) {
@@ -26,8 +26,14 @@ describe("i18n Locales Integrity", () => {
     const missingInEn = zhKeys.filter((k) => !(k in enFlat));
     const missingInZh = enKeys.filter((k) => !(k in zhFlat));
 
-    expect(missingInEn, `Keys present in zh.ts but missing in en.ts: ${missingInEn.join(", ")}`).toEqual([]);
-    expect(missingInZh, `Keys present in en.ts but missing in zh.ts: ${missingInZh.join(", ")}`).toEqual([]);
+    expect(
+      missingInEn,
+      `Keys present in zh.ts but missing in en.ts: ${missingInEn.join(", ")}`,
+    ).toEqual([]);
+    expect(
+      missingInZh,
+      `Keys present in en.ts but missing in zh.ts: ${missingInZh.join(", ")}`,
+    ).toEqual([]);
     expect(zhKeys).toEqual(enKeys);
   });
 
@@ -51,7 +57,7 @@ describe("i18n Locales Integrity", () => {
         "!../../**/*.test.ts",
         "!../../**/*.d.ts",
       ],
-      { query: "?raw", import: "default", eager: true }
+      { query: "?raw", import: "default", eager: true },
     );
 
     const staticKeyRegex = /(?:\$t|(?<!\w)t)\(\s*['"]([a-zA-Z0-9_.]+)['"]/g;
@@ -72,8 +78,7 @@ describe("i18n Locales Integrity", () => {
 
     expect(
       missingKeys,
-      `Static i18n keys called in code but missing from locale files: \n${JSON.stringify(missingKeys, null, 2)}`
+      `Static i18n keys called in code but missing from locale files: \n${JSON.stringify(missingKeys, null, 2)}`,
     ).toEqual([]);
   });
 });
-

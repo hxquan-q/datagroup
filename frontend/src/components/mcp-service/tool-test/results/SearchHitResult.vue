@@ -21,24 +21,30 @@ const getDbTypeLabel = (type?: string) => {
       <el-icon class="text-[var(--ep-color-primary)]"><Coin /></el-icon>
       <span>{{ t("mcpService.toolTest.matchMetrics") }} ({{ data.metrics.length }})</span>
     </div>
-    <div v-for="metric in data.metrics" :key="metric.metric_id" class="p-3 rounded mb-2 bg-[var(--ep-fill-color-lighter)]">
+    <div
+      v-for="metric in data.metrics"
+      :key="metric.metric_id"
+      class="p-3 rounded mb-2 bg-[var(--ep-fill-color-lighter)]"
+    >
       <div class="flex items-center gap-2 flex-wrap">
         <span class="font-semibold text-sm">{{ metric.name }}</span>
         <el-tag size="small" type="primary">{{ metric.code }}</el-tag>
-        <span v-if="metric.owner" class="text-xs text-[var(--ep-text-color-placeholder)]">{{ metric.owner }}</span>
+        <span v-if="metric.owner" class="text-xs text-[var(--ep-text-color-placeholder)]">{{
+          metric.owner
+        }}</span>
       </div>
-      <p v-if="metric.description" class="text-sm mt-1 text-[var(--ep-text-color-secondary)]">{{ metric.description }}</p>
-      <pre v-if="metric.call_example" class="metric-example">{{ JSON.stringify(metric.call_example, null, 2) }}</pre>
+      <p v-if="metric.description" class="text-sm mt-1 text-[var(--ep-text-color-secondary)]">
+        {{ metric.description }}
+      </p>
+      <pre v-if="metric.call_example" class="metric-example">{{
+        JSON.stringify(metric.call_example, null, 2)
+      }}</pre>
     </div>
   </div>
   <div v-if="data.terms?.length" class="mb-6">
     <div class="result-section-header">
       <el-icon class="text-[var(--ep-color-primary)]"><IconMenu /></el-icon>
-      <span
-        >{{ t("mcpService.toolTest.matchTerms") }} ({{
-          data.terms.length
-        }})</span
-      >
+      <span>{{ t("mcpService.toolTest.matchTerms") }} ({{ data.terms.length }})</span>
     </div>
     <div
       v-for="t in data.terms"
@@ -47,14 +53,9 @@ const getDbTypeLabel = (type?: string) => {
     >
       <div class="flex items-center gap-2">
         <span class="font-semibold text-sm">{{ t.name }}</span>
-        <span class="text-xs text-[var(--ep-text-color-placeholder)]">
-          {{ t.subject_name }}</span
-        >
+        <span class="text-xs text-[var(--ep-text-color-placeholder)]"> {{ t.subject_name }}</span>
       </div>
-      <p
-        v-if="t.description"
-        class="text-sm mt-1 text-[var(--ep-text-color-secondary)]"
-      >
+      <p v-if="t.description" class="text-sm mt-1 text-[var(--ep-text-color-secondary)]">
         {{ t.description }}
       </p>
     </div>
@@ -75,17 +76,12 @@ const getDbTypeLabel = (type?: string) => {
         >
           <div class="flex items-center gap-2 flex-wrap">
             <span class="font-semibold text-sm">{{ ds.name }}</span>
-            <el-tag
-              v-if="ds.db_type"
-              size="small"
-              type="primary"
-            >
+            <el-tag v-if="ds.db_type" size="small" type="primary">
               {{ getDbTypeLabel(ds.db_type) }}
             </el-tag>
           </div>
           <el-tag size="small" round
-            >{{ ds.tables.length }}
-            {{ t("mcpService.toolTest.tables") }}</el-tag
+            >{{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}</el-tag
           >
         </div>
         <div
@@ -96,19 +92,15 @@ const getDbTypeLabel = (type?: string) => {
         </div>
         <div class="ds-body px-3 pb-3 pt-2 flex flex-col gap-2">
           <template v-for="tbl in ds.tables" :key="tbl.table">
-            <div
-              class="border border-[var(--ep-border-color-lighter)] rounded-md overflow-hidden"
-            >
+            <div class="border border-[var(--ep-border-color-lighter)] rounded-md overflow-hidden">
               <div
                 class="flex items-center gap-1.5 text-xs font-semibold text-[var(--ep-text-color-secondary)] bg-[var(--ep-fill-color)] py-1.5 px-3"
               >
-                <el-icon class="text-[var(--ep-color-success)]"
-                  ><CircleCheckFilled
-                /></el-icon>
+                <el-icon class="text-[var(--ep-color-success)]"><CircleCheckFilled /></el-icon>
                 <span
-                  ><span
-                    class="text-[var(--ep-text-color-placeholder)] font-normal"
-                    >{{ tbl.schema ? tbl.schema + "." : "" }}</span
+                  ><span class="text-[var(--ep-text-color-placeholder)] font-normal">{{
+                    tbl.schema ? tbl.schema + "." : ""
+                  }}</span
                   >{{ tbl.table }}</span
                 >
                 <span
@@ -118,24 +110,15 @@ const getDbTypeLabel = (type?: string) => {
                   — {{ tbl.description }}</span
                 >
               </div>
-              <el-table
-                v-if="tbl.columns?.length"
-                :data="tbl.columns"
-                border
-                size="small"
-              >
+              <el-table v-if="tbl.columns?.length" :data="tbl.columns" border size="small">
                 <el-table-column prop="name" label="Column" width="140" />
                 <el-table-column prop="type" label="Type" width="120" />
                 <el-table-column prop="comment" label="Comment" min-width="120" />
                 <el-table-column label="Aliases" width="140">
                   <template #default="{ row }">
-                    <el-tag
-                      v-for="a in row.aliases"
-                      :key="a"
-                      size="small"
-                      class="mr-1"
-                      >{{ a }}</el-tag
-                    >
+                    <el-tag v-for="a in row.aliases" :key="a" size="small" class="mr-1">{{
+                      a
+                    }}</el-tag>
                   </template>
                 </el-table-column>
                 <el-table-column label="Sample Values" min-width="160">

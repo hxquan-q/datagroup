@@ -9,24 +9,20 @@ export const useSystemStore = defineStore("system", () => {
   const error = ref<string | null>(null);
 
   // Getters
-  const columnValueSampleLimit = computed(() => 
-    config.value?.column_value_sample_limit ?? 1000
-  );
-  const columnValueLengthLimit = computed(() => 
-    config.value?.column_value_length_limit ?? 256
-  );
-  const supportedDatabaseTypes = computed<DatabaseTypeVO[]>(() =>
-    config.value?.supported_database_types ?? []
+  const columnValueSampleLimit = computed(() => config.value?.column_value_sample_limit ?? 1000);
+  const columnValueLengthLimit = computed(() => config.value?.column_value_length_limit ?? 256);
+  const supportedDatabaseTypes = computed<DatabaseTypeVO[]>(
+    () => config.value?.supported_database_types ?? [],
   );
   const isLoaded = computed(() => config.value !== null);
 
   // Actions
   const loadConfig = async () => {
     if (isLoaded.value) return; // 已加载则跳过
-    
+
     loading.value = true;
     error.value = null;
-    
+
     try {
       config.value = await getSystemConfig();
     } catch (err) {
@@ -57,4 +53,3 @@ export const useSystemStore = defineStore("system", () => {
     refreshConfig,
   };
 });
-

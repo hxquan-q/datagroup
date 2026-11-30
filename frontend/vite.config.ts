@@ -8,9 +8,7 @@ import VueRouter from "vue-router/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { ElementPlusResolver } from "unplugin-vue-components/resolvers";
 
-const pkg = JSON.parse(
-  fs.readFileSync(new URL("./package.json", import.meta.url), "utf-8")
-);
+const pkg = JSON.parse(fs.readFileSync(new URL("./package.json", import.meta.url), "utf-8"));
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -21,20 +19,15 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [
-            { name: "chart-renderer", test: /node_modules[\\/]zrender[\\/]/ },
-          ],
+          groups: [{ name: "chart-renderer", test: /node_modules[\\/]zrender[\\/]/ }],
         },
       },
     },
   },
   server: {
-    allowedHosts: ['.trycloudflare.com', '.preview.devinapps.com'],
+    allowedHosts: [".trycloudflare.com", ".preview.devinapps.com"],
     warmup: {
-      clientFiles: [
-        "./src/pages/**/*.vue",
-        "./src/components/**/*.vue",
-      ],
+      clientFiles: ["./src/pages/**/*.vue", "./src/components/**/*.vue"],
     },
     proxy: {
       "/docs": {
@@ -47,7 +40,7 @@ export default defineConfig({
       },
       "/api": {
         target: "http://localhost:8085",
-        rewrite: (path) => path.replace(/^\/api/, '')
+        rewrite: (path) => path.replace(/^\/api/, ""),
       },
     },
   },
@@ -76,32 +69,28 @@ export default defineConfig({
     }),
 
     AutoImport({
-      // 自动导入这些库的 API（按需）
       imports: ["vue", "vue-router"],
-      // 也可按需添加：'pinia', '@vueuse/core', 等
       dts: "src/auto-imports.d.ts",
-      // 让 ESLint 识别到这些全局 API（可选）
+      // Globals file consumed by eslint.config.js
       eslintrc: {
         enabled: true,
         filepath: "./.eslintrc-auto-import.json",
         globalsPropValue: true,
       },
-      resolvers: [
-        // 对某些库提供扩展能力（比如 Element Plus 指令等）
-        ElementPlusResolver(),
-      ],
+      resolvers: [ElementPlusResolver()],
     }),
 
     Components({
-      // 自动按需注册本地组件 + UI 库组件
       dts: "src/components.d.ts",
       dirs: ["src/components"],
+      // Vendored shadcn-vue / AI Elements components are imported explicitly
+      globsExclude: ["src/components/ui/**", "src/components/ai-elements/**"],
       extensions: ["vue", "tsx", "md"],
       // allow auto import and register components used in markdown
       include: [/\.vue$/, /\.vue\?vue/, /\.md$/],
       deep: true,
       resolvers: [
-        // 按需引入 Element Plus 组件与样式
+        // Element Plus components and their sass styles on demand
         ElementPlusResolver({
           importStyle: "sass",
           directives: true,

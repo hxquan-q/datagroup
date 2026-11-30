@@ -8,15 +8,10 @@ const props = defineProps<{ data: MetadataUpdateData }>();
 
 const { t } = useI18n();
 
-const successCount = computed(
-  () => props.data.results.filter((r) => r.success).length,
-);
-const failedCount = computed(
-  () => props.data.results.filter((r) => !r.success).length,
-);
+const successCount = computed(() => props.data.results.filter((r) => r.success).length);
+const failedCount = computed(() => props.data.results.filter((r) => !r.success).length);
 
-const isDescModified = (oldDesc?: string, newDesc?: string) =>
-  (oldDesc ?? "") !== (newDesc ?? "");
+const isDescModified = (oldDesc?: string, newDesc?: string) => (oldDesc ?? "") !== (newDesc ?? "");
 
 const aliasesDiff = (r: ResultItem) => {
   const oldList = r.old?.aliases ?? [];
@@ -79,7 +74,9 @@ const isItemUnchanged = (r: ResultItem) => {
             {{ t(`mcpService.toolTest.entityType.${r.entity_type}`) }}
           </el-tag>
 
-          <code class="entity-name font-mono font-semibold text-[var(--ep-text-color-primary)] truncate">
+          <code
+            class="entity-name font-mono font-semibold text-[var(--ep-text-color-primary)] truncate"
+          >
             {{ r.entity }}
           </code>
 
@@ -104,7 +101,9 @@ const isItemUnchanged = (r: ResultItem) => {
           <div v-if="r.error?.error_category" class="flex items-center gap-1.5 mb-1.5">
             <el-tag size="small" type="danger" effect="dark">{{ r.error.error_category }}</el-tag>
           </div>
-          <pre class="text-xs font-mono text-[var(--ep-color-danger)] m-0 whitespace-pre-wrap break-words bg-[var(--ep-bg-color)] p-2.5 rounded border border-[var(--ep-color-danger-light-7)]">{{ r.error?.message }}</pre>
+          <pre
+            class="text-xs font-mono text-[var(--ep-color-danger)] m-0 whitespace-pre-wrap break-words bg-[var(--ep-bg-color)] p-2.5 rounded border border-[var(--ep-color-danger-light-7)]"
+            >{{ r.error?.message }}</pre>
         </div>
 
         <!-- CREATE body -->
@@ -113,7 +112,9 @@ const isItemUnchanged = (r: ResultItem) => {
           class="p-3 flex flex-col gap-2.5 text-[13px] bg-[var(--ep-bg-color)]"
         >
           <div class="flex items-start gap-3">
-            <span class="w-16 shrink-0 text-xs font-medium text-[var(--ep-text-color-placeholder)] mt-0.5">
+            <span
+              class="w-16 shrink-0 text-xs font-medium text-[var(--ep-text-color-placeholder)] mt-0.5"
+            >
               {{ t("mcpService.toolTest.fieldDescription") }}
             </span>
             <span v-if="r.new?.description" class="text-[var(--ep-text-color-primary)]">
@@ -124,7 +125,9 @@ const isItemUnchanged = (r: ResultItem) => {
             </span>
           </div>
           <div class="flex items-start gap-3">
-            <span class="w-16 shrink-0 text-xs font-medium text-[var(--ep-text-color-placeholder)] mt-0.5">
+            <span
+              class="w-16 shrink-0 text-xs font-medium text-[var(--ep-text-color-placeholder)] mt-0.5"
+            >
               {{ t("mcpService.toolTest.fieldAliases") }}
             </span>
             <div v-if="r.new?.aliases?.length" class="flex flex-wrap gap-1">
@@ -137,12 +140,11 @@ const isItemUnchanged = (r: ResultItem) => {
         </div>
 
         <!-- UPDATE body (Diff comparison) -->
-        <div
-          v-else
-          class="p-3 flex flex-col gap-3 text-[13px] bg-[var(--ep-bg-color)]"
-        >
+        <div v-else class="p-3 flex flex-col gap-3 text-[13px] bg-[var(--ep-bg-color)]">
           <!-- Description diff -->
-          <div class="diff-section border border-[var(--ep-border-color-lighter)] rounded p-2.5 bg-[var(--ep-fill-color-lighter)]">
+          <div
+            class="diff-section border border-[var(--ep-border-color-lighter)] rounded p-2.5 bg-[var(--ep-fill-color-lighter)]"
+          >
             <div class="flex items-center justify-between mb-1.5">
               <span class="text-xs font-semibold text-[var(--ep-text-color-secondary)]">
                 {{ t("mcpService.toolTest.fieldDescription") }}
@@ -164,29 +166,51 @@ const isItemUnchanged = (r: ResultItem) => {
               v-if="isDescModified(r.old?.description, r.new?.description)"
               class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs"
             >
-              <div class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-border-color-lighter)]">
+              <div
+                class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-border-color-lighter)]"
+              >
                 <div class="text-[11px] font-medium text-[var(--ep-text-color-placeholder)] mb-1">
                   {{ t("mcpService.toolTest.oldValue") }}
                 </div>
-                <p v-if="r.old?.description" class="m-0 text-[var(--ep-text-color-secondary)] leading-5">{{ r.old.description }}</p>
-                <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{ t("mcpService.toolTest.noDescription") }}</span>
+                <p
+                  v-if="r.old?.description"
+                  class="m-0 text-[var(--ep-text-color-secondary)] leading-5"
+                >
+                  {{ r.old.description }}
+                </p>
+                <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{
+                  t("mcpService.toolTest.noDescription")
+                }}</span>
               </div>
-              <div class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-color-primary-light-8)]">
+              <div
+                class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-color-primary-light-8)]"
+              >
                 <div class="text-[11px] font-medium text-[var(--ep-color-primary)] mb-1">
                   {{ t("mcpService.toolTest.newValue") }}
                 </div>
-                <p v-if="r.new?.description" class="m-0 text-[var(--ep-text-color-primary)] leading-5">{{ r.new.description }}</p>
-                <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{ t("mcpService.toolTest.noDescription") }}</span>
+                <p
+                  v-if="r.new?.description"
+                  class="m-0 text-[var(--ep-text-color-primary)] leading-5"
+                >
+                  {{ r.new.description }}
+                </p>
+                <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{
+                  t("mcpService.toolTest.noDescription")
+                }}</span>
               </div>
             </div>
             <div v-else class="text-xs text-[var(--ep-text-color-primary)] px-1">
               <span v-if="r.new?.description">{{ r.new.description }}</span>
-              <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{ t("mcpService.toolTest.noDescription") }}</span>
+              <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{
+                t("mcpService.toolTest.noDescription")
+              }}</span>
             </div>
           </div>
 
           <!-- Aliases diff -->
-          <div class="diff-section border border-[var(--ep-border-color-lighter)] rounded p-2.5 bg-[var(--ep-fill-color-lighter)]">
+          <div
+            class="diff-section border border-[var(--ep-border-color-lighter)] rounded p-2.5 bg-[var(--ep-fill-color-lighter)]"
+          >
             <div class="flex items-center justify-between mb-1.5">
               <span class="text-xs font-semibold text-[var(--ep-text-color-secondary)]">
                 {{ t("mcpService.toolTest.fieldAliases") }}
@@ -208,16 +232,24 @@ const isItemUnchanged = (r: ResultItem) => {
               v-if="aliasesDiff(r).isModified"
               class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs"
             >
-              <div class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-border-color-lighter)]">
+              <div
+                class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-border-color-lighter)]"
+              >
                 <div class="text-[11px] font-medium text-[var(--ep-text-color-placeholder)] mb-1">
                   {{ t("mcpService.toolTest.oldValue") }}
                 </div>
                 <div v-if="r.old?.aliases?.length" class="flex flex-wrap gap-1">
-                  <el-tag v-for="a in r.old.aliases" :key="a" size="small" type="info">{{ a }}</el-tag>
+                  <el-tag v-for="a in r.old.aliases" :key="a" size="small" type="info">{{
+                    a
+                  }}</el-tag>
                 </div>
-                <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{ t("mcpService.toolTest.noAliases") }}</span>
+                <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{
+                  t("mcpService.toolTest.noAliases")
+                }}</span>
               </div>
-              <div class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-color-primary-light-8)]">
+              <div
+                class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-color-primary-light-8)]"
+              >
                 <div class="text-[11px] font-medium text-[var(--ep-color-primary)] mb-1">
                   {{ t("mcpService.toolTest.newValue") }}
                 </div>
@@ -228,17 +260,22 @@ const isItemUnchanged = (r: ResultItem) => {
                     size="small"
                     :type="aliasesDiff(r).added.includes(a) ? 'success' : undefined"
                   >
-                    <span v-if="aliasesDiff(r).added.includes(a)" class="font-bold mr-0.5">+</span>{{ a }}
+                    <span v-if="aliasesDiff(r).added.includes(a)" class="font-bold mr-0.5">+</span
+                    >{{ a }}
                   </el-tag>
                 </div>
-                <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{ t("mcpService.toolTest.noAliases") }}</span>
+                <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{
+                  t("mcpService.toolTest.noAliases")
+                }}</span>
               </div>
             </div>
             <div v-else class="text-xs px-1">
               <div v-if="r.new?.aliases?.length" class="flex flex-wrap gap-1">
                 <el-tag v-for="a in r.new.aliases" :key="a" size="small">{{ a }}</el-tag>
               </div>
-              <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{ t("mcpService.toolTest.noAliases") }}</span>
+              <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{
+                t("mcpService.toolTest.noAliases")
+              }}</span>
             </div>
           </div>
         </div>
@@ -267,4 +304,3 @@ const isItemUnchanged = (r: ResultItem) => {
   font-size: 12px;
 }
 </style>
-

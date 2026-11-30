@@ -24,7 +24,11 @@ interface AssistantPreviewPayload {
   instructions: string;
 }
 
-export function previewAssistant(subjectId: string, dictionaryBase64: string | null, instructions: string) {
+export function previewAssistant(
+  subjectId: string,
+  dictionaryBase64: string | null,
+  instructions: string,
+) {
   return post<PreviewResponse, AssistantPreviewPayload>(
     `/v1/subjects/${subjectId}/semantic-assistant/preview`,
     {

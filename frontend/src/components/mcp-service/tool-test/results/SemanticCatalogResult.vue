@@ -18,6 +18,10 @@ const { t } = useI18n();
         {{ (row.allowed_dimensions || []).join(", ") || "—" }}
       </template>
     </el-table-column>
-    <el-table-column prop="revision" :label="t('mcpService.toolTest.metricRevisionShort')" width="70" />
+    <el-table-column
+      prop="revision"
+      :label="t('mcpService.toolTest.metricRevisionShort')"
+      width="70"
+    />
   </el-table>
 </template>

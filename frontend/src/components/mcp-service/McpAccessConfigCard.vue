@@ -71,9 +71,7 @@ const goToApiKeys = () => {
 </script>
 
 <template>
-  <aside
-    class="mcp-access-card panel p-6 flex flex-col justify-between"
-  >
+  <aside class="mcp-access-card panel p-6 flex flex-col justify-between">
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -110,7 +108,8 @@ const goToApiKeys = () => {
           >
             {{ endpointUrl || t("mcpService.notPublished") }}
           </span>
-          <el-button v-if="endpointUsable"
+          <el-button
+            v-if="endpointUsable"
             link
             :icon="Copy"
             :aria-label="t('mcpService.accessConfig.copyEndpoint')"
@@ -127,32 +126,26 @@ const goToApiKeys = () => {
           </span>
         </div>
 
-        <p v-if="configStateHint" class="text-sm text-[var(--ep-text-color-secondary)]">{{ configStateHint }}</p>
+        <p v-if="configStateHint" class="text-sm text-[var(--ep-text-color-secondary)]">
+          {{ configStateHint }}
+        </p>
         <div v-else-if="jsonConfigSnippet" class="relative group">
           <pre
             tabindex="0"
             class="m-0 font-mono text-xs text-[var(--ep-text-color-primary)] whitespace-pre overflow-x-auto leading-relaxed select-text rounded-lg bg-[var(--ep-fill-color-light)] border border-[var(--ep-border-color-lighter)] p-3.5 pr-10"
-            >{{ jsonConfigSnippet }}</pre
-          >
+            >{{ jsonConfigSnippet }}</pre>
           <el-button
             link
             :icon="Copy"
             :aria-label="t('mcpService.accessConfig.copyConfig')"
             class="copy-icon-button !absolute top-2 right-2 !p-1.5 !h-auto text-[var(--ep-text-color-placeholder)] hover:text-[var(--ep-color-primary)] hover:bg-[var(--ep-bg-color)] rounded transition-all"
-            @click="
-              handleCopy(
-                jsonConfigSnippet,
-                t('mcpService.accessConfig.copySuccess'),
-              )
-            "
+            @click="handleCopy(jsonConfigSnippet, t('mcpService.accessConfig.copySuccess'))"
           />
         </div>
       </div>
     </div>
 
-    <div
-      class="mt-4 pt-4 border-t border-[var(--ep-border-color-lighter)] flex items-center"
-    >
+    <div class="mt-4 pt-4 border-t border-[var(--ep-border-color-lighter)] flex items-center">
       <el-button
         type="primary"
         link

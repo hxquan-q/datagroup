@@ -14,9 +14,7 @@ const router = useRouter();
 const breadcrumbs = inject(workspaceBreadcrumbs);
 
 const localeLabel = computed(() => (locale.value === "zh" ? "中文" : "EN"));
-const userDisplayName = computed(
-  () => authStore.user?.display_name || authStore.user?.name || "",
-);
+const userDisplayName = computed(() => authStore.user?.display_name || authStore.user?.name || "");
 const appVersion = __APP_VERSION__;
 
 async function changeLocale(lang: AppLang) {
@@ -50,7 +48,11 @@ function goToDocs() {
       <span class="version-badge">v{{ appVersion }}</span>
     </RouterLink>
 
-    <nav v-if="breadcrumbs?.length" class="header-breadcrumbs" :aria-label="t('common.breadcrumbs')">
+    <nav
+      v-if="breadcrumbs?.length"
+      class="header-breadcrumbs"
+      :aria-label="t('common.breadcrumbs')"
+    >
       <el-breadcrumb separator="/">
         <el-breadcrumb-item v-for="(item, index) in breadcrumbs" :key="index" :to="item.to">
           <span class="header-crumb" :title="item.label">{{ item.label }}</span>
@@ -213,12 +215,36 @@ function goToDocs() {
   border-radius: 10px;
 }
 
-.header-breadcrumbs { flex: 1; min-width: 0; margin: 0 16px; }
-.header-breadcrumbs :deep(.ep-breadcrumb) { display: flex; flex-wrap: nowrap; overflow: hidden; }
-.header-breadcrumbs :deep(.ep-breadcrumb__item) { display: flex; align-items: center; min-width: 0; }
-.header-breadcrumbs :deep(.ep-breadcrumb__inner) { min-width: 0; }
-.header-crumb { display: block; max-width: 176px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 768px) { .header-breadcrumbs { display: none; } }
+.header-breadcrumbs {
+  flex: 1;
+  min-width: 0;
+  margin: 0 16px;
+}
+.header-breadcrumbs :deep(.ep-breadcrumb) {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.header-breadcrumbs :deep(.ep-breadcrumb__item) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.header-breadcrumbs :deep(.ep-breadcrumb__inner) {
+  min-width: 0;
+}
+.header-crumb {
+  display: block;
+  max-width: 176px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 768px) {
+  .header-breadcrumbs {
+    display: none;
+  }
+}
 
 .header-text-button {
   height: 34px;

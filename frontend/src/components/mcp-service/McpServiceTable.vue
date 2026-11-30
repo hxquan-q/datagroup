@@ -61,17 +61,9 @@ const handleCopy = async (endpointPath: string) => {
 </script>
 
 <template>
-  <el-table
-    :data="data"
-    stripe
-    style="width: 100%"
-  >
+  <el-table :data="data" stripe style="width: 100%">
     <!-- @vue-generic {McpServiceVO} -->
-    <el-table-column
-      prop="name"
-      :label="t('mcpService.serviceName')"
-      min-width="140"
-    >
+    <el-table-column prop="name" :label="t('mcpService.serviceName')" min-width="140">
       <template #default="{ row }">
         <div class="flex flex-col gap-0.5 min-w-0">
           <el-button
@@ -88,25 +80,19 @@ const handleCopy = async (endpointPath: string) => {
         </div>
       </template>
     </el-table-column>
-    <el-table-column
-      prop="status"
-      :label="t('mcpService.status.label')"
-      min-width="80"
-    >
+    <el-table-column prop="status" :label="t('mcpService.status.label')" min-width="80">
       <template #default="{ row }">
         <el-tag :type="statusType(row.status)" size="small">
           {{ statusLabel(row.status) }}
         </el-tag>
       </template>
     </el-table-column>
-    <el-table-column
-      prop="endpoint_path"
-      :label="t('mcpService.endpointPath')"
-      min-width="200"
-    >
+    <el-table-column prop="endpoint_path" :label="t('mcpService.endpointPath')" min-width="200">
       <template #default="{ row }">
         <div v-if="row.endpoint_path" class="flex items-center gap-1.5 min-w-0">
-          <code class="text-xs px-1.5 py-0.5 rounded bg-[var(--ep-fill-color-light)] text-[var(--ep-text-color-primary)] font-mono break-all flex-1 min-w-0">
+          <code
+            class="text-xs px-1.5 py-0.5 rounded bg-[var(--ep-fill-color-light)] text-[var(--ep-text-color-primary)] font-mono break-all flex-1 min-w-0"
+          >
             {{ row.endpoint_path }}
           </code>
           <el-button
@@ -138,19 +124,11 @@ const handleCopy = async (endpointPath: string) => {
       show-overflow-tooltip
     >
       <template #default="{ row }">
-        {{ row.description || '-' }}
+        {{ row.description || "-" }}
       </template>
     </el-table-column>
-    <el-table-column
-      prop="created_user_name"
-      :label="t('common.createdBy')"
-      min-width="90"
-    />
-    <el-table-column
-      prop="updated_at"
-      :label="t('common.updatedAt')"
-      min-width="160"
-    >
+    <el-table-column prop="created_user_name" :label="t('common.createdBy')" min-width="90" />
+    <el-table-column prop="updated_at" :label="t('common.updatedAt')" min-width="160">
       <template #default="{ row }">
         {{ formatDateTime(row.updated_at) }}
       </template>
@@ -163,16 +141,22 @@ const handleCopy = async (endpointPath: string) => {
       align="right"
     >
       <template #default="{ row }">
-        <ListRowActions :actions="[
-          { label: t('common.detail'), run: () => $emit('detail', row), inline: true },
-          { label: t('permission.button'), run: () => $emit('authorize', row) },
-          { label: t('common.delete'), run: () => $emit('delete', row), danger: true },
-        ]" />
+        <ListRowActions
+          :actions="[
+            { label: t('common.detail'), run: () => $emit('detail', row), inline: true },
+            { label: t('permission.button'), run: () => $emit('authorize', row) },
+            { label: t('common.delete'), run: () => $emit('delete', row), danger: true },
+          ]"
+        />
       </template>
     </el-table-column>
 
     <template #empty>
-      <el-empty :description="props.hasFilter ? t('mcpService.emptySearchResult') : t('mcpService.emptyList')" />
+      <el-empty
+        :description="
+          props.hasFilter ? t('mcpService.emptySearchResult') : t('mcpService.emptyList')
+        "
+      />
     </template>
   </el-table>
 </template>

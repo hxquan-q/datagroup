@@ -80,7 +80,9 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
-  transition: color var(--xiaoai-motion), background-color var(--xiaoai-motion);
+  transition:
+    color var(--xiaoai-motion),
+    background-color var(--xiaoai-motion);
   white-space: nowrap;
 }
 

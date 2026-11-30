@@ -44,9 +44,7 @@ const errorAdvice = computed(() => {
 </script>
 
 <template>
-  <div
-    class="right-panel flex-1 pl-5 overflow-y-auto overflow-x-hidden relative min-w-0"
-  >
+  <div class="right-panel flex-1 pl-5 overflow-y-auto overflow-x-hidden relative min-w-0">
     <!-- Initial empty state -->
     <div v-if="!loading && !response" class="result-empty">
       <el-empty :description="t('mcpService.toolTest.hint')" />
@@ -74,9 +72,7 @@ const errorAdvice = computed(() => {
       <div v-if="!response.success && response.error" class="error-card">
         <div class="error-header">
           <el-icon><CircleCloseFilled /></el-icon>
-          <span class="error-category">{{
-            response.error.error_category
-          }}</span>
+          <span class="error-category">{{ response.error.error_category }}</span>
         </div>
         <pre class="error-message">{{ response.error.message }}</pre>
         <div v-if="errorAdvice" class="error-advice">{{ errorAdvice }}</div>

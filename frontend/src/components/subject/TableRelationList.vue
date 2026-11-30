@@ -5,8 +5,19 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, RefreshCw as Refresh, WandSparkles } from "@lucide/vue";
 import { getSubjectTables, type TableInfoVO } from "~/api/subject";
 import type { TableColumnVO } from "~/api/column";
-import type { TableRelationPayload, TableRelationRecommendationVO, TableRelationVO } from "~/api/table-relation";
-import { createTableRelation, deleteTableRelation, listRelationColumns, listTableRelationRecommendations, listTableRelations, updateTableRelation } from "~/api/table-relation";
+import type {
+  TableRelationPayload,
+  TableRelationRecommendationVO,
+  TableRelationVO,
+} from "~/api/table-relation";
+import {
+  createTableRelation,
+  deleteTableRelation,
+  listRelationColumns,
+  listTableRelationRecommendations,
+  listTableRelations,
+  updateTableRelation,
+} from "~/api/table-relation";
 import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables";
 
@@ -32,9 +43,10 @@ const recommendations = ref<TableRelationRecommendationVO[]>([]);
 const viewMode = ref<"graph" | "table">("graph");
 const selectedRecommendations = ref<TableRelationRecommendationVO[]>([]);
 const batchConfirming = ref(false);
-const tableOptions = computed(() => tables.value.map((table) => ({ label: table.name, value: table.id })));
+const tableOptions = computed(() =>
+  tables.value.map((table) => ({ label: table.name, value: table.id })),
+);
 const cardinalityOptions = ["MANY_TO_ONE", "ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_MANY"];
-
 
 function refreshAll() {
   loadRelations();
@@ -48,10 +60,12 @@ async function loadRelations() {
     const resp = await listTableRelations(props.subjectId, page.value, size.value);
     relations.value = resp.data;
     total.value = resp.total;
-  } catch (error) { notifyError(error, t("common.loadFailed")); }
-  finally { loading.value = false; }
+  } catch (error) {
+    notifyError(error, t("common.loadFailed"));
+  } finally {
+    loading.value = false;
+  }
 }
-
 
 async function loadGraphRelations() {
   try {
@@ -62,7 +76,9 @@ async function loadGraphRelations() {
       items.push(...(await listTableRelations(props.subjectId, next, 100)).data);
     }
     graphRelations.value = items;
-  } catch (error) { notifyError(error, t("common.loadFailed")); }
+  } catch (error) {
+    notifyError(error, t("common.loadFailed"));
+  }
 }
 
 async function loadTables() {
@@ -75,14 +91,23 @@ async function loadTables() {
     }
     tables.value = items;
     if (items.length > 24) viewMode.value = "table";
-  } catch (error) { notifyError(error, t("common.loadFailed")); }
+  } catch (error) {
+    notifyError(error, t("common.loadFailed"));
+  }
 }
 
 async function loadColumnOptions() {
   try {
-    if (form.value.fact_table_id) factColumns.value = (await listRelationColumns(props.subjectId, form.value.fact_table_id));
-    if (form.value.dimension_table_id) dimensionColumns.value = (await listRelationColumns(props.subjectId, form.value.dimension_table_id));
-  } catch (error) { notifyError(error, t("common.loadFailed")); }
+    if (form.value.fact_table_id)
+      factColumns.value = await listRelationColumns(props.subjectId, form.value.fact_table_id);
+    if (form.value.dimension_table_id)
+      dimensionColumns.value = await listRelationColumns(
+        props.subjectId,
+        form.value.dimension_table_id,
+      );
+  } catch (error) {
+    notifyError(error, t("common.loadFailed"));
+  }
 }
 
 function openCreate() {
@@ -117,7 +142,12 @@ async function tableChanged() {
 }
 
 async function save() {
-  if (!form.value.fact_table_id || !form.value.dimension_table_id || !form.value.fact_column || !form.value.dimension_column) {
+  if (
+    !form.value.fact_table_id ||
+    !form.value.dimension_table_id ||
+    !form.value.fact_column ||
+    !form.value.dimension_column
+  ) {
     ElMessage.warning(t("relation.requiredFields"));
     return;
   }
@@ -135,8 +165,11 @@ async function save() {
     }
     dialogVisible.value = false;
     await Promise.all([loadRelations(), loadGraphRelations()]);
-  } catch (error) { notifyError(error, t("common.operationFailed")); }
-  finally { saving.value = false; }
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  } finally {
+    saving.value = false;
+  }
 }
 
 function recommendationKey(item: TableRelationRecommendationVO) {
@@ -157,8 +190,11 @@ async function loadRecommendations() {
   recommending.value = true;
   try {
     recommendations.value = await listTableRelationRecommendations(props.subjectId, 50);
-  } catch (error) { notifyError(error, t("common.loadFailed")); }
-  finally { recommending.value = false; }
+  } catch (error) {
+    notifyError(error, t("common.loadFailed"));
+  } finally {
+    recommending.value = false;
+  }
 }
 
 async function openRecommendations() {
@@ -178,29 +214,40 @@ async function confirmRecommendation(item: TableRelationRecommendationVO) {
       dimension_column: item.dimension_column,
       cardinality: item.cardinality || "MANY_TO_ONE",
     });
-    recommendations.value = recommendations.value.filter((candidate) => recommendationKey(candidate) !== key);
+    recommendations.value = recommendations.value.filter(
+      (candidate) => recommendationKey(candidate) !== key,
+    );
     ElMessage.success(t("relation.confirmSuccess"));
     await Promise.all([loadRelations(), loadGraphRelations()]);
-  } catch (error) { notifyError(error, t("common.operationFailed")); }
-  finally { confirmingKey.value = ""; }
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  } finally {
+    confirmingKey.value = "";
+  }
 }
-
 
 async function confirmSelectedRecommendations() {
   if (!selectedRecommendations.value.length) return;
   batchConfirming.value = true;
-  const results = await Promise.allSettled(selectedRecommendations.value.map((item) => createTableRelation(props.subjectId, {
-    fact_table_id: item.fact_table_id,
-    fact_column: item.fact_column,
-    dimension_table_id: item.dimension_table_id,
-    dimension_column: item.dimension_column,
-    cardinality: item.cardinality || "MANY_TO_ONE",
-  })));
+  const results = await Promise.allSettled(
+    selectedRecommendations.value.map((item) =>
+      createTableRelation(props.subjectId, {
+        fact_table_id: item.fact_table_id,
+        fact_column: item.fact_column,
+        dimension_table_id: item.dimension_table_id,
+        dimension_column: item.dimension_column,
+        cardinality: item.cardinality || "MANY_TO_ONE",
+      }),
+    ),
+  );
   const succeeded = new Set<string>();
   results.forEach((result, index) => {
-    if (result.status === "fulfilled") succeeded.add(recommendationKey(selectedRecommendations.value[index]));
+    if (result.status === "fulfilled")
+      succeeded.add(recommendationKey(selectedRecommendations.value[index]));
   });
-  recommendations.value = recommendations.value.filter((item) => !succeeded.has(recommendationKey(item)));
+  recommendations.value = recommendations.value.filter(
+    (item) => !succeeded.has(recommendationKey(item)),
+  );
   selectedRecommendations.value = [];
   batchConfirming.value = false;
   if (succeeded.size) {
@@ -218,14 +265,23 @@ async function confirmGraphBatch(items: TableRelationRecommendationVO[]) {
 
 async function remove(row: TableRelationVO) {
   try {
-    await ElMessageBox.confirm(t("relation.deleteConfirm"), t("common.warning"), { type: "warning" });
+    await ElMessageBox.confirm(t("relation.deleteConfirm"), t("common.warning"), {
+      type: "warning",
+    });
     await deleteTableRelation(row.id);
     ElMessage.success(t("relation.deleteSuccess"));
     await Promise.all([loadRelations(), loadGraphRelations()]);
-  } catch (error) { if (error !== "cancel") notifyError(error, t("common.operationFailed")); }
+  } catch (error) {
+    if (error !== "cancel") notifyError(error, t("common.operationFailed"));
+  }
 }
 
-onMounted(() => { loadTables(); loadRelations(); loadGraphRelations(); loadRecommendations(); });
+onMounted(() => {
+  loadTables();
+  loadRelations();
+  loadGraphRelations();
+  loadRecommendations();
+});
 </script>
 
 <template>
@@ -233,12 +289,18 @@ onMounted(() => { loadTables(); loadRelations(); loadGraphRelations(); loadRecom
     <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
       <div>
         <div class="text-base font-semibold">{{ t("relation.title") }}</div>
-        <div class="mt-1 text-xs text-[var(--ep-text-color-secondary)]">{{ t("relation.subtitle") }}</div>
+        <div class="mt-1 text-xs text-[var(--ep-text-color-secondary)]">
+          {{ t("relation.subtitle") }}
+        </div>
       </div>
       <div class="flex flex-wrap gap-2">
         <el-button :icon="Refresh" @click="refreshAll">{{ t("common.refresh") }}</el-button>
-        <el-button :icon="WandSparkles" @click="openRecommendations">{{ t("relation.recommendButton") }}</el-button>
-        <el-button type="primary" :icon="Plus" @click="openCreate">{{ t("relation.createButton") }}</el-button>
+        <el-button :icon="WandSparkles" @click="openRecommendations">{{
+          t("relation.recommendButton")
+        }}</el-button>
+        <el-button type="primary" :icon="Plus" @click="openCreate">{{
+          t("relation.createButton")
+        }}</el-button>
       </div>
     </div>
 
@@ -259,28 +321,55 @@ onMounted(() => { loadTables(); loadRelations(); loadGraphRelations(); loadRecom
       @batch-confirm="confirmGraphBatch"
     />
 
-    <el-table v-show="viewMode === 'table'" v-loading="loading" :data="relations" stripe class="w-full">
+    <el-table
+      v-show="viewMode === 'table'"
+      v-loading="loading"
+      :data="relations"
+      stripe
+      class="w-full"
+    >
       <el-table-column :label="t('relation.factTable')" min-width="170">
         <template #default="{ row }">
-          <router-link class="table-link" :to="`/datasources/${props.datasourceId}/tables/${row.fact_table_id}/columns`">{{ row.fact_table_name || row.fact_table_id }}</router-link>
+          <router-link
+            class="table-link"
+            :to="`/datasources/${props.datasourceId}/tables/${row.fact_table_id}/columns`"
+            >{{ row.fact_table_name || row.fact_table_id }}</router-link
+          >
         </template>
       </el-table-column>
       <el-table-column prop="fact_column" :label="t('relation.factColumn')" min-width="140" />
       <el-table-column :label="t('relation.dimensionTable')" min-width="170">
         <template #default="{ row }">
-          <router-link class="table-link" :to="`/datasources/${props.datasourceId}/tables/${row.dimension_table_id}/columns`">{{ row.dimension_table_name || row.dimension_table_id }}</router-link>
+          <router-link
+            class="table-link"
+            :to="`/datasources/${props.datasourceId}/tables/${row.dimension_table_id}/columns`"
+            >{{ row.dimension_table_name || row.dimension_table_id }}</router-link
+          >
         </template>
       </el-table-column>
-      <el-table-column prop="dimension_column" :label="t('relation.dimensionColumn')" min-width="140" />
-      <el-table-column prop="cardinality" :label="t('relation.cardinality')" width="140" align="center">
-        <template #default="{ row }"><el-tag size="small">{{ row.cardinality }}</el-tag></template>
+      <el-table-column
+        prop="dimension_column"
+        :label="t('relation.dimensionColumn')"
+        min-width="140"
+      />
+      <el-table-column
+        prop="cardinality"
+        :label="t('relation.cardinality')"
+        width="140"
+        align="center"
+      >
+        <template #default="{ row }"
+          ><el-tag size="small">{{ row.cardinality }}</el-tag></template
+        >
       </el-table-column>
       <el-table-column prop="owner" :label="t('relation.owner')" width="110" />
       <el-table-column :label="t('metric.revision')" width="85" align="center">
         <template #default="{ row }">v{{ row.revision || 1 }}</template>
       </el-table-column>
       <el-table-column :label="t('common.updatedAt')" width="165">
-        <template #default="{ row }">{{ row.updated_at ? formatDateTime(row.updated_at) : "-" }}</template>
+        <template #default="{ row }">{{
+          row.updated_at ? formatDateTime(row.updated_at) : "-"
+        }}</template>
       </el-table-column>
       <!-- @vue-generic {TableRelationVO} -->
       <el-table-column :label="t('common.actions')" width="140" fixed="right">
@@ -289,41 +378,87 @@ onMounted(() => { loadTables(); loadRelations(); loadGraphRelations(); loadRecom
           <el-button type="danger" link @click="remove(row)">{{ t("common.delete") }}</el-button>
         </template>
       </el-table-column>
-      <template #empty><el-empty :description="t('relation.emptyList')" :image-size="88" /></template>
+      <template #empty
+        ><el-empty :description="t('relation.emptyList')" :image-size="88"
+      /></template>
     </el-table>
 
     <div v-show="viewMode === 'table'" class="flex justify-end">
-      <el-pagination v-model:current-page="page" v-model:page-size="size" :total="total" layout="total, prev, pager, next" background @current-change="loadRelations" />
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="size"
+        :total="total"
+        layout="total, prev, pager, next"
+        background
+        @current-change="loadRelations"
+      />
     </div>
 
-    <el-dialog v-model="recommendVisible" :title="t('relation.recommendTitle')" width="min(920px, calc(100vw - 32px))" destroy-on-close>
+    <el-dialog
+      v-model="recommendVisible"
+      :title="t('relation.recommendTitle')"
+      width="min(920px, calc(100vw - 32px))"
+      destroy-on-close
+    >
       <div class="mb-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div class="text-xs leading-5 text-[var(--ep-text-color-secondary)]">{{ t("relation.recommendSubtitle") }}</div>
-        <el-button type="primary" size="small" :disabled="!selectedRecommendations.length" :loading="batchConfirming" @click="confirmSelectedRecommendations">
+        <div class="text-xs leading-5 text-[var(--ep-text-color-secondary)]">
+          {{ t("relation.recommendSubtitle") }}
+        </div>
+        <el-button
+          type="primary"
+          size="small"
+          :disabled="!selectedRecommendations.length"
+          :loading="batchConfirming"
+          @click="confirmSelectedRecommendations"
+        >
           {{ t("relation.batchConfirm", { count: selectedRecommendations.length }) }}
         </el-button>
       </div>
-      <el-table v-loading="recommending" :data="recommendations" stripe max-height="520" class="w-full" @selection-change="selectedRecommendations = $event">
+      <el-table
+        v-loading="recommending"
+        :data="recommendations"
+        stripe
+        max-height="520"
+        class="w-full"
+        @selection-change="selectedRecommendations = $event"
+      >
         <el-table-column type="selection" width="42" />
         <el-table-column :label="t('relation.factTable')" min-width="170">
           <template #default="{ row }">
             <div class="font-medium">{{ row.fact_table_name || row.fact_table_id }}</div>
-            <div class="font-mono text-xs text-[var(--ep-text-color-secondary)]">{{ row.fact_column }}</div>
+            <div class="font-mono text-xs text-[var(--ep-text-color-secondary)]">
+              {{ row.fact_column }}
+            </div>
           </template>
         </el-table-column>
         <el-table-column :label="t('relation.dimensionTable')" min-width="170">
           <template #default="{ row }">
             <div class="font-medium">{{ row.dimension_table_name || row.dimension_table_id }}</div>
-            <div class="font-mono text-xs text-[var(--ep-text-color-secondary)]">{{ row.dimension_column }}</div>
+            <div class="font-mono text-xs text-[var(--ep-text-color-secondary)]">
+              {{ row.dimension_column }}
+            </div>
           </template>
         </el-table-column>
         <el-table-column :label="t('relation.source')" width="105" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.source === 'FOREIGN_KEY' ? 'success' : 'info'" size="small" effect="plain">{{ row.source === 'FOREIGN_KEY' ? t('relation.sourcePhysical') : t('relation.sourceInferred') }}</el-tag>
+            <el-tag
+              :type="row.source === 'FOREIGN_KEY' ? 'success' : 'info'"
+              size="small"
+              effect="plain"
+              >{{
+                row.source === "FOREIGN_KEY"
+                  ? t("relation.sourcePhysical")
+                  : t("relation.sourceInferred")
+              }}</el-tag
+            >
           </template>
         </el-table-column>
         <el-table-column :label="t('relation.confidence')" width="105" align="center">
-          <template #default="{ row }"><el-tag :type="confidenceType(row.confidence)" size="small">{{ row.confidence || "-" }}</el-tag></template>
+          <template #default="{ row }"
+            ><el-tag :type="confidenceType(row.confidence)" size="small">{{
+              row.confidence || "-"
+            }}</el-tag></template
+          >
         </el-table-column>
         <el-table-column :label="t('relation.score')" width="80" align="center">
           <template #default="{ row }">{{ row.score ?? "-" }}</template>
@@ -331,58 +466,131 @@ onMounted(() => { loadTables(); loadRelations(); loadGraphRelations(); loadRecom
         <el-table-column :label="t('relation.evidence')" min-width="230">
           <template #default="{ row }">
             <div class="flex flex-wrap gap-1">
-              <el-tag v-for="code in row.evidence || []" :key="code" size="small" effect="plain">{{ evidenceLabel(code) }}</el-tag>
+              <el-tag v-for="code in row.evidence || []" :key="code" size="small" effect="plain">{{
+                evidenceLabel(code)
+              }}</el-tag>
             </div>
           </template>
         </el-table-column>
         <el-table-column :label="t('relation.cardinality')" width="155">
           <template #default="{ row }">
             <el-select v-model="row.cardinality" size="small" class="w-full">
-              <el-option v-for="item in cardinalityOptions" :key="item" :label="item" :value="item" />
+              <el-option
+                v-for="item in cardinalityOptions"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
             </el-select>
           </template>
         </el-table-column>
         <!-- @vue-generic {TableRelationRecommendationVO} -->
         <el-table-column :label="t('common.actions')" width="105" align="center">
           <template #default="{ row }">
-            <el-button type="primary" link :loading="confirmingKey === recommendationKey(row)" @click="confirmRecommendation(row)">{{ t("relation.confirm") }}</el-button>
+            <el-button
+              type="primary"
+              link
+              :loading="confirmingKey === recommendationKey(row)"
+              @click="confirmRecommendation(row)"
+              >{{ t("relation.confirm") }}</el-button
+            >
           </template>
         </el-table-column>
-        <template #empty><el-empty :description="t('relation.emptyRecommendations')" :image-size="88" /></template>
+        <template #empty
+          ><el-empty :description="t('relation.emptyRecommendations')" :image-size="88"
+        /></template>
       </el-table>
     </el-dialog>
 
-    <el-dialog v-model="dialogVisible" :title="editing ? t('relation.editTitle') : t('relation.createTitle')" width="min(640px, calc(100vw - 32px))" destroy-on-close>
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editing ? t('relation.editTitle') : t('relation.createTitle')"
+      width="min(640px, calc(100vw - 32px))"
+      destroy-on-close
+    >
       <el-form label-position="top">
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <el-form-item :label="t('relation.factTable')" required>
-            <el-select v-model="form.fact_table_id" :disabled="Boolean(editing)" filterable class="w-full" @change="tableChanged">
-              <el-option v-for="item in tableOptions" :key="item.value" :label="item.label" :value="item.value" />
+            <el-select
+              v-model="form.fact_table_id"
+              :disabled="Boolean(editing)"
+              filterable
+              class="w-full"
+              @change="tableChanged"
+            >
+              <el-option
+                v-for="item in tableOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
             </el-select>
           </el-form-item>
           <el-form-item :label="t('relation.dimensionTable')" required>
-            <el-select v-model="form.dimension_table_id" :disabled="Boolean(editing)" filterable class="w-full" @change="tableChanged">
-              <el-option v-for="item in tableOptions" :key="item.value" :label="item.label" :value="item.value" />
+            <el-select
+              v-model="form.dimension_table_id"
+              :disabled="Boolean(editing)"
+              filterable
+              class="w-full"
+              @change="tableChanged"
+            >
+              <el-option
+                v-for="item in tableOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
             </el-select>
           </el-form-item>
           <el-form-item :label="t('relation.factColumn')" required>
-            <el-select v-model="form.fact_column" filterable allow-create default-first-option class="w-full">
-              <el-option v-for="col in factColumns" :key="col.id || col.name" :label="col.name" :value="col.name" />
+            <el-select
+              v-model="form.fact_column"
+              filterable
+              allow-create
+              default-first-option
+              class="w-full"
+            >
+              <el-option
+                v-for="col in factColumns"
+                :key="col.id || col.name"
+                :label="col.name"
+                :value="col.name"
+              />
             </el-select>
           </el-form-item>
           <el-form-item :label="t('relation.dimensionColumn')" required>
-            <el-select v-model="form.dimension_column" filterable allow-create default-first-option class="w-full">
-              <el-option v-for="col in dimensionColumns" :key="col.id || col.name" :label="col.name" :value="col.name" />
+            <el-select
+              v-model="form.dimension_column"
+              filterable
+              allow-create
+              default-first-option
+              class="w-full"
+            >
+              <el-option
+                v-for="col in dimensionColumns"
+                :key="col.id || col.name"
+                :label="col.name"
+                :value="col.name"
+              />
             </el-select>
           </el-form-item>
           <el-form-item :label="t('relation.cardinality')">
             <el-select v-model="form.cardinality" class="w-full">
-              <el-option v-for="item in cardinalityOptions" :key="item" :label="item" :value="item" />
+              <el-option
+                v-for="item in cardinalityOptions"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
             </el-select>
           </el-form-item>
-          <el-form-item :label="t('relation.owner')"><el-input v-model="form.owner" /></el-form-item>
+          <el-form-item :label="t('relation.owner')"
+            ><el-input v-model="form.owner"
+          /></el-form-item>
         </div>
-        <el-form-item :label="t('common.description')"><el-input v-model="form.description" type="textarea" :rows="2" /></el-form-item>
+        <el-form-item :label="t('common.description')"
+          ><el-input v-model="form.description" type="textarea" :rows="2"
+        /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">{{ t("common.cancel") }}</el-button>

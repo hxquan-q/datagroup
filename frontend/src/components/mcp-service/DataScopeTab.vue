@@ -2,7 +2,13 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { Copy as CopyDocument, Trash2 as Delete, SquarePen as Edit, Menu as IconMenu, Plus } from "@lucide/vue";
+import {
+  Copy as CopyDocument,
+  Trash2 as Delete,
+  SquarePen as Edit,
+  Menu as IconMenu,
+  Plus,
+} from "@lucide/vue";
 import type { DataScopeAccessMode, DataScopeItem } from "~/api/mcp-service";
 import { getDataScope, saveDataScope } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
@@ -28,9 +34,7 @@ const addDialogVisible = ref(false);
 const accessDialogVisible = ref(false);
 const accessDialogIndex = ref<number | null>(null);
 const accessDialogItem = computed(() =>
-  accessDialogIndex.value == null
-    ? null
-    : (items.value[accessDialogIndex.value] ?? null),
+  accessDialogIndex.value == null ? null : (items.value[accessDialogIndex.value] ?? null),
 );
 
 const loadDataScope = async () => {
@@ -67,10 +71,7 @@ const handleConfirmAdd = async (newItems: DataScopeItem[]) => {
 
   const additions: DataScopeItem[] = newItems.map((item) => ({
     ...item,
-    access_mode:
-      item.scope_type === "DATA_SOURCE"
-        ? ("IMPORTED_TABLES" as const)
-        : undefined,
+    access_mode: item.scope_type === "DATA_SOURCE" ? ("IMPORTED_TABLES" as const) : undefined,
     allowed_schemas: [],
   }));
 
@@ -111,15 +112,11 @@ const handleAccessConfirm = async (payload: {
 
 const handleRemove = async (index: number) => {
   try {
-    await ElMessageBox.confirm(
-      t("mcpService.dataScope.deleteConfirm"),
-      t("common.confirm"),
-      {
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      },
-    );
+    await ElMessageBox.confirm(t("mcpService.dataScope.deleteConfirm"), t("common.confirm"), {
+      confirmButtonText: t("common.confirm"),
+      cancelButtonText: t("common.cancel"),
+      type: "warning",
+    });
   } catch {
     return;
   }
@@ -155,20 +152,12 @@ onMounted(() => {
     <div
       class="flex items-center justify-end pb-2 border-b border-[var(--ep-border-color-lighter)]"
     >
-      <el-button
-        type="primary"
-        :icon="Plus"
-        :disabled="saving"
-        @click="addDialogVisible = true"
-      >
+      <el-button type="primary" :icon="Plus" :disabled="saving" @click="addDialogVisible = true">
         {{ t("mcpService.dataScope.addScope") }}
       </el-button>
     </div>
 
-    <el-empty
-      v-if="items.length === 0"
-      :description="t('mcpService.dataScope.empty')"
-    />
+    <el-empty v-if="items.length === 0" :description="t('mcpService.dataScope.empty')" />
 
     <div v-else class="flex flex-col gap-2">
       <div
@@ -177,29 +166,25 @@ onMounted(() => {
         class="scope-item flex flex-wrap items-start justify-between gap-3 rounded-lg border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] px-4 py-3"
       >
         <div class="flex min-w-0 flex-1 items-start gap-3">
-          <el-icon
-            class="scope-icon"
-            :class="item.scope_type === 'SUBJECT' ? 'subject' : ''"
-          >
-            <span
-              v-if="item.scope_type === 'DATA_SOURCE'"
-              class="icon-[codicon--database]"
-            ></span>
+          <el-icon class="scope-icon" :class="item.scope_type === 'SUBJECT' ? 'subject' : ''">
+            <span v-if="item.scope_type === 'DATA_SOURCE'" class="icon-[codicon--database]"></span>
             <IconMenu v-else />
           </el-icon>
           <div class="flex min-w-0 flex-col gap-1.5">
             <div class="flex min-w-0 flex-wrap items-center gap-2">
               <router-link
                 class="truncate text-sm font-semibold text-[var(--ep-color-primary)] hover:underline"
-                :to="item.scope_type === 'SUBJECT' ? `/subjects/${item.reference_id}` : `/datasources/${item.reference_id}/tables`"
+                :to="
+                  item.scope_type === 'SUBJECT'
+                    ? `/subjects/${item.reference_id}`
+                    : `/datasources/${item.reference_id}/tables`
+                "
               >
                 {{ item.reference_name }}
               </router-link>
               <el-tag
                 size="small"
-                :type="
-                  item.scope_type === 'DATA_SOURCE' ? 'primary' : 'success'
-                "
+                :type="item.scope_type === 'DATA_SOURCE' ? 'primary' : 'success'"
               >
                 {{ scopeTypeLabel(item.scope_type) }}
               </el-tag>
@@ -207,9 +192,7 @@ onMounted(() => {
             <div
               class="flex min-w-0 items-center gap-1.5 text-xs text-[var(--ep-text-color-placeholder)]"
             >
-              <span class="font-mono text-[11px] leading-none">{{
-                item.reference_id
-              }}</span>
+              <span class="font-mono text-[11px] leading-none">{{ item.reference_id }}</span>
               <button
                 type="button"
                 class="inline-flex items-center justify-center p-0.5 text-[var(--ep-text-color-placeholder)] hover:text-[var(--ep-color-primary)] bg-transparent border-0 cursor-pointer rounded transition-colors"
@@ -238,9 +221,7 @@ onMounted(() => {
                       : t("mcpService.dataScope.modeImported")
                   }}</span>
                   <span
-                    v-if="
-                      isSchemaScopeMode(item) && accessSchemas(item).length > 0
-                    "
+                    v-if="isSchemaScopeMode(item) && accessSchemas(item).length > 0"
                     class="schema-badge"
                   >
                     {{ accessSchemas(item).join(", ") }}
@@ -250,9 +231,7 @@ onMounted(() => {
               </template>
               <template v-else>
                 <span class="scope-access-pill static">
-                  <span class="pill-text">{{
-                    t("mcpService.dataScope.subjectScope")
-                  }}</span>
+                  <span class="pill-text">{{ t("mcpService.dataScope.subjectScope") }}</span>
                 </span>
               </template>
             </div>
@@ -273,11 +252,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <ScopePicker
-      v-model="addDialogVisible"
-      :existing-items="items"
-      @confirm="handleConfirmAdd"
-    />
+    <ScopePicker v-model="addDialogVisible" :existing-items="items" @confirm="handleConfirmAdd" />
 
     <ScopeAccessDialog
       v-model="accessDialogVisible"

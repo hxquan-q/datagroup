@@ -26,10 +26,7 @@ describe("toDatasourcePayload", () => {
   });
 
   it("sends a new password on edit when one is typed", () => {
-    const payload = toDatasourcePayload(
-      { ...form, password: "new-secret" },
-      true,
-    );
+    const payload = toDatasourcePayload({ ...form, password: "new-secret" }, true);
 
     expect(payload.password).toBe("new-secret");
   });

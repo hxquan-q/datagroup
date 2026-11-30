@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
 import { CircleCheck as CircleCheckFilled, CircleX as CircleCloseFilled } from "@lucide/vue";
-import type {
-  SqlExecution,
-  SelectResult,
-  WriteResult,
-} from "~/api/mcp-tool-test";
+import type { SqlExecution, SelectResult, WriteResult } from "~/api/mcp-tool-test";
 
 defineProps<{ data: SqlExecution }>();
 
@@ -42,14 +38,10 @@ const { t } = useI18n();
         :class="{ 'header-failed': !r.success }"
       >
         <template v-if="r.success">
-          <el-icon class="text-[var(--ep-color-success)]"
-            ><CircleCheckFilled
-          /></el-icon>
+          <el-icon class="text-[var(--ep-color-success)]"><CircleCheckFilled /></el-icon>
         </template>
         <template v-else>
-          <el-icon class="text-[var(--ep-color-danger)]"
-            ><CircleCloseFilled
-          /></el-icon>
+          <el-icon class="text-[var(--ep-color-danger)]"><CircleCloseFilled /></el-icon>
         </template>
         <span>{{
           t(
@@ -59,17 +51,20 @@ const { t } = useI18n();
             { n: i + 1 },
           )
         }}</span>
-        <span
-          v-if="r.success && r.type === 'SELECT'"
-          class="ml-auto font-normal"
-        >
+        <span v-if="r.success && r.type === 'SELECT'" class="ml-auto font-normal">
           {{
             t("mcpService.toolTest.returnedRows", {
               total: (r as SelectResult).returned_rows,
             })
           }}
         </span>
-        <el-tag v-if="r.success && r.type === 'SELECT' && (r as SelectResult).truncated" size="small" type="warning" effect="light" class="ml-1.5">
+        <el-tag
+          v-if="r.success && r.type === 'SELECT' && (r as SelectResult).truncated"
+          size="small"
+          type="warning"
+          effect="light"
+          class="ml-1.5"
+        >
           {{ t("mcpService.toolTest.truncatedTag") }}
         </el-tag>
         <span v-if="r.success && r.type === 'WRITE'" class="ml-auto font-normal">
@@ -85,13 +80,7 @@ const { t } = useI18n();
       <div class="result-card-body p-0">
         <!-- SELECT success -->
         <template v-if="r.success && r.type === 'SELECT'">
-          <el-table
-            :data="(r as SelectResult).rows"
-            border
-            size="small"
-            max-height="360"
-            stripe
-          >
+          <el-table :data="(r as SelectResult).rows" border size="small" max-height="360" stripe>
             <el-table-column
               v-for="(col, ci) in (r as SelectResult).columns"
               :key="ci"
@@ -102,9 +91,7 @@ const { t } = useI18n();
         </template>
         <!-- WRITE success -->
         <template v-else-if="r.success && r.type === 'WRITE'">
-          <div
-            class="write-result flex items-center gap-2.5 py-3.5 px-4 text-[13px]"
-          >
+          <div class="write-result flex items-center gap-2.5 py-3.5 px-4 text-[13px]">
             {{
               t("mcpService.toolTest.affectedRows", {
                 count: (r as WriteResult).affected_rows,

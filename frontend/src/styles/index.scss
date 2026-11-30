@@ -1,5 +1,5 @@
 // import dark theme
-@use 'element-plus/theme-chalk/src/dark/css-vars.scss' as *;
+@use "element-plus/theme-chalk/src/dark/css-vars.scss" as *;
 
 // :root {
 //   --ep-color-primary: red;
@@ -32,7 +32,6 @@
     top: 0;
   }
 }
-
 
 :root {
   --xiaoai-canvas: #f5f7fb;
@@ -121,8 +120,8 @@ body {
 
 body {
   font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC',
-    'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', '微软雅黑', sans-serif;
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", "微软雅黑", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   margin: 0;
@@ -161,7 +160,6 @@ code {
     }
   }
 }
-
 
 /* Reference-style data surfaces: compact, quiet, no boxed-in-table look. */
 .ep-table,
@@ -206,7 +204,6 @@ code {
   font-size: 11px;
 }
 
-
 .semantic-chip-row {
   display: flex;
   min-width: 0;
@@ -231,7 +228,6 @@ code {
   max-width: 224px;
 }
 
-
 .semantic-overflow-button {
   height: 22px;
   padding: 0 7px;
@@ -246,7 +242,6 @@ code {
   flex: 0 0 auto;
   max-width: none;
 }
-
 
 .chip-detail-card {
   display: flex;
@@ -274,7 +269,6 @@ code {
   color: var(--ep-text-color-secondary);
   font-size: 11px;
 }
-
 
 .semantic-entity-link-icon {
   flex: 0 0 auto;
@@ -374,7 +368,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   gap: 10px;
 }
 
-
 .table-actions {
   display: flex;
   align-items: center;
@@ -415,7 +408,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   width: min(420px, 100%) !important;
 }
 
-
 /* Detail workbench tables sit directly inside their panel instead of nested cards. */
 .scope-panel .data-table-shell {
   border: 0;
@@ -453,7 +445,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 .el-table .el-table__cell {
   font-size: 13px;
 }
-
 
 /* ============ Dialogs and form feedback ============ */
 .ep-dialog,

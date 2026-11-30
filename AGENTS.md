@@ -38,6 +38,9 @@ cd frontend
 pnpm install                              # Install deps
 pnpm build                                # Type check + Build
 pnpm dev                                  # Dev server
+pnpm test                                 # Vitest
+pnpm lint                                 # ESLint (lint:fix to autofix)
+pnpm format                               # Prettier write (format:check in CI)
 ```
 
 ## Testing Requirements (CRITICAL)
@@ -71,7 +74,7 @@ com.dati.<module>/
 ```
 src/
 ├── pages/          # File-based routing (unplugin-vue-router)
-├── components/     # Auto-imported, grouped by <feature>
+├── components/     # Auto-imported, grouped by <feature> (ui/ and ai-elements/ are vendored)
 ├── api/            # http.ts (axios) + types.ts + <feature>.ts
 ├── composables/    # Reusable composition functions
 ├── stores/         # Pinia (setup syntax)

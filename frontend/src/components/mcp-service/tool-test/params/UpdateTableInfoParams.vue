@@ -19,9 +19,7 @@ const {
 } = useTablePicker();
 
 const form = reactive<{ tables: Record<string, any>[] }>({
-  tables: [
-    { data_source_id: "", schema: "", table: "", description: "", aliases: [] },
-  ],
+  tables: [{ data_source_id: "", schema: "", table: "", description: "", aliases: [] }],
 });
 
 const canAddRow = computed(() => {
@@ -114,12 +112,7 @@ defineExpose({
         filterable
         @change="onDsPicked(entry)"
       >
-        <el-option
-          v-for="ds in dataSources"
-          :key="ds.id"
-          :label="ds.name"
-          :value="ds.id"
-        />
+        <el-option v-for="ds in dataSources" :key="ds.id" :label="ds.name" :value="ds.id" />
       </el-select>
 
       <div class="flex gap-2">
@@ -132,14 +125,13 @@ defineExpose({
           class="flex-1 min-w-0"
           :disabled="!entry.data_source_id"
           :loading="tableLoading"
-          @change="entry.table = ''; entry.description = ''; entry.aliases = []"
+          @change="
+            entry.table = '';
+            entry.description = '';
+            entry.aliases = [];
+          "
         >
-          <el-option
-            v-for="s in schemaOptionsFor(entry)"
-            :key="s"
-            :label="s"
-            :value="s"
-          />
+          <el-option v-for="s in schemaOptionsFor(entry)" :key="s" :label="s" :value="s" />
         </el-select>
 
         <el-select

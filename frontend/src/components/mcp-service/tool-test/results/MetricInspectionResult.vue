@@ -18,14 +18,38 @@ const grainLabels = computed(() => ({
     <div class="detail-section">
       <div class="section-caption">{{ t("mcpService.toolTest.metricDefinition") }}</div>
       <dl class="inspection-list">
-        <div><dt>{{ t("mcpService.toolTest.metricId") }}</dt><dd class="font-mono break-all">{{ data.metric.metric_id }}</dd></div>
-        <div><dt>{{ t("mcpService.toolTest.metricCode") }}</dt><dd>{{ data.metric.code }}</dd></div>
-        <div><dt>{{ t("mcpService.toolTest.metricName") }}</dt><dd>{{ data.metric.name }}</dd></div>
-        <div><dt>{{ t("mcpService.toolTest.measureExpression") }}</dt><dd class="font-mono">{{ data.metric.measure_expression || "—" }}</dd></div>
-        <div><dt>{{ t("mcpService.toolTest.factTable") }}</dt><dd class="font-mono">{{ data.metric.fact_table_name || "—" }}</dd></div>
-        <div><dt>{{ t("mcpService.toolTest.metricTimeField") }}</dt><dd class="font-mono">{{ data.metric.time_field || "—" }}</dd></div>
-        <div><dt>{{ t("mcpService.toolTest.availableGrains") }}</dt><dd>{{ data.available_grains.map(grain => grainLabels[grain]).join(" / ") || "—" }}</dd></div>
-        <div><dt>{{ t("mcpService.toolTest.filterableFields") }}</dt><dd class="font-mono">{{ data.filterable_fields.join(", ") || "—" }}</dd></div>
+        <div>
+          <dt>{{ t("mcpService.toolTest.metricId") }}</dt>
+          <dd class="font-mono break-all">{{ data.metric.metric_id }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("mcpService.toolTest.metricCode") }}</dt>
+          <dd>{{ data.metric.code }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("mcpService.toolTest.metricName") }}</dt>
+          <dd>{{ data.metric.name }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("mcpService.toolTest.measureExpression") }}</dt>
+          <dd class="font-mono">{{ data.metric.measure_expression || "—" }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("mcpService.toolTest.factTable") }}</dt>
+          <dd class="font-mono">{{ data.metric.fact_table_name || "—" }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("mcpService.toolTest.metricTimeField") }}</dt>
+          <dd class="font-mono">{{ data.metric.time_field || "—" }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("mcpService.toolTest.availableGrains") }}</dt>
+          <dd>{{ data.available_grains.map((grain) => grainLabels[grain]).join(" / ") || "—" }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("mcpService.toolTest.filterableFields") }}</dt>
+          <dd class="font-mono">{{ data.filterable_fields.join(", ") || "—" }}</dd>
+        </div>
       </dl>
     </div>
 
@@ -33,8 +57,16 @@ const grainLabels = computed(() => ({
       <div class="section-caption">{{ t("mcpService.toolTest.dimensions") }}</div>
       <el-table :data="data.dimensions" border size="small">
         <el-table-column prop="name" :label="t('semantic.name')" min-width="110" />
-        <el-table-column prop="table_name" :label="t('mcpService.toolTest.dimensionTable')" min-width="130" />
-        <el-table-column prop="column" :label="t('mcpService.toolTest.dimensionColumn')" min-width="110" />
+        <el-table-column
+          prop="table_name"
+          :label="t('mcpService.toolTest.dimensionTable')"
+          min-width="130"
+        />
+        <el-table-column
+          prop="column"
+          :label="t('mcpService.toolTest.dimensionColumn')"
+          min-width="110"
+        />
       </el-table>
     </div>
 

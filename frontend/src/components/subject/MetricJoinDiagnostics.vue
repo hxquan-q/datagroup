@@ -14,24 +14,35 @@ const reasons = computed(() => ({
 
 function pathLabel(path: MetricJoinPath) {
   const fact = [path.fact_schema, path.fact_table, path.fact_column].filter(Boolean).join(".");
-  const dimension = [path.dimension_schema, path.dimension_table, path.dimension_column].filter(Boolean).join(".");
+  const dimension = [path.dimension_schema, path.dimension_table, path.dimension_column]
+    .filter(Boolean)
+    .join(".");
   return `${fact} → ${dimension}`;
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
-    <p v-if="!plan.join_paths.length && !plan.join_rejections.length" class="text-sm text-[var(--ep-text-color-secondary)]">
+    <p
+      v-if="!plan.join_paths.length && !plan.join_rejections.length"
+      class="text-sm text-[var(--ep-text-color-secondary)]"
+    >
       {{ t("metric.joinNone") }}
     </p>
     <ul v-if="plan.join_paths.length" class="flex flex-col gap-2">
-      <li v-for="path in plan.join_paths" :key="pathLabel(path)" class="flex flex-wrap items-center gap-2">
+      <li
+        v-for="path in plan.join_paths"
+        :key="pathLabel(path)"
+        class="flex flex-wrap items-center gap-2"
+      >
         <code class="break-all text-xs">{{ pathLabel(path) }}</code>
         <el-tag v-if="path.cardinality" size="small" type="info">{{ path.cardinality }}</el-tag>
       </li>
     </ul>
     <div v-for="rejection in plan.join_rejections" :key="rejection.dimension">
-      <p class="text-sm font-medium text-[var(--ep-color-warning)]">{{ rejection.dimension }}: {{ reasons[rejection.code] }}</p>
+      <p class="text-sm font-medium text-[var(--ep-color-warning)]">
+        {{ rejection.dimension }}: {{ reasons[rejection.code] }}
+      </p>
       <ul v-if="rejection.candidates.length" class="flex flex-col gap-1">
         <li v-for="path in rejection.candidates" :key="pathLabel(path)">
           <code class="break-all text-xs">{{ pathLabel(path) }} ({{ path.cardinality }})</code>
