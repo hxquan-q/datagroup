@@ -1,0 +1,194 @@
+package com.dati.semantic.domain.service;
+
+import com.dati.base.exception.DatiException;
+import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.datasource.repository.po.ColumnInfoPO;
+import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.domain.model.TableRelation;
+import com.dati.semantic.repository.dao.MetricDAO;
+import com.dati.semantic.repository.dao.SubjectDAO;
+import com.dati.semantic.repository.dao.SubjectTableDAO;
+import com.dati.semantic.repository.dao.TableRelationDAO;
+import com.dati.semantic.repository.po.MetricPO;
+import com.dati.semantic.repository.po.SubjectPO;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class DbtImportServiceTest {
+    private static final String YAML = """
+        semantic_models:
+          - name: sales
+            model: ref('orders')
+            defaults:
+              agg_time_dimension: ordered
+            dimensions:
+              - name: ordered
+                type: time
+                expr: ordered_at
+                type_params: {time_granularity: day}
+              - name: channel
+                type: categorical
+            measures:
+              - {name: revenue, agg: sum, expr: amount}
+              - {name: volume, agg: count_distinct, expr: id}
+            entities:
+              - {name: customer, type: foreign, expr: customer_id}
+          - name: customers
+            model: dim.customers
+            entities:
+              - {name: customer, type: primary, expr: id}
+        metrics:
+          - {name: sales_total, label: Sales Total, type: simple, type_params: {measure: revenue}}
+          - {name: orders_count, type: simple, type_params: {measure: {name: volume}}}
+          - {name: average_order, type: ratio, type_params: {numerator: sales_total, denominator: orders_count}}
+        """;
+
+    @Mock SubjectDAO subjects;
+    @Mock SubjectTableDAO tables;
+    @Mock ColumnInfoDAO columns;
+    @Mock MetricDAO metrics;
+    @Mock TableRelationDAO relations;
+    @Mock PermissionService permissions;
+    @Mock MetricService metricService;
+    @Mock TableRelationService relationService;
+    @InjectMocks DbtImportService service;
+
+    @BeforeEach
+    void setUp() {
+        var subject = new SubjectPO();
+        subject.setId("sub");
+        subject.setDatasourceId("ds");
+        when(subjects.findById("sub")).thenReturn(Optional.of(subject));
+        lenient().when(tables.findTablesBySubjectId("sub", Pageable.unpaged())).thenReturn(new PageImpl<>(List.of(
+            table("fact", "sales", "orders"), table("dim", "dim", "customers"))));
+        lenient().when(columns.findByTableIdIn(any())).thenReturn(List.of(column("fact", "ordered_at"),
+            column("fact", "channel"), column("fact", "amount"), column("fact", "id"),
+            column("fact", "customer_id"), column("dim", "id")));
+    }
+
+    @Test
+    void previewsBindingsAndAppliesOnlyTheSelectedRatioAndRelation() {
+        var preview = service.preview("sub", YAML);
+        assertThat(preview.items()).filteredOn(item -> item.status().name().equals("NEW")).hasSize(4);
+        var ratio = preview.items().stream().filter(item -> item.id().equals("metric:average_order")).findFirst().orElseThrow();
+        assertThat(ratio.bindings()).extracting(DbtImportService.Binding::column)
+            .contains("amount", "id", "channel", "ordered_at");
+        verifyNoInteractions(metricService, relationService);
+        service.apply("sub", YAML, preview.token(), List.of("metric:average_order", "relation:sales:customer:customers"));
+        var metric = org.mockito.ArgumentCaptor.forClass(Metric.class);
+        verify(metricService).createMetric(eq("sub"), metric.capture());
+        assertThat(metric.getValue().getNumeratorExpression()).isEqualTo("SUM(f.amount)");
+        assertThat(metric.getValue().getDenominatorExpression()).isEqualTo("COUNT(DISTINCT f.id)");
+        assertThat(metric.getValue().getTimeField()).isEqualTo("ordered_at");
+        assertThat(metric.getValue().getAllowedDimensions()).containsExactly("channel");
+        var relation = org.mockito.ArgumentCaptor.forClass(TableRelation.class);
+        verify(relationService).createRelation(eq("sub"), relation.capture());
+        assertThat(relation.getValue().getCardinality()).isEqualTo("MANY_TO_ONE");
+        assertThat(relation.getValue().getDimensionTableId()).isEqualTo("dim");
+    }
+
+    @Test
+    void updatesMatchingCodesOnlyAfterConfirmationWithoutResettingOperationalLimits() {
+        var existing = new MetricPO();
+        existing.setId("existing");
+        existing.setCode("sales_total");
+        existing.setName("Sales Total");
+        existing.setRevision(2);
+        when(metrics.findBySubjectId("sub")).thenReturn(List.of(existing));
+        var preview = service.preview("sub", YAML);
+        assertThat(preview.items()).filteredOn(item -> item.id().equals("metric:sales_total")).singleElement()
+            .satisfies(item -> {
+                assertThat(item.status()).isEqualTo(DbtImportService.Status.UPDATE);
+                assertThat(item.existingId()).isEqualTo("existing");
+                assertThat(item.existingRevision()).isEqualTo(2);
+            });
+        service.apply("sub", YAML, preview.token(), List.of("metric:sales_total"));
+        var patch = org.mockito.ArgumentCaptor.forClass(Metric.class);
+        verify(metricService).updateMetric(eq("existing"), patch.capture());
+        assertThat(patch.getValue().getTimeout()).isNull();
+        assertThat(patch.getValue().getMaxRows()).isNull();
+        assertThat(patch.getValue().getNumeratorExpression()).isEmpty();
+        verifyNoInteractions(relationService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"sum,SUM(f.amount)", "count,COUNT(f.amount)", "count_distinct,COUNT(DISTINCT f.amount)",
+        "avg,AVG(f.amount)", "min,MIN(f.amount)", "max,MAX(f.amount)"})
+    void compilesSimpleAggregations(String aggregation, String expected) {
+        var yaml = YAML.replace("agg: sum", "agg: " + aggregation);
+        var preview = service.preview("sub", yaml);
+        service.apply("sub", yaml, preview.token(), List.of("metric:sales_total"));
+        var metric = org.mockito.ArgumentCaptor.forClass(Metric.class);
+        verify(metricService).createMetric(eq("sub"), metric.capture());
+        assertThat(metric.getValue().getMeasureExpression()).isEqualTo(expected);
+    }
+
+    @Test
+    void surfacesUnboundAndUnsupportedDefinitionsWithoutDowngradingThem() {
+        String yaml = YAML.replace("expr: amount", "expr: missing_amount")
+            .replace("expr: id}", "expr: \"{{ run_query('SELECT 1') }}\"}");
+        var preview = service.preview("sub", yaml);
+        assertThat(preview.items()).anySatisfy(item ->
+            assertThat(item.issues()).anySatisfy(issue -> assertThat(issue.reference()).isEqualTo("missing_amount")));
+        assertThat(preview.items()).anySatisfy(item ->
+            assertThat(item.issues()).anySatisfy(issue -> assertThat(issue.code()).isEqualTo("UNSUPPORTED_EXPRESSION")));
+        assertThatThrownBy(() -> service.apply("sub", yaml, preview.token(), List.of("metric:average_order")))
+            .isInstanceOf(DatiException.class);
+        verifyNoInteractions(metricService, relationService);
+    }
+
+    @Test
+    void rejectsStalePreviewAndReportsExistingNameConflicts() {
+        var preview = service.preview("sub", YAML);
+        var existing = new MetricPO();
+        existing.setId("existing");
+        existing.setCode("other_code");
+        existing.setName("Sales Total");
+        when(metrics.findBySubjectId("sub")).thenReturn(List.of(existing));
+        var next = service.preview("sub", YAML);
+        assertThat(next.items()).filteredOn(item -> item.id().equals("metric:sales_total")).singleElement()
+            .satisfies(item -> assertThat(item.status().name()).isEqualTo("CONFLICT"));
+        assertThatThrownBy(() -> service.apply("sub", YAML, preview.token(), List.of("metric:sales_total")))
+            .isInstanceOf(DatiException.class);
+        verifyNoInteractions(metricService, relationService);
+    }
+
+    private TableInfoPO table(String id, String schema, String name) {
+        var table = new TableInfoPO();
+        table.setId(id);
+        table.setSchema(schema);
+        table.setName(name);
+        table.setDataSourceId("ds");
+        return table;
+    }
+
+    private ColumnInfoPO column(String id, String name) {
+        var column = new ColumnInfoPO();
+        column.setTableId(id);
+        column.setName(name);
+        return column;
+    }
+}
