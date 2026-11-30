@@ -91,6 +91,7 @@ declare module 'vue' {
     InspectMetricParams: typeof import('./components/mcp-service/tool-test/params/InspectMetricParams.vue')['default']
     ListCellText: typeof import('./components/common/ListCellText.vue')['default']
     ListIdentityCell: typeof import('./components/common/ListIdentityCell.vue')['default']
+    ListPageShell: typeof import('./components/common/ListPageShell.vue')['default']
     ListRowActions: typeof import('./components/common/ListRowActions.vue')['default']
     ListTablesParams: typeof import('./components/mcp-service/tool-test/params/ListTablesParams.vue')['default']
     ListToolbar: typeof import('./components/common/ListToolbar.vue')['default']

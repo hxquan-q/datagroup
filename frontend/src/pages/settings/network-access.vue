@@ -98,14 +98,14 @@ async function check() {
 </script>
 
 <template>
-  <div v-loading="loading" class="list-page network-access-page">
+  <div v-loading="loading" class="list-page detail-page-content network-access-page">
     <header class="page-heading">
       <h1>{{ t("networkAccess.title") }}</h1>
     </header>
     <el-empty v-if="denied" :description="t('common.noPermission')" />
     <template v-else-if="settings">
       <div class="grid gap-4 lg:grid-cols-2">
-        <section class="console-card" aria-labelledby="external-access-title">
+        <section class="console-card detail-page-section" aria-labelledby="external-access-title">
           <h2 id="external-access-title" class="section-title">
             <Globe :size="18" aria-hidden="true" />
             {{ t("networkAccess.advertisedAddress") }}
@@ -149,7 +149,7 @@ async function check() {
             </div>
           </el-form>
         </section>
-        <section class="console-card" aria-labelledby="connectivity-title">
+        <section class="console-card detail-page-section" aria-labelledby="connectivity-title">
           <h2 id="connectivity-title" class="section-title">
             <Activity :size="18" aria-hidden="true" />
             {{ t("networkAccess.connectivity") }}
@@ -200,7 +200,7 @@ async function check() {
           </el-form>
         </section>
       </div>
-      <section class="console-card" aria-labelledby="listener-title">
+      <section class="console-card detail-page-section" aria-labelledby="listener-title">
         <h2 id="listener-title" class="section-title">
           <Network :size="18" aria-hidden="true" />
           {{ t("networkAccess.listen") }}

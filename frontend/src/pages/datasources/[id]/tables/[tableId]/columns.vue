@@ -630,17 +630,19 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="list-page">
-    <DetailPageShell
-      :breadcrumbs="breadcrumbs"
-      :title="t('tableInfo.columnSettings')"
-      :description="tableName"
-    >
-      <template #meta>
-        <span>{{ t("common.dataSource") }}: {{ datasourceName || datasourceId }}</span>
-        <span v-if="tableSchema">{{ t("common.schema") }}: {{ tableSchema }}</span>
-      </template>
-    </DetailPageShell>
+  <ListPageShell>
+    <template #heading>
+      <DetailPageShell
+        :breadcrumbs="breadcrumbs"
+        :title="t('tableInfo.columnSettings')"
+        :description="tableName"
+      >
+        <template #meta>
+          <span>{{ t("common.dataSource") }}: {{ datasourceName || datasourceId }}</span>
+          <span v-if="tableSchema">{{ t("common.schema") }}: {{ tableSchema }}</span>
+        </template>
+      </DetailPageShell>
+    </template>
 
     <SegmentedTabs v-model="section" :tabs="sections" />
 
@@ -1034,5 +1036,5 @@ onMounted(async () => {
         </el-button>
       </div>
     </el-dialog>
-  </div>
+  </ListPageShell>
 </template>

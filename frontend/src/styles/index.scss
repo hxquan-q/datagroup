@@ -352,6 +352,22 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   padding-right: 68px;
 }
 
+@media (width >= 768px) {
+  .table-page {
+    gap: 12px;
+    padding-block-start: 16px;
+  }
+
+  .detail-page-content .detail-page-section {
+    padding-inline: 0;
+    border: 0;
+    border-radius: 0;
+    border-block-start: 1px solid var(--stroke-default);
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
 /* ============ Page Heading ============ */
 .page-heading {
   display: flex;
@@ -431,16 +447,18 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 }
 
 /* Detail workbench tables sit directly inside their panel instead of nested cards. */
-.scope-panel .data-table-shell {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
+@media (width < 768px) {
+  .scope-panel .data-table-shell {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
 
-.scope-panel .data-table-footer {
-  padding-right: 0;
-  padding-left: 0;
+  .scope-panel .data-table-footer {
+    padding-right: 0;
+    padding-left: 0;
+  }
 }
 
 /* ============ Tables ============ */

@@ -189,6 +189,51 @@ const emit = defineEmits<{
   font-size: 14px;
 }
 
+@media (width >= 768px) {
+  :where(.table-page) > .data-table-shell,
+  :where(.detail-page-content .scope-panel)
+    .data-table-shell--compact:not(.ep-dialog *, .ep-drawer *),
+  :where(.detail-page-content)
+    .data-table-shell:not(.data-table-shell--compact, .ep-dialog *, .ep-drawer *) {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+
+    .data-table-toolbar,
+    .data-table-footer {
+      border-inline: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .data-table-toolbar {
+      padding-inline: 0;
+      border-block-start: 0;
+      border-block-end: 1px solid var(--stroke-default);
+      background: transparent;
+    }
+
+    .data-table-footer {
+      min-height: 36px;
+      padding-block: 2px 1px;
+      padding-inline-start: 0;
+      border-block-start: 1px solid var(--stroke-default);
+      border-block-end: 0;
+      background: var(--surface-canvas);
+    }
+
+    .total-text {
+      font-size: var(--font-size-support);
+    }
+
+    &:not(.data-table-shell--frameless, :has(> .data-table-toolbar)) .data-table-body {
+      border-block-start: 1px solid var(--stroke-default);
+    }
+  }
+}
+
 @media (width < 768px) {
   .data-table-footer {
     align-items: stretch;

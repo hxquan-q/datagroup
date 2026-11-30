@@ -159,45 +159,39 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="list-page">
-    <div class="page-heading">
-      <div>
-        <h1>{{ t("mcpService.title") }}</h1>
-        <p>{{ t("mcpService.listSubtitle") }}</p>
+  <ListPageShell :title="t('mcpService.title')" :description="t('mcpService.listSubtitle')">
+    <template #actions>
+      <div class="view-toggle" role="group" :aria-label="t('mcpService.viewToggle')">
+        <button
+          type="button"
+          class="view-toggle-btn"
+          :class="{ active: viewMode === 'table' }"
+          :aria-label="t('mcpService.viewTable')"
+          :aria-pressed="viewMode === 'table'"
+          :title="t('mcpService.viewTable')"
+          @click="viewMode = 'table'"
+        >
+          <Table2 :size="16" />
+        </button>
+        <button
+          type="button"
+          class="view-toggle-btn"
+          :class="{ active: viewMode === 'cards' }"
+          :aria-label="t('mcpService.viewCards')"
+          :aria-pressed="viewMode === 'cards'"
+          :title="t('mcpService.viewCards')"
+          @click="viewMode = 'cards'"
+        >
+          <LayoutGrid :size="16" />
+        </button>
       </div>
-      <div class="heading-actions">
-        <div class="view-toggle" role="group" :aria-label="t('mcpService.viewToggle')">
-          <button
-            type="button"
-            class="view-toggle-btn"
-            :class="{ active: viewMode === 'table' }"
-            :aria-label="t('mcpService.viewTable')"
-            :aria-pressed="viewMode === 'table'"
-            :title="t('mcpService.viewTable')"
-            @click="viewMode = 'table'"
-          >
-            <Table2 :size="16" />
-          </button>
-          <button
-            type="button"
-            class="view-toggle-btn"
-            :class="{ active: viewMode === 'cards' }"
-            :aria-label="t('mcpService.viewCards')"
-            :aria-pressed="viewMode === 'cards'"
-            :title="t('mcpService.viewCards')"
-            @click="viewMode = 'cards'"
-          >
-            <LayoutGrid :size="16" />
-          </button>
-        </div>
-        <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
-          {{ t("common.refresh") }}
-        </el-button>
-        <el-button type="primary" :icon="Plus" @click="handleCreate">
-          {{ t("mcpService.createButton") }}
-        </el-button>
-      </div>
-    </div>
+      <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
+        {{ t("common.refresh") }}
+      </el-button>
+      <el-button type="primary" :icon="Plus" @click="handleCreate">
+        {{ t("mcpService.createButton") }}
+      </el-button>
+    </template>
 
     <DataTableShell
       :loading="loading"
@@ -257,7 +251,7 @@ onMounted(() => {
     />
 
     <McpServiceDialog v-model="dialogVisible" @success="handleDialogSuccess" />
-  </div>
+  </ListPageShell>
 </template>
 
 <style scoped>

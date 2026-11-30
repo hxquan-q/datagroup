@@ -379,9 +379,9 @@ const handleSave = async () => {
 
     <SegmentedTabs v-model="activeTab" :tabs="tabs" class="shrink-0" />
 
-    <main class="detail-main min-w-0 flex-1 min-h-0 overflow-y-auto pr-1 pb-2">
+    <div class="detail-page-content min-w-0 flex-1 min-h-0 overflow-y-auto pr-1 pb-2">
       <div v-if="activeTab === 'basic'" class="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
-        <section class="console-card justify-between">
+        <section class="console-card detail-page-section justify-between">
           <el-form label-position="top" class="detail-form flex flex-col gap-4">
             <el-form-item :label="t('mcpService.serviceCodeWithFormat')" class="!mb-0">
               <ListCellText :value="service?.code" mono class="select-all" />
@@ -434,10 +434,10 @@ const handleSave = async () => {
           </div>
         </section>
 
-        <McpAccessConfigCard :service="service" />
+        <McpAccessConfigCard :service="service" class="detail-page-section" />
       </div>
 
-      <div v-else :class="{ 'scope-panel p-5': activeTab === 'playground' }">
+      <div v-else :class="{ 'scope-panel': activeTab === 'playground' }">
         <RouterView v-slot="{ Component }">
           <component
             :is="Component"
@@ -447,7 +447,7 @@ const handleSave = async () => {
           />
         </RouterView>
       </div>
-    </main>
+    </div>
 
     <el-dialog
       v-model="publishDialogVisible"
@@ -528,12 +528,13 @@ const handleSave = async () => {
   white-space: nowrap;
 }
 
-.panel,
-.scope-panel {
-  border: 1px solid var(--xiaoai-surface-border);
-  border-radius: var(--xiaoai-surface-radius);
-  background: var(--ep-bg-color);
-  box-shadow: var(--xiaoai-surface-shadow);
+@media (width < 768px) {
+  .scope-panel {
+    padding: 20px;
+    border: 1px solid var(--xiaoai-surface-border);
+    border-radius: var(--xiaoai-surface-radius);
+    background: var(--ep-bg-color);
+  }
 }
 
 .panel-heading h2 {
