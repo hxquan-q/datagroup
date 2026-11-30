@@ -61,10 +61,11 @@ class DataGrantControllerTest {
     @Test
     void adminCanCreateGrant() throws Exception {
         when(permissionService.isAdmin("admin")).thenReturn(true);
-        when(userDataGrantDAO.findByUserIdAndGrantKey("u1", "line")).thenReturn(List.of());
+        when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("u1", "line", "ds-1")).thenReturn(List.of());
         UserDataGrantPO saved = new UserDataGrantPO();
         saved.setId("g1");
         saved.setUserId("u1");
+        saved.setDataSourceId("ds-1");
         saved.setGrantKey("line");
         saved.setGrantValue("L1");
         when(userDataGrantDAO.save(any())).thenReturn(saved);
@@ -72,7 +73,7 @@ class DataGrantControllerTest {
         mockMvc.perform(post("/v1/data-grants")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"user_id":"u1","grant_key":"line","grant_value":"L1"}
+                                {"user_id":"u1","data_source_id":"ds-1","grant_key":"line","grant_value":"L1"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value("g1"));
@@ -84,14 +85,15 @@ class DataGrantControllerTest {
         UserDataGrantPO existing = new UserDataGrantPO();
         existing.setId("g1");
         existing.setUserId("u1");
+        existing.setDataSourceId("ds-1");
         existing.setGrantKey("line");
         existing.setGrantValue("L1");
-        when(userDataGrantDAO.findByUserIdAndGrantKey("u1", "line")).thenReturn(List.of(existing));
+        when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("u1", "line", "ds-1")).thenReturn(List.of(existing));
 
         mockMvc.perform(post("/v1/data-grants")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"user_id":"u1","grant_key":"line","grant_value":"L1"}
+                                {"user_id":"u1","data_source_id":"ds-1","grant_key":"line","grant_value":"L1"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value("g1"));

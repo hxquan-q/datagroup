@@ -122,7 +122,7 @@ public class QueryMetricExecutor implements ToolExecutor {
         if (user == null || permissionService.isAdmin(user.getName())) {
             return;
         }
-        List<String> granted = userDataGrantDAO.findByUserIdAndGrantKey(user.getId(), dimension).stream()
+        List<String> granted = userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId(user.getId(), dimension, metric.dataSourceId()).stream()
             .map(UserDataGrantPO::getGrantValue).distinct().toList();
         if (granted.isEmpty()) {
             throw new ToolExecuteException(ToolError.ROW_PERMISSION_DENIED, dimension);

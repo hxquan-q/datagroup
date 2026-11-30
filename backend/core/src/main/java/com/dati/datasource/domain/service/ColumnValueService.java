@@ -5,8 +5,10 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.PageReq;
 import com.dati.config.ColumnValueConfig;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.datasource.repository.dao.ColumnValueDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.ColumnInfoPO;
+import com.dati.datasource.repository.po.ColumnValuePO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
@@ -17,22 +19,27 @@ import com.dati.semantic.repository.po.SemanticSearchDocument;
 import lombok.Data;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * Manages curated column values. Rows are persisted in the relational database, which is the
+ * source of truth; Elasticsearch receives a derived copy for semantic search and can be rebuilt
+ * at any time via {@link #reindexDataSource(String)}.
+ */
 @Service
 public class ColumnValueService {
 
     private final ColumnInfoDAO columnInfoDAO;
     private final TableInfoDAO tableInfoDAO;
+    private final ColumnValueDAO columnValueDAO;
     private final JdbcMetaService jdbcMetaService;
     private final SemanticIndexService semanticIndexService;
     private final ColumnValueConfig columnValueConfig;
@@ -41,18 +48,21 @@ public class ColumnValueService {
     public ColumnValueService(
             ColumnInfoDAO columnInfoDAO,
             TableInfoDAO tableInfoDAO,
+            ColumnValueDAO columnValueDAO,
             JdbcMetaService jdbcMetaService,
             SemanticIndexService semanticIndexService,
             ColumnValueConfig columnValueConfig,
             PermissionService permissionService) {
         this.columnInfoDAO = columnInfoDAO;
         this.tableInfoDAO = tableInfoDAO;
+        this.columnValueDAO = columnValueDAO;
         this.jdbcMetaService = jdbcMetaService;
         this.semanticIndexService = semanticIndexService;
         this.columnValueConfig = columnValueConfig;
         this.permissionService = permissionService;
     }
 
+    @Transactional(rollbackFor = SQLException.class)
     public void extractValues(String datasourceId, String tableId, String columnId, boolean overwrite)
             throws SQLException {
         ColumnPath path = requireColumnInPath(datasourceId, tableId, columnId);
@@ -60,74 +70,44 @@ public class ColumnValueService {
         TableInfoPO tablePO = path.table();
         permissionService.requireDataSource(tablePO.getDataSourceId(), Permission.EDIT);
 
-        String columnName = columnPO.getName();
-
         if (overwrite) {
-            semanticIndexService.deleteByIds(getAllValuesForExtract(columnPO).stream().map(ValueItem::getId).toList());
+            columnValueDAO.deleteByColumnId(columnId);
         }
+        Map<String, ColumnValuePO> existing = columnValueDAO.findByColumnId(columnId).stream()
+            .collect(Collectors.toMap(ColumnValuePO::getValue, Function.identity(), (a, b) -> a));
 
         Integer sampleLimit = columnValueConfig.getColumnValueSampleLimit();
         Integer lengthLimit = columnValueConfig.getColumnValueLengthLimit();
 
         String sql = String.format("SELECT DISTINCT %s FROM %s LIMIT %d",
-                columnName, tablePO.getName(), sampleLimit);
+                columnPO.getName(), tablePO.getName(), sampleLimit);
 
         List<Map<String, Object>> results = jdbcMetaService.executeSql(tablePO.getDataSourceId(), sql);
 
-        Set<String> existingValues = overwrite
-                ? Collections.emptySet()
-                : getAllValuesForExtract(columnPO).stream()
-                        .map(ValueItem::getValue)
-                        .collect(Collectors.toSet());
-
-        List<SemanticSearchDocument> docs = new ArrayList<>();
         for (Map<String, Object> row : results) {
-            Object value = row.get(columnName);
-            if (value != null) {
-                String strValue = value.toString();
-                if (strValue.length() > lengthLimit) {
-                    strValue = strValue.substring(0, lengthLimit);
-                }
-                if (existingValues.contains(strValue)) {
-                    continue;
-                }
-                String id = UUID.randomUUID().toString();
-                EntityReference entity = EntityReference.builder()
-                        .datasourceId(tablePO.getDataSourceId())
-                        .tableId(tableId)
-                        .field(columnName)
-                        .build();
-                SemanticSearchDocument doc = SemanticSearchDocument.builder()
-                        .id(id)
-                        .type(SemanticEntityType.FIELD_VALUE)
-                        .keywords(List.of(strValue))
-                        .entity(entity)
-                        .build();
-                docs.add(doc);
+            Object value = row.get(columnPO.getName());
+            if (value == null) {
+                continue;
             }
-        }
-        semanticIndexService.saveBatch(docs);
-    }
-
-    private List<ValueItem> getAllValuesForExtract(ColumnInfoPO columnPO) {
-        List<SemanticSearchDocument> docs = semanticIndexService.findByTableFieldAndType(
-                columnPO.getTableId(), columnPO.getName(), SemanticEntityType.FIELD_VALUE);
-        return docs.stream().map(ColumnValueService::toValueItem).toList();
-    }
-
-    private static ValueItem toValueItem(SemanticSearchDocument doc) {
-        ValueItem item = new ValueItem();
-        item.setId(doc.getId());
-        List<String> keywords = doc.getKeywords();
-        if (keywords != null && !keywords.isEmpty()) {
-            item.setValue(keywords.getFirst());
-            if (keywords.size() > 1) {
-                item.setSynonyms(keywords.subList(1, keywords.size()));
+            String strValue = value.toString();
+            if (strValue.length() > lengthLimit) {
+                strValue = strValue.substring(0, lengthLimit);
             }
+            if (existing.containsKey(strValue)) {
+                continue;
+            }
+            ColumnValuePO po = new ColumnValuePO();
+            po.setDataSourceId(tablePO.getDataSourceId());
+            po.setTableId(tableId);
+            po.setColumnId(columnId);
+            po.setValue(strValue);
+            columnValueDAO.save(po);
+            existing.put(strValue, po);
         }
-        return item;
+        reindexColumn(columnPO);
     }
 
+    @Transactional
     public void saveValues(String datasourceId, String tableId, String columnId,
                            List<ValueItem> values, List<String> deletedIds) {
         ColumnPath path = requireColumnInPath(datasourceId, tableId, columnId);
@@ -136,55 +116,96 @@ public class ColumnValueService {
         permissionService.requireDataSource(actualDatasourceId, Permission.EDIT);
 
         if (deletedIds != null && !deletedIds.isEmpty()) {
-            semanticIndexService.deleteByIds(deletedIds);
+            List<String> ownedIds = columnValueDAO.findAllById(deletedIds).stream()
+                .filter(po -> Objects.equals(po.getColumnId(), columnId))
+                .map(ColumnValuePO::getId)
+                .toList();
+            columnValueDAO.deleteAllById(ownedIds);
         }
 
-        if (values != null && !values.isEmpty()) {
-            List<SemanticSearchDocument> docs = new ArrayList<>();
+        if (values != null) {
             for (ValueItem item : values) {
-                EntityReference entity = EntityReference.builder()
-                        .datasourceId(actualDatasourceId)
-                        .tableId(columnPO.getTableId())
-                        .field(columnPO.getName())
-                        .build();
-
-                List<String> keywords = new ArrayList<>();
-                keywords.add(item.getValue());
-                if (item.getSynonyms() != null) {
-                    keywords.addAll(item.getSynonyms());
+                ColumnValuePO po;
+                if (item.getId() == null || item.getId().isEmpty()) {
+                    po = new ColumnValuePO();
+                    po.setDataSourceId(actualDatasourceId);
+                    po.setTableId(columnPO.getTableId());
+                    po.setColumnId(columnId);
+                } else {
+                    po = columnValueDAO.findById(item.getId()).orElse(null);
+                    if (po == null || !Objects.equals(po.getColumnId(), columnId)) {
+                        continue;
+                    }
                 }
-
-                String id = (item.getId() == null || item.getId().isEmpty())
-                        ? UUID.randomUUID().toString()
-                        : item.getId();
-
-                SemanticSearchDocument doc = SemanticSearchDocument.builder()
-                        .id(id)
-                        .type(SemanticEntityType.FIELD_VALUE)
-                        .keywords(keywords.stream().distinct().toList())
-                        .entity(entity)
-                        .build();
-                docs.add(doc);
+                po.setValue(item.getValue());
+                po.setSynonyms(item.getSynonyms() == null ? new ArrayList<>() : new ArrayList<>(item.getSynonyms()));
+                columnValueDAO.save(po);
             }
-            semanticIndexService.saveBatch(docs);
         }
+        reindexColumn(columnPO);
     }
 
     public Page<ValueItem> getValues(String datasourceId, String tableId, String columnId,
                                      PageReq pageReq, String keyword) {
         ColumnPath path = requireColumnInPath(datasourceId, tableId, columnId);
-        ColumnInfoPO columnPO = path.column();
         permissionService.requireDataSource(path.table().getDataSourceId(), Permission.VIEW);
 
-        Page<SemanticSearchDocument> docsPage = semanticIndexService.findByTableFieldAndTypePaginated(
-                columnPO.getTableId(),
-                columnPO.getName(),
-                SemanticEntityType.FIELD_VALUE,
-                keyword,
-                pageReq.toPageRequest()
-        );
+        return columnValueDAO.searchByColumnId(columnId,
+            keyword == null || keyword.isBlank() ? null : keyword, pageReq.toPageRequest())
+            .map(ColumnValueService::toValueItem);
+    }
 
-        return docsPage.map(ColumnValueService::toValueItem);
+    /**
+     * Rebuilds the Elasticsearch copy of every curated column value of the data source.
+     * Use after the search index was recreated empty (for example an Elasticsearch upgrade).
+     */
+    @Transactional
+    public int reindexDataSource(String datasourceId) {
+        permissionService.requireDataSource(datasourceId, Permission.EDIT);
+        List<ColumnValuePO> rows = columnValueDAO.findByDataSourceId(datasourceId);
+        List<ColumnInfoPO> columns = rows.stream().map(ColumnValuePO::getColumnId).distinct()
+            .map(id -> columnInfoDAO.findById(id).orElse(null))
+            .filter(Objects::nonNull).toList();
+        int reindexed = 0;
+        for (ColumnInfoPO column : columns) {
+            if (!column.isExtractValueEnabled()) {
+                continue;
+            }
+            reindexColumn(column);
+            reindexed++;
+        }
+        return reindexed;
+    }
+
+    private void reindexColumn(ColumnInfoPO columnPO) {
+        semanticIndexService.deleteByIds(semanticIndexService.findByTableFieldAndType(
+            columnPO.getTableId(), columnPO.getName(), SemanticEntityType.FIELD_VALUE)
+            .stream().map(SemanticSearchDocument::getId).toList());
+        List<SemanticSearchDocument> docs = new ArrayList<>();
+        for (ColumnValuePO po : columnValueDAO.findByColumnId(columnPO.getId())) {
+            List<String> keywords = new ArrayList<>();
+            keywords.add(po.getValue());
+            keywords.addAll(po.getSynonyms() == null ? List.of() : po.getSynonyms());
+            docs.add(SemanticSearchDocument.builder()
+                .id(po.getId())
+                .type(SemanticEntityType.FIELD_VALUE)
+                .keywords(keywords.stream().distinct().toList())
+                .entity(EntityReference.builder()
+                    .datasourceId(po.getDataSourceId())
+                    .tableId(po.getTableId())
+                    .field(columnPO.getName())
+                    .build())
+                .build());
+        }
+        semanticIndexService.saveBatch(docs);
+    }
+
+    private static ValueItem toValueItem(ColumnValuePO po) {
+        ValueItem item = new ValueItem();
+        item.setId(po.getId());
+        item.setValue(po.getValue());
+        item.setSynonyms(po.getSynonyms() == null ? new ArrayList<>() : new ArrayList<>(po.getSynonyms()));
+        return item;
     }
 
     private ColumnPath requireColumnInPath(String datasourceId, String tableId, String columnId) {

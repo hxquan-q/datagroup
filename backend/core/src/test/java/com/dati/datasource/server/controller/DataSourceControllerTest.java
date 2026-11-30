@@ -57,6 +57,9 @@ class DataSourceControllerTest {
     private ObjectMapper objectMapper;
 
     @MockitoBean
+    private com.dati.datasource.domain.service.ColumnValueService columnValueService;
+
+    @MockitoBean
     private DataSourceService dataSourceService;
 
     @MockitoBean

@@ -8,4 +8,6 @@ import java.util.List;
 public interface UserDataGrantDAO extends JpaRepository<UserDataGrantPO, String> {
 
     List<UserDataGrantPO> findByUserIdAndGrantKey(String userId, String grantKey);
+
+    List<UserDataGrantPO> findByUserIdAndGrantKeyAndDataSourceId(String userId, String grantKey, String dataSourceId);
 }

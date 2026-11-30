@@ -7,6 +7,7 @@ import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
 import com.dati.datasource.domain.model.DataSource;
+import com.dati.datasource.domain.service.ColumnValueService;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.datasource.server.assembler.DSAssembler;
 import com.dati.datasource.server.pojo.DatasourceVO;
@@ -35,11 +36,14 @@ import java.util.List;
 @RestController
 @RequestMapping("/v1/data-sources")
 public class DataSourceController {
+    private final com.dati.datasource.domain.service.ColumnValueService columnValueService;
 
     private final DataSourceService dataSourceService;
     private final DSAssembler dsAssembler;
 
-    public DataSourceController(DataSourceService dataSourceService, DSAssembler dsAssembler) {
+    public DataSourceController(DataSourceService dataSourceService, DSAssembler dsAssembler,
+                                com.dati.datasource.domain.service.ColumnValueService columnValueService) {
+        this.columnValueService = columnValueService;
         this.dataSourceService = dataSourceService;
         this.dsAssembler = dsAssembler;
     }
@@ -128,5 +132,11 @@ public class DataSourceController {
             log.error("Failed to get tables for datasource {}", id, e);
             throw new DatiException(ErrorCode.DS_SQL_ERROR, JdbcFailures.conciseMessage(e));
         }
+    }
+
+    /** Rebuilds the Elasticsearch copy of curated column values after the search index was recreated. */
+    @PostMapping("/{id}/column-values/reindex")
+    public java.util.Map<String, Integer> reindexColumnValues(@PathVariable String id) {
+        return java.util.Map.of("columns", columnValueService.reindexDataSource(id));
     }
 }

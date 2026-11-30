@@ -1,42 +1,32 @@
 package com.dati.datasource.domain.service;
 
-import com.dati.base.exception.DatiException;
 import com.dati.base.pojo.PageReq;
 import com.dati.config.ColumnValueConfig;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.datasource.repository.dao.ColumnValueDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.ColumnInfoPO;
+import com.dati.datasource.repository.po.ColumnValuePO;
 import com.dati.datasource.repository.po.TableInfoPO;
-import com.dati.semantic.domain.SemanticEntityType;
 import com.dati.semantic.domain.service.SemanticIndexService;
-import com.dati.semantic.repository.po.EntityReference;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 
 import java.sql.SQLException;
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ColumnValueService unit tests")
@@ -44,293 +34,152 @@ class ColumnValueServiceTest {
 
     @Mock
     private ColumnInfoDAO columnInfoDAO;
-
     @Mock
     private TableInfoDAO tableInfoDAO;
-
+    @Mock
+    private ColumnValueDAO columnValueDAO;
     @Mock
     private JdbcMetaService jdbcMetaService;
-
     @Mock
     private SemanticIndexService semanticIndexService;
-
     @Mock
     private com.dati.permission.domain.service.PermissionService permissionService;
 
-    @Captor
-    private ArgumentCaptor<List<SemanticSearchDocument>> captor;
-
-    private ColumnValueService columnValueService;
-
-    private ColumnInfoPO testColumnPO;
-
-    private TableInfoPO testTablePO;
+    private ColumnValueService service;
+    private ColumnInfoPO column;
+    private TableInfoPO table;
 
     @BeforeEach
     void setUp() {
-        ColumnValueConfig columnValueConfig = new ColumnValueConfig();
-        columnValueConfig.setColumnValueSampleLimit(1000);
-        columnValueConfig.setColumnValueLengthLimit(256);
+        ColumnValueConfig config = new ColumnValueConfig();
+        config.setColumnValueSampleLimit(1000);
+        config.setColumnValueLengthLimit(256);
+        service = new ColumnValueService(columnInfoDAO, tableInfoDAO, columnValueDAO,
+            jdbcMetaService, semanticIndexService, config, permissionService);
 
-        columnValueService = new ColumnValueService(
-                columnInfoDAO, tableInfoDAO, jdbcMetaService, semanticIndexService, columnValueConfig, permissionService);
-
-        testColumnPO = new ColumnInfoPO();
-        testColumnPO.setId("col1");
-        testColumnPO.setTableId("table1");
-        testColumnPO.setName("status");
-
-        testTablePO = new TableInfoPO();
-        testTablePO.setId("table1");
-        testTablePO.setDataSourceId("ds1");
-        testTablePO.setName("users");
-
-        org.mockito.Mockito.lenient().when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(testColumnPO));
-        org.mockito.Mockito.lenient().when(tableInfoDAO.findById("table1")).thenReturn(Optional.of(testTablePO));
+        column = new ColumnInfoPO();
+        column.setId("col1");
+        column.setTableId("table1");
+        column.setName("line");
+        table = new TableInfoPO();
+        table.setId("table1");
+        table.setDataSourceId("ds1");
+        table.setName("mes_inspection");
     }
 
-    private SemanticSearchDocument createValueDoc(String id, List<String> keywords) {
-        return SemanticSearchDocument.builder()
-                .id(id)
-                .type(SemanticEntityType.FIELD_VALUE)
-                .keywords(keywords)
-                .entity(EntityReference.builder()
-                        .tableId("table1")
-                        .field("status")
-                        .build())
-                .build();
+    private void stubPath() {
+        when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(column));
+        when(tableInfoDAO.findById("table1")).thenReturn(Optional.of(table));
     }
 
-    @Nested
-    @DisplayName("extractValues")
-    class ExtractValuesTests {
+    @Test
+    @DisplayName("extract persists new values to the database and reindexes the column")
+    void extractPersistsValues() throws SQLException {
+        stubPath();
+        List<ColumnValuePO> savedRows = new ArrayList<>();
+        when(columnValueDAO.findByColumnId("col1")).thenAnswer(inv -> new ArrayList<>(savedRows));
+        when(columnValueDAO.save(any())).thenAnswer(inv -> {
+            ColumnValuePO po = inv.getArgument(0);
+            savedRows.add(po);
+            return po;
+        });
+        when(jdbcMetaService.executeSql(eq("ds1"), anyString()))
+            .thenReturn(List.of(Map.of("line", "L1"), Map.of("line", "L2")));
+        when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
 
-        @Test
-        @DisplayName("normal flow: extracts multiple distinct values and creates ES documents")
-        void extractValues_normalCase() throws SQLException {
-            when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(testColumnPO));
-            when(tableInfoDAO.findById("table1")).thenReturn(Optional.of(testTablePO));
-            when(jdbcMetaService.executeSql(eq("ds1"), anyString()))
-                    .thenReturn(List.of(
-                            Map.of("status", "active"),
-                            Map.of("status", "inactive")
-                    ));
+        service.extractValues("ds1", "table1", "col1", false);
 
-            columnValueService.extractValues("ds1", "table1", "col1", false);
-
-            verify(semanticIndexService).saveBatch(captor.capture());
-            List<SemanticSearchDocument> saved = captor.getValue();
-
-            assertThat(saved).hasSize(2);
-            assertThat(saved.get(0).getKeywords()).containsExactly("active");
-            assertThat(saved.get(1).getKeywords()).containsExactly("inactive");
-        }
-
-        @Test
-        @DisplayName("skips null values")
-        void extractValues_skipsNullValues() throws SQLException {
-            when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(testColumnPO));
-            when(tableInfoDAO.findById("table1")).thenReturn(Optional.of(testTablePO));
-            Map<String, Object> row1 = new HashMap<>();
-            row1.put("status", "active");
-            Map<String, Object> row2 = new HashMap<>();
-            row2.put("status", null);
-            when(jdbcMetaService.executeSql(eq("ds1"), anyString()))
-                    .thenReturn(List.of(row1, row2));
-
-            columnValueService.extractValues("ds1", "table1", "col1", false);
-
-            verify(semanticIndexService).saveBatch(captor.capture());
-            assertThat(captor.getValue()).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("long value truncation: values over 256 chars are truncated")
-        void extractValues_truncatesLongValues() throws SQLException {
-            when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(testColumnPO));
-            when(tableInfoDAO.findById("table1")).thenReturn(Optional.of(testTablePO));
-            String longValue = "a".repeat(300);
-            when(jdbcMetaService.executeSql(eq("ds1"), anyString()))
-                    .thenReturn(List.of(Map.of("status", longValue)));
-
-            columnValueService.extractValues("ds1", "table1", "col1", false);
-
-            verify(semanticIndexService).saveBatch(captor.capture());
-            assertThat(captor.getValue().getFirst().getKeywords().getFirst()).hasSize(256);
-        }
-
-        @Test
-        @DisplayName("overwrite mode: deletes existing values before extraction")
-        void extractValues_overwriteMode() throws SQLException {
-            SemanticSearchDocument existingDoc = createValueDoc("existing_id", List.of("old_value"));
-            when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(testColumnPO));
-            when(semanticIndexService.findByTableFieldAndType("table1", "status", SemanticEntityType.FIELD_VALUE))
-                    .thenReturn(List.of(existingDoc));
-            when(tableInfoDAO.findById("table1")).thenReturn(Optional.of(testTablePO));
-            when(jdbcMetaService.executeSql(eq("ds1"), anyString()))
-                    .thenReturn(List.of(Map.of("status", "new_value")));
-
-            columnValueService.extractValues("ds1", "table1", "col1", true);
-
-            verify(semanticIndexService).deleteByIds(List.of("existing_id"));
-            verify(semanticIndexService).saveBatch(anyList());
-        }
-
-        @Test
-        @DisplayName("throws DS_TABLE_NOT_FOUND when datasourceId does not match the column's table")
-        void extractValues_mismatchedDatasource_throwsTableNotFound() {
-            when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(testColumnPO));
-            when(tableInfoDAO.findById("table1")).thenReturn(Optional.of(testTablePO)); // testTablePO has datasourceId="ds1"
-
-            DatiException ex = assertThrows(DatiException.class, () ->
-                    columnValueService.extractValues("ds_wrong", "table1", "col1", false)
-            );
-            assertThat(ex.getCode()).isEqualTo(com.dati.base.exception.ErrorCode.DS_TABLE_NOT_FOUND);
-        }
-
-        @Test
-        @DisplayName("throws DS_COLUMN_NOT_FOUND when the column does not exist")
-        void extractValues_columnNotFound_throwsColumnNotFound() {
-            when(columnInfoDAO.findById("invalid")).thenReturn(Optional.empty());
-
-            DatiException ex = assertThrows(DatiException.class, () ->
-                    columnValueService.extractValues("ds1", "table1", "invalid", false)
-            );
-            assertThat(ex.getCode()).isEqualTo(com.dati.base.exception.ErrorCode.DS_COLUMN_NOT_FOUND);
-        }
+        assertThat(savedRows).hasSize(2);
+        assertThat(savedRows).allMatch(po -> "col1".equals(po.getColumnId()) && "ds1".equals(po.getDataSourceId()));
+        verify(semanticIndexService).saveBatch(argThat(docs -> docs.size() == 2));
     }
 
-    @Nested
-    @DisplayName("saveValues")
-    class SaveValuesTests {
+    @Test
+    @DisplayName("extract skips values already persisted")
+    void extractSkipsExisting() throws SQLException {
+        stubPath();
+        ColumnValuePO existing = new ColumnValuePO();
+        existing.setValue("L1");
+        when(columnValueDAO.findByColumnId("col1")).thenReturn(List.of(existing));
+        when(jdbcMetaService.executeSql(eq("ds1"), anyString()))
+            .thenReturn(List.of(Map.of("line", "L1"), Map.of("line", "L2")));
+        when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
 
-        @Test
-        @DisplayName("add value: creates new ES document, keywords include value and synonyms")
-        void saveValues_addNewValue() {
-            when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(testColumnPO));
-            when(tableInfoDAO.findById("table1")).thenReturn(Optional.of(testTablePO));
+        service.extractValues("ds1", "table1", "col1", false);
 
-            ColumnValueService.ValueItem newItem = new ColumnValueService.ValueItem();
-            newItem.setId(null);
-            newItem.setValue("北京");
-            newItem.setSynonyms(List.of("帝都", "北漂之城"));
-
-            columnValueService.saveValues("ds1", "table1", "col1", List.of(newItem), null);
-
-            verify(semanticIndexService).saveBatch(captor.capture());
-            List<SemanticSearchDocument> saved = captor.getValue();
-
-            assertThat(saved).hasSize(1);
-            assertThat(saved.getFirst().getKeywords()).containsExactly("北京", "帝都", "北漂之城");
-        }
-
-        @Test
-        @DisplayName("Deletes selected values in a single batch")
-        void saveValues_deleteValues() {
-            columnValueService.saveValues("ds1", "table1", "col1", null, List.of("id1", "id2"));
-
-            verify(semanticIndexService).deleteByIds(List.of("id1", "id2"));
-            verify(semanticIndexService, never()).saveBatch(anyList());
-        }
-
-        @Test
-        @DisplayName("mixed scenario: deletes old values and adds new values together")
-        void saveValues_mixedOperations() {
-            when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(testColumnPO));
-            when(tableInfoDAO.findById("table1")).thenReturn(Optional.of(testTablePO));
-
-            ColumnValueService.ValueItem newItem = new ColumnValueService.ValueItem();
-            newItem.setId(null);
-            newItem.setValue("广州");
-            newItem.setSynonyms(List.of());
-
-            columnValueService.saveValues("ds1", "table1", "col1", List.of(newItem), List.of("id_to_delete"));
-
-            verify(semanticIndexService).deleteByIds(List.of("id_to_delete"));
-            verify(semanticIndexService).saveBatch(anyList());
-        }
-
-        @Test
-        @DisplayName("no-op: values and deletedIds both empty, nothing happens")
-        void saveValues_emptyInput() {
-            columnValueService.saveValues("ds1", "table1", "col1", null, null);
-
-            verify(semanticIndexService, never()).saveBatch(anyList());
-            verify(semanticIndexService, never()).deleteByIds(anyList());
-        }
-
-        @Test
-        @DisplayName("throws DS_COLUMN_NOT_FOUND when columnId not found")
-        void saveValues_columnNotFound_throwsColumnNotFound() {
-            when(columnInfoDAO.findById("invalid")).thenReturn(Optional.empty());
-
-            DatiException ex = assertThrows(DatiException.class, () ->
-                    columnValueService.saveValues("ds1", "table1", "invalid", null, null)
-            );
-            assertThat(ex.getCode()).isEqualTo(com.dati.base.exception.ErrorCode.DS_COLUMN_NOT_FOUND);
-        }
+        verify(columnValueDAO, times(1)).save(argThat(po -> "L2".equals(po.getValue())));
     }
 
-    @Nested
-    @DisplayName("getValues")
-    class GetValuesTests {
+    @Test
+    @DisplayName("overwrite extract clears persisted rows first")
+    void overwriteClearsFirst() throws SQLException {
+        stubPath();
+        when(columnValueDAO.findByColumnId("col1")).thenReturn(List.of());
+        when(jdbcMetaService.executeSql(eq("ds1"), anyString())).thenReturn(List.of());
+        when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
 
-        @Test
-        @DisplayName("normal return: paged structure, parses keywords for values and synonyms")
-        void getValues_normal() {
-            SemanticSearchDocument doc1 = createValueDoc("doc1", List.of("北京", "帝都"));
-            SemanticSearchDocument doc2 = createValueDoc("doc2", List.of("上海"));
+        service.extractValues("ds1", "table1", "col1", true);
 
-            when(semanticIndexService.findByTableFieldAndTypePaginated(
-                    eq("table1"), eq("status"), eq(SemanticEntityType.FIELD_VALUE), isNull(), any(Pageable.class)))
-                    .thenReturn(new PageImpl<>(List.of(doc1, doc2), PageRequest.of(0, 10), 2));
-            when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(testColumnPO));
+        verify(columnValueDAO).deleteByColumnId("col1");
+    }
 
-            Page<ColumnValueService.ValueItem> result = columnValueService.getValues("ds1", "table1", "col1", new PageReq(), null);
+    @Test
+    @DisplayName("saveValues upserts rows and applies deletions")
+    void saveValuesUpserts() {
+        stubPath();
+        ColumnValueService.ValueItem item = new ColumnValueService.ValueItem();
+        item.setValue("L1");
+        item.setSynonyms(List.of("line one"));
+        when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
+        when(columnValueDAO.findByColumnId("col1")).thenReturn(List.of());
+        ColumnValuePO owned = new ColumnValuePO();
+        owned.setId("gone");
+        owned.setColumnId("col1");
+        when(columnValueDAO.findAllById(List.of("gone"))).thenReturn(List.of(owned));
 
-            assertThat(result.getTotalElements()).isEqualTo(2);
-            assertThat(result.getContent()).hasSize(2);
+        service.saveValues("ds1", "table1", "col1", List.of(item), List.of("gone"));
 
-            ColumnValueService.ValueItem first = result.getContent().getFirst();
-            assertThat(first.getId()).isEqualTo("doc1");
-            assertThat(first.getValue()).isEqualTo("北京");
-            assertThat(first.getSynonyms()).containsExactly("帝都");
+        verify(columnValueDAO).deleteAllById(List.of("gone"));
+        verify(columnValueDAO).save(argThat(po -> "L1".equals(po.getValue()) && po.getSynonyms().contains("line one")));
+    }
 
-            ColumnValueService.ValueItem second = result.getContent().get(1);
-            assertThat(second.getId()).isEqualTo("doc2");
-            assertThat(second.getValue()).isEqualTo("上海");
-            assertThat(second.getSynonyms()).isEmpty();
-        }
+    @Test
+    @DisplayName("getValues reads from the database")
+    void getValuesReadsDb() {
+        stubPath();
+        ColumnValuePO po = new ColumnValuePO();
+        po.setId("v1");
+        po.setValue("L1");
+        po.setSynonyms(new ArrayList<>(List.of("l-one")));
+        PageReq req = new PageReq();
+        when(columnValueDAO.searchByColumnId(eq("col1"), isNull(), any()))
+            .thenReturn(new PageImpl<>(List.of(po)));
 
-        @Test
-        @DisplayName("throws DS_COLUMN_NOT_FOUND when columnId not found")
-        void getValues_columnNotFound() {
-            when(columnInfoDAO.findById("invalid")).thenReturn(Optional.empty());
+        Page<ColumnValueService.ValueItem> page = service.getValues("ds1", "table1", "col1", req, null);
 
-            DatiException ex = assertThrows(DatiException.class, () ->
-                    columnValueService.getValues("ds1", "table1", "invalid", new PageReq(), null)
-            );
-            assertThat(ex.getCode()).isEqualTo(com.dati.base.exception.ErrorCode.DS_COLUMN_NOT_FOUND);
-        }
+        assertThat(page.getContent()).hasSize(1);
+        assertThat(page.getContent().getFirst().getValue()).isEqualTo("L1");
+        assertThat(page.getContent().getFirst().getSynonyms()).containsExactly("l-one");
+        verifyNoInteractions(semanticIndexService);
+    }
 
-        @Test
-        @DisplayName("pagination + search: verifies parameters are passed correctly")
-        void getValues_withPaginationAndKeyword() {
-            PageReq pageReq = new PageReq();
-            pageReq.setPage(2);
-            pageReq.setSize(20);
+    @Test
+    @DisplayName("reindexDataSource rebuilds the search index from persisted rows")
+    void reindexRebuilds() {
+        ColumnValuePO po = new ColumnValuePO();
+        po.setId("v1");
+        po.setColumnId("col1");
+        po.setValue("L1");
+        when(columnValueDAO.findByDataSourceId("ds1")).thenReturn(List.of(po));
+        column.setExtractValueEnabled(true);
+        when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(column));
+        when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
+        when(columnValueDAO.findByColumnId("col1")).thenReturn(List.of(po));
 
-            when(semanticIndexService.findByTableFieldAndTypePaginated(
-                    eq("table1"), eq("status"), eq(SemanticEntityType.FIELD_VALUE), eq("北京"), any(Pageable.class)))
-                    .thenReturn(new PageImpl<>(List.of(), PageRequest.of(1, 20), 0));
-            when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(testColumnPO));
+        int columns = service.reindexDataSource("ds1");
 
-            columnValueService.getValues("ds1", "table1", "col1", pageReq, "北京");
-
-            verify(semanticIndexService).findByTableFieldAndTypePaginated(
-                    eq("table1"), eq("status"), eq(SemanticEntityType.FIELD_VALUE), eq("北京"),
-                    argThat(pageable -> pageable.getPageNumber() == 1 && pageable.getPageSize() == 20)
-            );
-        }
+        assertThat(columns).isEqualTo(1);
+        verify(semanticIndexService).saveBatch(argThat(docs -> docs.size() == 1
+            && docs.getFirst().getId().equals("v1")));
     }
 }

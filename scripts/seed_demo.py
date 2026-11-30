@@ -308,9 +308,15 @@ def seed_metric_and_grants(token, sub_id, svc_id):
         hit = next((u for u in briefs if u.get("name") == "operator"), None)
         op_id = hit and hit.get("id")
     if op_id:
-        _, err = api("POST", "/v1/data-grants", {
-            "user_id": op_id, "grant_key": "line", "grant_value": "L1",
-        }, token=token)
+        ds_id = paged_get("/v1/data-sources?page=1&page_size=100", token).get("data", [])
+        ds_id = next((d["id"] for d in ds_id if d.get("name") == "mes"), None)
+        if not ds_id:
+            log("WARN: datasource mes not found, data grant skipped")
+        else:
+            _, err = api("POST", "/v1/data-grants", {
+                "user_id": op_id, "data_source_id": ds_id,
+                "grant_key": "line", "grant_value": "L1",
+            }, token=token)
         if err is None:
             log("operator granted line=L1 (L2 rows must be invisible)")
         _, err = api("POST", f"/v1/acls/MCP_SERVICE/{svc_id}", {
