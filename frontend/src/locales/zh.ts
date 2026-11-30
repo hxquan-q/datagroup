@@ -787,6 +787,10 @@ export default {
   },
 
   playground: {
+    emptyTitle: "试炼场",
+    suggestion1: "有哪些表？",
+    suggestion2: "一次通过率是多少？",
+    suggestion3: "按产线分组看一次通过率",
     hint: "使用已发布版本的真实工具回答，支持多轮对话",
     empty: "输入问题开始试玩，例如：有哪些表？订单量是多少？",
     placeholder: "输入问题，Enter 发送，Shift+Enter 换行",
@@ -883,7 +887,7 @@ export default {
       prompts: "Prompts",
       version: "版本管理",
       usageStats: "用量统计",
-      playground: "试玩台",
+      playground: "试炼场",
     },
     stats: {
       title: "用量统计",
