@@ -31,6 +31,7 @@ import static org.mockito.Mockito.*;
 class PlaygroundChatServiceTest {
 
     private final LlmChatClient llmClient = mock(LlmChatClient.class);
+    private final PlaygroundLlmClientFactory clientFactory = mock(PlaygroundLlmClientFactory.class);
     private final McpServiceDAO mcpServiceDAO = mock(McpServiceDAO.class);
     private final McpServiceSnapshotDAO snapshotDAO = mock(McpServiceSnapshotDAO.class);
     private final ToolDefinitionConverter toolDefinitionConverter = mock(ToolDefinitionConverter.class);
@@ -45,7 +46,7 @@ class PlaygroundChatServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PlaygroundChatService(llmClient, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
+        service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
             snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService, 6);
 
         servicePO = TestFixtures.createTestMcpServicePO();
@@ -53,6 +54,7 @@ class PlaygroundChatServiceTest {
         content = TestFixtures.createTestSnapshotContent();
 
         when(llmClient.configured()).thenReturn(true);
+        lenient().when(clientFactory.create(any())).thenReturn(llmClient);
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(servicePO));
         when(snapshotDAO.findById("snap-1")).thenReturn(Optional.of(TestFixtures.createTestSnapshotPO()));
         when(toolDefinitionConverter.convert(any(), eq(false))).thenReturn(List.of(
@@ -86,7 +88,7 @@ class PlaygroundChatServiceTest {
     @DisplayName("chat: tool call round executes through the pipeline and feeds the result back")
     void chat_toolRound() {
         when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
-        service = new PlaygroundChatService(llmClient, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
+        service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
             snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService, 6);
 
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of("keyword", "order"));
@@ -117,7 +119,7 @@ class PlaygroundChatServiceTest {
     @DisplayName("chat: tool execution failure is captured in the trace instead of crashing the round")
     void chat_toolFailure() {
         when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
-        service = new PlaygroundChatService(llmClient, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
+        service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
             snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService, 6);
 
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of());
@@ -168,7 +170,7 @@ class PlaygroundChatServiceTest {
     @DisplayName("chat: exceeding max rounds raises MS024")
     void chat_roundsExceeded() {
         when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
-        service = new PlaygroundChatService(llmClient, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
+        service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
             snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService, 2);
 
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("c", "search_metadata", Map.of());

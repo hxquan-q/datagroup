@@ -775,6 +775,8 @@ export default {
   },
 
   playground: {
+    modelPicker: "模型",
+    defaultModel: "默认模型",
     copy: "复制",
     retry: "重试",
     stop: "停止",

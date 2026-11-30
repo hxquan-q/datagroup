@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Check, Copy, FlaskConical, RotateCcw } from "@lucide/vue";
 import { notifyError } from "~/api/http";
+import { listModels, type ModelVO } from "~/api/assistantChat";
 import {
   streamPlaygroundChat,
   type PlaygroundHistoryMessage,
@@ -27,6 +28,15 @@ interface ChatTurn {
 }
 
 const turns = ref<ChatTurn[]>([]);
+const models = ref<ModelVO[]>([]);
+const selectedModelId = ref("");
+(async () => {
+  try {
+    models.value = ((await listModels()) as unknown as ModelVO[]).filter(m => m.enabled !== false);
+    const def = models.value.find(m => m.is_default);
+    if (def) selectedModelId.value = def.id;
+  } catch { /* model list unavailable (non-admin) — fall back to server default */ }
+})();
 const input = ref("");
 const sending = ref(false);
 const composerRevision = ref(0);
@@ -87,7 +97,7 @@ async function handleSend(text?: string) {
       onError: (message) => {
         failed = message;
       },
-    }, activeAbort.signal);
+    }, activeAbort.signal, selectedModelId.value || undefined);
     if (failed) {
       throw new Error(failed);
     }
@@ -222,7 +232,18 @@ function handleRetry(turnIdx: number) {
           :placeholder="t('playground.placeholder')"
         />
       </PromptInputBody>
-      <PromptInputFooter class="justify-end">
+      <PromptInputFooter>
+        <div v-if="models.length" class="flex items-center">
+          <select
+            v-model="selectedModelId"
+            class="h-7 rounded-md border border-[var(--ep-border-color)] bg-transparent px-1.5 text-xs text-[var(--ep-text-color-secondary)] cursor-pointer"
+            :aria-label="t('playground.modelPicker')"
+          >
+            <option value="">{{ t("playground.defaultModel") }}</option>
+            <option v-for="m in models" :key="m.id" :value="m.id">{{ m.model_name }}</option>
+          </select>
+        </div>
+        <div class="flex-1" />
         <button
           v-if="sending"
           type="button"

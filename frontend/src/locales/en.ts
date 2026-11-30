@@ -775,6 +775,8 @@ export default {
   },
 
   playground: {
+    modelPicker: "Model",
+    defaultModel: "Default model",
     copy: "Copy",
     retry: "Retry",
     stop: "Stop",
