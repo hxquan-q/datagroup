@@ -41,7 +41,7 @@ onMounted(checkAccess);
 </script>
 
 <template>
-  <section class="list-page max-w-5xl">
+  <section class="list-page">
     <header class="page-heading">
       <div>
         <h1>{{ t("assistantSettings.title") }}</h1>
