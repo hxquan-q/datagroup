@@ -64,6 +64,10 @@ async function handleSend(text?: string) {
   try {
     let failed: string | null = null;
     await streamPlaygroundChat(props.serviceId, message, history, {
+      onDelta: (piece) => {
+        if (!assistantTurn()) return;
+        assistantTurn()!.content += piece;
+      },
       onTrace: (trace) => {
         if (!assistantTurn()) return;
         assistantTurn()!.toolCalls!.push({

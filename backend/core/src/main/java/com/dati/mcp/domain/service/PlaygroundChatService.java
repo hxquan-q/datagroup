@@ -96,6 +96,13 @@ public class PlaygroundChatService {
     /** Chat variant reporting each executed tool call as it completes, for streaming UIs. */
     public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message,
                                  java.util.function.Consumer<ToolTrace> onToolTrace) {
+        return chat(serviceId, history, message, onToolTrace, delta -> { });
+    }
+
+    /** Streaming chat variant: also reports each content delta as it arrives. */
+    public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message,
+                                 java.util.function.Consumer<ToolTrace> onToolTrace,
+                                 java.util.function.Consumer<String> onDelta) {
         if (!llmClient.configured()) {
             throw new DatiException(ErrorCode.MS_LLM_NOT_CONFIGURED);
         }
@@ -125,7 +132,7 @@ public class PlaygroundChatService {
 
         List<ToolTrace> traces = new ArrayList<>();
         for (int round = 0; round < maxRounds; round++) {
-            LlmChatClient.ChatOutcome outcome = llmClient.chat(messages, tools);
+            LlmChatClient.ChatOutcome outcome = llmClient.chatStreaming(messages, tools, onDelta);
             if (!outcome.toolCalls().isEmpty()) {
                 log.info("Playground round {}: {}", round, outcome.toolCalls().stream()
                     .map(LlmChatClient.ToolCall::name).toList());

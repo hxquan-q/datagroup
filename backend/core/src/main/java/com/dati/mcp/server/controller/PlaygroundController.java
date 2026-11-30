@@ -71,7 +71,8 @@ public class PlaygroundController {
                         "name", trace.name(),
                         "arguments", trace.arguments(),
                         "success", trace.success(),
-                        "preview", trace.resultPreview() == null ? "" : trace.resultPreview()))));
+                        "preview", trace.resultPreview() == null ? "" : trace.resultPreview()))),
+                    delta -> send(emitter, "delta", JsonUtils.toJson(Map.of("text", delta))));
                 List<PlaygroundChatResponse.ToolCallTrace> traces = result.toolCalls().stream()
                     .map(trace -> new PlaygroundChatResponse.ToolCallTrace(
                         trace.name(), trace.arguments(), trace.success(), trace.resultPreview()))
