@@ -287,7 +287,7 @@ export function useAssistantChat(options: Options) {
     if (!id) return;
     rerunning.value.add(queryId);
     try {
-      const results = await rerunAssistantQuery(id, turnId, queryId);
+      const results = await rerunAssistantQuery(id, turnId, queryId, options.mode);
       if (current.value === id) rerunResults.value[queryId] = results;
     } catch (error) {
       notifyError(error, t("common.operationFailed"));

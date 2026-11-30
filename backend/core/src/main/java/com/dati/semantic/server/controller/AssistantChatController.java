@@ -195,11 +195,17 @@ public class AssistantChatController {
     @ApiResponse(responseCode = "400", description = "MCP queries are disabled",
         content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @PostMapping("/sessions/{id}/turns/{turnId}/queries/{queryId}")
-    public WebAsyncTask<ResponseEntity<List<QueryResult>>> rerunQuery(@PathVariable String id, @PathVariable String turnId,
-                                                                      @PathVariable String queryId) {
+    public WebAsyncTask<ResponseEntity<List<QueryResult>>> rerunQuery(
+            @PathVariable String id,
+            @PathVariable String turnId,
+            @PathVariable String queryId,
+            @RequestParam(name = "scope", required = false) String scope) {
         String userId = actor();
         var user = RequestContext.getUser();
-        var behavior = config.behavior();
+        String normalized = AssistantConfigService.normalizeScope(scope);
+        var behavior = AssistantConfigService.SCOPE_CHAT.equals(normalized)
+            ? config.behavior()
+            : config.behavior(normalized);
         if (!behavior.mcpEnabled()) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "MCP queries are disabled");
         }

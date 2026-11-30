@@ -124,9 +124,16 @@ export const cancelAssistantTurn = (id: string, attemptId?: string) =>
     `${conversationUrl(id)}/active-turn`,
     attemptId === undefined ? undefined : { attempt_id: attemptId },
   );
-export const rerunAssistantQuery = (conversationId: string, turnId: string, queryId: string) =>
+export const rerunAssistantQuery = (
+  conversationId: string,
+  turnId: string,
+  queryId: string,
+  scope?: AssistantBehaviorScope,
+) =>
   post<AssistantResult[]>(
-    `${conversationUrl(conversationId)}/turns/${encodeURIComponent(turnId)}/queries/${encodeURIComponent(queryId)}`,
+    `${conversationUrl(conversationId)}/turns/${encodeURIComponent(turnId)}/queries/${encodeURIComponent(queryId)}${
+      scope ? `?scope=${encodeURIComponent(scope)}` : ""
+    }`,
     undefined,
     undefined,
     CLIENT_TIMEOUT,
