@@ -1,12 +1,13 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.datasource.domain.model.ColumnDef;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.datasource.domain.service.TableMetadataService;
 import com.dati.datasource.domain.service.TableMetadataService.TableMeta;
 import com.dati.semantic.domain.SemanticEntityType;
 import com.dati.semantic.repository.dao.TermRelationDAO;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchDocument;
 import com.dati.semantic.repository.po.TermRelationPO;
 import org.springframework.stereotype.Service;
 
@@ -29,13 +30,13 @@ public class SemanticSearchService {
 
     private static final int MAX_RESULTS = 50;
 
-    private final SemanticIndexService semanticIndexService;
+    private final SemanticSearchEngine semanticIndexService;
     private final TermRelationDAO termRelationDAO;
     private final TableMetadataService tableMetadataService;
     private final DataSourceService dataSourceService;
     private final TermService termService;
 
-    public SemanticSearchService(SemanticIndexService semanticIndexService,
+    public SemanticSearchService(SemanticSearchEngine semanticIndexService,
                                   TermRelationDAO termRelationDAO,
                                   TableMetadataService tableMetadataService,
                                   DataSourceService dataSourceService,
@@ -143,7 +144,7 @@ public class SemanticSearchService {
                     String id = doc.getId();
                     if (id != null && id.startsWith("term:")) terms.add(id.substring(5));
                 }
-                case SUBJECT -> {}
+                case SUBJECT, METRIC -> {}
             }
         }
         return new DocumentHits(tables, terms);

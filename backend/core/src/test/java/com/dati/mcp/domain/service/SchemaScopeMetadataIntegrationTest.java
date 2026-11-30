@@ -22,7 +22,7 @@ import com.dati.mcp.domain.model.param.GetTableInfoArgs;
 import com.dati.mcp.domain.model.param.ListTablesArgs;
 import com.dati.mcp.server.pojo.TableListData;
 import com.dati.mcp.server.pojo.TableMetadata;
-import com.dati.semantic.domain.service.SemanticIndexService;
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.domain.service.TermService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,7 +63,7 @@ class SchemaScopeMetadataIntegrationTest {
     private ColumnInfoDAO columnInfoDAO;
 
     @Mock
-    private SemanticIndexService semanticIndexService;
+    private SemanticSearchEngine semanticIndexService;
 
     @Mock
     private McpServiceDataScopeService dataScopeService;

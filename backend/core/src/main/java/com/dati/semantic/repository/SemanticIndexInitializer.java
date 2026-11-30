@@ -1,10 +1,11 @@
 package com.dati.semantic.repository;
 
 import com.dati.config.ElasticsearchAnalyzerConfig;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.repository.po.ElasticsearchDocument;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.IndexOperations;
 import org.springframework.stereotype.Component;
@@ -15,11 +16,12 @@ import java.util.Map;
  * Creates the semantic search index with the configured analyzers if it does not exist yet.
  *
  * <p>Index creation is taken over from Spring Data Elasticsearch ({@code @Document(createIndex = false)}
- * on {@link SemanticSearchDocument}) because the analyzer implementation depends on runtime
+ * on {@link ElasticsearchDocument}) because the analyzer implementation depends on runtime
  * configuration ({@link ElasticsearchAnalyzerConfig}) and cannot be expressed in annotations.</p>
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "xiaoai.search.engine", havingValue = "elasticsearch")
 public class SemanticIndexInitializer {
 
     private final ObjectProvider<ElasticsearchOperations> operationsProvider;
@@ -39,7 +41,7 @@ public class SemanticIndexInitializer {
             return;
         }
 
-        IndexOperations indexOps = operations.indexOps(SemanticSearchDocument.class);
+        IndexOperations indexOps = operations.indexOps(ElasticsearchDocument.class);
         if (indexOps.exists()) {
             reportExistingIndexState(indexOps, indexOps.getIndexCoordinates().getIndexName());
         } else {
@@ -48,7 +50,7 @@ public class SemanticIndexInitializer {
     }
 
     public void recreateIndex() {
-        IndexOperations indexOps = operationsProvider.getObject().indexOps(SemanticSearchDocument.class);
+        IndexOperations indexOps = operationsProvider.getObject().indexOps(ElasticsearchDocument.class);
         if (indexOps.exists() && !indexOps.delete()) {
             throw new IllegalStateException("Semantic search index deletion was not acknowledged");
         }

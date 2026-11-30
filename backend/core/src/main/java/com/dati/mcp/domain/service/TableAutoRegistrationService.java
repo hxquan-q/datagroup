@@ -15,9 +15,9 @@ import com.dati.db.Column;
 import com.dati.db.Table;
 import com.dati.db.analysis.TableRef;
 import com.dati.semantic.domain.SemanticEntityType;
-import com.dati.semantic.domain.service.SemanticIndexService;
-import com.dati.semantic.repository.po.EntityReference;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchEngine;
+import com.dati.semantic.search.EntityReference;
+import com.dati.semantic.search.SemanticSearchDocument;
 import jakarta.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -37,12 +37,12 @@ public class TableAutoRegistrationService {
     private final TableInfoDAO tableInfoDAO;
     private final ColumnInfoDAO columnInfoDAO;
     private final JdbcMetaService jdbcMetaService;
-    private final SemanticIndexService semanticIndexService;
+    private final SemanticSearchEngine semanticIndexService;
 
     public TableAutoRegistrationService(TableInfoDAO tableInfoDAO,
                                         ColumnInfoDAO columnInfoDAO,
                                         JdbcMetaService jdbcMetaService,
-                                        SemanticIndexService semanticIndexService) {
+                                        SemanticSearchEngine semanticIndexService) {
         this.tableInfoDAO = tableInfoDAO;
         this.columnInfoDAO = columnInfoDAO;
         this.jdbcMetaService = jdbcMetaService;

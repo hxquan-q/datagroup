@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
@@ -20,7 +21,7 @@ import com.dati.semantic.domain.model.TableRelationRecommendation;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchDocument;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.TableRelationPO;
 import org.junit.jupiter.api.AfterEach;
@@ -53,7 +54,7 @@ class TableRelationRecommendationServiceTest {
     @Mock private SubjectTableDAO subjectTableDAO;
     @Mock private TableRelationDAO tableRelationDAO;
     @Mock private ColumnInfoDAO columnInfoDAO;
-    @Mock private SemanticIndexService semanticIndexService;
+    @Mock private SemanticSearchEngine semanticIndexService;
     @Mock private DataSourceDAO dataSourceDAO;
     @Mock private TableForeignKeyDAO tableForeignKeyDAO;
     @Mock private PermissionService permissionService;

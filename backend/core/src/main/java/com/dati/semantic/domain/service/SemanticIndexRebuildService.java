@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
@@ -13,11 +14,11 @@ import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.ColumnValuePO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.semantic.repository.SemanticIndexInitializer;
 import com.dati.semantic.repository.dao.SubjectDAO;
+import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.TermDAO;
 import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchDocument;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -44,22 +45,22 @@ public class SemanticIndexRebuildService {
     private final TableInfoDAO tableInfoDAO;
     private final ColumnInfoDAO columnInfoDAO;
     private final TermDAO termDAO;
+    private final MetricDAO metricDAO;
     private final ColumnValueDAO columnValueDAO;
-    private final SemanticIndexService semanticIndexService;
-    private final SemanticIndexInitializer indexInitializer;
+    private final SemanticSearchEngine semanticIndexService;
     private final PermissionService permissionService;
 
     public SemanticIndexRebuildService(SubjectDAO subjectDAO, TableInfoDAO tableInfoDAO, ColumnInfoDAO columnInfoDAO,
-                                       TermDAO termDAO, ColumnValueDAO columnValueDAO,
-                                       SemanticIndexService semanticIndexService, SemanticIndexInitializer indexInitializer,
+                                       TermDAO termDAO, MetricDAO metricDAO, ColumnValueDAO columnValueDAO,
+                                       SemanticSearchEngine semanticIndexService,
                                        PermissionService permissionService) {
         this.subjectDAO = subjectDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.columnInfoDAO = columnInfoDAO;
         this.termDAO = termDAO;
+        this.metricDAO = metricDAO;
         this.columnValueDAO = columnValueDAO;
         this.semanticIndexService = semanticIndexService;
-        this.indexInitializer = indexInitializer;
         this.permissionService = permissionService;
     }
 
@@ -75,15 +76,16 @@ public class SemanticIndexRebuildService {
         return rebuildIndex();
     }
 
-    private synchronized RebuildResult rebuildIndex() {
+    public synchronized RebuildResult rebuildIndex() {
         try {
-            indexInitializer.recreateIndex();
+            semanticIndexService.reset();
             RebuildResult result = new RebuildResult(
                     writePages(subjectDAO::findAll, rows -> resourceDocuments(rows, SemanticDocumentMapper::fromSubject)),
                     writePages(tableInfoDAO::findAll, rows -> resourceDocuments(rows, SemanticDocumentMapper::fromTable)),
                     writePages(columnInfoDAO::findAll, this::fieldDocuments),
                     writePages(termDAO::findAll, rows -> resourceDocuments(rows, SemanticDocumentMapper::fromTerm)),
                     writePages(columnValueDAO::findAll, this::fieldValueDocuments));
+            writePages(metricDAO::findAll, rows -> resourceDocuments(rows, SemanticDocumentMapper::fromMetric));
             log.info("Semantic index rebuild completed: {}", result);
             return result;
         } catch (RuntimeException e) {

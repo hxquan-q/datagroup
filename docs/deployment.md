@@ -23,6 +23,10 @@ XIAOAI runs as two container services via Docker Compose, configured by default 
 
 ---
 
+### Search Engine Selection
+
+A standalone app defaults to `xiaoai.search.engine=embedded` (`XIAOAI_SEARCH_ENGINE=embedded`). It needs no Elasticsearch service or credentials, and rebuilds its process-local index from the metadata database on startup. It is intended for single-instance deployments. The bundled two-service Compose stack explicitly opts into `elasticsearch` to retain its persistent search index.
+
 ## Quick Start
 
 Enter the project root directory:

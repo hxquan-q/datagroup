@@ -14,11 +14,11 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.db.Column;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.SemanticEntityType;
-import com.dati.semantic.domain.service.SemanticIndexService;
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
-import com.dati.semantic.repository.po.EntityReference;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.EntityReference;
+import com.dati.semantic.search.SemanticSearchDocument;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -60,7 +60,7 @@ class ColumnServiceTest {
     private JdbcMetaService jdbcMetaService;
 
     @Mock
-    private SemanticIndexService semanticIndexService;
+    private SemanticSearchEngine semanticIndexService;
 
     @Mock
     private PermissionService permissionService;

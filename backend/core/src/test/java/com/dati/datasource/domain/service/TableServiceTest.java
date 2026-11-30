@@ -18,7 +18,7 @@ import com.dati.db.Column;
 import com.dati.db.Table;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.semantic.domain.service.SemanticIndexService;
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,7 +65,7 @@ class TableServiceTest {
     private JdbcMetaService jdbcMetaService;
 
     @Mock
-    private SemanticIndexService semanticIndexService;
+    private SemanticSearchEngine semanticIndexService;
 
     @Mock
     private PermissionService permissionService;

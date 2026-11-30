@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
@@ -18,7 +19,7 @@ import com.dati.semantic.domain.model.TableRelationRecommendation;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchDocument;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.TableRelationPO;
 import org.springframework.data.domain.PageRequest;
@@ -46,13 +47,13 @@ public class TableRelationRecommendationService {
     private final TableRelationDAO tableRelationDAO;
     private final ColumnInfoDAO columnInfoDAO;
     private final TableForeignKeyDAO tableForeignKeyDAO;
-    private final SemanticIndexService semanticIndexService;
+    private final SemanticSearchEngine semanticIndexService;
     private final DataSourceDAO dataSourceDAO;
     private final PermissionService permissionService;
 
     public TableRelationRecommendationService(SubjectDAO subjectDAO, SubjectTableDAO subjectTableDAO,
                                               TableRelationDAO tableRelationDAO, ColumnInfoDAO columnInfoDAO, TableForeignKeyDAO tableForeignKeyDAO,
-                                              SemanticIndexService semanticIndexService, DataSourceDAO dataSourceDAO,
+                                              SemanticSearchEngine semanticIndexService, DataSourceDAO dataSourceDAO,
                                               PermissionService permissionService) {
         this.subjectDAO = subjectDAO;
         this.subjectTableDAO = subjectTableDAO;

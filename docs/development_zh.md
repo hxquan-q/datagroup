@@ -13,8 +13,9 @@
 - **Maven 3.9+**
 - **Node.js 24+** 与 **pnpm 12+**
 
-### 外部依赖：Elasticsearch 9.5.5
-- **版本要求**：默认本地与 Compose 部署使用 Elasticsearch 9.5.5 与 Elasticsearch 9.x Java Client。其他 Elasticsearch 版本未被文档声明为兼容。
+### 语义检索引擎
+- **内嵌（默认）**：`xiaoai.search.engine=embedded` 使用进程内索引，启动时从元数据库重建。运行应用或测试无需 Elasticsearch。
+- **Elasticsearch（可选）**：启动前设置 `XIAOAI_SEARCH_ENGINE=elasticsearch` 或 `xiaoai.search.engine=elasticsearch`，使用 Elasticsearch 9.5.5 和 Elasticsearch 9.x Java Client。仓库提供的 Compose 编排显式选用此模式。
 - **分词器（可配置，IK 非必需）**：语义索引的分词器类型通过 `XIAOAI_ELASTICSEARCH_INDEX_ANALYZER` / `XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER` 配置，默认 `standard`（ES 内置，任何 ES 实例开箱即用）。中文词级分词可设为 `ik_max_word` / `ik_smart`（需 ES 安装 IK 插件）。
   - 分词器仅在 `semantic_search` 索引**首次创建**时生效。已有索引如需更改分词器配置，应安排索引重建。删除索引前需要准备数据恢复计划，因为删除会清除当前语义数据，下一次同步不保证恢复全部数据。
 - **本地快速拉起**：
@@ -34,7 +35,7 @@
       -e "ES_JAVA_OPTS=-Xms512m -Xmx512m" \
       davyinsa/elasticsearch-ik:9.5.5
     
-    XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=ik_max_word \
+    XIAOAI_SEARCH_ENGINE=elasticsearch XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=ik_max_word \
       XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER=ik_smart \
       mvn -pl app spring-boot:run
     ```
@@ -54,7 +55,7 @@
 ### 启动前关键需要修改/确认的配置（`application-dev.yaml`）
 在启动后端前，请根据您的本地环境检查 `backend/app/src/main/resources/application-dev.yaml`：
 
-1. **Elasticsearch 连接与凭据**
+1. **Elasticsearch 连接与凭据（仅 Elasticsearch 模式）**
    ```yaml
    spring:
      elasticsearch:
@@ -82,7 +83,7 @@
   cd backend
   mvn -pl app spring-boot:run
   ```
-启动后访问 `http://localhost:8085/actuator/health`，当 `status` 为 `UP`（且包含 `elasticsearch` 与 `db` 状态均为 UP）时即表示后端就绪。
+启动后访问 `http://localhost:8085/actuator/health`；仅 Elasticsearch 模式会报告 Elasticsearch 健康状态。
 
 ---
 

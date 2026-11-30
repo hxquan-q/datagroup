@@ -1,7 +1,7 @@
 package com.dati.semantic.repository;
 
 import com.dati.config.ElasticsearchAnalyzerConfig;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.repository.po.ElasticsearchDocument;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,7 +33,7 @@ class SemanticIndexInitializerTest {
     @BeforeEach
     void setUp() {
         when(operationsProvider.getObject()).thenReturn(operations);
-        when(operations.indexOps(SemanticSearchDocument.class)).thenReturn(indexOperations);
+        when(operations.indexOps(ElasticsearchDocument.class)).thenReturn(indexOperations);
         ElasticsearchAnalyzerConfig analyzers = new ElasticsearchAnalyzerConfig();
         analyzers.setIndexAnalyzer("ik_max_word");
         analyzers.setSearchAnalyzer("ik_smart");

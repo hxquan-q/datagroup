@@ -13,9 +13,9 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.SemanticEntityType;
-import com.dati.semantic.domain.service.SemanticIndexService;
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchDocument;
 import lombok.Data;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
@@ -41,7 +41,7 @@ public class ColumnValueService {
     private final TableInfoDAO tableInfoDAO;
     private final ColumnValueDAO columnValueDAO;
     private final JdbcMetaService jdbcMetaService;
-    private final SemanticIndexService semanticIndexService;
+    private final SemanticSearchEngine semanticIndexService;
     private final ColumnValueConfig columnValueConfig;
     private final PermissionService permissionService;
 
@@ -50,7 +50,7 @@ public class ColumnValueService {
             TableInfoDAO tableInfoDAO,
             ColumnValueDAO columnValueDAO,
             JdbcMetaService jdbcMetaService,
-            SemanticIndexService semanticIndexService,
+            SemanticSearchEngine semanticIndexService,
             ColumnValueConfig columnValueConfig,
             PermissionService permissionService) {
         this.columnInfoDAO = columnInfoDAO;

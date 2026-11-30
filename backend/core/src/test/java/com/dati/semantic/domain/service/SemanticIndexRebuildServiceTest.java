@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.GlobalExceptionHandler;
@@ -11,10 +12,10 @@ import com.dati.datasource.repository.po.ColumnValuePO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.SemanticEntityType;
-import com.dati.semantic.repository.SemanticIndexInitializer;
 import com.dati.semantic.repository.dao.SubjectDAO;
+import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.TermDAO;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchDocument;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.TermPO;
 import com.dati.semantic.server.controller.SemanticIndexController;
@@ -60,11 +61,11 @@ class SemanticIndexRebuildServiceTest {
     @Mock
     private TermDAO termDAO;
     @Mock
+    private MetricDAO metricDAO;
+    @Mock
     private ColumnValueDAO columnValueDAO;
     @Mock
-    private SemanticIndexService semanticIndexService;
-    @Mock
-    private SemanticIndexInitializer indexInitializer;
+    private SemanticSearchEngine semanticIndexService;
     @Mock
     private PermissionService permissionService;
 
@@ -112,6 +113,7 @@ class SemanticIndexRebuildServiceTest {
         term.setDescription("Quality rate");
         term.setAliases(List.of("FPY", "FPY"));
         when(termDAO.findAll(any(PageRequest.class))).thenReturn(page(term));
+        when(metricDAO.findAll(any(PageRequest.class))).thenReturn(Page.empty());
 
         ColumnValuePO curatedValue = new ColumnValuePO();
         curatedValue.setId("value-1");
@@ -142,7 +144,7 @@ class SemanticIndexRebuildServiceTest {
             .andExpect(jsonPath("$.terms").value(1))
             .andExpect(jsonPath("$.field_values").value(1));
 
-        verify(indexInitializer).recreateIndex();
+        verify(semanticIndexService).reset();
         ArgumentCaptor<List<SemanticSearchDocument>> captured = ArgumentCaptor.captor();
         verify(semanticIndexService, times(5)).rebuildBatch(captured.capture());
         List<SemanticSearchDocument> documents = captured.getAllValues().stream().flatMap(List::stream).toList();
@@ -199,7 +201,7 @@ class SemanticIndexRebuildServiceTest {
 
         mvc().perform(post("/v1/semantic-index/rebuild")).andExpect(status().isForbidden());
         verifyNoInteractions(subjectDAO, tableInfoDAO, columnInfoDAO, termDAO, columnValueDAO,
-            indexInitializer, semanticIndexService);
+            semanticIndexService);
     }
 
     @Test
@@ -218,6 +220,7 @@ class SemanticIndexRebuildServiceTest {
         when(tableInfoDAO.findAll(firstPage)).thenReturn(Page.empty());
         when(columnInfoDAO.findAll(firstPage)).thenReturn(Page.empty());
         when(termDAO.findAll(firstPage)).thenReturn(Page.empty());
+        when(metricDAO.findAll(firstPage)).thenReturn(Page.empty());
         when(columnValueDAO.findAll(firstPage)).thenReturn(Page.empty());
         DataAccessResourceFailureException failure = new DataAccessResourceFailureException("Index is unavailable");
         doThrow(failure).doNothing().doNothing().when(semanticIndexService).rebuildBatch(any());
@@ -246,8 +249,8 @@ class SemanticIndexRebuildServiceTest {
     }
 
     private SemanticIndexRebuildService service() {
-        return new SemanticIndexRebuildService(subjectDAO, tableInfoDAO, columnInfoDAO, termDAO,
-            columnValueDAO, semanticIndexService, indexInitializer, permissionService);
+        return new SemanticIndexRebuildService(subjectDAO, tableInfoDAO, columnInfoDAO, termDAO, metricDAO,
+            columnValueDAO, semanticIndexService, permissionService);
     }
 
     private static <T> PageImpl<T> page(T value) {

@@ -1,11 +1,16 @@
-package com.dati.semantic.domain.service;
+package com.dati.semantic.search.elasticsearch;
 
 import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import com.dati.semantic.domain.SemanticEntityType;
+import com.dati.semantic.repository.SemanticIndexInitializer;
 import com.dati.semantic.repository.dao.SemanticSearchDAO;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.repository.po.ElasticsearchDocument;
+import com.dati.semantic.search.EntityReference;
+import com.dati.semantic.search.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchEngine;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -21,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Maintains the semantic search index.
@@ -35,14 +41,23 @@ import java.util.Optional;
  */
 @Slf4j
 @Service
-public class SemanticIndexService {
+@ConditionalOnProperty(name = "xiaoai.search.engine", havingValue = "elasticsearch")
+public class ElasticsearchSemanticSearchEngine implements SemanticSearchEngine {
 
     private final SemanticSearchDAO semanticSearchDAO;
     private final ElasticsearchOperations elasticsearchOperations;
+    private final SemanticIndexInitializer initializer;
 
-    public SemanticIndexService(SemanticSearchDAO semanticSearchDAO, ElasticsearchOperations elasticsearchOperations) {
+    public ElasticsearchSemanticSearchEngine(SemanticSearchDAO semanticSearchDAO,
+            ElasticsearchOperations elasticsearchOperations, SemanticIndexInitializer initializer) {
         this.semanticSearchDAO = semanticSearchDAO;
         this.elasticsearchOperations = elasticsearchOperations;
+        this.initializer = initializer;
+    }
+
+    @Override
+    public void reset() {
+        initializer.recreateIndex();
     }
 
     public void save(SemanticSearchDocument doc) {
@@ -52,7 +67,7 @@ public class SemanticIndexService {
             if (doc.getCreatedTime() == null) {
                 doc.setCreatedTime(existingCreatedTime(doc.getId()).orElse(now));
             }
-            semanticSearchDAO.save(doc);
+            semanticSearchDAO.save(toIndexDocument(doc));
         });
     }
 
@@ -60,7 +75,7 @@ public class SemanticIndexService {
         runIndexUpdate("save batch of " + docs.size(), () -> writeBatch(docs, true));
     }
 
-    void rebuildBatch(List<SemanticSearchDocument> docs) {
+    public void rebuildBatch(List<SemanticSearchDocument> docs) {
         writeBatch(docs, false);
     }
 
@@ -86,7 +101,7 @@ public class SemanticIndexService {
                 doc.setCreatedTime(existingCreatedTimes.getOrDefault(doc.getId(), now));
             }
         });
-        semanticSearchDAO.saveAll(docs);
+        semanticSearchDAO.saveAll(docs.stream().map(ElasticsearchSemanticSearchEngine::toIndexDocument).toList());
     }
 
     private Optional<LocalDateTime> existingCreatedTime(String id) {
@@ -94,7 +109,7 @@ public class SemanticIndexService {
             return Optional.empty();
         }
         return semanticSearchDAO.findById(id)
-                .map(SemanticSearchDocument::getCreatedTime)
+                .map(ElasticsearchDocument::getCreatedTime)
                 .filter(createdTime -> createdTime != null);
     }
 
@@ -131,13 +146,14 @@ public class SemanticIndexService {
     }
 
     public List<SemanticSearchDocument> findByTableFieldAndType(String tableId, String field, SemanticEntityType type) {
-        return semanticSearchDAO.findByEntity_TableIdAndEntity_FieldAndType(tableId, field, type);
+        return semanticSearchDAO.findByEntity_TableIdAndEntity_FieldAndType(tableId, field, type)
+                .stream().map(ElasticsearchSemanticSearchEngine::fromIndexDocument).toList();
     }
 
     /** 查询某表下指定类型的文档，不区分字段，限制返回数量。 */
     public List<SemanticSearchDocument> findByTableIdAndType(String tableId, SemanticEntityType type, int maxSize) {
         return semanticSearchDAO.findByEntity_TableIdAndType(tableId, type.name(),
-                PageRequest.of(0, maxSize)).getContent();
+                PageRequest.of(0, maxSize)).map(ElasticsearchSemanticSearchEngine::fromIndexDocument).getContent();
     }
 
     public Map<String, List<SemanticSearchDocument>> findByTableIdsAndType(
@@ -154,10 +170,11 @@ public class SemanticIndexService {
                         .withPageable(PageRequest.of(0, maxSize))
                         .build())
                 .toList();
-        var responses = elasticsearchOperations.multiSearch(queries, SemanticSearchDocument.class);
+        var responses = elasticsearchOperations.multiSearch(queries, ElasticsearchDocument.class);
         Map<String, List<SemanticSearchDocument>> byTable = new HashMap<>();
         for (int i = 0; i < tableIds.size(); i++) {
-            byTable.put(tableIds.get(i), responses.get(i).stream().map(SearchHit::getContent).toList());
+            byTable.put(tableIds.get(i), responses.get(i).stream().map(SearchHit::getContent)
+                    .map(ElasticsearchSemanticSearchEngine::fromIndexDocument).toList());
         }
         return byTable;
     }
@@ -165,10 +182,11 @@ public class SemanticIndexService {
     public Page<SemanticSearchDocument> findByTableFieldAndTypePaginated(
             String tableId, String field, SemanticEntityType type, String keyword, Pageable pageable) {
         if (keyword == null || keyword.isBlank()) {
-            return semanticSearchDAO.findByTableFieldAndType(tableId, field, type.name(), pageable);
+            return semanticSearchDAO.findByTableFieldAndType(tableId, field, type.name(), pageable)
+                    .map(ElasticsearchSemanticSearchEngine::fromIndexDocument);
         }
         return semanticSearchDAO.searchByTableFieldAndKeyword(
-                tableId, field, keyword, type.name(), pageable);
+                tableId, field, keyword, type.name(), pageable).map(ElasticsearchSemanticSearchEngine::fromIndexDocument);
     }
 
     /**
@@ -189,7 +207,7 @@ public class SemanticIndexService {
 
         return semanticSearchDAO.searchByKeyword(queryString, datasourceIds, subjectIds, tableIds,
                 PageRequest.of(0, maxResults))
-                .getContent();
+                .map(ElasticsearchSemanticSearchEngine::fromIndexDocument).getContent();
     }
 
     public List<List<SemanticSearchDocument>> searchRelationEndpoints(
@@ -200,21 +218,55 @@ public class SemanticIndexService {
                 ? List.of(scopedMetadataQuery(keyword, "entity.tableId", tableIds, tableLimit))
                 : List.of(scopedMetadataQuery(keyword, "entity.subjectId", subjectIds, 100),
                         scopedMetadataQuery(keyword, "entity.tableId", tableIds, tableLimit));
-        return elasticsearchOperations.multiSearch(queries, SemanticSearchDocument.class).stream()
-                .map(hits -> hits.stream().map(SearchHit::getContent).toList())
+        return elasticsearchOperations.multiSearch(queries, ElasticsearchDocument.class).stream()
+                .map(hits -> hits.stream().map(SearchHit::getContent)
+                        .map(ElasticsearchSemanticSearchEngine::fromIndexDocument).toList())
                 .toList();
     }
 
+    @Override
+    public List<SemanticSearchDocument> search(String subjectId, String query, Set<SemanticEntityType> types, int topK) {
+        if (subjectId == null || query == null || query.isBlank() || types.isEmpty() || topK <= 0) return List.of();
+        var typeValues = types.stream().map(type -> FieldValue.of(type.name())).toList();
+        var search = NativeQuery.builder().withQuery(q -> q.bool(b -> b
+                .must(m -> m.multiMatch(match -> match.query(query).fields("keywords", "description")))
+                .filter(nestedScope("entity.subjectId", List.of(subjectId)))
+                .filter(filter -> filter.terms(t -> t.field("type").terms(values -> values.value(typeValues))))))
+                .withPageable(PageRequest.of(0, topK)).build();
+        return elasticsearchOperations.search(search, ElasticsearchDocument.class).stream()
+                .map(SearchHit::getContent).map(ElasticsearchSemanticSearchEngine::fromIndexDocument).toList();
+    }
+
+    private static ElasticsearchDocument toIndexDocument(SemanticSearchDocument doc) {
+        var reference = doc.getEntity();
+        var indexedReference = reference == null ? null : new com.dati.semantic.repository.po.EntityReference(
+                reference.getSubjectId(), reference.getDatasourceId(), reference.getTableId(), reference.getTableName(), reference.getField());
+        return new ElasticsearchDocument(doc.getId(), doc.getKeywords(),
+                doc.getDescription(), doc.getType(), indexedReference, doc.getCreatedTime(), doc.getUpdatedTime());
+    }
+
+    private static SemanticSearchDocument fromIndexDocument(ElasticsearchDocument doc) {
+        var reference = doc.getEntity();
+        var entity = reference == null ? null : new EntityReference(reference.getSubjectId(), reference.getDatasourceId(),
+                reference.getTableId(), reference.getTableName(), reference.getField());
+        return new SemanticSearchDocument(doc.getId(), doc.getKeywords(), doc.getDescription(), doc.getType(),
+                entity, doc.getCreatedTime(), doc.getUpdatedTime());
+    }
+
     private NativeQuery scopedMetadataQuery(String keyword, String field, List<String> ids, int limit) {
-        List<FieldValue> values = ids.stream().map(FieldValue::of).toList();
-        Query scope = Query.of(q -> q.nested(n -> n.path("entity").query(nested ->
-                nested.terms(t -> t.field(field).terms(terms -> terms.value(values))))));
         return NativeQuery.builder()
                 .withQuery(q -> q.bool(b -> b
                         .must(m -> m.multiMatch(match -> match.query(keyword).fields("keywords", "description")))
-                        .filter(scope)))
+                        .mustNot(n -> n.term(t -> t.field("type").value(SemanticEntityType.METRIC.name())))
+                        .filter(nestedScope(field, ids))))
                 .withPageable(PageRequest.of(0, limit))
                 .build();
+    }
+
+    private static Query nestedScope(String field, List<String> ids) {
+        List<FieldValue> values = ids.stream().map(FieldValue::of).toList();
+        return Query.of(q -> q.nested(n -> n.path("entity").query(nested ->
+                nested.terms(t -> t.field(field).terms(terms -> terms.value(values))))));
     }
 
     /**

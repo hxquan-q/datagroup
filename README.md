@@ -78,7 +78,7 @@ Open `http://localhost:8085` and sign in with `admin` and the `ADMIN_PASSWORD` c
 
 ## Local Development & Quality Checks
 
-Prerequisites: **Java 21**, **Maven 3.9+**, **Node.js 24+**, **pnpm 12+**, and **Elasticsearch 9.5.5**. See the [Local Development Guide](docs/development.md) for full instructions.
+Prerequisites: **Java 21**, **Maven 3.9+**, **Node.js 24+**, and **pnpm 12+**. Semantic search defaults to `embedded` and needs no Elasticsearch server. Set `XIAOAI_SEARCH_ENGINE=elasticsearch` to use Elasticsearch 9.5.5. See the [Local Development Guide](docs/development.md).
 
 ```bash
 # Backend: run tests / start dev server (port 8085)
