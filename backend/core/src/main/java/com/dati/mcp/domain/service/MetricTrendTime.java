@@ -1,6 +1,7 @@
 package com.dati.mcp.domain.service;
 
 import com.dati.datasource.domain.service.DataSourceService;
+import com.dati.db.DbType;
 import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
 import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
@@ -17,9 +18,17 @@ class MetricTrendTime {
         this.dataSources = dataSources;
     }
 
+    boolean supports(MetricDraft metric) {
+        return dataSources.getDataSourceInternal(metric.dataSourceId())
+            .filter(source -> source.getType() == DbType.MYSQL).isPresent();
+    }
+
     boolean isTimestamp(MetricDraft metric, String zone, Long deadlineNanos) {
         var source = dataSources.getDataSourceInternal(metric.dataSourceId())
             .orElseThrow(() -> new ToolExecuteException(ToolError.DATA_SOURCE_NOT_FOUND, metric.dataSourceId()));
+        if (source.getType() != DbType.MYSQL) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, "time_grain is only supported for MySQL data sources");
+        }
         try (var connection = HikariPoolManager.getConnection(new JdbcConnector(source));
              var statement = connection.prepareStatement("""
                  SELECT DATA_TYPE, CONVERT_TZ('2026-01-01 00:00:00', '+00:00', ?) IS NOT NULL

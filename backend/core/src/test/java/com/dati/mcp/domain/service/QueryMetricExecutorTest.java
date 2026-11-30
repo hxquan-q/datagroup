@@ -320,6 +320,21 @@ class QueryMetricExecutorTest {
     }
 
     @Test
+    void rejectsPostgresTrendsBeforeAcquiringADatabaseConnection() {
+        var source = org.mockito.Mockito.mock(com.dati.datasource.domain.model.DataSource.class);
+        when(source.getType()).thenReturn(com.dati.db.DbType.POSTGRESQL);
+        var sources = org.mockito.Mockito.mock(com.dati.datasource.domain.service.DataSourceService.class);
+        when(sources.getDataSourceInternal("ds-1")).thenReturn(java.util.Optional.of(source));
+        var actualTrendTime = new MetricTrendTime(sources);
+        try (var pools = org.mockito.Mockito.mockStatic(com.dati.db.HikariPoolManager.class)) {
+            assertThatThrownBy(() -> actualTrendTime.isTimestamp(fpyMetric(), "Asia/Shanghai", null))
+                .isInstanceOf(ToolExecuteException.class)
+                .hasMessageContaining("only supported for MySQL");
+            pools.verifyNoInteractions();
+        }
+    }
+
+    @Test
     void rejectsInvalidTrendBoundsAndOrderingBeforeExecution() {
         var window = Map.<String, Object>of("start_time", "2026-01-01", "end_time", "2026-02-01");
         for (var query : List.of(

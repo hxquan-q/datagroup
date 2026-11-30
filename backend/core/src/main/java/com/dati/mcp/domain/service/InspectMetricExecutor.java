@@ -19,6 +19,12 @@ import java.util.Objects;
 @Component
 public class InspectMetricExecutor implements ToolExecutor {
 
+    private final MetricTrendTime trendTime;
+
+    public InspectMetricExecutor(MetricTrendTime trendTime) {
+        this.trendTime = trendTime;
+    }
+
     @Override
     public McpToolType getToolType() {
         return McpToolType.INSPECT_METRIC;
@@ -49,6 +55,9 @@ public class InspectMetricExecutor implements ToolExecutor {
             .toList();
 
         List<String> grains = StructuredMetricSqlBuilder.availableGrains(metric);
+        if (!grains.isEmpty() && !trendTime.supports(metric)) {
+            grains = List.of();
+        }
         var filters = new LinkedHashSet<String>();
         if (detail.structured()) {
             metric.dimensionMappings().stream().filter(Objects::nonNull).map(MetricDimension::getName)

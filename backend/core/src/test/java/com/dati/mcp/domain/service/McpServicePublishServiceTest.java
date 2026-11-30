@@ -164,7 +164,7 @@ class McpServicePublishServiceTest {
         });
         var dispatcher = new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(
             new SearchSemanticsExecutor(mock(SemanticSearchService.class), tableInfoDAO, mock(ColumnInfoDAO.class)),
-            new InspectMetricExecutor(), new QueryMetricExecutor(sql, mock(UserDataGrantDAO.class), permissionService,
+            new InspectMetricExecutor(mock(MetricTrendTime.class)), new QueryMetricExecutor(sql, mock(UserDataGrantDAO.class), permissionService,
                 mock(MetricTrendTime.class))));
         var snapshots = new McpActiveSnapshotCache(snapshotDAO);
         var publisher = new McpServicePublishService(mcpServiceDAO, snapshotDAO, dataScopeService, toolService,

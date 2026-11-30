@@ -182,7 +182,7 @@ class McpToolTestServiceTest {
         when(metricService.getMetricsBySubjectIds(List.of("subject-1"))).thenReturn(List.of(draft));
         when(toolResolver.resolve("svc", "INSPECT_METRIC")).thenReturn(new ToolResolver.ResolvedTool(
             McpToolType.INSPECT_METRIC, true, McpToolType.INSPECT_METRIC.getDefaultConfig(), true));
-        var preview = new McpToolTestService(toolResolver, scopeDAO, List.of(new InspectMetricExecutor()),
+        var preview = new McpToolTestService(toolResolver, scopeDAO, List.of(new InspectMetricExecutor(mock(MetricTrendTime.class))),
             new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService);
 
         var result = preview.test("svc", "INSPECT_METRIC", new ToolTestRequest(Map.of("metric", "m1")));
