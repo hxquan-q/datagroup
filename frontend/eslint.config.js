@@ -48,14 +48,14 @@ export default defineConfigWithVueTs(
   },
   {
     name: "app/component-layers",
-    files: ["src/pages/**/*.vue", "src/components/**/*.{ts,vue}"],
+    files: ["src/pages/**/*.{ts,tsx,vue}", "src/components/**/*.{ts,tsx,vue}"],
     rules: {
       "no-restricted-imports": [
         "error",
         {
           patterns: [
             {
-              regex: "(^~/components/ui|/components/ui|^\\.\\./ui)(/|$)",
+              regex: "(^~/components/ui|/components/ui|^(\\.\\.?/)+ui)(/|$)",
               message:
                 "components/ui is the vendored shadcn-vue layer for AI Elements. Use Element Plus or components/common instead.",
             },

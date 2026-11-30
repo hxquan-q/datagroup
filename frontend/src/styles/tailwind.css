@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* `dark:` utilities follow the `html.dark` class toggled by useDark(), like Element Plus. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * shadcn-vue theme tokens used by components/ui and components/ai-elements.
  * They resolve to Element Plus variables, so both light and dark mode follow
