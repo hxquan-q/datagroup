@@ -3,9 +3,9 @@ import { useQuery } from "@tanstack/vue-query";
 import { useLocalStorage, useMediaQuery } from "@vueuse/core";
 import {
   Database,
-  FlaskConical,
   Layers,
   LayoutDashboard,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   PlugZap,
@@ -52,9 +52,9 @@ const navItems = computed(() => [
     icon: PlugZap,
   },
   {
-    path: "/playground",
+    path: "/chat",
     label: t("layout.side.playground"),
-    icon: FlaskConical,
+    icon: MessageSquare,
   },
   {
     path: "/subjects",

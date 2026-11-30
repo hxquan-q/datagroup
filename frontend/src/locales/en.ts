@@ -383,6 +383,8 @@ export default {
     welcomeDetailWithoutMcp: "Explore metric definitions and business terms.",
     emptyTitle: "Your semantic configuration assistant",
     title: "AI Semantic Assistant",
+    floatingTitle: "Platform Assistant",
+    floatingEmptyTitle: "Your platform assistant",
     newChat: "New chat",
     history: "History",
     settings: "Assistant settings",

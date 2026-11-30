@@ -348,12 +348,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   padding-right: 68px;
 }
 
-.list-page > .data-table-shell.data-table-shell--frameless .data-table-footer {
-  background: color-mix(in srgb, var(--ep-bg-color-page) 92%, transparent);
-  backdrop-filter: blur(8px);
-  padding-inline: 2px 68px;
-}
-
 /* ============ Page Heading ============ */
 .page-heading {
   display: flex;
@@ -755,12 +749,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   .list-page > .data-table-shell:not(.data-table-shell--compact) .data-table-footer {
     position: static;
     padding-right: 16px;
-  }
-
-  .list-page > .data-table-shell.data-table-shell--frameless .data-table-footer {
-    background: transparent;
-    backdrop-filter: none;
-    padding-inline: 2px;
   }
 
   .page-heading,
