@@ -74,6 +74,9 @@ class ColumnServiceTest {
     @Mock
     private TableStructureSyncService tableStructureSyncService;
 
+    @Mock
+    private com.dati.datasource.repository.dao.ColumnValueDAO columnValueDAO;
+
     @InjectMocks
     private ColumnService columnService;
 

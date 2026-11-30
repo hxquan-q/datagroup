@@ -132,6 +132,10 @@ class ColumnValueServiceTest {
         item.setSynonyms(List.of("line one"));
         when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
         when(columnValueDAO.findByColumnId("col1")).thenReturn(List.of());
+        ColumnValuePO owned = new ColumnValuePO();
+        owned.setId("gone");
+        owned.setColumnId("col1");
+        when(columnValueDAO.findAllById(List.of("gone"))).thenReturn(List.of(owned));
 
         service.saveValues("ds1", "table1", "col1", List.of(item), List.of("gone"));
 
@@ -167,6 +171,7 @@ class ColumnValueServiceTest {
         po.setColumnId("col1");
         po.setValue("L1");
         when(columnValueDAO.findByDataSourceId("ds1")).thenReturn(List.of(po));
+        column.setExtractValueEnabled(true);
         when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(column));
         when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
         when(columnValueDAO.findByColumnId("col1")).thenReturn(List.of(po));

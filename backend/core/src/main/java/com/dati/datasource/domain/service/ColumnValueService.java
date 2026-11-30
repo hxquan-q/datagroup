@@ -62,7 +62,7 @@ public class ColumnValueService {
         this.permissionService = permissionService;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = SQLException.class)
     public void extractValues(String datasourceId, String tableId, String columnId, boolean overwrite)
             throws SQLException {
         ColumnPath path = requireColumnInPath(datasourceId, tableId, columnId);
@@ -116,7 +116,11 @@ public class ColumnValueService {
         permissionService.requireDataSource(actualDatasourceId, Permission.EDIT);
 
         if (deletedIds != null && !deletedIds.isEmpty()) {
-            columnValueDAO.deleteAllById(deletedIds);
+            List<String> ownedIds = columnValueDAO.findAllById(deletedIds).stream()
+                .filter(po -> Objects.equals(po.getColumnId(), columnId))
+                .map(ColumnValuePO::getId)
+                .toList();
+            columnValueDAO.deleteAllById(ownedIds);
         }
 
         if (values != null) {
@@ -162,10 +166,15 @@ public class ColumnValueService {
         List<ColumnInfoPO> columns = rows.stream().map(ColumnValuePO::getColumnId).distinct()
             .map(id -> columnInfoDAO.findById(id).orElse(null))
             .filter(Objects::nonNull).toList();
+        int reindexed = 0;
         for (ColumnInfoPO column : columns) {
+            if (!column.isExtractValueEnabled()) {
+                continue;
+            }
             reindexColumn(column);
+            reindexed++;
         }
-        return columns.size();
+        return reindexed;
     }
 
     private void reindexColumn(ColumnInfoPO columnPO) {

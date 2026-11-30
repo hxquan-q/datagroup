@@ -17,7 +17,7 @@ import lombok.Setter;
 @Entity
 @Table(name = "user_data_grant", uniqueConstraints = @UniqueConstraint(
         name = "uk_user_data_grant",
-        columnNames = {"user_id", "grant_key", "grant_value"}))
+        columnNames = {"user_id", "data_source_id", "grant_key", "grant_value"}))
 public class UserDataGrantPO extends BasePO {
 
     @Column(name = "user_id", length = 64, nullable = false)

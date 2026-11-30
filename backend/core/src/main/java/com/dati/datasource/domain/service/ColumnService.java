@@ -50,11 +50,14 @@ public class ColumnService {
     private final TermRelationDAO termRelationDAO;
     private final TableRelationDAO tableRelationDAO;
     private final TableStructureSyncService tableStructureSyncService;
+    private final com.dati.datasource.repository.dao.ColumnValueDAO columnValueDAO;
 
     public ColumnService(ColumnInfoDAO columnInfoDAO, TableInfoDAO tableInfoDAO,
                          JdbcMetaService jdbcMetaService, SemanticIndexService semanticIndexService,
                          PermissionService permissionService, TermRelationDAO termRelationDAO, TableRelationDAO tableRelationDAO,
-                         TableStructureSyncService tableStructureSyncService) {
+                         TableStructureSyncService tableStructureSyncService,
+            com.dati.datasource.repository.dao.ColumnValueDAO columnValueDAO) {
+        this.columnValueDAO = columnValueDAO;
         this.columnInfoDAO = columnInfoDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.jdbcMetaService = jdbcMetaService;
@@ -109,6 +112,7 @@ public class ColumnService {
 
         // 从开启变为禁用，清理该列的值数据
         if (wasEnabled && !nowEnabled) {
+            columnValueDAO.deleteByColumnId(columnInfoPO.getId());
             semanticIndexService.deleteByTableFieldAndType(
                     columnInfoPO.getTableId(),
                     columnInfoPO.getName(),
