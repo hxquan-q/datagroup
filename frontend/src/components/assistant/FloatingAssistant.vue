@@ -32,6 +32,14 @@ import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
 import { useAssistantChat } from "~/composables/useAssistantChat";
 import { useAuthStore } from "~/stores/auth";
+import {
+  clampFabPos,
+  defaultFabPos,
+  DRAG_THRESHOLD,
+  panelPlacement,
+  type Point,
+  type Viewport,
+} from "~/utils/fab-position";
 import { assistantPage } from "./assistantRoute";
 
 const { t } = useI18n();
@@ -53,28 +61,11 @@ const prompts = computed(() =>
 const open = ref(false);
 const showHistory = ref(false);
 
-const FAB_MARGIN = 8;
-const FAB_HALF = 26;
-const savedFabPos = useLocalStorage<{ x: number; y: number } | null>(
-  "xiaoai.assistant.fabPos",
-  null,
+const savedFabPos = useLocalStorage<Point | null>("xiaoai.assistant.fabPos", null);
+const viewport = ref<Viewport>({ width: window.innerWidth, height: window.innerHeight });
+const fabPos = ref<Point>(
+  clampFabPos(savedFabPos.value ?? defaultFabPos(viewport.value), viewport.value),
 );
-const fabPos = ref<{ x: number; y: number }>(savedFabPos.value ?? defaultFabPos());
-
-function defaultFabPos() {
-  const inset = window.innerWidth < 768 ? 12 : 24;
-  return {
-    x: window.innerWidth - inset - FAB_HALF,
-    y: window.innerHeight - inset - FAB_HALF,
-  };
-}
-
-function clampFabPos(p: { x: number; y: number }) {
-  return {
-    x: Math.min(Math.max(p.x, FAB_MARGIN + FAB_HALF), window.innerWidth - FAB_MARGIN - FAB_HALF),
-    y: Math.min(Math.max(p.y, FAB_MARGIN + FAB_HALF), window.innerHeight - FAB_MARGIN - FAB_HALF),
-  };
-}
 
 let fabDrag: {
   pointerId: number;
@@ -105,9 +96,9 @@ function onFabPointerMove(event: PointerEvent) {
   if (!drag || drag.pointerId !== event.pointerId) return;
   const dx = event.clientX - drag.startX;
   const dy = event.clientY - drag.startY;
-  if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+  if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
   drag.moved = true;
-  fabPos.value = clampFabPos({ x: drag.originX + dx, y: drag.originY + dy });
+  fabPos.value = clampFabPos({ x: drag.originX + dx, y: drag.originY + dy }, viewport.value);
 }
 
 function onFabPointerUp(event: PointerEvent) {
@@ -128,36 +119,29 @@ function togglePanel() {
   open.value = !open.value;
 }
 
+function openFullChat() {
+  router.push({ path: "/chat", query: current.value ? { c: current.value } : {} });
+}
+
 const fabStyle = computed(() => ({
   left: `${fabPos.value.x}px`,
   top: `${fabPos.value.y}px`,
 }));
 
 const panelStyle = computed(() => {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  const width = Math.min(400, w - 16);
-  const cx = fabPos.value.x;
-  const cy = fabPos.value.y;
-  const gap = 12;
-  const left = Math.max(8, Math.min(cx - width / 2, w - width - 8));
-  if (cy > h / 2) {
-    const bottom = h - cy + FAB_HALF + gap;
-    const maxHeight = Math.max(200, cy - FAB_HALF - gap - 8);
-    return {
-      left: `${left}px`,
-      bottom: `${bottom}px`,
-      width: `${width}px`,
-      maxHeight: `${maxHeight}px`,
-    };
-  }
-  const top = cy + FAB_HALF + gap;
-  const maxHeight = Math.max(200, h - top - 8);
-  return { left: `${left}px`, top: `${top}px`, width: `${width}px`, maxHeight: `${maxHeight}px` };
+  const placement = panelPlacement(fabPos.value, viewport.value);
+  return {
+    left: `${placement.left}px`,
+    ...(placement.top !== undefined ? { top: `${placement.top}px` } : {}),
+    ...(placement.bottom !== undefined ? { bottom: `${placement.bottom}px` } : {}),
+    width: `${placement.width}px`,
+    maxHeight: `${placement.maxHeight}px`,
+  };
 });
 
 function onWindowResize() {
-  fabPos.value = clampFabPos(fabPos.value);
+  viewport.value = { width: window.innerWidth, height: window.innerHeight };
+  fabPos.value = clampFabPos(fabPos.value, viewport.value);
 }
 
 onMounted(() => window.addEventListener("resize", onWindowResize));
@@ -369,7 +353,7 @@ function openSettings() {
             >
               <History :size="16" />
             </el-button>
-            <el-button link :aria-label="t('common.fullscreen')" @click="router.push('/chat')">
+            <el-button link :aria-label="t('common.fullscreen')" @click="openFullChat">
               <Maximize2 :size="16" />
             </el-button>
             <el-button

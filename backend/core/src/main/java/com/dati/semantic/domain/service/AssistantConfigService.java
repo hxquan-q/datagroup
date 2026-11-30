@@ -124,6 +124,21 @@ public class AssistantConfigService {
         return new ChatModel(selected, requestedEffort != null ? requestedEffort : defaultEffort(model));
     }
 
+    /**
+     * Reasoning effort for one playground turn: the requested value when given,
+     * otherwise the default of the model the playground would use.
+     */
+    public AssistantReasoningEffort playgroundEffort(String modelId, String requestedEffort) {
+        if (requestedEffort != null && !requestedEffort.isBlank()) {
+            return AssistantReasoningEffort.valueOf(requestedEffort);
+        }
+        var model = modelId == null || modelId.isBlank() ? defaultModel() : modelDAO.findById(modelId).orElse(null);
+        if (model == null || Boolean.TRUE.equals(model.getDeleted()) || !Boolean.TRUE.equals(model.getEnabled())) {
+            return null;
+        }
+        return defaultEffort(model);
+    }
+
     private AssistantModelPO defaultModel() {
         return modelDAO.findFirstByIsDefaultTrueAndDeletedFalseOrderByCreatedAtAsc().orElse(null);
     }
