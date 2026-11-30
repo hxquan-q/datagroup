@@ -7,6 +7,7 @@ defineProps<{
   models: ModelVO[];
   busyModel?: string;
   disabled?: boolean;
+  providerEnabled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -84,7 +85,7 @@ const settingsT = useAssistantSettingsMessages();
             {{ settingsT("allowChat") }}
           </el-button>
           <el-button
-            v-if="model.enabled && !model.is_default"
+            v-if="model.enabled && !model.is_default && providerEnabled !== false"
             link
             type="primary"
             class="!ml-0"

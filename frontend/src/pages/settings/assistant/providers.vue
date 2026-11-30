@@ -428,6 +428,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
         :models="modelsByProvider.get(provider.id) ?? []"
         :busy-model="busyModel"
         :disabled="!!(busyProvider || testingProvider)"
+        :provider-enabled="provider.enabled"
         @edit="openEditModel"
         @toggle="changeModel($event, 'toggle')"
         @allow-chat="changeModel($event, 'allowChat')"

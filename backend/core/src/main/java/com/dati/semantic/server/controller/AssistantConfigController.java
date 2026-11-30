@@ -280,6 +280,10 @@ public class AssistantConfigController {
     public IdResponse setDefault(@PathVariable String id) {
         requireAdmin();
         var target = findModel(id);
+        var provider = findProvider(target.getProviderId());
+        if (!Boolean.TRUE.equals(provider.getEnabled())) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "provider is disabled");
+        }
         markDefault(target);
         return new IdResponse(target.getId());
     }
