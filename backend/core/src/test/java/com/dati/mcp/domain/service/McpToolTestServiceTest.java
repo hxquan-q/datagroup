@@ -1,6 +1,7 @@
 package com.dati.mcp.domain.service;
 
 import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.audit.McpAuditTrail;
 import com.dati.mcp.domain.model.ToolConfig.ExecuteSqlConfig;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
@@ -60,7 +61,7 @@ class McpToolTestServiceTest {
         when(toolExecutor.getToolType()).thenReturn(McpToolType.EXECUTE_SQL);
         when(scopeResolver.resolve(any())).thenAnswer(inv -> inv.getArgument(0));
         service = new McpToolTestService(toolResolver, scopeDAO, List.of(toolExecutor),
-            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService);
+            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, new McpAuditTrail(null, 30));
     }
 
     @Test
@@ -145,7 +146,7 @@ class McpToolTestServiceTest {
         ToolExecutor searchExecutor = mock(ToolExecutor.class);
         when(searchExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
         McpToolTestService searchService = new McpToolTestService(toolResolver, scopeDAO, List.of(searchExecutor),
-            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService);
+            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, new McpAuditTrail(null, 30));
         ToolResolver.ResolvedTool resolved = new ToolResolver.ResolvedTool(
             McpToolType.SEARCH_METADATA, true, new com.dati.mcp.domain.model.ToolConfig.SearchMetadataConfig(), true);
         when(toolResolver.resolve("svc", "SEARCH_METADATA")).thenReturn(resolved);
@@ -183,7 +184,7 @@ class McpToolTestServiceTest {
         when(toolResolver.resolve("svc", "INSPECT_METRIC")).thenReturn(new ToolResolver.ResolvedTool(
             McpToolType.INSPECT_METRIC, true, McpToolType.INSPECT_METRIC.getDefaultConfig(), true));
         var preview = new McpToolTestService(toolResolver, scopeDAO, List.of(new InspectMetricExecutor(mock(MetricTrendTime.class))),
-            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService);
+            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, new McpAuditTrail(null, 30));
 
         var result = preview.test("svc", "INSPECT_METRIC", new ToolTestRequest(Map.of("metric", "m1")));
 

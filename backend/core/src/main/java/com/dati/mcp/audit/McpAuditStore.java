@@ -1,0 +1,140 @@
+package com.dati.mcp.audit;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.ArrayList;
+
+@Repository
+@Slf4j
+public class McpAuditStore {
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate writes;
+
+    public McpAuditStore(JdbcTemplate jdbc, PlatformTransactionManager transactions) {
+        this.jdbc = jdbc;
+        this.writes = new TransactionTemplate(transactions);
+        writes.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    void insert(List<McpAuditEvent> rows) {
+        try {
+            writes.executeWithoutResult(status -> insertBatch(rows));
+        } catch (DataAccessException e) {
+            int dropped = 0;
+            for (var row : rows) {
+                try {
+                    writes.executeWithoutResult(status -> insertBatch(List.of(row)));
+                } catch (DataAccessException badRow) {
+                    dropped++;
+                }
+            }
+            if (dropped > 0) {
+                log.warn("Dropped {} of {} MCP audit records after retrying a rejected batch", dropped, rows.size());
+            }
+        }
+    }
+
+    private void insertBatch(List<McpAuditEvent> rows) {
+        jdbc.batchUpdate("""
+            insert into mcp_audit_log (id, trace_id, service_id, subject_id, principal_type, principal_id,
+                channel, snapshot_version, tool_name, generated_sql, duration_ms, scanned_rows, returned_rows,
+                truncated, cache_level, guardrail_status, guardrail_reason, status, error_code, created_at)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, rows, rows.size(), (ps, row) -> {
+                ps.setString(1, normalize(row.id(), 36));
+                ps.setString(2, normalize(row.traceId(), 64));
+                ps.setString(3, normalize(row.serviceId(), 36));
+                ps.setString(4, normalize(row.subjectId(), 36));
+                ps.setString(5, normalize(row.principalType(), 16));
+                ps.setString(6, normalize(row.principalId(), 128));
+                ps.setString(7, normalize(row.channel(), 24));
+                ps.setObject(8, row.snapshotVersion(), java.sql.Types.INTEGER);
+                ps.setString(9, toolName(row.toolName()));
+                ps.setString(10, normalize(row.generatedSql(), 8192));
+                ps.setLong(11, row.durationMs());
+                ps.setObject(12, row.scannedRows(), java.sql.Types.BIGINT);
+                ps.setObject(13, row.returnedRows(), java.sql.Types.BIGINT);
+                ps.setBoolean(14, row.truncated());
+                ps.setString(15, normalize(row.cacheLevel(), 8));
+                ps.setString(16, normalize(row.guardrailStatus(), 64));
+                ps.setString(17, normalize(row.guardrailReason(), 512));
+                ps.setString(18, normalize(row.status(), 16));
+                ps.setString(19, normalize(row.errorCode(), 64));
+                ps.setTimestamp(20, Timestamp.from(row.createdAt()));
+            });
+    }
+
+    static String toolName(String name) {
+        return normalize(name, 128, true);
+    }
+
+    private static String normalize(String value, int limit) {
+        return normalize(value, limit, false);
+    }
+
+    private static String normalize(String value, int limit, boolean stripControls) {
+        if (value == null) {
+            return null;
+        }
+        var normalized = new StringBuilder(Math.min(value.length(), limit));
+        for (int offset = 0; offset < value.length() && normalized.length() < limit;) {
+            int codePoint = value.codePointAt(offset);
+            int chars = Character.charCount(codePoint);
+            offset += chars;
+            if (codePoint == 0 || (stripControls && Character.isISOControl(codePoint))
+                || (codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE)) {
+                continue;
+            }
+            if (normalized.length() + chars > limit) {
+                break;
+            }
+            normalized.appendCodePoint(codePoint);
+        }
+        return normalized.toString();
+    }
+
+    void deleteBefore(Instant cutoff) {
+        jdbc.update("delete from mcp_audit_log where created_at < ?", Timestamp.from(cutoff));
+    }
+
+    Page<McpAuditEvent> list(String service, String tool, String status, Instant from, Instant to, Pageable page) {
+        StringBuilder where = new StringBuilder(" from mcp_audit_log where service_id = ?");
+        var params = new ArrayList<Object>();
+        params.add(service);
+        addFilter(where, params, " and tool_name = ?", toolName(tool));
+        addFilter(where, params, " and status = ?", status);
+        addFilter(where, params, " and created_at >= ?", from == null ? null : Timestamp.from(from));
+        addFilter(where, params, " and created_at < ?", to == null ? null : Timestamp.from(to));
+        Long total = jdbc.queryForObject("select count(*)" + where, Long.class, params.toArray());
+        params.add(page.getPageSize());
+        params.add(page.getOffset());
+        var rows = jdbc.query("select *" + where + " order by created_at desc, id desc limit ? offset ?",
+            (rs, n) -> new McpAuditEvent(rs.getString("id"), rs.getString("trace_id"), rs.getString("service_id"),
+                rs.getString("subject_id"), rs.getString("principal_type"), rs.getString("principal_id"),
+                rs.getString("channel"), rs.getObject("snapshot_version", Integer.class), rs.getString("tool_name"),
+                rs.getString("generated_sql"), rs.getLong("duration_ms"), rs.getObject("scanned_rows", Long.class),
+                rs.getObject("returned_rows", Long.class), rs.getBoolean("truncated"), rs.getString("cache_level"),
+                rs.getString("guardrail_status"), rs.getString("guardrail_reason"), rs.getString("status"),
+                rs.getString("error_code"), rs.getTimestamp("created_at").toInstant()), params.toArray());
+        return new PageImpl<>(rows, page, total);
+    }
+
+    private static void addFilter(StringBuilder where, List<Object> params, String predicate, Object value) {
+        if (value != null) {
+            where.append(predicate);
+            params.add(value);
+        }
+    }
+}

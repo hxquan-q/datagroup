@@ -2,6 +2,7 @@ package com.dati.mcp.server.endpoint;
 
 import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
+import com.dati.mcp.audit.McpAuditTrail;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig.ParamSqlConfig;
@@ -52,13 +53,15 @@ public class McpProtocolHandler {
     private final ToolResultCache resultCache;
     private final PermissionService permissions;
     private final UserDataGrantDAO dataGrants;
+    private final McpAuditTrail audit;
     private final McpJsonMapper jsonMapper = McpJsonDefaults.getMapper();
 
     public McpProtocolHandler(ToolDefinitionConverter toolDefinitionConverter,
                               PublishedToolDispatcher dispatcher,
                               ToolResultConverter toolResultConverter,
                               PromptDefinitionConverter promptDefinitionConverter,
-                              ToolResultCache resultCache, PermissionService permissions, UserDataGrantDAO dataGrants) {
+                              ToolResultCache resultCache, PermissionService permissions, UserDataGrantDAO dataGrants,
+                              McpAuditTrail audit) {
         this.toolDefinitionConverter = toolDefinitionConverter;
         this.dispatcher = dispatcher;
         this.toolResultConverter = toolResultConverter;
@@ -66,6 +69,7 @@ public class McpProtocolHandler {
         this.resultCache = resultCache;
         this.permissions = permissions;
         this.dataGrants = dataGrants;
+        this.audit = audit;
     }
 
     public McpSchema.JSONRPCResponse handle(McpServicePO service,
@@ -137,14 +141,31 @@ public class McpProtocolHandler {
                                                       Integer versionNumber,
                                                       McpServiceSnapshot.SnapshotContent content,
                                                       McpSchema.JSONRPCRequest request) {
+        var subjects = SnapshotCacheScope.subjects(content);
+        try (var call = audit.begin(serviceId, versionNumber, "MCP_HTTP",
+                subjects.size() == 1 ? subjects.iterator().next() : null, null)) {
+            try {
+                return executeToolCall(serviceId, versionNumber, content, request, call);
+            } catch (RuntimeException e) {
+                call.failure(e);
+                throw e;
+            }
+        }
+    }
+
+    private McpSchema.JSONRPCResponse executeToolCall(String serviceId, Integer versionNumber,
+            McpServiceSnapshot.SnapshotContent content, McpSchema.JSONRPCRequest request, McpAuditTrail.Call call) {
         McpSchema.CallToolRequest callReq = parseParams(request, McpSchema.CallToolRequest.class);
         String name = callReq == null ? null : callReq.name();
+        call.tool(name);
         if (name == null || name.isBlank()) {
+            call.failure("PARAM_MISSING");
             return McpSchema.JSONRPCResponse.error(request.id(),
                 new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, "Missing required parameter: name", null));
         }
         var tool = dispatcher.resolve(content, name).filter(resolved -> !resolved.toolType().isGovernanceOnly()).orElse(null);
         if (tool == null) {
+            call.failure("TOOL_NOT_FOUND");
             return McpSchema.JSONRPCResponse.error(request.id(),
                 new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, "Unknown tool: " + name, null));
         }
@@ -184,6 +205,7 @@ public class McpProtocolHandler {
             source == null ? SnapshotCacheScope.datasources(content) : Set.of(source));
         ToolTestData data = resultCache.getOrExecute(scope, tool.toolType(), name, arguments,
             metricZone, () -> dispatcher.execute(serviceId, content, tool, arguments, null, ignored -> true));
+        call.success(data);
         if (tool.toolType() == McpToolType.EXECUTE_SQL || tool.toolType() == McpToolType.EXECUTE_QUERY_BATCH) {
             data = withRequestedSql(data, arguments);
         }

@@ -46,7 +46,7 @@
 
 ### Dev Profile 默认提供的开箱即用配置
 开发环境默认激活 `spring.profiles.active=dev`，提供了以下零配置开发支持：
-- **H2 文件数据库**：使用本地文件数据库（路径 `${user.dir}/db/dati`）持久化平台元数据，启动自动维护表结构（`ddl-auto: update`），**无需在本地安装 MySQL**。
+- **H2 文件数据库**：在 `${user.dir}/db/dati` 持久化平台元数据。启动时 Flyway 执行迁移，Hibernate 验证表结构。**本地无需安装 MySQL**。
 - **H2 Web 控制台**：默认开启，访问路径 `http://localhost:8085/h2-console/dati`（JDBC URL: `jdbc:h2:file:./db/dati`，账号 `sa`，密码留空，直接点击「Connect」即可进入）。
 - **接口文档（Swagger）**：默认开启，访问地址 `http://localhost:8085/swagger-ui.html`。
 - **安全与管理员**：`JWT_SECRET` 的默认值只存在于 `application-dev.yaml`（本地 token 重启后仍有效）；其他 profile 未注入 `JWT_SECRET` 会启动失败。管理员标识 `ADMIN_USERS` 默认为 `admin`。

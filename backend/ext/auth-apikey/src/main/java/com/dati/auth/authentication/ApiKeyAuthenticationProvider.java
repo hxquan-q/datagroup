@@ -61,7 +61,9 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
             return Optional.empty();
         }
         apiKeyService.markUsed(key.get().id());
-        return Optional.of(UserMapper.toUser(userPO.get()));
+        User user = UserMapper.toUser(userPO.get());
+        user.setApiKeyId(key.get().id());
+        return Optional.of(user);
     }
 
     @Override

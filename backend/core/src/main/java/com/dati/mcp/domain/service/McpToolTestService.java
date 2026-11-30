@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.audit.McpAuditTrail;
 import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
@@ -32,6 +33,7 @@ public class McpToolTestService {
     private final McpScopeResolver scopeResolver;
     private final MetricService metricService;
     private final McpTableRelationSnapshotService relationSnapshotService;
+    private final McpAuditTrail audit;
 
     public McpToolTestService(ToolResolver toolResolver, McpServiceDataScopeDAO scopeDAO,
                               List<ToolExecutor> toolExecutorList,
@@ -39,7 +41,7 @@ public class McpToolTestService {
                               PermissionService permissionService,
                               McpScopeResolver scopeResolver,
                               MetricService metricService,
-                              McpTableRelationSnapshotService relationSnapshotService) {
+                              McpTableRelationSnapshotService relationSnapshotService, McpAuditTrail audit) {
         this.toolResolver = toolResolver;
         this.scopeDAO = scopeDAO;
         this.parameterBinder = parameterBinder;
@@ -48,6 +50,7 @@ public class McpToolTestService {
         this.scopeResolver = scopeResolver;
         this.metricService = metricService;
         this.relationSnapshotService = relationSnapshotService;
+        this.audit = audit;
     }
 
     public ToolTestResponse test(String serviceId, String toolId, ToolTestRequest request) {
@@ -58,50 +61,53 @@ public class McpToolTestService {
         permissionService.requireMcpService(serviceId, Permission.EDIT);
         long start = System.currentTimeMillis();
         try {
-            ToolResolver.ResolvedTool tool = toolResolver.resolve(serviceId, toolId);
-            List<McpServiceDataScope> scopeItems = scopeResolver.resolve(scopeDAO.findAllByServiceId(serviceId)
-                .stream().map(McpServiceDataScopeMapper::toModel).toList());
-            List<String> subjectIds = scopeItems.stream()
-                .filter(scope -> scope.getScopeType() == com.dati.mcp.domain.model.McpDataScopeType.SUBJECT)
-                .map(McpServiceDataScope::getReferenceId)
-                .distinct()
-                .toList();
-            List<String> readableSubjectIds = subjectIds.stream()
-                .filter(subjectId -> permissionService.canSubject(subjectId, Permission.VIEW))
-                .toList();
-            List<com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft> metrics = List.of();
-            if (tool.toolType() == McpToolType.SEARCH_SEMANTICS || tool.toolType() == McpToolType.QUERY_METRIC
-                    || tool.toolType() == McpToolType.INSPECT_METRIC || tool.toolType() == McpToolType.SEARCH_METADATA) {
-                metrics = metricService.getMetricsBySubjectIds(readableSubjectIds).stream()
-                    .map(McpServiceSnapshotMapper::toMetricDraft)
-                    .toList();
-            }
-            List<com.dati.mcp.domain.model.McpServiceSnapshot.TableRelationDraft> relations = List.of();
-            if (tool.toolType() == McpToolType.SEARCH_METADATA || tool.toolType() == McpToolType.LIST_TABLES
-                    || tool.toolType() == McpToolType.GET_TABLE_INFO || tool.toolType() == McpToolType.SEARCH_SEMANTICS
-                    || tool.toolType() == McpToolType.QUERY_METRIC || tool.toolType() == McpToolType.INSPECT_METRIC) {
-                relations = relationSnapshotService.buildRelationDrafts(readableSubjectIds, scopeItems);
-            }
-            ToolExecutionContext ctx = new ToolExecutionContext(
-                serviceId, tool.toolType(), tool.config(),
-                parameterBinder.bind(tool.toolType().getParameterType(), request.arguments()),
-                scopeItems,
-                metrics,
-                relations,
-                deadlineNanos);
-            ToolExecutor executor = executorMap.get(tool.toolType());
-            if (executor == null) {
-                throw new IllegalStateException(
-                    "No ToolExecutor registered for " + tool.toolType());
-            }
-            ToolTestData data = executor.execute(ctx);
-            long elapsed = System.currentTimeMillis() - start;
-            return new ToolTestResponse(true, elapsed, data, null);
+            ToolTestData data = audit.record(serviceId, null, "TOOL_TEST", toolId,
+                () -> executeTestTool(serviceId, toolId, request, deadlineNanos));
+            return new ToolTestResponse(true, System.currentTimeMillis() - start, data, null);
         } catch (ToolExecuteException e) {
-            long elapsed = System.currentTimeMillis() - start;
-            return new ToolTestResponse(false, elapsed, null,
+            return new ToolTestResponse(false, System.currentTimeMillis() - start, null,
                 new ToolTestError(e.getErrorCategory(), e.getMessage()));
         }
+    }
+
+    private ToolTestData executeTestTool(String serviceId, String toolId, ToolTestRequest request, Long deadlineNanos) {
+        ToolResolver.ResolvedTool tool = toolResolver.resolve(serviceId, toolId);
+        List<McpServiceDataScope> scopeItems = scopeResolver.resolve(scopeDAO.findAllByServiceId(serviceId)
+            .stream().map(McpServiceDataScopeMapper::toModel).toList());
+        List<String> subjectIds = scopeItems.stream()
+            .filter(scope -> scope.getScopeType() == com.dati.mcp.domain.model.McpDataScopeType.SUBJECT)
+            .map(McpServiceDataScope::getReferenceId)
+            .distinct()
+            .toList();
+        List<String> readableSubjectIds = subjectIds.stream()
+            .filter(subjectId -> permissionService.canSubject(subjectId, Permission.VIEW))
+            .toList();
+        List<com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft> metrics = List.of();
+        if (tool.toolType() == McpToolType.SEARCH_SEMANTICS || tool.toolType() == McpToolType.QUERY_METRIC
+                || tool.toolType() == McpToolType.INSPECT_METRIC || tool.toolType() == McpToolType.SEARCH_METADATA) {
+            metrics = metricService.getMetricsBySubjectIds(readableSubjectIds).stream()
+                .map(McpServiceSnapshotMapper::toMetricDraft)
+                .toList();
+        }
+        List<com.dati.mcp.domain.model.McpServiceSnapshot.TableRelationDraft> relations = List.of();
+        if (tool.toolType() == McpToolType.SEARCH_METADATA || tool.toolType() == McpToolType.LIST_TABLES
+                || tool.toolType() == McpToolType.GET_TABLE_INFO || tool.toolType() == McpToolType.SEARCH_SEMANTICS
+                || tool.toolType() == McpToolType.QUERY_METRIC || tool.toolType() == McpToolType.INSPECT_METRIC) {
+            relations = relationSnapshotService.buildRelationDrafts(readableSubjectIds, scopeItems);
+        }
+        ToolExecutionContext ctx = new ToolExecutionContext(
+            serviceId, tool.toolType(), tool.config(),
+            parameterBinder.bind(tool.toolType().getParameterType(), request.arguments()),
+            scopeItems,
+            metrics,
+            relations,
+            deadlineNanos);
+        ToolExecutor executor = executorMap.get(tool.toolType());
+        if (executor == null) {
+            throw new IllegalStateException(
+                "No ToolExecutor registered for " + tool.toolType());
+        }
+        return executor.execute(ctx);
     }
 
 }

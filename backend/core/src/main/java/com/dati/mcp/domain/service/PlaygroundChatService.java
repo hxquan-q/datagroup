@@ -1,5 +1,7 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.audit.McpAuditTrail;
+import com.dati.mcp.domain.model.ToolError;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
@@ -54,6 +56,7 @@ public class PlaygroundChatService {
     private final PlaygroundLlmClientFactory clientFactory;
     private final AssistantConfigService assistantConfigService;
     private final int maxRounds;
+    private final McpAuditTrail audit;
 
     public PlaygroundChatService(LlmChatClient llmClient,
                                  PlaygroundLlmClientFactory clientFactory,
@@ -63,6 +66,7 @@ public class PlaygroundChatService {
                                  PublishedToolDispatcher dispatcher,
                                  PermissionService permissionService,
                                  AssistantConfigService assistantConfigService,
+                                 McpAuditTrail audit,
                                  @Value("${dati.llm.max-rounds:12}") int maxRounds) {
         this.llmClient = llmClient;
         this.clientFactory = clientFactory;
@@ -73,6 +77,7 @@ public class PlaygroundChatService {
         this.permissionService = permissionService;
         this.assistantConfigService = assistantConfigService;
         this.maxRounds = maxRounds;
+        this.audit = audit;
     }
 
     /** Verifies the current user may use the playground of this service; call before allocating resources. */
@@ -181,7 +186,7 @@ public class PlaygroundChatService {
             messages.add(assistantMessage);
 
             for (LlmChatClient.ToolCall call : outcome.toolCalls()) {
-                ToolTrace trace = executeTool(serviceId, content, call, nameMapping);
+                ToolTrace trace = executeTool(serviceId, service.getActiveVersionNumber(), content, call, nameMapping);
                 traces.add(trace);
                 onToolTrace.accept(trace);
                 messages.add(Map.of(
@@ -193,14 +198,14 @@ public class PlaygroundChatService {
         throw new DatiException(ErrorCode.MS_LLM_ROUNDS_EXCEEDED);
     }
 
-    private ToolTrace executeTool(String serviceId, McpServiceSnapshot.SnapshotContent content,
+    private ToolTrace executeTool(String serviceId, Integer version, McpServiceSnapshot.SnapshotContent content,
                                   LlmChatClient.ToolCall call, Map<String, String> nameMapping) {
-        var tool = dispatcher.resolve(content, nameMapping.getOrDefault(call.name(), call.name())).orElse(null);
-        if (tool == null) {
-            return new ToolTrace(call.name(), call.arguments(), false, "Unknown tool: " + call.name());
-        }
+        String name = nameMapping.getOrDefault(call.name(), call.name());
         try {
-            var data = dispatcher.execute(serviceId, content, tool, call.arguments(), null, subjectId -> true);
+            var data = audit.record(serviceId, version, "WEB_CHAT", name, () -> {
+                var tool = dispatcher.resolve(content, name).orElseThrow(() -> new ToolExecuteException(ToolError.TOOL_NOT_FOUND));
+                return dispatcher.execute(serviceId, content, tool, call.arguments(), null, subjectId -> true);
+            });
             return new ToolTrace(call.name(), call.arguments(), true, truncate(JsonUtils.toJson(data)));
         } catch (Exception e) {
             log.warn("Playground tool {} failed: {}", call.name(), e.getMessage());

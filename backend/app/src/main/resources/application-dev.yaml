@@ -7,8 +7,6 @@ spring:
       password:
   jpa:
     database-platform: org.hibernate.dialect.H2Dialect
-    hibernate:
-      ddl-auto: update
   h2:
     console:
       path: /h2-console/dati

@@ -11,5 +11,8 @@ public class User {
 
     private String displayName;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String apiKeyId;
+
 
 }

@@ -56,7 +56,7 @@ class PlaygroundChatServiceTest {
         when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
         dispatcher = new PublishedToolDispatcher(snapshotToolResolver, parameterBinder, List.of(toolExecutor));
         service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
-            dispatcher, permissionService, assistantConfigService, 6);
+            dispatcher, permissionService, assistantConfigService, new com.dati.mcp.audit.McpAuditTrail(null, 30), 6);
 
         servicePO = TestFixtures.createTestMcpServicePO();
         servicePO.setStatus(McpServiceStatus.PUBLISHED);
@@ -241,7 +241,7 @@ class PlaygroundChatServiceTest {
     @DisplayName("chat: exceeding max rounds raises MS024")
     void chat_roundsExceeded() {
         service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
-            dispatcher, permissionService, assistantConfigService, 2);
+            dispatcher, permissionService, assistantConfigService, new com.dati.mcp.audit.McpAuditTrail(null, 30), 2);
 
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("c", "search_metadata", Map.of());
         when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any()))

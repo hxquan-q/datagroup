@@ -1,5 +1,6 @@
 package com.dati.db.execution;
 
+import com.dati.mcp.audit.McpAuditTrail;
 import com.dati.datasource.domain.model.DataSource;
 import com.dati.db.DbType;
 import com.dati.db.HikariPoolManager;
@@ -72,7 +73,13 @@ public class QueryExecutionPipeline {
         if (parsed.statements().size() > 1 && !params.isEmpty()) {
             throw new ToolExecuteException(ToolError.SQL_POLICY_VIOLATION, "bind parameters require one statement");
         }
-        tableRules.validate(source, parsed, params, freeSql);
+        try {
+            tableRules.validate(source, parsed, params, freeSql);
+        } catch (ToolExecuteException e) {
+            McpAuditTrail.sql(sql);
+            McpAuditTrail.blocked("BLOCKED_TIME_WINDOW", e.getMessage());
+            throw e;
+        }
         int rows = rowLimit > 0 ? Math.min(rowLimit, maxRows) : maxRows;
         int seconds = timeout > 0 ? Math.min(timeout, timeoutSeconds) : timeoutSeconds;
         long scans = scanLimit <= 0 ? maxScanRows : Math.min(scanLimit, maxScanRows);
@@ -84,6 +91,7 @@ public class QueryExecutionPipeline {
             for (Select select : selects) {
                 explain(connection, source.getType(), select.toString(), params, seconds, scans);
             }
+            McpAuditTrail.passed();
             if (postgres) {
                 try (var settings = connection.createStatement()) {
                     settings.setQueryTimeout(seconds);
@@ -96,6 +104,7 @@ public class QueryExecutionPipeline {
                 QueryAst.capRows(select, rows + 1);
                 String executionSql = select.toString();
                 if (source.getType() == DbType.CLICKHOUSE) executionSql += " SETTINGS max_execution_time = " + seconds;
+                McpAuditTrail.sql(executionSql);
                 try (var statement = prepare(connection, executionSql, params, seconds)) {
                     statement.setMaxRows(rows + 1);
                     if (source.getType() == DbType.MYSQL) statement.setFetchSize(Integer.MIN_VALUE);
@@ -110,6 +119,7 @@ public class QueryExecutionPipeline {
             return results;
         } catch (SQLException e) {
             if (e instanceof SQLTimeoutException || "57014".equals(e.getSQLState()) || e.getErrorCode() == 3024) {
+                McpAuditTrail.blocked("TIMEOUT", "Query exceeded its execution timeout");
                 throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR, "Query exceeded its execution timeout");
             }
             throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR, e.getMessage());
@@ -145,6 +155,8 @@ public class QueryExecutionPipeline {
             var offenders = postgres ? ExplainGuardrail.inspectPostgresPlan(plan, maxRows)
                 : ExplainGuardrail.inspectMySqlPlan(plan, maxRows);
             if (!offenders.isEmpty()) {
+                McpAuditTrail.sql(sql);
+                McpAuditTrail.blocked("BLOCKED_EXPLAIN", ExplainGuardrail.rejectionMessage(offenders, maxRows));
                 throw new ToolExecuteException(ToolError.SCAN_LIMIT_EXCEEDED,
                     ExplainGuardrail.rejectionMessage(offenders, maxRows));
             }

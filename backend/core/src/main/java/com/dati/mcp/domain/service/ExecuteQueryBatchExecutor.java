@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.audit.McpAuditTrail;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig.ExecuteSqlConfig;
 import com.dati.mcp.domain.model.param.ExecuteQueryBatchArgs;
@@ -44,6 +45,7 @@ public class ExecuteQueryBatchExecutor implements ToolExecutor {
                 SqlExecution execution = (SqlExecution) delegate.execute(stepCtx);
                 steps.add(new BatchExecution.StepResult(sql, true, execution, null));
             } catch (ToolExecuteException e) {
+                McpAuditTrail.batchStepFailed(e);
                 steps.add(new BatchExecution.StepResult(sql, false, null, e.getMessage()));
             }
         }

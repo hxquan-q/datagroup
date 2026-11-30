@@ -74,7 +74,7 @@ docker compose up -d --build
      SPRING_DATASOURCE_USERNAME=root
      SPRING_DATASOURCE_PASSWORD=your_password
      ```
-     启动时将自动维护表结构（`ddl-auto=update`）。若使用云数据库，须将宿主机出口 IP 加入数据库白名单。
+     启动时 Flyway 执行元数据库迁移，Hibernate 验证表结构。若使用云数据库，须将宿主机出口 IP 加入数据库白名单。
 
 3. **公网访问控制**
    - 系统仅开放登录。若部署于公网，请更换初始管理员密码。
@@ -112,7 +112,9 @@ docker compose up -d --build
 
 1. 记录当前应用镜像版本。在维护窗口停止 `dati-app` 并禁用其他写入方。默认 H2 部署备份 `dati_data` 卷中的整个 `/app/db`，包括 `dati.mv.db`。外接 MySQL/PostgreSQL 时，使用数据库快照或原生备份工具备份元数据库。
 2. 通过现有密钥备份流程保留 `DATI_ENCRYPTION_KEY` 或其回退值 `JWT_SECRET`。若使用本地密钥文件，也要备份该文件。恢复后应用需要同一密钥解密已保存的数据源凭据。
-3. 先恢复到隔离卷或独立数据库，用目标版本启动并检查健康状态、管理员登录、已保存数据源及已发布服务。需要用 Hibernate 更新表结构时，在隔离副本上以 `SPRING_JPA_HIBERNATE_DDL_AUTO=update` 启动，再以 `validate` 重启确认目标版本能校验该结构。升级生产库前保留可用的备份。回滚时搭配使用原镜像与升级前备份。
+3. 先恢复到隔离卷或独立数据库，用目标版本启动并检查健康状态、管理员登录、已保存数据源及已发布服务。空库会执行 Flyway V1 和 V2；没有 Flyway 历史的既有库会登记为 V1，然后执行 V2，不会重建现有表。既有库的结构必须与 V1 一致，不应通过 Hibernate `update` 修复差异。升级前保留已验证的备份；回滚时搭配使用原镜像与升级前备份。
+
+MCP 审计日志默认保留 30 天，可用正整数 `MCP_AUDIT_RETENTION_DAYS` 调整。日志可能包含 SQL 文本，仅管理员及对应服务的所有者可读。
 
 CI 在 PR 中用目标分支的应用生成 H2 备份，再用待合并版本恢复、更新并校验库结构。外接元数据库需要用实际采用的数据库和备份方式演练。
 
