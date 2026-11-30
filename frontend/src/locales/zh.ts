@@ -892,6 +892,9 @@ export default {
     codeRequired: "服务标识不能为空",
     codeFormatError: "服务标识格式错误：仅支持小写字母、数字、连字符和下划线，1-64字符",
     listSubtitle: "管理和发布 MCP 服务",
+    viewToggle: "视图切换",
+    viewTable: "表格视图",
+    viewCards: "卡片视图",
     createTitle: "创建 MCP 服务",
     status: {
       label: "状态",
