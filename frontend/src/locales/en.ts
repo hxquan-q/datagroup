@@ -775,6 +775,8 @@ export default {
   },
 
   playground: {
+    copy: "Copy",
+    retry: "Retry",
     stop: "Stop",
     stopped: "(generation stopped)",
     statsLine: "{tools} tool calls · {seconds}s",
