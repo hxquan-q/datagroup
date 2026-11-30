@@ -30,7 +30,7 @@ export async function sendPlaygroundChat(
 }
 
 export interface PlaygroundStreamCallbacks {
-  onTrace: (trace: { name: string; success: boolean; preview: string }) => void;
+  onTrace: (trace: { name: string; arguments?: Record<string, unknown>; success: boolean; preview: string }) => void;
   onDone: (resp: PlaygroundChatResponse) => void;
   onError: (message: string) => void;
 }
@@ -41,6 +41,7 @@ export async function streamPlaygroundChat(
   message: string,
   history: PlaygroundHistoryMessage[],
   callbacks: PlaygroundStreamCallbacks,
+  signal?: AbortSignal,
 ): Promise<void> {
   const token = localStorage.getItem("access_token");
   const base = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
@@ -51,6 +52,7 @@ export async function streamPlaygroundChat(
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({ message, history }),
+    signal,
   });
   if (resp.status === 401) {
     window.setTimeout(() => {
