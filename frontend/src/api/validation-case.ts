@@ -1,6 +1,48 @@
 import type { BaseResourceVO, IdResponse, PageResponse } from "~/api/types";
 import { del, get, post, put } from "./http";
 
+export interface PublishCheck {
+  blockers: PublishIssue[];
+  warnings: PublishIssue[];
+}
+
+export interface PublishIssue {
+  code: string;
+  resource_id?: string;
+  message: string;
+}
+
+export interface ValidationRunSummary {
+  total: number;
+  pass: number;
+  fail: number;
+  error: number;
+  total_duration_ms: number;
+  failures: {
+    case_id: string;
+    case_name: string;
+    status: string;
+    message?: string;
+    duration_ms: number;
+  }[];
+}
+
+export function getSubjectPublishCheck(id: string, signal?: AbortSignal): Promise<PublishCheck> {
+  return get<PublishCheck>(`/v1/subjects/${id}/publish-check`, undefined, signal);
+}
+
+export function runSubjectValidations(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ValidationRunSummary> {
+  return post<ValidationRunSummary>(
+    `/v1/subjects/${id}/validation-cases/run`,
+    undefined,
+    signal,
+    120000,
+  );
+}
+
 export interface ValidationCaseVO extends BaseResourceVO {
   subject_id: string;
   metric_id: string;

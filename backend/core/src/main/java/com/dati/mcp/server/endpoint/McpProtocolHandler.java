@@ -91,7 +91,14 @@ public class McpProtocolHandler {
     }
 
     public boolean hasEnabledTools(McpServiceSnapshot.SnapshotContent content) {
-        return !toolDefinitionConverter.convert(content).isEmpty();
+        return !externalTools(content).isEmpty();
+    }
+
+    private List<McpSchema.Tool> externalTools(McpServiceSnapshot.SnapshotContent content) {
+        return toolDefinitionConverter.convert(content).stream()
+            .filter(tool -> Arrays.stream(McpToolType.values()).noneMatch(type ->
+                type.isGovernanceOnly() && type.getToolName().equals(tool.name())))
+            .toList();
     }
 
     public boolean hasEnabledPrompts(McpServiceSnapshot.SnapshotContent content) {
@@ -123,7 +130,7 @@ public class McpProtocolHandler {
     private McpSchema.JSONRPCResponse handleToolsList(McpServiceSnapshot.SnapshotContent content,
                                                       McpSchema.JSONRPCRequest request) {
         return McpSchema.JSONRPCResponse.result(request.id(),
-            McpSchema.ListToolsResult.builder(toolDefinitionConverter.convert(content)).build());
+            McpSchema.ListToolsResult.builder(externalTools(content)).build());
     }
 
     private McpSchema.JSONRPCResponse handleToolsCall(String serviceId,
@@ -136,7 +143,7 @@ public class McpProtocolHandler {
             return McpSchema.JSONRPCResponse.error(request.id(),
                 new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, "Missing required parameter: name", null));
         }
-        var tool = dispatcher.resolve(content, name).orElse(null);
+        var tool = dispatcher.resolve(content, name).filter(resolved -> !resolved.toolType().isGovernanceOnly()).orElse(null);
         if (tool == null) {
             return McpSchema.JSONRPCResponse.error(request.id(),
                 new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, "Unknown tool: " + name, null));

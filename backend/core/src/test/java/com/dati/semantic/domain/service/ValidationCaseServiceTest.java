@@ -65,6 +65,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -113,6 +114,36 @@ class ValidationCaseServiceTest {
 
     @AfterEach
     void tearDown() { RequestContext.getContext().clear(); }
+
+    @Test
+    void batchRunsEnabledCasesAndReportsFailuresAndErrors() {
+        var pass = existingCase("EXECUTION_SUCCESS");
+        var fail = existingCase("NON_EMPTY");
+        fail.setId("case-2");
+        var error = existingCase("EXECUTION_SUCCESS");
+        error.setId("case-3");
+        var disabled = existingCase("EXECUTION_SUCCESS");
+        disabled.setId("case-4");
+        disabled.setEnabled(false);
+        when(validationCaseDAO.findBySubjectId("subject-1")).thenReturn(List.of(pass, fail, error, disabled));
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(pass));
+        when(validationCaseDAO.findById("case-2")).thenReturn(Optional.of(fail));
+        when(validationCaseDAO.findById("case-3")).thenReturn(Optional.of(error));
+        when(queryMetricExecutor.execute(any())).thenReturn(metricExecution(new SqlExecution("SELECT 1",
+            List.of(StatementResult.select(List.of("value"), List.of(), false)), List.of())))
+            .thenReturn(metricExecution(new SqlExecution("SELECT 1",
+                List.of(StatementResult.select(List.of("value"), List.of(), false)), List.of())))
+            .thenThrow(new IllegalStateException("query unavailable"));
+
+        var summary = service.runCasesBySubject("subject-1");
+
+        assertThat(List.of(summary.total(), summary.pass(), summary.fail(), summary.error())).containsExactly(3, 1, 1, 1);
+        assertThat(summary.failures()).extracting(ValidationCaseService.BatchRunFailure::message)
+            .containsExactly("expected non-empty result but query returned zero rows", "query unavailable");
+        verify(validationCaseDAO, never()).findById("case-4");
+        verify(permissionService, times(4)).requireCurrentUser(eq(ResourceType.SUBJECT), eq("subject-1"),
+            eq(Permission.EDIT), anyString());
+    }
 
     @Test
     @EnabledIfEnvironmentVariable(named = "P1B_MYSQL_URL", matches = "jdbc:mysql:.*")

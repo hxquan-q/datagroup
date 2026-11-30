@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { Rocket, RefreshCw } from "@lucide/vue";
 import {
   DialogClose,
@@ -13,18 +13,42 @@ import {
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
+import { getSubjectPublishCheck, runSubjectValidations } from "~/api/validation-case";
+import type { PublishCheck, ValidationRunSummary } from "~/api/validation-case";
 import type { summarizeValidations } from "~/composables/useSubjectWorkbench";
 
 const props = defineProps<{
+  subjectId: string;
   publishing?: { changes: number; services: McpServiceVO[] };
   validation?: ReturnType<typeof summarizeValidations>;
   loading: boolean;
   incomplete: boolean;
 }>();
-const emit = defineEmits<{ refresh: [] }>();
+const emit = defineEmits<{ refresh: []; regression: [summary: ValidationRunSummary] }>();
 const { t } = useI18n();
 const router = useRouter();
 const chooserOpen = ref(false);
+const checking = ref(false);
+const running = ref(false);
+const error = ref<"check" | "run">();
+const report = ref<PublishCheck>();
+const runSummary = ref<ValidationRunSummary>();
+let request: AbortController | undefined;
+
+watch([chooserOpen, () => props.subjectId], ([open, subject], previous, onCleanup) => {
+  const initialSubject = previous?.[1];
+  if (!open || (initialSubject && subject !== initialSubject)) {
+    chooserOpen.value = false;
+    return;
+  }
+  request = new AbortController();
+  const current = request;
+  onCleanup(() => current.abort());
+  report.value = undefined;
+  runSummary.value = undefined;
+  running.value = false;
+  void reloadCheck(current.signal);
+});
 
 async function openService(service: McpServiceVO) {
   const failure = await router.push({
@@ -34,10 +58,38 @@ async function openService(service: McpServiceVO) {
   if (!failure) chooserOpen.value = false;
 }
 
-function precheck() {
-  const services = props.publishing?.services ?? [];
-  if (services.length === 1 && services[0]) void openService(services[0]);
-  else if (services.length > 1) chooserOpen.value = true;
+async function reloadCheck(signal: AbortSignal) {
+  checking.value = true;
+  error.value = undefined;
+  try {
+    const result = await getSubjectPublishCheck(props.subjectId, signal);
+    if (!signal.aborted) report.value = result;
+  } catch {
+    if (!signal.aborted) {
+      report.value = undefined;
+      error.value = "check";
+    }
+  } finally {
+    if (!signal.aborted) checking.value = false;
+  }
+}
+
+async function runRegression() {
+  const signal = request?.signal;
+  if (!signal || signal.aborted) return;
+  running.value = true;
+  error.value = undefined;
+  try {
+    const summary = await runSubjectValidations(props.subjectId, signal);
+    if (signal.aborted) return;
+    runSummary.value = summary;
+    emit("regression", summary);
+    await reloadCheck(signal);
+  } catch {
+    if (!signal.aborted) error.value = "run";
+  } finally {
+    if (!signal.aborted) running.value = false;
+  }
 }
 </script>
 
@@ -74,19 +126,7 @@ function precheck() {
         :loading="loading"
         @click="emit('refresh')"
       />
-      <el-button
-        type="primary"
-        :icon="Rocket"
-        :disabled="loading || !publishing?.services.length"
-        :title="
-          t(
-            !loading && publishing && !publishing.services.length
-              ? 'subjectWorkbench.noPublishableService'
-              : 'subjectWorkbench.precheck',
-          )
-        "
-        @click="precheck"
-      >
+      <el-button type="primary" :icon="Rocket" @click="chooserOpen = true">
         {{ t("subjectWorkbench.precheck") }}
       </el-button>
     </div>
@@ -96,20 +136,63 @@ function precheck() {
     <DialogPortal>
       <DialogOverlay class="service-chooser-overlay" />
       <DialogContent class="service-chooser">
-        <DialogTitle class="font-semibold">{{ t("subjectWorkbench.chooseService") }}</DialogTitle>
+        <DialogTitle class="font-semibold">{{ t("subjectWorkbench.precheck") }}</DialogTitle>
         <DialogDescription class="text-[var(--ep-text-color-secondary)]">
-          {{ t("subjectWorkbench.chooseServiceDescription") }}
+          {{ t("subjectWorkbench.precheckDescription") }}
         </DialogDescription>
-        <ul class="space-y-2">
-          <li v-for="service in publishing?.services" :key="service.id">
-            <el-button class="max-w-full" @click="openService(service)">
-              <span class="truncate">{{ service.name }}</span>
-            </el-button>
-          </li>
-        </ul>
-        <DialogClose as-child>
-          <el-button class="justify-self-end">{{ t("common.cancel") }}</el-button>
-        </DialogClose>
+        <p v-if="checking" role="status">{{ t("subjectWorkbench.checking") }}</p>
+        <p v-if="error" role="alert" class="text-[var(--ep-color-danger)]">
+          {{ t(error === "run" ? "subjectWorkbench.runFailed" : "subjectWorkbench.checkFailed") }}
+        </p>
+        <template v-if="report && !checking">
+          <section v-if="report.blockers.length" aria-live="polite">
+            <h3 class="font-semibold text-[var(--ep-color-danger)]">
+              {{ t("subjectWorkbench.blockers") }}
+            </h3>
+            <ul class="list-disc ps-5 break-words">
+              <li v-for="(item, index) in report.blockers" :key="index">{{ item.message }}</li>
+            </ul>
+          </section>
+          <p v-else role="status">{{ t("subjectWorkbench.noBlockers") }}</p>
+          <section v-if="report.warnings.length">
+            <h3 class="font-semibold text-[var(--ep-color-warning)]">
+              {{ t("subjectWorkbench.warnings") }}
+            </h3>
+            <ul class="list-disc ps-5 break-words">
+              <li v-for="(item, index) in report.warnings" :key="index">{{ item.message }}</li>
+            </ul>
+          </section>
+          <template v-if="!report.blockers.length && !running">
+            <section v-if="publishing?.services.length">
+              <h3 class="font-semibold">{{ t("subjectWorkbench.chooseService") }}</h3>
+              <ul class="mt-2 space-y-2">
+                <li v-for="service in publishing.services" :key="service.id">
+                  <el-button class="max-w-full" @click="openService(service)">
+                    <span class="truncate">{{ service.name }}</span>
+                  </el-button>
+                </li>
+              </ul>
+            </section>
+            <p v-else>{{ t("subjectWorkbench.noPublishableService") }}</p>
+          </template>
+        </template>
+        <section v-if="runSummary" aria-live="polite">
+          <p>{{ t("subjectWorkbench.regressionSummary", { ...runSummary }) }}</p>
+          <ul v-if="runSummary.failures.length" class="list-disc ps-5 break-words">
+            <li v-for="failure in runSummary.failures" :key="failure.case_id">
+              {{ failure.case_name
+              }}<template v-if="failure.message">: {{ failure.message }}</template>
+            </li>
+          </ul>
+        </section>
+        <div class="flex flex-wrap justify-end gap-2">
+          <el-button :loading="running" :disabled="checking" @click="runRegression">{{
+            t("subjectWorkbench.runRegression")
+          }}</el-button>
+          <DialogClose as-child>
+            <el-button>{{ t("common.cancel") }}</el-button>
+          </DialogClose>
+        </div>
       </DialogContent>
     </DialogPortal>
   </DialogRoot>

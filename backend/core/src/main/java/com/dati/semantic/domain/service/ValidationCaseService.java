@@ -145,9 +145,9 @@ public class ValidationCaseService {
     @Transactional
     public BatchRunSummary runCasesBySubject(String subjectId) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subject.getCreatedBy());
+        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
         List<ValidationCasePO> cases = validationCaseDAO.findBySubjectId(subjectId).stream()
-            .filter(po -> po.getEnabled() == null || Boolean.TRUE.equals(po.getEnabled()) || po.getEnabled())
+            .filter(po -> Boolean.TRUE.equals(po.getEnabled()))
             .toList();
         long start = System.currentTimeMillis();
         int pass = 0;
@@ -155,12 +155,14 @@ public class ValidationCaseService {
         int error = 0;
         List<BatchRunFailure> failures = new java.util.ArrayList<>();
         for (ValidationCasePO po : cases) {
+            long caseStarted = System.currentTimeMillis();
             ValidationCase result;
             try {
                 result = runCase(po.getId());
             } catch (Exception e) {
                 error++;
-                failures.add(new BatchRunFailure(po.getId(), po.getName(), "ERROR", e.getMessage()));
+                failures.add(new BatchRunFailure(po.getId(), po.getName(), "ERROR", e.getMessage(),
+                    System.currentTimeMillis() - caseStarted));
                 continue;
             }
             String status = result.getLastStatus() == null ? "ERROR" : result.getLastStatus();
@@ -168,10 +170,12 @@ public class ValidationCaseService {
                 pass++;
             } else if ("FAIL".equals(status)) {
                 fail++;
-                failures.add(new BatchRunFailure(po.getId(), po.getName(), status, result.getLastMessage()));
+                failures.add(new BatchRunFailure(po.getId(), po.getName(), status, result.getLastMessage(),
+                    System.currentTimeMillis() - caseStarted));
             } else {
                 error++;
-                failures.add(new BatchRunFailure(po.getId(), po.getName(), status, result.getLastMessage()));
+                failures.add(new BatchRunFailure(po.getId(), po.getName(), status, result.getLastMessage(),
+                    System.currentTimeMillis() - caseStarted));
             }
         }
         return new BatchRunSummary(cases.size(), pass, fail, error,
@@ -182,7 +186,7 @@ public class ValidationCaseService {
                                   List<BatchRunFailure> failures) {
     }
 
-    public record BatchRunFailure(String caseId, String caseName, String status, String message) {
+    public record BatchRunFailure(String caseId, String caseName, String status, String message, long durationMs) {
     }
 
     public void deleteCase(String id) {

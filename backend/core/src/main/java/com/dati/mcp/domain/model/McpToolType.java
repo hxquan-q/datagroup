@@ -159,4 +159,8 @@ public enum McpToolType {
     public boolean isPrebuilt() {
         return this != PARAMETERIZED_SQL;
     }
+
+    public boolean isGovernanceOnly() {
+        return this == UPDATE_TABLE_INFO || this == UPDATE_COLUMN_INFO || this == UPSERT_TERM;
+    }
 }
