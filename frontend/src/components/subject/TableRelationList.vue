@@ -22,6 +22,7 @@ import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables/datetime";
 
 const props = defineProps<{ subjectId: string; datasourceId: string }>();
+const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 const loading = ref(false);
 const saving = ref(false);
@@ -164,6 +165,7 @@ async function save() {
       ElMessage.success(t("relation.createSuccess"));
     }
     dialogVisible.value = false;
+    emit("refresh");
     await Promise.all([loadRelations(), loadGraphRelations()]);
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
@@ -218,6 +220,7 @@ async function confirmRecommendation(item: TableRelationRecommendationVO) {
       (candidate) => recommendationKey(candidate) !== key,
     );
     ElMessage.success(t("relation.confirmSuccess"));
+    emit("refresh");
     await Promise.all([loadRelations(), loadGraphRelations()]);
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
@@ -252,6 +255,7 @@ async function confirmSelectedRecommendations() {
   batchConfirming.value = false;
   if (succeeded.size) {
     ElMessage.success(t("relation.batchConfirmSuccess", { count: succeeded.size }));
+    emit("refresh");
     await Promise.all([loadRelations(), loadGraphRelations()]);
   }
   const failed = results.length - succeeded.size;
@@ -270,6 +274,7 @@ async function remove(row: TableRelationVO) {
     });
     await deleteTableRelation(row.id);
     ElMessage.success(t("relation.deleteSuccess"));
+    emit("refresh");
     await Promise.all([loadRelations(), loadGraphRelations()]);
   } catch (error) {
     if (error !== "cancel") notifyError(error, t("common.operationFailed"));
@@ -298,9 +303,7 @@ onMounted(() => {
         <el-button :icon="WandSparkles" @click="openRecommendations">{{
           t("relation.recommendButton")
         }}</el-button>
-        <el-button type="primary" :icon="Plus" @click="openCreate">{{
-          t("relation.createButton")
-        }}</el-button>
+        <el-button :icon="Plus" @click="openCreate">{{ t("relation.createButton") }}</el-button>
       </template>
     </ConsoleToolbar>
 
@@ -321,90 +324,86 @@ onMounted(() => {
       @batch-confirm="confirmGraphBatch"
     />
 
-    <el-table
+    <DataTableShell
       v-show="viewMode === 'table'"
-      v-loading="loading"
-      :data="relations"
-      stripe
-      class="console-responsive-table console-list-table w-full"
+      :loading="loading"
+      :total="total"
+      :page="page"
+      :page-size="size"
+      :page-sizes="[size]"
+      @page-change="
+        page = $event;
+        loadRelations();
+      "
     >
-      <el-table-column :label="t('relation.factTable')" min-width="170">
-        <template #default="{ row }">
-          <router-link
-            class="table-link"
-            :to="`/datasources/${props.datasourceId}/tables/${row.fact_table_id}/columns`"
-            >{{ row.fact_table_name || row.fact_table_id }}</router-link
-          >
-        </template>
-      </el-table-column>
-      <el-table-column prop="fact_column" :label="t('relation.factColumn')" min-width="140" />
-      <el-table-column :label="t('relation.dimensionTable')" min-width="170">
-        <template #default="{ row }">
-          <router-link
-            class="table-link"
-            :to="`/datasources/${props.datasourceId}/tables/${row.dimension_table_id}/columns`"
-            >{{ row.dimension_table_name || row.dimension_table_id }}</router-link
-          >
-        </template>
-      </el-table-column>
-      <el-table-column
-        prop="dimension_column"
-        :label="t('relation.dimensionColumn')"
-        min-width="140"
-      />
-      <el-table-column
-        prop="cardinality"
-        :label="t('relation.cardinality')"
-        width="140"
-        align="center"
-      >
-        <template #default="{ row }"
-          ><el-tag size="small">{{ row.cardinality }}</el-tag></template
+      <el-table :data="relations" stripe class="console-responsive-table console-list-table w-full">
+        <el-table-column :label="t('relation.factTable')" min-width="170">
+          <template #default="{ row }">
+            <router-link
+              class="table-link"
+              :to="`/datasources/${props.datasourceId}/tables/${row.fact_table_id}/columns`"
+              >{{ row.fact_table_name || row.fact_table_id }}</router-link
+            >
+          </template>
+        </el-table-column>
+        <el-table-column prop="fact_column" :label="t('relation.factColumn')" min-width="140" />
+        <el-table-column :label="t('relation.dimensionTable')" min-width="170">
+          <template #default="{ row }">
+            <router-link
+              class="table-link"
+              :to="`/datasources/${props.datasourceId}/tables/${row.dimension_table_id}/columns`"
+              >{{ row.dimension_table_name || row.dimension_table_id }}</router-link
+            >
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="dimension_column"
+          :label="t('relation.dimensionColumn')"
+          min-width="140"
+        />
+        <el-table-column
+          prop="cardinality"
+          :label="t('relation.cardinality')"
+          width="140"
+          align="center"
         >
-      </el-table-column>
-      <el-table-column prop="owner" :label="t('relation.owner')" width="110" />
-      <el-table-column :label="t('metric.revision')" width="85" align="center">
-        <template #default="{ row }">v{{ row.revision || 1 }}</template>
-      </el-table-column>
-      <el-table-column :label="t('common.updatedAt')" width="170">
-        <template #default="{ row }">
-          <ListCellText :value="row.updated_at ? formatDateTime(row.updated_at) : '-'" />
-        </template>
-      </el-table-column>
-      <!-- @vue-generic {TableRelationVO} -->
-      <el-table-column
-        class-name="console-action-column"
-        fixed="right"
-        :label="t('common.actions')"
-        width="110"
-        align="right"
-      >
-        <template #default="{ row }">
-          <div class="table-actions !gap-1.5">
-            <el-button type="primary" link class="!px-0" @click="openEdit(row)">{{
-              t("common.edit")
-            }}</el-button>
-            <el-button type="danger" link class="!ml-0 !px-0" @click="remove(row)">{{
-              t("common.delete")
-            }}</el-button>
-          </div>
-        </template>
-      </el-table-column>
-      <template #empty
-        ><el-empty :description="t('relation.emptyList')" :image-size="88"
-      /></template>
-    </el-table>
-
-    <div v-show="viewMode === 'table'" class="flex justify-end">
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="size"
-        :total="total"
-        layout="total, prev, pager, next"
-        background
-        @current-change="loadRelations"
-      />
-    </div>
+          <template #default="{ row }"
+            ><el-tag size="small">{{ row.cardinality }}</el-tag></template
+          >
+        </el-table-column>
+        <el-table-column prop="owner" :label="t('relation.owner')" width="110" />
+        <el-table-column :label="t('metric.revision')" width="85" align="center">
+          <template #default="{ row }">v{{ row.revision || 1 }}</template>
+        </el-table-column>
+        <el-table-column :label="t('common.updatedAt')" width="170">
+          <template #default="{ row }">
+            <ListCellText :value="row.updated_at ? formatDateTime(row.updated_at) : '-'" />
+          </template>
+        </el-table-column>
+        <!-- @vue-generic {TableRelationVO} -->
+        <el-table-column
+          class-name="console-action-column"
+          fixed="right"
+          :label="t('common.actions')"
+          width="110"
+          align="right"
+        >
+          <template #default="{ row }">
+            <div class="table-actions !gap-1.5">
+              <el-button type="primary" link class="!px-0" @click="openEdit(row)">{{
+                t("common.edit")
+              }}</el-button>
+              <el-button type="danger" link class="!ml-0 !px-0" @click="remove(row)">{{
+                t("common.delete")
+              }}</el-button>
+            </div>
+          </template>
+        </el-table-column>
+        <template #empty
+          ><el-empty :description="t('relation.emptyList')" :image-size="88"
+        /></template>
+      </el-table>
+    </DataTableShell>
 
     <el-dialog
       v-model="recommendVisible"

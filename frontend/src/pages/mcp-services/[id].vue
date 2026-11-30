@@ -5,7 +5,7 @@ meta:
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { Info as InfoFilled } from "@lucide/vue";
@@ -29,6 +29,7 @@ import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspace
 
 const { t } = useI18n();
 const route = useRoute("/mcp-services/[id]");
+const router = useRouter();
 
 const serviceId = route.params.id;
 const loading = ref(false);
@@ -228,8 +229,11 @@ const handleEnable = async () => {
   }
 };
 
-onMounted(() => {
-  refreshAll();
+onMounted(async () => {
+  await refreshAll();
+  if (route.params.id !== serviceId || route.query.publish !== "1") return;
+  if (service.value?.status === "DRAFT" || diff.value?.has_changes) openPublishDialog();
+  await router.replace({ query: { ...route.query, publish: undefined } });
 });
 
 const handleSave = async () => {

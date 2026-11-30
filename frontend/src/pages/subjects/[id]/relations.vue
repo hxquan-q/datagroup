@@ -3,8 +3,14 @@ import TableRelationList from "~/components/subject/TableRelationList.vue";
 
 defineOptions({ inheritAttrs: false });
 defineProps<{ subjectId: string; datasourceId?: string }>();
+defineEmits<{ refresh: [] }>();
 </script>
 
 <template>
-  <TableRelationList v-if="datasourceId" :subject-id="subjectId" :datasource-id="datasourceId" />
+  <TableRelationList
+    v-if="datasourceId"
+    :subject-id="subjectId"
+    :datasource-id="datasourceId"
+    @refresh="$emit('refresh')"
+  />
 </template>

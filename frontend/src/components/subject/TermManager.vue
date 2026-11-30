@@ -33,6 +33,7 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const emit = defineEmits<{ refresh: [] }>();
 
 const loading = ref(false);
 const termList = ref<TermVO[]>([]);
@@ -376,6 +377,7 @@ const handleSubmitTerm = async () => {
     }
 
     handleCloseTermDialog();
+    emit("refresh");
     await loadTerms();
   } catch (error: any) {
     console.error("Submit term failed:", error);
@@ -398,6 +400,7 @@ const handleDeleteTerm = async (term: TermVO) => {
     );
     await deleteTerm(term.id);
     ElMessage.success(t("subject.deleteTermSuccess"));
+    emit("refresh");
     await loadTerms();
   } catch (error: any) {
     console.error("Failed to delete term:", error);
@@ -592,20 +595,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-4 py-4">
-    <ListToolbar
-      v-model="searchKeyword"
-      :placeholder="t('common.search')"
-      @search="handleSearch"
-      @clear="handleClearSearch"
-    >
-      <template #actions>
-        <el-button type="primary" :icon="Plus" @click="handleOpenTermDialog()">{{
-          t("subject.addTerm")
-        }}</el-button>
-      </template>
-    </ListToolbar>
-
+  <div>
     <DataTableShell
       :loading="loading"
       :total="total"
@@ -614,6 +604,20 @@ onMounted(() => {
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >
+      <template #toolbar>
+        <ListToolbar
+          v-model="searchKeyword"
+          :placeholder="t('common.search')"
+          @search="handleSearch"
+          @clear="handleClearSearch"
+        >
+          <template #actions>
+            <el-button :icon="Plus" @click="handleOpenTermDialog()">{{
+              t("subject.addTerm")
+            }}</el-button>
+          </template>
+        </ListToolbar>
+      </template>
       <el-table :data="termList" class="console-responsive-table console-list-table">
         <el-table-column prop="name" :label="t('common.name')" width="170" />
         <!-- @vue-generic {TermVO} -->

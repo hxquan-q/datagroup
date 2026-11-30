@@ -7,6 +7,7 @@ import { notifyError } from "~/api/http";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
+const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 const file = ref<File>();
 const instructions = ref("");
@@ -69,6 +70,7 @@ async function apply(item: AssistantDraftItem) {
   applying.value = item;
   try {
     await applyAssistantItem(props.subjectId, item);
+    emit("refresh");
     item.status = "already_applied";
     if (item.type === "column_description") {
       for (const other of items.value) {
@@ -118,7 +120,6 @@ async function apply(item: AssistantDraftItem) {
       />
       <el-button
         class="self-start"
-        type="primary"
         native-type="submit"
         :loading="loading"
         :disabled="!!applying || (!file && !instructions.trim())"
@@ -152,7 +153,7 @@ async function apply(item: AssistantDraftItem) {
             }}</el-tag>
             <el-button
               v-else-if="row.status === 'ready' || row.status === 'needs_confirmation'"
-              type="primary"
+              plain
               link
               :disabled="!!applying || loading"
               :loading="applying === row"

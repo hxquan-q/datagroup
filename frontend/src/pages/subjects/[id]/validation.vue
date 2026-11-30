@@ -3,8 +3,9 @@ import ValidationCaseList from "~/components/subject/ValidationCaseList.vue";
 
 defineOptions({ inheritAttrs: false });
 defineProps<{ subjectId: string; datasourceId?: string }>();
+defineEmits<{ refresh: [] }>();
 </script>
 
 <template>
-  <ValidationCaseList :subject-id="subjectId" />
+  <ValidationCaseList :subject-id="subjectId" @refresh="$emit('refresh')" />
 </template>

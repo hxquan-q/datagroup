@@ -205,21 +205,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="py-4">
-    <ListToolbar
-      v-model="searchKeyword"
-      class="mb-4"
-      :placeholder="t('common.search')"
-      @search="handleSearch"
-      @clear="handleClearSearch"
-    >
-      <template #actions>
-        <el-button type="primary" :icon="Plus" @click="handleOpenAddTableDialog">{{
-          t("subject.addTable")
-        }}</el-button>
-      </template>
-    </ListToolbar>
-
+  <div>
     <DataTableShell
       :loading="loading"
       :total="total"
@@ -228,6 +214,20 @@ onMounted(() => {
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >
+      <template #toolbar>
+        <ListToolbar
+          v-model="searchKeyword"
+          :placeholder="t('common.search')"
+          @search="handleSearch"
+          @clear="handleClearSearch"
+        >
+          <template #actions>
+            <el-button :icon="Plus" @click="handleOpenAddTableDialog">{{
+              t("subject.addTable")
+            }}</el-button>
+          </template>
+        </ListToolbar>
+      </template>
       <el-table :data="tableList" class="console-responsive-table console-list-table">
         <el-table-column prop="name" :label="t('common.tableName')" min-width="150">
           <template #default="{ row }">
