@@ -325,13 +325,33 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 .list-page {
   display: flex;
   width: min(var(--xiaoai-page-max), 100%);
+  min-height: 100%;
   margin: 0 auto;
   flex-direction: column;
   gap: 18px;
-  padding: 24px 24px 40px;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  padding: 24px 24px 24px;
+}
+
+.list-page > .data-table-shell:not(.data-table-shell--compact) {
+  flex: 1 0 auto;
+}
+
+.list-page > .data-table-shell:not(.data-table-shell--compact) .data-table-body {
+  flex: 1 0 auto;
+}
+
+.list-page > .data-table-shell:not(.data-table-shell--compact) .data-table-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--ep-bg-color);
+  padding-right: 68px;
+}
+
+.list-page > .data-table-shell.data-table-shell--frameless .data-table-footer {
+  background: color-mix(in srgb, var(--ep-bg-color-page) 92%, transparent);
+  backdrop-filter: blur(8px);
+  padding-inline: 2px 68px;
 }
 
 /* ============ Page Heading ============ */
@@ -730,6 +750,17 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 @media (width < 768px) {
   .list-page {
     padding: 20px 20px 72px;
+  }
+
+  .list-page > .data-table-shell:not(.data-table-shell--compact) .data-table-footer {
+    position: static;
+    padding-right: 16px;
+  }
+
+  .list-page > .data-table-shell.data-table-shell--frameless .data-table-footer {
+    background: transparent;
+    backdrop-filter: none;
+    padding-inline: 2px;
   }
 
   .page-heading,
