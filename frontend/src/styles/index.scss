@@ -473,6 +473,20 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   }
 }
 
+.console-result-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+
+  :is(.ep-tag, .el-tag) {
+    height: auto;
+    min-height: 20px;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .console-card-grid {
   display: grid;
   grid-template-columns: repeat(

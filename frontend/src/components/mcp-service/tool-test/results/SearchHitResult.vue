@@ -122,21 +122,25 @@ const getDbTypeLabel = (type?: string) => {
                 </el-table-column>
                 <el-table-column label="Aliases" width="140">
                   <template #default="{ row }">
-                    <el-tag v-for="a in row.aliases" :key="a" size="small" class="mr-1">{{
-                      a
-                    }}</el-tag>
+                    <div class="console-result-tags">
+                      <el-tag v-for="value in row.aliases" :key="value" size="small">
+                        {{ value }}
+                      </el-tag>
+                    </div>
                   </template>
                 </el-table-column>
                 <el-table-column label="Sample Values" min-width="160">
                   <template #default="{ row }">
-                    <el-tag
-                      v-for="v in row.sample_values"
-                      :key="v"
-                      size="small"
-                      type="info"
-                      class="mr-1"
-                      >{{ v }}</el-tag
-                    >
+                    <div class="console-result-tags">
+                      <el-tag
+                        v-for="value in row.sample_values"
+                        :key="value"
+                        size="small"
+                        type="info"
+                      >
+                        {{ value }}
+                      </el-tag>
+                    </div>
                   </template>
                 </el-table-column>
               </el-table>
