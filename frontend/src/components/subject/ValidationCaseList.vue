@@ -207,12 +207,16 @@ async function saveCase() {
       arguments: args,
       dimensions: Array.isArray(form.value.dimensions) ? form.value.dimensions : (form.value.dimensionsText || "").split(",").map((item) => item.trim()).filter(Boolean),
       assertion_type: form.value.assertion_type,
-      expected_value: form.value.expected_value || "",
-      absolute_tolerance: form.value.assertion_type === "METRIC_VALUE" ? form.value.absolute_tolerance?.trim() || "" : "",
-      relative_tolerance: form.value.assertion_type === "METRIC_VALUE" ? form.value.relative_tolerance?.trim() || "" : "",
       owner: form.value.owner || "",
       enabled: form.value.enabled,
     };
+    if (payload.assertion_type === "ROW_COUNT" || payload.assertion_type === "METRIC_VALUE") {
+      payload.expected_value = form.value.expected_value || "";
+    }
+    if (payload.assertion_type === "METRIC_VALUE") {
+      payload.absolute_tolerance = form.value.absolute_tolerance?.trim() || "";
+      payload.relative_tolerance = form.value.relative_tolerance?.trim() || "";
+    }
     if (editingCase.value?.id) {
       const updatePayload = { ...payload };
       delete updatePayload.metric_id;
@@ -229,6 +233,12 @@ async function saveCase() {
   } finally {
     saving.value = false;
   }
+}
+
+function resetAssertionInputs() {
+  form.value.expected_value = "";
+  form.value.absolute_tolerance = "";
+  form.value.relative_tolerance = "";
 }
 
 async function runCase(item: ValidationCaseVO) {
@@ -276,6 +286,14 @@ function setStatusFilter(value: "ALL" | "PASS" | "ISSUES") {
 function isMetricStale(item: ValidationCaseVO) {
   const metric = metrics.value.find((entry) => entry.id === item.metric_id);
   return Boolean(item.last_metric_revision && metric?.revision && item.last_metric_revision < metric.revision);
+}
+
+function resultRestricted(item: ValidationCaseVO) {
+  return item.last_evidence?.result_redacted === true;
+}
+
+function resultLabel(item: ValidationCaseVO) {
+  return resultRestricted(item) ? t("validation.resultRestricted") : item.last_status || t("validation.notRun");
 }
 
 async function removeCase(item: ValidationCaseVO) {
@@ -381,7 +399,7 @@ onMounted(() => {
       <el-table-column :label="t('validation.status')" width="110" align="center">
         <template #default="{ row }">
           <div class="flex flex-col items-center gap-1">
-            <el-tag :type="statusType(row.last_status)" size="small">{{ row.last_status || t("validation.notRun") }}</el-tag>
+            <el-tag :type="statusType(row.last_status)" size="small">{{ resultLabel(row) }}</el-tag>
             <el-tooltip v-if="isMetricStale(row)" :content="t('validation.staleHint')" placement="top">
               <span class="stale-warning">{{ t("validation.stale") }}</span>
             </el-tooltip>
@@ -397,9 +415,9 @@ onMounted(() => {
       <!-- @vue-generic {ValidationCaseVO} -->
       <el-table-column :label="t('common.actions')" width="230" :fixed="pinActions ? 'right' : false">
         <template #default="{ row }">
-          <el-button type="primary" link :loading="runningId === row.id" @click="runCase(row)">{{ t("validation.run") }}</el-button>
+          <el-button type="primary" link :disabled="resultRestricted(row)" :loading="runningId === row.id" @click="runCase(row)">{{ t("validation.run") }}</el-button>
           <el-button type="primary" link @click="openDetail(row)">{{ t("validation.detail") }}</el-button>
-          <el-button type="primary" link @click="openEdit(row)">{{ t("common.edit") }}</el-button>
+          <el-button type="primary" link :disabled="resultRestricted(row)" @click="openEdit(row)">{{ t("common.edit") }}</el-button>
           <el-button type="danger" link @click="removeCase(row)">{{ t("common.delete") }}</el-button>
         </template>
       </el-table-column>
@@ -457,7 +475,7 @@ onMounted(() => {
         </div>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
           <el-form-item :label="t('validation.assertionType')">
-            <el-select v-model="form.assertion_type" class="w-full">
+            <el-select v-model="form.assertion_type" class="w-full" @change="resetAssertionInputs">
               <el-option label="EXECUTION_SUCCESS" value="EXECUTION_SUCCESS" />
               <el-option label="NON_EMPTY" value="NON_EMPTY" />
               <el-option label="ROW_COUNT" value="ROW_COUNT" />
@@ -514,12 +532,12 @@ onMounted(() => {
       <div v-if="detailCase" class="flex flex-col gap-4">
         <el-descriptions :column="2" border>
           <el-descriptions-item :label="t('validation.status')">
-            <el-tag :type="statusType(detailCase.last_status)" size="small">{{ detailCase.last_status || t("validation.notRun") }}</el-tag>
+            <el-tag :type="statusType(detailCase.last_status)" size="small">{{ resultLabel(detailCase) }}</el-tag>
           </el-descriptions-item>
           <el-descriptions-item :label="t('validation.lastRunAt')">{{ detailCase.last_run_at ? formatDateTime(detailCase.last_run_at) : "-" }}</el-descriptions-item>
           <el-descriptions-item :label="t('validation.metric')" :span="2">{{ metricLabel(detailCase.metric_id) }}</el-descriptions-item>
           <el-descriptions-item :label="t('validation.question')" :span="2">{{ detailCase.question }}</el-descriptions-item>
-          <template v-if="detailCase.assertion_type === 'METRIC_VALUE'">
+          <template v-if="detailCase.assertion_type === 'METRIC_VALUE' && !resultRestricted(detailCase)">
             <el-descriptions-item :label="t('validation.expectedValue')" :span="2">{{ detailCase.expected_value }}</el-descriptions-item>
             <el-descriptions-item :label="t('validation.absoluteTolerance')">{{ detailCase.absolute_tolerance || "0" }}</el-descriptions-item>
             <el-descriptions-item :label="t('validation.relativeTolerance')">{{ detailCase.relative_tolerance || "0" }}</el-descriptions-item>
@@ -528,7 +546,7 @@ onMounted(() => {
           <el-descriptions-item :label="t('validation.lastMetricRevision')">{{ detailCase.last_metric_revision ? `v${detailCase.last_metric_revision}` : "-" }}</el-descriptions-item>
           <el-descriptions-item :label="t('validation.duration')">{{ detailCase.last_duration_ms ? `${detailCase.last_duration_ms}ms` : "-" }}</el-descriptions-item>
         </el-descriptions>
-        <div>
+        <div v-if="!resultRestricted(detailCase)">
           <div class="mb-2 text-sm font-semibold">{{ t("validation.evidence") }}</div>
           <pre class="max-h-80 overflow-auto rounded-lg bg-[var(--ep-fill-color)] p-3 text-xs leading-5">{{ formatJson(detailCase.last_evidence) }}</pre>
         </div>

@@ -612,6 +612,7 @@ export default {
     metric: "指标",
     status: "状态",
     notRun: "未运行",
+    resultRestricted: "受限",
     lastRunAt: "最近运行",
     lastMessage: "最新结果",
     run: "运行",

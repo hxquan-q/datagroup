@@ -155,12 +155,7 @@ final class StructuredMetricSqlBuilder {
                 throw new ToolExecuteException(ToolError.PARAM_INVALID, "measure expressions must be single SQL expressions");
             }
         }
-        Map<String, MetricDimension> mappings = new LinkedHashMap<>();
-        for (MetricDimension dimension : metric.dimensionMappings()) {
-            if (dimension != null && dimension.getName() != null) {
-                mappings.put(dimension.getName(), dimension);
-            }
-        }
+        Map<String, MetricDimension> mappings = dimensionMappings(metric);
 
         Set<String> activeDimensionNames = new LinkedHashSet<>();
         for (String dimension : requestedDimensions) {
@@ -300,8 +295,7 @@ final class StructuredMetricSqlBuilder {
         Endpoint fact = new Endpoint(metric.dataSourceId(), metric.factSchema(), metric.factTableName());
         Set<JoinPath> paths = new LinkedHashSet<>();
         List<JoinRejection> rejections = new ArrayList<>();
-        for (MetricDimension mapping : metric.dimensionMappings()) {
-            if (mapping == null || mapping.getName() == null) continue;
+        for (MetricDimension mapping : dimensionMappings(metric).values()) {
             Endpoint dimension = dimensionEndpoint(metric, mapping);
             if (fact.matches(dimension)) continue;
             JoinResolution resolved = resolveJoin(metric, fact, dimension, mapping.getName(), relations);
@@ -309,6 +303,16 @@ final class StructuredMetricSqlBuilder {
             else paths.add(resolved.path());
         }
         return new JoinPlan(List.copyOf(paths), List.copyOf(rejections));
+    }
+
+    static Map<String, MetricDimension> dimensionMappings(McpServiceSnapshot.MetricDraft metric) {
+        Map<String, MetricDimension> mappings = new LinkedHashMap<>();
+        for (MetricDimension dimension : metric.dimensionMappings()) {
+            if (dimension.getName() != null) {
+                mappings.put(dimension.getName(), dimension);
+            }
+        }
+        return mappings;
     }
 
     private static Endpoint dimensionEndpoint(McpServiceSnapshot.MetricDraft metric, MetricDimension dimension) {

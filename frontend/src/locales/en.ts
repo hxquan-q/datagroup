@@ -612,6 +612,7 @@ export default {
     metric: "Metric",
     status: "Status",
     notRun: "Not run",
+    resultRestricted: "Restricted",
     lastRunAt: "Last Run",
     lastMessage: "Latest Result",
     run: "Run",

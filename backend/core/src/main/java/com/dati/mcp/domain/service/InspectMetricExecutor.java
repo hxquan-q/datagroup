@@ -5,7 +5,6 @@ import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.param.InspectMetricArgs;
 import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.mcp.server.pojo.ToolTestData;
-import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
 import org.springframework.stereotype.Component;
 
@@ -36,7 +35,8 @@ public class InspectMetricExecutor implements ToolExecutor {
         McpServiceSnapshot.MetricDraft metric = PublishedMetricResolver.resolve(ctx.metrics(), args.metric());
         var detail = describe(metric);
 
-        List<MetricInspection.DimensionDetail> dimensions = metric.dimensionMappings().stream()
+        var mappings = StructuredMetricSqlBuilder.dimensionMappings(metric);
+        List<MetricInspection.DimensionDetail> dimensions = mappings.values().stream()
             .map(dimension -> new MetricInspection.DimensionDetail(
                 dimension.getName(), dimension.getSchema(), dimension.getTableName(),
                 dimension.getColumn(), dimension.getDescription()))
@@ -55,8 +55,7 @@ public class InspectMetricExecutor implements ToolExecutor {
         }
         var filters = new LinkedHashSet<String>();
         if (detail.structured()) {
-            metric.dimensionMappings().stream().filter(Objects::nonNull).map(MetricDimension::getName)
-                .filter(Objects::nonNull).filter(name -> !rejectedDimensions.contains(name)).forEach(filters::add);
+            mappings.keySet().stream().filter(name -> !rejectedDimensions.contains(name)).forEach(filters::add);
             if (metric.timeField() != null && !metric.timeField().isBlank()) {
                 filters.add(StructuredMetricSqlBuilder.START_TIME);
                 filters.add(StructuredMetricSqlBuilder.END_TIME);

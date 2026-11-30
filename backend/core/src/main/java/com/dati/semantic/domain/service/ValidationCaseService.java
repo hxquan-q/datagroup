@@ -81,10 +81,18 @@ public class ValidationCaseService {
         SubjectPO subject = requireSubject(subjectId);
         permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
         validate(item);
-        requireMetricInSubject(subjectId, item.getMetricId());
+        MetricPO metric = requireMetricInSubject(subjectId, item.getMetricId());
+        if (METRIC_VALUE.equals(item.getAssertionType())) {
+            permissionService.requireDataSource(metric.getDataSourceId(), Permission.VIEW);
+        }
         item.setSubjectId(subjectId);
         if (item.getEnabled() == null) item.setEnabled(true);
         if (item.getAssertionType() == null || item.getAssertionType().isBlank()) item.setAssertionType("EXECUTION_SUCCESS");
+        if (!usesExpectedValue(item.getAssertionType())) item.setExpectedValue(null);
+        if (!METRIC_VALUE.equals(item.getAssertionType())) {
+            item.setAbsoluteTolerance(null);
+            item.setRelativeTolerance(null);
+        }
         return ValidationCaseMapper.toModel(validationCaseDAO.save(ValidationCaseMapper.toPO(item)));
     }
 
@@ -96,15 +104,18 @@ public class ValidationCaseService {
         boolean executableInputChanged = false;
         String assertionBefore = po.getAssertionType() == null ? "EXECUTION_SUCCESS" : po.getAssertionType();
         String assertionAfter = patch.getAssertionType() != null ? patch.getAssertionType() : assertionBefore;
+        if (METRIC_VALUE.equals(assertionBefore) || METRIC_VALUE.equals(assertionAfter)) {
+            MetricPO metric = requireMetricInSubject(po.getSubjectId(), po.getMetricId());
+            permissionService.requireDataSource(metric.getDataSourceId(), Permission.VIEW);
+        }
         if (patch.getName() != null) po.setName(patch.getName());
         if (patch.getDescription() != null) po.setDescription(patch.getDescription());
         if (patch.getArguments() != null && !Objects.equals(po.getArguments(), patch.getArguments())) executableInputChanged = true;
         if (patch.getDimensions() != null && !Objects.equals(po.getDimensions(), patch.getDimensions())) executableInputChanged = true;
         if (patch.getAssertionType() != null && !Objects.equals(po.getAssertionType(), patch.getAssertionType())) executableInputChanged = true;
-        boolean metricValueIsExecutable = METRIC_VALUE.equals(assertionBefore) || METRIC_VALUE.equals(assertionAfter);
-        boolean expectedValueIsExecutable = metricValueIsExecutable
-            || "ROW_COUNT".equals(assertionBefore) || "ROW_COUNT".equals(assertionAfter);
-        if (patch.getExpectedValue() != null && expectedValueIsExecutable
+        boolean metricValueIsExecutable = METRIC_VALUE.equals(assertionAfter);
+        boolean expectedValueIsExecutable = usesExpectedValue(assertionAfter);
+        if (expectedValueIsExecutable && patch.getExpectedValue() != null
             && !Objects.equals(po.getExpectedValue(), patch.getExpectedValue())) executableInputChanged = true;
         if (metricValueIsExecutable && ((patch.getAbsoluteTolerance() != null
             && !Objects.equals(po.getAbsoluteTolerance(), patch.getAbsoluteTolerance()))
@@ -114,9 +125,15 @@ public class ValidationCaseService {
         if (patch.getArguments() != null) po.setArguments(patch.getArguments());
         if (patch.getDimensions() != null) po.setDimensions(patch.getDimensions());
         if (patch.getAssertionType() != null) po.setAssertionType(patch.getAssertionType());
-        if (patch.getExpectedValue() != null) po.setExpectedValue(patch.getExpectedValue());
-        if (patch.getAbsoluteTolerance() != null) po.setAbsoluteTolerance(patch.getAbsoluteTolerance());
-        if (patch.getRelativeTolerance() != null) po.setRelativeTolerance(patch.getRelativeTolerance());
+        if (!expectedValueIsExecutable || !Objects.equals(assertionBefore, assertionAfter)) po.setExpectedValue(null);
+        if (expectedValueIsExecutable && patch.getExpectedValue() != null) po.setExpectedValue(patch.getExpectedValue());
+        if (!metricValueIsExecutable) {
+            po.setAbsoluteTolerance(null);
+            po.setRelativeTolerance(null);
+        } else {
+            if (patch.getAbsoluteTolerance() != null) po.setAbsoluteTolerance(patch.getAbsoluteTolerance());
+            if (patch.getRelativeTolerance() != null) po.setRelativeTolerance(patch.getRelativeTolerance());
+        }
         if (patch.getOwner() != null) po.setOwner(patch.getOwner());
         if (patch.getEnabled() != null) po.setEnabled(patch.getEnabled());
         if (patch.getUpdatedBy() != null) po.setUpdatedBy(patch.getUpdatedBy());
@@ -240,7 +257,8 @@ public class ValidationCaseService {
             po.setLastEvidence(evidence);
         }
         po.setLastDurationMs(System.currentTimeMillis() - started);
-        return ValidationCaseMapper.toModel(validationCaseDAO.save(po));
+        ValidationCase result = ValidationCaseMapper.toModel(validationCaseDAO.save(po));
+        return dataSourceMissing && METRIC_VALUE.equals(result.getAssertionType()) ? redactMetricValue(result) : result;
     }
 
     private void clearLastResult(ValidationCasePO po) {
@@ -258,6 +276,15 @@ public class ValidationCaseService {
     }
 
     private ValidationCase prepareForView(ValidationCase item, SubjectPO subject) {
+        if (METRIC_VALUE.equals(item.getAssertionType())) {
+            boolean canReadMetricValue = metricDAO.findById(item.getMetricId())
+                .filter(metric -> Objects.equals(item.getSubjectId(), metric.getSubjectId()))
+                .map(MetricPO::getDataSourceId)
+                .flatMap(dataSourceDAO::findById)
+                .map(this::canViewDataSource)
+                .orElse(false);
+            return canReadMetricValue ? item : redactMetricValue(item);
+        }
         DataSourcePO dataSource = dataSourceDAO.findById(subject.getDatasourceId()).orElse(null);
         if (dataSource == null) {
             item.setLastStatus("ERROR");
@@ -273,6 +300,19 @@ public class ValidationCaseService {
         redacted.remove("sample_rows");
         redacted.put("sample_rows_redacted", true);
         item.setLastEvidence(redacted);
+        return item;
+    }
+
+    private ValidationCase redactMetricValue(ValidationCase item) {
+        item.setExpectedValue(null);
+        item.setAbsoluteTolerance(null);
+        item.setRelativeTolerance(null);
+        item.setLastStatus(null);
+        item.setLastMessage(null);
+        item.setLastRunAt(null);
+        item.setLastDurationMs(null);
+        item.setLastMetricRevision(null);
+        item.setLastEvidence(Map.of("result_redacted", true));
         return item;
     }
 
@@ -452,6 +492,9 @@ public class ValidationCaseService {
         if (metric == null) {
             return item.getName() + ": metric is missing";
         }
+        if (METRIC_VALUE.equals(item.getAssertionType())) {
+            permissionService.requireDataSource(metric.getDataSourceId(), Permission.VIEW);
+        }
         if (!"PASS".equals(item.getLastStatus())) {
             return item.getName() + ": latest validation did not pass";
         }
@@ -481,6 +524,10 @@ public class ValidationCaseService {
         tolerance(relativeTolerance, "relative_tolerance");
     }
 
+    private boolean usesExpectedValue(String assertion) {
+        return METRIC_VALUE.equals(assertion) || "ROW_COUNT".equals(assertion);
+    }
+
     private BigDecimal tolerance(String value, String field) {
         if (value == null || value.isBlank()) return BigDecimal.ZERO;
         BigDecimal parsed = decimal(value, field);
@@ -501,12 +548,13 @@ public class ValidationCaseService {
         throw new DatiException(ErrorCode.INVALID_PARAMETER, field + " must be a finite decimal with supported precision");
     }
 
-    private void requireMetricInSubject(String subjectId, String metricId) {
+    private MetricPO requireMetricInSubject(String subjectId, String metricId) {
         MetricPO metric = metricDAO.findById(metricId)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, metricId));
         if (!subjectId.equals(metric.getSubjectId())) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "metric does not belong to subject");
         }
+        return metric;
     }
 
     private SubjectPO requireSubject(String subjectId) {
