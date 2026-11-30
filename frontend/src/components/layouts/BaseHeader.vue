@@ -55,6 +55,7 @@ function goToDocs() {
       type="button"
       class="header-icon-button"
       :aria-label="t('layout.side.openNavigation')"
+      :title="t('layout.side.openNavigation')"
       :aria-expanded="navigationOpen"
       aria-haspopup="dialog"
       @click="$emit('openNavigation')"
