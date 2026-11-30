@@ -107,7 +107,7 @@ const emptyDescription = computed(() =>
 
       <h3 class="card-name" :title="service.name">{{ service.name }}</h3>
       <p class="card-desc">
-        <span class="card-endpoint" :title="endpointText(service)">{{
+        <span class="card-endpoint font-mono" :title="endpointText(service)">{{
           endpointText(service)
         }}</span>
         <span class="card-meta">
