@@ -316,6 +316,7 @@ onMounted(() => {
 
     <TableRelationGraph
       v-if="viewMode === 'graph'"
+      :subject-id="subjectId"
       :tables="tables"
       :relations="graphRelations"
       :recommendations="recommendations"

@@ -7,7 +7,6 @@ import type { McpServiceVO } from "~/api/mcp-service";
 import { getMcpUsageStats, type McpUsageStatsVO } from "~/api/mcp-usage";
 import { mcpUsageKeys } from "~/api/query-keys";
 import SparklineChart from "~/components/common/SparklineChart.vue";
-import { useChartColors } from "~/composables/useChartColors";
 import { toTrendSparkPoints } from "~/utils/usage-stats";
 
 const props = defineProps<{
@@ -20,7 +19,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const chartColors = useChartColors();
 
 const TREND_DAYS = 15;
 
@@ -47,8 +45,7 @@ function trendPoints(index: number) {
 }
 
 function trendColor(index: number): string {
-  const colors = chartColors.value;
-  return [colors.primary, colors.success, colors.warning][index % 3];
+  return ["var(--chart-blue)", "var(--chart-green)", "var(--chart-amber)"][index % 3];
 }
 
 function statusLabel(status: string): string {

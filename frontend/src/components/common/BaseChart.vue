@@ -4,6 +4,7 @@ import VChart from "vue-echarts";
 import { use, type EChartsCoreOption } from "echarts/core";
 import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
+import { useEchartsTheme } from "~/components/chart/xiaoaiEchartsTheme";
 
 use([CanvasRenderer, GridComponent, TooltipComponent, LegendComponent]);
 
@@ -20,6 +21,7 @@ const props = withDefaults(
   },
 );
 const ready = shallowRef(false);
+const theme = useEchartsTheme();
 watch(
   () => props.variant,
   async (variant, _previous, onCleanup) => {
@@ -42,6 +44,7 @@ watch(
     class="base-chart"
     :style="{ height }"
     :option="option"
+    :theme="theme"
     :loading="loading"
     autoresize
   />

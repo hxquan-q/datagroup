@@ -4,6 +4,7 @@ import { EditorView, placeholder as cmPlaceholder } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import type { ViewUpdate } from "@codemirror/view";
+import { xiaoaiEditorTheme } from "~/components/editor/xiaoaiCmTheme";
 
 interface UseCodeMirrorOptions {
   modelValue: Ref<string>;
@@ -22,10 +23,11 @@ export function useCodeMirror(options: UseCodeMirrorOptions) {
     const state = EditorState.create({
       doc: options.modelValue.value,
       extensions: [
+        xiaoaiEditorTheme,
         ...options.extensions,
         options.placeholder ? cmPlaceholder(options.placeholder) : [],
         EditorView.updateListener.of((update: ViewUpdate) => {
-          if (update.docChanged) {
+          if (update.docChanged && !update.state.readOnly) {
             const newValue = update.state.doc.toString();
             if (newValue !== options.modelValue.value) {
               options.modelValue.value = newValue;

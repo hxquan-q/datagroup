@@ -105,7 +105,7 @@ function onMove(event: MouseEvent) {
         :cy="singlePoint.y"
         r="3"
         :fill="color"
-        stroke="var(--ep-bg-color)"
+        stroke="var(--surface-default)"
         stroke-width="1.5"
       />
       <circle
@@ -114,7 +114,7 @@ function onMove(event: MouseEvent) {
         :cy="hoverPoint.y"
         r="3"
         :fill="color"
-        stroke="var(--ep-bg-color)"
+        stroke="var(--surface-default)"
         stroke-width="1.5"
       />
     </svg>
@@ -146,10 +146,11 @@ function onMove(event: MouseEvent) {
   bottom: calc(100% + 4px);
   transform: translateX(-50%);
   padding: 3px 8px;
-  border: 1px solid var(--ep-border-color-lighter);
+  border: 1px solid var(--stroke-default);
   border-radius: 6px;
-  background: var(--ep-bg-color);
-  color: var(--ep-text-color-primary);
+  background: var(--surface-default);
+  color: var(--ink-primary);
+  font-family: var(--font-mono);
   font-size: 11px;
   white-space: nowrap;
   box-shadow: var(--ep-box-shadow-light, 0 2px 8px rgba(0, 0, 0, 0.08));

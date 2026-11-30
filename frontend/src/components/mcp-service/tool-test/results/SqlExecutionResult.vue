@@ -2,6 +2,7 @@
 import { useI18n } from "vue-i18n";
 import { CircleCheck as CircleCheckFilled, CircleX as CircleCloseFilled } from "@lucide/vue";
 import type { SqlExecution, SelectResult, WriteResult } from "~/api/mcp-tool-test";
+import SqlViewer from "~/components/common/editors/SqlViewer.vue";
 
 defineProps<{ data: SqlExecution }>();
 
@@ -13,7 +14,7 @@ const { t } = useI18n();
     <div class="output-block-title">
       {{ t("mcpService.toolTest.executedSql") }}
     </div>
-    <pre class="output-block-body">{{ data.executed_sql }}</pre>
+    <SqlViewer :value="data.executed_sql" :label="t('mcpService.toolTest.executedSql')" />
   </div>
 
   <div v-if="data.bindings?.length" class="output-block">

@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { CircleCheck as CircleCheckFilled, CircleX as CircleCloseFilled } from "@lucide/vue";
 import type { MetricExecution, SelectResult } from "~/api/mcp-tool-test";
+import SqlViewer from "~/components/common/editors/SqlViewer.vue";
 
 const props = defineProps<{ data: MetricExecution }>();
 const { t } = useI18n();
@@ -144,7 +145,10 @@ const statusText = computed(() => {
 
       <el-tab-pane :label="t('mcpService.toolTest.metricSqlTab')" name="sql">
         <div class="pb-4 pt-1">
-          <pre class="sql-evidence">{{ data.execution.executed_sql }}</pre>
+          <SqlViewer
+            :value="data.execution.executed_sql"
+            :label="t('mcpService.toolTest.metricSqlTab')"
+          />
           <div
             v-if="data.execution.bindings?.length"
             class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs"
@@ -196,19 +200,5 @@ const statusText = computed(() => {
 <style scoped>
 .metric-result-tabs :deep(.el-tabs__header) {
   margin-bottom: 8px;
-}
-.sql-evidence {
-  margin: 0;
-  max-height: 320px;
-  overflow: auto;
-  border-radius: 8px;
-  background: var(--ep-fill-color-light);
-  padding: 12px 14px;
-  color: var(--ep-text-color-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 </style>
