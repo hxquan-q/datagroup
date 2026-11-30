@@ -280,7 +280,9 @@ public class AssistantConfigController {
     public IdResponse setDefault(@PathVariable String id) {
         requireAdmin();
         var target = findModel(id);
-        var provider = findProvider(target.getProviderId());
+        var provider = providerDAO.findById(target.getProviderId())
+            .filter(p -> !Boolean.TRUE.equals(p.getDeleted()))
+            .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "provider not found"));
         if (!Boolean.TRUE.equals(provider.getEnabled())) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "provider is disabled");
         }
