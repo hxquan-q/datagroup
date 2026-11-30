@@ -158,10 +158,6 @@ async function saveBehavior() {
 
 <template>
   <div class="flex min-w-0 flex-col gap-4">
-    <div class="max-w-xs">
-      <SegmentedTabs v-model="scopeModel" :tabs="scopeTabs" />
-    </div>
-
     <el-skeleton v-if="isPending" :rows="5" animated />
     <el-empty v-else-if="isError" :description="t('common.loadFailed')">
       <el-button @click="currentQuery.refetch()">{{ t("common.refresh") }}</el-button>
@@ -169,18 +165,25 @@ async function saveBehavior() {
 
     <section
       v-else-if="form"
-      class="console-card w-full max-w-2xl"
+      class="console-card w-full"
       aria-labelledby="assistant-behavior-title"
     >
-      <div>
-        <h2 id="assistant-behavior-title" class="m-0 text-lg font-bold">
-          {{ activeScope === "platform" ? settingsT("scopePlatform") : settingsT("scopeChat") }}
-        </h2>
-        <p class="m-0 mt-1 text-[13px] text-[var(--ep-text-color-secondary)]">
-          {{
-            activeScope === "platform" ? settingsT("scopePlatformHint") : settingsT("scopeChatHint")
-          }}
-        </p>
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0">
+          <h2 id="assistant-behavior-title" class="m-0 text-lg font-bold">
+            {{ activeScope === "platform" ? settingsT("scopePlatform") : settingsT("scopeChat") }}
+          </h2>
+          <p class="m-0 mt-1 text-[13px] text-[var(--ep-text-color-secondary)]">
+            {{
+              activeScope === "platform"
+                ? settingsT("scopePlatformHint")
+                : settingsT("scopeChatHint")
+            }}
+          </p>
+        </div>
+        <div class="shrink-0">
+          <SegmentedTabs v-model="scopeModel" :tabs="scopeTabs" />
+        </div>
       </div>
 
       <el-form

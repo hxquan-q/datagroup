@@ -440,7 +440,7 @@ function openSettings() {
                 </div>
                 <p class="text-sm font-semibold">{{ t("assistantChat.floatingEmptyTitle") }}</p>
                 <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[300px]">
-                  {{ t("assistantChat.empty") }}
+                  {{ t("assistantChat.floatingEmpty") }}
                 </p>
               </div>
             </template>

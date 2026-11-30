@@ -111,4 +111,24 @@ class OpenAiAssistantChatLlmClientStreamTest {
         assertThat(ref.get().toolCalls().get(0).argumentsJson()).isEqualTo("{\"query\":\"fpy\"}");
         assertThat(ref.get().toolCalls().get(0).id()).isEqualTo("c1");
     }
+
+    @Test
+    @DisplayName("streaming tool call preserves id and name when follow-up chunks emit empty strings")
+    void preservesIdAndNameAcrossEmptyFollowUpChunks() throws Exception {
+        String sse = """
+            data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"list_model_providers","arguments":""}}]}}]}
+
+            data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"","function":{"name":"","arguments":"{}"}}]}}]}
+
+            data: [DONE]
+
+            """;
+        OpenAiAssistantChatLlmClient client = client(startStub(sse));
+        var result = client.chat(
+            selected, List.of(Map.of("role", "user", "content", "hi")), List.of(), Duration.ofSeconds(5), ignored -> {}, ignored -> {});
+        assertThat(result.toolCalls()).hasSize(1);
+        assertThat(result.toolCalls().get(0).id()).isEqualTo("call_1");
+        assertThat(result.toolCalls().get(0).name()).isEqualTo("list_model_providers");
+        assertThat(result.toolCalls().get(0).argumentsJson()).isEqualTo("{}");
+    }
 }
