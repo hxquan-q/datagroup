@@ -1,52 +1,69 @@
 <script setup lang="ts">
-import type { HTMLAttributes } from 'vue'
+import type { Component, CSSProperties, HTMLAttributes } from 'vue'
 import { cn } from '~/lib/utils'
+import { motion } from 'motion-v'
 import { computed, useSlots } from 'vue'
 
-interface Props {
+export interface TextShimmerProps {
+  as?: keyof HTMLElementTagNameMap
   class?: HTMLAttributes['class']
   duration?: number
+  spread?: number
 }
 
-const props = withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<TextShimmerProps>(), {
+  as: 'p',
   duration: 2,
+  spread: 2,
 })
 
 const slots = useSlots()
+
 const textContent = computed(() => {
-  const nodes = slots.default?.() ?? []
-  return nodes.map(n => (typeof n.children === 'string' ? n.children : '')).join('')
+  const defaultSlot = slots.default?.()
+  if (!defaultSlot || defaultSlot.length === 0)
+    return ''
+
+  return defaultSlot
+    .map((vnode) => {
+      if (typeof vnode.children === 'string') {
+        return vnode.children
+      }
+      return ''
+    })
+    .join('')
 })
 
-const animationDuration = computed(() => `${props.duration}s`)
+const dynamicSpread = computed(() => {
+  return (textContent.value?.length ?? 0) * props.spread
+})
+
+const componentClasses = computed(() => cn('relative inline-block bg-[length:250%_100%,auto] bg-clip-text text-transparent', '[--bg:linear-gradient(90deg,#0000_calc(50%-var(--spread)),var(--color-background),#0000_calc(50%+var(--spread)))] [background-repeat:no-repeat,padding-box]', props.class))
+
+const componentStyle = computed((): CSSProperties => ({
+  '--spread': `${dynamicSpread.value}px`,
+  'backgroundImage':
+    'var(--bg), linear-gradient(var(--color-muted-foreground), var(--color-muted-foreground))',
+}))
+
+const MotionComponent = computed(() => {
+  return (motion[props.as as keyof typeof motion] || motion.p) as Component
+})
 </script>
 
 <template>
-  <span
-    :class="cn('xiaoai-shimmer inline-block bg-clip-text text-transparent', props.class)"
-    :style="{ animationDuration }"
-  >{{ textContent }}<slot v-if="!textContent" /></span>
+  <component
+    :is="MotionComponent"
+    :class="componentClasses"
+    :style="componentStyle"
+    :initial="{ backgroundPosition: '100% center' }"
+    :animate="{ backgroundPosition: '0% center' }"
+    :transition="{
+      repeat: Number.POSITIVE_INFINITY,
+      duration,
+      ease: 'linear',
+    }"
+  >
+    <slot />
+  </component>
 </template>
-
-<style>
-.xiaoai-shimmer {
-  background-image: linear-gradient(
-    90deg,
-    var(--color-muted-foreground, #888) 0%,
-    var(--color-muted-foreground, #888) 40%,
-    var(--color-background, #fff) 50%,
-    var(--color-muted-foreground, #888) 60%,
-    var(--color-muted-foreground, #888) 100%
-  );
-  background-size: 250% 100%;
-  background-repeat: no-repeat;
-  animation-name: xiaoai-shimmer-slide;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-
-@keyframes xiaoai-shimmer-slide {
-  0% { background-position: 100% 0; }
-  100% { background-position: -100% 0; }
-}
-</style>

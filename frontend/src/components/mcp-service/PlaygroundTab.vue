@@ -20,8 +20,9 @@ import { Message, MessageContent, MessageResponse } from "~/components/ai-elemen
 import { Loader } from "~/components/ai-elements/loader";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from "~/components/ai-elements/prompt-input";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
+import { ChainOfThought, ChainOfThoughtContent, ChainOfThoughtHeader, ChainOfThoughtStep } from "~/components/ai-elements/chain-of-thought";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "~/components/ai-elements/reasoning";
-import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from "~/components/ai-elements/tool";
+import { ToolInput, ToolOutput } from "~/components/ai-elements/tool";
 
 const props = defineProps<{ serviceId: string }>();
 const { t } = useI18n();
@@ -110,14 +111,6 @@ const sending = ref(false);
 const composerRevision = ref(0);
 let nextTurnId = 1;
 let activeAbort: AbortController | null = null;
-
-function toolState(call: PlaygroundToolCallTrace) {
-  return call.success ? "output-available" as const : "output-error" as const;
-}
-
-function toolType(name: string): `tool-${string}` {
-  return `tool-${name}`;
-}
 
 async function handleSend(text?: string) {
   const message = (text ?? input.value).trim();
@@ -272,16 +265,26 @@ function handleRetry(turnIdx: number) {
           <Message :from="turn.role">
             <MessageContent>
               <template v-if="turn.role === 'assistant'">
-                <Tool v-for="(call, callIdx) in turn.toolCalls ?? []" :key="callIdx" class="mb-0.5 border-0 rounded-none border-b border-border/40 last:border-b-0">
-                  <ToolHeader
-                    :type="toolType(call.name)"
-                    :state="toolState(call)"
-                  />
-                  <ToolContent>
-                    <ToolInput :input="call.arguments" />
-                    <ToolOutput :output="call.success ? call.result_preview : undefined" :error-text="call.success ? undefined : call.result_preview" />
-                  </ToolContent>
-                </Tool>
+                <ChainOfThought v-if="(turn.toolCalls ?? []).length" class="mb-2">
+                  <ChainOfThoughtHeader>{{ t("playground.processTrace", { count: (turn.toolCalls ?? []).length }) }}</ChainOfThoughtHeader>
+                  <ChainOfThoughtContent>
+                    <ChainOfThoughtStep
+                      v-for="(call, callIdx) in turn.toolCalls ?? []"
+                      :key="callIdx"
+                      :label="call.name"
+                      :status="callIdx === (turn.toolCalls ?? []).length - 1 && sending && turnIdx === turns.length - 1 ? 'active' : 'complete'"
+                      :description="call.success ? undefined : t('playground.toolFailed')"
+                    >
+                      <div class="space-y-1 text-xs">
+                        <details class="group">
+                          <summary class="cursor-pointer text-muted-foreground hover:text-foreground select-none">{{ t("playground.ioDetails") }}</summary>
+                          <ToolInput :input="call.arguments" class="mt-1" />
+                          <ToolOutput :output="call.success ? call.result_preview : undefined" :error-text="call.success ? undefined : call.result_preview" />
+                        </details>
+                      </div>
+                    </ChainOfThoughtStep>
+                  </ChainOfThoughtContent>
+                </ChainOfThought>
                 <Reasoning
                   v-if="turn.reasoning"
                   :is-streaming="sending && turnIdx === turns.length - 1 && !turn.content"
