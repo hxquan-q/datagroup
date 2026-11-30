@@ -3,6 +3,7 @@ import { ElMessage } from "element-plus";
 import { Copy as DocumentCopy } from "@lucide/vue";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { formatDateTime } from "~/composables/datetime";
+import { useTableDensity } from "~/composables/responsiveTable";
 import { copyToClipboard } from "~/utils/clipboard";
 import { useI18n } from "vue-i18n";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
@@ -13,6 +14,7 @@ import { getMcpListColumns } from "~/utils/mcp-list-columns";
 
 const { t } = useI18n();
 const mobile = useMediaQuery("(max-width: 768px)");
+const { compactActions } = useTableDensity();
 const tableContainer = ref<HTMLElement>();
 const { width: tableWidth } = useElementSize(tableContainer);
 const columns = computed(() => getMcpListColumns(tableWidth.value));
@@ -146,7 +148,7 @@ const handleCopy = async (endpointPath: string) => {
       <el-table-column
         class-name="console-action-column"
         :label="t('common.actions')"
-        :width="columns.showMetadata ? 110 : 76"
+        :width="compactActions ? 76 : 110"
         fixed="right"
         align="right"
       >
