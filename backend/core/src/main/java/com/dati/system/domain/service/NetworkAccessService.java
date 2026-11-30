@@ -82,6 +82,9 @@ public class NetworkAccessService {
                 int portSeparator = authority.indexOf(':');
                 String domain = portSeparator < 0 ? authority : authority.substring(0, portSeparator);
                 String port = portSeparator < 0 ? "" : authority.substring(portSeparator);
+                if (hasIdnaDeviationCharacters(domain)) {
+                    throw invalidBaseUrl();
+                }
                 String asciiDomain = IDN.toASCII(domain, IDN.USE_STD3_ASCII_RULES);
                 uri = new URI(scheme + "://" + asciiDomain + port);
             }
@@ -98,6 +101,10 @@ public class NetworkAccessService {
         } catch (URISyntaxException | IllegalArgumentException e) {
             throw invalidBaseUrl();
         }
+    }
+
+    private static boolean hasIdnaDeviationCharacters(String domain) {
+        return domain.chars().anyMatch(ch -> ch == 'ß' || ch == 'ς' || ch == '\u200C' || ch == '\u200D');
     }
 
     private static DatiException invalidBaseUrl() {

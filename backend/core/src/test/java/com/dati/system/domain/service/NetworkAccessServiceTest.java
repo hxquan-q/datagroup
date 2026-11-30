@@ -58,12 +58,22 @@ class NetworkAccessServiceTest {
         assertThat(service.publicBaseUrl()).isEqualTo(saved.publicBaseUrl());
     }
 
+    @Test
+    void preservesPunycodeForHostsWithDeviationCharacters() {
+        when(dao.save(any(NetworkAccessSettingsPO.class))).thenAnswer(call -> call.getArgument(0));
+
+        var saved = service.save("https://xn--strae-oqa.de", NetworkAccessService.AccessScope.PUBLIC);
+
+        assertThat(saved.publicBaseUrl()).isEqualTo("https://xn--strae-oqa.de");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"file:///etc", "//mcp.example.com", "https://name@mcp.example.com",
         "https://mcp.example.com/a/../", "https://mcp.example.com/%2F", "https://mcp.example.com//",
         "https://mcp.example.com/?q=1", "https://mcp.example.com/#a", "https://mcp.example.com:65536",
         "https://name@数据.例子.cn", "https://数据.例子.cn/%2F", "https://数据.例子.cn:65536",
-        "https://数据%2e例子.cn", "https://数据：例子.cn"})
+        "https://数据%2e例子.cn", "https://数据：例子.cn", "https://straße.de", "https://βόλος.gr",
+        "https://a\u200Cb.cn", "https://a\u200Db.cn"})
     void rejectsNonOriginUrls(String url) {
         assertThatThrownBy(() -> service.save(url, NetworkAccessService.AccessScope.PUBLIC))
                 .isInstanceOf(DatiException.class);
