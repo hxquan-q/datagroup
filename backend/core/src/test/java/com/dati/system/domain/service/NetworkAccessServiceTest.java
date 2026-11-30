@@ -46,10 +46,24 @@ class NetworkAccessServiceTest {
         assertThat(service.publicBaseUrl()).isNull();
     }
 
+    @Test
+    void storesUnicodeHostAsAscii() {
+        var row = new NetworkAccessSettingsPO();
+        when(dao.findById("default")).thenReturn(Optional.of(row));
+        when(dao.save(row)).thenReturn(row);
+
+        var saved = service.save(" HTTPS://数据.例子.cn:8443/ ", NetworkAccessService.AccessScope.PUBLIC);
+
+        assertThat(saved.publicBaseUrl()).isEqualTo("https://xn--vxup8b.xn--fsqu00a.cn:8443");
+        assertThat(service.publicBaseUrl()).isEqualTo(saved.publicBaseUrl());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"file:///etc", "//mcp.example.com", "https://name@mcp.example.com",
         "https://mcp.example.com/a/../", "https://mcp.example.com/%2F", "https://mcp.example.com//",
-        "https://mcp.example.com/?q=1", "https://mcp.example.com/#a", "https://mcp.example.com:65536"})
+        "https://mcp.example.com/?q=1", "https://mcp.example.com/#a", "https://mcp.example.com:65536",
+        "https://name@数据.例子.cn", "https://数据.例子.cn/%2F", "https://数据.例子.cn:65536",
+        "https://数据%2e例子.cn", "https://数据：例子.cn"})
     void rejectsNonOriginUrls(String url) {
         assertThatThrownBy(() -> service.save(url, NetworkAccessService.AccessScope.PUBLIC))
                 .isInstanceOf(DatiException.class);

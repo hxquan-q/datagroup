@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.IDN;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
@@ -68,13 +69,24 @@ public class NetworkAccessService {
             return null;
         }
         try {
-            URI uri = new URI(input.strip()).parseServerAuthority();
+            URI uri = new URI(input.strip());
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            String authority = uri.getRawAuthority();
             if ((!scheme.equals("http") && !scheme.equals("https"))
-                    || uri.getHost() == null || uri.getRawUserInfo() != null || uri.getRawQuery() != null
-                    || uri.getRawFragment() != null || uri.getPort() == 0 || uri.getPort() > 65535
-                    || (!uri.getRawPath().isEmpty() && !uri.getRawPath().equals("/"))
-                    || uri.getRawAuthority().endsWith(":") || uri.getHost().contains("%")) {
+                    || authority == null || authority.contains("@") || authority.endsWith(":")
+                    || uri.getRawQuery() != null || uri.getRawFragment() != null
+                    || (!uri.getRawPath().isEmpty() && !uri.getRawPath().equals("/"))) {
+                throw invalidBaseUrl();
+            }
+            if (uri.getHost() == null) {
+                int portSeparator = authority.indexOf(':');
+                String domain = portSeparator < 0 ? authority : authority.substring(0, portSeparator);
+                String port = portSeparator < 0 ? "" : authority.substring(portSeparator);
+                String asciiDomain = IDN.toASCII(domain, IDN.USE_STD3_ASCII_RULES);
+                uri = new URI(scheme + "://" + asciiDomain + port);
+            }
+            uri = uri.parseServerAuthority();
+            if (uri.getHost() == null || uri.getHost().contains("%") || uri.getPort() == 0 || uri.getPort() > 65535) {
                 throw invalidBaseUrl();
             }
             String origin = new URI(scheme, null, uri.getHost().toLowerCase(Locale.ROOT),
@@ -83,7 +95,7 @@ public class NetworkAccessService {
                 throw invalidBaseUrl();
             }
             return origin;
-        } catch (URISyntaxException e) {
+        } catch (URISyntaxException | IllegalArgumentException e) {
             throw invalidBaseUrl();
         }
     }
