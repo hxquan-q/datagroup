@@ -4,13 +4,16 @@ import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
+import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.repository.dao.McpServiceDAO;
-import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.mcp.server.converter.ToolDefinitionConverter;
 import com.dati.mcp.server.resolver.SnapshotToolResolver;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,29 +35,33 @@ class PlaygroundChatServiceTest {
 
     private final LlmChatClient llmClient = mock(LlmChatClient.class);
     private final McpServiceDAO mcpServiceDAO = mock(McpServiceDAO.class);
-    private final McpServiceSnapshotDAO snapshotDAO = mock(McpServiceSnapshotDAO.class);
+    private final McpActiveSnapshotCache snapshots = mock(McpActiveSnapshotCache.class);
     private final ToolDefinitionConverter toolDefinitionConverter = mock(ToolDefinitionConverter.class);
     private final SnapshotToolResolver snapshotToolResolver = mock(SnapshotToolResolver.class);
     private final ToolParameterBinder parameterBinder = mock(ToolParameterBinder.class);
     private final ToolExecutor toolExecutor = mock(ToolExecutor.class);
     private final PermissionService permissionService = mock(PermissionService.class);
 
+    private PublishedToolDispatcher dispatcher;
     private PlaygroundChatService service;
     private McpServicePO servicePO;
     private McpServiceSnapshot.SnapshotContent content;
 
     @BeforeEach
     void setUp() {
-        service = new PlaygroundChatService(llmClient, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
-            snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService, 6);
+        when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
+        dispatcher = new PublishedToolDispatcher(snapshotToolResolver, parameterBinder, List.of(toolExecutor));
+        service = new PlaygroundChatService(llmClient, mcpServiceDAO, snapshots, toolDefinitionConverter,
+            dispatcher, permissionService, 6);
 
         servicePO = TestFixtures.createTestMcpServicePO();
+        servicePO.setStatus(McpServiceStatus.PUBLISHED);
         servicePO.setActiveVersionId("snap-1");
         content = TestFixtures.createTestSnapshotContent();
 
         when(llmClient.configured()).thenReturn(true);
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(servicePO));
-        when(snapshotDAO.findById("snap-1")).thenReturn(Optional.of(TestFixtures.createTestSnapshotPO()));
+        when(snapshots.get(TestFixtures.TEST_MCP_SERVICE_ID, "snap-1")).thenReturn(content);
         when(toolDefinitionConverter.convert(any(), eq(false))).thenReturn(List.of(
             McpSchema.Tool.builder("search_metadata", Map.of("type", "object")).description("Search").build()));
     }
@@ -85,10 +92,6 @@ class PlaygroundChatServiceTest {
     @Test
     @DisplayName("chat: tool call round executes through the pipeline and feeds the result back")
     void chat_toolRound() {
-        when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
-        service = new PlaygroundChatService(llmClient, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
-            snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService, 6);
-
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of("keyword", "order"));
         when(llmClient.chatStreaming(anyList(), anyList(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)))
@@ -116,10 +119,6 @@ class PlaygroundChatServiceTest {
     @Test
     @DisplayName("chat: tool execution failure is captured in the trace instead of crashing the round")
     void chat_toolFailure() {
-        when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
-        service = new PlaygroundChatService(llmClient, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
-            snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService, 6);
-
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of());
         when(llmClient.chatStreaming(anyList(), anyList(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)))
@@ -165,11 +164,64 @@ class PlaygroundChatServiceTest {
     }
 
     @Test
+    @DisplayName("Playground rejects a disabled service even when it has an active version")
+    void disabledServiceRejectsChatAndStreamingAccess() {
+        servicePO.setStatus(McpServiceStatus.DISABLED);
+
+        assertThatThrownBy(() -> service.requireAccess(TestFixtures.TEST_MCP_SERVICE_ID))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.MS_SERVICE_STATUS_INVALID));
+        assertThatThrownBy(() -> service.chat(TestFixtures.TEST_MCP_SERVICE_ID, List.of(), "q"))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.MS_SERVICE_STATUS_INVALID));
+        verifyNoInteractions(snapshots, toolDefinitionConverter);
+        verify(toolExecutor, never()).execute(any());
+        verify(llmClient, never()).chat(anyList(), anyList());
+    }
+
+    @Test
+    @DisplayName("Playground requires service EDIT before reading the active snapshot")
+    void chat_requiresEdit() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService)
+            .requireCurrentUser(ResourceType.MCP_SERVICE, TestFixtures.TEST_MCP_SERVICE_ID,
+                Permission.EDIT, servicePO.getCreatedBy());
+
+        assertThatThrownBy(() -> service.requireAccess(TestFixtures.TEST_MCP_SERVICE_ID))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        assertThatThrownBy(() -> service.chat(TestFixtures.TEST_MCP_SERVICE_ID, List.of(), "q"))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        verifyNoInteractions(snapshots, toolDefinitionConverter);
+    }
+
+    @Test
+    @DisplayName("Tool rounds use the same snapshot when the active version changes mid-chat")
+    void chat_pinsSnapshotAcrossToolRounds() {
+        var firstCall = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of());
+        var secondCall = new LlmChatClient.ToolCall("call-2", "search_metadata", Map.of());
+        when(llmClient.chat(anyList(), anyList()))
+            .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(firstCall)))
+            .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(secondCall)))
+            .thenReturn(new LlmChatClient.ChatOutcome("Done", List.of()));
+        when(snapshotToolResolver.resolve(same(content), eq("search_metadata")))
+            .thenReturn(Optional.of(new SnapshotToolResolver.ResolvedTool(McpToolType.SEARCH_METADATA, null, "search_metadata")));
+        when(snapshotToolResolver.buildScopeItems(eq(TestFixtures.TEST_MCP_SERVICE_ID), same(content)))
+            .thenReturn(List.of());
+        var result = service.chat(TestFixtures.TEST_MCP_SERVICE_ID, List.of(), "q",
+            trace -> servicePO.setActiveVersionId("snap-2"));
+
+        assertThat(servicePO.getActiveVersionId()).isEqualTo("snap-2");
+        assertThat(result.toolCalls()).hasSize(2).allMatch(PlaygroundChatService.ToolTrace::success);
+        verify(snapshots).get(TestFixtures.TEST_MCP_SERVICE_ID, "snap-1");
+        verifyNoMoreInteractions(snapshots);
+    }
+
+    @Test
     @DisplayName("chat: exceeding max rounds raises MS024")
     void chat_roundsExceeded() {
-        when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
-        service = new PlaygroundChatService(llmClient, mcpServiceDAO, snapshotDAO, toolDefinitionConverter,
-            snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService, 2);
+        service = new PlaygroundChatService(llmClient, mcpServiceDAO, snapshots, toolDefinitionConverter,
+            dispatcher, permissionService, 2);
 
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("c", "search_metadata", Map.of());
         when(llmClient.chatStreaming(anyList(), anyList(), any()))

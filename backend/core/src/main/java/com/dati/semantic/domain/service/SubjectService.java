@@ -13,7 +13,6 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.semantic.domain.SemanticEntityType;
 import com.dati.semantic.domain.model.Subject;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
@@ -23,8 +22,7 @@ import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.dao.ValidationCaseDAO;
 import com.dati.semantic.repository.mapper.SubjectMapper;
-import com.dati.semantic.repository.po.EntityReference;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.SubjectTablePO;
 import com.dati.semantic.repository.po.TermPO;
@@ -36,7 +34,6 @@ import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -85,25 +82,7 @@ public class SubjectService {
         // Flush before indexing so DB errors surface before the derived document is written.
         subjectDAO.saveAndFlush(subjectPO);
 
-        String id = subjectPO.getId();
-        String name = subject.getName();
-        String description = subject.getDescription();
-        List<String> aliases = subject.getAliases();
-
-        List<String> keywords = new ArrayList<>();
-        keywords.add(name);
-        if (aliases != null) {
-            keywords.addAll(aliases);
-        }
-
-        SemanticSearchDocument doc = SemanticSearchDocument.builder()
-                .id("subject:" + id)
-                .type(SemanticEntityType.SUBJECT)
-                .keywords(keywords.stream().distinct().toList())
-                .description(description)
-                .entity(EntityReference.builder().subjectId(id).build())
-                .build();
-        semanticIndexService.save(doc);
+        semanticIndexService.save(SemanticDocumentMapper.fromSubject(subjectPO));
 
         return SubjectMapper.toSubject(subjectPO);
     }
@@ -129,21 +108,7 @@ public class SubjectService {
         // Flush before re-indexing for the same reason as create.
         subjectDAO.saveAndFlush(subjectPO);
 
-        List<String> keywords = new ArrayList<>();
-        keywords.add(subjectPO.getName());
-        List<String> aliases = subjectPO.getAliases();
-        if (aliases != null) {
-            keywords.addAll(aliases);
-        }
-
-        SemanticSearchDocument doc = SemanticSearchDocument.builder()
-                .id("subject:" + id)
-                .type(SemanticEntityType.SUBJECT)
-                .keywords(keywords.stream().distinct().toList())
-                .description(subjectPO.getDescription())
-                .entity(EntityReference.builder().subjectId(id).build())
-                .build();
-        semanticIndexService.save(doc);
+        semanticIndexService.save(SemanticDocumentMapper.fromSubject(subjectPO));
 
         return SubjectMapper.toSubject(subjectPO);
     }

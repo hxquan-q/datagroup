@@ -14,7 +14,7 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.SemanticEntityType;
 import com.dati.semantic.domain.service.SemanticIndexService;
-import com.dati.semantic.repository.po.EntityReference;
+import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
 import com.dati.semantic.repository.po.SemanticSearchDocument;
 import lombok.Data;
 import org.springframework.data.domain.Page;
@@ -181,22 +181,8 @@ public class ColumnValueService {
         semanticIndexService.deleteByIds(semanticIndexService.findByTableFieldAndType(
             columnPO.getTableId(), columnPO.getName(), SemanticEntityType.FIELD_VALUE)
             .stream().map(SemanticSearchDocument::getId).toList());
-        List<SemanticSearchDocument> docs = new ArrayList<>();
-        for (ColumnValuePO po : columnValueDAO.findByColumnId(columnPO.getId())) {
-            List<String> keywords = new ArrayList<>();
-            keywords.add(po.getValue());
-            keywords.addAll(po.getSynonyms() == null ? List.of() : po.getSynonyms());
-            docs.add(SemanticSearchDocument.builder()
-                .id(po.getId())
-                .type(SemanticEntityType.FIELD_VALUE)
-                .keywords(keywords.stream().distinct().toList())
-                .entity(EntityReference.builder()
-                    .datasourceId(po.getDataSourceId())
-                    .tableId(po.getTableId())
-                    .field(columnPO.getName())
-                    .build())
-                .build());
-        }
+        List<SemanticSearchDocument> docs = columnValueDAO.findByColumnId(columnPO.getId()).stream()
+            .map(value -> SemanticDocumentMapper.fromFieldValue(columnPO, value)).toList();
         semanticIndexService.saveBatch(docs);
     }
 

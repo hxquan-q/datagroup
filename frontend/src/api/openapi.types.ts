@@ -1044,6 +1044,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/semantic-index/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rebuild the semantic search index from relational metadata (admin only) */
+        post: operations["rebuild"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2218,6 +2235,18 @@ export interface components {
             principal_name?: string;
             permission?: string;
             created_by?: string;
+        };
+        RebuildResult: {
+            /** Format: int64 */
+            subjects?: number;
+            /** Format: int64 */
+            tables?: number;
+            /** Format: int64 */
+            fields?: number;
+            /** Format: int64 */
+            terms?: number;
+            /** Format: int64 */
+            field_values?: number;
         };
     };
     responses: never;
@@ -4526,6 +4555,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    rebuild: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RebuildResult"];
                 };
             };
         };

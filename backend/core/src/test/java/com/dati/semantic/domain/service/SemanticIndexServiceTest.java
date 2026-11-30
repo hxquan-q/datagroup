@@ -35,6 +35,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.anyList;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -280,6 +281,18 @@ class SemanticIndexServiceTest {
         assertThat(savedDocs.get(0).getCreatedTime()).isEqualTo(savedDocs.get(0).getUpdatedTime());
         assertThat(savedDocs.get(1).getUpdatedTime()).isNotNull();
         assertThat(savedDocs.get(1).getCreatedTime()).isEqualTo(yesterday);
+    }
+
+    @Test
+    void rebuildBatchPropagatesWriteFailureAndDoesNotReadExistingDocuments() {
+        SemanticSearchDocument source = SemanticSearchDocument.builder().id("field:rebuild").build();
+        DataAccessResourceFailureException failure = new DataAccessResourceFailureException("ES down");
+        doThrow(failure).when(semanticSearchDAO).saveAll(List.of(source));
+
+        assertThatThrownBy(() -> semanticIndexService.rebuildBatch(List.of(source))).isSameAs(failure);
+
+        verify(semanticSearchDAO).saveAll(List.of(source));
+        verifyNoMoreInteractions(semanticSearchDAO);
     }
 
     @Test

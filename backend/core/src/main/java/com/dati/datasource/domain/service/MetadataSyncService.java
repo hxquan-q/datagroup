@@ -71,13 +71,22 @@ public class MetadataSyncService {
     /** Nightly refresh of every non-deleted data source; one failing source never blocks the others. */
     @Scheduled(cron = "${dati.metadata.sync-cron:0 0 2 * * ?}")
     public void scheduledSync() {
+        long startNanos = System.nanoTime();
+        int attempted = 0;
+        int incomplete = 0;
+        log.info("Scheduled metadata sync started");
         for (DataSourcePO dataSource : dataSourceDAO.findAll()) {
             if (Boolean.TRUE.equals(dataSource.getDeleted())) {
                 continue;
             }
+            attempted++;
             try {
-                syncDataSource(dataSource);
+                String status = syncDataSource(dataSource).getStatus();
+                if ("PARTIAL".equals(status) || "FAILED".equals(status)) {
+                    incomplete++;
+                }
             } catch (RuntimeException e) {
+                incomplete++;
                 log.error("Scheduled metadata sync crashed for data source {}", dataSource.getId(), e);
                 MetadataSyncLogPO logEntry = new MetadataSyncLogPO();
                 logEntry.setDatasourceId(dataSource.getId());
@@ -86,6 +95,8 @@ public class MetadataSyncService {
                 metadataSyncLogDAO.save(logEntry);
             }
         }
+        log.info("Scheduled metadata sync finished: dataSources={}, incomplete={}, durationMs={}",
+                attempted, incomplete, (System.nanoTime() - startNanos) / 1_000_000);
     }
 
     /**
@@ -135,6 +146,13 @@ public class MetadataSyncService {
         }
         logEntry.setDurationMs((System.nanoTime() - startNanos) / 1_000_000);
         metadataSyncLogDAO.save(logEntry);
+        if (!failures.isEmpty()) {
+            log.warn("Metadata sync incomplete: dataSource={}, status={}, tables={}, failedTables={}, drift={}, durationMs={}",
+                    dataSource.getId(), logEntry.getStatus(), tables.size(), failures.size(), driftCount, logEntry.getDurationMs());
+        } else {
+            log.info("Metadata sync finished: dataSource={}, status={}, tables={}, drift={}, durationMs={}",
+                    dataSource.getId(), logEntry.getStatus(), tables.size(), driftCount, logEntry.getDurationMs());
+        }
         return logEntry;
     }
 

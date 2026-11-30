@@ -21,11 +21,10 @@ import com.dati.db.Column;
 import com.dati.db.Table;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.semantic.domain.SemanticEntityType;
 import com.dati.semantic.domain.service.SemanticIndexService;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
-import com.dati.semantic.repository.po.EntityReference;
+import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
 import com.dati.semantic.repository.po.SemanticSearchDocument;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
@@ -152,23 +151,7 @@ public class TableService {
             String tableId = savedTablePO.getId();
             tableIds.add(tableId);
 
-            EntityReference tableEntity = EntityReference.builder()
-                    .datasourceId(datasourceId)
-                    .tableId(tableId)
-                    .tableName(tableInfo.getName())
-                    .build();
-            List<String> tableKeywords = new ArrayList<>();
-            tableKeywords.add(tableInfo.getName());
-            if (tableInfo.getAliases() != null) {
-                tableKeywords.addAll(tableInfo.getAliases());
-            }
-            docsToSave.add(SemanticSearchDocument.builder()
-                    .id("table:" + tableId)
-                    .type(SemanticEntityType.TABLE)
-                    .keywords(tableKeywords.stream().distinct().toList())
-                    .description(tableInfo.getDescription())
-                    .entity(tableEntity)
-                    .build());
+            docsToSave.add(SemanticDocumentMapper.fromTable(savedTablePO));
 
             try {
                 List<Column> columns = jdbcMetaService.getColumns(datasourceId, schema, request.getName());
@@ -185,24 +168,7 @@ public class TableService {
                     columnInfo.setUpdatedBy(RequestContext.getUser().getId());
                     ColumnInfoPO savedColumnPO = columnInfoDAO.save(ColumnMapper.toColumnInfoPO(columnInfo));
 
-                    EntityReference columnEntity = EntityReference.builder()
-                            .datasourceId(datasourceId)
-                            .tableId(tableId)
-                            .tableName(tableInfo.getName())
-                            .field(column.name())
-                            .build();
-                    List<String> columnKeywords = new ArrayList<>();
-                    columnKeywords.add(column.name());
-                    if (columnInfo.getAliases() != null) {
-                        columnKeywords.addAll(columnInfo.getAliases());
-                    }
-                    docsToSave.add(SemanticSearchDocument.builder()
-                            .id("field:" + savedColumnPO.getId())
-                            .type(SemanticEntityType.FIELD)
-                            .keywords(columnKeywords.stream().distinct().toList())
-                            .description(columnInfo.getDescription())
-                            .entity(columnEntity)
-                            .build());
+                    docsToSave.add(SemanticDocumentMapper.fromField(savedTablePO, savedColumnPO));
                 }
             } catch (Exception e) {
                 throw new DatiException(ErrorCode.DS_SYNC_FAILED, request.getName() + ": " + e.getMessage());
@@ -291,27 +257,7 @@ public class TableService {
         tableInfoDAO.saveAndFlush(existingPO);
         invalidateToolResultsAfterCommit();
 
-        EntityReference entity = EntityReference.builder()
-                .datasourceId(existingPO.getDataSourceId())
-                .tableId(tableId)
-                .tableName(existingPO.getName())
-                .build();
-
-        List<String> tableKeywords = new ArrayList<>();
-        tableKeywords.add(existingPO.getName());
-        if (tableInfo.getAliases() != null) {
-            tableKeywords.addAll(tableInfo.getAliases());
-        }
-
-        SemanticSearchDocument doc = SemanticSearchDocument.builder()
-                .id("table:" + tableId)
-                .type(SemanticEntityType.TABLE)
-                .keywords(tableKeywords.stream().distinct().toList())
-                .description(tableInfo.getDescription())
-                .entity(entity)
-                .build();
-
-        semanticIndexService.save(doc);
+        semanticIndexService.save(SemanticDocumentMapper.fromTable(existingPO));
     }
 
     /**
