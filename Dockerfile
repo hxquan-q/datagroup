@@ -1,7 +1,7 @@
 # ==========================================
 # Stage 1: Build Frontend and Documentation
 # ==========================================
-FROM node:22-alpine AS frontend-builder
+FROM node:24-alpine AS frontend-builder
 
 WORKDIR /build
 
@@ -9,7 +9,7 @@ WORKDIR /build
 RUN corepack enable && corepack prepare pnpm@12.16.1 --activate
 
 # Copy package files for dependency caching
-COPY frontend/package.json frontend/pnpm-lock.yaml ./frontend/
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./frontend/
 
 # Install frontend dependencies
 WORKDIR /build/frontend
