@@ -15,7 +15,7 @@ public enum ToolError {
     SQL_POLICY_VIOLATION  ("PERMISSION_DENIED", "SQL operation not allowed by policy: {0}"),
     ROW_PERMISSION_DENIED ("PERMISSION_DENIED", "Access denied: no permitted values for dimension {0}"),
     SQL_EXECUTION_ERROR   ("SQL_ERROR",         "SQL execution failed: {0}"),
-    TIME_ZONE_UNAVAILABLE ("TIME_ZONE_UNAVAILABLE", "MySQL cannot resolve metric time zone {0}; ask a database administrator to load the MySQL time zone tables or configure a supported fixed offset"),
+    TIME_ZONE_UNAVAILABLE ("TIME_ZONE_UNAVAILABLE", "[TIME_ZONE_UNAVAILABLE] MySQL cannot resolve metric time zone {0}; ask a database administrator to load the MySQL time zone tables or configure a supported fixed offset"),
     SCAN_LIMIT_EXCEEDED   ("SQL_ERROR",         "{0}");
     // TIMEOUT 预留，待超时检测功能实现后加入
 

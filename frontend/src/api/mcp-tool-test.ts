@@ -17,6 +17,7 @@ export interface ToolTestError {
     | "SCOPE_ERROR"
     | "PERMISSION_DENIED"
     | "SQL_ERROR"
+    | "TIME_ZONE_UNAVAILABLE"
     | "TIMEOUT";
   message: string;
 }
