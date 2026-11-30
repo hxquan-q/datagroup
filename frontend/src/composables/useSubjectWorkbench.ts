@@ -5,7 +5,11 @@ import { listMetrics } from "~/api/metric";
 import { getSubjectTables, getTermsBySubject } from "~/api/subject";
 import { listTableRelations } from "~/api/table-relation";
 import type { PageResponse } from "~/api/types";
-import { listValidationCases, type ValidationCaseVO } from "~/api/validation-case";
+import {
+  listValidationCases,
+  type ValidationCaseVO,
+  type ValidationRunSummary,
+} from "~/api/validation-case";
 
 export interface WorkbenchNode {
   key: string;
@@ -62,6 +66,16 @@ export function summarizeValidations(cases: Pick<ValidationCaseVO, "enabled" | "
     checked,
     pending: enabled.length - checked,
     rate: checked ? Math.round((passed * 100) / checked) : null,
+  };
+}
+
+export function summarizeValidationRun({ total, pass, fail, error }: ValidationRunSummary) {
+  const checked = pass + fail + error;
+  return {
+    passed: pass,
+    checked,
+    pending: total - checked,
+    rate: checked ? Math.round((pass * 100) / checked) : null,
   };
 }
 
@@ -194,6 +208,9 @@ export function useSubjectWorkbench(subjectId: Readonly<Ref<string>>) {
     publishing,
     loading,
     incomplete,
+    applyValidationRun: (summary: ValidationRunSummary) => {
+      validation.value = summarizeValidationRun(summary);
+    },
     refresh: () => {
       revision.value += 1;
     },

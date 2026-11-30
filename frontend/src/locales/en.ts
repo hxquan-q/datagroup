@@ -260,7 +260,16 @@ export default {
     precheck: "Precheck & publish",
     noPublishableService: "No related MCP service with changes you can publish",
     chooseService: "Choose an MCP service to publish",
-    chooseServiceDescription: "Precheck and publish one service snapshot at a time.",
+    precheckDescription:
+      "Resolve blockers and review warnings before publishing a service snapshot.",
+    checking: "Checking the subject draft…",
+    blockers: "Publish blockers",
+    warnings: "Warnings",
+    noBlockers: "No blockers for this subject.",
+    checkFailed: "Could not load the publish check. Close and reopen to retry.",
+    runFailed: "Could not run the regression checks.",
+    runRegression: "Run regression",
+    regressionSummary: "Regression: {pass} passed, {fail} failed, {error} errors",
   },
   subject: {
     // Page Titles

@@ -3,6 +3,7 @@ import type { McpServiceDiffVO } from "~/api/mcp-service";
 import {
   countDraftChanges,
   filterWorkbenchNodes,
+  summarizeValidationRun,
   summarizeValidations,
 } from "../useSubjectWorkbench";
 
@@ -22,6 +23,19 @@ const unchanged: McpServiceDiffVO = {
 };
 
 describe("subject workbench summary", () => {
+  it("refreshes the pass rate directly from batch regression counts", () => {
+    expect(
+      summarizeValidationRun({
+        total: 4,
+        pass: 2,
+        fail: 1,
+        error: 1,
+        total_duration_ms: 10,
+        failures: [],
+      }),
+    ).toEqual({ passed: 2, checked: 4, pending: 0, rate: 50 });
+  });
+
   it("counts each detailed edit once and falls back to component-level changes", () => {
     expect(
       countDraftChanges({

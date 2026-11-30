@@ -106,7 +106,7 @@ class McpServicePublishServiceTest {
     private McpTableRelationSnapshotService relationSnapshotService;
 
     @Mock
-    private com.dati.semantic.domain.service.ValidationCaseService validationCaseService;
+    private com.dati.semantic.domain.service.SubjectPublishGate publishGate;
     @Mock
     private org.springframework.context.ApplicationEventPublisher events;
 
@@ -171,7 +171,7 @@ class McpServicePublishServiceTest {
         var snapshots = new McpActiveSnapshotCache(snapshotDAO);
         var publisher = new McpServicePublishService(mcpServiceDAO, snapshotDAO, dataScopeService, toolService,
             promptService, permissionService, tableInfoDAO, subjectTableDAO, metricService, relationSnapshotService,
-            validationCaseService, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event));
+            publishGate, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event));
         var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService);
         var toolDefinitions = new ToolDefinitionConverter(new McpParameterSchemaGenerator());
         var protocol = new McpProtocolHandler(toolDefinitions, dispatcher,
@@ -272,6 +272,8 @@ class McpServicePublishServiceTest {
         user.setName(TestFixtures.TEST_USER_ID);
         RequestContext.setUser(user);
         lenient().when(metricService.getMetricsBySubjectIds(any())).thenReturn(List.of());
+        lenient().when(publishGate.inspectDraft(anyString()))
+            .thenReturn(new com.dati.semantic.domain.service.SubjectPublishGate.Report(List.of(), List.of()));
         lenient().when(relationSnapshotService.buildRelationDrafts(any(), any())).thenReturn(List.of());
         lenient().doAnswer(inv -> {
             String ownerId = inv.getArgument(3);
@@ -353,12 +355,14 @@ class McpServicePublishServiceTest {
         subjectScope.setReferenceId("subject-1");
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(testServicePO));
         when(dataScopeService.getDataScope(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(List.of(subjectScope));
-        when(validationCaseService.publishBlockingMessages(List.of("subject-1")))
-            .thenReturn(List.of("FPY regression: latest validation did not pass"));
+        when(publishGate.inspectDraft("subject-1")).thenReturn(new com.dati.semantic.domain.service.SubjectPublishGate.Report(
+            List.of(new com.dati.semantic.domain.service.SubjectPublishGate.Issue(
+                "VALIDATION_FAILED", "case-1", "FPY regression: latest validation did not pass")), List.of()));
 
         assertThatThrownBy(() -> publishService.publish(TestFixtures.TEST_MCP_SERVICE_ID, "blocked"))
             .isInstanceOf(DatiException.class)
-            .hasMessageContaining("FPY regression");
+            .hasMessageContaining("FPY regression")
+            .satisfies(error -> assertThat(((DatiException) error).getCode()).isEqualTo(ErrorCode.MS_SERVICE_VALIDATION_FAILED));
     }
 
     @Test

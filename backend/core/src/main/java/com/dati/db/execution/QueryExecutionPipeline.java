@@ -48,6 +48,10 @@ public class QueryExecutionPipeline {
         this.tableRules = tableRules;
     }
 
+    public static SqlAnalysisResult validateReadOnlySql(String sql) {
+        return QueryAst.parse(sql).analysis();
+    }
+
     public List<StatementResult.SelectResult> execute(DataSource source, String sql, List<?> params,
                                                      int rowLimit, int timeout, long scanLimit,
                                                      Consumer<SqlAnalysisResult> scope) {
