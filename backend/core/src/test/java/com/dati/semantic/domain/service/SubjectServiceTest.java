@@ -253,7 +253,7 @@ class SubjectServiceTest {
         verify(metricDAO).deleteBySubjectId("subject-001");
         verify(subjectDAO).deleteById(id);
         verify(subjectDAO).flush();
-        verify(semanticIndexService).deleteByEntity_SubjectId(id);
+        verify(semanticIndexService).deleteBySubjectId(id);
         verify(permissionService).onResourceDeleted(ResourceType.SUBJECT, id);
     }
 

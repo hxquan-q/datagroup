@@ -111,11 +111,11 @@ class SemanticIndexServiceTest {
 
     @Test
     @DisplayName("Delete by subject - index failure is logged and does not escape")
-    void deleteByEntity_SubjectId_shouldNotFailWhenIndexIsUnavailable() {
+    void deleteBySubjectId_shouldNotFailWhenIndexIsUnavailable() {
         doThrow(new DataAccessResourceFailureException("conflict"))
                 .when(semanticSearchDAO).deleteByEntity_SubjectId("subject-001");
 
-        assertThatCode(() -> semanticIndexService.deleteByEntity_SubjectId("subject-001"))
+        assertThatCode(() -> semanticIndexService.deleteBySubjectId("subject-001"))
                 .doesNotThrowAnyException();
     }
 
@@ -326,12 +326,12 @@ class SemanticIndexServiceTest {
 
     @Test
     @DisplayName("Delete documents by subjectId - calls DAO delete method")
-    void deleteByEntity_SubjectId_shouldCallDaoDeleteMethod() {
+    void deleteBySubjectId_shouldCallDaoDeleteMethod() {
         // given
         String subjectId = "subject-001";
 
         // when
-        semanticIndexService.deleteByEntity_SubjectId(subjectId);
+        semanticIndexService.deleteBySubjectId(subjectId);
 
         // then
         verify(semanticSearchDAO).deleteByEntity_SubjectId(subjectId);

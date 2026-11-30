@@ -15,7 +15,7 @@ public interface SemanticSearchEngine {
     void reset();
     void deleteByEntityTableIds(List<String> tableIds);
     default void deleteByEntityTableId(String tableId) { deleteByEntityTableIds(List.of(tableId)); }
-    void deleteByEntity_SubjectId(String subjectId);
+    void deleteBySubjectId(String subjectId);
     default void deleteById(String id) { deleteByIds(List.of(id)); }
     void deleteByIds(List<String> ids);
     void deleteByTableFieldAndType(String tableId, String field, SemanticEntityType type);

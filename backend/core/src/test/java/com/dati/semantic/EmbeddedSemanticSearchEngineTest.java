@@ -32,7 +32,7 @@ class EmbeddedSemanticSearchEngineTest {
         engine.save(term);
         assertThat(engine.searchMetadata(List.of("发货"), List.of(), List.of("a"), List.of(), 10)).isEmpty();
         assertThat(engine.searchMetadata(List.of("DELIVERY"), List.of(), List.of("a"), List.of(), 10)).hasSize(1);
-        engine.deleteByEntity_SubjectId("a");
+        engine.deleteBySubjectId("a");
         assertThat(engine.searchMetadata(List.of("Delivery"), List.of(), List.of("a"), List.of(), 10)).isEmpty();
         engine.reset();
         assertThat(engine.search("b", "发货", Set.of(SemanticEntityType.METRIC), 10)).isEmpty();

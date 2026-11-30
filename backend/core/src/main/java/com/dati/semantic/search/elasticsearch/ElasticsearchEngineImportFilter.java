@@ -1,5 +1,6 @@
 package com.dati.semantic.search.elasticsearch;
 
+import com.dati.semantic.search.SearchEngineMode;
 import org.springframework.boot.autoconfigure.AutoConfigurationImportFilter;
 import org.springframework.boot.autoconfigure.AutoConfigurationMetadata;
 import org.springframework.context.EnvironmentAware;
@@ -17,7 +18,7 @@ public class ElasticsearchEngineImportFilter implements AutoConfigurationImportF
 
     @Override
     public boolean[] match(String[] classes, AutoConfigurationMetadata metadata) {
-        boolean enabled = "elasticsearch".equals(environment.getProperty("xiaoai.search.engine"));
+        boolean enabled = SearchEngineMode.ELASTICSEARCH.isSelected(environment);
         boolean[] allowed = new boolean[classes.length];
         if (enabled) {
             Arrays.fill(allowed, true);

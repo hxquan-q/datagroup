@@ -76,9 +76,19 @@ public class SemanticIndexRebuildService {
         return rebuildIndex();
     }
 
-    public synchronized RebuildResult rebuildIndex() {
+    public RebuildResult rebuildIndex() {
+        return writeIndex(true);
+    }
+
+    public RebuildResult backfillIndex() {
+        return writeIndex(false);
+    }
+
+    private synchronized RebuildResult writeIndex(boolean reset) {
         try {
-            semanticIndexService.reset();
+            if (reset) {
+                semanticIndexService.reset();
+            }
             RebuildResult result = new RebuildResult(
                     writePages(subjectDAO::findAll, rows -> resourceDocuments(rows, SemanticDocumentMapper::fromSubject)),
                     writePages(tableInfoDAO::findAll, rows -> resourceDocuments(rows, SemanticDocumentMapper::fromTable)),
