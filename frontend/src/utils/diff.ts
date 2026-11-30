@@ -8,9 +8,8 @@ export interface DiffLine {
 const MAX_CELLS = 250_000;
 
 function splitLines(value: string) {
-  if (!value) return [""];
-  const lines = value.replace(/\r\n/g, "\n").split("\n");
-  return lines;
+  if (value === "") return [];
+  return value.replace(/\r\n/g, "\n").split("\n");
 }
 
 /**

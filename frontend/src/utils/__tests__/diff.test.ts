@@ -16,10 +16,17 @@ describe("diffLines", () => {
 
   it("handles empty before value as pure addition", () => {
     const lines = diffLines("", "new");
-    expect(lines).toEqual([
-      { kind: "remove", text: "" },
-      { kind: "add", text: "new" },
-    ]);
+    expect(lines).toEqual([{ kind: "add", text: "new" }]);
+  });
+
+  it("handles empty after value as pure removal", () => {
+    const lines = diffLines("old", "");
+    expect(lines).toEqual([{ kind: "remove", text: "old" }]);
+  });
+
+  it("returns no lines when both values are empty", () => {
+    expect(diffLines("", "")).toEqual([]);
+    expect(hasChanges(diffLines("", ""))).toBe(false);
   });
 
   it("handles single-line replacement", () => {
