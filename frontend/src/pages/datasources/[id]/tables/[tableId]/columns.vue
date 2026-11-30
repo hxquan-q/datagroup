@@ -675,9 +675,19 @@ onMounted(async () => {
         </div>
       </template>
       <el-table :key="section" :data="columnList" class="console-list-table">
-        <el-table-column prop="name" :label="t('column.columnName')" min-width="150" />
+        <!-- @vue-generic {TableColumnVO} -->
+        <el-table-column prop="name" :label="t('column.columnName')" min-width="150">
+          <template #default="{ row }">
+            <span :title="row.name">{{ row.name }}</span>
+          </template>
+        </el-table-column>
         <template v-if="section === 'structure'">
-          <el-table-column prop="column_type" :label="t('column.type')" min-width="120" />
+          <!-- @vue-generic {TableColumnVO} -->
+          <el-table-column prop="column_type" :label="t('column.type')" min-width="120">
+            <template #default="{ row }">
+              <span :title="row.column_type">{{ row.column_type }}</span>
+            </template>
+          </el-table-column>
           <el-table-column :label="t('column.sections.primaryKey')" min-width="110">
             <template #default="{ row }">{{
               row.primary_key == null
