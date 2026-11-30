@@ -1,11 +1,14 @@
 import { expect, it, vi } from "vitest";
 import {
   cancelAssistantTurn,
+  listAssistantCapabilities,
   listAssistantConversations,
   readAssistantEvents,
   rerunAssistantQuery,
   setAssistantFeedback,
   streamAssistantTurn,
+  updateAssistantModel,
+  updateAssistantSettings,
 } from "../assistantChat";
 import { http } from "../http";
 
@@ -170,5 +173,63 @@ it("targets one stream attempt when stopping and preserves the old cancel call",
     );
   } finally {
     request.mockRestore();
+  }
+});
+
+it("passes model selection, capability cancellation and explicit default clearing to the wire", async () => {
+  const get = vi
+    .spyOn(http, "get")
+    .mockResolvedValue({ models: [], commands_enabled: true, mcp_enabled: true });
+  const patch = vi.spyOn(http, "patch").mockResolvedValue({});
+  const put = vi.spyOn(http, "put").mockResolvedValue(undefined);
+  const post = vi.spyOn(http, "post").mockResolvedValueOnce(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("event: done\ndata: {}\n\n"));
+        controller.close();
+      },
+    }),
+  );
+  try {
+    const abort = new AbortController();
+    await listAssistantCapabilities(abort.signal);
+    await updateAssistantModel("model/1", {
+      enabled: false,
+      reasoning_efforts: [],
+      default_reasoning_effort: null,
+    });
+    await updateAssistantSettings({
+      system_prompt: null,
+      max_rounds: null,
+      timeout_seconds: null,
+      mcp_enabled: false,
+    });
+    const turn = {
+      conversation_id: "c",
+      retry: true,
+      model_id: "model/1",
+      reasoning_effort: "high",
+    } as const;
+    await streamAssistantTurn(turn, abort, () => {});
+    expect(get).toHaveBeenCalledWith(
+      "/v1/assistant/capabilities",
+      expect.objectContaining({ signal: abort.signal }),
+    );
+    expect(patch).toHaveBeenCalledWith("/v1/assistant/admin/models/model%2F1", {
+      enabled: false,
+      reasoning_efforts: [],
+      default_reasoning_effort: null,
+    });
+    expect(put).toHaveBeenCalledWith(
+      "/v1/assistant/admin/settings",
+      expect.objectContaining({ mcp_enabled: false }),
+      expect.anything(),
+    );
+    expect(post).toHaveBeenCalledWith("/v1/assistant/chat", turn, expect.anything());
+  } finally {
+    get.mockRestore();
+    patch.mockRestore();
+    put.mockRestore();
+    post.mockRestore();
   }
 });

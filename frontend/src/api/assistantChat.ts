@@ -28,6 +28,20 @@ export type AssistantProposal = {
     reason: string;
   };
 };
+export type AssistantReasoningEffort = "low" | "medium" | "high";
+export type AssistantCapabilities = {
+  models: {
+    id: string;
+    name: string;
+    provider_name: string;
+    is_default: boolean;
+    reasoning_efforts: AssistantReasoningEffort[];
+    default_reasoning_effort: AssistantReasoningEffort | null;
+  }[];
+  commands_enabled: boolean;
+  mcp_enabled: boolean;
+};
+
 export type AssistantFeedback = "UP" | "DOWN" | null;
 type AssistantToolStatus = "succeeded" | "failed";
 type AssistantTool = {
@@ -63,9 +77,12 @@ export type AssistantTurn = {
     queries: AssistantQueryReference[];
   };
 };
-type TurnRequest = { conversation_id: string; turn_id?: string } & (
-  { message: string; context?: AssistantContext } | { retry: true }
-);
+type TurnRequest = {
+  conversation_id: string;
+  turn_id?: string;
+  model_id?: string;
+  reasoning_effort?: AssistantReasoningEffort;
+} & ({ message: string; context?: AssistantContext } | { retry: true });
 type TurnResult = { turn: AssistantTurn; llm_configured: boolean };
 type StreamEvent = { name: string; data: string };
 type StreamHandlers = {
@@ -79,6 +96,8 @@ const conversations = `${root}/sessions`;
 const conversationUrl = (id: string) => `${conversations}/${encodeURIComponent(id)}`;
 const CLIENT_TIMEOUT = 615_000;
 
+export const listAssistantCapabilities = (signal?: AbortSignal) =>
+  get<AssistantCapabilities>(`${root}/capabilities`, undefined, signal);
 export const listAssistantConversations = (keyword?: string, signal?: AbortSignal) =>
   get<AssistantConversation[]>(conversations, { keyword }, signal);
 export const createAssistantConversation = () => post<AssistantConversation>(conversations);
@@ -210,6 +229,8 @@ export interface ModelVO {
   model_name: string;
   is_default: boolean;
   enabled: boolean;
+  reasoning_efforts: AssistantReasoningEffort[];
+  default_reasoning_effort: AssistantReasoningEffort | null;
 }
 
 export interface AssistantSettingsVO {
@@ -219,6 +240,8 @@ export interface AssistantSettingsVO {
   effective_source: string;
   effective_model: string;
   configured: boolean;
+  commands_enabled: boolean;
+  mcp_enabled: boolean;
 }
 
 export function listProviders() {
@@ -259,6 +282,13 @@ export function listModels() {
   return get<ModelVO[]>("/v1/assistant/admin/models");
 }
 
+export function updateAssistantModel(
+  id: string,
+  patch: Partial<Pick<ModelVO, "enabled" | "reasoning_efforts" | "default_reasoning_effort">>,
+) {
+  return http.patch<unknown, ModelVO>(`${root}/admin/models/${encodeURIComponent(id)}`, patch);
+}
+
 export function createModel(providerId: string, modelName: string) {
   return post<{ id: string }>("/v1/assistant/admin/models", {
     provider_id: providerId,
@@ -282,6 +312,8 @@ export function updateAssistantSettings(data: {
   system_prompt: string | null;
   max_rounds: number | null;
   timeout_seconds: number | null;
+  commands_enabled?: boolean;
+  mcp_enabled?: boolean;
 }) {
   return put("/v1/assistant/admin/settings", data);
 }
