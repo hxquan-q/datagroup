@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -149,14 +150,14 @@ public class ColumnService {
         doSyncColumns(datasourceId, tableId, tablePO, overwriteExisting);
     }
 
-    /** Synchronizes columns without a permission check; reserved for system-initiated scheduled metadata refresh. */
+    /** Synchronizes columns for a metadata refresh and returns any foreign key read error for audit. */
     @Transactional
-    public void syncColumnsSystem(String datasourceId, String tableId, boolean overwriteExisting) throws SQLException {
+    public Optional<String> syncColumnsSystem(String datasourceId, String tableId, boolean overwriteExisting) throws SQLException {
         TableInfoPO tablePO = requireTableInPath(datasourceId, tableId);
-        doSyncColumns(datasourceId, tableId, tablePO, overwriteExisting);
+        return doSyncColumns(datasourceId, tableId, tablePO, overwriteExisting);
     }
 
-    private void doSyncColumns(String datasourceId, String tableId, TableInfoPO tablePO, boolean overwriteExisting) throws SQLException {
+    private Optional<String> doSyncColumns(String datasourceId, String tableId, TableInfoPO tablePO, boolean overwriteExisting) throws SQLException {
         TableInfo tableInfo = TableMapper.toTableInfo(tablePO);
 
         Map<String, ColumnInfoPO> existingColumns = columnInfoDAO.findByTableId(tableId)
@@ -259,7 +260,7 @@ public class ColumnService {
                     .build();
         }).toList();
         semanticIndexService.saveBatch(docs);
-        tableStructureSyncService.syncForeignKeys(datasourceId, tableId, tableInfo.getSchema(), tableInfo.getName());
+        return tableStructureSyncService.syncForeignKeys(datasourceId, tableId, tableInfo.getSchema(), tableInfo.getName());
     }
 
     /**

@@ -1,31 +1,38 @@
 package com.dati.datasource.domain.service;
 
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.datasource.repository.dao.ColumnValueDAO;
 import com.dati.datasource.repository.dao.DataSourceDAO;
 import com.dati.datasource.repository.dao.MetadataSyncLogDAO;
+import com.dati.datasource.repository.dao.TableForeignKeyDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.DataSourcePO;
 import com.dati.datasource.repository.po.MetadataSyncLogPO;
 import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.db.Column;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.service.SemanticIndexService;
+import com.dati.semantic.repository.dao.TableRelationDAO;
+import com.dati.semantic.repository.dao.TermRelationDAO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -99,6 +106,41 @@ class MetadataSyncServiceTest {
 
         assertThat(log.getStatus()).isEqualTo("UNCHANGED");
         assertThat(log.getChangeCount()).isEqualTo(0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("foreign key read failure preserves the snapshot and records a partial sync")
+    void foreignKeyReadFailure(boolean columnChanged) throws SQLException {
+        JdbcMetaService jdbcMetaService = mock(JdbcMetaService.class);
+        TableForeignKeyDAO foreignKeyDAO = mock(TableForeignKeyDAO.class);
+        TableStructureSyncService structureSync = new TableStructureSyncService(jdbcMetaService, foreignKeyDAO);
+        ColumnService columns = new ColumnService(columnInfoDAO, tableInfoDAO, jdbcMetaService,
+            mock(SemanticIndexService.class), permissionService, mock(TermRelationDAO.class),
+            mock(TableRelationDAO.class), structureSync, mock(ColumnValueDAO.class));
+        MetadataSyncService metadataSync = new MetadataSyncService(dataSourceDAO, tableInfoDAO, columnInfoDAO,
+            columns, metadataSyncLogDAO, permissionService);
+
+        table.setSchema("public");
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(table));
+        when(tableInfoDAO.findById("t-1")).thenReturn(Optional.of(table));
+        ColumnInfoPO existing = column("id", "INT");
+        when(columnInfoDAO.findByTableId("t-1")).thenReturn(List.of(existing));
+        when(columnInfoDAO.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(jdbcMetaService.getColumns("ds-1", "public", "production_order"))
+            .thenReturn(List.of(new Column("id", columnChanged ? "BIGINT" : "INT", null)));
+        when(jdbcMetaService.getImportedKeys("ds-1", "public", "production_order"))
+            .thenThrow(new SQLException("foreign key metadata unavailable"));
+
+        MetadataSyncLogPO log = metadataSync.syncDataSource(dataSource);
+
+        assertThat(log.getStatus()).isEqualTo("PARTIAL");
+        assertThat(log.getChangeCount()).isEqualTo(columnChanged ? 1 : 0);
+        assertThat(log.getChangesJson()).contains("TABLE_SYNC_FAILED", "production_order", "foreign key metadata unavailable");
+        assertThat(log.getErrorMessage()).contains("production_order", "foreign key metadata unavailable");
+        verify(columnInfoDAO).saveAll(List.of(existing));
+        verifyNoInteractions(foreignKeyDAO);
+        verify(metadataSyncLogDAO).save(log);
     }
 
     @Test

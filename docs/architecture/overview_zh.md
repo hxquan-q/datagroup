@@ -9,9 +9,9 @@
 ![XIAOAI 架构示意图](../images/xiaoai-visual-positioning.svg)
 
 - **前端**（`frontend/`）：Vue 3 + Vite + TypeScript，组件库 Element Plus，样式 TailwindCSS 4，单元测试 Vitest。
-- **后端**（`backend/`）：Spring Boot 3.5.x（Java 21），按 DDD 分层（`domain` / `repository` / `server`），暴露 REST API，JPA 访问元数据库。
-- **数据库**：开发环境 H2 文件库（`./db/dati`），可切换 MySQL/PostgreSQL 等（新增 profile）。
-- **搜索引擎**：Elasticsearch 承载语义检索（`SemanticSearchDocument`）。
+- **后端**（`backend/`）：Spring Boot 4.2.0（Java 21），按 DDD 分层（`domain` / `repository` / `server`），暴露 REST API，JPA 访问元数据库。
+- **数据库**：默认使用 H2 文件库保存平台元数据，并由 Compose 卷持久化。可通过 `SPRING_DATASOURCE_*` 配置外部 MySQL/PostgreSQL。
+- **搜索引擎**：Elasticsearch 9.5.5 在默认单节点 Compose 部署中承载语义索引（`SemanticSearchDocument`），业务源库保持独立。
 
 ## 模块与文档索引
 

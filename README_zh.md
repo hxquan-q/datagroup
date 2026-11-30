@@ -28,10 +28,10 @@ docker compose up -d --build
 
 ## 技术栈
 
-- **后端**：Spring Boot 3.5.x + Java 21 + JPA
+- **后端**：Spring Boot 4.2.0 + Java 21 + JPA
 - **前端**：Vue 3 + TypeScript + Vite + Element Plus + TailwindCSS 4
-- **数据库**：H2（开发）/ MySQL / PostgreSQL（生产）
-- **搜索引擎**：Elasticsearch（语义检索）
+- **数据库**：默认使用 H2 文件库持久化平台元数据，可通过 `SPRING_DATASOURCE_*` 使用外部 MySQL/PostgreSQL
+- **搜索引擎**：Elasticsearch 9.5.5 用于语义索引，业务源库保持独立
 
 ## 文档导航
 

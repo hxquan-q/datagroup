@@ -28,10 +28,10 @@ Open `http://localhost:8085`. Sign in with username `admin` and the `ADMIN_PASSW
 
 ## Tech Stack
 
-- **Backend**: Spring Boot 3.5.x + Java 21 + JPA
+- **Backend**: Spring Boot 4.2.0 + Java 21 + JPA
 - **Frontend**: Vue 3 + TypeScript + Vite + Element Plus + TailwindCSS 4
-- **Database**: H2 (Development) / MySQL / PostgreSQL (Production)
-- **Search Engine**: Elasticsearch (Semantic Retrieval)
+- **Database**: H2 file database for platform metadata by default; external MySQL/PostgreSQL via `SPRING_DATASOURCE_*`
+- **Search Engine**: Elasticsearch 9.5.5 for semantic indexing; separate from business source databases
 
 ## Documentation
 

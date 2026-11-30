@@ -13,10 +13,10 @@
 - **Maven 3.9+**
 - **Node.js 20+** 与 **pnpm 10+**
 
-### 外部依赖：Elasticsearch 8.x
-- **版本要求**：项目语义检索模块原生基于 ES 8.x Java Client
+### 外部依赖：Elasticsearch 9.5.5
+- **版本要求**：默认本地与 Compose 部署使用 Elasticsearch 9.5.5 与 Elasticsearch 9.x Java Client。其他 Elasticsearch 版本未被文档声明为兼容。
 - **分词器（可配置，IK 非必需）**：语义索引的分词器类型通过 `XIAOAI_ELASTICSEARCH_INDEX_ANALYZER` / `XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER` 配置，默认 `standard`（ES 内置，任何 ES 实例开箱即用）。中文词级分词可设为 `ik_max_word` / `ik_smart`（需 ES 安装 IK 插件）。
-  - 分词器仅在 `semantic_search` 索引**首次创建**时生效；修改配置后需删除该索引并重启应用，数据会在下次同步时重建。
+  - 分词器仅在 `semantic_search` 索引**首次创建**时生效。已有索引如需更改分词器配置，应安排索引重建。删除索引前需要准备数据恢复计划，因为删除会清除当前语义数据，下一次同步不保证恢复全部数据。
 - **本地快速拉起**：
   - 默认（无需中文分词，官方镜像即可）：
     ```bash
@@ -45,7 +45,7 @@
 
 ### Dev Profile 默认提供的开箱即用配置
 开发环境默认激活 `spring.profiles.active=dev`，提供了以下零配置开发支持：
-- **嵌入式 H2 数据库**：默认使用本地文件数据库（路径 `${user.dir}/db/dati`），启动自动维护表结构（`ddl-auto: update`），**无需在本地安装 MySQL**。
+- **H2 文件数据库**：使用本地文件数据库（路径 `${user.dir}/db/dati`）持久化平台元数据，启动自动维护表结构（`ddl-auto: update`），**无需在本地安装 MySQL**。
 - **H2 Web 控制台**：默认开启，访问路径 `http://localhost:8085/h2-console/dati`（JDBC URL: `jdbc:h2:file:./db/dati`，账号 `sa`，密码留空，直接点击「Connect」即可进入）。
 - **接口文档（Swagger）**：默认开启，访问地址 `http://localhost:8085/swagger-ui.html`。
 - **安全与管理员**：`JWT_SECRET` 的默认值只存在于 `application-dev.yaml`（本地 token 重启后仍有效）；其他 profile 未注入 `JWT_SECRET` 会启动失败。管理员标识 `ADMIN_USERS` 默认为 `admin`。
@@ -65,7 +65,7 @@
    - **默认行为**：密码默认为空，配合上述免密模式拉起的 ES 容器，**无需修改任何配置直接启动**。
 
 2. **切换外部数据库（可选）**
-   - 如需使用 MySQL 代替 H2，修改 `application-dev.yaml` 中的 `spring.datasource.*` 与 `spring.jpa.database-platform`。
+   - 当前 `application-dev.yaml` 直接指定了 H2 驱动和 dialect。本地开发切换到 MySQL 或 PostgreSQL 时，请把 `spring.datasource.driver-class-name` 与 `spring.jpa.database-platform` 改为对应数据库的值。使用 `prod` profile 时，设置 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD` 与 `SPRING_JPA_DATABASE_PLATFORM`。
 
 3. **ES 交互调试日志（可选）**
    - 若需排查 ES 查询 DSL 或底层 HTTP 报文交互，可解开注释：

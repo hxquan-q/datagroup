@@ -9,9 +9,9 @@ This directory contains architecture documentation for XIAOAI modules, maintaine
 ![XIAOAI Architecture Diagram](../images/xiaoai-visual-positioning.svg)
 
 - **Frontend** (`frontend/`): Vue 3 + Vite + TypeScript, Element Plus component library, TailwindCSS 4 styling, Vitest for unit testing.
-- **Backend** (`backend/`): Spring Boot 3.5.x (Java 21), organized by DDD layers (`domain` / `repository` / `server`), exposing REST APIs, with JPA for metadata database access.
-- **Database**: Embedded H2 file database for development (`./db/dati`), switchable to MySQL/PostgreSQL in production via configuration profiles.
-- **Search Engine**: Elasticsearch powers semantic retrieval (`SemanticSearchDocument`).
+- **Backend** (`backend/`): Spring Boot 4.2.0 (Java 21), organized by DDD layers (`domain` / `repository` / `server`), exposing REST APIs, with JPA for metadata database access.
+- **Database**: H2 file database for platform metadata by default, persisted by the Compose volume. External MySQL/PostgreSQL can be configured via `SPRING_DATASOURCE_*`.
+- **Search Engine**: Elasticsearch 9.5.5 powers the semantic index (`SemanticSearchDocument`) in the bundled single-node Compose setup and is separate from business source databases.
 
 ## Module & Document Index
 

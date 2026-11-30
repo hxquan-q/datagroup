@@ -13,10 +13,10 @@ This guide walks you through setting up and running XIAOAI locally for developme
 - **Maven 3.9+**
 - **Node.js 20+** & **pnpm 10+**
 
-### External Dependency: Elasticsearch 8.x
-- **Version Requirement**: The semantic search module is natively built on the Elasticsearch 8.x Java Client.
+### External Dependency: Elasticsearch 9.5.5
+- **Version Requirement**: The default local and Compose setup uses Elasticsearch 9.5.5 with the Elasticsearch 9.x Java client. Other Elasticsearch versions are not documented as compatible.
 - **Analyzers (configurable, IK optional)**: The semantic index analyzers are configured via `XIAOAI_ELASTICSEARCH_INDEX_ANALYZER` / `XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER`, defaulting to `standard` (built into Elasticsearch, works on any instance). For Chinese word-level segmentation use `ik_max_word` / `ik_smart` (requires the IK plugin).
-  - Analyzers only apply when the `semantic_search` index is **first created**; after changing the configuration, delete that index and restart the application — data is rebuilt on the next sync.
+  - Analyzers only apply when the `semantic_search` index is **first created**. To change the analyzer configuration on an existing index, schedule a rebuild. Before deleting the index, prepare a data recovery plan because deletion removes the current semantic data, and the next sync is not guaranteed to restore all of it.
 - **Quick Local Setup**:
   - Default (no Chinese segmentation needed, vanilla image):
     ```bash
@@ -45,7 +45,7 @@ This guide walks you through setting up and running XIAOAI locally for developme
 
 ### Out-of-the-Box Dev Profile Defaults
 The development environment activates `spring.profiles.active=dev` by default, offering zero-configuration local setup:
-- **Embedded H2 Database**: Uses a local file database at `${user.dir}/db/dati` with automatic schema updates (`ddl-auto: update`). **No MySQL installation required.**
+- **H2 File Database**: Stores platform metadata in a local file database at `${user.dir}/db/dati` with automatic schema updates (`ddl-auto: update`). **No MySQL installation required.**
 - **H2 Web Console**: Enabled by default at `http://localhost:8085/h2-console/dati` (JDBC URL: `jdbc:h2:file:./db/dati`, Username: `sa`, Password: leave blank; click "Connect" directly).
 - **API Documentation (Swagger)**: Available at `http://localhost:8085/swagger-ui.html`.
 - **Security & Admin**: `application-dev.yaml` ships a local-only `JWT_SECRET` default (so dev tokens survive restarts; unset `JWT_SECRET` in any other profile makes startup fail). Default admin identifier is `admin` (`ADMIN_USERS=admin`).
@@ -65,7 +65,7 @@ Before starting the backend, verify `backend/app/src/main/resources/application-
    - **Default Behavior**: Password is empty by default, pairing with the no-auth Docker command above. **No configuration changes needed to start.**
 
 2. **Switching to External Database (Optional)**
-   - To use MySQL instead of H2, change `spring.datasource.*` and `spring.jpa.database-platform` in `application-dev.yaml`.
+   - The current default H2 driver and dialect are set directly in `application-dev.yaml`. For MySQL or PostgreSQL development, change `spring.datasource.driver-class-name` and `spring.jpa.database-platform` to the matching vendor values. When using the `prod` profile, set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, and `SPRING_JPA_DATABASE_PLATFORM`.
 
 3. **Elasticsearch Wire Logging (Optional)**
    - To inspect raw Elasticsearch DSL queries and HTTP wire traffic, uncomment:

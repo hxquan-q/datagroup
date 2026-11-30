@@ -22,14 +22,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
  * Scheduled metadata refresh for governed tables. Re-syncs columns and foreign
- * keys for every table added to a data source and records schema drift
- * (added/removed/type-changed columns, unreadable tables) as an audit log per
- * data source per run, so curated metadata never silently diverges from the
- * physical schema.
+ * keys for every table added to a data source and records column drift and
+ * refresh failures in an audit log per data source per run.
  */
 @Slf4j
 @Service
@@ -98,18 +97,23 @@ public class MetadataSyncService {
         List<Map<String, String>> changes = new ArrayList<>();
         List<String> failures = new ArrayList<>();
         List<TableInfoPO> tables = tableInfoDAO.findByDataSourceId(dataSource.getId());
-        int syncedTables = 0;
+        int tablesWithSyncedColumns = 0;
 
         for (TableInfoPO table : tables) {
             Map<String, String> before = columnTypes(table.getId());
+            Optional<String> foreignKeyReadError;
             try {
-                columnService.syncColumnsSystem(dataSource.getId(), table.getId(), false);
-                syncedTables++;
+                foreignKeyReadError = columnService.syncColumnsSystem(dataSource.getId(), table.getId(), false);
             } catch (Exception e) {
                 failures.add(table.getName() + ": " + e.getMessage());
                 changes.add(change(table.getName(), "TABLE_SYNC_FAILED", e.getMessage()));
                 continue;
             }
+            tablesWithSyncedColumns++;
+            foreignKeyReadError.ifPresent(error -> {
+                failures.add(table.getName() + ": " + error);
+                changes.add(change(table.getName(), "TABLE_SYNC_FAILED", error));
+            });
             Map<String, String> after = columnTypes(table.getId());
             diffColumns(table.getName(), before, after, changes);
         }
@@ -122,7 +126,7 @@ public class MetadataSyncService {
             .count();
         logEntry.setChangeCount(driftCount);
         if (!failures.isEmpty()) {
-            logEntry.setStatus(syncedTables > 0 || driftCount > 0 ? "PARTIAL" : "FAILED");
+            logEntry.setStatus(tablesWithSyncedColumns > 0 || driftCount > 0 ? "PARTIAL" : "FAILED");
             String joined = String.join("; ", failures);
             // errorMessage column holds at most 2048 chars; bulk failures are truncated, not dropped
             logEntry.setErrorMessage(joined.length() > 2048 ? joined.substring(0, 2048) : joined);

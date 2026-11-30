@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -22,17 +23,17 @@ public class TableStructureSyncService {
         this.tableForeignKeyDAO = tableForeignKeyDAO;
     }
 
-    /** Refreshes physical foreign keys while preserving the previous snapshot when metadata cannot be read. */
-    public void syncForeignKeys(String datasourceId, String tableId, String schema, String tableName) {
+    /** Refreshes physical foreign keys and returns the read error if the previous snapshot was retained. */
+    public Optional<String> syncForeignKeys(String datasourceId, String tableId, String schema, String tableName) {
         List<ForeignKey> keys;
         try {
             keys = jdbcMetaService.getImportedKeys(datasourceId, schema, tableName);
         } catch (SQLException | RuntimeException e) {
             log.warn("Foreign key metadata unavailable for {}.{}: {}", schema, tableName, e.getMessage());
-            return;
+            return Optional.of("Could not read foreign key metadata: " + e);
         }
         tableForeignKeyDAO.deleteByTableId(tableId);
-        if (keys.isEmpty()) return;
+        if (keys.isEmpty()) return Optional.empty();
         String userId = RequestContext.getUser() != null ? RequestContext.getUser().getId() : null;
         List<TableForeignKeyPO> rows = new ArrayList<>();
         for (ForeignKey key : keys) {
@@ -52,5 +53,6 @@ public class TableStructureSyncService {
             rows.add(po);
         }
         tableForeignKeyDAO.saveAll(rows);
+        return Optional.empty();
     }
 }
