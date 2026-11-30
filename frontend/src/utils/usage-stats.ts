@@ -61,15 +61,20 @@ export function toTrendSparkPoints(
 
   const callsByDate = new Map<string, number>();
   let latestDate = endDate ?? formatLocalDate(new Date());
+  let earliestDate: string | null = null;
   for (const item of stats.daily_trend ?? []) {
     callsByDate.set(item.date, item.total_calls);
     if (item.date > latestDate) {
       latestDate = item.date;
     }
+    if (!earliestDate || item.date < earliestDate) {
+      earliestDate = item.date;
+    }
   }
 
   const endTs = toUtcDay(latestDate);
-  const startTs = endTs - (days - 1) * DAY_MS;
+  const windowStartTs = endTs - (days - 1) * DAY_MS;
+  const startTs = earliestDate ? Math.min(windowStartTs, toUtcDay(earliestDate)) : windowStartTs;
   const points: TrendSparkPoint[] = [];
 
   for (let timestamp = startTs; timestamp <= endTs; timestamp += DAY_MS) {
