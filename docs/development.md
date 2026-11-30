@@ -46,7 +46,7 @@ This guide walks you through setting up and running XIAOAI locally for developme
 
 ### Out-of-the-Box Dev Profile Defaults
 The development environment activates `spring.profiles.active=dev` by default, offering zero-configuration local setup:
-- **H2 File Database**: Stores platform metadata in a local file database at `${user.dir}/db/dati` with automatic schema updates (`ddl-auto: update`). **No MySQL installation required.**
+- **H2 File Database**: Stores platform metadata at `${user.dir}/db/dati`. Flyway applies schema migrations at startup and Hibernate validates the schema. **No MySQL installation required.**
 - **H2 Web Console**: Enabled by default at `http://localhost:8085/h2-console/dati` (JDBC URL: `jdbc:h2:file:./db/dati`, Username: `sa`, Password: leave blank; click "Connect" directly).
 - **API Documentation (Swagger)**: Available at `http://localhost:8085/swagger-ui.html`.
 - **Security & Admin**: `application-dev.yaml` ships a local-only `JWT_SECRET` default (so dev tokens survive restarts; unset `JWT_SECRET` in any other profile makes startup fail). Default admin identifier is `admin` (`ADMIN_USERS=admin`).

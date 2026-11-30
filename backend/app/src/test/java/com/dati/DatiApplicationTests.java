@@ -7,6 +7,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.dati.semantic.search.EmbeddedSemanticSearchEngine;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,6 +22,14 @@ class DatiApplicationTests {
     void contextLoads() {
         assertThat(context.getBean(SemanticSearchEngine.class)).isInstanceOf(EmbeddedSemanticSearchEngine.class);
         assertThat(context.getBeansOfType(ElasticsearchOperations.class)).isEmpty();
+    }
+
+    @Test
+    void migratesTheMetadataBaselineAndAuditTable() {
+        JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
+        assertThat(jdbc.queryForList("select \"version\" from \"flyway_schema_history\" where \"success\" = true order by \"installed_rank\"", String.class))
+                .contains("1", "2");
+        assertThat(jdbc.queryForObject("select count(*) from mcp_audit_log", Long.class)).isNotNegative();
     }
 
 }

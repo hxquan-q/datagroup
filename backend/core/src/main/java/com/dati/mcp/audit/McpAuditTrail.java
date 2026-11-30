@@ -1,0 +1,256 @@
+package com.dati.mcp.audit;
+
+import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.mcp.domain.service.ToolExecuteException;
+import com.dati.mcp.server.pojo.BatchExecution;
+import com.dati.mcp.server.pojo.MetricExecution;
+import com.dati.mcp.server.pojo.SampleData;
+import com.dati.mcp.server.pojo.SqlExecution;
+import com.dati.mcp.server.pojo.StatementResult;
+import com.dati.mcp.server.pojo.ToolTestData;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Supplier;
+
+@Slf4j
+@Component
+public class McpAuditTrail {
+    private static final int SQL_LIMIT = 8192;
+    private static final ThreadLocal<Call> CURRENT = new ThreadLocal<>();
+    private static final int CAPACITY = 4096;
+    private static final int BATCH_SIZE = 256;
+
+    private final McpAuditStore store;
+    private final int retentionDays;
+    private final ConcurrentLinkedQueue<McpAuditEvent> queue = new ConcurrentLinkedQueue<>();
+    private final Semaphore capacity = new Semaphore(CAPACITY);
+    private final LongAdder dropped = new LongAdder();
+
+    public McpAuditTrail(McpAuditStore store, @Value("${dati.mcp.audit.retention-days:30}") int retentionDays) {
+        if (retentionDays < 1) {
+            throw new IllegalArgumentException("MCP audit retention must be positive");
+        }
+        this.store = store;
+        this.retentionDays = retentionDays;
+    }
+
+    public Call begin(String serviceId, Integer version, String channel, String subjectId, String toolName) {
+        Call call = new Call(serviceId, version, channel, subjectId, toolName);
+        CURRENT.set(call);
+        return call;
+    }
+
+    public ToolTestData record(String serviceId, Integer version, String channel, String toolName,
+                               Supplier<ToolTestData> work) {
+        try (var call = begin(serviceId, version, channel, null, toolName)) {
+            try {
+                ToolTestData data = work.get();
+                call.success(data);
+                return data;
+            } catch (RuntimeException e) {
+                call.failure(e);
+                throw e;
+            }
+        }
+    }
+
+    public static void sql(String sql) {
+        Call call = CURRENT.get();
+        if (call != null) {
+            call.appendSql(sql);
+        }
+    }
+
+    public static void passed() {
+        Call call = CURRENT.get();
+        if (call != null && call.reason == null) {
+            call.guardrail = "PASSED";
+        }
+    }
+
+    public static void blocked(String status, String reason) {
+        Call call = CURRENT.get();
+        if (call != null) {
+            call.guardrail = status;
+            call.reason = limit(reason, 512);
+        }
+    }
+
+    public static void cacheHit(String level) {
+        Call call = CURRENT.get();
+        if (call != null) {
+            call.cache = level;
+            call.guardrail = "CACHED";
+        }
+    }
+
+    @Scheduled(fixedDelay = 1000)
+    void flush() {
+        long overflow = dropped.sumThenReset();
+        if (overflow > 0) {
+            log.warn("Dropped {} MCP audit events because the queue was full", overflow);
+        }
+        var rows = new ArrayList<McpAuditEvent>(BATCH_SIZE);
+        for (int i = 0; i < BATCH_SIZE; i++) {
+            var row = queue.poll();
+            if (row == null) {
+                break;
+            }
+            capacity.release();
+            rows.add(row);
+        }
+        if (!rows.isEmpty()) {
+            try {
+                store.insert(rows);
+            } catch (RuntimeException e) {
+                log.warn("Could not write {} MCP audit events ({})", rows.size(), e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    @Scheduled(cron = "0 30 3 * * *", zone = "UTC")
+    void cleanup() {
+        store.deleteBefore(Instant.now().minus(retentionDays, ChronoUnit.DAYS));
+    }
+
+    private static String limit(String text, int max) {
+        if (text == null || text.length() <= max) {
+            return text;
+        }
+        return text.substring(0, Character.isHighSurrogate(text.charAt(max - 1)) ? max - 1 : max);
+    }
+
+    public final class Call implements AutoCloseable {
+        private final Call previous = CURRENT.get();
+        private final Instant startedAt = Instant.now();
+        private final long start = System.nanoTime();
+        private final String serviceId;
+        private final Integer version;
+        private final String channel;
+        private final String principalType;
+        private final String principalId;
+        private String subjectId;
+        private String name;
+        private String sql;
+        private String cache = "NONE";
+        private String guardrail = "NOT_APPLICABLE";
+        private String reason;
+        private String error = "INTERNAL_ERROR";
+        private Long returned;
+        private boolean truncated;
+
+        private Call(String serviceId, Integer version, String channel, String subjectId, String name) {
+            this.serviceId = serviceId;
+            this.version = version;
+            this.channel = channel;
+            this.subjectId = subjectId;
+            this.name = limit(name, 128);
+            var user = RequestContext.getUser();
+            principalType = user == null ? "ANONYMOUS" : user.getApiKeyId() == null ? "USER_JWT" : "API_KEY";
+            principalId = user == null ? null : user.getApiKeyId() == null ? user.getId() : user.getApiKeyId();
+        }
+
+        public void tool(String name) {
+            this.name = limit(name, 128);
+        }
+
+        public void failure(String error) {
+            this.error = error;
+        }
+
+        public void failure(RuntimeException failure) {
+            if (failure instanceof ToolExecuteException e) {
+                error = e.getToolError().name();
+                if (guardrail.equals("NOT_APPLICABLE")) {
+                    switch (e.getToolError()) {
+                        case SQL_POLICY_VIOLATION -> blocked("BLOCKED_AST", e.getMessage());
+                        case SCOPE_VIOLATION, ROW_PERMISSION_DENIED -> blocked("BLOCKED_SCOPE", e.getMessage());
+                        case SCAN_LIMIT_EXCEEDED -> blocked("BLOCKED_EXPLAIN", e.getMessage());
+                        default -> { }
+                    }
+                }
+            } else if (failure instanceof DatiException e) {
+                error = e.getCode().getCode();
+            }
+        }
+
+        public void success(ToolTestData data) {
+            error = null;
+            summarize(data, sql == null);
+        }
+
+        private void summarize(ToolTestData data, boolean includeSql) {
+            switch (data) {
+                case SqlExecution execution -> {
+                    if (includeSql) {
+                        appendSql(execution.executedSql());
+                    }
+                    for (var result : execution.results() == null ? java.util.List.<StatementResult>of() : execution.results()) {
+                        if (!result.success()) {
+                            error = "SQL_EXECUTION_ERROR";
+                        } else if (result instanceof StatementResult.SelectResult select) {
+                            returned = (returned == null ? 0L : returned) + select.returnedRows();
+                            truncated |= select.truncated();
+                        }
+                    }
+                }
+                case MetricExecution metric -> {
+                    if (metric.metric() != null) {
+                        subjectId = metric.metric().subjectId();
+                    }
+                    summarize(metric.execution(), includeSql);
+                }
+                case BatchExecution batch -> {
+                    for (var step : batch.steps()) {
+                        if (!step.success()) {
+                            error = "SQL_EXECUTION_ERROR";
+                        }
+                        summarize(step.execution(), includeSql);
+                    }
+                }
+                case SampleData sample -> {
+                    returned = (long) sample.rows().size();
+                    truncated = sample.truncated();
+                }
+                case null, default -> { }
+            }
+        }
+
+        private void appendSql(String statement) {
+            if (statement == null || (sql != null && sql.length() >= SQL_LIMIT - 1)) {
+                return;
+            }
+            String prefix = sql == null ? "" : sql + ";\n";
+            sql = prefix + limit(statement, SQL_LIMIT - prefix.length());
+        }
+
+        @Override
+        public void close() {
+            if (previous == null) {
+                CURRENT.remove();
+            } else {
+                CURRENT.set(previous);
+            }
+            if (!capacity.tryAcquire()) {
+                dropped.increment();
+                return;
+            }
+            String id = UUID.randomUUID().toString();
+            queue.add(new McpAuditEvent(id, id, serviceId, subjectId, principalType, principalId, channel, version,
+                name, sql, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), null, returned, truncated,
+                cache, guardrail, reason, error == null ? "SUCCESS" : "ERROR", error, startedAt));
+        }
+    }
+}

@@ -19,6 +19,7 @@ export SPRING_PROFILES_ACTIVE=prod SERVER_ADDRESS=127.0.0.1 SERVER_PORT="$port"
 export SPRING_DATASOURCE_USERNAME=sa SPRING_DATASOURCE_PASSWORD= SPRING_JPA_DATABASE_PLATFORM=
 export SPRING_ELASTICSEARCH_URIS=${DATI_SMOKE_ES_URL:?Set the URL of a dedicated empty Elasticsearch instance}
 export SPRING_ELASTICSEARCH_PASSWORD=
+export XIAOAI_SEARCH_ENGINE=elasticsearch
 export ADMIN_USERS=admin JWT_SECRET=temporary-signing-secret-for-restore-smoke-test
 index_url="$SPRING_ELASTICSEARCH_URIS/semantic_search"
 
@@ -45,7 +46,7 @@ start_app() {
   local jar=$1 database=$2 ddl_mode=$3 bootstrap_password=$4
   SPRING_DATASOURCE_URL="jdbc:h2:file:$work_dir/$database;QUERY_TIMEOUT=30;MODE=MySQL;WRITE_DELAY=0" \
     SPRING_JPA_HIBERNATE_DDL_AUTO="$ddl_mode" ADMIN_PASSWORD="$bootstrap_password" \
-    java -jar "$jar" >"$work_dir/$database-$ddl_mode.log" 2>&1 &
+    java -jar "$jar" >>"$work_dir/$database-$ddl_mode.log" 2>&1 &
   pid=$!
   for ((attempt = 0; attempt < 90; attempt++)); do
     kill -0 "$pid" 2>/dev/null || return 1
@@ -105,7 +106,7 @@ stop_app
 cp "$work_dir/original.mv.db" "$work_dir/backup.mv.db"
 cp "$work_dir/backup.mv.db" "$work_dir/restored.mv.db"
 
-start_app "$target_jar" restored update 'SmokeDifferent123!'
+start_app "$target_jar" restored validate 'SmokeDifferent123!'
 stop_app
 start_app "$target_jar" restored validate 'SmokeDifferent123!'
 token=$(admin_token)

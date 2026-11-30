@@ -43,6 +43,7 @@ declare module 'vue' {
     DebugPublishTab: typeof import('./components/mcp-service/DebugPublishTab.vue')['default']
     DetailPageShell: typeof import('./components/common/DetailPageShell.vue')['default']
     DiffSummaryList: typeof import('./components/mcp-service/DiffSummaryList.vue')['default']
+    ElAlert: typeof import('element-plus/es')['ElAlert']
     ElAvatar: typeof import('element-plus/es')['ElAvatar']
     ElBreadcrumb: typeof import('element-plus/es')['ElBreadcrumb']
     ElBreadcrumbItem: typeof import('element-plus/es')['ElBreadcrumbItem']

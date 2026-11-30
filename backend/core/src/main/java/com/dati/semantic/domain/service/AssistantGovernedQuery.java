@@ -1,5 +1,7 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.mcp.audit.McpAuditTrail;
+import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
@@ -40,13 +42,15 @@ public class AssistantGovernedQuery {
     private final McpActiveSnapshotCache snapshots;
     private final PublishedToolDispatcher dispatcher;
     private final PermissionService permissions;
+    private final McpAuditTrail audit;
 
     public AssistantGovernedQuery(McpServiceDAO services, McpActiveSnapshotCache snapshots,
-                                  PublishedToolDispatcher dispatcher, PermissionService permissions) {
+                                  PublishedToolDispatcher dispatcher, PermissionService permissions, McpAuditTrail audit) {
         this.services = services;
         this.snapshots = snapshots;
         this.dispatcher = dispatcher;
         this.permissions = permissions;
+        this.audit = audit;
     }
 
     public List<SemanticCatalog.SemanticMetric> search(String serviceId, String keyword, String subjectId) {
@@ -100,23 +104,32 @@ public class AssistantGovernedQuery {
     }
 
     private ToolTestData execute(String serviceId, McpToolType type, Map<String, Object> args, Long deadlineNanos) {
-        var content = activeSnapshot(serviceId, Permission.EDIT);
-        var tool = dispatcher.resolve(content, type.getToolName()).filter(resolved -> resolved.toolType() == type)
-            .orElseThrow(() -> new DatiException(ErrorCode.MS_TOOL_DISABLED, type.getToolName()));
+        var active = activeService(serviceId, Permission.EDIT);
+        var content = activeSnapshot(serviceId, active);
         var readable = new HashMap<String, Boolean>();
         try {
-            return dispatcher.execute(serviceId, content, tool, args, deadlineNanos,
-                id -> readable.computeIfAbsent(id, key -> permissions.canSubject(key, Permission.VIEW)));
+            return audit.record(serviceId, active.getActiveVersionNumber(), "PLATFORM_ASSISTANT", type.getToolName(), () -> {
+                var tool = dispatcher.resolve(content, type.getToolName()).filter(resolved -> resolved.toolType() == type)
+                    .orElseThrow(() -> new DatiException(ErrorCode.MS_TOOL_DISABLED, type.getToolName()));
+                return dispatcher.execute(serviceId, content, tool, args, deadlineNanos,
+                    id -> readable.computeIfAbsent(id, key -> permissions.canSubject(key, Permission.VIEW)));
+            });
         } catch (ToolExecuteException e) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getToolError().name());
         }
     }
 
     private SnapshotContent activeSnapshot(String serviceId, Permission requiredPermission) {
+        return activeSnapshot(serviceId, activeService(serviceId, requiredPermission));
+    }
+
+    private McpServicePO activeService(String serviceId, Permission requiredPermission) {
         if (serviceId == null) throw new DatiException(ErrorCode.INVALID_PARAMETER, "open an MCP service to query data");
         permissions.requireMcpService(serviceId, requiredPermission);
-        var service = services.findById(serviceId)
-            .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
+        return services.findById(serviceId).orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
+    }
+
+    private SnapshotContent activeSnapshot(String serviceId, McpServicePO service) {
         var content = snapshots.get(serviceId, service.getActiveVersionId());
         if (content == null) throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
         if (service.getStatus() != McpServiceStatus.PUBLISHED) {

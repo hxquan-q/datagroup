@@ -1362,6 +1362,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mcp-services/{id}/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMcpAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2748,6 +2764,44 @@ export interface components {
             code?: string;
             resource_id?: string;
             message?: string;
+        };
+        McpAuditEvent: {
+            id?: string;
+            trace_id?: string;
+            service_id?: string;
+            subject_id?: string;
+            principal_type?: string;
+            principal_id?: string;
+            channel?: string;
+            /** Format: int32 */
+            snapshot_version?: number;
+            tool_name?: string;
+            generated_sql?: string;
+            /** Format: int64 */
+            duration_ms?: number;
+            /** Format: int64 */
+            scanned_rows?: number;
+            /** Format: int64 */
+            returned_rows?: number;
+            truncated?: boolean;
+            cache_level?: string;
+            guardrail_status?: string;
+            guardrail_reason?: string;
+            status?: string;
+            error_code?: string;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        PageResponseMcpAuditEvent: {
+            data?: components["schemas"]["McpAuditEvent"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int32 */
+            total_pages?: number;
         };
     };
     responses: never;
@@ -5682,6 +5736,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SubjectPublishReport"];
+                };
+            };
+        };
+    };
+    listMcpAuditLogs: {
+        parameters: {
+            query: {
+                tool_name?: string;
+                status?: "SUCCESS" | "ERROR";
+                from?: string;
+                to?: string;
+                page: components["schemas"]["PageReq"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseMcpAuditEvent"];
                 };
             };
         };

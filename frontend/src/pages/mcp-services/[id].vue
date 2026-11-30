@@ -26,10 +26,20 @@ import PublishHealthCheck from "~/components/mcp-service/PublishHealthCheck.vue"
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
 import { formatDateTime } from "~/composables/datetime";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
+import { assistantAccess } from "~/api/assistantChat";
+import { useAuthStore } from "~/stores/auth";
 
 const { t } = useI18n();
 const route = useRoute("/mcp-services/[id]");
 const router = useRouter();
+const auth = useAuthStore();
+const admin = ref(false);
+void assistantAccess()
+  .then((access) => (admin.value = access.admin))
+  .catch(() => {});
+const canReadAudit = computed(
+  () => admin.value || (!!auth.user?.id && auth.user.id === service.value?.created_by),
+);
 
 const serviceId = route.params.id;
 const loading = ref(false);
@@ -55,6 +65,7 @@ const tabs = computed(() => [
   { key: "prompts", label: t("mcpService.tab.prompts"), badge: promptCount.value },
   { key: "version", label: t("mcpService.tab.version") },
   { key: "stats", label: t("mcpService.tab.usageStats") },
+  ...(canReadAudit.value ? [{ key: "audit", label: t("mcpService.tab.audit") }] : []),
   { key: "playground", label: t("mcpService.tab.playground") },
 ]);
 

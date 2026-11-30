@@ -6,6 +6,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.Length;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** One saved proving-ground conversation: the full transcript as JSON for restore. */
 @Getter
@@ -25,6 +28,7 @@ public class PlaygroundSessionPO extends BaseResourcePO {
     @Column(name = "title")
     private String title;
 
-    @Column(name = "transcript", columnDefinition = "CLOB")
+    @JdbcTypeCode(SqlTypes.LONG32VARCHAR)
+    @Column(name = "transcript", length = Length.LONG32)
     private String transcript;
 }

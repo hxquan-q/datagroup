@@ -6,6 +6,13 @@ server:
   port: 8085
 
 spring:
+  flyway:
+    locations: classpath:db/migration/{vendor},classpath:db/migration/common
+    baseline-on-migrate: true
+    baseline-version: 1
+  jpa:
+    hibernate:
+      ddl-auto: validate
   application:
     name: XIAOAI
   profiles:
@@ -61,6 +68,8 @@ dati:
     # 查询时的分词器类型；留空则回退为 index-analyzer；ik_smart 需要 IK 插件
     search-analyzer: ${XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER:}
   mcp:
+    audit:
+      retention-days: ${MCP_AUDIT_RETENTION_DAYS:30}
     # list_tables 每个数据源最多合并多少张未导入的物理表（已导入表不计入此上限）
     list-tables:
       max-physical-tables-per-datasource: ${XIAOAI_MCP_LIST_TABLES_MAX_PHYSICAL_TABLES_PER_DATASOURCE:1000}

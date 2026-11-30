@@ -172,16 +172,17 @@ class McpServicePublishServiceTest {
         var publisher = new McpServicePublishService(mcpServiceDAO, snapshotDAO, dataScopeService, toolService,
             promptService, permissionService, tableInfoDAO, subjectTableDAO, metricService, relationSnapshotService,
             publishGate, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event));
-        var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService);
+        var audit = new com.dati.mcp.audit.McpAuditTrail(null, 30);
+        var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService, audit);
         var toolDefinitions = new ToolDefinitionConverter(new McpParameterSchemaGenerator());
         var protocol = new McpProtocolHandler(toolDefinitions, dispatcher,
             new ToolResultConverter(), new PromptDefinitionConverter(), new ToolResultCache(), permissionService,
-            mock(UserDataGrantDAO.class));
+            mock(UserDataGrantDAO.class), audit);
         var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, permissionService, null, "");
         var llm = mock(LlmChatClient.class);
         when(llm.configured()).thenReturn(true);
         var playground = new PlaygroundChatService(llm, null, mcpServiceDAO, snapshots, toolDefinitions, dispatcher,
-            permissionService, mock(AssistantConfigService.class), 2);
+            permissionService, mock(AssistantConfigService.class), audit, 2);
 
         publisher.publish(serviceId, "First release");
         assertPlaygroundMetricRevision(playground, llm, serviceId, 1);

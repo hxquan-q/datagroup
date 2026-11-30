@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.audit.McpAuditTrail;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.datasource.domain.service.DatasourceRefreshedEvent;
@@ -214,6 +215,7 @@ public class ToolResultCache {
             if (shared == null) {
                 return execute(type, loader);
             }
+            McpAuditTrail.cacheHit(tier == metadataTier ? "L1" : tier == sqlTier ? "L3" : "L2");
             refreshIfStale(tier, type, key, existing, shared, loader);
             return shared.data();
         }
