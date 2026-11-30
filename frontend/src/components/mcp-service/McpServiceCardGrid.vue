@@ -93,7 +93,11 @@ const emptyDescription = computed(() =>
         </div>
         <div v-if="trendPoints(index).length" class="card-sparkline-wrap">
           <div class="card-sparkline">
-            <SparklineChart :points="trendPoints(index)" :color="chartColors.primary" :height="42" />
+            <SparklineChart
+              :points="trendPoints(index)"
+              :color="chartColors.primary"
+              :height="42"
+            />
           </div>
           <span class="card-trend-caption">{{ t("mcpService.cardTrendCaption") }}</span>
         </div>
@@ -105,7 +109,8 @@ const emptyDescription = computed(() =>
           {{ service.endpoint_path }}
         </span>
         <span v-if="statsOf(index)" class="card-success">
-          {{ t("mcpService.stats.successRate") }} {{ Math.round(statsOf(index)?.success_rate ?? 0) }}%
+          {{ t("mcpService.stats.successRate") }}
+          {{ Math.round(statsOf(index)?.success_rate ?? 0) }}%
         </span>
       </p>
     </article>
