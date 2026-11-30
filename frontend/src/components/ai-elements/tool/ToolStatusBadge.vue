@@ -2,6 +2,7 @@
 <script setup lang="ts">
 
 import type { Component } from 'vue'
+import type { DynamicToolUIPart, ToolUIPart } from './types'
 import {
   CheckCircleIcon,
   CircleIcon,

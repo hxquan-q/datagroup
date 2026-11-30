@@ -1,7 +1,16 @@
 // Minimal tool-invocation part types (compatible subset of the `ai` package types).
+export type ToolPartState =
+  | "input-streaming"
+  | "input-available"
+  | "approval-requested"
+  | "approval-responded"
+  | "output-available"
+  | "output-error"
+  | "output-denied"
+
 export interface ToolUIPart {
   type: `tool-${string}`
-  state: "input-streaming" | "input-available" | "output-available" | "output-error"
+  state: ToolPartState
   input?: unknown
   output?: unknown
   errorText?: string
@@ -9,7 +18,7 @@ export interface ToolUIPart {
 
 export interface DynamicToolUIPart {
   type: "dynamic-tool"
-  state: "input-streaming" | "input-available" | "output-available" | "output-error"
+  state: ToolPartState
   toolName: string
   input?: unknown
   output?: unknown

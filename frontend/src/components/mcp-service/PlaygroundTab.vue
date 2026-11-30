@@ -19,6 +19,7 @@ const props = defineProps<{ serviceId: string }>();
 const { t } = useI18n();
 
 interface ChatTurn {
+  id: number
   role: "user" | "assistant";
   content: string;
   toolCalls?: PlaygroundToolCallTrace[];
@@ -28,6 +29,7 @@ const turns = ref<ChatTurn[]>([]);
 const input = ref("");
 const sending = ref(false);
 const composerRevision = ref(0);
+let nextTurnId = 1;
 
 function toolState(call: PlaygroundToolCallTrace) {
   return call.success ? "output-available" as const : "output-error" as const;
@@ -49,10 +51,10 @@ async function handleSend(text?: string) {
     role: turn.role,
     content: turn.content,
   }));
-  turns.value.push({ role: "user", content: message });
+  turns.value.push({ id: nextTurnId++, role: "user", content: message });
 
   const turnCountBefore = turns.value.length - 1;
-  turns.value.push({ role: "assistant", content: "", toolCalls: [] });
+  turns.value.push({ id: nextTurnId++, role: "assistant", content: "", toolCalls: [] });
   const assistantIdx = turns.value.length - 1;
   const assistantTurn = () => turns.value[assistantIdx] as ChatTurn | undefined;
   try {
@@ -119,7 +121,7 @@ function handleReset() {
           </div>
         </ConversationEmptyState>
 
-        <template v-for="(turn, turnIdx) in turns" :key="turnIdx">
+        <template v-for="turn in turns" :key="turn.id">
           <Message :from="turn.role">
             <MessageContent>
               <template v-if="turn.role === 'assistant'">
