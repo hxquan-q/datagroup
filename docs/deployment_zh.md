@@ -23,6 +23,10 @@ Docker Compose 由两个容器服务组成，默认硬件预算适配 2C4G 规�
 
 ---
 
+### 选择检索引擎
+
+独立运行应用时，`xiaoai.search.engine` 默认为 `embedded`（环境变量 `XIAOAI_SEARCH_ENGINE=embedded`），无需 Elasticsearch 服务或凭据。进程内索引在启动时从元数据库重建，适用于单实例部署。仓库提供的双容器 Compose 编排显式选用 `elasticsearch`，保留持久化检索索引。
+
 ## 快速部署
 
 进入项目根目录：

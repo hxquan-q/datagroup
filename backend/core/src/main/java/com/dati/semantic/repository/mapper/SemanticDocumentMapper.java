@@ -4,8 +4,9 @@ import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.ColumnValuePO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.semantic.domain.SemanticEntityType;
-import com.dati.semantic.repository.po.EntityReference;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.repository.po.MetricPO;
+import com.dati.semantic.search.EntityReference;
+import com.dati.semantic.search.SemanticSearchDocument;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.TermPO;
 
@@ -44,6 +45,18 @@ public final class SemanticDocumentMapper {
                 .keywords(keywords(table.getName(), table.getAliases()))
                 .description(table.getDescription())
                 .entity(tableReference(table).build())
+                .build();
+    }
+
+    public static SemanticSearchDocument fromMetric(MetricPO metric) {
+        var names = new ArrayList<>(keywords(metric.getName(), metric.getAliases()));
+        if (metric.getCode() != null && !names.contains(metric.getCode())) names.add(metric.getCode());
+        return SemanticSearchDocument.builder()
+                .id("metric:" + metric.getId())
+                .type(SemanticEntityType.METRIC)
+                .keywords(names)
+                .description(metric.getDescription())
+                .entity(EntityReference.builder().subjectId(metric.getSubjectId()).build())
                 .build();
     }
 

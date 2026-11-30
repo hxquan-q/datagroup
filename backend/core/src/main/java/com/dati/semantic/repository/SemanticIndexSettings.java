@@ -7,7 +7,7 @@ import java.util.Map;
  * Builds Elasticsearch index settings for the semantic search index.
  *
  * <p>The analyzer names are fixed aliases referenced by the {@code @Field} annotations on
- * {@link com.dati.semantic.repository.po.SemanticSearchDocument}; the actual analyzer
+ * {@link com.dati.semantic.repository.po.ElasticsearchDocument}; the actual analyzer
  * implementation (e.g. {@code standard} or {@code ik_max_word}) is injected at index
  * creation time so that no Elasticsearch plugin is required to run the application.</p>
  */

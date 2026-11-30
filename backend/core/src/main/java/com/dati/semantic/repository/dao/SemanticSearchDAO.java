@@ -1,7 +1,7 @@
 package com.dati.semantic.repository.dao;
 
 import com.dati.semantic.domain.SemanticEntityType;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.repository.po.ElasticsearchDocument;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.elasticsearch.annotations.Query;
@@ -11,13 +11,13 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 
 @Repository
-public interface SemanticSearchDAO extends ElasticsearchRepository<SemanticSearchDocument, String> {
+public interface SemanticSearchDAO extends ElasticsearchRepository<ElasticsearchDocument, String> {
 
     void deleteByEntity_TableIdIn(List<String> tableIds);
 
     void deleteByEntity_SubjectId(String subjectId);
 
-    List<SemanticSearchDocument> findByEntity_TableIdAndEntity_FieldAndType(String tableId, String field, SemanticEntityType type);
+    List<ElasticsearchDocument> findByEntity_TableIdAndEntity_FieldAndType(String tableId, String field, SemanticEntityType type);
 
     void deleteByEntity_TableIdAndEntity_FieldAndType(String tableId, String field, SemanticEntityType type);
 
@@ -38,7 +38,7 @@ public interface SemanticSearchDAO extends ElasticsearchRepository<SemanticSearc
           }
         }
         """)
-    Page<SemanticSearchDocument> findByEntity_TableIdAndType(String tableId, String type, Pageable pageable);
+    Page<ElasticsearchDocument> findByEntity_TableIdAndType(String tableId, String type, Pageable pageable);
 
     @Query("""
         {
@@ -56,7 +56,7 @@ public interface SemanticSearchDAO extends ElasticsearchRepository<SemanticSearc
           }
         }
         """)
-    Page<SemanticSearchDocument> findByTableFieldAndType(
+    Page<ElasticsearchDocument> findByTableFieldAndType(
             String tableId, String field, String type, Pageable pageable);
 
     @Query("""
@@ -82,7 +82,7 @@ public interface SemanticSearchDAO extends ElasticsearchRepository<SemanticSearc
           }
         }
         """)
-    Page<SemanticSearchDocument> searchByTableFieldAndKeyword(
+    Page<ElasticsearchDocument> searchByTableFieldAndKeyword(
             String tableId, String field, String keyword, String type, Pageable pageable);
 
     @Query("""
@@ -94,6 +94,7 @@ public interface SemanticSearchDAO extends ElasticsearchRepository<SemanticSearc
                   "fields": ["keywords", "description"]
               }}
             ],
+            "must_not": [{ "term": { "type": "METRIC" } }],
             "filter": [
               { "bool": {
                   "should": [
@@ -116,7 +117,7 @@ public interface SemanticSearchDAO extends ElasticsearchRepository<SemanticSearc
           }
         }
         """)
-    Page<SemanticSearchDocument> searchByKeyword(
+    Page<ElasticsearchDocument> searchByKeyword(
             String keyword,
             List<String> datasourceIds,
             List<String> subjectIds,

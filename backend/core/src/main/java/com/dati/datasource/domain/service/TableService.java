@@ -20,11 +20,11 @@ import com.dati.db.Column;
 import com.dati.db.Table;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.semantic.domain.service.SemanticIndexService;
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchDocument;
 import org.springframework.data.domain.Page;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
@@ -49,7 +49,7 @@ public class TableService {
     private final TableInfoDAO tableInfoDAO;
     private final ColumnInfoDAO columnInfoDAO;
     private final JdbcMetaService jdbcMetaService;
-    private final SemanticIndexService semanticIndexService;
+    private final SemanticSearchEngine semanticIndexService;
     private final PermissionService permissionService;
     private final TermRelationDAO termRelationDAO;
     private final TableRelationDAO tableRelationDAO;
@@ -58,7 +58,7 @@ public class TableService {
     private final ApplicationEventPublisher events;
 
     public TableService(TableInfoDAO tableInfoDAO, ColumnInfoDAO columnInfoDAO,
-                        JdbcMetaService jdbcMetaService, SemanticIndexService semanticIndexService,
+                        JdbcMetaService jdbcMetaService, SemanticSearchEngine semanticIndexService,
                         PermissionService permissionService, TermRelationDAO termRelationDAO, TableRelationDAO tableRelationDAO, TableForeignKeyDAO tableForeignKeyDAO,
                         TableStructureSyncService tableStructureSyncService, ApplicationEventPublisher events) {
         this.tableInfoDAO = tableInfoDAO;

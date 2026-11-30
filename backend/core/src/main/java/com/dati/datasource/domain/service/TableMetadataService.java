@@ -7,8 +7,8 @@ import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.db.Table;
 import com.dati.semantic.domain.SemanticEntityType;
-import com.dati.semantic.domain.service.SemanticIndexService;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchEngine;
+import com.dati.semantic.search.SemanticSearchDocument;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -31,12 +31,12 @@ public class TableMetadataService {
 
     private final TableInfoDAO tableInfoDAO;
     private final ColumnInfoDAO columnInfoDAO;
-    private final SemanticIndexService semanticIndexService;
+    private final SemanticSearchEngine semanticIndexService;
     private final JdbcMetaService jdbcMetaService;
 
     public TableMetadataService(TableInfoDAO tableInfoDAO,
                                 ColumnInfoDAO columnInfoDAO,
-                                SemanticIndexService semanticIndexService,
+                                SemanticSearchEngine semanticIndexService,
                                 JdbcMetaService jdbcMetaService) {
         this.tableInfoDAO = tableInfoDAO;
         this.columnInfoDAO = columnInfoDAO;

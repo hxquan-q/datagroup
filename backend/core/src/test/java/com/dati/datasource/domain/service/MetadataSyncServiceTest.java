@@ -12,7 +12,7 @@ import com.dati.datasource.repository.po.MetadataSyncLogPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.db.Column;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.semantic.domain.service.SemanticIndexService;
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import org.junit.jupiter.api.BeforeEach;
@@ -119,7 +119,7 @@ class MetadataSyncServiceTest {
         TableForeignKeyDAO foreignKeyDAO = mock(TableForeignKeyDAO.class);
         TableStructureSyncService structureSync = new TableStructureSyncService(jdbcMetaService, foreignKeyDAO);
         ColumnService columns = new ColumnService(columnInfoDAO, tableInfoDAO, jdbcMetaService,
-            mock(SemanticIndexService.class), permissionService, mock(TermRelationDAO.class),
+            mock(SemanticSearchEngine.class), permissionService, mock(TermRelationDAO.class),
             mock(TableRelationDAO.class), structureSync, mock(ColumnValueDAO.class));
         MetadataSyncService metadataSync = new MetadataSyncService(dataSourceDAO, tableInfoDAO, columnInfoDAO,
             columns, metadataSyncLogDAO, permissionService, events);

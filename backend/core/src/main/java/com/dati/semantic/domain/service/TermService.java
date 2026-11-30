@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.StringUtils;
@@ -44,14 +45,14 @@ public class TermService {
     private final SubjectTableDAO subjectTableDAO;
     private final TableInfoDAO tableInfoDAO;
     private final ColumnInfoDAO columnInfoDAO;
-    private final SemanticIndexService semanticIndexService;
+    private final SemanticSearchEngine semanticIndexService;
     private final SubjectDAO subjectDAO;
     private final PermissionService permissionService;
 
     public TermService(TermDAO termDAO, TermRelationDAO termRelationDAO,
                        SubjectTableDAO subjectTableDAO, TableInfoDAO tableInfoDAO,
                        ColumnInfoDAO columnInfoDAO,
-                       SemanticIndexService semanticIndexService, SubjectDAO subjectDAO,
+                       SemanticSearchEngine semanticIndexService, SubjectDAO subjectDAO,
                        PermissionService permissionService) {
         this.termDAO = termDAO;
         this.termRelationDAO = termRelationDAO;

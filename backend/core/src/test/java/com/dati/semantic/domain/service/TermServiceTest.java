@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
@@ -13,7 +14,7 @@ import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TermDAO;
 import com.dati.semantic.repository.dao.TermRelationDAO;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchDocument;
 import com.dati.semantic.repository.po.TermPO;
 import com.dati.semantic.repository.po.TermRelationPO;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,7 +56,7 @@ class TermServiceTest {
     private TermRelationDAO termRelationDAO;
 
     @Mock
-    private SemanticIndexService semanticIndexService;
+    private SemanticSearchEngine semanticIndexService;
 
     @Mock
     private SubjectDAO subjectDAO;

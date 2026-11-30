@@ -1,5 +1,7 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.semantic.search.SemanticSearchEngine;
+
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
@@ -33,6 +35,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("MetricService unit tests")
 class MetricServiceTest {
+    @Mock
+    private SemanticSearchEngine search;
 
     @Mock
     private MetricDAO metricDAO;
@@ -64,7 +68,7 @@ class MetricServiceTest {
         lenient().when(subjectDAO.findById("subject-1")).thenReturn(Optional.of(subject));
         lenient().doAnswer(inv -> null).when(permissionService)
             .requireCurrentUser(any(), anyString(), any(), anyString());
-        lenient().when(metricDAO.save(any(MetricPO.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(metricDAO.saveAndFlush(any(MetricPO.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
     @AfterEach
