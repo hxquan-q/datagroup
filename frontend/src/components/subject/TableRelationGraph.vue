@@ -553,9 +553,20 @@ function onInit(flow: {
   instance.value = flow;
 }
 function onNodeClick(payload: { node?: Node }) {
-  const node = payload.node;
-  if (!node) return;
-  focusedTableId.value = node.id;
+  if (payload.node) pinTable(payload.node.id);
+}
+function onCanvasKeydown(event: KeyboardEvent) {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  if (!(event.target instanceof HTMLElement) || !event.target.matches(".vue-flow__node-table"))
+    return;
+  if (event.target.dataset.id) {
+    event.preventDefault();
+    hoveredTableId.value = "";
+    pinTable(event.target.dataset.id);
+  }
+}
+function pinTable(tableId: string) {
+  focusedTableId.value = tableId;
   focusedColumn.value = "";
   focusedColumnTableId.value = "";
   applyVisualState();
@@ -710,6 +721,7 @@ watch(hoveredTableId, () => {
         class="relation-canvas relative min-h-[620px] flex-1 overflow-hidden rounded-panel border border-[var(--ep-border-color-lighter)]"
         v-loading="layoutLoading"
         @click.capture="onCanvasClick"
+        @keydown.capture="onCanvasKeydown"
       >
         <div class="absolute left-4 top-4 z-10 flex max-w-[calc(100%-32px)] flex-wrap gap-2">
           <div
