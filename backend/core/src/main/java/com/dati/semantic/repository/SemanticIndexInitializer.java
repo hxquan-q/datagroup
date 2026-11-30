@@ -2,12 +2,12 @@ package com.dati.semantic.repository;
 
 import com.dati.config.ElasticsearchAnalyzerConfig;
 import com.dati.semantic.repository.po.ElasticsearchDocument;
-import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.IndexOperations;
+import org.springframework.data.elasticsearch.core.query.Query;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -33,20 +33,14 @@ public class SemanticIndexInitializer {
         this.analyzerConfig = analyzerConfig;
     }
 
-    @PostConstruct
-    void initIndex() {
-        ElasticsearchOperations operations = operationsProvider.getIfAvailable();
-        if (operations == null) {
-            log.debug("Elasticsearch is not configured, skipping semantic search index initialization");
-            return;
-        }
-
+    boolean requiresRebuild() {
+        ElasticsearchOperations operations = operationsProvider.getObject();
         IndexOperations indexOps = operations.indexOps(ElasticsearchDocument.class);
-        if (indexOps.exists()) {
-            reportExistingIndexState(indexOps, indexOps.getIndexCoordinates().getIndexName());
-        } else {
-            createIndex(indexOps);
+        if (!indexOps.exists()) {
+            return true;
         }
+        reportExistingIndexState(indexOps, indexOps.getIndexCoordinates().getIndexName());
+        return operations.count(Query.findAll(), ElasticsearchDocument.class) == 0;
     }
 
     public void recreateIndex() {
