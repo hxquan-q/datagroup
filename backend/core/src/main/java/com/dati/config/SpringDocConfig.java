@@ -40,6 +40,12 @@ public class SpringDocConfig {
     private void renameProperties(Schema<?> schema) {
         if (schema == null) return;
 
+        // OpenAPI 3.1 applies enum and type together; a nullable type alone does not admit null.
+        if (schema.getTypes() != null && schema.getTypes().contains("null")
+                && schema.getEnum() != null && !schema.getEnum().contains(null)) {
+            schema.addEnumItemObject(null);
+        }
+
         if (schema.getProperties() != null) {
             Map<String, Schema> newProps = new LinkedHashMap<>();
             schema.getProperties().forEach((propName, propSchema) -> {

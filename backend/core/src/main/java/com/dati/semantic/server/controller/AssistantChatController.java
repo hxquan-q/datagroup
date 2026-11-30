@@ -1,8 +1,10 @@
 package com.dati.semantic.server.controller;
 
 import com.dati.base.RequestContext;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.base.exception.ErrorResponse;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.service.AssistantChatService;
@@ -13,6 +15,12 @@ import com.dati.semantic.domain.service.AssistantConversationService.Conversatio
 import com.dati.semantic.domain.service.AssistantConversationService.SavedProposal;
 import com.dati.semantic.domain.service.AssistantProposalService;
 import com.dati.semantic.domain.service.AssistantGovernedQuery;
+import com.dati.semantic.repository.po.AssistantMessagePO.Feedback;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -22,8 +30,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -39,8 +50,14 @@ import java.util.concurrent.CancellationException;
 @RequestMapping("/v1/assistant")
 public class AssistantChatController {
 
-    public record ChatRequest(String conversationId, String message, Boolean retry, AssistantPageContext context) {}
+    public record ChatRequest(@JsonProperty("conversation_id") String conversationId, String message, Boolean retry,
+                              AssistantPageContext context,
+                              @JsonProperty("turn_id")
+                              @Schema(description = "User message ID of the turn to edit or retry. Retry defaults to the latest turn.")
+                              String turnId) {}
     public record RenameRequest(String title) {}
+    public record FeedbackRequest(@JsonProperty(value = "feedback", required = true)
+                                  @Schema(nullable = true) Feedback feedback) {}
 
     private final AssistantChatService chatService;
     private final AssistantConversationService conversations;
@@ -61,8 +78,8 @@ public class AssistantChatController {
     }
 
     @GetMapping("/sessions")
-    public List<Conversation> list() {
-        return conversations.list(actor());
+    public List<Conversation> list(@RequestParam(name = "keyword", required = false) String keyword) {
+        return conversations.list(actor(), keyword);
     }
 
     @PostMapping("/sessions")
@@ -86,6 +103,25 @@ public class AssistantChatController {
         return ResponseEntity.noContent().build();
     }
 
+    @PutMapping("/messages/{id}/feedback")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setFeedback(@PathVariable String id, @RequestBody FeedbackRequest request) {
+        conversations.setFeedback(actor(), id, request.feedback());
+    }
+
+    @Operation(description = """
+        Streams ready ({attempt_id}), delta and reasoning (both with {text}), tool, done, and failed events.
+        Reasoning text is a fixed progress message, never model reasoning text.
+        Tool events contain id, name and phase (start or end). End adds status (succeeded or failed),
+        an output summary and duration_ms; raw arguments and result rows are not included in tool events.
+        Done contains turn and llm_configured. Failed contains message, code and status.
+        An explicit turn_id preserves that turn's context, replaces the answer and removes later turns.
+        A retry without turn_id keeps the latest answer until the replacement succeeds.
+        """)
+    @ApiResponse(responseCode = "200", description = "Assistant event stream",
+        content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE, schema = @Schema(type = "string")))
+    @ApiResponse(responseCode = "409", description = "The session already has a running turn",
+        content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<SseEmitter> chat(@RequestBody ChatRequest request) {
         String userId = actor();
@@ -95,23 +131,37 @@ public class AssistantChatController {
         var behavior = config.behavior();
         var timeout = behavior.timeout();
         var started = conversations.start(userId, request.conversationId(), request.message(), Boolean.TRUE.equals(request.retry()),
-            request.context(), timeout);
+            request.turnId(), request.context(), timeout);
         long deadline = System.nanoTime() + timeout.toNanos();
-        var emitter = streams.open(RequestContext.getUser(), started.conversationId(), timeout, (deltas, onTool) -> {
-            var reply = chatService.chat(started.history(), started.context(), behavior, deadline, deltas, onTool);
-            if (Thread.currentThread().isInterrupted()) throw new CancellationException("Assistant turn ended");
+        var emitter = streams.open(RequestContext.getUser(), started.attemptId(), timeout, events -> {
+            if (!conversations.isActive(userId, started)) {
+                throw new CancellationException("Assistant turn ended");
+            }
+            var reply = chatService.chat(started.history(), started.context(), behavior, deadline,
+                events.delta(), events.reasoning(), events.tool());
+            if (Thread.currentThread().isInterrupted()) {
+                throw new CancellationException("Assistant turn ended");
+            }
             return conversations.finish(userId, started, reply);
         }, () -> conversations.fail(userId, started));
         return ResponseEntity.ok().header("X-Accel-Buffering", "no").header("Cache-Control", "no-store").body(emitter);
     }
 
+    @Operation(description = "Cancels the matching attempt. A stale attempt ID is a no-op; omit it to cancel the current turn.")
+    @ApiResponse(responseCode = "204", description = "Attempt settled or already inactive")
     @DeleteMapping("/sessions/{id}/active-turn")
-    public ResponseEntity<Void> cancel(@PathVariable String id) {
-        actor();
-        streams.cancel(RequestContext.currentUserId(), id);
+    public ResponseEntity<Void> cancel(@PathVariable String id,
+                                       @RequestParam(name = "attempt_id", required = false) String expectedAttemptId) {
+        String attemptId = conversations.cancelActive(actor(), id, expectedAttemptId);
+        if (attemptId != null) {
+            streams.cancel(attemptId);
+        }
         return ResponseEntity.noContent().build();
     }
 
+    @ApiResponse(responseCode = "200", description = "Governed query results",
+        content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+            array = @ArraySchema(schema = @Schema(implementation = QueryResult.class))))
     @PostMapping("/sessions/{id}/turns/{turnId}/queries/{queryId}")
     public WebAsyncTask<ResponseEntity<List<QueryResult>>> rerunQuery(@PathVariable String id, @PathVariable String turnId,
                                                                       @PathVariable String queryId) {

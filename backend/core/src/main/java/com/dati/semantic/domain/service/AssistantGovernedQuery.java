@@ -2,6 +2,7 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
 import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
 import com.dati.mcp.domain.model.McpServiceStatus;
@@ -23,6 +24,7 @@ import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -74,13 +76,27 @@ public class AssistantGovernedQuery {
     }
 
     public List<QueryResult> query(String serviceId, Map<String, Object> args, Long deadlineNanos) {
+        return run(serviceId, args, deadlineNanos).results();
+    }
+
+    record QueryRun(List<QueryResult> results, Map<String, Object> replayArguments) {}
+
+    QueryRun run(String serviceId, Map<String, Object> args, Long deadlineNanos) {
         if (!(args.get("metric") instanceof String metric) || metric.isBlank() || !QUERY_FIELDS.containsAll(args.keySet())) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "governed metric arguments");
         }
         var result = (MetricExecution) execute(serviceId, McpToolType.QUERY_METRIC, args, deadlineNanos);
-        return result.execution().results().stream()
+        var rows = result.execution().results().stream()
             .filter(item -> item instanceof StatementResult.SelectResult select && select.success())
             .map(item -> view((StatementResult.SelectResult) item)).limit(1).toList();
+        var replay = result.replayArguments();
+        if (replay == null || rows.isEmpty()) {
+            return new QueryRun(rows, null);
+        }
+        Map<String, Object> inputs = new LinkedHashMap<>(JsonUtils.toMap(JsonUtils.toJson(replay)));
+        inputs.values().removeIf(value -> value == null || value instanceof List<?> list && list.isEmpty()
+            || value instanceof Map<?, ?> map && map.isEmpty());
+        return new QueryRun(rows, Map.copyOf(inputs));
     }
 
     private ToolTestData execute(String serviceId, McpToolType type, Map<String, Object> args, Long deadlineNanos) {
@@ -92,7 +108,7 @@ public class AssistantGovernedQuery {
             return dispatcher.execute(serviceId, content, tool, args, deadlineNanos,
                 id -> readable.computeIfAbsent(id, key -> permissions.canSubject(key, Permission.VIEW)));
         } catch (ToolExecuteException e) {
-            throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getMessage());
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getToolError().name());
         }
     }
 

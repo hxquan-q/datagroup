@@ -1,6 +1,7 @@
 package com.dati.common.template;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * The result of SQL-mode rendering. Contains the SQL string with ? placeholders
@@ -13,7 +14,14 @@ import java.util.List;
  * string-replacing '?' in {@code sql}: template text may contain literal '?' characters
  * (e.g. {@code LIKE '%?%'} or PostgreSQL's JSONB {@code ?} operator).
  */
-public record PreparedSql(String sql, List<ParamBinding> bindings) {
+public record PreparedSql(String sql, List<ParamBinding> bindings, Map<String, ParameterUse> usedParameters) {
+    public enum ParameterUse { VALUE, PRESENT, EMPTY }
+
+
+    public PreparedSql(String sql, List<ParamBinding> bindings) {
+        this(sql, bindings, Map.of());
+    }
+
     public static PreparedSql of(String sql) {
         return new PreparedSql(sql, List.of());
     }

@@ -42,6 +42,22 @@ public interface McpServiceDAO extends JpaRepository<McpServicePO, String> {
 
     @Query("""
             SELECT m FROM McpServicePO m
+            WHERE (:status is null OR m.status = :status)
+              AND (:keyword is null OR locate(lower(:keyword), lower(m.name)) > 0
+                   OR locate(lower(:keyword), lower(m.code)) > 0 OR m.id = :keyword)
+              AND (m.createdBy = :userId
+                   OR EXISTS (SELECT 1 FROM ResourceAclPO a
+                              WHERE a.resourceType = 'MCP_SERVICE'
+                                AND a.resourceId = m.id
+                                AND a.permission = 'EDIT'
+                                AND ((a.principalType = 'USER' AND a.principalId = :userId)
+                                     OR (a.principalType = 'GROUP' AND a.principalId IN :groupIds))))
+            """)
+    Page<McpServicePO> findEditable(String keyword, McpServiceStatus status, String userId,
+                                    Collection<String> groupIds, Pageable pageable);
+
+    @Query("""
+            SELECT m FROM McpServicePO m
             WHERE (locate(lower(:keyword), lower(m.name)) > 0
                    OR locate(lower(:keyword), lower(m.code)) > 0
                    OR m.id = :keyword)

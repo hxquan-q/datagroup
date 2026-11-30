@@ -153,6 +153,15 @@ public class McpServiceService {
                 .map(McpServiceMapper::toModel);
     }
 
+    public Page<McpService> listEditableMcpServices(String keyword, McpServiceStatus status, Pageable pageable) {
+        User user = RequestContext.getUser();
+        if (permissionService.isAdmin(user.getName())) {
+            return listMcpServicesUnfiltered(keyword, status, pageable);
+        }
+        return mcpServiceDAO.findEditable(StringUtils.isEmpty(keyword) ? null : keyword, status, user.getId(),
+                userGroupService.groupIdsOf(user.getId()), pageable).map(McpServiceMapper::toModel);
+    }
+
     private Page<McpService> listMcpServicesUnfiltered(String keyword, McpServiceStatus status, Pageable pageable) {
         if (StringUtils.isEmpty(keyword) && status == null) {
             return mcpServiceDAO.findAll(pageable).map(McpServiceMapper::toModel);

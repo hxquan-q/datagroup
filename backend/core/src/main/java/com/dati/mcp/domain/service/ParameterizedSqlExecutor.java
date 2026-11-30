@@ -101,7 +101,7 @@ public class ParameterizedSqlExecutor implements ToolExecutor {
                     try {
                         value = DateTimeUtils.parseDateTime(s);
                     } catch (Exception e) {
-                        log.warn("Failed to parse DateTime '{}' for parameter '{}', passing raw value", s, b.name());
+                        log.warn("Failed to parse DateTime parameter '{}', passing raw value", b.name());
                     }
                 }
                 stmt.setObject(i + 1, value);
@@ -114,7 +114,7 @@ public class ParameterizedSqlExecutor implements ToolExecutor {
         }
 
         return new SqlExecution(sql, results, prepared.bindings().stream()
-            .map(ParamBinding::value).toList());
+            .map(ParamBinding::value).toList(), prepared.usedParameters());
     }
 
     static int queryTimeout(int configuredSeconds, Long deadlineNanos) {

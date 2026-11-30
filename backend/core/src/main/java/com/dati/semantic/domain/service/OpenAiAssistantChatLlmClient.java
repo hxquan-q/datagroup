@@ -28,7 +28,7 @@ public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
 
     @Override
     public ChatResult chat(List<Map<String, Object>> messages, List<Map<String, Object>> tools,
-                           Duration timeout, Consumer<String> deltas) {
+                           Duration timeout, Consumer<String> deltas, Consumer<String> reasoning) {
         var payload = new LinkedHashMap<String, Object>();
         payload.put("messages", messages);
         if (!tools.isEmpty()) payload.put("tools", tools);
@@ -38,6 +38,13 @@ public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
         model.stream(payload, timeout, event -> {
             if (event.has("error")) throw new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED);
             JsonNode delta = event.path("choices").path(0).path("delta");
+            String thought = delta.path("reasoning_content").asText("");
+            if (thought.isEmpty()) {
+                thought = delta.path("reasoning").asText("");
+            }
+            if (!thought.isEmpty()) {
+                reasoning.accept(thought);
+            }
             if (delta.path("content").isTextual()) {
                 String content = delta.path("content").asText();
                 text.append(content);

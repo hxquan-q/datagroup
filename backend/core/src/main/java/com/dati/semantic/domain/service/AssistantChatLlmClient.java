@@ -18,7 +18,7 @@ public interface AssistantChatLlmClient {
      * tool calls the model requested (or both, depending on the provider).
      */
     ChatResult chat(List<Map<String, Object>> messages, List<Map<String, Object>> tools,
-                    Duration timeout, Consumer<String> deltas);
+                    Duration timeout, Consumer<String> deltas, Consumer<String> reasoning);
 
     record ToolCall(String id, String name, String argumentsJson) {
     }

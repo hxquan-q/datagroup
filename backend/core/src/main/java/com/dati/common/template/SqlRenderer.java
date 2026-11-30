@@ -1,9 +1,11 @@
 package com.dati.common.template;
 
+import com.dati.common.template.PreparedSql.ParameterUse;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
@@ -32,7 +34,7 @@ public class SqlRenderer {
             }
         }
         assertPlaceholderCount(placeholderCount, rendered.bindings().size());
-        return new PreparedSql(sql.toString(), rendered.bindings());
+        return new PreparedSql(sql.toString(), rendered.bindings(), rendered.usedParameters());
     }
 
     /**
@@ -71,26 +73,28 @@ public class SqlRenderer {
             throw new IllegalArgumentException("CompiledTemplate must be produced by HandlebarsStyleParser");
         StringBuilder sql = new StringBuilder();
         List<ParamBinding> bindings = new ArrayList<>();
-        renderNodes(nodes, params, sql, bindings);
-        return new RenderedSql(sql.toString(), List.copyOf(bindings));
+        Map<String, ParameterUse> usedParameters = new HashMap<>();
+        renderNodes(nodes, params, sql, bindings, usedParameters);
+        return new RenderedSql(sql.toString(), List.copyOf(bindings), Map.copyOf(usedParameters));
     }
 
-    private record RenderedSql(String text, List<ParamBinding> bindings) {}
+    private record RenderedSql(String text, List<ParamBinding> bindings, Map<String, ParameterUse> usedParameters) {}
 
     private void renderNodes(List<Node> nodes, Map<String, Object> params,
-                             StringBuilder sql, List<ParamBinding> bindings) {
+                             StringBuilder sql, List<ParamBinding> bindings, Map<String, ParameterUse> usedParameters) {
         for (Node node : nodes) {
             switch (node) {
                 case TextNode t -> sql.append(t.text());
-                case VarNode v -> renderVar(v, params, sql, bindings);
-                case IfNode i -> renderIf(i, params, sql, bindings);
-                case WhereNode w -> renderWhere(w, params, sql, bindings);
+                case VarNode v -> renderVar(v, params, sql, bindings, usedParameters);
+                case IfNode i -> renderIf(i, params, sql, bindings, usedParameters);
+                case WhereNode w -> renderWhere(w, params, sql, bindings, usedParameters);
             }
         }
     }
 
     private void renderVar(VarNode v, Map<String, Object> params,
-                           StringBuilder sql, List<ParamBinding> bindings) {
+                           StringBuilder sql, List<ParamBinding> bindings, Map<String, ParameterUse> usedParameters) {
+        usedParameters.put(v.name(), ParameterUse.VALUE);
         Object value = resolveValue(v, params);
         if (v.raw()) {
             if (isArray(value)) {
@@ -150,17 +154,19 @@ public class SqlRenderer {
     }
 
     private void renderIf(IfNode i, Map<String, Object> params,
-                          StringBuilder sql, List<ParamBinding> bindings) {
-        if (TemplateUtils.isTruthy(params.get(i.condition()))) {
-            renderNodes(i.body(), params, sql, bindings);
+                          StringBuilder sql, List<ParamBinding> bindings, Map<String, ParameterUse> usedParameters) {
+        boolean present = TemplateUtils.isTruthy(params.get(i.condition()));
+        usedParameters.putIfAbsent(i.condition(), present ? ParameterUse.PRESENT : ParameterUse.EMPTY);
+        if (present) {
+            renderNodes(i.body(), params, sql, bindings, usedParameters);
         }
     }
 
     private void renderWhere(WhereNode w, Map<String, Object> params,
-                             StringBuilder sql, List<ParamBinding> bindings) {
+                             StringBuilder sql, List<ParamBinding> bindings, Map<String, ParameterUse> usedParameters) {
         StringBuilder body = new StringBuilder();
         List<ParamBinding> bodyBindings = new ArrayList<>();
-        renderNodes(w.body(), params, body, bodyBindings);
+        renderNodes(w.body(), params, body, bodyBindings, usedParameters);
         String trimmed = body.toString().strip();
         // 折叠因 {{#if}} 跳过产生的行间空行（换行+空白+换行 → 单换行）
         trimmed = trimmed.replaceAll("\n\\s*\n", "\n");

@@ -6,6 +6,7 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
 import com.dati.mcp.repository.dao.McpServiceDAO;
@@ -65,6 +66,23 @@ class AssistantGovernedQueryTest {
         verify(permissions).requireMcpService("service", Permission.EDIT);
         assertThat(result.columns()).containsExactly("line", "count");
         assertThat(result.rows()).containsExactly(List.of("L1", 17));
+    }
+
+    @Test
+    void replayUsesOnlyTheValidatedInputsAndCanonicalMetricReturnedByTheExecutor() {
+        var content = stubActiveSnapshot();
+        Map<String, Object> submitted = Map.of("metric", "yield", "arguments",
+            Map.of("line", List.of("denied", "allowed"), "unused", Map.of("private", "not needed")));
+        var replay = new QueryMetricArgs("m1", Map.of("line", List.of("allowed")), List.of());
+        var select = StatementResult.select(List.of("count"), List.of(List.of(17)), false);
+        var data = new MetricExecution(null, Map.of(), List.of(), new SqlExecution("SELECT private", List.of(select), null), replay);
+        var type = McpToolType.QUERY_METRIC;
+        var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
+        when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
+        when(tools.execute(eq("service"), eq(content), eq(tool), eq(submitted), eq(123L), any())).thenReturn(data);
+
+        assertThat(query.run("service", submitted, 123L).replayArguments())
+            .containsExactlyInAnyOrderEntriesOf(Map.of("metric", "m1", "arguments", Map.of("line", List.of("allowed"))));
     }
 
     @Test

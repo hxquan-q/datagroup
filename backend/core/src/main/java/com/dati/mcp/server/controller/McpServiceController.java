@@ -125,10 +125,13 @@ public class McpServiceController {
     public PageResponse<McpServiceVO> listMcpServices(
             @Valid PageReq pageReq,
             @RequestParam(name = "keyword", required = false) String keyword,
-            @RequestParam(name = "status", required = false) McpServiceStatus status) {
+            @RequestParam(name = "status", required = false) McpServiceStatus status,
+            @RequestParam(name = "editable", defaultValue = "false") boolean editable) {
         Sort sortBy = Sort.by(Sort.Direction.DESC, BasePO.Fields.createdAt);
-        return mcpServiceAssembler.toPageResponse(
-                mcpServiceService.listMcpServices(keyword, status, pageReq.toPageRequest().withSort(sortBy)));
+        Pageable pageable = pageReq.toPageRequest().withSort(sortBy);
+        return mcpServiceAssembler.toPageResponse(editable
+                ? mcpServiceService.listEditableMcpServices(keyword, status, pageable)
+                : mcpServiceService.listMcpServices(keyword, status, pageable));
     }
 
     @GetMapping("/{id}/data-scope")

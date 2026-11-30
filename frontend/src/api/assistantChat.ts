@@ -1,4 +1,4 @@
-import { del, get, http, post, put } from "./http";
+import { ApiError, del, get, http, post, put } from "./http";
 
 export type AssistantContext = {
   subject_id?: string;
@@ -28,10 +28,33 @@ export type AssistantProposal = {
     reason: string;
   };
 };
+export type AssistantFeedback = "UP" | "DOWN" | null;
+type AssistantToolStatus = "succeeded" | "failed";
+type AssistantTool = {
+  id: string;
+  name: string;
+  arguments?: string | null;
+  status: AssistantToolStatus;
+  output?: string | null;
+  duration_ms: number;
+};
+export type AssistantTrace = { reasoning: string | null; tools: AssistantTool[] };
+export type AssistantToolEvent =
+  | (Pick<AssistantTool, "id" | "name" | "arguments"> & {
+      phase: "start";
+      status?: never;
+      output?: never;
+      duration_ms?: never;
+    })
+  | (AssistantTool & { phase: "end" });
+
 export type AssistantTurn = {
   id: string;
   message: string;
   reply: string | null;
+  reply_id?: string | null;
+  feedback?: AssistantFeedback;
+  trace?: AssistantTrace;
   status: "RUNNING" | "SUCCEEDED" | "FAILED";
   proposals: AssistantProposal[];
   artifacts: {
@@ -40,25 +63,44 @@ export type AssistantTurn = {
     queries: AssistantQueryReference[];
   };
 };
-type TurnRequest = { conversation_id: string } & (
+type TurnRequest = { conversation_id: string; turn_id?: string } & (
   { message: string; context?: AssistantContext } | { retry: true }
 );
 type TurnResult = { turn: AssistantTurn; llm_configured: boolean };
 type StreamEvent = { name: string; data: string };
+type StreamHandlers = {
+  onReady?: (attemptId: string) => void;
+  onReasoning?: (text: string) => void;
+  onToolEvent?: (event: AssistantToolEvent) => void;
+};
 
 const root = "/v1/assistant";
 const conversations = `${root}/sessions`;
 const conversationUrl = (id: string) => `${conversations}/${encodeURIComponent(id)}`;
 const CLIENT_TIMEOUT = 615_000;
 
-export const listAssistantConversations = () => get<AssistantConversation[]>(conversations);
+export const listAssistantConversations = (keyword?: string, signal?: AbortSignal) =>
+  get<AssistantConversation[]>(conversations, { keyword }, signal);
 export const createAssistantConversation = () => post<AssistantConversation>(conversations);
-export const readAssistantConversation = (id: string) =>
-  get<{ conversation: AssistantConversation; turns: AssistantTurn[] }>(conversationUrl(id));
+export const readAssistantConversation = (id: string, signal?: AbortSignal) =>
+  get<{ conversation: AssistantConversation; turns: AssistantTurn[] }>(
+    conversationUrl(id),
+    undefined,
+    signal,
+  );
+export const setAssistantFeedback = (
+  replyId: string,
+  feedback: AssistantFeedback,
+  signal?: AbortSignal,
+) => put<void>(`${root}/messages/${encodeURIComponent(replyId)}/feedback`, { feedback }, signal);
 export const renameAssistantConversation = (id: string, title: string) =>
   http.patch<unknown, AssistantConversation>(conversationUrl(id), { title });
 export const deleteAssistantConversation = (id: string) => del<void>(conversationUrl(id));
-export const cancelAssistantTurn = (id: string) => del<void>(`${conversationUrl(id)}/active-turn`);
+export const cancelAssistantTurn = (id: string, attemptId?: string) =>
+  del<void>(
+    `${conversationUrl(id)}/active-turn`,
+    attemptId === undefined ? undefined : { attempt_id: attemptId },
+  );
 export const rerunAssistantQuery = (conversationId: string, turnId: string, queryId: string) =>
   post<AssistantResult[]>(
     `${conversationUrl(conversationId)}/turns/${encodeURIComponent(turnId)}/queries/${encodeURIComponent(queryId)}`,
@@ -108,6 +150,7 @@ export async function streamAssistantTurn(
   controller: AbortController,
   onDelta: (text: string) => void,
   onTool?: (tool: string) => void,
+  handlers?: StreamHandlers,
 ) {
   const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT);
   try {
@@ -119,11 +162,32 @@ export async function streamAssistantTurn(
       headers: { Accept: "text/event-stream" },
     });
     for await (const event of readAssistantEvents(body)) {
+      if (event.name === "ready" && handlers?.onReady) {
+        const { attempt_id } = JSON.parse(event.data) as { attempt_id?: string };
+        if (attempt_id) handlers.onReady(attempt_id);
+      }
       if (event.name === "delta") onDelta((JSON.parse(event.data) as { text: string }).text);
       if (event.name === "status") onTool?.((JSON.parse(event.data) as { tool: string }).tool);
+      if (event.name === "reasoning") {
+        handlers?.onReasoning?.((JSON.parse(event.data) as { text: string }).text);
+      }
+      if (event.name === "tool") {
+        const tool = JSON.parse(event.data) as AssistantToolEvent;
+        if (tool.phase === "start") onTool?.(tool.name);
+        handlers?.onToolEvent?.(tool);
+      }
       if (event.name === "done") return JSON.parse(event.data) as TurnResult;
-      if (event.name === "failed")
-        throw new Error((JSON.parse(event.data) as { message: string }).message);
+      if (event.name === "failed") {
+        const { message, status, code } = JSON.parse(event.data) as {
+          message: string;
+          status?: number;
+          code?: string;
+        };
+        throw new ApiError(status ? "http" : "unknown", status ?? 0, message, {
+          code,
+          serverMessage: message,
+        });
+      }
     }
     throw new Error("Assistant stream ended without a result");
   } finally {

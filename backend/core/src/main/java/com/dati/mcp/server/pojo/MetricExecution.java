@@ -1,5 +1,7 @@
 package com.dati.mcp.server.pojo;
 
+import com.dati.mcp.domain.model.param.QueryMetricArgs;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
@@ -7,7 +9,13 @@ import java.util.Map;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MetricExecution(MetricInfo metric, Map<String, Object> parameters,
-                              List<String> dimensions, SqlExecution execution) implements ToolTestData {
+                              List<String> dimensions, SqlExecution execution,
+                              @JsonIgnore QueryMetricArgs replayArguments) implements ToolTestData {
+    public MetricExecution(MetricInfo metric, Map<String, Object> parameters,
+                           List<String> dimensions, SqlExecution execution) {
+        this(metric, parameters, dimensions, execution, null);
+    }
+
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record MetricInfo(String metricId, String subjectId, String code, String name,

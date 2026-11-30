@@ -68,10 +68,11 @@ export function listMcpServices(
   keyword?: string,
   status?: string,
   signal?: AbortSignal,
+  editable?: boolean,
 ): Promise<PageResponse<McpServiceVO>> {
   return get<PageResponse<McpServiceVO>>(
     "/v1/mcp-services",
-    { page, size, keyword, status },
+    { page, size, keyword, status, editable },
     signal,
   );
 }
