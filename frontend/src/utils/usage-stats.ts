@@ -1,4 +1,4 @@
-import type { DailyStatItem } from "~/api/mcp-usage";
+import type { DailyStatItem, McpUsageStatsVO } from "~/api/mcp-usage";
 
 export interface DailyTrendRow extends Omit<DailyStatItem, "success_rate"> {
   success_rate: number | null;
@@ -36,4 +36,19 @@ export function fillDailyTrendGaps(items: DailyStatItem[]): DailyTrendRow[] {
   }
 
   return rows;
+}
+
+export interface TrendSparkPoint {
+  label: string;
+  value: number;
+}
+
+export function toTrendSparkPoints(stats: McpUsageStatsVO | null | undefined): TrendSparkPoint[] {
+  if (!stats?.daily_trend?.length) {
+    return [];
+  }
+  return fillDailyTrendGaps(stats.daily_trend).map((item) => ({
+    label: item.date,
+    value: item.total_calls,
+  }));
 }

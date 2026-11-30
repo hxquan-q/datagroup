@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useLocalStorage } from "@vueuse/core";
+import { useQueryClient } from "@tanstack/vue-query";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { deleteMcpService, listMcpServices } from "~/api/mcp-service";
+import { mcpUsageKeys } from "~/api/query-keys";
 import { LayoutGrid, Plus, RefreshCw as Refresh, Table2 } from "@lucide/vue";
 import AuthDialog from "~/components/common/AuthDialog.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
@@ -18,6 +20,7 @@ import { useListRoute } from "~/composables/useWorkspaceRoute";
 const { t } = useI18n();
 const router = useRouter();
 
+const queryClient = useQueryClient();
 const loading = ref(false);
 const serviceList = ref<McpServiceVO[]>([]);
 const dialogVisible = ref(false);
@@ -74,6 +77,7 @@ const handleClearSearch = () => {
 };
 
 const handleRefresh = () => {
+  void queryClient.invalidateQueries({ queryKey: mcpUsageKeys.all });
   loadServices();
 };
 
@@ -168,6 +172,7 @@ onMounted(() => {
             class="view-toggle-btn"
             :class="{ active: viewMode === 'table' }"
             :aria-label="t('mcpService.viewTable')"
+            :aria-pressed="viewMode === 'table'"
             :title="t('mcpService.viewTable')"
             @click="viewMode = 'table'"
           >
@@ -178,6 +183,7 @@ onMounted(() => {
             class="view-toggle-btn"
             :class="{ active: viewMode === 'cards' }"
             :aria-label="t('mcpService.viewCards')"
+            :aria-pressed="viewMode === 'cards'"
             :title="t('mcpService.viewCards')"
             @click="viewMode = 'cards'"
           >
@@ -230,6 +236,7 @@ onMounted(() => {
       <McpServiceCardGrid
         v-if="viewMode === 'cards'"
         :services="serviceList"
+        :has-filter="activeFilters > 0"
         @detail="handleDetail"
       />
       <McpServiceTable
