@@ -1,0 +1,2 @@
+org.springframework.boot.autoconfigure.AutoConfigurationImportFilter=\
+com.dati.semantic.search.elasticsearch.ElasticsearchEngineImportFilter

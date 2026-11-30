@@ -48,6 +48,7 @@ const {
   loading: summaryLoading,
   incomplete,
   refresh,
+  applyValidationRun,
 } = useSubjectWorkbench(subjectId);
 useEventBus(assistantWorkspaceChange).on(refresh);
 
@@ -178,11 +179,13 @@ watch(
     </DetailPageShell>
 
     <SubjectPublishBar
+      :subject-id="subjectId"
       :publishing="publishing"
       :validation="validation"
       :loading="summaryLoading"
       :incomplete="incomplete"
       @refresh="refresh"
+      @regression="applyValidationRun"
     />
 
     <div class="workbench-body">

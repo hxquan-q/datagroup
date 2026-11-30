@@ -49,6 +49,10 @@ auth:
     secret: ${JWT_SECRET}
     expiration-seconds: 604800
 
+xiaoai:
+  search:
+    engine: ${XIAOAI_SEARCH_ENGINE:embedded}
+
 dati:
   elasticsearch:
     # 语义检索索引的分词器类型（仅在索引首次创建时生效）

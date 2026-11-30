@@ -233,7 +233,7 @@ public class QueryMetricExecutor implements ToolExecutor {
         }
     }
 
-    private boolean containsRawPlaceholder(String template) {
+    public static boolean containsRawPlaceholder(String template) {
         if (template == null) {
             return false;
         }

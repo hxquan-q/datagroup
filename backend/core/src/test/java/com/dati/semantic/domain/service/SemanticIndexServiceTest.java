@@ -2,8 +2,10 @@ package com.dati.semantic.domain.service;
 
 import com.dati.semantic.domain.SemanticEntityType;
 import com.dati.semantic.repository.dao.SemanticSearchDAO;
-import com.dati.semantic.repository.po.EntityReference;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.EntityReference;
+import com.dati.semantic.search.SemanticSearchDocument;
+import com.dati.semantic.search.elasticsearch.ElasticsearchSemanticSearchEngine;
+import com.dati.semantic.repository.po.ElasticsearchDocument;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,25 +51,25 @@ class SemanticIndexServiceTest {
     private ElasticsearchOperations elasticsearchOperations;
 
     @InjectMocks
-    private SemanticIndexService semanticIndexService;
+    private ElasticsearchSemanticSearchEngine semanticIndexService;
 
     @Captor
-    ArgumentCaptor<List<SemanticSearchDocument>> captor;
+    ArgumentCaptor<List<ElasticsearchDocument>> captor;
 
     @Captor
     ArgumentCaptor<List<? extends Query>> queries;
 
     @Test
     @DisplayName("Batches independent subject and endpoint limits in one Elasticsearch request")
-    void batchesScopedMetadataQueries(@Mock SearchHits<SemanticSearchDocument> subjectHits,
-                                       @Mock SearchHits<SemanticSearchDocument> endpointHits) {
-        when(elasticsearchOperations.multiSearch(anyList(), eq(SemanticSearchDocument.class)))
+    void batchesScopedMetadataQueries(@Mock SearchHits<ElasticsearchDocument> subjectHits,
+                                       @Mock SearchHits<ElasticsearchDocument> endpointHits) {
+        when(elasticsearchOperations.multiSearch(anyList(), eq(ElasticsearchDocument.class)))
                 .thenReturn(List.of(subjectHits, endpointHits));
 
         assertThat(semanticIndexService.searchRelationEndpoints(List.of("Buyer"),
                 List.of("subject-1"), List.of("table-1")))
                 .containsExactly(List.of(), List.of());
-        verify(elasticsearchOperations).multiSearch(queries.capture(), eq(SemanticSearchDocument.class));
+        verify(elasticsearchOperations).multiSearch(queries.capture(), eq(ElasticsearchDocument.class));
         assertThat(queries.getValue()).extracting(query -> query.getPageable().getPageSize())
                 .containsExactly(100, 200);
     }
@@ -151,10 +153,10 @@ class SemanticIndexServiceTest {
         semanticIndexService.save(doc);
 
         // then
-        ArgumentCaptor<SemanticSearchDocument> captor = ArgumentCaptor.forClass(SemanticSearchDocument.class);
+        ArgumentCaptor<ElasticsearchDocument> captor = ArgumentCaptor.forClass(ElasticsearchDocument.class);
         verify(semanticSearchDAO).save(captor.capture());
 
-        SemanticSearchDocument savedDoc = captor.getValue();
+        ElasticsearchDocument savedDoc = captor.getValue();
         assertThat(savedDoc.getCreatedTime()).isNotNull();
         assertThat(savedDoc.getUpdatedTime()).isNotNull();
         assertThat(savedDoc.getCreatedTime()).isEqualTo(savedDoc.getUpdatedTime());
@@ -182,10 +184,10 @@ class SemanticIndexServiceTest {
         semanticIndexService.save(doc);
 
         // then
-        ArgumentCaptor<SemanticSearchDocument> captor = ArgumentCaptor.forClass(SemanticSearchDocument.class);
+        ArgumentCaptor<ElasticsearchDocument> captor = ArgumentCaptor.forClass(ElasticsearchDocument.class);
         verify(semanticSearchDAO).save(captor.capture());
 
-        SemanticSearchDocument savedDoc = captor.getValue();
+        ElasticsearchDocument savedDoc = captor.getValue();
         assertThat(savedDoc.getCreatedTime()).isEqualTo(originalCreatedTime);
         assertThat(savedDoc.getUpdatedTime()).isNotNull();
         assertThat(savedDoc.getUpdatedTime()).isAfter(originalCreatedTime);
@@ -195,7 +197,7 @@ class SemanticIndexServiceTest {
     @DisplayName("Save document - preserves createdTime from the existing index document")
     void save_shouldPreserveExistingCreatedTimeWhenDocHasNone() {
         LocalDateTime originalCreatedTime = LocalDateTime.now().minusDays(2);
-        SemanticSearchDocument existing = SemanticSearchDocument.builder()
+        ElasticsearchDocument existing = ElasticsearchDocument.builder()
                 .id("field:test-id")
                 .createdTime(originalCreatedTime)
                 .build();
@@ -210,7 +212,7 @@ class SemanticIndexServiceTest {
 
         semanticIndexService.save(doc);
 
-        ArgumentCaptor<SemanticSearchDocument> captor = ArgumentCaptor.forClass(SemanticSearchDocument.class);
+        ArgumentCaptor<ElasticsearchDocument> captor = ArgumentCaptor.forClass(ElasticsearchDocument.class);
         verify(semanticSearchDAO).save(captor.capture());
         assertThat(captor.getValue().getCreatedTime()).isEqualTo(originalCreatedTime);
         assertThat(captor.getValue().getUpdatedTime()).isAfter(originalCreatedTime);
@@ -220,7 +222,7 @@ class SemanticIndexServiceTest {
     @DisplayName("Batch save documents - preserves createdTime from existing index documents")
     void saveBatch_shouldPreserveExistingCreatedTimes() {
         LocalDateTime originalCreatedTime = LocalDateTime.now().minusDays(3);
-        SemanticSearchDocument existing = SemanticSearchDocument.builder()
+        ElasticsearchDocument existing = ElasticsearchDocument.builder()
                 .id("field:test-id-1")
                 .createdTime(originalCreatedTime)
                 .build();
@@ -239,7 +241,7 @@ class SemanticIndexServiceTest {
         semanticIndexService.saveBatch(List.of(doc1, doc2));
 
         verify(semanticSearchDAO).saveAll(captor.capture());
-        List<SemanticSearchDocument> savedDocs = captor.getValue();
+        List<ElasticsearchDocument> savedDocs = captor.getValue();
         assertThat(savedDocs.get(0).getCreatedTime()).isEqualTo(originalCreatedTime);
         assertThat(savedDocs.get(1).getCreatedTime()).isNotNull();
         assertThat(savedDocs.get(1).getCreatedTime()).isNotEqualTo(originalCreatedTime);
@@ -274,7 +276,7 @@ class SemanticIndexServiceTest {
 
         verify(semanticSearchDAO).saveAll(captor.capture());
 
-        List<SemanticSearchDocument> savedDocs = captor.getValue();
+        List<ElasticsearchDocument> savedDocs = captor.getValue();
         assertThat(savedDocs).hasSize(2);
         assertThat(savedDocs.getFirst().getCreatedTime()).isNotNull();
         assertThat(savedDocs.get(0).getUpdatedTime()).isNotNull();
@@ -287,11 +289,12 @@ class SemanticIndexServiceTest {
     void rebuildBatchPropagatesWriteFailureAndDoesNotReadExistingDocuments() {
         SemanticSearchDocument source = SemanticSearchDocument.builder().id("field:rebuild").build();
         DataAccessResourceFailureException failure = new DataAccessResourceFailureException("ES down");
-        doThrow(failure).when(semanticSearchDAO).saveAll(List.of(source));
+        doThrow(failure).when(semanticSearchDAO).saveAll(anyList());
 
         assertThatThrownBy(() -> semanticIndexService.rebuildBatch(List.of(source))).isSameAs(failure);
 
-        verify(semanticSearchDAO).saveAll(List.of(source));
+        verify(semanticSearchDAO).saveAll(captor.capture());
+        assertThat(captor.getValue()).extracting(ElasticsearchDocument::getId).containsExactly(source.getId());
         verifyNoMoreInteractions(semanticSearchDAO);
     }
 
@@ -365,7 +368,7 @@ class SemanticIndexServiceTest {
         String tableId = "table1";
         String field = "status";
         Pageable pageable = PageRequest.of(1, 10);
-        SemanticSearchDocument doc = SemanticSearchDocument.builder()
+        ElasticsearchDocument doc = ElasticsearchDocument.builder()
                 .id("doc1")
                 .keywords(List.of("active"))
                 .type(SemanticEntityType.FIELD_VALUE)
@@ -391,7 +394,7 @@ class SemanticIndexServiceTest {
         String tableId = "table1";
         String field = "status";
         Pageable pageable = PageRequest.of(0, 10);
-        SemanticSearchDocument doc = SemanticSearchDocument.builder()
+        ElasticsearchDocument doc = ElasticsearchDocument.builder()
                 .id("doc1")
                 .keywords(List.of("active"))
                 .type(SemanticEntityType.FIELD_VALUE)
@@ -416,7 +419,7 @@ class SemanticIndexServiceTest {
         String field = "status";
         String keyword = "active";
         Pageable pageable = PageRequest.of(0, 10);
-        SemanticSearchDocument doc = SemanticSearchDocument.builder()
+        ElasticsearchDocument doc = ElasticsearchDocument.builder()
                 .id("doc1")
                 .keywords(List.of("active"))
                 .type(SemanticEntityType.FIELD_VALUE)

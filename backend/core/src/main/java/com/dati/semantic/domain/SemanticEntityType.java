@@ -7,4 +7,5 @@ public enum SemanticEntityType {
     FIELD,
     FIELD_VALUE,
     TERM,
+    METRIC,
 }

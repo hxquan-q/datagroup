@@ -1346,6 +1346,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/subjects/{subjectId}/publish-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["publishCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1568,6 +1584,8 @@ export interface components {
             case_name?: string;
             status?: string;
             message?: string;
+            /** Format: int64 */
+            duration_ms?: number;
         };
         BatchRunSummary: {
             /** Format: int32 */
@@ -2721,6 +2739,15 @@ export interface components {
             configured?: boolean;
             commands_enabled?: boolean;
             mcp_enabled?: boolean;
+        };
+        SubjectPublishReport: {
+            blockers?: components["schemas"]["SubjectPublishIssue"][];
+            warnings?: components["schemas"]["SubjectPublishIssue"][];
+        };
+        SubjectPublishIssue: {
+            code?: string;
+            resource_id?: string;
+            message?: string;
         };
     };
     responses: never;
@@ -5633,6 +5660,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Capabilities"];
+                };
+            };
+        };
+    };
+    publishCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubjectPublishReport"];
                 };
             };
         };

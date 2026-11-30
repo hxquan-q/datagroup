@@ -13,8 +13,9 @@ This guide walks you through setting up and running XIAOAI locally for developme
 - **Maven 3.9+**
 - **Node.js 24+** & **pnpm 12+**
 
-### External Dependency: Elasticsearch 9.5.5
-- **Version Requirement**: The default local and Compose setup uses Elasticsearch 9.5.5 with the Elasticsearch 9.x Java client. Other Elasticsearch versions are not documented as compatible.
+### Semantic Search Engine
+- **Embedded (default)**: `xiaoai.search.engine=embedded` uses a process-local index rebuilt from the metadata database on startup. Start the app or run tests without an Elasticsearch server.
+- **Elasticsearch (optional)**: Set `XIAOAI_SEARCH_ENGINE=elasticsearch` (or `xiaoai.search.engine=elasticsearch`) before starting the app. This mode uses Elasticsearch 9.5.5 with the Elasticsearch 9.x Java client. The bundled Compose stack selects this mode explicitly.
 - **Analyzers (configurable, IK optional)**: The semantic index analyzers are configured via `XIAOAI_ELASTICSEARCH_INDEX_ANALYZER` / `XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER`, defaulting to `standard` (built into Elasticsearch, works on any instance). For Chinese word-level segmentation use `ik_max_word` / `ik_smart` (requires the IK plugin).
   - Analyzers only apply when the `semantic_search` index is **first created**. To change the analyzer configuration on an existing index, schedule a rebuild. Before deleting the index, prepare a data recovery plan because deletion removes the current semantic data, and the next sync is not guaranteed to restore all of it.
 - **Quick Local Setup**:
@@ -34,7 +35,7 @@ This guide walks you through setting up and running XIAOAI locally for developme
       -e "ES_JAVA_OPTS=-Xms512m -Xmx512m" \
       davyinsa/elasticsearch-ik:9.5.5
     
-    XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=ik_max_word \
+    XIAOAI_SEARCH_ENGINE=elasticsearch XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=ik_max_word \
       XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER=ik_smart \
       mvn -pl app spring-boot:run
     ```
@@ -54,7 +55,7 @@ The development environment activates `spring.profiles.active=dev` by default, o
 ### Key Configurations to Review (`application-dev.yaml`)
 Before starting the backend, verify `backend/app/src/main/resources/application-dev.yaml`:
 
-1. **Elasticsearch Connection & Credentials**
+1. **Elasticsearch Connection & Credentials (only in Elasticsearch mode)**
    ```yaml
    spring:
      elasticsearch:
@@ -82,7 +83,7 @@ Before starting the backend, verify `backend/app/src/main/resources/application-
   cd backend
   mvn -pl app spring-boot:run
   ```
-Check `http://localhost:8085/actuator/health`. When `status` reports `UP` (with both `elasticsearch` and `db` components UP), the backend is ready.
+Check `http://localhost:8085/actuator/health`. Elasticsearch health is included only in Elasticsearch mode.
 
 ---
 

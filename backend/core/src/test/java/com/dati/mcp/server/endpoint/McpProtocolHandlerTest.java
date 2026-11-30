@@ -47,12 +47,26 @@ class McpProtocolHandlerTest {
         handler = new McpProtocolHandler(
             new ToolDefinitionConverter(new McpParameterSchemaGenerator()),
             new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(executor)),
-            new ToolResultConverter(), new PromptDefinitionConverter(), new com.dati.mcp.domain.service.ToolResultCache());
+            new ToolResultConverter(), new PromptDefinitionConverter(), new com.dati.mcp.domain.service.ToolResultCache(),
+            org.mockito.Mockito.mock(com.dati.permission.domain.service.PermissionService.class),
+            org.mockito.Mockito.mock(com.dati.permission.repository.dao.UserDataGrantDAO.class));
         service = TestFixtures.createTestMcpServicePO();
         service.setStatus(com.dati.mcp.domain.model.McpServiceStatus.PUBLISHED);
         service.setActiveVersionId("snapshot-001");
         service.setActiveVersionNumber(1);
         content = TestFixtures.createTestSnapshotContent();
+    }
+
+    @Test
+    void externalEndpointRejectsAnEnabledGovernanceTool() {
+        content.setPrebuiltTools(List.of(TestFixtures.createTestPrebuiltToolDraft(McpToolType.UPDATE_TABLE_INFO,
+            true, new ToolConfig.UpdateMetadataConfig())));
+
+        var response = handler.handle(service, content, new McpSchema.JSONRPCRequest("tools/call", 9,
+            Map.of("name", "update_table_metadata", "arguments", Map.of())));
+
+        assertNotNull(response.error());
+        assertEquals(-32602, response.error().code());
     }
 
     @Test
@@ -204,8 +218,8 @@ class McpProtocolHandlerTest {
     }
 
     @Test
-    @DisplayName("tools/list exposes metadata update tools with title/annotations and fixed schema shape")
-    void toolsListExposesMetadataUpdateTools() {
+    @DisplayName("tools/list only exposes read tools on an external service")
+    void toolsListHidesMetadataUpdateTools() {
         var content = new com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent();
         content.setPrebuiltTools(List.of(
             TestFixtures.createTestPrebuiltToolDraft(McpToolType.GET_TABLE_INFO, true,
@@ -222,7 +236,7 @@ class McpProtocolHandlerTest {
 
         assertNull(resp.error());
         McpSchema.ListToolsResult result = (McpSchema.ListToolsResult) resp.result();
-        assertEquals(List.of("get_table_schema", "update_table_metadata", "update_column_metadata", "upsert_business_term"),
+        assertEquals(List.of("get_table_schema"),
             result.tools().stream().map(McpSchema.Tool::name).toList());
 
         McpSchema.Tool read = result.tools().getFirst();
@@ -237,20 +251,5 @@ class McpProtocolHandlerTest {
         assertEquals(List.of("data_source_id", "table"),
             ((Map<String, Object>) tablesProp.get("items")).get("required"));
 
-        McpSchema.Tool update = result.tools().get(1);
-        assertEquals("Update Table Metadata", update.title());
-        assertNotNull(update.annotations());
-        assertFalse(update.annotations().readOnlyHint());
-        assertFalse(update.annotations().destructiveHint());
-        assertTrue(update.annotations().idempotentHint());
-        assertTrue(update.annotations().openWorldHint());
-        @SuppressWarnings("unchecked")
-        var updateProps = (Map<String, Object>) ((Map<String, Object>)
-            ((Map<String, Object>) update.inputSchema().get("properties")).get("tables")).get("items");
-        assertEquals(List.of("data_source_id", "table"), updateProps.get("required"));
-
-        McpSchema.Tool term = result.tools().get(3);
-        assertEquals("upsert_business_term", term.name());
-        assertEquals("Upsert Business Term", term.title());
     }
 }

@@ -10,6 +10,8 @@ import com.dati.mcp.domain.service.McpScopeResolver;
 import com.dati.mcp.domain.service.McpTableRelationSnapshotService;
 import com.dati.mcp.repository.mapper.McpServiceSnapshotMapper;
 import com.dati.mcp.server.pojo.MetricInspection;
+import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
@@ -40,16 +42,18 @@ public class MetricService {
     private final PermissionService permissionService;
     private final McpScopeResolver scopeResolver;
     private final McpTableRelationSnapshotService relationSnapshots;
+    private final SemanticSearchEngine search;
 
     public MetricService(MetricDAO metricDAO, SubjectDAO subjectDAO, ValidationCaseDAO validationCaseDAO,
                          PermissionService permissionService, McpScopeResolver scopeResolver,
-                         McpTableRelationSnapshotService relationSnapshots) {
+                         McpTableRelationSnapshotService relationSnapshots, SemanticSearchEngine search) {
         this.metricDAO = metricDAO;
         this.subjectDAO = subjectDAO;
         this.validationCaseDAO = validationCaseDAO;
         this.permissionService = permissionService;
         this.scopeResolver = scopeResolver;
         this.relationSnapshots = relationSnapshots;
+        this.search = search;
     }
 
     @Transactional
@@ -64,7 +68,8 @@ public class MetricService {
         metric.setSubjectId(subjectId);
         metric.setDataSourceId(subject.getDatasourceId());
         metric.setRevision(1);
-        MetricPO saved = metricDAO.save(MetricMapper.toPO(metric));
+        MetricPO saved = metricDAO.saveAndFlush(MetricMapper.toPO(metric));
+        search.save(SemanticDocumentMapper.fromMetric(saved));
         return MetricMapper.toMetric(saved);
     }
 
@@ -104,7 +109,9 @@ public class MetricService {
         validateRatioAndPermission(po.getNumeratorExpression(), po.getDenominatorExpression(),
             po.getPermissionDimension(), po.getFactTableName(), po.getDimensionMappings());
         po.setRevision((po.getRevision() == null ? 1 : po.getRevision()) + 1);
-        return MetricMapper.toMetric(metricDAO.save(po));
+        MetricPO saved = metricDAO.saveAndFlush(po);
+        search.save(SemanticDocumentMapper.fromMetric(saved));
+        return MetricMapper.toMetric(saved);
     }
 
     @Transactional
@@ -115,6 +122,8 @@ public class MetricService {
         permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.EDIT, subject.getCreatedBy());
         validationCaseDAO.deleteByMetricId(id);
         metricDAO.delete(po);
+        metricDAO.flush();
+        search.deleteById("metric:" + id);
     }
 
     @Transactional(readOnly = true)

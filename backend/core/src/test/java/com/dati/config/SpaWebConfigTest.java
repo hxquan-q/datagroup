@@ -1,6 +1,6 @@
 package com.dati.config;
 
-import com.dati.semantic.domain.service.SemanticIndexService;
+import com.dati.semantic.search.SemanticSearchEngine;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,7 +32,7 @@ class SpaWebConfigTest {
     private MockMvc mockMvc;
 
     @MockitoBean
-    private SemanticIndexService semanticIndexService;
+    private SemanticSearchEngine semanticIndexService;
 
     // --- SPA ---
 

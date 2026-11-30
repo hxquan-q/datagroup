@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.UserGroupService;
 import com.dati.base.RequestContext;
@@ -50,7 +51,7 @@ public class SubjectService {
     private final TermDAO termDAO;
     private final TermRelationDAO termRelationDAO;
     private final TableInfoDAO tableInfoDAO;
-    private final SemanticIndexService semanticIndexService;
+    private final SemanticSearchEngine semanticIndexService;
     private final PermissionService permissionService;
     private final UserGroupService userGroupService;
 
@@ -58,7 +59,7 @@ public class SubjectService {
                           MetricDAO metricDAO, TableRelationDAO tableRelationDAO, ValidationCaseDAO validationCaseDAO,
                           TermDAO termDAO, TermRelationDAO termRelationDAO,
                           TableInfoDAO tableInfoDAO,
-                          SemanticIndexService semanticIndexService,
+                          SemanticSearchEngine semanticIndexService,
                           PermissionService permissionService, UserGroupService userGroupService) {
         this.subjectDAO = subjectDAO;
         this.subjectTableDAO = subjectTableDAO;

@@ -27,7 +27,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Document(indexName = "semantic_search", createIndex = false)
-public class SemanticSearchDocument {
+public class ElasticsearchDocument {
     
     @Id
     private String id;

@@ -255,7 +255,15 @@ export default {
     precheck: "预检并发布",
     noPublishableService: "没有可发布变更的关联 MCP 服务",
     chooseService: "选择要发布的 MCP 服务",
-    chooseServiceDescription: "每次预检并发布一个服务快照。",
+    precheckDescription: "发布服务快照前，请解决阻断项并查看告警。",
+    checking: "正在检查主题草稿…",
+    blockers: "发布阻断项",
+    warnings: "告警",
+    noBlockers: "当前主题无阻断项。",
+    checkFailed: "无法获取发布预检结果，请关闭后重新打开。",
+    runFailed: "无法运行回归校验。",
+    runRegression: "运行回归校验",
+    regressionSummary: "回归校验：{pass} 项通过、{fail} 项失败、{error} 项异常",
   },
   subject: {
     // 页面标题

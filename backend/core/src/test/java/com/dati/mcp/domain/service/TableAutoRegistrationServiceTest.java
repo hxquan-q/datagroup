@@ -11,8 +11,8 @@ import com.dati.db.Column;
 import com.dati.db.Table;
 import com.dati.db.analysis.TableRef;
 import com.dati.semantic.domain.SemanticEntityType;
-import com.dati.semantic.domain.service.SemanticIndexService;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchEngine;
+import com.dati.semantic.search.SemanticSearchDocument;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,7 +54,7 @@ class TableAutoRegistrationServiceTest {
     private JdbcMetaService jdbcMetaService;
 
     @Mock
-    private SemanticIndexService semanticIndexService;
+    private SemanticSearchEngine semanticIndexService;
 
     @InjectMocks
     private TableAutoRegistrationService service;

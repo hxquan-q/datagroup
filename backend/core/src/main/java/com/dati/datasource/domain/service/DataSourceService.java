@@ -22,6 +22,7 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -44,16 +45,19 @@ public class DataSourceService {
     private final PermissionService permissionService;
     private final UserGroupService userGroupService;
     private final TableService tableService;
+    private final ApplicationEventPublisher events;
 
     public DataSourceService(DataSourceDAO dataSourceDAO, TableInfoDAO tableInfoDAO,
                              JdbcMetaService jdbcMetaService, PermissionService permissionService,
-                             UserGroupService userGroupService, TableService tableService) {
+                             UserGroupService userGroupService, TableService tableService,
+                             ApplicationEventPublisher events) {
         this.dataSourceDAO = dataSourceDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.jdbcMetaService = jdbcMetaService;
         this.permissionService = permissionService;
         this.userGroupService = userGroupService;
         this.tableService = tableService;
+        this.events = events;
     }
 
     /**
@@ -173,6 +177,7 @@ public class DataSourceService {
             // 保存成功后，用变更前的连接信息关闭旧连接池
             HikariPoolManager.close(oldConnector);
         }
+        events.publishEvent(new DatasourceRefreshedEvent(id));
     }
 
     /** 探测数据源的真实 defaultSchema，失败（连接异常、不支持类型、结果为空）时抛出明确的业务异常。 */
@@ -211,6 +216,7 @@ public class DataSourceService {
 
         dataSourceDAO.deleteById(id);
         permissionService.onResourceDeleted(ResourceType.DATA_SOURCE, id);
+        events.publishEvent(new DatasourceRefreshedEvent(id));
     }
 
     public Map<String, String> getDataSourceNameMap(Collection<String> ids) {

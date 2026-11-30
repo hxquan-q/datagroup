@@ -5,6 +5,7 @@ import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
 import com.dati.semantic.domain.model.ValidationCase;
 import com.dati.semantic.domain.service.ValidationCaseService;
+import com.dati.semantic.domain.service.SubjectPublishGate;
 import com.dati.semantic.server.assembler.ValidationCaseAssembler;
 import com.dati.semantic.server.pojo.request.CreateValidationCaseRequest;
 import com.dati.semantic.server.pojo.request.UpdateValidationCaseRequest;
@@ -25,6 +26,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class ValidationCaseController {
     private final ValidationCaseService service;
     private final ValidationCaseAssembler assembler;
+    private final SubjectPublishGate publishGate;
+
+    @GetMapping("/v1/subjects/{subjectId}/publish-check")
+    public SubjectPublishGate.Report publishCheck(@PathVariable String subjectId) {
+        return publishGate.preflight(subjectId);
+    }
 
     @PostMapping("/v1/subjects/{subjectId}/validation-cases")
     public IdResponse create(@PathVariable String subjectId, @Valid @RequestBody CreateValidationCaseRequest request) {

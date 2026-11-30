@@ -22,8 +22,9 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.service.MetricService;
-import com.dati.semantic.domain.service.ValidationCaseService;
+import com.dati.semantic.domain.service.SubjectPublishGate;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,8 +49,8 @@ public class McpServicePublishService {
     private final SubjectTableDAO subjectTableDAO;
     private final MetricService metricService;
     private final McpTableRelationSnapshotService relationSnapshotService;
-    private final ValidationCaseService validationCaseService;
-    private final McpActiveSnapshotCache activeSnapshotCache;
+    private final SubjectPublishGate publishGate;
+    private final ApplicationEventPublisher events;
 
     public McpServicePublishService(McpServiceDAO mcpServiceDAO,
                                      McpServiceSnapshotDAO snapshotDAO,
@@ -61,8 +62,8 @@ public class McpServicePublishService {
                                      SubjectTableDAO subjectTableDAO,
                                      MetricService metricService,
                                      McpTableRelationSnapshotService relationSnapshotService,
-                                     ValidationCaseService validationCaseService,
-                                     McpActiveSnapshotCache activeSnapshotCache) {
+                                     SubjectPublishGate publishGate,
+                                     ApplicationEventPublisher events) {
         this.mcpServiceDAO = mcpServiceDAO;
         this.snapshotDAO = snapshotDAO;
         this.dataScopeService = dataScopeService;
@@ -73,8 +74,8 @@ public class McpServicePublishService {
         this.subjectTableDAO = subjectTableDAO;
         this.metricService = metricService;
         this.relationSnapshotService = relationSnapshotService;
-        this.validationCaseService = validationCaseService;
-        this.activeSnapshotCache = activeSnapshotCache;
+        this.publishGate = publishGate;
+        this.events = events;
     }
 
     @Transactional
@@ -94,9 +95,10 @@ public class McpServicePublishService {
                 .map(McpServiceDataScope::getReferenceId)
                 .distinct()
                 .toList();
-        List<String> validationFailures = validationCaseService.publishBlockingMessages(subjectIds);
-        if (!validationFailures.isEmpty()) {
-            throw new DatiException(ErrorCode.MS_SERVICE_VALIDATION_FAILED, String.join("; ", validationFailures));
+        List<String> blockers = subjectIds.stream().flatMap(id -> publishGate.inspectDraft(id).blockers().stream())
+            .map(SubjectPublishGate.Issue::message).toList();
+        if (!blockers.isEmpty()) {
+            throw new DatiException(ErrorCode.MS_SERVICE_VALIDATION_FAILED, String.join("; ", blockers));
         }
 
         return doPublish(servicePO, releaseNote, scopes);
@@ -138,7 +140,8 @@ public class McpServicePublishService {
         servicePO.setActiveVersionId(snapshotPO.getId());
         servicePO.setActiveVersionNumber(nextVersion);
         mcpServiceDAO.save(servicePO);
-        activeSnapshotCache.invalidateAfterCommit(serviceId, previousVersionId);
+        events.publishEvent(new SnapshotPublishedEvent(serviceId, previousVersionId, nextVersion,
+            SnapshotCacheScope.subjects(content)));
 
         return McpServiceSnapshotMapper.toModel(snapshotPO);
     }

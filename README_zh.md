@@ -78,7 +78,7 @@ docker compose up -d --build
 
 ## 本地开发与质量门禁
 
-环境要求：**Java 21**、**Maven 3.9+**、**Node.js 24+**、**pnpm 12+**、**Elasticsearch 9.5.5**。完整步骤见 [本地开发指南](docs/development_zh.md)。
+环境要求：**Java 21**、**Maven 3.9+**、**Node.js 24+**、**pnpm 12+**。语义检索默认使用 `embedded`，无需 Elasticsearch 服务；设置 `XIAOAI_SEARCH_ENGINE=elasticsearch` 可使用 Elasticsearch 9.5.5。详见 [本地开发指南](docs/development_zh.md)。
 
 ```bash
 # 后端：运行测试 / 启动本地服务（端口 8085）

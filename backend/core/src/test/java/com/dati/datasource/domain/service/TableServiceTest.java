@@ -18,7 +18,7 @@ import com.dati.db.Column;
 import com.dati.db.Table;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.semantic.domain.service.SemanticIndexService;
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,7 +65,7 @@ class TableServiceTest {
     private JdbcMetaService jdbcMetaService;
 
     @Mock
-    private SemanticIndexService semanticIndexService;
+    private SemanticSearchEngine semanticIndexService;
 
     @Mock
     private PermissionService permissionService;
@@ -83,7 +83,7 @@ class TableServiceTest {
     private TableStructureSyncService tableStructureSyncService;
 
     @Mock
-    private com.dati.mcp.domain.service.ToolResultCache toolResultCache;
+    private org.springframework.context.ApplicationEventPublisher events;
 
     @InjectMocks
     private TableService tableService;
@@ -471,7 +471,7 @@ class TableServiceTest {
         assertThat(testTableInfoPO.getUpdatedBy()).isEqualTo("user-2");
         verify(tableInfoDAO).saveAndFlush(testTableInfoPO);
         verify(semanticIndexService).save(any());
-        verify(toolResultCache).invalidateResults();
+        verify(events).publishEvent(new DatasourceRefreshedEvent(TestFixtures.TEST_DATASOURCE_ID));
     }
 
     @Test

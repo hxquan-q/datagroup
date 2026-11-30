@@ -1,7 +1,6 @@
 package com.dati.datasource.domain.service;
 
 import com.dati.base.RequestContext;
-import com.dati.mcp.domain.service.ToolResultCache;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.BasePO;
@@ -21,17 +20,16 @@ import com.dati.db.Column;
 import com.dati.db.Table;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.semantic.domain.service.SemanticIndexService;
+import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
-import com.dati.semantic.repository.po.SemanticSearchDocument;
+import com.dati.semantic.search.SemanticSearchDocument;
 import org.springframework.data.domain.Page;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -51,18 +49,18 @@ public class TableService {
     private final TableInfoDAO tableInfoDAO;
     private final ColumnInfoDAO columnInfoDAO;
     private final JdbcMetaService jdbcMetaService;
-    private final SemanticIndexService semanticIndexService;
+    private final SemanticSearchEngine semanticIndexService;
     private final PermissionService permissionService;
     private final TermRelationDAO termRelationDAO;
     private final TableRelationDAO tableRelationDAO;
     private final TableForeignKeyDAO tableForeignKeyDAO;
     private final TableStructureSyncService tableStructureSyncService;
-    private final ToolResultCache toolResultCache;
+    private final ApplicationEventPublisher events;
 
     public TableService(TableInfoDAO tableInfoDAO, ColumnInfoDAO columnInfoDAO,
-                        JdbcMetaService jdbcMetaService, SemanticIndexService semanticIndexService,
+                        JdbcMetaService jdbcMetaService, SemanticSearchEngine semanticIndexService,
                         PermissionService permissionService, TermRelationDAO termRelationDAO, TableRelationDAO tableRelationDAO, TableForeignKeyDAO tableForeignKeyDAO,
-                        TableStructureSyncService tableStructureSyncService, ToolResultCache toolResultCache) {
+                        TableStructureSyncService tableStructureSyncService, ApplicationEventPublisher events) {
         this.tableInfoDAO = tableInfoDAO;
         this.columnInfoDAO = columnInfoDAO;
         this.jdbcMetaService = jdbcMetaService;
@@ -72,7 +70,7 @@ public class TableService {
         this.tableRelationDAO = tableRelationDAO;
         this.tableForeignKeyDAO = tableForeignKeyDAO;
         this.tableStructureSyncService = tableStructureSyncService;
-        this.toolResultCache = toolResultCache;
+        this.events = events;
     }
 
     public Page<TableInfo> getTables(PageReq pageReq, String datasourceId, String keyword) {
@@ -255,7 +253,7 @@ public class TableService {
         }
         // Flush before updating the derived table document.
         tableInfoDAO.saveAndFlush(existingPO);
-        invalidateToolResultsAfterCommit();
+        events.publishEvent(new DatasourceRefreshedEvent(datasourceId));
 
         semanticIndexService.save(SemanticDocumentMapper.fromTable(existingPO));
     }
@@ -274,17 +272,4 @@ public class TableService {
         return po;
     }
 
-    /** Cached MCP SQL results were checked against the previous table settings. */
-    private void invalidateToolResultsAfterCommit() {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            toolResultCache.invalidateResults();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                toolResultCache.invalidateResults();
-            }
-        });
-    }
 }
