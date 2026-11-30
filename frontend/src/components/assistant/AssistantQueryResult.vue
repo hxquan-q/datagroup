@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { AssistantResult } from "~/api/assistantChat";
 import { recommendQueryChart } from "~/components/chat/rich/queryResultChart";
 import BaseChart from "~/components/common/BaseChart.vue";
-import { downloadDataUrl, downloadQueryResultCsv } from "./queryResultExport";
+import { downloadDataUrl, downloadQueryResultCsv } from "~/components/assistant/queryResultExport";
 
 const { t } = useI18n();
 const props = defineProps<{ result: AssistantResult; question?: string }>();
@@ -35,6 +35,7 @@ const caption = computed(() => {
         : current.type === "bar" && current.transposed
           ? t("assistantChat.metricComparison")
           : `${current.series.map((series) => series.measure).join(" / ")} · ${current.dimension}`;
+  if (current.type === "bar" && current.transposed) return summary;
   const count =
     current.type === "scatter"
       ? current.points.length
@@ -85,7 +86,7 @@ const option = computed<EChartsOption>(() => {
       animation: false,
       grid: { top: 20, right: 24, bottom: 34, left: 48 },
       tooltip: { trigger: "axis", confine: true },
-      legend: current.series.length > 1 ? { bottom: 0, type: "scroll" } : undefined,
+      legend: { bottom: 0, type: "scroll" },
       xAxis: { type: "category", data: current.categories, boundaryGap: false },
       yAxis: { type: "value" },
       series: current.series.map((series) => ({
@@ -101,7 +102,7 @@ const option = computed<EChartsOption>(() => {
     animation: false,
     grid: { top: 12, right: 24, bottom: 8, left: 8, outerBoundsMode: "same" },
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, confine: true },
-    legend: current.series.length > 1 ? { bottom: 0, type: "scroll" } : undefined,
+    legend: { bottom: 0, type: "scroll" },
     xAxis: { type: "value" },
     yAxis: {
       type: "category",
@@ -121,17 +122,21 @@ const option = computed<EChartsOption>(() => {
 
 <template>
   <section class="query-result">
-    <header class="result-header">
+    <header class="flex items-center justify-between gap-2">
       <h3>{{ t("assistantChat.queryResult") }}</h3>
-      <div class="result-actions">
-        <button v-if="chart" type="button" class="export-button" @click="downloadChartPng">
-          <ImageDown :size="14" />
-          <span>{{ t("assistantChat.exportChart") }}</span>
-        </button>
-        <button type="button" class="export-button" @click="downloadQueryResultCsv(result)">
-          <Download :size="14" />
-          <span>{{ t("assistantChat.exportCsv") }}</span>
-        </button>
+      <div class="inline-flex items-center gap-2.5">
+        <el-button v-if="chart" link type="primary" size="small" @click="downloadChartPng">
+          <span class="inline-flex items-center gap-1">
+            <ImageDown :size="15" />
+            <span>{{ t("assistantChat.exportChart") }}</span>
+          </span>
+        </el-button>
+        <el-button link type="primary" size="small" @click="downloadQueryResultCsv(result)">
+          <span class="inline-flex items-center gap-1">
+            <Download :size="15" />
+            <span>{{ t("assistantChat.exportCsv") }}</span>
+          </span>
+        </el-button>
       </div>
     </header>
     <p v-if="!result.rows.length">{{ t("assistantChat.emptyResult") }}</p>
@@ -180,34 +185,9 @@ const option = computed<EChartsOption>(() => {
   border: 1px solid var(--ep-border-color-light);
   border-radius: 6px;
 }
-.result-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 .query-result h3 {
   font-size: 14px;
   font-weight: 600;
-}
-.result-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-.export-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  padding: 2px 0;
-  color: var(--ep-color-primary);
-  background: transparent;
-  font-size: 12px;
-  cursor: pointer;
-}
-.export-button:hover {
-  color: var(--ep-color-primary-light-3);
 }
 .query-result p,
 figcaption {
