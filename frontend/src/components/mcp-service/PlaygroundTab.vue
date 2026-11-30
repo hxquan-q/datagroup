@@ -25,7 +25,7 @@ import { Message, MessageContent, MessageResponse } from "~/components/ai-elemen
 import { Loader } from "~/components/ai-elements/loader";
 import {
   ModelSelector,
-  ModelSelectorDialog,
+  ModelSelectorContent,
   ModelSelectorEmpty,
   ModelSelectorGroup,
   ModelSelectorInput,
@@ -475,7 +475,7 @@ function handleRetry(turnIdx: number) {
               {{ currentModelName }}
               <ChevronDown :size="12" />
             </ModelSelectorTrigger>
-            <ModelSelectorDialog>
+            <ModelSelectorContent>
               <ModelSelectorInput :placeholder="t('playground.modelPicker')" />
               <ModelSelectorList>
                 <ModelSelectorEmpty>{{ t("playground.noModels") }}</ModelSelectorEmpty>
@@ -495,7 +495,7 @@ function handleRetry(turnIdx: number) {
                   </ModelSelectorItem>
                 </ModelSelectorGroup>
               </ModelSelectorList>
-            </ModelSelectorDialog>
+            </ModelSelectorContent>
           </ModelSelector>
         </div>
         <div class="flex-1" />
