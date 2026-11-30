@@ -8,6 +8,7 @@ import { deleteMetric, getMetricJoinPlan, listMetrics } from "~/api/metric";
 import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables";
 import MetricJoinDiagnostics from "./MetricJoinDiagnostics.vue";
+import DbtImportDialog from "./DbtImportDialog.vue";
 
 const props = defineProps<{ subjectId: string }>();
 const { t } = useI18n();
@@ -19,6 +20,7 @@ const page = ref(1);
 const size = ref(20);
 const keyword = ref("");
 const wizardVisible = ref(false);
+const dbtImportVisible = ref(false);
 const editingMetric = ref<MetricVO | null>(null);
 const joinPlan = ref<MetricJoinPlan | null>(null);
 const joinMetric = ref<MetricVO | null>(null);
@@ -102,7 +104,10 @@ onMounted(loadMetrics);
         @keyup.enter="page = 1; loadMetrics()"
         @clear="page = 1; loadMetrics()"
       />
-      <el-button type="primary" :icon="Plus" @click="openCreate">{{ t("metric.createButton") }}</el-button>
+      <div class="flex flex-wrap gap-2">
+        <el-button class="!ml-0" @click="dbtImportVisible = true">{{ t("dbtImport.title") }}</el-button>
+        <el-button class="!ml-0" type="primary" :icon="Plus" @click="openCreate">{{ t("metric.createButton") }}</el-button>
+      </div>
     </div>
 
     <el-table v-loading="loading" :data="metrics" class="w-full">
@@ -154,6 +159,7 @@ onMounted(loadMetrics);
     </div>
 
     <MetricWizard v-model:visible="wizardVisible" :subject-id="subjectId" :metric="editingMetric" @saved="handleSaved" />
+    <DbtImportDialog v-model:visible="dbtImportVisible" :subject-id="subjectId" @applied="handleSaved" />
     <el-dialog v-model="joinVisible" :title="t('metric.joinPlanFor', { name: joinMetric?.name || '' })"
       width="min(640px, calc(100vw - 32px))">
       <div v-loading="joinLoading" class="min-h-16">

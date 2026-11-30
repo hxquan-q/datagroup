@@ -1,0 +1,125 @@
+package com.dati.semantic.domain.service;
+
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
+import com.dati.common.JsonUtils;
+import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.datasource.repository.po.ColumnInfoPO;
+import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.model.ResourceType;
+import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.domain.model.TableRelation;
+import com.dati.semantic.repository.dao.MetricDAO;
+import com.dati.semantic.repository.dao.SubjectDAO;
+import com.dati.semantic.repository.dao.SubjectTableDAO;
+import com.dati.semantic.repository.dao.TableRelationDAO;
+import com.dati.semantic.repository.po.MetricPO;
+import com.dati.semantic.repository.po.TableRelationPO;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+public class DbtImportService {
+    public static final int MAX_YAML_LENGTH = 200_000;
+    public static final int MAX_SELECTION = 500;
+
+    private final SubjectDAO subjects;
+    private final SubjectTableDAO tables;
+    private final ColumnInfoDAO columns;
+    private final MetricDAO metrics;
+    private final TableRelationDAO relations;
+    private final PermissionService permissions;
+    private final MetricService metricService;
+    private final TableRelationService relationService;
+
+    public enum Kind { MODEL, METRIC, RELATION }
+    public enum Status { BOUND, NEW, UPDATE, CONFLICT, UNBOUND, UNSUPPORTED }
+    public record Binding(String field, String tableId, String schema, String table, String column) {}
+    public record Issue(String code, String reference, String reason) {}
+    public record Item(String id, Kind kind, String name, Status status, String existingId, Integer existingRevision,
+                       List<Binding> bindings, List<Issue> issues) {}
+    public record Preview(String token, List<Item> items) {}
+    public record Applied(List<String> items) {}
+
+    record Draft(Item item, Metric metric, TableRelation relation) {}
+
+    @Transactional(readOnly = true)
+    public Preview preview(String subjectId, String yaml) {
+        return preview(subjectId, yaml, plan(subjectId, yaml));
+    }
+
+    @Transactional
+    public Applied apply(String subjectId, String yaml, String token, List<String> selectedIds) {
+        var drafts = plan(subjectId, yaml);
+        if (!preview(subjectId, yaml, drafts).token().equals(token)) {
+            throw invalid("DBT_PREVIEW_STALE");
+        }
+        if (selectedIds == null || selectedIds.isEmpty() || selectedIds.size() > MAX_SELECTION) {
+            throw invalid("DBT_INVALID_SELECTION");
+        }
+        Set<String> selected = new HashSet<>(selectedIds);
+        var applicable = drafts.stream().filter(draft -> selected.contains(draft.item().id()))
+            .filter(draft -> draft.item().status() == Status.NEW || draft.item().status() == Status.UPDATE).toList();
+        if (selected.size() != selectedIds.size() || applicable.size() != selected.size()) {
+            throw invalid("DBT_INVALID_SELECTION");
+        }
+        for (Draft draft : applicable) {
+            String existingId = draft.item().existingId();
+            if (draft.metric() != null) {
+                if (existingId == null) metricService.createMetric(subjectId, draft.metric());
+                else metricService.updateMetric(existingId, draft.metric());
+            } else if (existingId == null) {
+                relationService.createRelation(subjectId, draft.relation());
+            } else {
+                relationService.updateRelation(existingId, draft.relation());
+            }
+        }
+        return new Applied(applicable.stream().map(draft -> draft.item().id()).toList());
+    }
+
+    private List<Draft> plan(String subjectId, String yaml) {
+        var subject = subjects.findById(subjectId)
+            .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
+        permissions.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
+        if (yaml == null || yaml.isBlank() || yaml.length() > MAX_YAML_LENGTH) throw invalid("DBT_INVALID_YAML");
+        var tableList = tables.findTablesBySubjectId(subjectId, Pageable.unpaged()).stream()
+            .filter(table -> Objects.equals(table.getDataSourceId(), subject.getDatasourceId())).toList();
+        List<ColumnInfoPO> columnList = tableList.isEmpty() ? List.of()
+            : columns.findByTableIdIn(tableList.stream().map(TableInfoPO::getId).toList());
+        List<MetricPO> existingMetrics = metrics.findBySubjectId(subjectId);
+        List<TableRelationPO> existingRelations = relations.findBySubjectId(subjectId);
+        return new DbtImportPlanner(tableList, columnList, existingMetrics, existingRelations).plan(yaml);
+    }
+
+    private Preview preview(String subjectId, String yaml, List<Draft> drafts) {
+        List<Item> items = drafts.stream().map(Draft::item).toList();
+        try {
+            var sha = MessageDigest.getInstance("SHA-256");
+            sha.update(subjectId.getBytes(StandardCharsets.UTF_8));
+            sha.update((byte) 0);
+            sha.update(yaml.getBytes(StandardCharsets.UTF_8));
+            sha.update((byte) 0);
+            return new Preview(HexFormat.of().formatHex(sha.digest(JsonUtils.toJson(items).getBytes(StandardCharsets.UTF_8))), items);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static DatiException invalid(String reason) {
+        return new DatiException(ErrorCode.INVALID_PARAMETER, reason);
+    }
+}

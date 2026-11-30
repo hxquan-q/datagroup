@@ -43,6 +43,7 @@ declare module 'vue' {
     DatasourceForm: typeof import('./components/datasource/DatasourceForm.vue')['default']
     DatasourceTable: typeof import('./components/datasource/DatasourceTable.vue')['default']
     DataTableShell: typeof import('./components/common/DataTableShell.vue')['default']
+    DbtImportDialog: typeof import('./components/subject/DbtImportDialog.vue')['default']
     DebugPublishTab: typeof import('./components/mcp-service/DebugPublishTab.vue')['default']
     DetailPageShell: typeof import('./components/common/DetailPageShell.vue')['default']
     Dialog: typeof import('./components/ui/dialog/Dialog.vue')['default']
