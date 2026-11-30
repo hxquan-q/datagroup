@@ -39,7 +39,7 @@ src/
 Rules:
 
 - Pages and business components use Element Plus or `components/common/` for controls. Importing `components/ui/` is an ESLint error (`no-restricted-imports`); chat views import `components/ai-elements/` explicitly.
-- shadcn theme tokens in `styles/tailwind.css` resolve to `--ep-*` variables, so `ui/` and `ai-elements/` follow the Element Plus palette and dark mode. Colors are defined only in `styles/index.scss`.
+- The shared console palette and Element Plus `--ep-*` aliases are defined in `styles/tokens.css`. shadcn theme tokens in `styles/tailwind.css` consume those aliases so `ui/` and `ai-elements/` follow the same light and dark palette.
 
 ## Code Organization
 
