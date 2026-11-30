@@ -524,7 +524,7 @@ function applyVisualState() {
     const focusedHit = !focus || focus.links.has(relation.key);
     const columnHit =
       !focusedColumn.value ||
-      !!hoveredTableId.value ||
+      activeTableId.value !== focusedColumnTableId.value ||
       (relation.factTableId === focusedColumnTableId.value &&
         relation.factColumn === focusedColumn.value) ||
       (relation.dimensionTableId === focusedColumnTableId.value &&
