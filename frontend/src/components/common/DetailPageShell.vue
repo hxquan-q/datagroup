@@ -74,13 +74,13 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
-@media (min-width: 769px) {
+@media (width >= 768px) {
   .detail-shell-breadcrumb {
     display: none;
   }
 }
 
-.detail-shell-breadcrumb :deep(.el-breadcrumb__inner) {
+.detail-shell-breadcrumb :deep(.ep-breadcrumb__inner) {
   display: inline-block;
   max-width: 220px;
   overflow: hidden;
@@ -103,6 +103,7 @@ onBeforeUnmount(() => {
   font-weight: 720;
   letter-spacing: -0.03em;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .detail-shell-description {
@@ -110,6 +111,7 @@ onBeforeUnmount(() => {
   color: var(--ep-text-color-secondary);
   font-size: 13px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .detail-shell-meta {
@@ -128,6 +130,10 @@ onBeforeUnmount(() => {
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
+
+  :deep(.ep-button + .ep-button) {
+    margin-inline-start: 0;
+  }
 }
 
 @media (max-width: 768px) {

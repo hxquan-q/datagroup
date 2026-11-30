@@ -795,7 +795,7 @@ function openSettings() {
   width: 400px;
   max-width: calc(100vw - 48px);
   height: 600px;
-  max-height: calc(100vh - 140px);
+  max-height: calc(100dvh - 140px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -809,8 +809,31 @@ function openSettings() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
+}
+
+@media (width < 768px) {
+  .floating-assistant {
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .fab {
+    width: 44px;
+    height: 44px;
+  }
+
+  .chat-panel {
+    width: calc(100vw - 24px);
+    max-width: none;
+    max-height: calc(100dvh - 124px);
+  }
+
+  .chat-header :deep(.ep-button + .ep-button) {
+    margin-inline-start: 0;
+  }
 }
 
 .history-panel {

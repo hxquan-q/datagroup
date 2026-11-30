@@ -7,11 +7,13 @@ import type { MetricJoinPlan, MetricVO } from "~/api/metric";
 import { deleteMetric, getMetricJoinPlan, listMetrics } from "~/api/metric";
 import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables/datetime";
+import { useTableDensity } from "~/composables/responsiveTable";
 import MetricJoinDiagnostics from "./MetricJoinDiagnostics.vue";
 import DbtImportDialog from "./DbtImportDialog.vue";
 
 const props = defineProps<{ subjectId: string }>();
 const { t } = useI18n();
+const { compactActions, compactColumns } = useTableDensity();
 
 const loading = ref(false);
 const metrics = ref<MetricVO[]>([]);
@@ -121,33 +123,29 @@ onMounted(loadMetrics);
       "
     >
       <template #toolbar>
-        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <el-input
-            v-model="keyword"
-            :placeholder="t('metric.searchPlaceholder')"
-            clearable
-            class="metric-search"
-            :prefix-icon="Search"
-            @keyup.enter="
-              page = 1;
-              loadMetrics();
-            "
-            @clear="
-              page = 1;
-              loadMetrics();
-            "
-          />
-          <div class="flex flex-wrap gap-2">
-            <el-button class="!ml-0" @click="dbtImportVisible = true">{{
-              t("dbtImport.title")
-            }}</el-button>
-            <el-button class="!ml-0" type="primary" :icon="Plus" @click="openCreate">{{
-              t("metric.createButton")
-            }}</el-button>
-          </div>
-        </div>
+        <el-input
+          v-model="keyword"
+          :placeholder="t('metric.searchPlaceholder')"
+          clearable
+          class="toolbar-search"
+          :prefix-icon="Search"
+          @keyup.enter="
+            page = 1;
+            loadMetrics();
+          "
+          @clear="
+            page = 1;
+            loadMetrics();
+          "
+        />
       </template>
-      <el-table :data="metrics" class="console-list-table w-full">
+      <template #toolbarActions>
+        <el-button @click="dbtImportVisible = true">{{ t("dbtImport.title") }}</el-button>
+        <el-button type="primary" :icon="Plus" @click="openCreate">{{
+          t("metric.createButton")
+        }}</el-button>
+      </template>
+      <el-table :data="metrics" class="console-responsive-table console-list-table w-full">
         <el-table-column prop="code" :label="t('metric.code')" min-width="115">
           <template #default="{ row }">
             <ListCellText :value="row.code" mono />
@@ -156,18 +154,32 @@ onMounted(loadMetrics);
         <el-table-column prop="name" :label="t('common.name')" min-width="120">
           <template #default="{ row }"><ListCellText :value="row.name" /></template>
         </el-table-column>
-        <el-table-column prop="owner" :label="t('metric.owner')" min-width="72">
+        <el-table-column
+          v-if="!compactColumns"
+          prop="owner"
+          :label="t('metric.owner')"
+          min-width="72"
+        >
           <template #default="{ row }"><ListCellText :value="row.owner || '-'" /></template>
         </el-table-column>
-        <el-table-column prop="grain" :label="t('metric.grain')" min-width="80">
+        <el-table-column
+          v-if="!compactColumns"
+          prop="grain"
+          :label="t('metric.grain')"
+          min-width="80"
+        >
           <template #default="{ row }"><ListCellText :value="row.grain || '-'" /></template>
         </el-table-column>
-        <el-table-column :label="t('metric.allowedDimensions')" min-width="84">
+        <el-table-column
+          v-if="!compactColumns"
+          :label="t('metric.allowedDimensions')"
+          min-width="84"
+        >
           <template #default="{ row }"
             ><ListCellText :value="row.allowed_dimensions?.join(', ') || '-'"
           /></template>
         </el-table-column>
-        <el-table-column :label="t('metric.revision')" width="68" align="center">
+        <el-table-column :label="t('metric.revision')" width="84" align="center">
           <template #default="{ row }">v{{ row.revision || 1 }}</template>
         </el-table-column>
         <el-table-column :label="t('common.updatedAt')" width="170">
@@ -176,19 +188,21 @@ onMounted(loadMetrics);
           </template>
         </el-table-column>
         <!-- @vue-generic {MetricVO} -->
-        <el-table-column :label="t('common.actions')" width="166" align="right">
+        <el-table-column
+          class-name="console-action-column"
+          :fixed="compactActions ? 'right' : false"
+          :label="t('common.actions')"
+          :width="compactActions ? 76 : 184"
+          align="right"
+        >
           <template #default="{ row }">
-            <div class="table-actions !gap-1.5">
-              <el-button class="!px-0" type="primary" link @click="openJoinPlan(row)">{{
-                t("metric.joinPlan")
-              }}</el-button>
-              <el-button class="!ml-0 !px-0" type="primary" link @click="openEdit(row)">{{
-                t("common.edit")
-              }}</el-button>
-              <el-button class="!ml-0 !px-0" type="danger" link @click="removeMetric(row)">{{
-                t("common.delete")
-              }}</el-button>
-            </div>
+            <ListRowActions
+              :actions="[
+                { label: t('metric.joinPlan'), run: () => openJoinPlan(row), inline: true },
+                { label: t('common.edit'), run: () => openEdit(row), inline: true },
+                { label: t('common.delete'), run: () => removeMetric(row), danger: true },
+              ]"
+            />
           </template>
         </el-table-column>
         <template #empty>
@@ -219,9 +233,3 @@ onMounted(loadMetrics);
     </el-dialog>
   </div>
 </template>
-
-<style scoped>
-.metric-search {
-  width: min(320px, 100%);
-}
-</style>

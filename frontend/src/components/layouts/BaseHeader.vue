@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { isDark, toggleDark } from "~/composables/dark";
-import { BookOpen, KeyRound, LogOut, Moon, Sun } from "@lucide/vue";
+import { BookOpen, KeyRound, LogOut, Menu, Moon, Sun } from "@lucide/vue";
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
@@ -16,6 +16,17 @@ const breadcrumbs = inject(workspaceBreadcrumbs);
 const localeLabel = computed(() => (locale.value === "zh" ? "中文" : "EN"));
 const userDisplayName = computed(() => authStore.user?.display_name || authStore.user?.name || "");
 const appVersion = __APP_VERSION__;
+interface Props {
+  mobileNavigation: boolean;
+  navigationOpen: boolean;
+}
+
+interface Emits {
+  (e: "openNavigation"): void;
+}
+
+defineProps<Props>();
+defineEmits<Emits>();
 
 async function changeLocale(lang: AppLang) {
   await setI18nLanguage(lang);
@@ -26,6 +37,8 @@ function handleCommand(command: string) {
     authStore.logout();
   } else if (command === "api-keys") {
     router.push("/settings/api-keys");
+  } else if (command === "help") {
+    goToDocs();
   }
 }
 
@@ -37,6 +50,18 @@ function goToDocs() {
 
 <template>
   <header class="app-header">
+    <button
+      v-if="mobileNavigation"
+      type="button"
+      class="header-icon-button"
+      :aria-label="t('layout.side.openNavigation')"
+      :title="t('layout.side.openNavigation')"
+      :aria-expanded="navigationOpen"
+      aria-haspopup="dialog"
+      @click="$emit('openNavigation')"
+    >
+      <Menu :size="20" />
+    </button>
     <RouterLink to="/" class="brand-lockup" aria-label="XIAOAI">
       <span class="brand-mark">
         <img src="/xiaoai.svg" alt="" class="size-7 object-contain" />
@@ -86,7 +111,7 @@ function goToDocs() {
 
       <button
         type="button"
-        class="header-icon-button"
+        class="header-icon-button header-help"
         :title="t('layout.header.help')"
         :aria-label="t('layout.header.help')"
         @click="goToDocs"
@@ -95,7 +120,7 @@ function goToDocs() {
       </button>
 
       <el-dropdown v-if="authStore.isLoggedIn" trigger="click" @command="handleCommand">
-        <button type="button" class="user-trigger">
+        <button type="button" class="user-trigger" :aria-label="userDisplayName">
           <el-avatar :size="28" class="user-avatar">
             {{ userDisplayName.charAt(0).toUpperCase() }}
           </el-avatar>
@@ -103,6 +128,10 @@ function goToDocs() {
         </button>
         <template #dropdown>
           <el-dropdown-menu>
+            <el-dropdown-item v-if="mobileNavigation" command="help">
+              <el-icon><BookOpen :size="15" /></el-icon>
+              <span>{{ t("layout.header.help") }}</span>
+            </el-dropdown-item>
             <el-dropdown-item command="api-keys">
               <el-icon><KeyRound :size="15" /></el-icon>
               <span>{{ t("apiKeys.title") }}</span>
@@ -124,6 +153,7 @@ function goToDocs() {
 <style scoped>
 .app-header {
   height: 64px;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -240,7 +270,7 @@ function goToDocs() {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (max-width: 768px) {
+@media (width < 768px) {
   .header-breadcrumbs {
     display: none;
   }
@@ -299,14 +329,29 @@ function goToDocs() {
   text-decoration: none;
 }
 
-@media (max-width: 760px) {
+@media (width < 768px) {
   .app-header {
+    height: 56px;
+    gap: 8px;
     padding: 0 12px;
+  }
+
+  .brand-lockup {
+    margin-inline-end: auto;
+  }
+
+  .brand-mark {
+    flex-shrink: 0;
+  }
+
+  .header-actions {
+    gap: 2px;
   }
 
   .brand-tagline,
   .version-badge,
-  .user-name {
+  .user-name,
+  .header-help {
     display: none;
   }
 }

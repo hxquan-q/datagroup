@@ -55,7 +55,7 @@ const grainLabels = computed(() => ({
 
     <div v-if="data.dimensions.length" class="detail-section">
       <div class="section-caption">{{ t("mcpService.toolTest.dimensions") }}</div>
-      <el-table :data="data.dimensions" class="console-list-table">
+      <el-table :data="data.dimensions" class="console-responsive-table console-list-table">
         <el-table-column prop="name" :label="t('semantic.name')" min-width="110">
           <template #default="{ row }"><ListCellText :value="row.name" /></template>
         </el-table-column>
@@ -83,7 +83,7 @@ const grainLabels = computed(() => ({
 
     <div v-if="data.parameters.length" class="detail-section">
       <div class="section-caption">{{ t("mcpService.toolTest.parameters") }}</div>
-      <el-table :data="data.parameters" class="console-list-table">
+      <el-table :data="data.parameters" class="console-responsive-table console-list-table">
         <el-table-column prop="name" :label="t('semantic.name')" min-width="110">
           <template #default="{ row }"><ListCellText :value="row.name" /></template>
         </el-table-column>

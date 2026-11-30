@@ -130,7 +130,7 @@ async function apply(item: AssistantDraftItem) {
     </p>
     <el-empty v-if="previewed && !items.length" :description="t('assistant.empty')" />
     <DataTableShell v-if="items.length" compact>
-      <el-table :data="items" class="console-list-table">
+      <el-table :data="items" class="console-responsive-table console-list-table">
         <el-table-column prop="target_key" :label="t('common.name')" min-width="160">
           <template #default="{ row }"><ListCellText :value="row.target_key" /></template>
         </el-table-column>

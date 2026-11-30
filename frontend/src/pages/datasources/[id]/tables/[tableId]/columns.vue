@@ -654,27 +654,18 @@ onMounted(async () => {
       @page-size-change="handlePageSizeChange"
     >
       <template #toolbar>
-        <div class="toolbar toolbar--compact">
-          <div class="toolbar-fields">
-            <el-input
-              v-model="searchKeyword"
-              :placeholder="t('column.searchPlaceholder')"
-              clearable
-              class="toolbar-search"
-              @keyup.enter="handleSearch"
-              @clear="handleClearSearch"
-            >
-              <template #prefix>
-                <el-icon><Search /></el-icon>
-              </template>
-            </el-input>
-            <el-button type="primary" plain :icon="Search" @click="handleSearch">
-              {{ t("common.search") }}
-            </el-button>
-          </div>
-        </div>
+        <ListToolbar
+          v-model="searchKeyword"
+          :placeholder="t('column.searchPlaceholder')"
+          @search="handleSearch"
+          @clear="handleClearSearch"
+        />
       </template>
-      <el-table :key="section" :data="columnList" class="console-list-table">
+      <el-table
+        :key="section"
+        :data="columnList"
+        class="console-responsive-table console-list-table"
+      >
         <!-- @vue-generic {TableColumnVO} -->
         <el-table-column prop="name" :label="t('column.columnName')" min-width="150">
           <template #default="{ row }">
@@ -755,6 +746,7 @@ onMounted(async () => {
         <!-- @vue-generic {TableColumnVO} -->
         <el-table-column
           v-if="section !== 'structure'"
+          class-name="console-action-column"
           :label="t('common.actions')"
           min-width="130"
           fixed="right"
@@ -915,7 +907,7 @@ onMounted(async () => {
           <el-table
             :data="displayedColumnValues"
             stripe
-            class="console-list-table w-full"
+            class="console-responsive-table console-list-table w-full"
             :max-height="tableMaxHeight"
           >
             <!-- @vue-generic {EditableColumnValue} -->
@@ -972,6 +964,7 @@ onMounted(async () => {
 
             <!-- @vue-generic {EditableColumnValue} -->
             <el-table-column
+              class-name="console-action-column"
               :label="t('common.actions')"
               min-width="140"
               fixed="right"

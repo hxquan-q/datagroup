@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { useQuery } from "@tanstack/vue-query";
-import { useLocalStorage } from "@vueuse/core";
+import { useLocalStorage, useMediaQuery } from "@vueuse/core";
 import {
   Database,
   FlaskConical,
@@ -16,7 +16,20 @@ import { networkAdminAccess } from "~/api/network-access";
 import { useAuthStore } from "~/stores/auth";
 
 const { t } = useI18n();
+
+interface Props {
+  drawer?: boolean;
+}
+
+interface Emits {
+  (e: "navigate"): void;
+}
+
+const props = defineProps<Props>();
+const emit = defineEmits<Emits>();
 const collapsed = useLocalStorage("xiaoai.sidebar.collapsed", false);
+const tablet = useMediaQuery("(width < 1280px)");
+const iconRail = computed(() => !props.drawer && (tablet.value || collapsed.value));
 const route = useRoute();
 const authStore = useAuthStore();
 const { data: networkAccess } = useQuery({
@@ -70,9 +83,11 @@ function isActive(path: string, exact = false) {
 </script>
 
 <template>
-  <aside class="app-sidebar" :class="{ 'is-collapsed': collapsed }">
+  <aside class="app-sidebar" :class="{ 'is-collapsed': iconRail, 'is-drawer': drawer }">
     <div class="sidebar-inner">
-      <div class="sidebar-caption">{{ t("layout.side.workspace") }}</div>
+      <div v-if="!drawer && !iconRail" class="sidebar-caption">
+        {{ t("layout.side.workspace") }}
+      </div>
 
       <nav class="sidebar-nav" :aria-label="t('layout.side.workspace')">
         <RouterLink
@@ -81,8 +96,9 @@ function isActive(path: string, exact = false) {
           :to="item.path"
           class="sidebar-link"
           :class="{ 'is-active': isActive(item.path, item.exact) }"
-          :title="collapsed ? item.label : undefined"
+          :title="iconRail ? item.label : undefined"
           :aria-label="item.label"
+          @click="emit('navigate')"
         >
           <span class="sidebar-icon">
             <component :is="item.icon" :size="18" />
@@ -92,6 +108,7 @@ function isActive(path: string, exact = false) {
       </nav>
 
       <button
+        v-if="!drawer && !tablet"
         type="button"
         class="sidebar-collapse"
         :aria-label="collapsed ? t('layout.side.expand') : t('layout.side.collapse')"
@@ -138,21 +155,18 @@ function isActive(path: string, exact = false) {
   white-space: nowrap;
 }
 
-.is-collapsed .sidebar-caption {
-  padding-inline: 0;
-  text-align: center;
-  font-size: 0;
-}
-
-.is-collapsed .sidebar-caption::after {
-  content: "•";
-  font-size: 16px;
-}
-
 .sidebar-nav {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.is-collapsed .sidebar-nav {
+  overflow-y: auto;
+}
+
+.is-collapsed .sidebar-link {
+  flex-shrink: 0;
 }
 
 .sidebar-link {
@@ -244,62 +258,9 @@ function isActive(path: string, exact = false) {
   outline-offset: 2px;
 }
 
-@media (max-width: 1100px) {
-  .app-sidebar {
-    width: 72px;
-  }
-
-  .sidebar-label,
-  .sidebar-caption,
-  .sidebar-collapse {
-    display: none;
-  }
-
-  .sidebar-link {
-    justify-content: center;
-    padding: 0;
-  }
-}
-
-@media (max-width: 768px) {
-  .app-sidebar,
-  .app-sidebar.is-collapsed {
-    width: 100%;
-    height: 56px;
-    flex: 0 0 56px;
-    border-right: 0;
-    border-bottom: 1px solid var(--xiaoai-side-border);
-  }
-
-  .sidebar-inner {
-    flex-direction: row;
-    align-items: center;
-    padding: 8px 10px;
-  }
-
-  .sidebar-nav {
-    width: 100%;
-    flex-direction: row;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .sidebar-nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .sidebar-link {
-    min-width: 44px;
-    min-height: 40px;
-    justify-content: center;
-    padding: 0 10px;
-  }
-
-  .sidebar-label,
-  .sidebar-caption,
-  .sidebar-collapse {
-    display: none;
-  }
+.app-sidebar.is-drawer {
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 </style>

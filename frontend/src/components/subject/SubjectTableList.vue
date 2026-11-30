@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Copy as CopyDocument, Plus, Search } from "@lucide/vue";
+import { Copy as CopyDocument, Plus } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { copyToClipboard } from "~/utils/clipboard";
 import type { SubjectAvailableTableVO, TableInfoVO } from "~/api/subject";
@@ -206,30 +206,19 @@ onMounted(() => {
 
 <template>
   <div class="py-4">
-    <div
-      class="toolbar toolbar--compact mb-4 flex items-center justify-between gap-2 max-md:items-stretch max-md:flex-col"
+    <ListToolbar
+      v-model="searchKeyword"
+      class="mb-4"
+      :placeholder="t('common.search')"
+      @search="handleSearch"
+      @clear="handleClearSearch"
     >
-      <div class="toolbar-fields">
-        <el-input
-          v-model="searchKeyword"
-          :placeholder="t('common.search')"
-          clearable
-          class="toolbar-search"
-          @keyup.enter="handleSearch"
-          @clear="handleClearSearch"
-        >
-          <template #prefix>
-            <el-icon><Search /></el-icon>
-          </template>
-        </el-input>
-        <el-button type="primary" plain :icon="Search" @click="handleSearch">
-          {{ t("common.search") }}
-        </el-button>
-      </div>
-      <el-button type="primary" :icon="Plus" @click="handleOpenAddTableDialog">
-        {{ t("subject.addTable") }}
-      </el-button>
-    </div>
+      <template #actions>
+        <el-button type="primary" :icon="Plus" @click="handleOpenAddTableDialog">{{
+          t("subject.addTable")
+        }}</el-button>
+      </template>
+    </ListToolbar>
 
     <DataTableShell
       :loading="loading"
@@ -239,7 +228,7 @@ onMounted(() => {
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >
-      <el-table :data="tableList" class="console-list-table">
+      <el-table :data="tableList" class="console-responsive-table console-list-table">
         <el-table-column prop="name" :label="t('common.tableName')" min-width="150">
           <template #default="{ row }">
             <div class="group inline-flex items-center gap-1.5 max-w-full">
@@ -264,7 +253,13 @@ onMounted(() => {
           <template #default="{ row }"><ListCellText :value="row.description" /></template>
         </el-table-column>
         <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column :label="t('common.actions')" min-width="100" fixed="right" align="right">
+        <el-table-column
+          class-name="console-action-column"
+          :label="t('common.actions')"
+          min-width="100"
+          fixed="right"
+          align="right"
+        >
           <template #default="{ row }">
             <div class="table-actions">
               <el-button link type="danger" @click="handleRemoveTable(row)">

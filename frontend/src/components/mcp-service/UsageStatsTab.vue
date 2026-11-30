@@ -429,7 +429,7 @@ watch(
       >
         <el-table
           :data="logs"
-          class="console-list-table w-full log-table"
+          class="console-responsive-table console-list-table w-full log-table"
           stripe
           row-key="id"
           @row-click="openLogDetail"
@@ -517,7 +517,13 @@ watch(
           </el-table-column>
 
           <!-- @vue-generic {McpInvocationLogVO} -->
-          <el-table-column :label="t('common.actions')" width="90" align="right">
+          <el-table-column
+            class-name="console-action-column"
+            fixed="right"
+            :label="t('common.actions')"
+            width="90"
+            align="right"
+          >
             <template #default="{ row }">
               <el-button type="primary" link size="small" @click.stop="openLogDetail(row)">
                 {{ t("common.detail") }}

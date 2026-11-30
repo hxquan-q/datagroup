@@ -3,6 +3,7 @@ import { ElMessage } from "element-plus";
 import { Copy as DocumentCopy } from "@lucide/vue";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { formatDateTime } from "~/composables/datetime";
+import { useTableDensity } from "~/composables/responsiveTable";
 import { copyToClipboard } from "~/utils/clipboard";
 import { useI18n } from "vue-i18n";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
@@ -13,6 +14,7 @@ import { getMcpListColumns } from "~/utils/mcp-list-columns";
 
 const { t } = useI18n();
 const mobile = useMediaQuery("(max-width: 768px)");
+const { compactActions } = useTableDensity();
 const tableContainer = ref<HTMLElement>();
 const { width: tableWidth } = useElementSize(tableContainer);
 const columns = computed(() => getMcpListColumns(tableWidth.value));
@@ -67,7 +69,7 @@ const handleCopy = async (endpointPath: string) => {
 
 <template>
   <div ref="tableContainer" class="min-h-0 min-w-0 flex-1">
-    <el-table :data="data" stripe class="console-list-table w-full">
+    <el-table :data="data" stripe class="console-responsive-table console-list-table w-full">
       <!-- @vue-generic {McpServiceVO} -->
       <el-table-column
         prop="name"
@@ -121,10 +123,9 @@ const handleCopy = async (endpointPath: string) => {
         prop="description"
         :label="t('common.description')"
         min-width="120"
-        show-overflow-tooltip
       >
         <template #default="{ row }">
-          {{ row.description || "-" }}
+          <ListCellText :value="row.description" />
         </template>
       </el-table-column>
       <el-table-column
@@ -145,8 +146,9 @@ const handleCopy = async (endpointPath: string) => {
       </el-table-column>
       <!-- @vue-generic {McpServiceVO} -->
       <el-table-column
+        class-name="console-action-column"
         :label="t('common.actions')"
-        :width="mobile ? 64 : 110"
+        :width="compactActions ? 76 : 124"
         fixed="right"
         align="right"
       >

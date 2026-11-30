@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useMediaQuery, useResizeObserver } from "@vueuse/core";
+import { onMounted, ref, watch } from "vue";
+import { getTabScrollLayout } from "~/utils/segmented-tab-scroll";
+
 export interface SegmentedTabItem {
   key: string;
   label: string;
@@ -10,6 +14,41 @@ const props = defineProps<{
 }>();
 
 const activeKey = defineModel<string>({ required: true });
+const tablist = ref<HTMLElement>();
+const phone = useMediaQuery("(width < 768px)");
+
+function revealActiveTab() {
+  const list = tablist.value;
+  const tab = list?.querySelector('[aria-selected="true"]');
+  if (!list || !tab) return;
+  const bounds = list.getBoundingClientRect();
+  if (phone.value) {
+    const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+    const scroll = list.scrollLeft;
+    const inset = parseFloat(getComputedStyle(list).paddingLeft);
+    const { start, endSpace } = getTabScrollLayout(
+      tabs.map((item) => {
+        const { left, right } = item.getBoundingClientRect();
+        return { left: left - bounds.left + scroll, right: right - bounds.left + scroll };
+      }),
+      tabs.indexOf(tab),
+      list.clientWidth,
+      inset,
+      scroll,
+    );
+    list.style.setProperty("--tabs-end-space", `${endSpace}px`);
+    list.scrollLeft = start;
+    return;
+  }
+
+  const { left, right } = tab.getBoundingClientRect();
+  if (left < bounds.left) list.scrollLeft -= bounds.left - left + 4;
+  if (right > bounds.right) list.scrollLeft += right - bounds.right + 4;
+}
+
+onMounted(revealActiveTab);
+watch([activeKey, () => props.tabs, phone], revealActiveTab, { flush: "post" });
+useResizeObserver(tablist, revealActiveTab);
 
 function handleKeydown(event: KeyboardEvent, index: number) {
   let nextIndex: number | null = null;
@@ -24,12 +63,14 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   activeKey.value = props.tabs[nextIndex].key;
 
   const tablist = (event.currentTarget as HTMLElement).closest('[role="tablist"]');
-  tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]?.focus();
+  tablist
+    ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+    [nextIndex]?.focus({ preventScroll: true });
 }
 </script>
 
 <template>
-  <div class="segmented-tabs" role="tablist">
+  <div ref="tablist" class="segmented-tabs" role="tablist">
     <button
       v-for="(tab, index) in tabs"
       :key="tab.key"
@@ -53,6 +94,7 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   display: flex;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
   flex-wrap: nowrap;
   gap: 2px;
   overflow-x: auto;
@@ -117,5 +159,20 @@ function handleKeydown(event: KeyboardEvent, index: number) {
 .segmented-tab.is-active .segmented-tab-badge {
   background: var(--ep-color-primary-light-9);
   color: var(--ep-color-primary);
+}
+
+@media (width < 768px) {
+  .segmented-tabs {
+    gap: 4px;
+    padding-inline-end: calc(4px + var(--tabs-end-space, 0px));
+    scroll-padding-inline: 4px;
+    scroll-snap-type: x mandatory;
+  }
+
+  .segmented-tab {
+    min-height: 40px;
+    padding-inline: 10px;
+    scroll-snap-align: start;
+  }
 }
 </style>

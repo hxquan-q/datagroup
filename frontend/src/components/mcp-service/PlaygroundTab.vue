@@ -296,8 +296,8 @@ function handleRetry(turnIdx: number) {
 </script>
 
 <template>
-  <div class="flex flex-col h-full min-h-[420px] max-w-3xl mx-auto w-full">
-    <div class="flex items-center justify-end pb-2 flex-shrink-0 gap-1">
+  <div class="mx-auto flex h-full min-h-[360px] w-full min-w-0 max-w-3xl flex-col md:min-h-[420px]">
+    <div class="flex shrink-0 flex-wrap items-center justify-end gap-1 pb-2">
       <el-popover v-model:visible="historyOpen" placement="bottom-end" :width="300" trigger="click">
         <template #reference>
           <el-button link type="primary" :aria-label="t('playground.history')">

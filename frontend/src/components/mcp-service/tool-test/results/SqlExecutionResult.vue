@@ -82,7 +82,7 @@ const { t } = useI18n();
         <template v-if="r.success && r.type === 'SELECT'">
           <el-table
             :data="(r as SelectResult).rows"
-            class="console-list-table"
+            class="console-responsive-table console-list-table"
             max-height="360"
             stripe
           >

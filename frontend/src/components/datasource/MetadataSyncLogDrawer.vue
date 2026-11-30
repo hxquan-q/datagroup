@@ -124,7 +124,7 @@ function changeTypeLabel(changeType: string): string {
           v-if="log.changes && log.changes.length > 0"
           :data="log.changes"
           size="small"
-          class="console-list-table sync-log-changes"
+          class="console-responsive-table console-list-table sync-log-changes"
         >
           <el-table-column prop="table_name" :label="t('metadataSync.table')" min-width="140">
             <template #default="{ row }"><ListCellText :value="row.table_name" /></template>

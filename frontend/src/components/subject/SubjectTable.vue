@@ -2,12 +2,12 @@
 import type { SubjectVO } from "~/api/subject";
 import { formatDateTime } from "~/composables/datetime";
 import { useI18n } from "vue-i18n";
-import { useMediaQuery } from "@vueuse/core";
+import { useTableDensity } from "~/composables/responsiveTable";
 import ListRowActions from "~/components/common/ListRowActions.vue";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
 
 const { t } = useI18n();
-const mobile = useMediaQuery("(max-width: 768px)");
+const { compactActions } = useTableDensity();
 
 interface Props {
   data: SubjectVO[];
@@ -29,7 +29,7 @@ defineEmits<Emits>();
   <el-table
     :data="data"
     stripe
-    class="console-list-table w-full"
+    class="console-responsive-table console-list-table w-full"
     @row-click="(row: SubjectVO) => $emit('detail', row)"
   >
     <!-- @vue-generic {SubjectVO} -->
@@ -70,8 +70,9 @@ defineEmits<Emits>();
     </el-table-column>
     <!-- @vue-generic {SubjectVO} -->
     <el-table-column
+      class-name="console-action-column"
       :label="t('common.actions')"
-      :width="mobile ? 76 : 180"
+      :width="compactActions ? 76 : 180"
       fixed="right"
       align="right"
     >

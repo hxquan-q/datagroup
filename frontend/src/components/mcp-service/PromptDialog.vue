@@ -188,7 +188,7 @@ const handleSave = async () => {
             size="small"
             border
             max-height="220"
-            class="console-list-table"
+            class="console-responsive-table console-list-table"
           >
             <el-table-column prop="name" :label="t('common.name')" width="180">
               <template #default="{ row }">
@@ -214,7 +214,13 @@ const handleSave = async () => {
                 />
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.actions')" min-width="80" align="right">
+            <el-table-column
+              class-name="console-action-column"
+              fixed="right"
+              :label="t('common.actions')"
+              min-width="80"
+              align="right"
+            >
               <template #default="{ $index }">
                 <el-button
                   size="small"

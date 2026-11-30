@@ -14,13 +14,13 @@ const subNavItems = computed(() => [
 </script>
 
 <template>
-  <div class="flex h-full min-h-0">
+  <div class="flex min-h-full min-w-0 flex-col lg:h-full lg:min-h-0 lg:flex-row">
     <nav
-      class="w-44 flex-shrink-0 border-r border-[var(--ep-border-color-lighter)] px-3 py-5 flex flex-col gap-1"
+      class="flex min-w-0 shrink-0 gap-1 overflow-x-auto border-b border-[var(--ep-border-color-lighter)] px-3 py-2 lg:w-44 lg:flex-col lg:border-r lg:border-b-0 lg:py-5"
       :aria-label="t('settings.nav.title')"
     >
       <p
-        class="px-2 pb-2 text-[11px] font-bold tracking-widest text-[var(--ep-text-color-secondary)] uppercase"
+        class="hidden px-2 pb-2 text-[11px] font-bold tracking-widest text-[var(--ep-text-color-secondary)] uppercase lg:block"
       >
         {{ t("settings.nav.title") }}
       </p>
@@ -28,7 +28,7 @@ const subNavItems = computed(() => [
         v-for="item in subNavItems"
         :key="item.path"
         :to="item.path"
-        class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium text-[var(--ep-text-color-regular)] no-underline transition-colors hover:bg-[var(--ep-fill-color-light)] hover:text-[var(--ep-text-color-primary)]"
+        class="flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium whitespace-nowrap text-[var(--ep-text-color-regular)] no-underline transition-colors hover:bg-[var(--ep-fill-color-light)] hover:text-[var(--ep-text-color-primary)]"
         :class="{
           'bg-[var(--ep-color-primary-light-9)] text-[var(--ep-color-primary)]':
             route.path.startsWith(item.path),

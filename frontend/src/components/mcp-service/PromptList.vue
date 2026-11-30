@@ -80,21 +80,25 @@ const handleDialogSaved = () => {
 
 <template>
   <div class="flex flex-col gap-3">
-    <div class="console-card-toolbar">
-      <el-input
-        v-model="searchQuery"
-        :placeholder="t('mcpService.prompt.searchPlaceholder')"
-        clearable
-        class="search-input"
-        :prefix-icon="Search"
-      />
-      <span class="text-[13px] text-[var(--ep-text-color-secondary)] flex-1">{{
-        t("mcpService.prompt.totalCount", { count: props.prompts.length })
-      }}</span>
-      <el-button type="primary" :icon="Plus" @click="handleCreate">{{
-        t("mcpService.prompt.addPrompt")
-      }}</el-button>
-    </div>
+    <ConsoleToolbar>
+      <div class="toolbar-fields">
+        <el-input
+          v-model="searchQuery"
+          :placeholder="t('mcpService.prompt.searchPlaceholder')"
+          clearable
+          class="search-input"
+          :prefix-icon="Search"
+        />
+        <span class="text-[13px] text-[var(--ep-text-color-secondary)]">{{
+          t("mcpService.prompt.totalCount", { count: props.prompts.length })
+        }}</span>
+      </div>
+      <template #actions>
+        <el-button type="primary" :icon="Plus" @click="handleCreate">{{
+          t("mcpService.prompt.addPrompt")
+        }}</el-button>
+      </template>
+    </ConsoleToolbar>
 
     <el-empty
       v-if="filteredPrompts.length === 0 && searchQuery"
@@ -153,6 +157,7 @@ const handleDialogSaved = () => {
   color: var(--ep-color-danger);
 }
 .search-input {
-  width: 240px;
+  flex: 1 1 180px;
+  min-width: 0;
 }
 </style>

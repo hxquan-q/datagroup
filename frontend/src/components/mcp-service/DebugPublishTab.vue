@@ -88,7 +88,7 @@ watch(
     <el-table
       :data="snapshots"
       size="default"
-      class="console-list-table w-full"
+      class="console-responsive-table console-list-table w-full"
       :empty-text="t('mcpService.emptyVersionHistory')"
     >
       <el-table-column prop="version_number" :label="t('mcpService.versionNumber')" width="120">
@@ -121,7 +121,13 @@ watch(
       </el-table-column>
 
       <!-- @vue-generic {McpServiceSnapshotVO} -->
-      <el-table-column :label="t('common.actions')" min-width="120" align="right">
+      <el-table-column
+        class-name="console-action-column"
+        fixed="right"
+        :label="t('common.actions')"
+        min-width="120"
+        align="right"
+      >
         <template #default="{ row }">
           <div class="table-actions">
             <el-button

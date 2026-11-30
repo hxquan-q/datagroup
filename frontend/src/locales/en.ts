@@ -201,6 +201,7 @@ export default {
       playground: "Proving Ground",
       overview: "Overview",
       workspace: "Workspace",
+      openNavigation: "Open navigation",
       expand: "Expand",
       collapse: "Collapse",
       mcpServices: "MCP Services",

@@ -138,15 +138,17 @@ const toolTypeLabel = (status: string) => {
 </script>
 
 <template>
-  <div class="prebuilt-toolbar">
+  <ConsoleToolbar class="mb-3">
     <div>
       <div class="prebuilt-toolbar-title">{{ t("mcpService.tool.prebuiltTitle") }}</div>
       <div class="prebuilt-toolbar-subtitle">
         {{ t("mcpService.tool.writeEnabledCount", { count: writeToolCount }) }}
       </div>
     </div>
-    <el-button @click="applyReadOnlyPreset">{{ t("mcpService.tool.readOnlyPreset") }}</el-button>
-  </div>
+    <template #actions>
+      <el-button @click="applyReadOnlyPreset">{{ t("mcpService.tool.readOnlyPreset") }}</el-button>
+    </template>
+  </ConsoleToolbar>
 
   <div class="flex flex-col gap-5">
     <section v-for="group in groupedTools" :key="group.key" class="flex flex-col gap-3">
@@ -244,15 +246,6 @@ const toolTypeLabel = (status: string) => {
 </template>
 
 <style scoped>
-.prebuilt-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
-}
-
 .prebuilt-toolbar-title {
   font-size: 14px;
   font-weight: 600;

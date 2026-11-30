@@ -7,6 +7,8 @@ interface RowAction {
   run: () => void;
   inline?: boolean;
   danger?: boolean;
+  disabled?: boolean;
+  loading?: boolean;
 }
 
 const props = defineProps<{ actions: RowAction[] }>();
@@ -21,6 +23,8 @@ const { t } = useI18n();
       class="desktop-action"
       link
       :type="action.danger ? 'danger' : 'primary'"
+      :disabled="action.disabled"
+      :loading="action.loading"
       @click="action.run"
     >
       {{ action.label }}
@@ -41,6 +45,7 @@ const { t } = useI18n();
             v-for="action in props.actions"
             :key="action.label"
             :class="{ 'desktop-hidden-action': action.inline }"
+            :disabled="action.disabled || action.loading"
             @click="action.run"
           >
             <span :class="{ 'text-[var(--ep-color-danger)]': action.danger }">{{
@@ -58,16 +63,18 @@ const { t } = useI18n();
   min-width: 32px;
   min-height: 32px;
 }
-@media (min-width: 769px) {
+@media (min-width: 1280px) {
   .desktop-hidden-action,
   .mobile-menu {
     display: none;
   }
 }
-@media (max-width: 768px) {
+@media (width < 1280px) {
   .desktop-action {
     display: none;
   }
+}
+@media (width < 768px) {
   .row-action-trigger {
     min-width: 40px;
     min-height: 40px;
