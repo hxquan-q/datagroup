@@ -18,7 +18,7 @@ XIAOAI runs as two container services via Docker Compose, configured by default 
 2. **`elasticsearch` (Semantic Search Container)**
    - **Image & Plugin**: Uses `davyinsa/elasticsearch-ik:9.5.5` (pre-installed IK Chinese analyzer), protocol-aligned with the application's ES 9 Java Client, listening on port `9200`. The compose file accordingly injects `XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=ik_max_word` / `XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER=ik_smart`; if you switch to a vanilla Elasticsearch image (no IK plugin), set both to `standard`. Analyzers apply when the index is first created.
    - **Data Persistence**: Semantic search indices persisted in the `es_data9` volume.
-   - **Upgrading from the ES 8 image**: Elasticsearch 9 cannot read ES 8 volume data, so the upgrade starts with an empty index. Table/column metadata is rebuilt on the next metadata sync, but **manually curated column values and synonyms live only in Elasticsearch and must be re-entered** (or reindexed from the old cluster into the new one before decommissioning it).
+   - **Upgrading from the ES 8 image**: Elasticsearch 9 cannot read ES 8 volume data, so the upgrade starts with an empty index. Table/column metadata is rebuilt on the next metadata sync. Curated column values and synonyms are persisted in the relational database (the source of truth), so after the new cluster is up, rebuild their search-index copy with `POST /v1/data-sources/{id}/column-values/reindex` per data source; no data needs to be re-entered.
    - **Resource Budget**: Memory limit capped at 1GB, JVM heap pinned to `-Xms512m -Xmx512m`.
 
 ---
