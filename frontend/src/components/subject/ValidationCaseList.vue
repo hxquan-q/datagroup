@@ -19,6 +19,7 @@ import { useTableDensity } from "~/composables/responsiveTable";
 import ParameterInput from "~/components/mcp-service/ParameterInput.vue";
 
 const props = defineProps<{ subjectId: string }>();
+const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 
 const loading = ref(false);
@@ -259,6 +260,7 @@ async function saveCase() {
       ElMessage.success(t("validation.createSuccess"));
     }
     dialogVisible.value = false;
+    emit("refresh");
     await loadCases();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
@@ -287,6 +289,7 @@ async function runCase(item: ValidationCaseVO) {
       type,
       message: result.last_message || result.last_status || t("validation.runFinished"),
     });
+    emit("refresh");
     await loadCases();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
@@ -314,6 +317,7 @@ async function runAllEnabledCases() {
     ElMessage.success(
       t("validation.batchFinished", { done: batchDone.value, total: batchTotal.value }),
     );
+    emit("refresh");
     await loadCases();
   } finally {
     batchRunning.value = false;
@@ -355,6 +359,7 @@ async function removeCase(item: ValidationCaseVO) {
     );
     await deleteValidationCase(item.id);
     ElMessage.success(t("validation.deleteSuccess"));
+    emit("refresh");
     await loadCases();
   } catch (error) {
     if (error !== "cancel") notifyError(error, t("common.operationFailed"));
@@ -428,9 +433,7 @@ onMounted(() => {
           @click="runAllEnabledCases"
           >{{ t("validation.runAll") }}</el-button
         >
-        <el-button type="primary" :icon="Plus" @click="openCreate">{{
-          t("validation.createButton")
-        }}</el-button>
+        <el-button :icon="Plus" @click="openCreate">{{ t("validation.createButton") }}</el-button>
       </template>
     </ConsoleToolbar>
 
@@ -441,18 +444,13 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="console-card-grid [--console-card-column:168px]">
-      <button
-        type="button"
-        class="console-card kpi-card"
-        :class="{ 'kpi-card-active': statusFilter === 'ALL' }"
-        @click="setStatusFilter('ALL')"
-      >
+    <div class="validation-summary">
+      <button type="button" :aria-pressed="statusFilter === 'ALL'" @click="setStatusFilter('ALL')">
         <div class="text-xs text-[var(--ep-text-color-secondary)]">
           {{ t("validation.healthScore") }}
         </div>
         <div
-          class="mt-2 text-2xl font-bold"
+          class="text-lg font-semibold"
           :class="
             healthScore === 100
               ? 'text-[var(--ep-color-success)]'
@@ -464,38 +462,31 @@ onMounted(() => {
           {{ healthScore === null ? "-" : `${healthScore}%` }}
         </div>
       </button>
-      <button
-        type="button"
-        class="console-card kpi-card"
-        :class="{ 'kpi-card-active': statusFilter === 'ALL' }"
-        @click="setStatusFilter('ALL')"
-      >
+      <button type="button" :aria-pressed="statusFilter === 'ALL'" @click="setStatusFilter('ALL')">
         <div class="text-xs text-[var(--ep-text-color-secondary)]">
           {{ t("validation.totalCases") }}
         </div>
-        <div class="mt-2 text-2xl font-bold">{{ enabledCases.length }}</div>
+        <div class="text-lg font-semibold">{{ enabledCases.length }}</div>
       </button>
       <button
         type="button"
-        class="console-card kpi-card"
-        :class="{ 'kpi-card-active': statusFilter === 'PASS' }"
+        :aria-pressed="statusFilter === 'PASS'"
         @click="setStatusFilter('PASS')"
       >
         <div class="text-xs text-[var(--ep-text-color-secondary)]">
           {{ t("validation.passCount") }}
         </div>
-        <div class="mt-2 text-2xl font-bold text-[var(--ep-color-success)]">{{ passCount }}</div>
+        <div class="text-lg font-semibold text-[var(--ep-color-success)]">{{ passCount }}</div>
       </button>
       <button
         type="button"
-        class="console-card kpi-card"
-        :class="{ 'kpi-card-active': statusFilter === 'ISSUES' }"
+        :aria-pressed="statusFilter === 'ISSUES'"
         @click="setStatusFilter('ISSUES')"
       >
         <div class="text-xs text-[var(--ep-text-color-secondary)]">
           {{ t("validation.issueCount") }}
         </div>
-        <div class="mt-2 text-2xl font-bold text-[var(--ep-color-danger)]">
+        <div class="text-lg font-semibold text-[var(--ep-color-danger)]">
           {{ failCount + errorCount }}
         </div>
       </button>
@@ -793,18 +784,30 @@ onMounted(() => {
     max-width: 100%;
   }
 }
-.kpi-card {
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+.validation-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  border-block: 1px solid var(--stroke-default);
+  background: var(--stroke-default);
 }
 
-.kpi-card:hover,
-.kpi-card-active {
-  border-color: var(--ep-color-primary);
-  box-shadow: 0 0 0 1px var(--ep-color-primary-light-7);
+.validation-summary button {
+  padding: 6px 10px;
+  background: var(--surface-canvas);
+  text-align: start;
+  cursor: pointer;
+}
+
+.validation-summary button:hover,
+.validation-summary button[aria-pressed="true"] {
+  background: var(--ep-color-primary-light-9);
+}
+
+@media (width < 768px) {
+  .validation-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .batch-progress {

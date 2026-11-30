@@ -42,10 +42,12 @@ export function listTableRelations(
   subjectId: string,
   page = 1,
   size = 20,
+  signal?: AbortSignal,
 ): Promise<PageResponse<TableRelationVO>> {
   return get<PageResponse<TableRelationVO>>(
     `/v1/subjects/${encodeURIComponent(subjectId)}/relations`,
     { page, size },
+    signal,
   );
 }
 

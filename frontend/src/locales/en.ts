@@ -242,6 +242,26 @@ export default {
     emptyList: "No data sources yet",
   },
 
+  subjectWorkbench: {
+    objects: "Subject objects",
+    expand: "Expand object tree",
+    collapse: "Collapse object tree",
+    filter: "Filter objects",
+    noMatches: "No matching objects",
+    publishState: "Subject publish status",
+    changes: "Unpublished changes: {count}",
+    loading: "Loading publish status…",
+    changesUnavailable: "Unpublished change count unavailable",
+    validationRate: "Validation: {passed}/{checked} passed ({rate}%)",
+    noResults: "Validation: no results yet",
+    validationUnavailable: "Validation results unavailable",
+    pending: "{count} not run",
+    incomplete: "Some workbench data failed to load. Refresh to retry.",
+    precheck: "Precheck & publish",
+    noPublishableService: "No related MCP service with changes you can publish",
+    chooseService: "Choose an MCP service to publish",
+    chooseServiceDescription: "Precheck and publish one service snapshot at a time.",
+  },
   subject: {
     // Page Titles
     title: "Data Subjects",

@@ -17,6 +17,10 @@ export interface McpServiceDiffVO {
   data_scope_changed: boolean;
   tools_changed: boolean;
   prompts_changed: boolean;
+  metrics_changed?: boolean;
+  added_metrics?: string[];
+  modified_metrics?: string[];
+  deleted_metrics?: string[];
   added_tools: string[];
   modified_tools: string[];
   deleted_tools: string[];

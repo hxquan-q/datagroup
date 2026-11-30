@@ -851,9 +851,7 @@ watch(focusedTableId, () => {
             </div>
           </div>
           <div v-if="selectedEdge.recommendation" class="mt-5 flex flex-col gap-2">
-            <el-button type="primary" @click="confirm(selectedEdge)">{{
-              t("relation.confirm")
-            }}</el-button>
+            <el-button plain @click="confirm(selectedEdge)">{{ t("relation.confirm") }}</el-button>
             <el-button @click="toggleBatch(selectedEdge)">{{
               batchKeys.has(selectedEdge.key) ? t("relation.removeBatch") : t("relation.addBatch")
             }}</el-button>
@@ -865,12 +863,9 @@ watch(focusedTableId, () => {
             {{ t("relation.batchTray", { count: batchEdges.length }) }}
           </div>
           <div class="flex gap-2">
-            <el-button
-              type="primary"
-              size="small"
-              :disabled="!batchEdges.length"
-              @click="confirmBatch"
-              >{{ t("relation.batchConfirm", { count: batchEdges.length }) }}</el-button><el-button
+            <el-button size="small" :disabled="!batchEdges.length" @click="confirmBatch">{{
+              t("relation.batchConfirm", { count: batchEdges.length })
+            }}</el-button><el-button
               size="small"
               :disabled="!batchEdges.length"
               @click="clearBatch"

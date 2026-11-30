@@ -134,6 +134,8 @@ declare module 'vue' {
     SqlTemplateEditor: typeof import('./components/common/editors/SqlTemplateEditor.vue')['default']
     SubjectCardGrid: typeof import('./components/subject/SubjectCardGrid.vue')['default']
     SubjectDialog: typeof import('./components/subject/SubjectDialog.vue')['default']
+    SubjectObjectTree: typeof import('./components/subject/SubjectObjectTree.vue')['default']
+    SubjectPublishBar: typeof import('./components/subject/SubjectPublishBar.vue')['default']
     SubjectTable: typeof import('./components/subject/SubjectTable.vue')['default']
     SubjectTableList: typeof import('./components/subject/SubjectTableList.vue')['default']
     TableListResult: typeof import('./components/mcp-service/tool-test/results/TableListResult.vue')['default']

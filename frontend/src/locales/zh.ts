@@ -237,6 +237,26 @@ export default {
     emptyList: "暂无数据源",
   },
 
+  subjectWorkbench: {
+    objects: "主题对象",
+    expand: "展开对象树",
+    collapse: "收起对象树",
+    filter: "筛选对象",
+    noMatches: "没有匹配的对象",
+    publishState: "主题发布状态",
+    changes: "未发布变更：{count}",
+    loading: "正在加载发布状态…",
+    changesUnavailable: "无法获取未发布变更数",
+    validationRate: "校验：{passed}/{checked} 通过（{rate}%）",
+    noResults: "校验：暂无结果",
+    validationUnavailable: "无法获取校验结果",
+    pending: "{count} 项未运行",
+    incomplete: "部分工作台数据加载失败，刷新后重试。",
+    precheck: "预检并发布",
+    noPublishableService: "没有可发布变更的关联 MCP 服务",
+    chooseService: "选择要发布的 MCP 服务",
+    chooseServiceDescription: "每次预检并发布一个服务快照。",
+  },
   subject: {
     // 页面标题
     title: "主题管理",

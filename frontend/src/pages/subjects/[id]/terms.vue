@@ -3,8 +3,9 @@ import TermManager from "~/components/subject/TermManager.vue";
 
 defineOptions({ inheritAttrs: false });
 defineProps<{ subjectId: string; datasourceId?: string }>();
+defineEmits<{ refresh: [] }>();
 </script>
 
 <template>
-  <TermManager :subject-id="subjectId" />
+  <TermManager :subject-id="subjectId" @refresh="$emit('refresh')" />
 </template>

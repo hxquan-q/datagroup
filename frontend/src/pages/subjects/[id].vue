@@ -14,6 +14,9 @@ import { getSubject, updateSubject } from "~/api/subject";
 import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables/datetime";
 import AuthDialog from "~/components/common/AuthDialog.vue";
+import SubjectObjectTree from "~/components/subject/SubjectObjectTree.vue";
+import SubjectPublishBar from "~/components/subject/SubjectPublishBar.vue";
+import { useSubjectWorkbench } from "~/composables/useSubjectWorkbench";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
@@ -36,14 +39,23 @@ const breadcrumbs = computed(() => [
   { label: subject.value?.name || subjectId.value },
 ]);
 
-const tabs = computed(() => [
+const {
+  counts,
+  validation,
+  publishing,
+  loading: summaryLoading,
+  incomplete,
+  refresh,
+} = useSubjectWorkbench(subjectId);
+
+const nodes = computed(() => [
   { key: "basic", label: t("subject.basicInfo") },
-  { key: "tables", label: t("subject.tableManagement") },
-  { key: "relations", label: t("relation.title") },
-  { key: "terms", label: t("subject.termManagement") },
+  { key: "tables", label: t("subject.tableManagement"), count: counts.value.tables },
+  { key: "terms", label: t("subject.termManagement"), count: counts.value.terms },
+  { key: "metrics", label: t("metric.title"), count: counts.value.metrics },
+  { key: "relations", label: t("relation.title"), count: counts.value.relations },
+  { key: "validation", label: t("subject.validationTab"), count: counts.value.validation },
   { key: "dictionary", label: t("assistant.dictionary") },
-  { key: "metrics", label: t("metric.title") },
-  { key: "validation", label: t("subject.validationTab") },
 ]);
 
 const isDirty = computed(() => {
@@ -117,6 +129,7 @@ const handleSave = async () => {
     await updateSubject(subjectId.value, formData.value);
     ElMessage.success(t("subject.updateSuccess"));
     await loadSubject();
+    refresh();
   } catch (error) {
     console.error("Failed to update subject:", error);
     notifyError(error, t("common.operationFailed"));
@@ -140,11 +153,10 @@ watch(
 </script>
 
 <template>
-  <div
-    v-loading="loading"
-    class="subject-detail-page flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-5 md:gap-6 md:p-6"
-  >
+  <div class="subject-detail-page">
     <DetailPageShell
+      v-loading="loading"
+      class="workbench-heading"
       :breadcrumbs="breadcrumbs"
       :title="subject?.name || subjectId"
       :description="subject?.description || undefined"
@@ -162,95 +174,110 @@ watch(
       </template>
     </DetailPageShell>
 
-    <SegmentedTabs v-model="activeTab" :tabs="tabs" />
+    <SubjectPublishBar
+      :publishing="publishing"
+      :validation="validation"
+      :loading="summaryLoading"
+      :incomplete="incomplete"
+      @refresh="refresh"
+    />
 
-    <div class="detail-page-content flex-1 min-w-0 min-h-0 overflow-y-auto pr-1 pb-2">
-      <div v-if="activeTab === 'basic'" class="console-card detail-page-section">
-        <el-form label-position="top" class="subject-form flex flex-col gap-5">
-          <el-form-item label="ID" class="!mb-0">
-            <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">{{
-              subject?.id || "-"
-            }}</span>
-          </el-form-item>
+    <div class="workbench-body">
+      <SubjectObjectTree :nodes="nodes" :active="activeTab" @navigate="activeTab = $event" />
+      <div class="detail-page-content workbench-content">
+        <div v-if="activeTab === 'basic'" class="console-card detail-page-section">
+          <el-form label-position="top" class="subject-form flex flex-col gap-5">
+            <el-form-item label="ID" class="!mb-0">
+              <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">{{
+                subject?.id || "-"
+              }}</span>
+            </el-form-item>
 
-          <el-form-item :label="t('common.name')" required class="!mb-0">
-            <el-input v-model="formData.name" :placeholder="t('common.placeholder.name')" />
-          </el-form-item>
+            <el-form-item :label="t('common.name')" required class="!mb-0">
+              <el-input v-model="formData.name" :placeholder="t('common.placeholder.name')" />
+            </el-form-item>
 
-          <el-form-item :label="t('common.aliases')" class="!mb-0">
-            <div class="flex gap-2 flex-wrap items-center">
-              <el-tag
-                v-for="alias in formData.aliases"
-                :key="alias"
-                closable
-                :disable-transitions="false"
-                @close="removeAlias(alias)"
-              >
-                {{ alias }}
-              </el-tag>
+            <el-form-item :label="t('common.aliases')" class="!mb-0">
+              <div class="flex gap-2 flex-wrap items-center">
+                <el-tag
+                  v-for="alias in formData.aliases"
+                  :key="alias"
+                  closable
+                  :disable-transitions="false"
+                  @close="removeAlias(alias)"
+                >
+                  {{ alias }}
+                </el-tag>
+                <el-input
+                  v-if="newAliasInputVisible"
+                  ref="newAliasInputRef"
+                  v-model="newAlias"
+                  class="w-28"
+                  size="small"
+                  @keyup.enter="handleNewAliasConfirm"
+                  @blur="handleNewAliasConfirm"
+                />
+                <el-button v-else size="small" class="!px-2.5" @click="showNewAliasInput">
+                  + {{ t("common.addAlias") }}
+                </el-button>
+              </div>
+            </el-form-item>
+
+            <el-form-item :label="t('common.description')" class="!mb-0">
               <el-input
-                v-if="newAliasInputVisible"
-                ref="newAliasInputRef"
-                v-model="newAlias"
-                class="w-28"
-                size="small"
-                @keyup.enter="handleNewAliasConfirm"
-                @blur="handleNewAliasConfirm"
+                v-model="formData.description"
+                type="textarea"
+                :rows="3"
+                :placeholder="t('common.placeholder.description')"
               />
-              <el-button v-else size="small" class="!px-2.5" @click="showNewAliasInput">
-                + {{ t("common.addAlias") }}
-              </el-button>
-            </div>
-          </el-form-item>
+            </el-form-item>
 
-          <el-form-item :label="t('common.description')" class="!mb-0">
-            <el-input
-              v-model="formData.description"
-              type="textarea"
-              :rows="3"
-              :placeholder="t('common.placeholder.description')"
-            />
-          </el-form-item>
+            <el-form-item :label="t('subject.datasource')" class="!mb-0">
+              <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">
+                {{ subject?.datasource_name || subject?.datasource_id || "-" }}
+              </span>
+            </el-form-item>
+          </el-form>
 
-          <el-form-item :label="t('subject.datasource')" class="!mb-0">
-            <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">
-              {{ subject?.datasource_name || subject?.datasource_id || "-" }}
-            </span>
-          </el-form-item>
-        </el-form>
-
-        <div
-          class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ep-border-color-lighter)] pt-4"
-        >
-          <el-button type="primary" :loading="saving" :disabled="!isDirty" @click="handleSave">
-            {{ t("common.save") }}
-          </el-button>
-
-          <div class="flex items-center gap-3 text-xs text-[var(--ep-text-color-secondary)]">
-            <span
-              v-if="isDirty"
-              class="text-[var(--ep-color-warning)] font-medium flex items-center gap-1"
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ep-border-color-lighter)] pt-4"
+          >
+            <el-button
+              type="primary"
+              plain
+              :loading="saving"
+              :disabled="!isDirty"
+              @click="handleSave"
             >
-              <el-icon><InfoFilled /></el-icon> {{ t("common.unsavedChanges") }}
-            </span>
-            <span>{{
-              t("common.lastModifiedAt", {
-                time: subject?.updated_at ? formatDateTime(subject.updated_at) : "-",
-              })
-            }}</span>
+              {{ t("common.save") }}
+            </el-button>
+
+            <div class="flex items-center gap-3 text-xs text-[var(--ep-text-color-secondary)]">
+              <span
+                v-if="isDirty"
+                class="text-[var(--ep-color-warning)] font-medium flex items-center gap-1"
+              >
+                <el-icon><InfoFilled /></el-icon> {{ t("common.unsavedChanges") }}
+              </span>
+              <span>{{
+                t("common.lastModifiedAt", {
+                  time: subject?.updated_at ? formatDateTime(subject.updated_at) : "-",
+                })
+              }}</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div v-else class="scope-panel" :class="{ 'validation-panel': activeTab === 'validation' }">
-        <RouterView v-slot="{ Component }">
-          <component
-            :is="Component"
-            :subject-id="subjectId"
-            :datasource-id="subject?.datasource_id"
-            @refresh="loadSubject"
-          />
-        </RouterView>
+        <div v-else class="scope-panel">
+          <RouterView v-slot="{ Component }">
+            <component
+              :is="Component"
+              :subject-id="subjectId"
+              :datasource-id="subject?.datasource_id"
+              @refresh="refresh"
+            />
+          </RouterView>
+        </div>
       </div>
     </div>
 
@@ -264,27 +291,43 @@ watch(
 
 <style scoped>
 .subject-detail-page {
+  display: flex;
   width: 100%;
-  max-width: var(--xiaoai-page-max);
-  margin: 0 auto;
+  min-height: 100%;
+  flex-direction: column;
+}
+
+.workbench-heading {
+  padding: 12px 16px;
+}
+
+.workbench-body {
+  display: flex;
+  flex: 1;
+}
+
+.workbench-content {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 16px 64px;
+}
+
+.workbench-content .detail-page-section {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 @media (width < 768px) {
-  .scope-panel {
-    padding: 18px;
-    border: 1px solid var(--xiaoai-surface-border);
-    border-radius: var(--xiaoai-surface-radius);
-    background: var(--ep-bg-color);
+  .workbench-body {
+    flex-direction: column;
   }
-}
 
-.validation-panel {
-  min-height: 320px;
-}
-
-@media (max-width: 640px) {
-  .scope-panel {
-    padding: 14px;
+  .workbench-heading,
+  .workbench-content {
+    padding-inline: 12px;
   }
 }
 </style>

@@ -12,6 +12,7 @@ import MetricJoinDiagnostics from "./MetricJoinDiagnostics.vue";
 import DbtImportDialog from "./DbtImportDialog.vue";
 
 const props = defineProps<{ subjectId: string }>();
+const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 const { compactActions, compactColumns } = useTableDensity();
 
@@ -90,6 +91,7 @@ async function removeMetric(metric: MetricVO) {
     );
     await deleteMetric(metric.id);
     ElMessage.success(t("metric.deleteSuccess"));
+    emit("refresh");
     await loadMetrics();
   } catch (error) {
     if (error !== "cancel") notifyError(error, t("common.operationFailed"));
@@ -97,6 +99,7 @@ async function removeMetric(metric: MetricVO) {
 }
 
 function handleSaved() {
+  emit("refresh");
   loadMetrics();
 }
 
@@ -141,9 +144,7 @@ onMounted(loadMetrics);
       </template>
       <template #toolbarActions>
         <el-button @click="dbtImportVisible = true">{{ t("dbtImport.title") }}</el-button>
-        <el-button type="primary" :icon="Plus" @click="openCreate">{{
-          t("metric.createButton")
-        }}</el-button>
+        <el-button :icon="Plus" @click="openCreate">{{ t("metric.createButton") }}</el-button>
       </template>
       <el-table :data="metrics" class="console-responsive-table console-list-table w-full">
         <el-table-column prop="code" :label="t('metric.code')" min-width="115">
