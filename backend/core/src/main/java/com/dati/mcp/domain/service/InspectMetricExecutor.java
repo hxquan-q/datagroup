@@ -25,13 +25,7 @@ public class InspectMetricExecutor implements ToolExecutor {
     public ToolTestData execute(ToolExecutionContext ctx) {
         InspectMetricArgs args = ctx.args(InspectMetricArgs.class);
         McpServiceSnapshot.MetricDraft metric = PublishedMetricResolver.resolve(ctx.metrics(), args.metric());
-        boolean structured = StructuredMetricSqlBuilder.isStructured(metric);
-
-        MetricInspection.MetricDetail detail = new MetricInspection.MetricDetail(
-            metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.description(),
-            metric.aliases(), metric.owner(), metric.grain(), metric.timeField(), metric.timeZone(),
-            structured, metric.measureExpression(), metric.numeratorExpression(), metric.denominatorExpression(),
-            metric.permissionDimension(), metric.factSchema(), metric.factTableName(), metric.revision());
+        var detail = describe(metric);
 
         List<MetricInspection.DimensionDetail> dimensions = metric.dimensionMappings().stream()
             .map(dimension -> new MetricInspection.DimensionDetail(
@@ -51,7 +45,16 @@ public class InspectMetricExecutor implements ToolExecutor {
                 relation.cardinality()))
             .toList();
 
-        return new MetricInspection(detail, dimensions, parameters, joinPaths, example(metric, structured));
+        return new MetricInspection(detail, dimensions, parameters, joinPaths, example(metric, detail.structured()));
+    }
+
+    public static MetricInspection.MetricDetail describe(McpServiceSnapshot.MetricDraft metric) {
+        return new MetricInspection.MetricDetail(
+            metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.description(),
+            metric.aliases(), metric.owner(), metric.grain(), metric.timeField(), metric.timeZone(),
+            StructuredMetricSqlBuilder.isStructured(metric), metric.measureExpression(), metric.numeratorExpression(),
+            metric.denominatorExpression(), metric.permissionDimension(), metric.factSchema(), metric.factTableName(),
+            metric.revision());
     }
 
     private boolean touchesFactTable(McpServiceSnapshot.TableRelationDraft relation, McpServiceSnapshot.MetricDraft metric) {

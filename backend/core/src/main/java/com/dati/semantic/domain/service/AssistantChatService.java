@@ -120,7 +120,7 @@ public class AssistantChatService {
 
         List<Proposal> proposals = new ArrayList<>();
         for (int round = 0; round < behavior.maxRounds(); round++) {
-            AssistantChatLlmClient.ChatResult result = llmClient.chat(messages, toolSchemas(scope.serviceId() != null),
+            AssistantChatLlmClient.ChatResult result = llmClient.chat(messages, toolSchemas(scope.canQuery()),
                 remaining(deadline), deltas);
             remaining(deadline);
             messages.add(result.rawAssistantMessage());
@@ -201,6 +201,15 @@ public class AssistantChatService {
     }
 
     private String searchMetrics(String keyword, String subjectId, TurnTools tools) {
+        if (tools.scope.serviceId() != null) {
+            var metrics = queries.search(tools.scope.serviceId(), keyword, subjectId).stream().map(metric -> {
+                tools.discovered.add(metric.metricId());
+                tools.source("metric", metric.metricId(), metric.name(), metric.subjectId());
+                return Map.of("id", metric.metricId(), "code", nullSafe(metric.code()),
+                    "name", nullSafe(metric.name()), "subject_id", metric.subjectId());
+            }).toList();
+            return JsonUtils.toJson(Map.of("metrics", metrics));
+        }
         var subjects = catalogSubjects(subjectId, tools.scope);
         var ids = List.copyOf(subjects.keySet());
         return searchCatalog("metrics", keyword, ids, (token, page) -> metricDAO.searchAssistantCatalog(ids, token, page),
@@ -265,6 +274,11 @@ public class AssistantChatService {
     }
 
     private String metricDetail(String id, TurnTools tools) {
+        if (tools.scope.serviceId() != null) {
+            var detail = queries.detail(tools.scope.serviceId(), id);
+            tools.source("metric", detail.metricId(), detail.name(), detail.subjectId());
+            return JsonUtils.toJson(detail);
+        }
         MetricPO po = metricDAO.findById(id)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, id));
         if (!canAccess(po.getSubjectId(), tools.scope)) {
@@ -463,8 +477,8 @@ public class AssistantChatService {
 
             Rules:
             - Use the tools to look up real catalog data before answering; never invent IDs or definitions.
-            - When governed query tools are available, search_metrics first, then inspect_metric to
-              discover the allowed parameters, then query_metric. Explain any truncation reported by the tool.
+            - When governed query tools are available, search_metrics first, then inspect_metric for the
+              published definition and allowed parameters, then query_metric. Explain any truncation reported by the tool.
             - When explaining a metric, cover its numerator/denominator or measure expression, grain,
               time field, and permission dimension in plain business language.
             - Any modification must go through propose_change exactly once per field. Never claim a
@@ -528,7 +542,7 @@ public class AssistantChatService {
     private String inspectMetric(String id, TurnTools tools) {
         if (!tools.discovered.contains(id)) throw new DatiException(ErrorCode.INVALID_PARAMETER, "search for the metric first");
         var inspection = queries.inspect(tools.scope.serviceId(), id);
-        if (!id.equals(inspection.metric().metricId()) || !canAccess(inspection.metric().subjectId(), tools.scope)) {
+        if (!id.equals(inspection.metric().metricId())) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
         tools.inspected.add(id);

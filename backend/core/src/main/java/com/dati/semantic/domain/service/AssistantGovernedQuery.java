@@ -2,34 +2,71 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
+import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
+import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
-import com.dati.mcp.domain.service.McpToolTestService;
+import com.dati.mcp.domain.service.InspectMetricExecutor;
+import com.dati.mcp.domain.service.McpActiveSnapshotCache;
+import com.dati.mcp.domain.service.PublishedToolDispatcher;
+import com.dati.mcp.domain.service.SemanticMetricSearch;
+import com.dati.mcp.domain.service.ToolExecuteException;
+import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.server.pojo.MetricExecution;
 import com.dati.mcp.server.pojo.MetricInspection;
+import com.dati.mcp.server.pojo.SemanticCatalog;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.ToolTestData;
-import com.dati.mcp.server.pojo.ToolTestRequest;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 @Component
 public class AssistantGovernedQuery {
+    private static final int MAX_SEARCH_RESULTS = 20;
     private static final int MAX_ROWS = 50;
     private static final int MAX_COLUMNS = 24;
     private static final Set<String> QUERY_FIELDS = Set.of("metric", "arguments", "dimensions");
 
-    private final McpToolTestService tools;
+    private final McpServiceDAO services;
+    private final McpActiveSnapshotCache snapshots;
+    private final PublishedToolDispatcher dispatcher;
+    private final PermissionService permissions;
 
-    public AssistantGovernedQuery(McpToolTestService tools) {
-        this.tools = tools;
+    public AssistantGovernedQuery(McpServiceDAO services, McpActiveSnapshotCache snapshots,
+                                  PublishedToolDispatcher dispatcher, PermissionService permissions) {
+        this.services = services;
+        this.snapshots = snapshots;
+        this.dispatcher = dispatcher;
+        this.permissions = permissions;
+    }
+
+    public List<SemanticCatalog.SemanticMetric> search(String serviceId, String keyword, String subjectId) {
+        var content = activeSnapshot(serviceId, Permission.VIEW);
+        var readable = new HashMap<String, Boolean>();
+        var metrics = metrics(content).stream()
+            .filter(metric -> subjectId == null || subjectId.isBlank() || subjectId.equals(metric.subjectId()))
+            .filter(metric -> readable.computeIfAbsent(metric.subjectId(), id -> permissions.canSubject(id, Permission.VIEW)))
+            .toList();
+        return SemanticMetricSearch.search(metrics, List.of(keyword), MAX_SEARCH_RESULTS);
     }
 
     public MetricInspection inspect(String serviceId, String metric) {
         return (MetricInspection) execute(serviceId, McpToolType.INSPECT_METRIC, Map.of("metric", metric), null);
+    }
+
+    public MetricInspection.MetricDetail detail(String serviceId, String metricId) {
+        var content = activeSnapshot(serviceId, Permission.VIEW);
+        return metrics(content).stream()
+            .filter(metric -> metricId.equals(metric.metricId()) && permissions.canSubject(metric.subjectId(), Permission.VIEW))
+            .findFirst().map(InspectMetricExecutor::describe)
+            .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, metricId));
     }
 
     public List<QueryResult> query(String serviceId, Map<String, Object> args) {
@@ -47,10 +84,33 @@ public class AssistantGovernedQuery {
     }
 
     private ToolTestData execute(String serviceId, McpToolType type, Map<String, Object> args, Long deadlineNanos) {
+        var content = activeSnapshot(serviceId, Permission.EDIT);
+        var tool = dispatcher.resolve(content, type.getToolName()).filter(resolved -> resolved.toolType() == type)
+            .orElseThrow(() -> new DatiException(ErrorCode.MS_TOOL_DISABLED, type.getToolName()));
+        var readable = new HashMap<String, Boolean>();
+        try {
+            return dispatcher.execute(serviceId, content, tool, args, deadlineNanos,
+                id -> readable.computeIfAbsent(id, key -> permissions.canSubject(key, Permission.VIEW)));
+        } catch (ToolExecuteException e) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getMessage());
+        }
+    }
+
+    private SnapshotContent activeSnapshot(String serviceId, Permission requiredPermission) {
         if (serviceId == null) throw new DatiException(ErrorCode.INVALID_PARAMETER, "open an MCP service to query data");
-        var reply = tools.test(serviceId, type.name(), new ToolTestRequest(args), deadlineNanos);
-        if (!reply.success()) throw new DatiException(ErrorCode.INVALID_PARAMETER, reply.error().message());
-        return reply.data();
+        permissions.requireMcpService(serviceId, requiredPermission);
+        var service = services.findById(serviceId)
+            .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
+        var content = snapshots.get(serviceId, service.getActiveVersionId());
+        if (content == null) throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
+        if (service.getStatus() != McpServiceStatus.PUBLISHED) {
+            throw new DatiException(ErrorCode.MS_SERVICE_STATUS_INVALID, service.getStatus());
+        }
+        return content;
+    }
+
+    private static List<MetricDraft> metrics(SnapshotContent content) {
+        return content.getMetrics() == null ? List.of() : content.getMetrics();
     }
 
     private QueryResult view(StatementResult.SelectResult result) {

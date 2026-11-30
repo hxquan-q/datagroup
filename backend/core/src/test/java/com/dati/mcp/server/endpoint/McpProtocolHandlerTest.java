@@ -5,6 +5,7 @@ import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.service.McpParameterSchemaGenerator;
+import com.dati.mcp.domain.service.PublishedToolDispatcher;
 import com.dati.mcp.domain.service.ToolExecutor;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.domain.service.ToolParameterBinder;
@@ -45,9 +46,8 @@ class McpProtocolHandlerTest {
         when(executor.getToolType()).thenReturn(com.dati.mcp.domain.model.McpToolType.SEARCH_METADATA);
         handler = new McpProtocolHandler(
             new ToolDefinitionConverter(new McpParameterSchemaGenerator()),
-            new SnapshotToolResolver(),
-            new ToolResultConverter(), new PromptDefinitionConverter(), List.of(executor),
-            new ToolParameterBinder(), new com.dati.mcp.domain.service.ToolResultCache());
+            new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(executor)),
+            new ToolResultConverter(), new PromptDefinitionConverter(), new com.dati.mcp.domain.service.ToolResultCache());
         service = TestFixtures.createTestMcpServicePO();
         service.setStatus(com.dati.mcp.domain.model.McpServiceStatus.PUBLISHED);
         service.setActiveVersionId("snapshot-001");

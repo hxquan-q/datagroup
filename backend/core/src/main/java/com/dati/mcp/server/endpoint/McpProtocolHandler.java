@@ -2,28 +2,21 @@ package com.dati.mcp.server.endpoint;
 
 import com.dati.base.RequestContext;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
-import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.service.PublishedToolDispatcher;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.domain.service.ToolResultCache;
-import com.dati.mcp.domain.service.ToolExecutionContext;
-import com.dati.mcp.domain.service.ToolExecutor;
-import com.dati.mcp.domain.service.ToolParameterBinder;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.mcp.server.converter.ToolDefinitionConverter;
 import com.dati.mcp.server.converter.PromptDefinitionConverter;
 import com.dati.mcp.server.converter.ToolResultConverter;
 import com.dati.mcp.server.pojo.ToolTestData;
-import com.dati.mcp.server.resolver.SnapshotToolResolver;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * JSON-RPC method dispatch for the MCP endpoint. Stateless: every request is
@@ -36,29 +29,22 @@ public class McpProtocolHandler {
     static final String PROTOCOL_VERSION = "2025-11-25";
 
     private final ToolDefinitionConverter toolDefinitionConverter;
-    private final SnapshotToolResolver snapshotToolResolver;
+    private final PublishedToolDispatcher dispatcher;
     private final ToolResultConverter toolResultConverter;
     private final PromptDefinitionConverter promptDefinitionConverter;
-    private final ToolParameterBinder parameterBinder;
     private final ToolResultCache resultCache;
-    private final Map<McpToolType, ToolExecutor> executorMap;
     private final McpJsonMapper jsonMapper = McpJsonDefaults.getMapper();
 
     public McpProtocolHandler(ToolDefinitionConverter toolDefinitionConverter,
-                              SnapshotToolResolver snapshotToolResolver,
+                              PublishedToolDispatcher dispatcher,
                               ToolResultConverter toolResultConverter,
                               PromptDefinitionConverter promptDefinitionConverter,
-                              List<ToolExecutor> toolExecutorList,
-                              ToolParameterBinder parameterBinder,
                               ToolResultCache resultCache) {
         this.toolDefinitionConverter = toolDefinitionConverter;
-        this.snapshotToolResolver = snapshotToolResolver;
+        this.dispatcher = dispatcher;
         this.toolResultConverter = toolResultConverter;
         this.promptDefinitionConverter = promptDefinitionConverter;
-        this.parameterBinder = parameterBinder;
         this.resultCache = resultCache;
-        this.executorMap = toolExecutorList.stream()
-            .collect(Collectors.toMap(ToolExecutor::getToolType, Function.identity()));
     }
 
     public McpSchema.JSONRPCResponse handle(McpServicePO service,
@@ -129,24 +115,14 @@ public class McpProtocolHandler {
             return McpSchema.JSONRPCResponse.error(request.id(),
                 new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, "Missing required parameter: name", null));
         }
-        SnapshotToolResolver.ResolvedTool tool = snapshotToolResolver.resolve(content, name).orElse(null);
+        var tool = dispatcher.resolve(content, name).orElse(null);
         if (tool == null) {
             return McpSchema.JSONRPCResponse.error(request.id(),
                 new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, "Unknown tool: " + name, null));
         }
-        ToolExecutor executor = executorMap.get(tool.toolType());
-        if (executor == null) {
-            return McpSchema.JSONRPCResponse.error(request.id(),
-                new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INTERNAL_ERROR, "No executor for tool type: " + tool.toolType(), null));
-        }
         Map<String, Object> arguments = callReq.arguments() == null ? Map.of() : callReq.arguments();
         ToolTestData data = resultCache.getOrExecute(serviceId, versionNumber, RequestContext.currentUserId(),
-            tool.toolType(), name, arguments, () -> executor.execute(new ToolExecutionContext(
-                serviceId, tool.toolType(), tool.config(),
-                parameterBinder.bind(tool.toolType().getParameterType(), arguments),
-                snapshotToolResolver.buildScopeItems(serviceId, content),
-                content.getMetrics() == null ? List.of() : content.getMetrics(),
-                content.getRelations() == null ? List.of() : content.getRelations())));
+            tool.toolType(), name, arguments, () -> dispatcher.execute(serviceId, content, tool, arguments, null, ignored -> true));
         return McpSchema.JSONRPCResponse.result(request.id(), toolResultConverter.toResult(data));
     }
 
