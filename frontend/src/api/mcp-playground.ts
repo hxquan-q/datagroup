@@ -94,3 +94,26 @@ export async function streamPlaygroundChat(
     }
   }
 }
+
+export interface PlaygroundSessionVO {
+  id: string;
+  title: string;
+  transcript?: string;
+  updated_at?: string;
+}
+
+export async function listPlaygroundSessions(serviceId: string): Promise<PlaygroundSessionVO[]> {
+  return http.get(`/v1/mcp-services/${serviceId}/playground/sessions`) as unknown as Promise<PlaygroundSessionVO[]>;
+}
+
+export async function getPlaygroundSession(serviceId: string, sessionId: string): Promise<PlaygroundSessionVO> {
+  return http.get(`/v1/mcp-services/${serviceId}/playground/sessions/${sessionId}`) as unknown as Promise<PlaygroundSessionVO>;
+}
+
+export async function savePlaygroundSession(serviceId: string, title: string, transcript: string, sessionId?: string): Promise<{ id: string }> {
+  return http.post(`/v1/mcp-services/${serviceId}/playground/sessions`, { title, transcript, session_id: sessionId }) as unknown as Promise<{ id: string }>;
+}
+
+export async function deletePlaygroundSession(serviceId: string, sessionId: string): Promise<void> {
+  return http.delete(`/v1/mcp-services/${serviceId}/playground/sessions/${sessionId}`) as unknown as Promise<void>;
+}

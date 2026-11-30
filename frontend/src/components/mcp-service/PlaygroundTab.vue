@@ -2,12 +2,17 @@
 import { ref } from "vue";
 import { useLocalStorage } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
-import { Check, Copy, FlaskConical, RotateCcw } from "@lucide/vue";
+import { Check, Copy, FlaskConical, History, RotateCcw, Trash2 } from "@lucide/vue";
 import { notifyError } from "~/api/http";
 import { listModels, type ModelVO } from "~/api/assistantChat";
 import {
+  deletePlaygroundSession,
+  getPlaygroundSession,
+  listPlaygroundSessions,
+  savePlaygroundSession,
   streamPlaygroundChat,
   type PlaygroundHistoryMessage,
+  type PlaygroundSessionVO,
   type PlaygroundToolCallTrace,
 } from "~/api/mcp-playground";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "~/components/ai-elements/conversation";
@@ -30,6 +35,61 @@ interface ChatTurn {
 
 const turns = ref<ChatTurn[]>([]);
 const models = ref<ModelVO[]>([]);
+const sessions = ref<PlaygroundSessionVO[]>([]);
+const activeSessionId = ref("");
+const historyOpen = ref(false);
+
+async function refreshSessions() {
+  try {
+    sessions.value = await listPlaygroundSessions(props.serviceId) as unknown as PlaygroundSessionVO[];
+  } catch { /* history unavailable */ }
+}
+refreshSessions();
+
+interface StoredTurn {
+  role: "user" | "assistant";
+  content: string;
+  toolCalls?: PlaygroundToolCallTrace[];
+  stats?: { tools: number; seconds: number };
+}
+
+async function persistSession() {
+  try {
+    const transcript: StoredTurn[] = turns.value.map(turn => ({
+      role: turn.role,
+      content: turn.content,
+      toolCalls: turn.toolCalls,
+      stats: turn.stats,
+    }));
+    const firstUser = turns.value.find(turn => turn.role === "user");
+    const title = (firstUser?.content ?? "chat").slice(0, 60);
+    const resp = await savePlaygroundSession(props.serviceId, title, JSON.stringify(transcript), activeSessionId.value || undefined);
+    activeSessionId.value = (resp as unknown as { id: string }).id;
+    refreshSessions();
+  } catch { /* persistence is best-effort */ }
+}
+
+async function handleRestore(sessionId: string) {
+  if (sending.value) return;
+  try {
+    const detail = await getPlaygroundSession(props.serviceId, sessionId) as unknown as PlaygroundSessionVO;
+    const stored = JSON.parse(detail.transcript ?? "[]") as StoredTurn[];
+    turns.value = stored.map(turn => ({ ...turn, id: nextTurnId++ }));
+    activeSessionId.value = sessionId;
+    historyOpen.value = false;
+  } catch (error) {
+    notifyError(error, t("playground.sendFailed"));
+  }
+}
+
+async function handleDeleteSession(sessionId: string, event: Event) {
+  event.stopPropagation();
+  try {
+    await deletePlaygroundSession(props.serviceId, sessionId);
+    if (activeSessionId.value === sessionId) activeSessionId.value = "";
+    refreshSessions();
+  } catch { /* best-effort */ }
+}
 const selectedModelId = useLocalStorage("xiaoai.playground.defaultModelId", "");
 const thinkingStrength = useLocalStorage("xiaoai.playground.thinkingStrength", "medium");
 (async () => {
@@ -97,6 +157,7 @@ async function handleSend(text?: string) {
         assistantTurn()!.toolCalls = (resp.tool_calls ?? []).length > 0 ? resp.tool_calls : assistantTurn()!.toolCalls;
         const count = assistantTurn()!.toolCalls?.length ?? 0;
         assistantTurn()!.stats = { tools: count, seconds: Math.round((Date.now() - startedAt) / 100) / 10 };
+        persistSession();
       },
       onError: (message) => {
         failed = message;
@@ -132,6 +193,7 @@ function handleStop() {
 
 function handleReset() {
   turns.value = [];
+  activeSessionId.value = "";
 }
 
 const copiedTurnId = ref(0);
@@ -159,7 +221,28 @@ function handleRetry(turnIdx: number) {
 
 <template>
   <div class="flex flex-col h-full min-h-[420px] max-w-3xl mx-auto w-full">
-    <div class="flex items-center justify-end pb-2 flex-shrink-0">
+    <div class="flex items-center justify-end pb-2 flex-shrink-0 gap-1">
+      <el-popover v-model:visible="historyOpen" placement="bottom-end" :width="300" trigger="click">
+        <template #reference>
+          <el-button link type="primary" :aria-label="t('playground.history')">
+            <History :size="13" class="mr-1" />{{ t("playground.history") }}
+          </el-button>
+        </template>
+        <div class="max-h-72 overflow-auto">
+          <p v-if="!sessions.length" class="text-xs text-[var(--ep-text-color-secondary)] px-1 py-2">{{ t("playground.noHistory") }}</p>
+          <div
+            v-for="session in sessions"
+            :key="session.id"
+            class="flex items-center gap-1 rounded-md px-2 py-1.5 cursor-pointer hover:bg-[var(--ep-fill-color-light)]"
+            @click="handleRestore(session.id)"
+          >
+            <span class="flex-1 min-w-0 truncate text-[13px]">{{ session.title }}</span>
+            <button type="button" class="p-0.5 text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-color-danger)] cursor-pointer" :aria-label="t('playground.deleteSession')" @click="handleDeleteSession(session.id, $event)">
+              <Trash2 :size="12" />
+            </button>
+          </div>
+        </div>
+      </el-popover>
       <el-button link type="primary" :disabled="turns.length === 0" @click="handleReset">
         <RotateCcw :size="13" class="mr-1" />{{ t("playground.reset") }}
       </el-button>

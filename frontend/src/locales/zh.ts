@@ -798,6 +798,9 @@ export default {
   },
 
   playground: {
+    history: "历史",
+    noHistory: "暂无历史会话",
+    deleteSession: "删除",
     modelPicker: "模型",
     defaultModel: "默认模型",
     copy: "复制",

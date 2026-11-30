@@ -798,6 +798,9 @@ export default {
   },
 
   playground: {
+    history: "History",
+    noHistory: "No saved conversations",
+    deleteSession: "Delete",
     modelPicker: "Model",
     defaultModel: "Default model",
     copy: "Copy",
