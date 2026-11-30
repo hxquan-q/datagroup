@@ -23,6 +23,10 @@ public class UserDataGrantPO extends BasePO {
     @Column(name = "user_id", length = 64, nullable = false)
     private String userId;
 
+    /** Data source the grant applies to; same dimension value in other sources stays invisible. */
+    @jakarta.persistence.Column(name = "data_source_id", nullable = false)
+    private String dataSourceId;
+
     @Column(name = "grant_key", length = 128, nullable = false)
     private String grantKey;
 

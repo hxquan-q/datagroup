@@ -41,11 +41,12 @@ public class DataGrantController {
 
     public record CreateDataGrantRequest(
         @NotBlank @Size(max = 64) String userId,
+        @NotBlank @Size(max = 64) String dataSourceId,
         @NotBlank @Size(max = 128) String grantKey,
         @NotBlank @Size(max = 256) String grantValue) {
     }
 
-    public record DataGrantVO(String id, String userId, String grantKey, String grantValue) {
+    public record DataGrantVO(String id, String userId, String dataSourceId, String grantKey, String grantValue) {
     }
 
     @GetMapping
@@ -58,22 +59,22 @@ public class DataGrantController {
         return pos.stream()
             .filter(po -> userId == null || userId.equals(po.getUserId()))
             .filter(po -> grantKey == null || grantKey.equals(po.getGrantKey()))
-            .map(po -> new DataGrantVO(po.getId(), po.getUserId(), po.getGrantKey(), po.getGrantValue()))
+            .map(po -> new DataGrantVO(po.getId(), po.getUserId(), po.getDataSourceId(), po.getGrantKey(), po.getGrantValue()))
             .toList();
     }
 
     @PostMapping
     public IdResponse create(@Valid @RequestBody CreateDataGrantRequest request) {
         requireAdmin();
-        boolean exists = userDataGrantDAO.findByUserIdAndGrantKey(request.userId(), request.grantKey()).stream()
-            .anyMatch(po -> po.getGrantValue().equals(request.grantValue()));
-        if (exists) {
-            UserDataGrantPO existing = userDataGrantDAO.findByUserIdAndGrantKey(request.userId(), request.grantKey())
-                .stream().filter(po -> po.getGrantValue().equals(request.grantValue())).findFirst().orElseThrow();
-            return new IdResponse(existing.getId());
+        var existing = userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId(
+            request.userId(), request.grantKey(), request.dataSourceId()).stream()
+            .filter(po -> po.getGrantValue().equals(request.grantValue())).findFirst();
+        if (existing.isPresent()) {
+            return new IdResponse(existing.get().getId());
         }
         UserDataGrantPO po = new UserDataGrantPO();
         po.setUserId(request.userId());
+        po.setDataSourceId(request.dataSourceId());
         po.setGrantKey(request.grantKey());
         po.setGrantValue(request.grantValue());
         IdResponse response = new IdResponse(userDataGrantDAO.save(po).getId());

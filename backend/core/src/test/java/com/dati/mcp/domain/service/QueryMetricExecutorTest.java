@@ -276,7 +276,7 @@ class QueryMetricExecutorTest {
         user.setName("operator");
         RequestContext.setUser(user);
         when(permissionService.isAdmin("operator")).thenReturn(false);
-        when(userDataGrantDAO.findByUserIdAndGrantKey("user-1", "line")).thenReturn(List.of());
+        when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1")).thenReturn(List.of());
 
         assertThatThrownBy(() -> executor.execute(fpyCtx(metric, Map.of(), List.of())))
             .isInstanceOf(ToolExecuteException.class)
@@ -302,7 +302,7 @@ class QueryMetricExecutorTest {
         when(permissionService.isAdmin("operator")).thenReturn(false);
         UserDataGrantPO grant = new UserDataGrantPO();
         grant.setGrantValue("L1");
-        when(userDataGrantDAO.findByUserIdAndGrantKey("user-1", "line")).thenReturn(List.of(grant));
+        when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1")).thenReturn(List.of(grant));
         SqlExecution sqlExecution = new SqlExecution("SELECT", List.of(), List.of());
         when(parameterizedSqlExecutor.execute(any())).thenReturn(sqlExecution);
 
@@ -333,7 +333,7 @@ class QueryMetricExecutorTest {
         when(permissionService.isAdmin("operator")).thenReturn(false);
         UserDataGrantPO grant = new UserDataGrantPO();
         grant.setGrantValue("L1");
-        when(userDataGrantDAO.findByUserIdAndGrantKey("user-1", "line")).thenReturn(List.of(grant));
+        when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1")).thenReturn(List.of(grant));
         SqlExecution sqlExecution = new SqlExecution("SELECT", List.of(), List.of());
         when(parameterizedSqlExecutor.execute(any())).thenReturn(sqlExecution);
 
@@ -425,4 +425,30 @@ class QueryMetricExecutorTest {
         verifyNoInteractions(parameterizedSqlExecutor);
     }
 
+
+    @Test
+    @DisplayName("grants for another data source do not apply")
+    void grantsFromOtherDataSourceAreIgnored() {
+        McpServiceSnapshot.MetricDraft metric = new McpServiceSnapshot.MetricDraft(
+            "metric-fpy", "subject-1", "ds-1", "fpy", "First pass yield", null,
+            List.of(), "owner", "day", "inspect_time", "Asia/Shanghai", List.of("line"),
+            List.of(new MetricDimension("line", null, "mes_inspection", "line", null)),
+            null,
+            "COUNT(CASE WHEN inspect_type = 'FIRST' AND result = 'PASS' THEN 1 END)",
+            "COUNT(CASE WHEN inspect_type = 'FIRST' THEN 1 END)",
+            "line", null, "mes_inspection", null, List.of(), 30, 1000, 1);
+        User user = new User();
+        user.setId("user-1");
+        user.setName("operator");
+        RequestContext.setUser(user);
+        when(permissionService.isAdmin("operator")).thenReturn(false);
+        // the caller's line=L1 grant exists only on a different data source
+        when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1"))
+            .thenReturn(List.of());
+
+        assertThatThrownBy(() -> executor.execute(fpyCtx(metric, Map.of(), List.of())))
+            .isInstanceOf(ToolExecuteException.class)
+            .satisfies(e -> assertThat(((ToolExecuteException) e).getToolError()).isEqualTo(ToolError.ROW_PERMISSION_DENIED));
+        verifyNoInteractions(parameterizedSqlExecutor);
+    }
 }
