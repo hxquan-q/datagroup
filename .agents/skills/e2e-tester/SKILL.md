@@ -140,6 +140,18 @@ MCP_TOKEN=<sk_...> MCP_DS_ID=<dsId> scripts/mcp-verify.sh
 ### 服务
 - 服务启停一律用 `scripts/service.sh`（test-env.yaml `server.*` 是唯一配置源），不要硬编码端口/路径/启动命令
 
+### H2 JSON fixtures
+- 直接向 H2 文件库的 `json` 列写入对象（例如用 `assistant_message.artifacts` 夹具在无可用 LLM 时走真实「重新运行查询」流程）必须使用 H2 JSON 字面量；普通 SQL 字符串会保存为 JSON 字符串标量，导致 Hibernate 无法反序列化对象：
+
+```sql
+UPDATE assistant_message
+SET artifacts = JSON '{"sources":[],"queries":[],"trace":{"reasoning":null,"tools":[]}}'
+WHERE id = '...';
+```
+
+- `AssistantArtifacts.Persisted` 的持久化 JSON 使用 Java camelCase 字段名（如 `serviceId`、`subjectId`），即使 API 响应用 snake_case；嵌套 `arguments` map 保留受控查询协议里的 `time_grain`、`order_by` 等键。
+- 使用 `org.h2.tools.Shell` 打开开发 H2 文件前必须先停止后端，否则文件被进程锁定。
+
 ### ES
 - 写入后查询 ES 前必须先 `es_refresh`，否则异步索引延迟会导致误报查不到数据
 - 用法：测试会话开头 `source scripts/helpers.sh`，之后在任何 ES 查询前调用 `es_refresh`

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { shallowRef, watch } from "vue";
+import { shallowRef, useTemplateRef, watch } from "vue";
 import VChart from "vue-echarts";
 import { use, type EChartsCoreOption } from "echarts/core";
 import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
@@ -11,7 +11,7 @@ use([CanvasRenderer, GridComponent, TooltipComponent, LegendComponent]);
 const props = withDefaults(
   defineProps<{
     option: EChartsCoreOption;
-    variant: "bar" | "bar-line";
+    variant: "bar" | "bar-line" | "line" | "pie" | "scatter";
     height?: string;
     loading?: boolean;
   }>(),
@@ -21,7 +21,15 @@ const props = withDefaults(
   },
 );
 const ready = shallowRef(false);
+const chart = useTemplateRef<InstanceType<typeof VChart>>("chart");
 const theme = useEchartsTheme();
+function pngDataUrl() {
+  const backgroundColor = getComputedStyle(document.documentElement)
+    .getPropertyValue("--surface-default")
+    .trim();
+  return chart.value?.getDataURL({ type: "png", pixelRatio: 2, backgroundColor });
+}
+defineExpose({ pngDataUrl });
 watch(
   () => props.variant,
   async (variant, _previous, onCleanup) => {
@@ -30,8 +38,12 @@ watch(
       cancelled = true;
     });
     ready.value = false;
-    const { BarChart, LineChart } = await import("echarts/charts");
-    use(variant === "bar-line" ? [BarChart, LineChart] : [BarChart]);
+    const { BarChart, LineChart, PieChart, ScatterChart } = await import("echarts/charts");
+    if (variant === "bar-line") use([BarChart, LineChart]);
+    else if (variant === "line") use([LineChart]);
+    else if (variant === "pie") use([PieChart]);
+    else if (variant === "scatter") use([ScatterChart]);
+    else use([BarChart]);
     if (!cancelled) ready.value = true;
   },
   { immediate: true },
@@ -41,6 +53,7 @@ watch(
 <template>
   <VChart
     v-if="ready"
+    ref="chart"
     class="base-chart"
     :style="{ height }"
     :option="option"

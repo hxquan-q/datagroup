@@ -72,8 +72,8 @@ const { t } = useI18n();
         />
         <ChatRichResponse
           v-if="fullPage && turn.reply"
-          :text="turn.reply"
           :id="turn.reply_id ?? turn.id"
+          :text="turn.reply"
           @preview="emit('preview', $event)"
         />
         <MessageResponse v-else-if="turn.reply" :content="turn.reply" />
@@ -97,7 +97,12 @@ const { t } = useI18n();
         <Link :size="13" /><span>{{ source.label }}</span>
       </RouterLink>
     </div>
-    <AssistantQueryResult v-for="(result, i) in turn.artifacts.results" :key="i" :result="result" />
+    <AssistantQueryResult
+      v-for="(result, i) in turn.artifacts.results"
+      :key="i"
+      :result="result"
+      :question="turn.message"
+    />
     <div v-for="query in turn.artifacts.queries" :key="query.id">
       <el-button
         v-if="!queriesDisabled"
@@ -112,6 +117,7 @@ const { t } = useI18n();
         v-for="(result, i) in rerunResults[query.id]"
         :key="i"
         :result="result"
+        :question="turn.message"
       />
       <p v-if="rerunResults[query.id]?.length === 0" class="text-xs text-muted-foreground">
         {{ t("assistantChat.emptyResult") }}

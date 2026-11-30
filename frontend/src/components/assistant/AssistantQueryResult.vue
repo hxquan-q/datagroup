@@ -1,50 +1,156 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
 import type { EChartsOption } from "echarts";
+import { Download, ImageDown } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantResult } from "~/api/assistantChat";
-import { selectQueryBar } from "~/components/chat/rich/queryResultChart";
+import { recommendQueryChart } from "~/components/chat/rich/queryResultChart";
 import BaseChart from "~/components/common/BaseChart.vue";
+import { downloadDataUrl, downloadQueryResultCsv } from "~/components/assistant/queryResultExport";
 
 const { t } = useI18n();
-const props = defineProps<{ result: AssistantResult }>();
-const chart = computed(() => selectQueryBar(props.result));
+const props = defineProps<{ result: AssistantResult; question?: string }>();
+const chart = computed(() => recommendQueryChart(props.result, props.question));
+const chartComponent = useTemplateRef<{ pngDataUrl?: () => string | undefined }>("chart");
+function downloadChartPng() {
+  const dataUrl = chartComponent.value?.pngDataUrl?.();
+  if (!dataUrl) return;
+  downloadDataUrl(
+    dataUrl,
+    `governed-query-chart-${new Date().toISOString().replaceAll(/[:.]/g, "-")}.png`,
+  );
+}
+const variant = computed(() => {
+  if (!chart.value) return "bar";
+  return chart.value.type === "scatter" ? "scatter" : chart.value.type;
+});
+const caption = computed(() => {
+  if (!chart.value) return "";
+  const current = chart.value;
+  const summary =
+    current.type === "scatter"
+      ? `${current.xMeasure} · ${current.yMeasure}`
+      : current.type === "pie"
+        ? `${current.measure} · ${current.dimension}`
+        : current.type === "bar" && current.transposed
+          ? t("assistantChat.metricComparison")
+          : `${current.series.map((series) => series.measure).join(" / ")} · ${current.dimension}`;
+  if (current.type === "bar" && current.transposed) return summary;
+  const count =
+    current.type === "scatter"
+      ? current.points.length
+      : current.type === "pie"
+        ? current.labels.length
+        : current.categories.length;
+  return t("assistantChat.chartRows", {
+    summary,
+    count,
+    total: props.result.rows.length,
+  });
+});
+const axisNameLayout = {
+  nameTruncate: { maxWidth: 96 },
+  nameMoveOverlap: true,
+} as const;
+const height = computed(() => {
+  if (chart.value?.type !== "bar") return "280px";
+  return `${Math.min(430, chart.value.categories.length * 30 + 70)}px`;
+});
 const option = computed<EChartsOption>(() => {
-  if (!chart.value) return {};
-  const { labels, measure, values } = chart.value;
+  const current = chart.value;
+  if (!current) return {};
+  if (current.type === "scatter") {
+    return {
+      animation: false,
+      grid: { top: 20, right: 24, bottom: 34, left: 48 },
+      tooltip: { trigger: "item", confine: true },
+      xAxis: { type: "value", name: current.xMeasure, scale: true, ...axisNameLayout },
+      yAxis: { type: "value", name: current.yMeasure, scale: true, ...axisNameLayout },
+      series: [{ type: "scatter", data: current.points, symbolSize: 9 }],
+    };
+  }
+  if (current.type === "pie") {
+    return {
+      animation: false,
+      tooltip: { trigger: "item", confine: true },
+      legend: { bottom: 0, type: "scroll" },
+      series: [
+        {
+          type: "pie",
+          name: current.measure,
+          radius: ["38%", "66%"],
+          center: ["50%", "46%"],
+          data: current.labels.map((name, index) => ({ name, value: current.values[index] })),
+        },
+      ],
+    };
+  }
+  if (current.type === "line") {
+    return {
+      animation: false,
+      grid: { top: 20, right: 24, bottom: 34, left: 48 },
+      tooltip: { trigger: "axis", confine: true },
+      legend: current.series.length > 1 ? { bottom: 0, type: "scroll" } : undefined,
+      xAxis: { type: "category", data: current.categories, boundaryGap: false },
+      yAxis: {
+        type: "value",
+        name: current.series.length === 1 ? current.series[0].measure : undefined,
+        ...axisNameLayout,
+      },
+      series: current.series.map((series) => ({
+        type: "line",
+        name: series.measure,
+        data: series.values,
+        showSymbol: current.categories.length <= 24,
+        symbolSize: 5,
+      })),
+    };
+  }
   return {
     animation: false,
-    grid: { top: 12, right: 18, bottom: 6, left: 8, outerBoundsMode: "same" },
-    tooltip: {
-      trigger: "axis",
-      axisPointer: { type: "shadow" },
-      renderMode: "richText",
-      confine: true,
-    },
+    grid: { top: 12, right: 24, bottom: 8, left: 8, outerBoundsMode: "same" },
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, confine: true },
+    legend: current.series.length > 1 ? { bottom: 0, type: "scroll" } : undefined,
     xAxis: {
       type: "value",
+      name: current.series.length === 1 ? current.series[0].measure : undefined,
+      ...axisNameLayout,
     },
     yAxis: {
       type: "category",
-      data: labels,
+      data: current.categories,
       inverse: true,
       axisLabel: { width: 96, overflow: "truncate" },
     },
-    series: [
-      {
-        type: "bar",
-        name: measure,
-        data: values,
-        barMaxWidth: 20,
-      },
-    ],
+    series: current.series.map((series) => ({
+      type: "bar",
+      name: series.measure,
+      data: series.values,
+      barMaxWidth: 20,
+    })),
   };
 });
 </script>
 
 <template>
   <section class="query-result">
-    <h3>{{ t("assistantChat.queryResult") }}</h3>
+    <header class="flex items-center justify-between gap-2">
+      <h3>{{ t("assistantChat.queryResult") }}</h3>
+      <div class="inline-flex items-center gap-2.5">
+        <el-button v-if="chart" link type="primary" size="small" @click="downloadChartPng">
+          <span class="inline-flex items-center gap-1">
+            <ImageDown :size="15" :stroke-width="1.75" />
+            <span>{{ t("assistantChat.exportChart") }}</span>
+          </span>
+        </el-button>
+        <el-button link type="primary" size="small" @click="downloadQueryResultCsv(result)">
+          <span class="inline-flex items-center gap-1">
+            <Download :size="15" :stroke-width="1.75" />
+            <span>{{ t("assistantChat.exportCsv") }}</span>
+          </span>
+        </el-button>
+      </div>
+    </header>
     <p v-if="!result.rows.length">{{ t("assistantChat.emptyResult") }}</p>
     <template v-else>
       <div
@@ -68,11 +174,12 @@ const option = computed<EChartsOption>(() => {
       </div>
       <p v-if="result.truncated">{{ t("assistantChat.truncated") }}</p>
       <figure v-if="chart">
-        <figcaption>{{ chart.measure }} · {{ chart.category }}</figcaption>
+        <figcaption>{{ caption }}</figcaption>
         <BaseChart
-          variant="bar"
+          ref="chart"
+          :variant="variant"
           :option="option"
-          :height="`${chart.labels.length * 30 + 60}px`"
+          :height="height"
           aria-hidden="true"
         />
       </figure>
@@ -88,7 +195,7 @@ const option = computed<EChartsOption>(() => {
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--ep-border-color-light);
-  border-radius: 8px;
+  border-radius: 6px;
 }
 .query-result h3 {
   font-size: 14px;
