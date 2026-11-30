@@ -382,6 +382,10 @@ function formatJson(value: unknown) {
   return JSON.stringify(value ?? {}, null, 2);
 }
 
+watch([filteredTotal, size], ([total, pageSize]) => {
+  page.value = Math.min(page.value, Math.max(1, Math.ceil(total / pageSize)));
+});
+
 watch(
   () => props.subjectId,
   () => {
