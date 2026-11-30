@@ -1,0 +1,157 @@
+<script setup lang="ts">
+import { Handle, Position } from "@xyflow/vue";
+import { useI18n } from "vue-i18n";
+import type { RelationColumnVO } from "~/api/table-relation";
+import type { TableNodeData } from "./useRelationGraph";
+import { portId } from "./relationGraphLayout";
+
+defineProps<{
+  data: TableNodeData;
+  fields?: ReadonlyMap<string, RelationColumnVO>;
+  focusedColumn?: string;
+}>();
+defineEmits<{ focusColumn: [table: string, column: string] }>();
+const { t } = useI18n();
+</script>
+
+<template>
+  <div class="table-node">
+    <div class="table-node-header">
+      <span class="table-name" :title="data.table.name">{{ data.table.name }}</span>
+      <span
+        class="field-count"
+        :aria-label="t('relation.joinColumnCount', { count: data.columns.length })"
+      >
+        {{ data.columns.length }}
+      </span>
+    </div>
+    <div v-if="data.columns.length" class="table-column-list">
+      <div
+        v-for="column in data.columns"
+        :key="column"
+        class="table-column-row"
+        :class="{ 'table-column-active': focusedColumn === column }"
+        @click.stop="$emit('focusColumn', data.table.id, column)"
+      >
+        <Handle
+          v-if="data.targetPorts.includes(column)"
+          :id="portId('target', data.table.id, column)"
+          type="target"
+          :position="Position.Left"
+          class="field-handle field-handle-left"
+        />
+        <Handle
+          v-if="data.sourcePorts.includes(column)"
+          :id="portId('source', data.table.id, column)"
+          type="source"
+          :position="Position.Right"
+          class="field-handle field-handle-right"
+        />
+        <span class="column-name" :title="column">{{ column }}</span>
+        <span v-if="fields?.get(column)?.primary_key" class="key-badge">PK</span>
+        <span v-if="fields?.get(column)?.foreign_key" class="key-badge">FK</span>
+        <span class="column-type" :title="fields?.get(column)?.column_type">{{
+          fields?.get(column)?.column_type
+        }}</span>
+      </div>
+    </div>
+    <div v-else class="table-no-columns">{{ t("relation.noJoinColumns") }}</div>
+  </div>
+</template>
+
+<style scoped>
+.table-node {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-default);
+}
+.table-node-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--stroke-default);
+  border-radius: calc(var(--radius-control) - 1px) calc(var(--radius-control) - 1px) 0 0;
+  background: var(--surface-canvas);
+}
+.table-name {
+  overflow: hidden;
+  color: var(--ink-primary);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.field-count {
+  margin-left: auto;
+  padding-inline: 4px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  color: var(--ink-secondary);
+  font: var(--font-size-support) var(--font-mono);
+}
+.table-column-list {
+  position: relative;
+}
+.table-column-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding-inline: 8px;
+  color: var(--ink-primary);
+  cursor: pointer;
+  font: var(--font-size-support) var(--font-mono);
+}
+.table-column-row + .table-column-row {
+  border-top: 1px solid var(--stroke-default);
+}
+.table-column-row:hover,
+.table-column-active {
+  background: var(--brand-soft);
+  color: var(--brand-primary);
+}
+.column-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.column-type {
+  max-width: 40%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.key-badge {
+  padding-inline: 2px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  color: var(--ink-secondary);
+  font-size: 11px;
+}
+.table-no-columns {
+  padding: 4px 8px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+.field-handle {
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--surface-default);
+  background: var(--ink-secondary);
+  opacity: 0.9;
+}
+.field-handle-left {
+  left: -4px;
+}
+.field-handle-right {
+  right: -4px;
+}
+</style>

@@ -1,0 +1,491 @@
+import { computed, nextTick, onScopeDispose, ref, watch } from "vue";
+import type { Node, Edge } from "@xyflow/vue";
+import type { TableInfoVO } from "~/api/subject";
+import type { TableRelationRecommendationVO, TableRelationVO } from "~/api/table-relation";
+import { oneHopFocus } from "./relationGraphFocus";
+import { nodeWidth, portId, useRelationGraphLayout } from "./relationGraphLayout";
+import { useRelationColumnMetadata } from "./useRelationColumnMetadata";
+
+type EdgeKind = "confirmed" | "physical" | "inferred";
+export interface GraphEdge {
+  key: string;
+  kind: EdgeKind;
+  factTableId: string;
+  factTableName: string;
+  factColumn: string;
+  dimensionTableId: string;
+  dimensionTableName: string;
+  dimensionColumn: string;
+  cardinality: string;
+  confidence?: string;
+  score?: number;
+  evidence?: string[];
+  recommendation?: TableRelationRecommendationVO;
+}
+export interface TableNodeData extends Record<string, unknown> {
+  table: TableInfoVO;
+  columns: string[];
+  sourcePorts: string[];
+  targetPorts: string[];
+}
+type RelationNode = Node<TableNodeData, "table">;
+type RelationFlowEdge = Edge<{ relation: GraphEdge }>;
+
+export interface RelationGraphProps {
+  subjectId: string;
+  tables: TableInfoVO[];
+  relations: TableRelationVO[];
+  recommendations: TableRelationRecommendationVO[];
+  loading?: boolean;
+}
+
+export function useRelationGraph(props: RelationGraphProps) {
+  const selectedKey = ref("");
+  const focusedTableId = ref("");
+  const hoveredTableId = ref("");
+  const focusedColumn = ref("");
+  const focusedColumnTableId = ref("");
+  const searchQuery = ref("");
+  const showAllTables = ref(true);
+  const confirmedOnly = ref(false);
+  const batchKeys = ref<Set<string>>(new Set());
+  const flowNodes = ref<RelationNode[]>([]);
+  const flowEdges = ref<RelationFlowEdge[]>([]);
+  const layoutLoading = ref(false);
+  const layoutNonce = ref(0);
+  const instance = ref<{
+    fitView: (options?: Record<string, unknown>) => unknown;
+    setCenter?: (x: number, y: number, options?: Record<string, unknown>) => unknown;
+  } | null>(null);
+  let layoutRun = 0;
+  onScopeDispose(() => {
+    layoutRun += 1;
+  });
+
+  function keyOf(x: {
+    factTableId: string;
+    factColumn: string;
+    dimensionTableId: string;
+    dimensionColumn: string;
+  }) {
+    return `${x.factTableId}|${x.factColumn}|${x.dimensionTableId}|${x.dimensionColumn}`;
+  }
+  function tableName(id: string) {
+    return props.tables.find((table) => table.id === id)?.name || id.slice(0, 8);
+  }
+  const relationEdges = computed<GraphEdge[]>(() => {
+    const rows: GraphEdge[] = props.relations.map((item) => ({
+      key: keyOf({
+        factTableId: item.fact_table_id,
+        factColumn: item.fact_column,
+        dimensionTableId: item.dimension_table_id,
+        dimensionColumn: item.dimension_column,
+      }),
+      kind: "confirmed",
+      factTableId: item.fact_table_id,
+      factTableName: item.fact_table_name || tableName(item.fact_table_id),
+      factColumn: item.fact_column,
+      dimensionTableId: item.dimension_table_id,
+      dimensionTableName: item.dimension_table_name || tableName(item.dimension_table_id),
+      dimensionColumn: item.dimension_column,
+      cardinality: item.cardinality || "MANY_TO_ONE",
+    }));
+    const confirmed = new Set(rows.map((item) => item.key));
+    for (const item of props.recommendations) {
+      const key = keyOf({
+        factTableId: item.fact_table_id,
+        factColumn: item.fact_column,
+        dimensionTableId: item.dimension_table_id,
+        dimensionColumn: item.dimension_column,
+      });
+      if (confirmed.has(key)) continue;
+      rows.push({
+        key,
+        kind: item.source === "FOREIGN_KEY" ? "physical" : "inferred",
+        factTableId: item.fact_table_id,
+        factTableName: item.fact_table_name || tableName(item.fact_table_id),
+        factColumn: item.fact_column,
+        dimensionTableId: item.dimension_table_id,
+        dimensionTableName: item.dimension_table_name || tableName(item.dimension_table_id),
+        dimensionColumn: item.dimension_column,
+        cardinality: item.cardinality || "MANY_TO_ONE",
+        confidence: item.confidence,
+        score: item.score,
+        evidence: item.evidence,
+        recommendation: item,
+      });
+    }
+    return rows;
+  });
+  const visibleEdges = computed(() =>
+    relationEdges.value.filter((edge) => {
+      if (confirmedOnly.value && edge.kind !== "confirmed") return false;
+      if (!searchQuery.value.trim()) return true;
+      return tableMatches(edge.factTableId) || tableMatches(edge.dimensionTableId);
+    }),
+  );
+  const visibleTableIds = computed(() => {
+    const ids = new Set<string>();
+    if (!searchQuery.value.trim()) {
+      props.tables.forEach((table) => ids.add(table.id));
+      return ids;
+    }
+    const directMatches = new Set<string>();
+    for (const table of props.tables) {
+      if (tableMatches(table.id)) directMatches.add(table.id);
+    }
+    directMatches.forEach((id) => ids.add(id));
+    for (const edge of relationEdges.value) {
+      if (directMatches.has(edge.factTableId)) {
+        ids.add(edge.factTableId);
+        ids.add(edge.dimensionTableId);
+      }
+      if (directMatches.has(edge.dimensionTableId)) {
+        ids.add(edge.dimensionTableId);
+        ids.add(edge.factTableId);
+      }
+    }
+    return ids;
+  });
+  const visibleTables = computed(() =>
+    props.tables.filter((table) => visibleTableIds.value.has(table.id)),
+  );
+  const displayEdges = computed(() =>
+    visibleEdges.value.filter(
+      (edge) =>
+        visibleTableIds.value.has(edge.factTableId) &&
+        visibleTableIds.value.has(edge.dimensionTableId),
+    ),
+  );
+  const activeTableId = computed(() => hoveredTableId.value || focusedTableId.value);
+  const activeNeighborhood = computed(() => oneHopFocus(activeTableId.value, displayEdges.value));
+  const pinnedNeighborhood = computed(() => oneHopFocus(focusedTableId.value, displayEdges.value));
+
+  const relationColumns = computed(() => {
+    const result = new Map<string, string[]>();
+    for (const edge of relationEdges.value) {
+      for (const [tableId, column] of [
+        [edge.factTableId, edge.factColumn],
+        [edge.dimensionTableId, edge.dimensionColumn],
+      ] as const) {
+        const list = result.get(tableId) || [];
+        if (!list.includes(column)) list.push(column);
+        result.set(tableId, list);
+      }
+    }
+    return result;
+  });
+  const tableColumns = computed(() => {
+    const result = new Map<string, string[]>();
+    for (const edge of displayEdges.value) {
+      for (const [tableId, column] of [
+        [edge.factTableId, edge.factColumn],
+        [edge.dimensionTableId, edge.dimensionColumn],
+      ] as const) {
+        const list = result.get(tableId) || [];
+        if (!list.includes(column)) list.push(column);
+        result.set(tableId, list);
+      }
+    }
+    return result;
+  });
+  const columnMetadata = useRelationColumnMetadata(
+    () => props.subjectId,
+    () => [...tableColumns.value.keys()],
+  );
+  const selectedEdge = computed(
+    () => relationEdges.value.find((edge) => edge.key === selectedKey.value) || null,
+  );
+  const batchEdges = computed(() =>
+    relationEdges.value.filter((edge) => batchKeys.value.has(edge.key) && edge.recommendation),
+  );
+  const visibleNodeCount = computed(() => {
+    const focused = pinnedNeighborhood.value?.tables;
+    if (!focused || showAllTables.value) return visibleTables.value.length;
+    return visibleTables.value.filter((table) => focused.has(table.id)).length;
+  });
+  const stats = computed(() => ({
+    physical: relationEdges.value.filter((x) => x.kind === "physical").length,
+    inferred: relationEdges.value.filter((x) => x.kind === "inferred").length,
+    confirmed: relationEdges.value.filter((x) => x.kind === "confirmed").length,
+  }));
+
+  function tableMatches(tableId: string) {
+    const query = searchQuery.value.trim().toLowerCase();
+    if (!query) return true;
+    const table = props.tables.find((item) => item.id === tableId);
+    if (!table) return false;
+    const columns = relationColumns.value.get(tableId) || [];
+    return (
+      table.name.toLowerCase().includes(query) ||
+      (table.description || "").toLowerCase().includes(query) ||
+      columns.some((column) => column.toLowerCase().includes(query))
+    );
+  }
+  function columnsFor(tableId: string) {
+    return tableColumns.value.get(tableId) || [];
+  }
+  const { heightFor, positionsFor } = useRelationGraphLayout(columnsFor);
+  function edgeColor(edge: GraphEdge) {
+    return edge.kind === "confirmed"
+      ? "var(--chart-blue)"
+      : edge.kind === "physical"
+        ? "var(--chart-teal)"
+        : "var(--chart-amber)";
+  }
+  async function rebuildLayout() {
+    const run = ++layoutRun;
+    const tables = visibleTables.value;
+    const edges = displayEdges.value;
+    if (!tables.length) {
+      flowNodes.value = [];
+      flowEdges.value = [];
+      layoutLoading.value = false;
+      return;
+    }
+    layoutLoading.value = true;
+    try {
+      const positions = await positionsFor(
+        tables,
+        edges,
+        focusedTableId.value,
+        !!searchQuery.value.trim(),
+      ).catch(() => new Map<string, { x: number; y: number }>());
+      if (run !== layoutRun) return;
+      flowNodes.value = tables.map((table, index) => ({
+        id: table.id,
+        type: "table",
+        position: positions.get(table.id) ?? {
+          x: (index % 5) * 290,
+          y: Math.floor(index / 5) * 220,
+        },
+        width: nodeWidth,
+        height: heightFor(table.id),
+        draggable: true,
+        selectable: true,
+        data: {
+          table,
+          columns: columnsFor(table.id),
+          sourcePorts: edges
+            .filter((edge) => edge.factTableId === table.id)
+            .map((edge) => edge.factColumn),
+          targetPorts: edges
+            .filter((edge) => edge.dimensionTableId === table.id)
+            .map((edge) => edge.dimensionColumn),
+        },
+      }));
+      flowEdges.value = edges.map(makeFlowEdge);
+      applyVisualState();
+      await nextTick();
+      if (run === layoutRun) centerGraph();
+    } finally {
+      if (run === layoutRun) layoutLoading.value = false;
+    }
+  }
+  function makeFlowEdge(edge: GraphEdge): RelationFlowEdge {
+    return {
+      id: edge.key,
+      source: edge.factTableId,
+      target: edge.dimensionTableId,
+      sourceHandle: portId("source", edge.factTableId, edge.factColumn),
+      targetHandle: portId("target", edge.dimensionTableId, edge.dimensionColumn),
+      type: "default",
+      data: { relation: edge },
+      label:
+        relationEdges.value.length <= 24
+          ? `${edge.factColumn} → ${edge.dimensionColumn}`
+          : undefined,
+      labelShowBg: true,
+      labelBgPadding: [6, 3],
+      labelBgStyle: { fill: "var(--surface-default)", fillOpacity: 0.92 },
+      labelStyle: {
+        fill: "var(--ink-secondary)",
+        fontSize: 10,
+        fontFamily: "var(--font-mono)",
+      },
+      style: {
+        stroke: edgeColor(edge),
+        strokeWidth: selectedKey.value === edge.key ? 2.8 : 1.35,
+        strokeDasharray: edge.kind === "inferred" ? "7 5" : undefined,
+        opacity: 0.68,
+      },
+    };
+  }
+  function applyVisualState() {
+    const focus = activeNeighborhood.value;
+    const pinned = pinnedNeighborhood.value;
+    flowNodes.value = flowNodes.value.map((node) => ({
+      ...node,
+      class:
+        focus && !focus.tables.has(node.id)
+          ? "relation-node relation-node-dimmed"
+          : activeTableId.value === node.id
+            ? "relation-node relation-node-focused"
+            : focus
+              ? "relation-node relation-node-neighbor"
+              : "relation-node",
+      hidden: Boolean(pinned && !showAllTables.value && !pinned.tables.has(node.id)),
+    }));
+    flowEdges.value = flowEdges.value.map((edge) => {
+      const relation = edge.data?.relation;
+      if (!relation) return edge;
+      const focusedHit = !focus || focus.links.has(relation.key);
+      const columnHit =
+        !focusedColumn.value ||
+        activeTableId.value !== focusedColumnTableId.value ||
+        (relation.factTableId === focusedColumnTableId.value &&
+          relation.factColumn === focusedColumn.value) ||
+        (relation.dimensionTableId === focusedColumnTableId.value &&
+          relation.dimensionColumn === focusedColumn.value);
+      const active = focusedHit && columnHit;
+      return {
+        ...edge,
+        label:
+          selectedKey.value === relation.key || relationEdges.value.length <= 24
+            ? `${relation.factColumn} → ${relation.dimensionColumn}`
+            : undefined,
+        class: active ? "relation-edge" : "relation-edge relation-edge-dimmed",
+        hidden: Boolean(pinned && !showAllTables.value && !pinned.links.has(relation.key)),
+        style: {
+          ...edge.style,
+          strokeWidth: selectedKey.value === relation.key ? 2.4 : focus && active ? 1.8 : 1.25,
+          opacity: 1,
+        },
+      };
+    });
+  }
+  function onInit(flow: {
+    fitView: (options?: Record<string, unknown>) => unknown;
+    setCenter?: (x: number, y: number, options?: Record<string, unknown>) => unknown;
+  }) {
+    instance.value = flow;
+  }
+  function onNodeClick(payload: { node?: Node }) {
+    if (payload.node) pinTable(payload.node.id);
+  }
+  function onCanvasKeydown(event: KeyboardEvent) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!(event.target instanceof HTMLElement) || !event.target.matches(".vue-flow__node-table"))
+      return;
+    if (event.target.dataset.id) {
+      event.preventDefault();
+      hoveredTableId.value = "";
+      pinTable(event.target.dataset.id);
+    }
+  }
+  function pinTable(tableId: string) {
+    focusedTableId.value = tableId;
+    focusedColumn.value = "";
+    focusedColumnTableId.value = "";
+    applyVisualState();
+  }
+  function onEdgeClick(payload: { edge?: Edge }) {
+    const edge = payload.edge;
+    const relation =
+      edge?.data && typeof edge.data === "object"
+        ? (edge.data as { relation?: GraphEdge }).relation
+        : undefined;
+    if (relation) selectEdge(relation);
+  }
+  function onCanvasClick(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.matches(".vue-flow__pane")) clearFocus();
+  }
+  function clearFocus() {
+    showAllTables.value = true;
+    hoveredTableId.value = "";
+    focusedTableId.value = "";
+    focusedColumn.value = "";
+    focusedColumnTableId.value = "";
+    selectedKey.value = "";
+    applyVisualState();
+  }
+  function focusColumn(tableId: string, column: string) {
+    focusedTableId.value = tableId;
+    const sameColumn = focusedColumnTableId.value === tableId && focusedColumn.value === column;
+    focusedColumnTableId.value = sameColumn ? "" : tableId;
+    focusedColumn.value = sameColumn ? "" : column;
+    applyVisualState();
+  }
+  function selectEdge(edge: GraphEdge) {
+    selectedKey.value = edge.key;
+    applyVisualState();
+  }
+  function toggleBatch(edge: GraphEdge) {
+    if (!edge.recommendation) return;
+    const next = new Set(batchKeys.value);
+    next.has(edge.key) ? next.delete(edge.key) : next.add(edge.key);
+    batchKeys.value = next;
+  }
+  function clearBatch() {
+    batchKeys.value = new Set();
+  }
+  function centerGraph() {
+    if (!flowNodes.value.length) return;
+    const focused = focusedTableId.value
+      ? flowNodes.value.find((node) => node.id === focusedTableId.value)
+      : null;
+    if (focused && instance.value?.setCenter) {
+      instance.value.setCenter(
+        focused.position.x + nodeWidth / 2,
+        focused.position.y + heightFor(focused.id) / 2,
+        { zoom: 0.68, duration: 300 },
+      );
+      return;
+    }
+    instance.value?.fitView({ padding: "32px", maxZoom: 0.85, duration: 300 });
+  }
+  function resetView() {
+    centerGraph();
+  }
+  function toggleShowAll() {
+    showAllTables.value = !showAllTables.value;
+    applyVisualState();
+  }
+  function relayout() {
+    layoutNonce.value += 1;
+  }
+
+  watch(
+    [searchQuery, visibleTables, displayEdges, layoutNonce],
+    ([query], previous) => {
+      if (previous?.length && query !== previous[0]) clearFocus();
+      rebuildLayout();
+    },
+    { immediate: true },
+  );
+  watch(hoveredTableId, () => {
+    applyVisualState();
+  });
+
+  return {
+    columnMetadata,
+    searchQuery,
+    confirmedOnly,
+    showAllTables,
+    focusedTableId,
+    focusedColumn,
+    hoveredTableId,
+    stats,
+    visibleNodeCount,
+    layoutLoading,
+    flowNodes,
+    flowEdges,
+    visibleTables,
+    selectedEdge,
+    batchEdges,
+    batchKeys,
+    tableName,
+    toggleShowAll,
+    resetView,
+    relayout,
+    clearFocus,
+    onCanvasClick,
+    onCanvasKeydown,
+    onInit,
+    onNodeClick,
+    onEdgeClick,
+    focusColumn,
+    toggleBatch,
+    clearBatch,
+  };
+}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { useQueryClient } from "@tanstack/vue-query";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, RefreshCw as Refresh, WandSparkles } from "@lucide/vue";
 import { getSubjectTables, type TableInfoVO } from "~/api/subject";
@@ -19,11 +20,13 @@ import {
   updateTableRelation,
 } from "~/api/table-relation";
 import { notifyError } from "~/api/http";
+import { relationColumnKeys } from "~/api/query-keys";
 import { formatDateTime } from "~/composables/datetime";
 
 const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
+const queryClient = useQueryClient();
 const loading = ref(false);
 const saving = ref(false);
 const relations = ref<TableRelationVO[]>([]);
@@ -50,6 +53,7 @@ const tableOptions = computed(() =>
 const cardinalityOptions = ["MANY_TO_ONE", "ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_MANY"];
 
 function refreshAll() {
+  void queryClient.invalidateQueries({ queryKey: relationColumnKeys.subject(props.subjectId) });
   loadRelations();
   loadGraphRelations();
   loadRecommendations();

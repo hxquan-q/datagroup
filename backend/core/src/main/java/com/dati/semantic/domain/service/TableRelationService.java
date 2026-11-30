@@ -5,6 +5,7 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.domain.model.ColumnInfo;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.DataSourceDAO;
+import com.dati.datasource.repository.dao.TableForeignKeyDAO;
 import com.dati.datasource.repository.mapper.ColumnMapper;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
@@ -34,16 +35,19 @@ public class TableRelationService {
     private final SubjectTableDAO subjectTableDAO;
     private final ColumnInfoDAO columnInfoDAO;
     private final DataSourceDAO dataSourceDAO;
+    private final TableForeignKeyDAO tableForeignKeyDAO;
     private final PermissionService permissionService;
 
     public TableRelationService(TableRelationDAO tableRelationDAO, SubjectDAO subjectDAO,
                                 SubjectTableDAO subjectTableDAO, ColumnInfoDAO columnInfoDAO,
-                                DataSourceDAO dataSourceDAO, PermissionService permissionService) {
+                                DataSourceDAO dataSourceDAO, TableForeignKeyDAO tableForeignKeyDAO,
+                                PermissionService permissionService) {
         this.tableRelationDAO = tableRelationDAO;
         this.subjectDAO = subjectDAO;
         this.subjectTableDAO = subjectTableDAO;
         this.columnInfoDAO = columnInfoDAO;
         this.dataSourceDAO = dataSourceDAO;
+        this.tableForeignKeyDAO = tableForeignKeyDAO;
         this.permissionService = permissionService;
     }
 
@@ -104,9 +108,18 @@ public class TableRelationService {
     @Transactional(readOnly = true)
     public List<ColumnInfo> getRelationColumns(String subjectId, String tableId) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subject.getCreatedBy());
         requireTableInSubject(subjectId, tableId);
-        return columnInfoDAO.findByTableId(tableId).stream().map(ColumnMapper::toColumnInfo).toList();
+        var foreignKeys = tableForeignKeyDAO.findByTableId(tableId);
+        boolean caseInsensitive = !foreignKeys.isEmpty() && usesCaseInsensitiveColumns(subject);
+        return columnInfoDAO.findByTableId(tableId).stream()
+            .map(ColumnMapper::toColumnInfo)
+            .map(column -> {
+                column.setForeignKey(foreignKeys.stream()
+                    .anyMatch(key -> columnsEqual(key.getColumnName(), column.getName(), caseInsensitive)));
+                return column;
+            })
+            .toList();
     }
 
     @Transactional
