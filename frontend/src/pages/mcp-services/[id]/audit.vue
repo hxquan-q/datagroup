@@ -39,7 +39,7 @@ const { data, isFetching, isError } = useQuery<AuditPage>({
       {
         page: page.value,
         size: 10,
-        tool_name: tool.value.trim() || undefined,
+        tool_name: tool.value || undefined,
         status: status.value || undefined,
         from: time.value?.[0].toISOString(),
         to: time.value?.[1].toISOString(),

@@ -40,8 +40,15 @@ class McpAuditStoreTest {
 
     @Test
     void normalizesToolNamesWithoutSplittingUnicode() {
-        assertThat(McpAuditStore.toolName("  a" + (char) 0 + "é".repeat(126) + "😀more  "))
-            .isEqualTo("a" + "é".repeat(126));
+        assertThat(McpAuditStore.toolName("  a" + (char) 0 + "é".repeat(124) + "😀more  "))
+            .isEqualTo("  a" + "é".repeat(124));
+    }
+
+    @Test
+    void preservesExactToolNameWhitespaceWhileRemovingControls() {
+        assertThat(McpAuditStore.toolName(" foo ")).isEqualTo(" foo ");
+        assertThat(McpAuditStore.toolName(" foo\t\n" + (char) 0x85 + " ")).isEqualTo(" foo ");
+        assertThat(McpAuditStore.toolName("foo")).isEqualTo("foo");
     }
 
     private static McpAuditEvent event(String id) {

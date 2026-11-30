@@ -77,10 +77,14 @@ public class McpAuditStore {
     }
 
     static String toolName(String name) {
-        return name == null ? null : normalize(name.strip(), 128).strip();
+        return normalize(name, 128, true);
     }
 
     private static String normalize(String value, int limit) {
+        return normalize(value, limit, false);
+    }
+
+    private static String normalize(String value, int limit, boolean stripControls) {
         if (value == null) {
             return null;
         }
@@ -89,7 +93,8 @@ public class McpAuditStore {
             int codePoint = value.codePointAt(offset);
             int chars = Character.charCount(codePoint);
             offset += chars;
-            if (codePoint == 0 || (codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE)) {
+            if (codePoint == 0 || (stripControls && Character.isISOControl(codePoint))
+                || (codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE)) {
                 continue;
             }
             if (normalized.length() + chars > limit) {
