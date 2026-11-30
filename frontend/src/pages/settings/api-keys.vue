@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from "element-plus";
-import { Plus, Copy as DocumentCopy, TriangleAlert as WarningFilled } from "@lucide/vue";
+import { Plus, Copy as DocumentCopy } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { formatDateTime } from "~/composables";
 import { copyToClipboard } from "~/utils/clipboard";
@@ -152,7 +152,6 @@ onMounted(loadKeys);
 
 <template>
   <div class="list-page">
-    <!-- Page Heading -->
     <div class="page-heading">
       <div>
         <h1>{{ t("apiKeys.title") }}</h1>
@@ -165,7 +164,6 @@ onMounted(loadKeys);
       </div>
     </div>
 
-    <!-- Data Table Shell -->
     <DataTableShell :total="matchedKeys.length" :page="page" :page-size="pageSize" :loading="loading"
       @page-change="changePage" @page-size-change="changePageSize">
       <template #toolbar>
@@ -223,7 +221,6 @@ onMounted(loadKeys);
       </el-table>
     </DataTableShell>
 
-    <!-- Create API Key Dialog -->
     <el-dialog
       v-model="dialogVisible"
       :title="t('apiKeys.create')"
@@ -263,20 +260,13 @@ onMounted(loadKeys);
       </template>
     </el-dialog>
 
-    <!-- Created Key One-Time Display Dialog -->
     <el-dialog
       v-model="createdKeyDialog"
       :title="t('apiKeys.createdTitle')"
       width="560px"
       :close-on-click-modal="false"
     >
-      <el-alert
-        type="warning"
-        :title="t('apiKeys.showOnceWarning')"
-        :closable="false"
-        show-icon
-        class="mb-4"
-      />
+      <p class="mb-4 text-sm text-[var(--ep-color-warning)]">{{ t("apiKeys.showOnceWarning") }}</p>
 
       <div class="space-y-3">
         <label class="block text-xs font-medium text-[var(--ep-text-color-secondary)]">
@@ -289,18 +279,6 @@ onMounted(loadKeys);
             </el-button>
           </template>
         </el-input>
-      </div>
-
-      <!-- Usage Guide Preview -->
-      <div class="mt-4 rounded-md border border-[var(--ep-border-color-lighter)] p-3 text-xs bg-[var(--ep-fill-color-lighter)]">
-        <div class="font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-1.5 mb-1">
-          <el-icon><WarningFilled /></el-icon>
-          <span>{{ t("apiKeys.usageGuideTitle") }}</span>
-        </div>
-        <p class="text-[var(--ep-text-color-secondary)] mb-2">
-          {{ t("apiKeys.usageGuideDesc") }}
-        </p>
-        <pre class="m-0 font-mono p-2 rounded bg-[var(--ep-fill-color-light)] text-[var(--ep-text-color-primary)] overflow-x-auto select-all">Authorization: Bearer {{ createdKey?.key }}</pre>
       </div>
 
       <template #footer>

@@ -32,7 +32,6 @@ import java.util.List;
 @Service
 public class AssistantConfigService {
 
-    /** Effective model configuration: where to call, with what key, which model. */
     public record EffectiveConfig(String baseUrl, String apiKey, String model, String source) {
         public boolean usable() {
             if (baseUrl == null || baseUrl.isBlank() || model == null || model.isBlank()) {
@@ -92,7 +91,6 @@ public class AssistantConfigService {
         return new EffectiveConfig(envBaseUrl, envApiKey, envModel, "environment");
     }
 
-    /** Behavior settings with defaults for anything unset. */
     public BehaviorSettings behavior() {
         AssistantSettingsPO po = settingsDAO.findById("default").orElse(null);
         if (po == null) {
@@ -107,7 +105,6 @@ public class AssistantConfigService {
         return settingsDAO.findById("default").orElseGet(AssistantSettingsPO::new);
     }
 
-    /** Tests connectivity of a provider by listing its remote models. */
     public List<String> fetchRemoteModels(String baseUrl, String apiKey) {
         String url = (baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl) + "/models";
         HttpRequest.Builder builder = HttpRequest.newBuilder()
@@ -139,7 +136,6 @@ public class AssistantConfigService {
         }
     }
 
-    /** Masks an api key for display: shows only the last 4 characters. */
     public static String maskKey(String apiKey) {
         if (apiKey == null || apiKey.isBlank()) {
             return "";

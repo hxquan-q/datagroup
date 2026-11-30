@@ -18,8 +18,14 @@ export interface PreviewResponse {
   llm_configured: boolean;
 }
 
+interface AssistantPreviewPayload {
+  dictionary_base64: string | null;
+  /** Optional business context for interpreting dictionary field names and values. */
+  instructions: string;
+}
+
 export function previewAssistant(subjectId: string, dictionaryBase64: string | null, instructions: string) {
-  return post<PreviewResponse>(
+  return post<PreviewResponse, AssistantPreviewPayload>(
     `/v1/subjects/${subjectId}/semantic-assistant/preview`,
     {
       dictionary_base64: dictionaryBase64,

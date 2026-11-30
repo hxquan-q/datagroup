@@ -150,7 +150,6 @@ public class McpProtocolHandler {
         }
     }
 
-    /** Converts the generic JSON-RPC params into the typed MCP request record. */
     private <T> T parseParams(McpSchema.JSONRPCRequest request, Class<T> type) {
         return jsonMapper.convertValue(request.params(), type);
     }

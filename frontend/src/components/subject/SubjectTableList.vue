@@ -249,19 +249,13 @@ onMounted(() => {
           <template #default="{ row }">
             <div class="group inline-flex items-center gap-1.5 max-w-full">
               <span class="font-medium truncate">{{ row.name }}</span>
-              <el-tooltip
-                :content="t('common.copy')"
-                placement="top"
-                :show-after="300"
-              >
-                <el-button
-                  link
-                  :icon="CopyDocument"
-                  class="opacity-0 group-hover:opacity-100 transition-opacity !p-0.5 text-[var(--ep-text-color-placeholder)] hover:!text-[var(--ep-color-primary)] cursor-pointer shrink-0"
-                  :aria-label="t('common.copy')"
-                  @click.stop="handleCopyTableName(row.name)"
-                />
-              </el-tooltip>
+              <el-button
+                link
+                :icon="CopyDocument"
+                class="opacity-0 group-hover:opacity-100 transition-opacity !p-0.5 text-[var(--ep-text-color-placeholder)] hover:!text-[var(--ep-color-primary)] cursor-pointer shrink-0"
+                :aria-label="t('common.copy')"
+                @click.stop="handleCopyTableName(row.name)"
+              />
             </div>
           </template>
         </el-table-column>

@@ -118,7 +118,6 @@ function handleReset() {
 <template>
   <div class="playground">
     <div class="playground-toolbar">
-      <span class="playground-hint">{{ t("playground.hint") }}</span>
       <el-button link type="primary" :disabled="turns.length === 0" @click="handleReset">
         {{ t("playground.reset") }}
       </el-button>
@@ -206,13 +205,8 @@ function handleReset() {
 .playground-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   flex-shrink: 0;
-}
-
-.playground-hint {
-  font-size: 12px;
-  color: var(--ep-text-color-secondary);
 }
 
 .playground-messages {

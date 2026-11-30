@@ -144,42 +144,32 @@ const handleDialogSaved = () => {
         </div>
 
         <div class="tool-actions flex items-center gap-2 shrink-0">
-          <el-tooltip :trigger-keys="[]" :content="t('common.edit')" placement="top">
-            <el-button
-              link
-              class="tool-action-button"
-              :aria-label="t('common.edit')"
-              @click="handleEdit(tool)"
-            >
-              <Pencil :size="16" />
-            </el-button>
-          </el-tooltip>
-          <el-tooltip :trigger-keys="[]" :content="t('common.delete')" placement="top">
-            <el-button
-              link
-              class="tool-action-button action-delete"
-              :aria-label="t('common.delete')"
-              @click="handleDelete(tool)"
-            >
-              <Trash2 :size="16" />
-            </el-button>
-          </el-tooltip>
-          <el-tooltip
-            :trigger-keys="[]"
-            :content="tool.enabled ? t('common.test') : t('mcpService.tool.disabledTestHint')"
-            placement="top"
+          <el-button
+            link
+            class="tool-action-button"
+            :aria-label="t('common.edit')"
+            @click="handleEdit(tool)"
           >
-            <el-button
-              link
-              class="tool-action-button"
-              :class="{ 'icon-disabled': !tool.enabled }"
-              :disabled="!tool.enabled"
-              :aria-label="t('common.test')"
-              @click="openTest(tool)"
-            >
-              <Play :size="16" />
-            </el-button>
-          </el-tooltip>
+            <Pencil :size="16" />
+          </el-button>
+          <el-button
+            link
+            class="tool-action-button action-delete"
+            :aria-label="t('common.delete')"
+            @click="handleDelete(tool)"
+          >
+            <Trash2 :size="16" />
+          </el-button>
+          <el-button
+            link
+            class="tool-action-button"
+            :class="{ 'icon-disabled': !tool.enabled }"
+            :disabled="!tool.enabled"
+            :aria-label="t('common.test')"
+            @click="openTest(tool)"
+          >
+            <Play :size="16" />
+          </el-button>
           <el-switch
             :model-value="tool.enabled"
             @change="handleToggle(tool)"

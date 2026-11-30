@@ -23,10 +23,8 @@ const loading = ref(false);
 const saving = ref(false);
 const items = ref<DataScopeItem[]>([]);
 
-// ── Add dialog state（选择器已抽为 ScopePicker 组件）──
 const addDialogVisible = ref(false);
 
-// ── Access mode dialog state ──
 const accessDialogVisible = ref(false);
 const accessDialogIndex = ref<number | null>(null);
 const accessDialogItem = computed(() =>
@@ -35,7 +33,6 @@ const accessDialogItem = computed(() =>
     : (items.value[accessDialogIndex.value] ?? null),
 );
 
-// ── Data loading ──
 const loadDataScope = async () => {
   loading.value = true;
   try {
@@ -65,7 +62,6 @@ const persistItems = async (nextItems: DataScopeItem[]): Promise<boolean> => {
   }
 };
 
-// ── Dialog actions ──
 const handleConfirmAdd = async (newItems: DataScopeItem[]) => {
   if (newItems.length === 0) return;
 
@@ -113,7 +109,6 @@ const handleAccessConfirm = async (payload: {
   }
 };
 
-// ── List actions ──
 const handleRemove = async (index: number) => {
   try {
     await ElMessageBox.confirm(
@@ -132,7 +127,6 @@ const handleRemove = async (index: number) => {
   await persistItems(items.value.filter((_, i) => i !== index));
 };
 
-// ── Labels ──
 const scopeTypeLabel = (type: ScopeType) =>
   type === "DATA_SOURCE" ? t("common.dataSource") : t("common.subject");
 
@@ -158,7 +152,6 @@ onMounted(() => {
 
 <template>
   <div v-loading="loading" class="flex flex-col gap-4">
-    <!-- Action Header Line -->
     <div
       class="flex items-center justify-end pb-2 border-b border-[var(--ep-border-color-lighter)]"
     >
@@ -172,13 +165,11 @@ onMounted(() => {
       </el-button>
     </div>
 
-    <!-- Empty -->
     <el-empty
       v-if="items.length === 0"
       :description="t('mcpService.dataScope.empty')"
     />
 
-    <!-- Scope list -->
     <div v-else class="flex flex-col gap-2">
       <div
         v-for="(item, index) in items"
@@ -233,7 +224,6 @@ onMounted(() => {
               class="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-[var(--ep-text-color-secondary)]"
             >
               <span>{{ t("mcpService.dataScope.accessMode") }}：</span>
-              <!-- DATA_SOURCE scope: interactive configuration pill -->
               <template v-if="item.scope_type === 'DATA_SOURCE'">
                 <button
                   type="button"
@@ -258,18 +248,12 @@ onMounted(() => {
                   <el-icon class="pill-icon"><Edit /></el-icon>
                 </button>
               </template>
-              <!-- SUBJECT scope: static informational badge -->
               <template v-else>
-                <el-tooltip
-                  :content="t('mcpService.dataScope.subjectScopeDesc')"
-                  placement="top"
-                >
-                  <span class="scope-access-pill static">
-                    <span class="pill-text">{{
-                      t("mcpService.dataScope.subjectScope")
-                    }}</span>
-                  </span>
-                </el-tooltip>
+                <span class="scope-access-pill static">
+                  <span class="pill-text">{{
+                    t("mcpService.dataScope.subjectScope")
+                  }}</span>
+                </span>
               </template>
             </div>
           </div>
@@ -289,14 +273,12 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- ── ScopePicker (shared selector) ── -->
     <ScopePicker
       v-model="addDialogVisible"
       :existing-items="items"
       @confirm="handleConfirmAdd"
     />
 
-    <!-- ── Access mode dialog ── -->
     <ScopeAccessDialog
       v-model="accessDialogVisible"
       :item="accessDialogItem"

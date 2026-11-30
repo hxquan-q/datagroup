@@ -15,7 +15,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** QUERY_METRIC tool parameters. */
 public record QueryMetricArgs(
     @NotNull(message = "is required") @NotBlank(message = "must not be blank")
     @JsonPropertyDescription("Metric ID, stable code, business name, or alias from search_semantics")

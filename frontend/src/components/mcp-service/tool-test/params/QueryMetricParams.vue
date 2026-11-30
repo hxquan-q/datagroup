@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import type { QueryMetricToolArguments } from "~/api/mcp-tool";
 
 const { t } = useI18n();
 
@@ -89,7 +90,7 @@ function validate() {
 
 defineExpose({
   validate: () => Promise.resolve(validate()),
-  getArgs: () => {
+  getArgs: (): QueryMetricToolArguments => {
     const metricArguments = parseMetricArguments();
     return {
       metric: form.metric.trim(),
@@ -140,11 +141,10 @@ defineExpose({
     </el-form-item>
     <template v-if="form.timeGrain">
       <el-form-item :label="t('mcpService.toolTest.trendStart')" required :error="errors.window">
-        <el-input v-model.trim="form.startTime" placeholder="2026-01-05" @input="errors.window = ''" />
+        <el-input v-model.trim="form.startTime" @input="errors.window = ''" />
       </el-form-item>
       <el-form-item :label="t('mcpService.toolTest.trendEnd')" required>
-        <el-input v-model.trim="form.endTime" placeholder="2026-02-09" @input="errors.window = ''" />
-        <div class="text-xs text-[var(--ep-text-color-secondary)]">{{ t('mcpService.toolTest.trendWindowHint') }}</div>
+        <el-input v-model.trim="form.endTime" @input="errors.window = ''" />
       </el-form-item>
     </template>
     <el-form-item :label="t('mcpService.toolTest.metricSort')">

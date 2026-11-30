@@ -100,7 +100,6 @@ export async function streamAssistantTurn(
   }
 }
 
-// ---- admin configuration ----
 
 export interface ProviderVO {
   id: string;

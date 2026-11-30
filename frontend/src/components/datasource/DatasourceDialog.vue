@@ -162,14 +162,7 @@ const handleCancel = () => {
     width="35%"
     :close-on-click-modal="false"
   >
-    <el-alert
-      v-if="errorMessage"
-      :title="errorMessage"
-      type="error"
-      show-icon
-      :closable="false"
-      class="mb-4"
-    />
+    <p v-if="errorMessage" role="alert" class="mb-4 text-sm text-[var(--ep-color-danger)]">{{ errorMessage }}</p>
 
     <DatasourceForm
       ref="formRef"

@@ -404,7 +404,6 @@ watch(focusedTableId, () => { rebuildLayout(); });
         <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full bg-[var(--ep-color-success)]"></i>{{ t("relation.graphKind.physical") }} {{ stats.physical }}</span>
         <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full bg-[var(--ep-color-warning)]"></i>{{ t("relation.graphKind.inferred") }} {{ stats.inferred }}</span>
         <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full bg-[var(--ep-color-primary)]"></i>{{ t("relation.graphKind.confirmed") }} {{ stats.confirmed }}</span>
-        <span class="hidden 2xl:inline">{{ t("relation.focusHint") }}</span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <el-input v-model="searchQuery" size="small" clearable :prefix-icon="Search" :placeholder="t('relation.searchTables')" class="w-56" />

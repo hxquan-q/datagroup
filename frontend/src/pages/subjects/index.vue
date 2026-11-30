@@ -30,7 +30,6 @@ const page = ref(listRoute.initial.page);
 const pageSize = ref(listRoute.initial.size);
 const total = ref(0);
 
-// 授权弹窗状态
 const authDialogVisible = ref(false);
 const authResourceId = ref("");
 
