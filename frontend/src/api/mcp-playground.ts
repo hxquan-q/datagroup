@@ -43,6 +43,8 @@ export async function streamPlaygroundChat(
   history: PlaygroundHistoryMessage[],
   callbacks: PlaygroundStreamCallbacks,
   signal?: AbortSignal,
+  modelId?: string,
+  reasoningEffort?: string,
 ): Promise<void> {
   const token = localStorage.getItem("access_token");
   const base = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
@@ -52,7 +54,7 @@ export async function streamPlaygroundChat(
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify({ message, history, model_id: modelId || undefined, reasoning_effort: reasoningEffort || undefined }),
     signal,
   });
   if (resp.status === 401) {
@@ -91,4 +93,27 @@ export async function streamPlaygroundChat(
       else if (name === "error") callbacks.onError(data);
     }
   }
+}
+
+export interface PlaygroundSessionVO {
+  id: string;
+  title: string;
+  transcript?: string;
+  updated_at?: string;
+}
+
+export async function listPlaygroundSessions(serviceId: string): Promise<PlaygroundSessionVO[]> {
+  return http.get(`/v1/mcp-services/${serviceId}/playground/sessions`) as unknown as Promise<PlaygroundSessionVO[]>;
+}
+
+export async function getPlaygroundSession(serviceId: string, sessionId: string): Promise<PlaygroundSessionVO> {
+  return http.get(`/v1/mcp-services/${serviceId}/playground/sessions/${sessionId}`) as unknown as Promise<PlaygroundSessionVO>;
+}
+
+export async function savePlaygroundSession(serviceId: string, title: string, transcript: string, sessionId?: string): Promise<{ id: string }> {
+  return http.post(`/v1/mcp-services/${serviceId}/playground/sessions`, { title, transcript, session_id: sessionId }) as unknown as Promise<{ id: string }>;
+}
+
+export async function deletePlaygroundSession(serviceId: string, sessionId: string): Promise<void> {
+  return http.delete(`/v1/mcp-services/${serviceId}/playground/sessions/${sessionId}`) as unknown as Promise<void>;
 }

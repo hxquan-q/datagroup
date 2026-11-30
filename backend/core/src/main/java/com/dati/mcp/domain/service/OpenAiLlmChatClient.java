@@ -95,10 +95,19 @@ public class OpenAiLlmChatClient implements LlmChatClient {
     @Override
     public ChatOutcome chatStreaming(List<Map<String, Object>> messages, List<ToolSpec> tools,
                                      java.util.function.Consumer<String> onDelta) {
+        return chatStreaming(messages, tools, onDelta, null);
+    }
+
+    @Override
+    public ChatOutcome chatStreaming(List<Map<String, Object>> messages, List<ToolSpec> tools,
+                                     java.util.function.Consumer<String> onDelta, String reasoningEffort) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("model", model);
         payload.put("messages", messages);
         payload.put("stream", true);
+        if (reasoningEffort != null && !reasoningEffort.isBlank()) {
+            payload.put("reasoning_effort", reasoningEffort);
+        }
         if (tools != null && !tools.isEmpty()) {
             payload.put("tools", tools.stream().map(spec -> Map.of(
                 "type", "function",

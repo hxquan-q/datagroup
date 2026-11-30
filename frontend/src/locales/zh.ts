@@ -77,6 +77,16 @@ export default {
     loginFailed: "登录失败",
   },
 
+  settings: {
+    nav: {
+      title: "系统设置",
+      networkAccess: "网络访问",
+      apiKeys: "API 密钥",
+      assistant: "AI 助手",
+      playground: "试炼场",
+    },
+  },
+
   common: {
     loading: "加载中...",
     noPermission: "没有权限执行此操作",
@@ -774,7 +784,25 @@ export default {
     publicOn: "已设为公开（所有人只读可见）",
   },
 
+  playgroundSettings: {
+    title: "试炼场设置",
+    subtitle: "试炼问答的默认行为（保存在本机）",
+    defaultModel: "默认模型",
+    defaultModelHint: "试炼场新会话默认使用的模型，可在对话输入区临时切换",
+    platformDefault: "平台默认",
+    thinkingStrength: "思考强度",
+    thinkingStrengthHint: "传递给支持该参数的模型；强度越高推理越充分但越慢",
+    low: "低",
+    medium: "中",
+    high: "高",
+  },
+
   playground: {
+    history: "历史",
+    noHistory: "暂无历史会话",
+    deleteSession: "删除",
+    modelPicker: "模型",
+    defaultModel: "默认模型",
     copy: "复制",
     retry: "重试",
     stop: "停止",

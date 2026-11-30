@@ -49,9 +49,11 @@ public class PlaygroundChatService {
     private final ToolDefinitionConverter toolDefinitionConverter;
     private final PublishedToolDispatcher dispatcher;
     private final PermissionService permissionService;
+    private final PlaygroundLlmClientFactory clientFactory;
     private final int maxRounds;
 
     public PlaygroundChatService(LlmChatClient llmClient,
+                                 PlaygroundLlmClientFactory clientFactory,
                                  McpServiceDAO mcpServiceDAO,
                                  McpActiveSnapshotCache snapshots,
                                  ToolDefinitionConverter toolDefinitionConverter,
@@ -59,6 +61,7 @@ public class PlaygroundChatService {
                                  PermissionService permissionService,
                                  @Value("${dati.llm.max-rounds:12}") int maxRounds) {
         this.llmClient = llmClient;
+        this.clientFactory = clientFactory;
         this.mcpServiceDAO = mcpServiceDAO;
         this.snapshots = snapshots;
         this.toolDefinitionConverter = toolDefinitionConverter;
@@ -92,13 +95,23 @@ public class PlaygroundChatService {
     /** Chat variant reporting each executed tool call as it completes, for streaming UIs. */
     public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message,
                                  java.util.function.Consumer<ToolTrace> onToolTrace) {
-        return chat(serviceId, history, message, onToolTrace, delta -> { });
+        return doChat(serviceId, history, message, null, null, onToolTrace, delta -> { });
     }
 
-    /** Streaming chat variant: also reports each content delta as it arrives. */
+    /** One chat turn with an explicit assistant model pick; null falls back to the default. */
     public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message,
+                                 String modelId, String reasoningEffort,
                                  java.util.function.Consumer<ToolTrace> onToolTrace,
                                  java.util.function.Consumer<String> onDelta) {
+        return doChat(serviceId, history, message, modelId, reasoningEffort, onToolTrace, onDelta);
+    }
+
+    private PlaygroundResult doChat(String serviceId, List<Map<String, String>> history, String message,
+                                    String modelId, String reasoningEffort,
+                                    java.util.function.Consumer<ToolTrace> onToolTrace,
+                                    java.util.function.Consumer<String> onDelta) {
+        LlmChatClient resolved = clientFactory == null ? null : clientFactory.create(modelId);
+        LlmChatClient llmClient = resolved != null ? resolved : this.llmClient;
         if (!llmClient.configured()) {
             throw new DatiException(ErrorCode.MS_LLM_NOT_CONFIGURED);
         }
@@ -125,7 +138,7 @@ public class PlaygroundChatService {
 
         List<ToolTrace> traces = new ArrayList<>();
         for (int round = 0; round < maxRounds; round++) {
-            LlmChatClient.ChatOutcome outcome = llmClient.chatStreaming(messages, tools, onDelta);
+            LlmChatClient.ChatOutcome outcome = llmClient.chatStreaming(messages, tools, onDelta, reasoningEffort);
             if (!outcome.toolCalls().isEmpty()) {
                 log.info("Playground round {}: {}", round, outcome.toolCalls().stream()
                     .map(LlmChatClient.ToolCall::name).toList());
