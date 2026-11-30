@@ -134,6 +134,13 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<false> },
       | never
     >,
+    '/playground': RouteRecordInfo<
+      '/playground',
+      '/playground',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/settings/api-keys': RouteRecordInfo<
       '/settings/api-keys',
       '/settings/api-keys',
@@ -328,6 +335,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/mcp-services/[id]/version.vue': {
       routes:
         | '/mcp-services/[id]/version'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/playground.vue': {
+      routes:
+        | '/playground'
       views:
         | never
       pathParamNames:
