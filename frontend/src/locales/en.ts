@@ -377,6 +377,7 @@ export default {
       query: { name: "Query data", prompt: "Query the selected MCP service for: " },
     },
     reasoningProgress: "Analyzing the request…",
+    reasoningComplete: "Request analyzed",
     welcomeDetailWithoutMcp: "Explore metric definitions and business terms.",
     emptyTitle: "Your semantic configuration assistant",
     title: "AI Semantic Assistant",

@@ -105,10 +105,9 @@ watch(
 watch(
   () => props.busy,
   (busy) => {
-    if (busy && nearLatest.value && !jump) {
-      following.value = true;
-      void nextTick(showLatest);
-    }
+    if (jump || !(busy ? nearLatest.value : following.value)) return;
+    following.value = true;
+    void nextTick(showLatest);
   },
 );
 useResizeObserver([viewport, content], () => {

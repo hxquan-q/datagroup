@@ -32,6 +32,7 @@ interface Props {
   rerunning: Set<string>;
   rerunResults: Record<string, AssistantResult[]>;
   fullPage?: boolean;
+  latest?: boolean;
   busy?: boolean;
   feedbackPending?: boolean;
   queriesDisabled?: boolean;
@@ -59,14 +60,13 @@ const { t } = useI18n();
     <Message
       v-if="turn.reply || (fullPage && (turn.trace?.reasoning || turn.trace?.tools.length))"
       from="assistant"
-      :class="fullPage ? 'max-w-full' : undefined"
+      :class="fullPage ? 'mt-3 max-w-full' : undefined"
     >
-      <MessageContent :class="fullPage ? 'w-full min-w-0' : undefined">
+      <MessageContent :class="fullPage ? 'w-full min-w-0 gap-3' : undefined">
         <ChatProcess
           v-if="fullPage && turn.trace && (turn.trace.reasoning || turn.trace.tools.length)"
           :reasoning="turn.trace.reasoning"
           :tools="turn.trace.tools"
-          class="mb-3"
         />
         <ChatRichResponse
           v-if="fullPage && turn.reply"
@@ -124,19 +124,13 @@ const { t } = useI18n();
       :conflict="conflicts.has(proposal.id)"
       @decide="emit('decide', proposal, $event)"
     />
-    <MessageActions v-if="fullPage" class="turn-actions text-muted-foreground">
-      <MessageAction v-if="turn.reply" :tooltip="t('assistantChat.copyReply')" @click="emit('copy')"
-        ><Copy :size="16"
-      /></MessageAction>
-      <MessageAction
-        :tooltip="t('assistantChat.retryTurn')"
-        :disabled="busy"
-        @click="emit('retry')"
-      >
-        <RotateCcw :size="16" />
-      </MessageAction>
-      <MessageAction :tooltip="t('assistantChat.editTurn')" :disabled="busy" @click="emit('edit')">
-        <Pencil :size="16" />
+    <MessageActions
+      v-if="fullPage"
+      class="turn-actions -ms-1.5 w-fit gap-0.5 text-muted-foreground motion-safe:transition-opacity"
+      :class="{ 'turn-actions--latest': latest }"
+    >
+      <MessageAction v-if="turn.reply" :tooltip="t('assistantChat.copyReply')" @click="emit('copy')">
+        <Copy :size="15" />
       </MessageAction>
       <template v-if="turn.reply_id && turn.reply">
         <MessageAction
@@ -145,7 +139,7 @@ const { t } = useI18n();
           :disabled="feedbackPending || busy"
           class="rating"
           @click="emit('feedback', 'UP')"
-          ><ThumbsUp :size="16"
+          ><ThumbsUp :size="15"
         /></MessageAction>
         <MessageAction
           :tooltip="t('assistantChat.dislike')"
@@ -153,9 +147,15 @@ const { t } = useI18n();
           :disabled="feedbackPending || busy"
           class="rating"
           @click="emit('feedback', 'DOWN')"
-          ><ThumbsDown :size="16"
+          ><ThumbsDown :size="15"
         /></MessageAction>
       </template>
+      <MessageAction :tooltip="t('assistantChat.retryTurn')" :disabled="busy" @click="emit('retry')">
+        <RotateCcw :size="15" />
+      </MessageAction>
+      <MessageAction :tooltip="t('assistantChat.editTurn')" :disabled="busy" @click="emit('edit')">
+        <Pencil :size="15" />
+      </MessageAction>
     </MessageActions>
   </article>
 </template>
@@ -182,7 +182,8 @@ const { t } = useI18n();
 }
 
 @media (hover: hover) {
-  .chat-turn:not(:hover, :focus-within) .turn-actions:not(:has([aria-pressed="true"])) {
+  .chat-turn:not(:hover, :focus-within)
+    .turn-actions:not(.turn-actions--latest, :has([aria-pressed="true"])) {
     opacity: 0;
   }
 }

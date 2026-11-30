@@ -68,6 +68,7 @@ const body = useTemplateRef<HTMLElement>("body");
 const headings = shallowRef<{ id: string; text: string; level: number }[]>([]);
 
 function readHeadings() {
+  if (props.streaming) return;
   const elements = body.value?.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6") ?? [];
   headings.value = Array.from(elements, (element, i) => {
     const id = `chat-heading-${namespace}-${i}`;
@@ -89,7 +90,23 @@ useMutationObserver(body, readHeadings, { childList: true, subtree: true, charac
 
 <template>
   <div class="chat-rich-response">
-    <details v-if="headings.length >= 2" class="answer-outline">
+    <div ref="body" class="answer-body">
+      <MessageResponse
+        :content="text"
+        :mode="streaming ? 'streaming' : 'static'"
+        :caret="streaming ? 'circle' : undefined"
+        :enable-animate="false"
+        :locale="locale"
+        :extensions="extensions"
+        :controls="controls"
+        :completion="completeChatMarkdown"
+        :parser-options="chatMarkdownOptions"
+        :previewers="previewers"
+        :image-options="{ referrerPolicy: 'no-referrer' }"
+        :link-options="{ favicon: false }"
+      />
+    </div>
+    <details v-if="!streaming && headings.length >= 2" class="answer-outline">
       <summary>{{ richT("outline") }}</summary>
       <nav :aria-label="richT('outline')">
         <ul>
@@ -105,20 +122,6 @@ useMutationObserver(body, readHeadings, { childList: true, subtree: true, charac
         </ul>
       </nav>
     </details>
-    <div ref="body" class="answer-body">
-      <MessageResponse
-        :content="text"
-        :mode="streaming ? 'streaming' : 'static'"
-        :locale="locale"
-        :extensions="extensions"
-        :controls="controls"
-        :completion="completeChatMarkdown"
-        :parser-options="chatMarkdownOptions"
-        :previewers="previewers"
-        :image-options="{ referrerPolicy: 'no-referrer' }"
-        :link-options="{ favicon: false }"
-      />
-    </div>
   </div>
 </template>
 
@@ -129,25 +132,27 @@ useMutationObserver(body, readHeadings, { childList: true, subtree: true, charac
 }
 
 .answer-outline {
-  margin-block-end: 12px;
-  padding: 8px 12px;
-  border-inline-start: 2px solid var(--ep-border-color);
-  border-radius: 0 6px 6px 0;
-  background: var(--ep-fill-color-light);
-  color: var(--ep-text-color-secondary);
+  margin-block-start: 0.75rem;
+  color: var(--muted-foreground);
   font-size: 13px;
 }
 
 .answer-outline summary {
   width: fit-content;
+  padding-block: 0.25rem;
   cursor: pointer;
+}
+
+.answer-outline summary:hover {
+  color: var(--foreground);
 }
 
 .answer-outline ul {
   max-height: 12rem;
   overflow: auto;
-  margin-block: 6px 0;
-  padding: 0;
+  margin-block: 0.25rem 0;
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 0.75rem;
   list-style: none;
 }
 
@@ -160,6 +165,46 @@ useMutationObserver(body, readHeadings, { childList: true, subtree: true, charac
 
 .answer-outline a:hover {
   text-decoration: underline;
+}
+
+.answer-body :deep(.stream-markdown) {
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.answer-body :deep([data-stream-markdown="p"]) {
+  margin-block: 0.75em;
+}
+
+.answer-body :deep([data-stream-markdown="p"]:is(li *, td *, th *)) {
+  margin-block: 0;
+}
+
+.answer-body :deep([data-stream-markdown^="heading-"]) {
+  margin-block: 1.25em 0.45em;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.answer-body :deep([data-stream-markdown="heading-1"]) {
+  font-size: 1.3125rem;
+}
+
+.answer-body :deep([data-stream-markdown="heading-2"]) {
+  font-size: 1.125rem;
+}
+
+.answer-body :deep([data-stream-markdown="blockquote"]) {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 0.875rem;
+  font-style: normal;
+}
+
+.answer-body :deep([data-stream-markdown="caret"]) {
+  color: var(--muted-foreground);
+  font-size: 0.67em;
+  vertical-align: 0.12em;
 }
 
 .answer-body :deep([id^="chat-heading-"]) {

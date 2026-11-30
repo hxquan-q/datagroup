@@ -1,15 +1,11 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { useIntervalFn } from "@vueuse/core";
-import { Check, LoaderCircle, X } from "@lucide/vue";
+import { Check, ChevronDown, LoaderCircle, X } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantToolEvent, AssistantTrace } from "~/api/assistantChat";
-import {
-  ChainOfThought,
-  ChainOfThoughtContent,
-  ChainOfThoughtHeader,
-  ChainOfThoughtStep,
-} from "~/components/ai-elements/chain-of-thought";
+import { ChainOfThoughtStep } from "~/components/ai-elements/chain-of-thought";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 
 const props = defineProps<{
   reasoning: string | null;
@@ -51,20 +47,26 @@ function formatArguments(value: string) {
 </script>
 
 <template>
-  <ChainOfThought
-    v-if="active || reasoning || tools.length"
-    v-model="open"
-    class="min-w-0 max-w-none rounded-lg border border-border px-3 py-2"
-  >
-    <ChainOfThoughtHeader class="min-h-7">
-      {{ seconds ? t("assistantChat.thinkingTime", { seconds }) : t("assistantChat.process") }}
-    </ChainOfThoughtHeader>
-    <ChainOfThoughtContent>
-      <p
-        v-if="reasoning || (active && !tools.length)"
-        class="whitespace-pre-wrap break-words text-sm text-muted-foreground"
-      >
-        {{ t("assistantChat.reasoningProgress") }}
+  <Collapsible v-if="reasoning || tools.length" v-model:open="open" class="min-w-0">
+    <CollapsibleTrigger
+      class="flex min-h-8 w-full items-center justify-between gap-3 rounded-sm text-start text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      <span>
+        {{ active ? t("assistantChat.thinking") : t("assistantChat.process") }}
+        <span v-if="seconds" class="ms-2 font-normal tabular-nums">
+          {{ t("assistantChat.thinkingTime", { seconds }) }}
+        </span>
+      </span>
+      <ChevronDown
+        :size="15"
+        :class="{ 'rotate-180': open }"
+        class="shrink-0 motion-safe:transition-transform"
+        aria-hidden="true"
+      />
+    </CollapsibleTrigger>
+    <CollapsibleContent class="my-1 space-y-3 border-s border-border ps-3">
+      <p v-if="reasoning" class="break-words text-[13px] text-muted-foreground">
+        {{ active ? t("assistantChat.reasoningProgress") : t("assistantChat.reasoningComplete") }}
       </p>
       <ChainOfThoughtStep
         v-for="tool in tools"
@@ -81,7 +83,7 @@ function formatArguments(value: string) {
             .filter(Boolean)
             .join(' · ')
         "
-        class="[&>div:last-child]:min-w-0"
+        class="motion-reduce:animate-none [&>div:last-child]:min-w-0"
       >
         <template #icon>
           <LoaderCircle v-if="!tool.status" :size="16" class="motion-safe:animate-spin" />
@@ -104,6 +106,9 @@ function formatArguments(value: string) {
           </template>
         </details>
       </ChainOfThoughtStep>
-    </ChainOfThoughtContent>
-  </ChainOfThought>
+    </CollapsibleContent>
+  </Collapsible>
+  <p v-else-if="active" class="min-h-8 py-1.5 text-[13px] text-muted-foreground" role="status">
+    {{ t("assistantChat.thinking") }}
+  </p>
 </template>
