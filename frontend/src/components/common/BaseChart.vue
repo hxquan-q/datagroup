@@ -11,7 +11,7 @@ use([CanvasRenderer, GridComponent, TooltipComponent, LegendComponent]);
 const props = withDefaults(
   defineProps<{
     option: EChartsCoreOption;
-    variant: "bar" | "bar-line";
+    variant: "bar" | "bar-line" | "line" | "pie" | "scatter";
     height?: string;
     loading?: boolean;
   }>(),
@@ -30,8 +30,12 @@ watch(
       cancelled = true;
     });
     ready.value = false;
-    const { BarChart, LineChart } = await import("echarts/charts");
-    use(variant === "bar-line" ? [BarChart, LineChart] : [BarChart]);
+    const { BarChart, LineChart, PieChart, ScatterChart } = await import("echarts/charts");
+    if (variant === "bar-line") use([BarChart, LineChart]);
+    else if (variant === "line") use([LineChart]);
+    else if (variant === "pie") use([PieChart]);
+    else if (variant === "scatter") use([ScatterChart]);
+    else use([BarChart]);
     if (!cancelled) ready.value = true;
   },
   { immediate: true },

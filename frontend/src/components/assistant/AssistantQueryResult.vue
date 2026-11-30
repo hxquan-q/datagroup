@@ -1,50 +1,124 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { EChartsOption } from "echarts";
+import { Download } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantResult } from "~/api/assistantChat";
-import { selectQueryBar } from "~/components/chat/rich/queryResultChart";
+import { recommendQueryChart } from "~/components/chat/rich/queryResultChart";
 import BaseChart from "~/components/common/BaseChart.vue";
+import { downloadQueryResultCsv } from "./queryResultExport";
 
 const { t } = useI18n();
-const props = defineProps<{ result: AssistantResult }>();
-const chart = computed(() => selectQueryBar(props.result));
+const props = defineProps<{ result: AssistantResult; question?: string }>();
+const chart = computed(() => recommendQueryChart(props.result, props.question));
+const variant = computed(() => {
+  if (!chart.value) return "bar";
+  return chart.value.type === "scatter" ? "scatter" : chart.value.type;
+});
+const caption = computed(() => {
+  if (!chart.value) return "";
+  const current = chart.value;
+  const summary =
+    current.type === "scatter"
+      ? `${current.xMeasure} · ${current.yMeasure}`
+      : current.type === "pie"
+        ? `${current.measure} · ${current.dimension}`
+        : current.type === "bar" && current.transposed
+          ? t("assistantChat.metricComparison")
+          : `${current.series.map((series) => series.measure).join(" / ")} · ${current.dimension}`;
+  const count =
+    current.type === "scatter"
+      ? current.points.length
+      : current.type === "pie"
+        ? current.labels.length
+        : current.categories.length;
+  return t("assistantChat.chartRows", {
+    summary,
+    count,
+    total: props.result.rows.length,
+  });
+});
+const height = computed(() => {
+  if (chart.value?.type !== "bar") return "280px";
+  return `${Math.min(430, chart.value.categories.length * 30 + 70)}px`;
+});
 const option = computed<EChartsOption>(() => {
-  if (!chart.value) return {};
-  const { labels, measure, values } = chart.value;
+  const current = chart.value;
+  if (!current) return {};
+  if (current.type === "scatter") {
+    return {
+      animation: false,
+      grid: { top: 20, right: 24, bottom: 34, left: 48 },
+      tooltip: { trigger: "item", confine: true },
+      xAxis: { type: "value", name: current.xMeasure, scale: true },
+      yAxis: { type: "value", name: current.yMeasure, scale: true },
+      series: [{ type: "scatter", data: current.points, symbolSize: 9 }],
+    };
+  }
+  if (current.type === "pie") {
+    return {
+      animation: false,
+      tooltip: { trigger: "item", confine: true },
+      legend: { bottom: 0, type: "scroll" },
+      series: [
+        {
+          type: "pie",
+          name: current.measure,
+          radius: ["38%", "66%"],
+          center: ["50%", "46%"],
+          data: current.labels.map((name, index) => ({ name, value: current.values[index] })),
+        },
+      ],
+    };
+  }
+  if (current.type === "line") {
+    return {
+      animation: false,
+      grid: { top: 20, right: 24, bottom: 34, left: 48 },
+      tooltip: { trigger: "axis", confine: true },
+      legend: current.series.length > 1 ? { bottom: 0, type: "scroll" } : undefined,
+      xAxis: { type: "category", data: current.categories, boundaryGap: false },
+      yAxis: { type: "value" },
+      series: current.series.map((series) => ({
+        type: "line",
+        name: series.measure,
+        data: series.values,
+        showSymbol: current.categories.length <= 24,
+        symbolSize: 5,
+      })),
+    };
+  }
   return {
     animation: false,
-    grid: { top: 12, right: 18, bottom: 6, left: 8, outerBoundsMode: "same" },
-    tooltip: {
-      trigger: "axis",
-      axisPointer: { type: "shadow" },
-      renderMode: "richText",
-      confine: true,
-    },
-    xAxis: {
-      type: "value",
-    },
+    grid: { top: 12, right: 24, bottom: 8, left: 8, outerBoundsMode: "same" },
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, confine: true },
+    legend: current.series.length > 1 ? { bottom: 0, type: "scroll" } : undefined,
+    xAxis: { type: "value" },
     yAxis: {
       type: "category",
-      data: labels,
+      data: current.categories,
       inverse: true,
       axisLabel: { width: 96, overflow: "truncate" },
     },
-    series: [
-      {
-        type: "bar",
-        name: measure,
-        data: values,
-        barMaxWidth: 20,
-      },
-    ],
+    series: current.series.map((series) => ({
+      type: "bar",
+      name: series.measure,
+      data: series.values,
+      barMaxWidth: 20,
+    })),
   };
 });
 </script>
 
 <template>
   <section class="query-result">
-    <h3>{{ t("assistantChat.queryResult") }}</h3>
+    <header class="result-header">
+      <h3>{{ t("assistantChat.queryResult") }}</h3>
+      <button type="button" class="export-button" @click="downloadQueryResultCsv(result)">
+        <Download :size="14" />
+        <span>{{ t("assistantChat.exportCsv") }}</span>
+      </button>
+    </header>
     <p v-if="!result.rows.length">{{ t("assistantChat.emptyResult") }}</p>
     <template v-else>
       <div
@@ -68,13 +142,8 @@ const option = computed<EChartsOption>(() => {
       </div>
       <p v-if="result.truncated">{{ t("assistantChat.truncated") }}</p>
       <figure v-if="chart">
-        <figcaption>{{ chart.measure }} · {{ chart.category }}</figcaption>
-        <BaseChart
-          variant="bar"
-          :option="option"
-          :height="`${chart.labels.length * 30 + 60}px`"
-          aria-hidden="true"
-        />
+        <figcaption>{{ caption }}</figcaption>
+        <BaseChart :variant="variant" :option="option" :height="height" aria-hidden="true" />
       </figure>
     </template>
   </section>
@@ -88,11 +157,31 @@ const option = computed<EChartsOption>(() => {
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--ep-border-color-light);
-  border-radius: 8px;
+  border-radius: 6px;
+}
+.result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .query-result h3 {
   font-size: 14px;
   font-weight: 600;
+}
+.export-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  padding: 2px 0;
+  color: var(--ep-color-primary);
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+.export-button:hover {
+  color: var(--ep-color-primary-light-3);
 }
 .query-result p,
 figcaption {

@@ -1,86 +1,176 @@
 import { describe, expect, it } from "vitest";
 import type { AssistantResult } from "~/api/assistantChat";
-import { selectQueryBar } from "../queryResultChart";
+import { recommendQueryChart } from "../queryResultChart";
 
-const select = (columns: string[], rows: AssistantResult["rows"]) =>
-  selectQueryBar({ columns, rows, truncated: false });
+const result = (columns: string[], rows: AssistantResult["rows"]): AssistantResult => ({
+  columns,
+  rows,
+  truncated: false,
+});
 
-describe("query result charts", () => {
-  it("plots all categorical values, including zero and negative measures", () => {
+describe("query result chart recommendation", () => {
+  it("uses a line chart for a temporal trend and orders the axis", () => {
     expect(
-      select(
-        ["plant_id", "Plant", "Output"],
-        [
-          [1, "Taipei", 100],
-          [2, "Taichung", 0],
-          [3, "Tainan", -20],
-        ],
+      recommendQueryChart(
+        result(
+          ["day", "output", "target"],
+          [
+            ["2026-01-03", 30, 32],
+            ["2026-01-01", 10, 12],
+            ["2026-01-02", 20, 22],
+          ],
+        ),
+        "查看产量趋势",
       ),
     ).toEqual({
-      measure: "Output",
-      category: "Plant",
-      labels: ["Taipei", "Taichung", "Tainan"],
-      values: [100, 0, -20],
+      type: "line",
+      dimension: "day",
+      categories: ["2026-01-01", "2026-01-02", "2026-01-03"],
+      series: [
+        { measure: "output", values: [10, 20, 30] },
+        { measure: "target", values: [12, 22, 32] },
+      ],
+      sampled: false,
     });
   });
 
+  it("uses a pie chart only when the question asks for composition", () => {
+    expect(
+      recommendQueryChart(
+        result(
+          ["plant", "output"],
+          [
+            ["Taichung", 30],
+            ["Taipei", 70],
+          ],
+        ),
+        "各厂区产量占比",
+      ),
+    ).toEqual({
+      type: "pie",
+      dimension: "plant",
+      measure: "output",
+      labels: ["Taipei", "Taichung"],
+      values: [70, 30],
+      sampled: false,
+    });
+
+    expect(
+      recommendQueryChart(
+        result(
+          ["plant", "output"],
+          [
+            ["Taichung", 30],
+            ["Taipei", 70],
+          ],
+        ),
+      )?.type,
+    ).toBe("bar");
+  });
+
+  it("falls back to a bar chart when composition values cannot form a pie", () => {
+    expect(
+      recommendQueryChart(
+        result(
+          ["plant", "balance"],
+          [
+            ["A", -1],
+            ["B", 2],
+          ],
+        ),
+        "占比",
+      )?.type,
+    ).toBe("bar");
+  });
+
+  it("uses a scatter chart when the question asks about measure correlation", () => {
+    expect(
+      recommendQueryChart(
+        result(
+          ["temperature", "defects"],
+          [
+            [31, 5],
+            [22, 2],
+          ],
+        ),
+        "温度和缺陷数的相关性",
+      ),
+    ).toEqual({
+      type: "scatter",
+      xMeasure: "temperature",
+      yMeasure: "defects",
+      points: [
+        [31, 5],
+        [22, 2],
+      ],
+      sampled: false,
+    });
+  });
+
+  it("transposes a single row of KPI measures into a comparison chart", () => {
+    expect(recommendQueryChart(result(["total", "passed", "failed"], [[100, 96, 4]]))).toEqual({
+      type: "bar",
+      dimension: "metric",
+      transposed: true,
+      categories: ["total", "passed", "failed"],
+      series: [{ measure: "value", values: [100, 96, 4] }],
+      sampled: false,
+    });
+  });
+
+  it("ranks categorical comparisons and caps dense axes", () => {
+    const rows: AssistantResult["rows"] = Array.from({ length: 18 }, (_, index) => [
+      `Line ${index + 1}`,
+      index,
+    ]);
+    const chart = recommendQueryChart(result(["line", "output"], rows), "产量排名");
+    expect(chart?.type).toBe("bar");
+    if (chart?.type !== "bar") throw new Error("expected bar chart");
+    expect(chart.categories).toHaveLength(15);
+    expect(chart.categories[0]).toBe("Line 18");
+    expect(chart.series[0].values[0]).toBe(17);
+    expect(chart.sampled).toBe(true);
+  });
+
+  it("ignores measures containing non-finite values instead of blocking valid measures", () => {
+    const chart = recommendQueryChart(
+      result(
+        ["plant", "output", "target"],
+        [
+          ["A", 1, 2],
+          ["B", 3, Number.NaN],
+        ],
+      ),
+    );
+    expect(chart?.type).toBe("bar");
+    if (chart?.type !== "bar") throw new Error("expected bar chart");
+    expect(chart.series).toEqual([{ measure: "output", values: [3, 1] }]);
+  });
+
   it.each([
-    [
-      ["plantId", "Plant"],
-      [
-        [1, "A"],
-        [2, "B"],
-      ],
-    ],
-    [
-      ["id", "Plant"],
-      [
-        [1, "A"],
-        [2, "B"],
-      ],
-    ],
-    [["Measure"], [[1], [2]]],
-    [
-      ["Plant", "Output"],
+    result(
+      ["plant", "output"],
       [
         ["A", 1],
-        [" A ", 2],
+        ["A", 2],
       ],
-    ],
-    [
-      ["Plant", "Output"],
+    ),
+    result(
+      ["plant", "output"],
       [
         ["A", 1],
         ["B", null],
       ],
-    ],
-    [
-      ["Plant", "Output"],
-      [
-        ["A", 1],
-        ["B", Number.NaN],
-      ],
-    ],
-    [
-      ["Plant", "Output", "Target"],
-      [
-        ["A", 1, 2],
-        ["B", 3, 4],
-      ],
-    ],
-    [
-      ["Plant", "Line", "Output"],
+    ),
+    result(
+      ["plant", "line", "output"],
       [
         ["A", "L1", 2],
         ["B", "L2", 4],
       ],
-    ],
-    [["Plant", "Output"], [["A", 1]]],
-    [["Plant", "Output"], Array.from({ length: 13 }, (_, i) => [`Plant ${i}`, i])],
-  ] satisfies [string[], AssistantResult["rows"]][])(
-    "keeps ambiguous results as tables: %s",
-    (columns, rows) => {
-      expect(select(columns, rows)).toBeUndefined();
-    },
-  );
+    ),
+    result(["measure"], [[1], [2]]),
+  ] satisfies AssistantResult[])("keeps ambiguous or unsafe results as tables: %#", (input) => {
+    expect(recommendQueryChart(input, "占比")).toBeUndefined();
+  });
 });

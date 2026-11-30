@@ -488,7 +488,9 @@ export default {
     rerunQuery: "重新运行查询",
     emptyResult: "没有匹配的结果。",
     truncated: "仅显示部分结果。",
-    chart: "{measure} · 前 12 行",
+    exportCsv: "导出 CSV",
+    metricComparison: "指标对比",
+    chartRows: "{summary} · {count}/{total} 行",
     prompts: {
       subject: { first: "此主题有哪些指标？", second: "解释此主题的业务术语" },
       service: { first: "此服务可以查询哪些指标？", second: "帮我运行受治理的指标查询" },
