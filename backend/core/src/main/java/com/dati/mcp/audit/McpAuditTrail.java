@@ -156,14 +156,14 @@ public class McpAuditTrail {
             this.version = version;
             this.channel = channel;
             this.subjectId = subjectId;
-            this.name = limit(name, 128);
+            this.name = McpAuditStore.toolName(name);
             var user = RequestContext.getUser();
             principalType = user == null ? "ANONYMOUS" : user.getApiKeyId() == null ? "USER_JWT" : "API_KEY";
             principalId = user == null ? null : user.getApiKeyId() == null ? user.getId() : user.getApiKeyId();
         }
 
         public void tool(String name) {
-            this.name = limit(name, 128);
+            this.name = McpAuditStore.toolName(name);
         }
 
         public void failure(String error) {
