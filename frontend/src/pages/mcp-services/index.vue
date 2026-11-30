@@ -199,61 +199,12 @@ onMounted(() => {
       </div>
     </div>
 
-    <div v-if="viewMode === 'cards'" class="flex flex-col gap-4">
-      <div class="card-toolbar-surface">
-        <ListToolbar
-          v-model="searchKeyword"
-          :placeholder="t('mcpService.searchPlaceholder')"
-          @search="handleSearch"
-          @clear="handleSearch"
-        >
-          <el-select
-            v-model="statusFilter"
-            :placeholder="t('mcpService.status.all')"
-            clearable
-            class="toolbar-status"
-            @change="handleSearch"
-          >
-            <el-option
-              v-for="opt in statusOptions"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-            />
-          </el-select>
-          <el-button v-if="activeFilters > 0" link @click="handleClearSearch">
-            {{ t("common.clear") }}
-          </el-button>
-        </ListToolbar>
-      </div>
-      <div v-loading="loading">
-        <McpServiceCardGrid
-          :services="serviceList"
-          :has-filter="activeFilters > 0"
-          @detail="handleDetail"
-        />
-      </div>
-      <div v-if="total > 0" class="card-pagination-bar">
-        <span class="total-text">{{ t("common.total", { total }) }}</span>
-        <el-pagination
-          layout="sizes, prev, pager, next"
-          :disabled="loading"
-          :current-page="page"
-          :page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          @current-change="handlePageChange"
-          @size-change="handlePageSizeChange"
-        />
-      </div>
-    </div>
-
     <DataTableShell
-      v-else
       :loading="loading"
       :total="total"
       :page="page"
       :page-size="pageSize"
+      :frameless="viewMode === 'cards'"
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >
@@ -283,7 +234,14 @@ onMounted(() => {
           </el-button>
         </ListToolbar>
       </template>
+      <McpServiceCardGrid
+        v-if="viewMode === 'cards'"
+        :services="serviceList"
+        :has-filter="activeFilters > 0"
+        @detail="handleDetail"
+      />
       <McpServiceTable
+        v-else
         :data="serviceList"
         :has-filter="activeFilters > 0"
         @detail="handleDetail"
@@ -338,27 +296,5 @@ onMounted(() => {
 .view-toggle-btn.active {
   background: var(--ep-color-primary-light-9);
   color: var(--ep-color-primary);
-}
-
-.card-toolbar-surface {
-  padding: 14px 16px;
-  border: 1px solid var(--xiaoai-surface-border);
-  border-radius: var(--xiaoai-surface-radius);
-  background: var(--ep-bg-color);
-  box-shadow: var(--xiaoai-surface-shadow);
-}
-
-.card-pagination-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 2px;
-}
-
-.total-text {
-  color: var(--ep-text-color-secondary);
-  font-size: 14px;
 }
 </style>
