@@ -31,6 +31,7 @@ declare module 'vue' {
     CustomToolDialog: typeof import('./components/mcp-service/CustomToolDialog.vue')['default']
     CustomToolList: typeof import('./components/mcp-service/CustomToolList.vue')['default']
     DataScopeTab: typeof import('./components/mcp-service/DataScopeTab.vue')['default']
+    DatasourceCardGrid: typeof import('./components/datasource/DatasourceCardGrid.vue')['default']
     DatasourceDialog: typeof import('./components/datasource/DatasourceDialog.vue')['default']
     DatasourceForm: typeof import('./components/datasource/DatasourceForm.vue')['default']
     DatasourceTable: typeof import('./components/datasource/DatasourceTable.vue')['default']
@@ -129,6 +130,7 @@ declare module 'vue' {
     SqlExecutionResult: typeof import('./components/mcp-service/tool-test/results/SqlExecutionResult.vue')['default']
     SqlSecurityConfig: typeof import('./components/mcp-service/SqlSecurityConfig.vue')['default']
     SqlTemplateEditor: typeof import('./components/common/editors/SqlTemplateEditor.vue')['default']
+    SubjectCardGrid: typeof import('./components/subject/SubjectCardGrid.vue')['default']
     SubjectDialog: typeof import('./components/subject/SubjectDialog.vue')['default']
     SubjectTable: typeof import('./components/subject/SubjectTable.vue')['default']
     SubjectTableList: typeof import('./components/subject/SubjectTableList.vue')['default']
@@ -146,6 +148,7 @@ declare module 'vue' {
     UpsertTermParams: typeof import('./components/mcp-service/tool-test/params/UpsertTermParams.vue')['default']
     UsageStatsTab: typeof import('./components/mcp-service/UsageStatsTab.vue')['default']
     ValidationCaseList: typeof import('./components/subject/ValidationCaseList.vue')['default']
+    ViewModeToggle: typeof import('./components/common/ViewModeToggle.vue')['default']
   }
   export interface GlobalDirectives {
     vLoading: typeof import('element-plus/es')['ElLoadingDirective']

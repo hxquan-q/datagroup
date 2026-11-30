@@ -131,6 +131,10 @@ export default {
     discard: "Discard changes",
     breadcrumbs: "Breadcrumb",
     noSearchResults: "No results match your search",
+    tableUnit: "tables",
+    viewToggle: "View switcher",
+    viewTable: "Table view",
+    viewCards: "Card view",
     lastModifiedAt: "Last modified: {time}",
 
     // Common Fields

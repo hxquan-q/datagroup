@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -45,4 +46,12 @@ public interface SubjectTableDAO extends JpaRepository<SubjectTablePO, String> {
             @Param("subjectId") String subjectId,
             @Param("keyword") @Nullable String keyword,
             Pageable pageable);
+
+    @Query("""
+            SELECT st.subjectId, COUNT(st)
+            FROM SubjectTablePO st
+            WHERE st.subjectId IN :subjectIds
+            GROUP BY st.subjectId
+            """)
+    List<Object[]> countBySubjectIdIn(@Param("subjectIds") Collection<String> subjectIds);
 }

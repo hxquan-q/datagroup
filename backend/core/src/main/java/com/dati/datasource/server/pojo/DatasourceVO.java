@@ -17,4 +17,6 @@ public class DatasourceVO extends BaseResourceVO {
 
     private String defaultSchema;
 
+    private long tableCount;
+
 }
