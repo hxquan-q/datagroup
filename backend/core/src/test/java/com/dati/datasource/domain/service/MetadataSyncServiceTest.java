@@ -51,6 +51,8 @@ class MetadataSyncServiceTest {
     private MetadataSyncLogDAO metadataSyncLogDAO;
     @Mock
     private PermissionService permissionService;
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher events;
 
     @InjectMocks
     private MetadataSyncService metadataSyncService;
@@ -93,6 +95,7 @@ class MetadataSyncServiceTest {
         assertThat(log.getChangesJson()).contains("COLUMN_REMOVED", "legacy");
         assertThat(log.getChangesJson()).contains("COLUMN_TYPE_CHANGED", "qty");
         verify(metadataSyncLogDAO).save(any(MetadataSyncLogPO.class));
+        verify(events).publishEvent(new DatasourceRefreshedEvent("ds-1"));
     }
 
     @Test
@@ -119,7 +122,7 @@ class MetadataSyncServiceTest {
             mock(SemanticIndexService.class), permissionService, mock(TermRelationDAO.class),
             mock(TableRelationDAO.class), structureSync, mock(ColumnValueDAO.class));
         MetadataSyncService metadataSync = new MetadataSyncService(dataSourceDAO, tableInfoDAO, columnInfoDAO,
-            columns, metadataSyncLogDAO, permissionService);
+            columns, metadataSyncLogDAO, permissionService, events);
 
         table.setSchema("public");
         when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(table));

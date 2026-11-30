@@ -1,22 +1,39 @@
 package com.dati.mcp.server.endpoint;
 
 import com.dati.base.RequestContext;
+import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
+import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.model.ToolConfig.ParamSqlConfig;
+import com.dati.mcp.domain.service.PublishedMetricResolver;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
+import com.dati.mcp.domain.service.SnapshotCacheScope;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.domain.service.ToolResultCache;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.mcp.server.converter.ToolDefinitionConverter;
 import com.dati.mcp.server.converter.PromptDefinitionConverter;
 import com.dati.mcp.server.converter.ToolResultConverter;
+import com.dati.mcp.server.pojo.BatchExecution;
+import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.ToolTestData;
+import com.dati.permission.domain.service.PermissionService;
+import com.dati.permission.repository.dao.UserDataGrantDAO;
+import com.dati.permission.repository.po.UserDataGrantPO;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.time.DateTimeException;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * JSON-RPC method dispatch for the MCP endpoint. Stateless: every request is
@@ -33,18 +50,22 @@ public class McpProtocolHandler {
     private final ToolResultConverter toolResultConverter;
     private final PromptDefinitionConverter promptDefinitionConverter;
     private final ToolResultCache resultCache;
+    private final PermissionService permissions;
+    private final UserDataGrantDAO dataGrants;
     private final McpJsonMapper jsonMapper = McpJsonDefaults.getMapper();
 
     public McpProtocolHandler(ToolDefinitionConverter toolDefinitionConverter,
                               PublishedToolDispatcher dispatcher,
                               ToolResultConverter toolResultConverter,
                               PromptDefinitionConverter promptDefinitionConverter,
-                              ToolResultCache resultCache) {
+                              ToolResultCache resultCache, PermissionService permissions, UserDataGrantDAO dataGrants) {
         this.toolDefinitionConverter = toolDefinitionConverter;
         this.dispatcher = dispatcher;
         this.toolResultConverter = toolResultConverter;
         this.promptDefinitionConverter = promptDefinitionConverter;
         this.resultCache = resultCache;
+        this.permissions = permissions;
+        this.dataGrants = dataGrants;
     }
 
     public McpSchema.JSONRPCResponse handle(McpServicePO service,
@@ -121,9 +142,69 @@ public class McpProtocolHandler {
                 new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, "Unknown tool: " + name, null));
         }
         Map<String, Object> arguments = callReq.arguments() == null ? Map.of() : callReq.arguments();
-        ToolTestData data = resultCache.getOrExecute(serviceId, versionNumber, RequestContext.currentUserId(),
-            tool.toolType(), name, arguments, () -> dispatcher.execute(serviceId, content, tool, arguments, null, ignored -> true));
+        var user = RequestContext.getUser();
+        String source = null;
+        if ((tool.toolType() == McpToolType.EXECUTE_SQL || tool.toolType() == McpToolType.EXECUTE_QUERY_BATCH)
+            && arguments.get("data_source_id") instanceof String requestedSource) {
+            source = requestedSource;
+        }
+        ZoneId metricZone = ZoneOffset.UTC;
+        boolean unrestricted = user == null || permissions.isAdmin(user.getName());
+        List<String> rowGrants = List.of();
+        if (tool.config() instanceof ParamSqlConfig config) {
+            source = config.getDataSourceId();
+        } else if (tool.toolType() == McpToolType.QUERY_METRIC && arguments.get("metric") instanceof String reference
+            && content.getMetrics() != null) {
+            var metric = PublishedMetricResolver.resolve(content.getMetrics(), reference);
+            source = metric.dataSourceId();
+            if (metric.timeZone() != null && !metric.timeZone().isBlank()) {
+                try {
+                    metricZone = ZoneId.of(metric.timeZone().strip());
+                } catch (DateTimeException ignored) {
+                    metricZone = ZoneOffset.UTC;
+                }
+            }
+            if (!unrestricted && metric.permissionDimension() != null && !metric.permissionDimension().isBlank()) {
+                rowGrants = dataGrants.findByUserIdAndGrantKeyAndDataSourceId(
+                    user.getId(), metric.permissionDimension(), source).stream().map(UserDataGrantPO::getGrantValue)
+                    .distinct().sorted().toList();
+            }
+        }
+        String permissionScope = user == null ? "anonymous" :
+            JsonUtils.toJson(Arrays.asList(user.getName(), user.getDisplayName(), unrestricted, rowGrants));
+        var scope = new ToolResultCache.Scope(serviceId, versionNumber, user == null ? null : user.getId(),
+            permissionScope, SnapshotCacheScope.subjects(content),
+            source == null ? SnapshotCacheScope.datasources(content) : Set.of(source));
+        ToolTestData data = resultCache.getOrExecute(scope, tool.toolType(), name, arguments,
+            metricZone, () -> dispatcher.execute(serviceId, content, tool, arguments, null, ignored -> true));
+        if (tool.toolType() == McpToolType.EXECUTE_SQL || tool.toolType() == McpToolType.EXECUTE_QUERY_BATCH) {
+            data = withRequestedSql(data, arguments);
+        }
         return McpSchema.JSONRPCResponse.result(request.id(), toolResultConverter.toResult(data));
+    }
+
+    private ToolTestData withRequestedSql(ToolTestData data, Map<String, Object> arguments) {
+        if (data instanceof SqlExecution execution && arguments.get("sql") instanceof String sql) {
+            return withRequestedSql(execution, sql);
+        }
+        if (data instanceof BatchExecution batch && arguments.get("statements") instanceof List<?> statements
+            && statements.size() == batch.steps().size()) {
+            var steps = new ArrayList<BatchExecution.StepResult>(statements.size());
+            for (int i = 0; i < statements.size(); i++) {
+                var step = batch.steps().get(i);
+                if (step.success() && statements.get(i) instanceof String sql && !sql.equals(step.sql())) {
+                    step = new BatchExecution.StepResult(sql, true, withRequestedSql(step.execution(), sql), null);
+                }
+                steps.add(step);
+            }
+            return new BatchExecution(steps);
+        }
+        return data;
+    }
+
+    private SqlExecution withRequestedSql(SqlExecution execution, String sql) {
+        return sql.equals(execution.executedSql()) ? execution :
+            new SqlExecution(sql, execution.results(), execution.bindings(), execution.usedParameters());
     }
 
     private McpSchema.JSONRPCResponse handlePromptsList(McpServiceSnapshot.SnapshotContent content,

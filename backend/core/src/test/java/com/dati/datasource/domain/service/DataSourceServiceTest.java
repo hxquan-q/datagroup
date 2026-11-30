@@ -63,6 +63,9 @@ class DataSourceServiceTest {
     private TableService tableService;
 
     @Mock
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    @Mock
     private JdbcMetaService jdbcMetaService;
 
     @Mock

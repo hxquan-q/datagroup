@@ -16,6 +16,7 @@ import com.dati.datasource.repository.po.MetadataSyncLogPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -40,16 +41,19 @@ public class MetadataSyncService {
     private final ColumnService columnService;
     private final MetadataSyncLogDAO metadataSyncLogDAO;
     private final PermissionService permissionService;
+    private final ApplicationEventPublisher events;
 
     public MetadataSyncService(DataSourceDAO dataSourceDAO, TableInfoDAO tableInfoDAO,
                                ColumnInfoDAO columnInfoDAO, ColumnService columnService,
-                               MetadataSyncLogDAO metadataSyncLogDAO, PermissionService permissionService) {
+                               MetadataSyncLogDAO metadataSyncLogDAO, PermissionService permissionService,
+                               ApplicationEventPublisher events) {
         this.dataSourceDAO = dataSourceDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.columnInfoDAO = columnInfoDAO;
         this.columnService = columnService;
         this.metadataSyncLogDAO = metadataSyncLogDAO;
         this.permissionService = permissionService;
+        this.events = events;
     }
 
     /** Manually triggered sync for one data source; requires EDIT permission, unlike the scheduled run. */
@@ -146,6 +150,9 @@ public class MetadataSyncService {
         }
         logEntry.setDurationMs((System.nanoTime() - startNanos) / 1_000_000);
         metadataSyncLogDAO.save(logEntry);
+        if (!"FAILED".equals(logEntry.getStatus())) {
+            events.publishEvent(new DatasourceRefreshedEvent(dataSource.getId()));
+        }
         if (!failures.isEmpty()) {
             log.warn("Metadata sync incomplete: dataSource={}, status={}, tables={}, failedTables={}, drift={}, durationMs={}",
                     dataSource.getId(), logEntry.getStatus(), tables.size(), failures.size(), driftCount, logEntry.getDurationMs());

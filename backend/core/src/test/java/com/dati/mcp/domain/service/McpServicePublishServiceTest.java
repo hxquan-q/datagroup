@@ -65,6 +65,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -107,7 +108,7 @@ class McpServicePublishServiceTest {
     @Mock
     private com.dati.semantic.domain.service.ValidationCaseService validationCaseService;
     @Mock
-    private McpActiveSnapshotCache activeSnapshotCache;
+    private org.springframework.context.ApplicationEventPublisher events;
 
     @InjectMocks
     private McpServicePublishService publishService;
@@ -170,11 +171,12 @@ class McpServicePublishServiceTest {
         var snapshots = new McpActiveSnapshotCache(snapshotDAO);
         var publisher = new McpServicePublishService(mcpServiceDAO, snapshotDAO, dataScopeService, toolService,
             promptService, permissionService, tableInfoDAO, subjectTableDAO, metricService, relationSnapshotService,
-            validationCaseService, snapshots);
+            validationCaseService, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event));
         var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService);
         var toolDefinitions = new ToolDefinitionConverter(new McpParameterSchemaGenerator());
         var protocol = new McpProtocolHandler(toolDefinitions, dispatcher,
-            new ToolResultConverter(), new PromptDefinitionConverter(), new ToolResultCache());
+            new ToolResultConverter(), new PromptDefinitionConverter(), new ToolResultCache(), permissionService,
+            mock(UserDataGrantDAO.class));
         var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, permissionService, null, "");
         var llm = mock(LlmChatClient.class);
         when(llm.configured()).thenReturn(true);
@@ -335,7 +337,10 @@ class McpServicePublishServiceTest {
         McpServiceSnapshot snapshot = publishService.publish(TestFixtures.TEST_MCP_SERVICE_ID, "Update v2");
 
         assertThat(snapshot.getVersionNumber()).isEqualTo(2);
-        verify(activeSnapshotCache).invalidateAfterCommit(TestFixtures.TEST_MCP_SERVICE_ID, previousVersionId);
+        verify(events).publishEvent(argThat((Object event) -> event instanceof SnapshotPublishedEvent published
+            && published.serviceId().equals(TestFixtures.TEST_MCP_SERVICE_ID)
+            && java.util.Objects.equals(published.previousVersionId(), previousVersionId)
+            && published.version() == 2));
         assertThat(testServicePO.getActiveVersionNumber()).isEqualTo(2);
         assertThat(testServicePO.getActiveVersionId()).isEqualTo("snap-002");
     }
@@ -969,7 +974,10 @@ class McpServicePublishServiceTest {
 
         String previousVersionId = testServicePO.getActiveVersionId();
         McpServiceSnapshot snapshot = publishService.rollback(TestFixtures.TEST_MCP_SERVICE_ID, 1, "恢复");
-        verify(activeSnapshotCache).invalidateAfterCommit(TestFixtures.TEST_MCP_SERVICE_ID, previousVersionId);
+        verify(events).publishEvent(argThat((Object event) -> event instanceof SnapshotPublishedEvent published
+            && published.serviceId().equals(TestFixtures.TEST_MCP_SERVICE_ID)
+            && java.util.Objects.equals(published.previousVersionId(), previousVersionId)
+            && published.version() == 3));
 
         // 1. 草稿被 v1 内容覆盖（基础信息）
         assertThat(testServicePO.getDescription()).isEqualTo("Legacy description from v1");

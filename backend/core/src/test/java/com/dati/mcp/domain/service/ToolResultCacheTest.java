@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,19 +35,81 @@ class ToolResultCacheTest {
     private final ToolResultCache cache = new ToolResultCache(now::get, Runnable::run);
 
     @Test
+    void historicalMetricEndsBeforeNowRatherThanBeforeToday() {
+        var current = java.time.Instant.parse("2026-01-01T12:00:00Z");
+        assertTrue(ToolResultCache.isHistorical(Map.of("arguments", Map.of(
+            "end_time", "2026-01-01T11:59:59Z")), java.time.ZoneOffset.UTC, current));
+        assertFalse(ToolResultCache.isHistorical(Map.of("arguments", Map.of(
+            "end_time", "2026-01-01T12:00:00Z")), java.time.ZoneOffset.UTC, current));
+        assertFalse(ToolResultCache.isHistorical(Map.of(), java.time.ZoneOffset.UTC, current));
+    }
+
+    @Test
+    void metricResultsExpireAtDifferentTtls() {
+        var historical = Map.<String, Object>of("metric", "m1", "arguments", Map.of("end_time", "2020-01-01"));
+        var realtime = Map.<String, Object>of("metric", "m1");
+        var old = new com.dati.mcp.server.pojo.MetricExecution(null, Map.of(), List.of(), (SqlExecution) select(1));
+        var fresh = new com.dati.mcp.server.pojo.MetricExecution(null, Map.of(), List.of(), (SqlExecution) select(2));
+        run("svc", "u1", McpToolType.QUERY_METRIC, historical, () -> old);
+        run("svc", "u1", McpToolType.QUERY_METRIC, realtime, () -> old);
+        advanceSeconds(61);
+        assertSame(old, run("svc", "u1", McpToolType.QUERY_METRIC, historical, () -> fresh));
+        assertSame(fresh, run("svc", "u1", McpToolType.QUERY_METRIC, realtime, () -> fresh));
+        advanceSeconds(3540);
+        assertSame(fresh, run("svc", "u1", McpToolType.QUERY_METRIC, historical, () -> fresh));
+        assertEquals(1, cache.stats().get("metricHistorical").hitCount());
+        assertEquals(2, cache.stats().get("metricHistorical").missCount());
+    }
+
+    @Test
+    void sqlNormalizationCannotCrossDataSourceOrPermissionScope() {
+        var first = new ToolResultCache.Scope("svc", 1, "alice", "scope-a", Set.of("sub"), Set.of("ds1"));
+        var otherScope = new ToolResultCache.Scope("svc", 1, "alice", "scope-b", Set.of("sub"), Set.of("ds1"));
+        var otherSource = new ToolResultCache.Scope("svc", 1, "alice", "scope-a", Set.of("sub"), Set.of("ds2"));
+        assertSame(selectResult(first, SQL_ARGS, 1),
+            selectResult(first, Map.of("data_source_id", "ds1", "sql", "select   1"), 2));
+        assertNotSame(selectResult(first, SQL_ARGS, 1), selectResult(otherScope, SQL_ARGS, 2));
+        assertNotSame(selectResult(first, SQL_ARGS, 1), selectResult(otherSource, SQL_ARGS, 2));
+    }
+
+    @Test
+    void eventsEvictOnlyMatchingScopes() {
+        var first = new ToolResultCache.Scope("svc1", 1, "alice", "scope-a", Set.of("sub1"), Set.of("ds1"));
+        var sameSubject = new ToolResultCache.Scope("svc2", 1, "alice", "scope-a", Set.of("sub1"), Set.of("ds2"));
+        var unrelated = new ToolResultCache.Scope("svc3", 1, "alice", "scope-a", Set.of("sub2"), Set.of("ds3"));
+        var original = selectResult(first, SQL_ARGS, 1);
+        var originalSubject = selectResult(sameSubject, SQL_ARGS, 1);
+        var originalUnrelated = selectResult(unrelated, SQL_ARGS, 1);
+        cache.onSnapshotPublished(new SnapshotPublishedEvent("svc1", "old-version", 2, Set.of("sub1")));
+        assertNotSame(original, selectResult(first, SQL_ARGS, 2));
+        assertNotSame(originalSubject, selectResult(sameSubject, SQL_ARGS, 2));
+        assertSame(originalUnrelated, selectResult(unrelated, SQL_ARGS, 2));
+        var second = selectResult(first, SQL_ARGS, 2);
+        cache.onDatasourceRefreshed(new com.dati.datasource.domain.service.DatasourceRefreshedEvent("ds1"));
+        assertNotSame(second, selectResult(first, SQL_ARGS, 3));
+        assertSame(originalUnrelated, selectResult(unrelated, SQL_ARGS, 3));
+    }
+
+    private ToolTestData selectResult(ToolResultCache.Scope scope, Map<String, Object> arguments, int value) {
+        return cache.getOrExecute(scope, McpToolType.EXECUTE_SQL, "execute_sql", arguments,
+            java.time.ZoneOffset.UTC, () -> select(value));
+    }
+
+    @Test
     @DisplayName("Cache key is independent of argument ordering")
     void keyIsOrderIndependent() {
-        assertEquals(cache.key("svc", 3, "u1", "query_metric", orderedMap()),
-            cache.key("svc", 3, "u1", "query_metric", reversedMap()));
+        var scope = scope("svc", 3, "u1");
+        assertEquals(cache.key(scope, McpToolType.QUERY_METRIC, "query_metric", orderedMap()),
+            cache.key(scope, McpToolType.QUERY_METRIC, "query_metric", reversedMap()));
     }
 
     @Test
     @DisplayName("Cache key changes with service, snapshot version and caller")
     void keyIsolatesServiceVersionAndCaller() {
-        String base = cache.key("svc-a", 1, "u1", "execute_sql", SQL_ARGS);
-        assertNotEquals(base, cache.key("svc-b", 1, "u1", "execute_sql", SQL_ARGS));
-        assertNotEquals(base, cache.key("svc-a", 2, "u1", "execute_sql", SQL_ARGS));
-        assertNotEquals(base, cache.key("svc-a", 1, "u2", "execute_sql", SQL_ARGS));
+        var base = cache.key(scope("svc-a", 1, "u1"), McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS);
+        assertNotEquals(base, cache.key(scope("svc-b", 1, "u1"), McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS));
+        assertNotEquals(base, cache.key(scope("svc-a", 2, "u1"), McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS));
+        assertNotEquals(base, cache.key(scope("svc-a", 1, "u2"), McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS));
     }
 
     @Test
@@ -223,7 +286,7 @@ class ToolResultCacheTest {
         String todayEnd = LocalDateTime.now().plusDays(1).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
         for (String end : List.of("2020-01-01 00:00:00", todayEnd)) {
             AtomicInteger calls = new AtomicInteger();
-            Map<String, Object> args = Map.of("metric", "m1", "end_time", end);
+            Map<String, Object> args = Map.of("metric", "m1", "arguments", Map.of("end_time", end));
             ToolTestData data = new com.dati.mcp.server.pojo.MetricExecution(
                 null, Map.of(), List.of(), (SqlExecution) select(1));
             run("svc", "u1", McpToolType.QUERY_METRIC, args, counting(calls, data));
@@ -244,7 +307,7 @@ class ToolResultCacheTest {
         assertSame(old, run("svc", "u1", McpToolType.EXECUTE_SQL, SQL_ARGS, counting(calls, fresh)));
         assertEquals(1, calls.get());
 
-        advanceSeconds(15);
+        advanceSeconds(40);
         assertSame(old, run("svc", "u1", McpToolType.EXECUTE_SQL, SQL_ARGS, counting(calls, fresh)));
         assertEquals(2, calls.get());
         assertSame(fresh, run("svc", "u1", McpToolType.EXECUTE_SQL, SQL_ARGS, counting(calls, fresh)));
@@ -257,17 +320,17 @@ class ToolResultCacheTest {
         AtomicInteger calls = new AtomicInteger();
         java.util.List<Runnable> queued = new java.util.ArrayList<>();
         ToolResultCache deferred = new ToolResultCache(now::get, queued::add);
-        deferred.getOrExecute("svc", 1, "u1", McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS, () -> select(1));
-        advanceSeconds(80);
-        deferred.getOrExecute("svc", 1, "u1", McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS, () -> select(9));
+        run(deferred, "svc", "u1", McpToolType.EXECUTE_SQL, SQL_ARGS, () -> select(1));
+        advanceSeconds(100);
+        run(deferred, "svc", "u1", McpToolType.EXECUTE_SQL, SQL_ARGS, () -> select(9));
         assertEquals(1, queued.size());
 
-        deferred.getOrExecute("svc", 1, "u1", McpToolType.EXECUTE_SQL, "execute_sql", Map.of("sql", "update t"),
+        run(deferred, "svc", "u1", McpToolType.EXECUTE_SQL, Map.of("sql", "update t"),
             () -> new SqlExecution("update", List.of(StatementResult.write(1)), null));
         queued.getFirst().run();
 
         ToolTestData fresh = select(2);
-        assertSame(fresh, deferred.getOrExecute("svc", 1, "u1", McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS,
+        assertSame(fresh, run(deferred, "svc", "u1", McpToolType.EXECUTE_SQL, SQL_ARGS,
             counting(calls, fresh)));
         assertEquals(1, calls.get());
     }
@@ -286,9 +349,9 @@ class ToolResultCacheTest {
         };
         com.dati.base.RequestContext.setUser(user);
         try {
-            deferred.getOrExecute("svc", 1, "u1", McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS, loader);
-            advanceSeconds(80);
-            deferred.getOrExecute("svc", 1, "u1", McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS, loader);
+            run(deferred, "svc", "u1", McpToolType.EXECUTE_SQL, SQL_ARGS, loader);
+            advanceSeconds(100);
+            run(deferred, "svc", "u1", McpToolType.EXECUTE_SQL, SQL_ARGS, loader);
         } finally {
             com.dati.base.RequestContext.clear();
         }
@@ -305,7 +368,17 @@ class ToolResultCacheTest {
 
     private ToolTestData run(String serviceId, String userId, McpToolType type,
                              Map<String, Object> args, Supplier<ToolTestData> loader) {
-        return cache.getOrExecute(serviceId, 1, userId, type, type.name().toLowerCase(), args, loader);
+        return run(cache, serviceId, userId, type, args, loader);
+    }
+
+    private ToolTestData run(ToolResultCache target, String serviceId, String userId, McpToolType type,
+                             Map<String, Object> args, Supplier<ToolTestData> loader) {
+        return target.getOrExecute(scope(serviceId, 1, userId), type, type.name().toLowerCase(), args,
+            java.time.ZoneOffset.UTC, loader);
+    }
+
+    private ToolResultCache.Scope scope(String serviceId, int version, String userId) {
+        return new ToolResultCache.Scope(serviceId, version, userId, "scope", Set.of(), Set.of("ds1"));
     }
 
     private Supplier<ToolTestData> counting(AtomicInteger calls, ToolTestData data) {
