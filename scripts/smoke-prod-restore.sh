@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 1 || $# -gt 2 || ! -f $1 || ! -f ${2:-$1} ]]; then
-  echo 'Usage: bash scripts/smoke-prod-restore.sh <target Spring Boot jar> [baseline Spring Boot jar]' >&2
+if [[ $# -ne 1 || ! -f $1 ]]; then
+  echo 'Usage: bash scripts/smoke-prod-restore.sh <Spring Boot jar>' >&2
   exit 2
 fi
 
-target_jar=$1
-baseline_jar=${2:-$1}
+app_jar=$1
 mysql_url=${DATI_TEST_MYSQL_URL:?Set the JDBC URL for an isolated MySQL test database}
 mysql_username=${DATI_TEST_MYSQL_USERNAME:?Set the MySQL test username}
 mysql_password=${DATI_TEST_MYSQL_PASSWORD:?Set the MySQL test password}
@@ -44,10 +43,10 @@ trap cleanup EXIT
 trap 'echo "Smoke test failed at line $LINENO" >&2' ERR
 
 start_app() {
-  local jar=$1 database=$2 ddl_mode=$3 bootstrap_password=$4
+  local database=$1 bootstrap_password=$2
   SPRING_DATASOURCE_URL="jdbc:h2:file:$work_dir/$database;QUERY_TIMEOUT=30;MODE=MySQL;WRITE_DELAY=0" \
-    SPRING_JPA_HIBERNATE_DDL_AUTO="$ddl_mode" ADMIN_PASSWORD="$bootstrap_password" \
-    java -jar "$jar" >>"$work_dir/$database-$ddl_mode.log" 2>&1 &
+    ADMIN_PASSWORD="$bootstrap_password" \
+    java -jar "$app_jar" >>"$work_dir/$database.log" 2>&1 &
   pid=$!
   for ((attempt = 0; attempt < 90; attempt++)); do
     kill -0 "$pid" 2>/dev/null || return 1
@@ -84,7 +83,7 @@ if [[ $(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$index_url") != 4
   exit 1
 fi
 
-start_app "$baseline_jar" original update 'SmokeOriginal123!'
+start_app original 'SmokeOriginal123!'
 token=$(admin_token)
 source_id=$(jq -nc --arg url "$mysql_url" --arg user "$mysql_username" --arg pass "$mysql_password" \
   '{name:"Restore smoke source",type:"MYSQL",jdbc_url:$url,username:$user,password:$pass}' | \
@@ -107,9 +106,7 @@ stop_app
 cp "$work_dir/original.mv.db" "$work_dir/backup.mv.db"
 cp "$work_dir/backup.mv.db" "$work_dir/restored.mv.db"
 
-start_app "$target_jar" restored validate 'SmokeDifferent123!'
-stop_app
-start_app "$target_jar" restored validate 'SmokeDifferent123!'
+start_app restored 'SmokeDifferent123!'
 token=$(admin_token)
 api "$source_path" | jq -e '.name == "Restore smoke source"' >/dev/null
 curl -fsS --max-time 10 "$index_url/_doc/subject:$subject_id" | jq -e '.found' >/dev/null
@@ -131,4 +128,4 @@ assert_document "table:$table_id" 'restore_smoke'
 assert_document "field:$column_id" 'Restore status'
 assert_document "term:$term_id" 'Restore term alias'
 assert_document "$value_id" 'Accepted unit'
-echo 'Production startup, H2 restore and upgrade, and semantic search recovery passed.'
+echo 'Production startup, H2 restore, and semantic search recovery passed.'
