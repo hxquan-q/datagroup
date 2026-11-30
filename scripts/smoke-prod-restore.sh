@@ -20,7 +20,6 @@ export SPRING_DATASOURCE_USERNAME=sa SPRING_DATASOURCE_PASSWORD= SPRING_JPA_DATA
 export XIAOAI_SEARCH_ENGINE=elasticsearch
 export SPRING_ELASTICSEARCH_URIS=${DATI_SMOKE_ES_URL:?Set the URL of a dedicated empty Elasticsearch instance}
 export SPRING_ELASTICSEARCH_PASSWORD=
-export XIAOAI_SEARCH_ENGINE=elasticsearch
 export ADMIN_USERS=admin JWT_SECRET=temporary-signing-secret-for-restore-smoke-test
 index_url="$SPRING_ELASTICSEARCH_URIS/semantic_search"
 
