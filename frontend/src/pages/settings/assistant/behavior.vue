@@ -11,6 +11,7 @@ import {
 } from "~/api/assistantChat";
 import { useAssistantSettingsMessages } from "~/components/settings/assistant/assistantSettingsMessages";
 import { useAssistantConfiguration } from "~/components/settings/assistant/useAssistantConfiguration";
+import type { SegmentedTabItem } from "~/components/common/SegmentedTabs.vue";
 
 interface BehaviorForm {
   systemPrompt: string;
@@ -25,6 +26,18 @@ const settingsT = useAssistantSettingsMessages();
 const { useResource, refreshConfiguration, report } = useAssistantConfiguration();
 
 const activeScope = ref<AssistantBehaviorScope>("chat");
+const scopeTabs = computed<SegmentedTabItem[]>(() => [
+  { key: "chat", label: settingsT("scopeChat") },
+  { key: "platform", label: settingsT("scopePlatform") },
+]);
+const scopeModel = computed<string>({
+  get: () => activeScope.value,
+  set: (value) => {
+    if (value === "chat" || value === "platform") {
+      void switchScope(value);
+    }
+  },
+});
 const chatQuery = useResource("settings-chat", () => getAssistantSettings("chat"));
 const platformQuery = useResource("settings-platform", () => getAssistantSettings("platform"));
 
@@ -145,39 +158,8 @@ async function saveBehavior() {
 
 <template>
   <div class="flex min-w-0 flex-col gap-4">
-    <div
-      class="inline-flex w-fit flex-wrap gap-1 rounded-[10px] border border-[var(--xiaoai-surface-border)] bg-[var(--ep-bg-color)] p-1"
-      role="tablist"
-      :aria-label="t('assistantSettings.tab_behavior')"
-    >
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="activeScope === 'chat'"
-        class="cursor-pointer rounded-lg border-0 px-3.5 py-1.5 text-[13px] font-medium transition-colors"
-        :class="
-          activeScope === 'chat'
-            ? 'bg-[var(--ep-color-primary-light-9)] text-[var(--ep-color-primary)] font-semibold'
-            : 'bg-transparent text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-text-color-primary)]'
-        "
-        @click="switchScope('chat')"
-      >
-        {{ settingsT("scopeChat") }}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="activeScope === 'platform'"
-        class="cursor-pointer rounded-lg border-0 px-3.5 py-1.5 text-[13px] font-medium transition-colors"
-        :class="
-          activeScope === 'platform'
-            ? 'bg-[var(--ep-color-primary-light-9)] text-[var(--ep-color-primary)] font-semibold'
-            : 'bg-transparent text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-text-color-primary)]'
-        "
-        @click="switchScope('platform')"
-      >
-        {{ settingsT("scopePlatform") }}
-      </button>
+    <div class="max-w-xs">
+      <SegmentedTabs v-model="scopeModel" :tabs="scopeTabs" />
     </div>
 
     <el-skeleton v-if="isPending" :rows="5" animated />
@@ -244,7 +226,10 @@ async function saveBehavior() {
         <div
           class="divide-y divide-[var(--ep-border-color-lighter)] border-y border-[var(--ep-border-color-lighter)]"
         >
-          <div class="flex min-w-0 items-center justify-between gap-4 py-3">
+          <div
+            v-if="activeScope === 'chat'"
+            class="flex min-w-0 items-center justify-between gap-4 py-3"
+          >
             <div>
               <label for="assistant-commands-enabled" class="block text-sm font-medium">{{
                 settingsT("commands")
