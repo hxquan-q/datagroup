@@ -69,6 +69,21 @@ body {
   transition: all var(--xiaoai-motion);
 }
 
+@media (width >= 768px) {
+  .ep-button:not(.is-link, .ep-button--large) {
+    --console-button-height: var(--ep-component-size);
+    height: var(--console-button-height);
+  }
+
+  .ep-button.ep-button--small {
+    --console-button-height: var(--ep-component-size-small);
+  }
+
+  .ep-button.is-circle:not(.is-link, .ep-button--large) {
+    width: var(--console-button-height);
+  }
+}
+
 .ep-button--primary:not(.is-link):not(.is-text),
 .el-button--primary:not(.is-link):not(.is-text) {
   box-shadow: none;
