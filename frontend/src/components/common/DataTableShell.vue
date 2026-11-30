@@ -151,8 +151,10 @@ const emit = defineEmits<{
 }
 
 .data-table-shell--frameless .data-table-footer {
-  padding-inline: 2px;
-  border-top: 1px solid var(--ep-border-color-lighter);
+  border: 1px solid var(--xiaoai-surface-border);
+  border-radius: var(--xiaoai-surface-radius);
+  background: var(--ep-bg-color);
+  box-shadow: var(--xiaoai-surface-shadow);
 }
 
 .data-table-footer {
