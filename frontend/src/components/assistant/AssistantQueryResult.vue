@@ -48,6 +48,10 @@ const caption = computed(() => {
     total: props.result.rows.length,
   });
 });
+const axisNameLayout = {
+  nameTruncate: { maxWidth: 96 },
+  nameMoveOverlap: true,
+} as const;
 const height = computed(() => {
   if (chart.value?.type !== "bar") return "280px";
   return `${Math.min(430, chart.value.categories.length * 30 + 70)}px`;
@@ -60,8 +64,8 @@ const option = computed<EChartsOption>(() => {
       animation: false,
       grid: { top: 20, right: 24, bottom: 34, left: 48 },
       tooltip: { trigger: "item", confine: true },
-      xAxis: { type: "value", name: current.xMeasure, scale: true },
-      yAxis: { type: "value", name: current.yMeasure, scale: true },
+      xAxis: { type: "value", name: current.xMeasure, scale: true, ...axisNameLayout },
+      yAxis: { type: "value", name: current.yMeasure, scale: true, ...axisNameLayout },
       series: [{ type: "scatter", data: current.points, symbolSize: 9 }],
     };
   }
@@ -91,6 +95,7 @@ const option = computed<EChartsOption>(() => {
       yAxis: {
         type: "value",
         name: current.series.length === 1 ? current.series[0].measure : undefined,
+        ...axisNameLayout,
       },
       series: current.series.map((series) => ({
         type: "line",
@@ -109,6 +114,7 @@ const option = computed<EChartsOption>(() => {
     xAxis: {
       type: "value",
       name: current.series.length === 1 ? current.series[0].measure : undefined,
+      ...axisNameLayout,
     },
     yAxis: {
       type: "category",
