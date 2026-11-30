@@ -225,15 +225,24 @@ async function check() {
             class="console-list-table"
             aria-labelledby="interfaces-title"
           >
-            <el-table-column prop="name" :label="t('networkAccess.interfaceName')" min-width="106">
+            <el-table-column prop="name" :label="t('networkAccess.interfaceName')" min-width="72">
               <template #default="{ row }"><ListCellText :value="row.name" /></template>
             </el-table-column>
             <el-table-column :label="t('networkAccess.interfaceAddresses')" min-width="120">
-              <template #default="{ row }"
-                ><ListCellText :value="row.addresses.join(', ')" mono
-              /></template>
+              <template #default="{ row }">
+                <ListCellText :value="row.addresses.join(', ')" mono class="max-md:hidden" />
+                <ul class="m-0 list-none space-y-1 p-0 font-mono text-xs md:hidden">
+                  <li
+                    v-for="address in row.addresses"
+                    :key="address"
+                    class="whitespace-normal [overflow-wrap:anywhere]"
+                  >
+                    {{ address }}
+                  </li>
+                </ul>
+              </template>
             </el-table-column>
-            <el-table-column :label="t('networkAccess.interfaceType')" width="96">
+            <el-table-column :label="t('networkAccess.interfaceType')" width="80">
               <template #default="{ row }">
                 <span
                   class="network-tag"
