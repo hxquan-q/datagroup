@@ -3,7 +3,10 @@ package com.dati.semantic.domain.service;
 import com.dati.base.exception.DatiException;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.MetricDimension;
+import com.dati.semantic.domain.model.Term;
 import com.dati.semantic.repository.dao.MetricDAO;
+import com.dati.semantic.repository.dao.TermDAO;
+import com.dati.semantic.repository.po.TermPO;
 import com.dati.semantic.repository.po.MetricPO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,6 +36,12 @@ class MetricGitopsServiceTest {
 
     @Mock
     private MetricDAO metricDAO;
+
+    @Mock
+    private TermService termService;
+
+    @Mock
+    private TermDAO termDAO;
 
     @InjectMocks
     private MetricGitopsService gitopsService;
@@ -64,6 +73,8 @@ class MetricGitopsServiceTest {
     void exportProducesYaml() {
         when(metricService.getMetrics(eq("subject-1"), any(), any()))
             .thenReturn(new PageImpl<>(List.of(sampleMetric())));
+        when(termService.getTermsBySubject(eq("subject-1"), any(), any()))
+            .thenReturn(new PageImpl<>(List.of()));
 
         String yaml = gitopsService.exportYaml("subject-1");
 
@@ -120,6 +131,8 @@ class MetricGitopsServiceTest {
         Metric original = sampleMetric();
         when(metricService.getMetrics(eq("subject-1"), any(), any()))
             .thenReturn(new PageImpl<>(List.of(original)));
+        when(termService.getTermsBySubject(eq("subject-1"), any(), any()))
+            .thenReturn(new PageImpl<>(List.of()));
         String yaml = gitopsService.exportYaml("subject-1");
 
         when(metricDAO.findBySubjectIdAndCode("subject-1", "fpy")).thenReturn(Optional.empty());
@@ -137,5 +150,34 @@ class MetricGitopsServiceTest {
         assertThat(captured[0].getDimensionMappings()).hasSize(1);
         assertThat(captured[0].getDimensionMappings().getFirst().getColumn()).isEqualTo("line_code");
         assertThat(captured[0].getTimeout()).isEqualTo(30);
+    }
+
+    @Test
+    @DisplayName("import upserts terms by name")
+    void importUpsertsTerms() {
+        when(termDAO.findBySubjectIdAndName("subject-1", "一次通过率")).thenReturn(Optional.empty());
+        when(termService.createTerm(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        String yaml = "version: 1\nterms:\n  - name: 一次通过率\n    description: FPY\n    aliases: [fpy]\n";
+        MetricGitopsService.ImportResult result = gitopsService.importYaml("subject-1", yaml);
+
+        assertThat(result.created()).isEqualTo(1);
+        assertThat(result.codes()).containsExactly("term:一次通过率");
+        verify(termService).createTerm(any());
+    }
+
+    @Test
+    @DisplayName("import updates existing term by name")
+    void importUpdatesExistingTerm() {
+        TermPO existing = new TermPO();
+        existing.setId("term-1");
+        when(termDAO.findBySubjectIdAndName("subject-1", "一次通过率")).thenReturn(Optional.of(existing));
+        when(termService.updateTerm(eq("term-1"), any())).thenAnswer(inv -> new Term());
+
+        String yaml = "version: 1\nterms:\n  - name: 一次通过率\n    description: renamed\n";
+        MetricGitopsService.ImportResult result = gitopsService.importYaml("subject-1", yaml);
+
+        assertThat(result.updated()).isEqualTo(1);
+        verify(termService).updateTerm(eq("term-1"), any());
     }
 }

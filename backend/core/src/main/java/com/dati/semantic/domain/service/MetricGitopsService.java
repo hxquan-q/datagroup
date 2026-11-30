@@ -5,6 +5,8 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
+import com.dati.semantic.domain.model.Term;
+import com.dati.semantic.repository.dao.TermDAO;
 import com.dati.semantic.repository.dao.MetricDAO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -31,6 +33,8 @@ public class MetricGitopsService {
 
     private final MetricService metricService;
     private final MetricDAO metricDAO;
+    private final TermService termService;
+    private final TermDAO termDAO;
 
     public record ImportResult(int created, int updated, List<String> codes) {
     }
@@ -45,6 +49,15 @@ public class MetricGitopsService {
             entries.add(toYamlEntry(metric));
         }
         doc.put("metrics", entries);
+        List<Map<String, Object>> termEntries = new ArrayList<>();
+        for (Term term : termService.getTermsBySubject(subjectId, null, Pageable.unpaged()).getContent()) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            put(entry, "name", term.getName());
+            put(entry, "description", term.getDescription());
+            entry.put("aliases", term.getAliases() == null ? List.of() : term.getAliases());
+            termEntries.add(entry);
+        }
+        doc.put("terms", termEntries);
         return YAMLMapper.shared().writeValueAsString(doc);
     }
 
@@ -55,13 +68,35 @@ public class MetricGitopsService {
             throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
         }
         Object rawMetrics = doc.get("metrics");
-        if (!(rawMetrics instanceof List<?> list)) {
+        Object rawTerms = doc.get("terms");
+        if (!(rawMetrics instanceof List<?>) && !(rawTerms instanceof List<?>)) {
             throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
         }
         int created = 0;
         int updated = 0;
         List<String> codes = new ArrayList<>();
-        for (Object entry : list) {
+        if (rawTerms instanceof List<?> termList) {
+            for (Object entry : termList) {
+                if (!(entry instanceof Map<?, ?> item) || item.get("name") == null) {
+                    throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
+                }
+                Term term = new Term();
+                term.setName(str(item.get("name")));
+                term.setDescription(str(item.get("description")));
+                term.setAliases(item.containsKey("aliases") ? strList(item.get("aliases")) : null);
+                codes.add("term:" + term.getName());
+                var existingTerm = termDAO.findBySubjectIdAndName(subjectId, term.getName());
+                if (existingTerm.isPresent()) {
+                    termService.updateTerm(existingTerm.get().getId(), term);
+                    updated++;
+                } else {
+                    term.setSubjectId(subjectId);
+                    termService.createTerm(term);
+                    created++;
+                }
+            }
+        }
+        for (Object entry : rawMetrics instanceof List<?> l ? l : List.of()) {
             if (!(entry instanceof Map<?, ?> item)) {
                 throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
             }
