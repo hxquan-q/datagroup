@@ -178,6 +178,7 @@ export default {
       help: "Help",
     },
     side: {
+    playground: "Proving Ground",
       overview: "Overview",
       workspace: "Workspace",
       expand: "Expand",
@@ -773,6 +774,10 @@ export default {
   },
 
   playground: {
+    pageTitle: "Proving Ground",
+    pageSubtitle: "Pick a published MCP service and prove the semantic Q&A quality in natural language",
+    pickService: "Select service",
+    noPublishedService: "No published MCP service yet — publish one on the MCP Services page first",
     emptyTitle: "Proving Ground",
     suggestion1: "What tables are there?",
     suggestion2: "What is the first pass yield?",

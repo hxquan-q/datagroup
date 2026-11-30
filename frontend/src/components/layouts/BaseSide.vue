@@ -2,6 +2,7 @@
 import { useLocalStorage } from "@vueuse/core";
 import {
   Database,
+  FlaskConical,
   Layers,
   LayoutDashboard,
   PanelLeftClose,
@@ -25,6 +26,11 @@ const navItems = computed(() => [
     path: "/mcp-services",
     label: t("layout.side.mcpServices"),
     icon: PlugZap,
+  },
+  {
+    path: "/playground",
+    label: t("layout.side.playground"),
+    icon: FlaskConical,
   },
   {
     path: "/subjects",

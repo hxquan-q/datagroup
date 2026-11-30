@@ -178,6 +178,7 @@ export default {
       help: "帮助",
     },
     side: {
+    playground: "试炼场",
       overview: "概览",
       workspace: "工作区",
       expand: "展开",
@@ -773,6 +774,10 @@ export default {
   },
 
   playground: {
+    pageTitle: "试炼场",
+    pageSubtitle: "选择已发布的 MCP 服务，用自然语言试炼语义问答效果",
+    pickService: "选择服务",
+    noPublishedService: "暂无已发布的 MCP 服务，请先在 MCP 服务页发布",
     emptyTitle: "试炼场",
     suggestion1: "有哪些表？",
     suggestion2: "一次通过率是多少？",
