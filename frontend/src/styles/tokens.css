@@ -119,7 +119,26 @@ html:root.dark {
   --status-success: #86efac;
   --status-warning: #fcd34d;
   --status-danger: #fca5a5;
+  --status-on-solid: var(--surface-canvas);
   --shadow-overlay: 0 1px 3px rgb(0 0 0 / 45%);
+}
+
+html.dark :is(.ep-button--success, .ep-button--warning):not(.is-link, .is-text, .is-dashed) {
+  --ep-button-hover-text-color: var(--status-on-solid);
+  --ep-button-active-text-color: var(--status-on-solid);
+}
+
+html.dark
+  :is(.ep-button--success, .ep-button--warning):not(.is-plain, .is-link, .is-text, .is-dashed) {
+  --ep-button-text-color: var(--status-on-solid);
+}
+
+html.dark .ep-button--success,
+html.dark .ep-button--warning {
+  --ep-color-success-light-3: color-mix(in srgb, var(--status-success) 85%, var(--ink-primary));
+  --ep-color-success-dark-2: color-mix(in srgb, var(--status-success) 85%, var(--status-on-solid));
+  --ep-color-warning-light-3: color-mix(in srgb, var(--status-warning) 85%, var(--ink-primary));
+  --ep-color-warning-dark-2: color-mix(in srgb, var(--status-warning) 85%, var(--status-on-solid));
 }
 
 @media (width >= 768px) {
