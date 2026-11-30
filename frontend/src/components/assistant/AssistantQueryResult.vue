@@ -5,16 +5,13 @@ import { useI18n } from "vue-i18n";
 import type { AssistantResult } from "~/api/assistantChat";
 import { selectQueryBar } from "~/components/chat/rich/queryResultChart";
 import BaseChart from "~/components/common/BaseChart.vue";
-import { useChartColors } from "~/composables/useChartColors";
 
 const { t } = useI18n();
 const props = defineProps<{ result: AssistantResult }>();
-const colors = useChartColors();
 const chart = computed(() => selectQueryBar(props.result));
 const option = computed<EChartsOption>(() => {
   if (!chart.value) return {};
   const { labels, measure, values } = chart.value;
-  const { primary, textPrimary, textSecondary, border, background } = colors.value;
   return {
     animation: false,
     grid: { top: 12, right: 18, bottom: 6, left: 8, outerBoundsMode: "same" },
@@ -23,22 +20,15 @@ const option = computed<EChartsOption>(() => {
       axisPointer: { type: "shadow" },
       renderMode: "richText",
       confine: true,
-      backgroundColor: background,
-      borderColor: border,
-      textStyle: { color: textPrimary },
     },
     xAxis: {
       type: "value",
-      axisLabel: { color: textSecondary },
-      splitLine: { lineStyle: { color: border } },
     },
     yAxis: {
       type: "category",
       data: labels,
       inverse: true,
-      axisLabel: { color: textSecondary, width: 96, overflow: "truncate" },
-      axisLine: { lineStyle: { color: border } },
-      axisTick: { show: false },
+      axisLabel: { width: 96, overflow: "truncate" },
     },
     series: [
       {
@@ -46,7 +36,6 @@ const option = computed<EChartsOption>(() => {
         name: measure,
         data: values,
         barMaxWidth: 20,
-        itemStyle: { color: primary },
       },
     ],
   };

@@ -17,11 +17,9 @@ import {
 import { getDashboardOverview, type DashboardDailyCount } from "~/api/dashboard";
 import { listMcpServices } from "~/api/mcp-service";
 import { dashboardKeys, mcpServiceKeys } from "~/api/query-keys";
-import { useChartColors } from "~/composables/useChartColors";
 
 const { t, locale } = useI18n();
 const router = useRouter();
-const chartColors = useChartColors();
 
 const docLink = computed(() => (locale.value === "en" ? "/docs/en/" : "/docs/"));
 const { data: overview, isPending: overviewPending } = useQuery({
@@ -82,7 +80,6 @@ const onboardingSteps = computed(() => [
 ]);
 
 const modules = computed(() => {
-  const colors = chartColors.value;
   return [
     {
       id: "datasource",
@@ -92,7 +89,7 @@ const modules = computed(() => {
       statLabel: t("home.stats.dataSources"),
       count: datasourceCount.value,
       trend: overview.value?.data_sources?.daily_created || [],
-      color: colors.primary,
+      color: "var(--chart-blue)",
       path: "/datasources",
     },
     {
@@ -103,7 +100,7 @@ const modules = computed(() => {
       statLabel: t("home.stats.subjects"),
       count: subjectCount.value,
       trend: overview.value?.subjects?.daily_created || [],
-      color: colors.success,
+      color: "var(--chart-green)",
       path: "/subjects",
     },
     {
@@ -114,7 +111,7 @@ const modules = computed(() => {
       statLabel: t("home.stats.mcpServices"),
       count: mcpServiceCount.value,
       trend: overview.value?.mcp_services?.daily_created || [],
-      color: colors.warning,
+      color: "var(--chart-amber)",
       path: "/mcp-services",
     },
   ];

@@ -1,4 +1,5 @@
 import type { BaseResourceVO, IdResponse, PageResponse } from "~/api/types";
+import type { TableColumnVO } from "~/api/column";
 import { del, get, post, put } from "./http";
 
 export interface TableRelationVO extends BaseResourceVO {
@@ -79,8 +80,10 @@ export function deleteTableRelation(id: string): Promise<IdResponse> {
   return del<IdResponse>(`/v1/relations/${encodeURIComponent(id)}`);
 }
 
-export function listRelationColumns(subjectId: string, tableId: string) {
-  return get<any[]>(
+export function listRelationColumns(subjectId: string, tableId: string, signal?: AbortSignal) {
+  return get<TableColumnVO[]>(
     `/v1/subjects/${encodeURIComponent(subjectId)}/tables/${encodeURIComponent(tableId)}/relation-columns`,
+    undefined,
+    signal,
   );
 }

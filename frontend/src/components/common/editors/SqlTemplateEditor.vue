@@ -4,14 +4,13 @@ import { useVModel } from "@vueuse/core";
 import { sql } from "@codemirror/lang-sql";
 import { Maximize2 as FullScreen } from "@lucide/vue";
 import { autocompletion } from "@codemirror/autocomplete";
-import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
+import { bracketMatching } from "@codemirror/language";
 import { useI18n } from "vue-i18n";
 import { useCodeMirror } from "~/composables/useCodeMirror";
 import { useEditorFullscreen } from "~/composables/useEditorFullscreen";
 import { templateDecorations } from "~/utils/codemirror/template-decorations";
 import { templateCompletions } from "~/utils/codemirror/completions/template-completions";
 import { templateAutoClose } from "~/utils/codemirror/completions/template-auto-close";
-import { datiSqlHighlight } from "~/utils/codemirror/sql-highlight";
 
 const { t } = useI18n();
 
@@ -31,7 +30,6 @@ const cm = useCodeMirror({
   modelValue: useVModel(props, "modelValue", emit),
   extensions: [
     sql(),
-    syntaxHighlighting(datiSqlHighlight),
     autocompletion({ override: [templateCompletions(t)] }),
     templateAutoClose(),
     templateDecorations(),

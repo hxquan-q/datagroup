@@ -668,6 +668,7 @@ export default {
     graphTables: "主题表",
     searchTables: "搜索表或字段",
     noJoinColumns: "暂无参与关联的字段",
+    joinColumnCount: "关联字段：{count}",
     showAll: "显示全部表",
     focusedOnly: "只看聚焦邻域",
     graphPhysical: "物理外键",

@@ -11,8 +11,9 @@ import { replayInvocationLog } from "~/api/mcp-service";
 import { mcpUsageKeys } from "~/api/query-keys";
 import BaseChart from "~/components/common/BaseChart.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
+import SqlViewer from "~/components/common/editors/SqlViewer.vue";
 import { formatDateTime } from "~/composables/datetime";
-import { useChartColors } from "~/composables/useChartColors";
+import { useChartSeriesColors } from "~/components/chart/xiaoaiEchartsTheme";
 import { escapeHtml } from "~/utils/html";
 import { fillDailyTrendGaps } from "~/utils/usage-stats";
 
@@ -25,7 +26,7 @@ const replaying = ref(false);
 const replayResult = ref<import("~/api/mcp-service").McpReplayResultVO | null>(null);
 const isPhoneDrawer = useMediaQuery("(max-width: 440px)");
 const logDetailDrawerSize = computed(() => (isPhoneDrawer.value ? "100%" : "440px"));
-const chartColors = useChartColors();
+const chartColors = useChartSeriesColors();
 
 const page = ref(1);
 const size = ref(10);
@@ -88,16 +89,12 @@ const trendOption = computed<EChartsCoreOption>(() => {
     legend: {
       top: 0,
       right: 0,
-      textStyle: { color: colors.textSecondary, fontSize: 11 },
       itemWidth: 10,
       itemHeight: 10,
     },
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "shadow" },
-      backgroundColor: colors.background,
-      borderColor: colors.border,
-      textStyle: { color: colors.textPrimary, fontSize: 12 },
       formatter: (params: any) => {
         const items = Array.isArray(params) ? params : [params];
         const lines = items.map((item) => {
@@ -112,24 +109,19 @@ const trendOption = computed<EChartsCoreOption>(() => {
       type: "category",
       data: trend.map((item) => item.date),
       axisLabel: {
-        color: colors.textSecondary,
         formatter: (value: string) => value.slice(5),
       },
-      axisLine: { lineStyle: { color: colors.border } },
-      axisTick: { show: false },
     },
     yAxis: [
       {
         type: "value",
         minInterval: 1,
-        axisLabel: { color: colors.textSecondary },
-        splitLine: { lineStyle: { color: colors.border, opacity: 0.55 } },
       },
       {
         type: "value",
         min: 0,
         max: 100,
-        axisLabel: { color: colors.textSecondary, formatter: "{value}%" },
+        axisLabel: { formatter: "{value}%" },
         splitLine: { show: false },
       },
     ],
@@ -172,7 +164,6 @@ const topTools = computed(() =>
 );
 
 const toolDistributionOption = computed<EChartsCoreOption>(() => {
-  const colors = chartColors.value;
   const tools = topTools.value;
 
   return {
@@ -181,9 +172,6 @@ const toolDistributionOption = computed<EChartsCoreOption>(() => {
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "shadow" },
-      backgroundColor: colors.background,
-      borderColor: colors.border,
-      textStyle: { color: colors.textPrimary, fontSize: 12 },
       formatter: (params: any) => {
         const item = Array.isArray(params) ? params[0] : params;
         const tool = tools[item?.dataIndex];
@@ -198,20 +186,15 @@ const toolDistributionOption = computed<EChartsCoreOption>(() => {
     xAxis: {
       type: "value",
       minInterval: 1,
-      axisLabel: { color: colors.textSecondary },
-      splitLine: { lineStyle: { color: colors.border, opacity: 0.55 } },
     },
     yAxis: {
       type: "category",
       data: tools.map((tool) => tool.tool_name),
       axisLabel: {
-        color: colors.textPrimary,
         width: 112,
         overflow: "truncate",
-        fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
       },
       axisLine: { show: false },
-      axisTick: { show: false },
     },
     series: [
       {
@@ -222,11 +205,9 @@ const toolDistributionOption = computed<EChartsCoreOption>(() => {
         label: {
           show: true,
           position: "right",
-          color: colors.textSecondary,
-          fontSize: 11,
           formatter: ({ dataIndex }: any) => `${tools[dataIndex]?.percentage ?? 0}%`,
         },
-        itemStyle: { color: colors.primary, borderRadius: [0, 5, 5, 0] },
+        itemStyle: { borderRadius: [0, 4, 4, 0] },
       },
     ],
   };
@@ -638,7 +619,7 @@ watch(
 
         <div v-if="selectedLog.executed_sql" class="detail-section">
           <div class="detail-section-title">{{ t("mcpService.stats.executedSql") }}</div>
-          <pre>{{ selectedLog.executed_sql }}</pre>
+          <SqlViewer :value="selectedLog.executed_sql" :label="t('mcpService.stats.executedSql')" />
         </div>
 
         <div v-if="selectedLog.request_params" class="detail-section">

@@ -1,14 +1,26 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RotateCcw, Search, Sparkles } from "@lucide/vue";
 import type { ElkNode } from "elkjs";
 import ELK, { type ELK as ElkEngine } from "elkjs/lib/elk-api.js";
 import workerUrl from "elkjs/lib/elk-worker.min.js?url";
-import { Background, Controls, Handle, MiniMap, Position, VueFlow } from "@xyflow/vue";
+import {
+  Background,
+  Controls,
+  Handle,
+  MiniMap,
+  Position,
+  VueFlow,
+  type Node,
+  type Edge,
+} from "@xyflow/vue";
 import "@xyflow/vue/dist/style.css";
 import type { TableInfoVO } from "~/api/subject";
+import type { TableColumnVO } from "~/api/column";
 import type { TableRelationRecommendationVO, TableRelationVO } from "~/api/table-relation";
+import { listRelationColumns } from "~/api/table-relation";
+import { oneHopFocus } from "./relationGraphFocus";
 
 type EdgeKind = "confirmed" | "physical" | "inferred";
 interface GraphEdge {
@@ -31,12 +43,12 @@ interface TableNodeData extends Record<string, unknown> {
   columns: string[];
   sourcePorts: string[];
   targetPorts: string[];
-  accent: string;
 }
-type RelationNode = any;
-type RelationFlowEdge = any;
+type RelationNode = Node<TableNodeData, "table">;
+type RelationFlowEdge = Edge<{ relation: GraphEdge }>;
 
 const props = defineProps<{
+  subjectId: string;
   tables: TableInfoVO[];
   relations: TableRelationVO[];
   recommendations: TableRelationRecommendationVO[];
@@ -48,15 +60,16 @@ const emit = defineEmits<{
 }>();
 const { t } = useI18n();
 
-const nodeWidth = 224;
-const headerHeight = 58;
-const rowHeight = 25;
+const nodeWidth = 240;
+const headerHeight = 32;
+const rowHeight = 26;
 const selectedKey = ref("");
 const focusedTableId = ref("");
+const hoveredTableId = ref("");
 const focusedColumn = ref("");
 const focusedColumnTableId = ref("");
 const searchQuery = ref("");
-const showAllTables = ref(false);
+const showAllTables = ref(true);
 const confirmedOnly = ref(false);
 const batchKeys = ref<Set<string>>(new Set());
 const flowNodes = ref<RelationNode[]>([]);
@@ -69,7 +82,6 @@ const instance = ref<{
 } | null>(null);
 let elkInstance: ElkEngine | undefined;
 let layoutRun = 0;
-let userClearedFocus = false;
 onBeforeUnmount(() => {
   layoutRun += 1;
   elkInstance?.terminateWorker();
@@ -170,6 +182,18 @@ const displayEdges = computed(() =>
       visibleTableIds.value.has(edge.dimensionTableId),
   ),
 );
+const activeTableId = computed(() => hoveredTableId.value || focusedTableId.value);
+const activeNeighborhood = computed(() => oneHopFocus(activeTableId.value, displayEdges.value));
+const pinnedNeighborhood = computed(() => oneHopFocus(focusedTableId.value, displayEdges.value));
+const columnMetadata = shallowReactive(new Map<string, Map<string, TableColumnVO>>());
+const foreignKeys = computed(
+  () =>
+    new Set(
+      props.recommendations
+        .filter((item) => item.source === "FOREIGN_KEY")
+        .map((item) => `${item.fact_table_id}|${item.fact_column}`),
+    ),
+);
 
 const relationColumns = computed(() => {
   const result = new Map<string, string[]>();
@@ -199,6 +223,25 @@ const tableColumns = computed(() => {
   }
   return result;
 });
+watch(
+  [() => props.subjectId, tableColumns],
+  async ([subjectId, columnsByTable], previous, onCleanup) => {
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    if (subjectId !== previous?.[0]) columnMetadata.clear();
+    const pending = [...columnsByTable.keys()].filter((id) => !columnMetadata.has(id));
+    async function load() {
+      while (pending.length && !controller.signal.aborted) {
+        const id = pending.shift()!;
+        const columns = await listRelationColumns(subjectId, id, controller.signal).catch(() => []);
+        if (!controller.signal.aborted)
+          columnMetadata.set(id, new Map(columns.map((item) => [item.name, item])));
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, load));
+  },
+  { immediate: true },
+);
 const selectedEdge = computed(
   () => relationEdges.value.find((edge) => edge.key === selectedKey.value) || null,
 );
@@ -206,7 +249,7 @@ const batchEdges = computed(() =>
   relationEdges.value.filter((edge) => batchKeys.value.has(edge.key) && edge.recommendation),
 );
 const visibleNodeCount = computed(() => {
-  const focused = focusedNeighbors();
+  const focused = pinnedNeighborhood.value?.tables;
   if (!focused || showAllTables.value) return visibleTables.value.length;
   return visibleTables.value.filter((table) => focused.has(table.id)).length;
 });
@@ -231,8 +274,11 @@ function tableMatches(tableId: string) {
 function columnsFor(tableId: string) {
   return tableColumns.value.get(tableId) || [];
 }
+function fieldMetadata(tableId: string, column: string) {
+  return columnMetadata.get(tableId)?.get(column);
+}
 function heightFor(tableId: string) {
-  return headerHeight + Math.max(1, columnsFor(tableId).length) * rowHeight + 12;
+  return headerHeight + Math.max(1, columnsFor(tableId).length) * rowHeight + 2;
 }
 function encoded(value: string) {
   return value.replace(/[^a-zA-Z0-9_]/g, (char) => `_x${char.charCodeAt(0).toString(16)}`);
@@ -248,17 +294,10 @@ function hasPort(data: unknown, column: string, type: "sourcePorts" | "targetPor
 }
 function edgeColor(edge: GraphEdge) {
   return edge.kind === "confirmed"
-    ? "var(--ep-color-primary)"
+    ? "var(--chart-blue)"
     : edge.kind === "physical"
-      ? "var(--ep-color-success)"
-      : "var(--ep-color-warning)";
-}
-function tableAccent(index: number) {
-  return `var(--xiaoai-graph-accent-${(index % 6) + 1})`;
-}
-function isPrimaryLike(name: string) {
-  const x = name.toLowerCase();
-  return x === "id" || x === "f_id" || (x.endsWith("id") && x.length <= 5);
+      ? "var(--chart-teal)"
+      : "var(--chart-amber)";
 }
 function evidenceLabel(code: string) {
   return t(`relation.evidenceLabels.${code}`);
@@ -290,23 +329,28 @@ function focusedRadialPositions(tables: TableInfoVO[], edges: GraphEdge[], focus
   const related = new Set([focusId, ...outgoing, ...incoming]);
   const placeColumn = (ids: string[], direction: 1 | -1) => {
     const perColumn = 7;
-    ids.forEach((id, index) => {
-      const column = Math.floor(index / perColumn);
-      const row = index % perColumn;
-      const rows = Math.min(perColumn, ids.length - column * perColumn);
-      const x = direction * (390 + column * 285) + (direction < 0 ? -nodeWidth : 0);
-      const y = (row - (rows - 1) / 2) * 132 - heightFor(id) / 2;
-      positions.set(id, { x, y });
-    });
+    for (let offset = 0; offset < ids.length; offset += perColumn) {
+      const column = ids.slice(offset, offset + perColumn);
+      const x = direction * (205 + (offset / perColumn) * 280) - (direction < 0 ? nodeWidth : 0);
+      let y = -column.reduce((height, id) => height + heightFor(id) + 24, -24) / 2;
+      for (const id of column) {
+        positions.set(id, { x, y });
+        y += heightFor(id) + 24;
+      }
+    }
   };
   placeColumn(outgoing, 1);
   placeColumn(incoming, -1);
   const rest = tables.filter((table) => !related.has(table.id));
-  rest.forEach((table, index) => {
-    const column = index % 6;
-    const row = Math.floor(index / 6);
-    positions.set(table.id, { x: (column - 2.5) * 260, y: 690 + row * 145 });
-  });
+  const perRow = 2;
+  let y = Math.max(...[...positions].map(([id, position]) => position.y + heightFor(id))) + 56;
+  for (let offset = 0; offset < rest.length; offset += perRow) {
+    const row = rest.slice(offset, offset + perRow);
+    row.forEach(({ id }, index) => {
+      positions.set(id, { x: (index - (row.length - 1) / 2) * 272 - nodeWidth / 2, y });
+    });
+    y += Math.max(...row.map(({ id }) => heightFor(id))) + 24;
+  }
   return positions;
 }
 async function rebuildLayout() {
@@ -319,14 +363,6 @@ async function rebuildLayout() {
     flowEdges.value = [];
     layoutLoading.value = false;
     return;
-  }
-  if (
-    (!focusedTableId.value || !visibleTableIds.value.has(focusedTableId.value)) &&
-    edges.length &&
-    !userClearedFocus &&
-    !searchQuery.value.trim()
-  ) {
-    focusedTableId.value = highestDegreeTable(edges);
   }
   try {
     const graph: ElkNode = {
@@ -370,8 +406,10 @@ async function rebuildLayout() {
         targets: [portId("target", edge.dimensionTableId, edge.dimensionColumn)],
       })),
     };
-    let positions = focusedTableId.value
-      ? focusedRadialPositions(tables, edges, focusedTableId.value)
+    const layoutTable =
+      focusedTableId.value || (!searchQuery.value.trim() ? highestDegreeTable(edges) : "");
+    let positions = layoutTable
+      ? focusedRadialPositions(tables, edges, layoutTable)
       : new Map<string, { x: number; y: number }>();
     if (!positions.size) {
       elkInstance ??= new ELK({ workerUrl, algorithms: ["force"] });
@@ -404,7 +442,6 @@ async function rebuildLayout() {
           targetPorts: edges
             .filter((edge) => edge.dimensionTableId === table.id)
             .map((edge) => edge.dimensionColumn),
-          accent: tableAccent(index),
         },
       };
     });
@@ -423,12 +460,18 @@ async function rebuildLayout() {
       data: {
         table,
         columns: columnsFor(table.id),
-        sourcePorts: [],
-        targetPorts: [],
-        accent: tableAccent(index),
+        sourcePorts: edges
+          .filter((edge) => edge.factTableId === table.id)
+          .map((edge) => edge.factColumn),
+        targetPorts: edges
+          .filter((edge) => edge.dimensionTableId === table.id)
+          .map((edge) => edge.dimensionColumn),
       },
     }));
     flowEdges.value = edges.map((edge) => makeFlowEdge(edge));
+    applyVisualState();
+    await nextTick();
+    centerGraph();
   } finally {
     if (run === layoutRun) layoutLoading.value = false;
   }
@@ -446,11 +489,11 @@ function makeFlowEdge(edge: GraphEdge): RelationFlowEdge {
       relationEdges.value.length <= 24 ? `${edge.factColumn} → ${edge.dimensionColumn}` : undefined,
     labelShowBg: true,
     labelBgPadding: [6, 3],
-    labelBgStyle: { fill: "var(--ep-bg-color)", fillOpacity: 0.92 },
+    labelBgStyle: { fill: "var(--surface-default)", fillOpacity: 0.92 },
     labelStyle: {
-      fill: "var(--ep-text-color-regular)",
+      fill: "var(--ink-secondary)",
       fontSize: 10,
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      fontFamily: "var(--font-mono)",
     },
     style: {
       stroke: edgeColor(edge),
@@ -461,25 +504,27 @@ function makeFlowEdge(edge: GraphEdge): RelationFlowEdge {
   };
 }
 function applyVisualState() {
-  const focused = focusedNeighbors();
+  const focus = activeNeighborhood.value;
+  const pinned = pinnedNeighborhood.value;
   flowNodes.value = flowNodes.value.map((node) => ({
     ...node,
     class:
-      focused && !focused.has(node.id)
+      focus && !focus.tables.has(node.id)
         ? "relation-node relation-node-dimmed"
-        : focusedTableId.value === node.id
+        : activeTableId.value === node.id
           ? "relation-node relation-node-focused"
-          : "relation-node",
-    hidden: Boolean(focused && !showAllTables.value && !focused.has(node.id)),
+          : focus
+            ? "relation-node relation-node-neighbor"
+            : "relation-node",
+    hidden: Boolean(pinned && !showAllTables.value && !pinned.tables.has(node.id)),
   }));
   flowEdges.value = flowEdges.value.map((edge) => {
-    const relation = (edge.data as { relation: GraphEdge }).relation;
-    const focusedHit =
-      !focusedTableId.value ||
-      relation.factTableId === focusedTableId.value ||
-      relation.dimensionTableId === focusedTableId.value;
+    const relation = edge.data?.relation;
+    if (!relation) return edge;
+    const focusedHit = !focus || focus.links.has(relation.key);
     const columnHit =
       !focusedColumn.value ||
+      !!hoveredTableId.value ||
       (relation.factTableId === focusedColumnTableId.value &&
         relation.factColumn === focusedColumn.value) ||
       (relation.dimensionTableId === focusedColumnTableId.value &&
@@ -492,23 +537,14 @@ function applyVisualState() {
           ? `${relation.factColumn} → ${relation.dimensionColumn}`
           : undefined,
       class: active ? "relation-edge" : "relation-edge relation-edge-dimmed",
-      hidden: Boolean(focusedTableId.value && !showAllTables.value && !focusedHit),
+      hidden: Boolean(pinned && !showAllTables.value && !pinned.links.has(relation.key)),
       style: {
         ...edge.style,
-        strokeWidth: selectedKey.value === relation.key ? 2.8 : active ? 1.45 : 1,
-        opacity: active ? 1 : 0.045,
+        strokeWidth: selectedKey.value === relation.key ? 2.4 : focus && active ? 1.8 : 1.25,
+        opacity: 1,
       },
     };
   });
-}
-function focusedNeighbors() {
-  if (!focusedTableId.value) return null;
-  const ids = new Set([focusedTableId.value]);
-  for (const edge of displayEdges.value) {
-    if (edge.factTableId === focusedTableId.value) ids.add(edge.dimensionTableId);
-    if (edge.dimensionTableId === focusedTableId.value) ids.add(edge.factTableId);
-  }
-  return ids;
 }
 function onInit(flow: {
   fitView: (options?: Record<string, unknown>) => unknown;
@@ -516,17 +552,15 @@ function onInit(flow: {
 }) {
   instance.value = flow;
 }
-function onNodeClick(payload: { node?: RelationNode }) {
+function onNodeClick(payload: { node?: Node }) {
   const node = payload.node;
   if (!node) return;
-  const next = focusedTableId.value === node.id ? "" : node.id;
-  focusedTableId.value = next;
+  focusedTableId.value = node.id;
   focusedColumn.value = "";
   focusedColumnTableId.value = "";
-  userClearedFocus = !next;
   applyVisualState();
 }
-function onEdgeClick(payload: { edge?: RelationFlowEdge }) {
+function onEdgeClick(payload: { edge?: Edge }) {
   const edge = payload.edge;
   const relation =
     edge?.data && typeof edge.data === "object"
@@ -534,18 +568,19 @@ function onEdgeClick(payload: { edge?: RelationFlowEdge }) {
       : undefined;
   if (relation) selectEdge(relation);
 }
-function onPaneClick() {
-  clearFocus();
+function onCanvasClick(event: MouseEvent) {
+  if (event.target instanceof Element && event.target.matches(".vue-flow__pane")) clearFocus();
 }
 function clearFocus() {
+  showAllTables.value = true;
+  hoveredTableId.value = "";
   focusedTableId.value = "";
   focusedColumn.value = "";
   focusedColumnTableId.value = "";
-  userClearedFocus = true;
+  selectedKey.value = "";
   applyVisualState();
 }
 function focusColumn(tableId: string, column: string) {
-  userClearedFocus = false;
   focusedTableId.value = tableId;
   const sameColumn = focusedColumnTableId.value === tableId && focusedColumn.value === column;
   focusedColumnTableId.value = sameColumn ? "" : tableId;
@@ -588,15 +623,7 @@ function centerGraph() {
     );
     return;
   }
-  const minX = Math.min(...flowNodes.value.map((node) => node.position.x));
-  const maxX = Math.max(...flowNodes.value.map((node) => node.position.x + nodeWidth));
-  const minY = Math.min(...flowNodes.value.map((node) => node.position.y));
-  const maxY = Math.max(...flowNodes.value.map((node) => node.position.y + heightFor(node.id)));
-  if (instance.value?.setCenter) {
-    instance.value.setCenter((minX + maxX) / 2, (minY + maxY) / 2, { zoom: 0.58, duration: 300 });
-  } else {
-    instance.value?.fitView({ padding: 0.14, maxZoom: 0.9, duration: 300 });
-  }
+  instance.value?.fitView({ padding: "32px", maxZoom: 0.85, duration: 300 });
 }
 function resetView() {
   centerGraph();
@@ -607,7 +634,6 @@ function toggleShowAll() {
 }
 function relayout() {
   layoutNonce.value += 1;
-  rebuildLayout();
 }
 
 watch(
@@ -622,10 +648,10 @@ watch([searchQuery], () => {
   focusedTableId.value = "";
   focusedColumn.value = "";
   focusedColumnTableId.value = "";
-  userClearedFocus = false;
+  hoveredTableId.value = "";
 });
-watch(focusedTableId, () => {
-  rebuildLayout();
+watch(hoveredTableId, () => {
+  applyVisualState();
 });
 </script>
 
@@ -639,15 +665,15 @@ watch(focusedTableId, () => {
           t("relation.graphLegend")
         }}</span>
         <span class="inline-flex items-center gap-1.5"
-          ><i class="h-2.5 w-2.5 rounded-full bg-[var(--ep-color-success)]"></i
+          ><i class="h-2.5 w-2.5 rounded-full bg-[var(--chart-teal)]"></i
           >{{ t("relation.graphKind.physical") }} {{ stats.physical }}</span
         >
         <span class="inline-flex items-center gap-1.5"
-          ><i class="h-2.5 w-2.5 rounded-full bg-[var(--ep-color-warning)]"></i
+          ><i class="h-2.5 w-2.5 rounded-full bg-[var(--chart-amber)]"></i
           >{{ t("relation.graphKind.inferred") }} {{ stats.inferred }}</span
         >
         <span class="inline-flex items-center gap-1.5"
-          ><i class="h-2.5 w-2.5 rounded-full bg-[var(--ep-color-primary)]"></i
+          ><i class="h-2.5 w-2.5 rounded-full bg-[var(--chart-blue)]"></i
           >{{ t("relation.graphKind.confirmed") }} {{ stats.confirmed }}</span
         >
       </div>
@@ -667,7 +693,7 @@ watch(focusedTableId, () => {
           @click="confirmedOnly = !confirmedOnly"
           >{{ t("relation.confirmedOnly") }}</el-button
         >
-        <el-button size="small" @click="toggleShowAll">{{
+        <el-button size="small" :disabled="!focusedTableId" @click="toggleShowAll">{{
           showAllTables ? t("relation.focusedOnly") : t("relation.showAll")
         }}</el-button>
         <el-button size="small" :icon="RotateCcw" @click="resetView">{{
@@ -689,6 +715,7 @@ watch(focusedTableId, () => {
       <div
         class="relation-canvas relative min-h-[620px] flex-1 overflow-hidden rounded-panel border border-[var(--ep-border-color-lighter)]"
         v-loading="layoutLoading"
+        @click.capture="onCanvasClick"
       >
         <div class="absolute left-4 top-4 z-10 flex max-w-[calc(100%-32px)] flex-wrap gap-2">
           <div
@@ -720,30 +747,27 @@ watch(focusedTableId, () => {
           :select-nodes-on-drag="false"
           @init="onInit"
           @node-click="onNodeClick"
+          @node-mouse-enter="hoveredTableId = $event.node.id"
+          @node-mouse-leave="hoveredTableId = ''"
           @edge-click="onEdgeClick"
-          @pane-click="onPaneClick"
         >
-          <Background :gap="18" :size="1" />
+          <Background :gap="18" :size="1" color="var(--stroke-strong)" />
           <MiniMap pannable zoomable class="relation-minimap" />
           <Controls position="bottom-right" />
           <template #node-table="{ data }">
             <div class="table-node">
-              <div class="table-node-header" :style="{ borderLeftColor: nodeData(data).accent }">
+              <div class="table-node-header">
+                <span class="table-name" :title="nodeData(data).table.name">
+                  {{ nodeData(data).table.name }}
+                </span>
                 <span
-                  class="table-accent-dot"
-                  :style="{ backgroundColor: nodeData(data).accent }"
-                ></span>
-                <div class="min-w-0">
-                  <div class="table-name" :title="nodeData(data).table.name">
-                    {{ nodeData(data).table.name }}
-                  </div>
-                  <div
-                    class="table-subtitle"
-                    :title="nodeData(data).table.description || undefined"
-                  >
-                    {{ nodeData(data).table.description || t("relation.graphTableNode") }}
-                  </div>
-                </div>
+                  class="field-count"
+                  :aria-label="
+                    t('relation.joinColumnCount', { count: nodeData(data).columns.length })
+                  "
+                >
+                  {{ nodeData(data).columns.length }}
+                </span>
               </div>
               <div v-if="nodeData(data).columns.length" class="table-column-list">
                 <div
@@ -771,7 +795,22 @@ watch(focusedTableId, () => {
                     class="field-handle field-handle-right"
                   />
                   <span class="column-name" :title="column">{{ column }}</span>
-                  <span v-if="isPrimaryLike(column)" class="pk-badge">PK</span>
+                  <span
+                    v-if="fieldMetadata(nodeData(data).table.id, column)?.primary_key"
+                    class="key-badge"
+                    >PK</span
+                  >
+                  <span
+                    v-if="foreignKeys.has(`${nodeData(data).table.id}|${column}`)"
+                    class="key-badge"
+                    >FK</span
+                  >
+                  <span
+                    class="column-type"
+                    :title="fieldMetadata(nodeData(data).table.id, column)?.column_type"
+                  >
+                    {{ fieldMetadata(nodeData(data).table.id, column)?.column_type }}
+                  </span>
                 </div>
               </div>
               <div v-else class="table-no-columns">{{ t("relation.noJoinColumns") }}</div>
@@ -880,54 +919,50 @@ watch(focusedTableId, () => {
 
 <style scoped>
 .relation-canvas {
-  background: var(--ep-fill-color-extra-light);
+  background: var(--surface-canvas);
 }
 .relation-flow {
   min-height: 620px;
-  color: var(--ep-text-color-primary);
+  color: var(--ink-primary);
+  --xy-background-color: var(--surface-canvas);
+  --xy-minimap-background-color: var(--surface-default);
+  --xy-minimap-node-background-color: var(--stroke-strong);
 }
 .relation-flow :deep(.vue-flow__node) {
   transition: transform 240ms ease;
 }
 .table-node {
-  width: 224px;
+  width: 100%;
   height: 100%;
-  overflow: hidden;
-  border: 1px solid var(--ep-border-color);
-  border-radius: 10px;
-  background: var(--ep-bg-color);
-  box-shadow: 0 8px 24px rgb(15 23 42 / 0.08);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-default);
 }
 .table-node-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 48px;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--ep-border-color-lighter);
-  border-left: 3px solid transparent;
-  background: var(--ep-fill-color-light);
-}
-.table-accent-dot {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  border-radius: 999px;
+  height: 32px;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--stroke-default);
+  border-radius: calc(var(--radius-control) - 1px) calc(var(--radius-control) - 1px) 0 0;
+  background: var(--surface-canvas);
 }
 .table-name {
   overflow: hidden;
-  color: var(--ep-text-color-primary);
-  font-size: 13px;
+  color: var(--ink-primary);
+  font-size: var(--font-size-body);
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.table-subtitle {
-  overflow: hidden;
-  color: var(--ep-text-color-secondary);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.field-count {
+  margin-left: auto;
+  padding-inline: 4px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  color: var(--ink-secondary);
+  font: var(--font-size-support) var(--font-mono);
 }
 .table-column-list {
   position: relative;
@@ -936,40 +971,52 @@ watch(focusedTableId, () => {
   position: relative;
   display: flex;
   align-items: center;
-  height: 25px;
-  padding: 0 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ep-border-color-lighter) 58%, transparent);
-  color: var(--ep-text-color-regular);
+  gap: 4px;
+  height: 26px;
+  padding-inline: 8px;
+  color: var(--ink-primary);
   cursor: pointer;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
+  font: var(--font-size-support) var(--font-mono);
+}
+.table-column-row + .table-column-row {
+  border-top: 1px solid var(--stroke-default);
 }
 .table-column-row:hover,
 .table-column-active {
-  background: var(--ep-color-primary-light-9);
-  color: var(--ep-color-primary);
+  background: var(--brand-soft);
+  color: var(--brand-primary);
 }
 .column-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pk-badge {
+.column-type {
+  max-width: 40%;
   margin-left: auto;
-  color: var(--ep-color-success);
-  font-size: 9px;
-  font-weight: 700;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.key-badge {
+  padding-inline: 2px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  color: var(--ink-secondary);
+  font-size: 11px;
 }
 .table-no-columns {
-  padding: 8px 10px;
-  color: var(--ep-text-color-secondary);
-  font-size: 10px;
+  padding: 4px 8px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
 }
 .field-handle {
   width: 7px;
   height: 7px;
-  border: 1px solid var(--ep-bg-color);
-  background: var(--ep-color-primary);
+  border: 1px solid var(--surface-default);
+  background: var(--ink-secondary);
   opacity: 0.9;
 }
 .field-handle-left {
@@ -978,17 +1025,17 @@ watch(focusedTableId, () => {
 .field-handle-right {
   right: -4px;
 }
-.relation-node-dimmed .table-node {
-  opacity: 0.16;
+.relation-flow :deep(.relation-node-dimmed) {
+  opacity: 0.22;
 }
-.relation-node-focused .table-node {
-  border-color: var(--ep-color-primary);
-  box-shadow:
-    0 0 0 2px var(--ep-color-primary-light-7),
-    0 10px 26px rgb(15 23 42 / 0.14);
+.relation-flow :deep(.relation-node-focused) .table-node {
+  border-color: var(--brand-primary);
 }
-.relation-edge-dimmed {
-  opacity: 0.18;
+.relation-flow :deep(.relation-node-neighbor) .table-node {
+  border-color: var(--stroke-strong);
+}
+.relation-flow :deep(.relation-edge-dimmed) {
+  opacity: 0.22;
 }
 .relation-minimap {
   border: 1px solid var(--ep-border-color-lighter);

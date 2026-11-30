@@ -700,6 +700,7 @@ export default {
     graphTables: "Subject tables",
     searchTables: "Search tables or columns",
     noJoinColumns: "No columns participate in relations",
+    joinColumnCount: "Join columns: {count}",
     showAll: "Show all tables",
     focusedOnly: "Focused neighborhood",
     graphPhysical: "Physical FKs",
