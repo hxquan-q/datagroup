@@ -8,10 +8,12 @@ import jakarta.annotation.PreDestroy;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.io.entity.StringEntity;
+import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.util.Timeout;
 import org.springframework.stereotype.Service;
 
@@ -121,11 +123,13 @@ public class McpConnectivityProbe {
                         .setConnectTimeout(TIMEOUT).setSocketTimeout(TIMEOUT).build())
                 .build();
         try (var client = HttpClients.custom().setConnectionManager(manager)
-                .disableRedirectHandling().disableAutomaticRetries().disableCookieManagement().build();
-             var response = client.executeOpen(null, request, null)) {
-            int status = response.getCode();
-            request.cancel();
-            return status;
+                .disableRedirectHandling().disableAutomaticRetries().disableCookieManagement().build()) {
+            var response = CloseableHttpResponse.adapt(client.executeOpen(null, request, null));
+            try {
+                return response.getCode();
+            } finally {
+                response.close(CloseMode.IMMEDIATE);
+            }
         }
     }
 

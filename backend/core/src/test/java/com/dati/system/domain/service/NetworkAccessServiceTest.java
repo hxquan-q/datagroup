@@ -14,7 +14,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -92,7 +94,7 @@ class NetworkAccessServiceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"127.0.0.1", "::1"})
-    void connectivityCheckReachesConfiguredLoopbackWithoutCredentialsOrRedirects(String ip) throws Exception {
+    void connectivityCheckReadsStatusWithoutWaitingForBodyOrFollowingRedirects(String ip) throws Exception {
         McpServiceDAO services = mock(McpServiceDAO.class);
         McpServicePO published = new McpServicePO();
         published.setStatus(McpServiceStatus.PUBLISHED);
@@ -104,12 +106,16 @@ class NetworkAccessServiceTest {
         when(settings.publicBaseUrl()).thenReturn(base);
         var credentials = new LinkedBlockingQueue<Optional<String>>();
         var redirectHits = new AtomicInteger();
+        var finishResponse = new CountDownLatch(1);
         server.createContext("/test-service/mcp", exchange -> {
             try (exchange) {
                 credentials.add(Optional.ofNullable(exchange.getRequestHeaders().getFirst("Authorization")));
                 credentials.add(Optional.ofNullable(exchange.getRequestHeaders().getFirst("Cookie")));
                 exchange.getResponseHeaders().set("Location", base + "/redirect");
-                exchange.sendResponseHeaders(307, -1);
+                exchange.sendResponseHeaders(307, 0);
+                finishResponse.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
         });
         server.createContext("/redirect", exchange -> {
@@ -129,6 +135,7 @@ class NetworkAccessServiceTest {
             assertThat(credentials).containsExactly(Optional.empty(), Optional.empty());
             assertThat(redirectHits.get()).isZero();
         } finally {
+            finishResponse.countDown();
             probe.stop();
             server.stop(0);
         }
