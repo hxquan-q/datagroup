@@ -16,8 +16,17 @@ import { networkAdminAccess } from "~/api/network-access";
 import { useAuthStore } from "~/stores/auth";
 
 const { t } = useI18n();
-const props = defineProps<{ drawer?: boolean }>();
-const emit = defineEmits<{ navigate: [] }>();
+
+interface Props {
+  drawer?: boolean;
+}
+
+interface Emits {
+  (e: "navigate"): void;
+}
+
+const props = defineProps<Props>();
+const emit = defineEmits<Emits>();
 const collapsed = useLocalStorage("xiaoai.sidebar.collapsed", false);
 const tablet = useMediaQuery("(width < 1280px)");
 const iconRail = computed(() => !props.drawer && (tablet.value || collapsed.value));

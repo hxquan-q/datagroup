@@ -16,8 +16,17 @@ const breadcrumbs = inject(workspaceBreadcrumbs);
 const localeLabel = computed(() => (locale.value === "zh" ? "中文" : "EN"));
 const userDisplayName = computed(() => authStore.user?.display_name || authStore.user?.name || "");
 const appVersion = __APP_VERSION__;
-defineProps<{ mobileNavigation: boolean; navigationOpen: boolean }>();
-defineEmits<{ openNavigation: [] }>();
+interface Props {
+  mobileNavigation: boolean;
+  navigationOpen: boolean;
+}
+
+interface Emits {
+  (e: "openNavigation"): void;
+}
+
+defineProps<Props>();
+defineEmits<Emits>();
 
 async function changeLocale(lang: AppLang) {
   await setI18nLanguage(lang);
