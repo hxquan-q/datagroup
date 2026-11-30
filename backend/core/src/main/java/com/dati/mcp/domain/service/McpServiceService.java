@@ -9,6 +9,7 @@ import com.dati.common.StringUtils;
 import com.dati.mcp.domain.model.McpService;
 import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.model.McpServiceStatus;
+import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.repository.dao.McpCustomToolDAO;
 import com.dati.mcp.repository.dao.McpPrebuiltToolConfigDAO;
 import com.dati.mcp.repository.dao.McpPromptDAO;
@@ -17,6 +18,7 @@ import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
 import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
 import com.dati.mcp.repository.mapper.McpServiceDataScopeMapper;
 import com.dati.mcp.repository.mapper.McpServiceMapper;
+import com.dati.mcp.repository.po.McpPrebuiltToolConfigPO;
 import com.dati.mcp.repository.po.McpServiceDataScopePO;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.permission.domain.model.Permission;
@@ -27,13 +29,17 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
 public class McpServiceService {
 
     private static final Pattern CODE_PATTERN = Pattern.compile("^[a-z0-9]([a-z0-9_-]{0,62}[a-z0-9])?$");
+    private static final Set<McpToolType> AGENT_TOOLS = Set.of(
+        McpToolType.SEARCH_SEMANTICS, McpToolType.INSPECT_METRIC, McpToolType.QUERY_METRIC);
 
     private final McpServiceDAO mcpServiceDAO;
     private final McpServiceDataScopeDAO dataScopeDAO;
@@ -91,6 +97,15 @@ public class McpServiceService {
             return McpServiceDataScopeMapper.toPO(scope);
         }).toList();
         dataScopeDAO.saveAll(scopePos);
+        prebuiltToolConfigDAO.saveAll(Arrays.stream(McpToolType.values())
+            .filter(McpToolType::isPrebuilt)
+            .map(type -> {
+                var config = new McpPrebuiltToolConfigPO();
+                config.setServiceId(serviceId);
+                config.setToolType(type);
+                config.setEnabled(AGENT_TOOLS.contains(type));
+                return config;
+            }).toList());
         return po.getId();
     }
 

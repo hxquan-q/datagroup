@@ -17,7 +17,7 @@ import java.util.Set;
 
 @Component
 public class AssistantToolScope {
-    public record Scope(Set<String> subjects, String serviceId) {
+    public record Scope(Set<String> subjects, String serviceId, boolean canQuery) {
         boolean includes(String subjectId) {
             return subjects == null || subjects.contains(subjectId);
         }
@@ -39,10 +39,10 @@ public class AssistantToolScope {
     }
 
     public Scope resolve(AssistantPageContext context) {
-        if (context == null) return new Scope(null, null);
+        if (context == null) return new Scope(null, null, false);
         if (context.subjectId() != null) {
             permissions.requireSubject(context.subjectId(), Permission.VIEW);
-            return new Scope(Set.of(context.subjectId()), null);
+            return new Scope(Set.of(context.subjectId()), null, false);
         }
         if (context.mcpServiceId() != null) {
             String serviceId = context.mcpServiceId();
@@ -51,7 +51,7 @@ public class AssistantToolScope {
             for (var scope : scopes.findAllByServiceId(serviceId)) {
                 if (scope.getScopeType() == McpDataScopeType.SUBJECT) ids.add(scope.getReferenceId());
             }
-            return new Scope(Set.copyOf(ids), permissions.canMcpService(serviceId, Permission.EDIT) ? serviceId : null);
+            return new Scope(Set.copyOf(ids), serviceId, permissions.canMcpService(serviceId, Permission.EDIT));
         }
         if (context.datasourceId() != null) {
             String source = context.datasourceId();
@@ -67,8 +67,8 @@ public class AssistantToolScope {
                     ids.add(subject.getId());
                 }
             }
-            return new Scope(Set.copyOf(ids), null);
+            return new Scope(Set.copyOf(ids), null, false);
         }
-        return new Scope(null, null);
+        return new Scope(null, null, false);
     }
 }
