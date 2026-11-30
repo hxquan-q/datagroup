@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import type { CSSProperties } from "vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantTurn } from "~/api/assistantChat";
 
@@ -11,22 +12,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ select: [id: string] }>();
 
-const messages = {
-  en: {
-    rail: "Message positions",
-    jump: "Jump to message {index}",
-    pending: "No answer yet",
-  },
-  zh: {
-    rail: "消息定位",
-    jump: "跳到第 {index} 轮",
-    pending: "尚未回答",
-  },
-};
-const { t } = useI18n<{ message: typeof messages.en }, keyof typeof messages>({
-  useScope: "local",
-  messages,
-});
+const { t } = useI18n();
 
 const scroll = ref<HTMLElement>();
 const tip = ref<HTMLElement>();
@@ -41,7 +27,7 @@ const previewId = computed(() => hovered.value ?? focused.value);
 const previewTurn = computed(() =>
   previewId.value ? props.turns.find(({ id }) => id === previewId.value) : undefined,
 );
-const tipStyle = computed(() => ({
+const tipStyle = computed<CSSProperties>(() => ({
   left: `${tipPos.value.left}px`,
   top: `${tipPos.value.top}px`,
   visibility: placed.value ? "visible" : "hidden",
@@ -66,12 +52,12 @@ function plainText(value: string | null | undefined): string {
 }
 
 function replyText(turn: RailTurn): string {
-  return turn.reply ? plainText(turn.reply) : t("pending");
+  return turn.reply ? plainText(turn.reply) : t("assistantChat.noReplyYet");
 }
 
 function ariaLabel(turn: RailTurn, index: number): string {
   const question = collapse(turn.message);
-  const base = t("jump", { index: index + 1 });
+  const base = t("assistantChat.jumpToMessage", { index: index + 1 });
   return question ? `${base}: ${question.slice(0, 60)}` : base;
 }
 
@@ -169,7 +155,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <nav class="chat-message-rail" :aria-label="t('rail')">
+  <nav class="chat-message-rail" :aria-label="t('assistantChat.messageRail')">
     <div ref="scroll" class="rail-scroll">
       <div class="rail-list">
         <button
