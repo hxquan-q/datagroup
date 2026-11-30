@@ -269,14 +269,17 @@ export function useAssistantChat(options: Options) {
   }
 
   async function decide(proposal: AssistantProposal, action: "apply" | "reject") {
+    if (proposalBusy.value.has(proposal.id) || proposal.status !== "PENDING") return false;
     proposalBusy.value.add(proposal.id);
     try {
       const saved = await decideAssistantProposal(proposal.id, action);
       Object.assign(proposal, saved);
       conflicts.value.delete(proposal.id);
+      return true;
     } catch (error) {
       if (normalizeError(error).status === 409) conflicts.value.add(proposal.id);
       else notifyError(error, t("common.operationFailed"));
+      return false;
     } finally {
       proposalBusy.value.delete(proposal.id);
     }

@@ -105,7 +105,11 @@ watch(
         @retry="emit('retry', turn)"
         @feedback="emit('feedback', turn, $event)"
         @preview="emit('preview', $event)"
-      />
+      >
+        <template v-if="$slots.proposals" #proposals="scope">
+          <slot name="proposals" v-bind="scope" />
+        </template>
+      </ChatTurn>
       <slot />
       <div v-if="inFlight || busy" :class="fullPage ? 'flex min-w-0 flex-col gap-5' : 'contents'">
         <Message v-if="inFlight" from="user">

@@ -349,7 +349,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   bottom: 0;
   z-index: 2;
   background: var(--ep-bg-color);
-  padding-right: 68px;
 }
 
 @media (width >= 768px) {
@@ -780,12 +779,11 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 /* ============ Responsive ============ */
 @media (width < 768px) {
   .list-page {
-    padding: 20px 20px 72px;
+    padding: 20px;
   }
 
   .list-page > .data-table-shell:not(.data-table-shell--compact) .data-table-footer {
     position: static;
-    padding-right: 16px;
   }
 
   .page-heading,

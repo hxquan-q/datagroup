@@ -5,6 +5,7 @@ meta:
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
+import { useEventBus } from "@vueuse/core";
 import { useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -17,6 +18,7 @@ import AuthDialog from "~/components/common/AuthDialog.vue";
 import SubjectObjectTree from "~/components/subject/SubjectObjectTree.vue";
 import SubjectPublishBar from "~/components/subject/SubjectPublishBar.vue";
 import { useSubjectWorkbench } from "~/composables/useSubjectWorkbench";
+import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
@@ -47,6 +49,7 @@ const {
   incomplete,
   refresh,
 } = useSubjectWorkbench(subjectId);
+useEventBus(assistantWorkspaceChange).on(refresh);
 
 const nodes = computed(() => [
   { key: "basic", label: t("subject.basicInfo") },
@@ -309,7 +312,7 @@ watch(
 .workbench-content {
   flex: 1;
   min-width: 0;
-  padding: 12px 16px 64px;
+  padding: 12px 16px;
 }
 
 .workbench-content .detail-page-section {

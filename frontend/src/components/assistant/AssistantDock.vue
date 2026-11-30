@@ -1,0 +1,765 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useI18n } from "vue-i18n";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useEventBus } from "@vueuse/core";
+import { DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
+import {
+  History,
+  Maximize2,
+  Paperclip,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Settings,
+  Sparkles,
+  Trash2,
+  X,
+} from "@lucide/vue";
+import {
+  assistantAccess,
+  listAssistantCapabilities,
+  listAssistantConversations,
+  type AssistantProposal,
+} from "~/api/assistantChat";
+import { normalizeError, notifyError } from "~/api/http";
+import { previewAssistant, applyAssistantItem, type AssistantDraftItem } from "~/api/assistant";
+import { assistantChatKeys, datasourceKeys, mcpServiceKeys } from "~/api/query-keys";
+import { getSubject, listSubjects, type SubjectVO } from "~/api/subject";
+import { getMetric } from "~/api/metric";
+import { getTableInfo } from "~/api/tableinfo";
+import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
+import ChatComposer from "~/components/chat/ChatComposer.vue";
+import ChatTranscript from "~/components/chat/ChatTranscript.vue";
+import { useAssistantChat } from "~/composables/useAssistantChat";
+import { assistantWorkspaceChange, minDockWidth } from "~/composables/useAssistantDock";
+import { useAuthStore } from "~/stores/auth";
+import { assistantPage } from "./assistantRoute";
+import AssistantProposalReview from "./AssistantProposalReview.vue";
+import { dictionaryAfter, type ReviewProposal } from "./assistantDiff";
+
+const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
+const auth = useAuthStore();
+const props = defineProps<{ mobile: boolean; width: number; maxWidth: number }>();
+const open = defineModel<boolean>("open", { default: false });
+const emit = defineEmits<{ resize: [width: number] }>();
+const isAdmin = ref(false);
+assistantAccess()
+  .then((result) => {
+    isAdmin.value = result.admin;
+  })
+  .catch(() => {});
+const page = computed(() => assistantPage(route.path, route.params, route.query.metric));
+const context = computed(() => page.value.context);
+const subjectId = computed(() => context.value?.subject_id);
+const metricId = computed(() => context.value?.metric_id);
+const datasourceId = computed(() => context.value?.datasource_id);
+const tableId = computed(() => context.value?.table_id);
+const { data: currentSubject } = useQuery({
+  queryKey: computed(() => ["assistant-context-subject", subjectId.value]),
+  enabled: computed(() => open.value && !!subjectId.value),
+  queryFn: ({ signal }) => getSubject(subjectId.value!, signal),
+});
+const { data: metric } = useQuery({
+  queryKey: computed(() => ["assistant-context-metric", metricId.value]),
+  enabled: computed(() => open.value && !!metricId.value),
+  retry: false,
+  queryFn: ({ signal }) => getMetric(metricId.value!, signal),
+});
+const { data: table } = useQuery({
+  queryKey: computed(() => [
+    ...datasourceKeys.detail(datasourceId.value ?? ""),
+    "table",
+    tableId.value,
+  ]),
+  enabled: computed(() => open.value && !!datasourceId.value && !!tableId.value),
+  queryFn: ({ signal }) => getTableInfo(datasourceId.value!, tableId.value!, signal),
+});
+const chips = computed(() => [
+  [
+    "assistantChat.contextSubject",
+    subjectId.value && (currentSubject.value?.name || subjectId.value),
+  ],
+  ["assistantChat.contextTable", table.value?.name || tableId.value],
+  [
+    "assistantChat.metric",
+    (metricId.value &&
+      (metric.value?.subject_id === subjectId.value ? metric.value?.name : undefined)) ||
+      metricId.value,
+  ],
+  ["assistantChat.contextDatasource", context.value?.datasource_id],
+  ["assistantChat.contextService", context.value?.mcp_service_id],
+]);
+const queryClient = useQueryClient();
+const workspaceChanges = useEventBus(assistantWorkspaceChange);
+const batchBusy = ref(false);
+const prompts = computed(() =>
+  page.value.kind === "general"
+    ? ["suggestion1", "suggestion2", "suggestion3"]
+    : [`prompts.${page.value.kind}.first`, `prompts.${page.value.kind}.second`],
+);
+const showHistory = ref(false);
+const resizeDrag = ref<{ pointerId: number; x: number; width: number }>();
+
+function beginResize(event: PointerEvent) {
+  if (event.button !== 0 || resizeDrag.value) return;
+  resizeDrag.value = { pointerId: event.pointerId, x: event.clientX, width: props.width };
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+}
+
+function moveResize(event: PointerEvent) {
+  const drag = resizeDrag.value;
+  if (drag?.pointerId === event.pointerId) emit("resize", drag.width + drag.x - event.clientX);
+}
+
+function endResize(event: PointerEvent) {
+  if (resizeDrag.value?.pointerId === event.pointerId) resizeDrag.value = undefined;
+}
+
+function keyboardResize(event: KeyboardEvent) {
+  const widths: Record<string, number> = {
+    ArrowLeft: props.width + 16,
+    ArrowRight: props.width - 16,
+    Home: minDockWidth,
+    End: props.maxWidth,
+  };
+  const width = widths[event.key];
+  if (width === undefined) return;
+  event.preventDefault();
+  emit("resize", width);
+}
+
+function openFullChat() {
+  router.push({ path: "/chat", query: current.value ? { c: current.value } : {} });
+}
+
+const { data: capabilities } = useQuery({
+  queryKey: computed(() => assistantChatKeys.capabilities(auth.user?.id, "platform")),
+  queryFn: ({ signal }) => listAssistantCapabilities(signal, "platform"),
+  enabled: computed(() => open.value && !!auth.user),
+});
+
+const historyFailed = ref(false);
+const {
+  activeTool,
+  busy,
+  composerRevision,
+  conflicts,
+  conversations,
+  current,
+  draft,
+  inFlight,
+  input,
+  loading,
+  notice,
+  proposalBusy,
+  rerunResults,
+  rerunning,
+  turns,
+  decide,
+  editConversation,
+  newChat,
+  resume,
+  rerun,
+  send,
+  stop,
+} = useAssistantChat({
+  context: () => page.value.context,
+  mode: "platform",
+  historyChanged: () => {
+    void loadHistory();
+  },
+  conversationDeleted: () => {
+    showHistory.value = false;
+  },
+});
+const title = computed(
+  () =>
+    conversations.value.find((item) => item.id === current.value)?.title ||
+    t("assistantChat.untitled"),
+);
+
+function refreshWorkspace() {
+  workspaceChanges.emit();
+  void queryClient.invalidateQueries({ queryKey: mcpServiceKeys.all });
+  void queryClient.invalidateQueries({ queryKey: datasourceKeys.all });
+  void queryClient.invalidateQueries({ queryKey: ["assistant-diff-source"] });
+  void queryClient.invalidateQueries({ queryKey: ["assistant-context-metric"] });
+}
+
+async function decideBatch(
+  proposals: AssistantProposal[],
+  ids: string[],
+  action: "apply" | "reject",
+) {
+  if (batchBusy.value) return;
+  batchBusy.value = true;
+  let changed = false;
+  try {
+    for (const proposal of proposals) {
+      if (ids.includes(proposal.id) && (await decide(proposal, action)) && action === "apply")
+        changed = true;
+    }
+  } finally {
+    if (changed) refreshWorkspace();
+    batchBusy.value = false;
+  }
+}
+
+async function loadHistory() {
+  try {
+    conversations.value = await listAssistantConversations();
+    historyFailed.value = false;
+  } catch (error) {
+    historyFailed.value = true;
+    notifyError(error, t("common.loadFailed"));
+  }
+}
+
+function returnFocus(event?: Event) {
+  event?.preventDefault();
+  document.getElementById("assistant-dock-trigger")?.focus();
+}
+
+function closePanel() {
+  open.value = false;
+}
+
+watch(open, async (value) => {
+  if (!value) {
+    resizeDrag.value = undefined;
+    if (!props.mobile && document.activeElement?.closest("#platform-assistant")) returnFocus();
+    return;
+  }
+  void loadHistory();
+  if (!props.mobile) {
+    await nextTick();
+    document.querySelector<HTMLElement>("#platform-assistant textarea")?.focus();
+  }
+});
+
+const dictDialog = ref(false);
+const dictBusy = ref(false);
+const dictBase64 = ref("");
+const dictFileName = ref("");
+const dictSubject = ref("");
+const dictInstructions = ref("");
+const dictItems = ref<(AssistantDraftItem & { applied?: boolean; ignored?: boolean })[]>([]);
+const dictRevision = ref(0);
+const dictConflicts = ref(new Set<string>());
+const dictProposals = computed<ReviewProposal[]>(() =>
+  dictItems.value.map((item, index) => ({
+    id: String(index),
+    status:
+      item.applied || item.status === "already_applied"
+        ? "APPLIED"
+        : item.ignored
+          ? "REJECTED"
+          : "PENDING",
+    change: {
+      kind: "column",
+      target_name:
+        [item.target.table_name, item.target.column_name]
+          .filter((name) => typeof name === "string")
+          .join(".") || item.target_key,
+      field: item.field,
+      current_value: item.current_value,
+      proposed_value: dictionaryAfter(item),
+      reason: item.evidence || "",
+    },
+  })),
+);
+const dictSubjects = ref<SubjectVO[]>([]);
+const filePicker = ref<HTMLInputElement | null>(null);
+
+function pickDictFile() {
+  filePicker.value?.click();
+}
+
+async function onDictFile(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0];
+  (event.target as HTMLInputElement).value = "";
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith(".xlsx")) {
+    notifyError(new Error("xlsx"), t("assistant.invalidDictionary"));
+    return;
+  }
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (const chunk of bytes) binary += String.fromCharCode(chunk);
+  dictBase64.value = btoa(binary);
+  dictFileName.value = file.name;
+  dictDialog.value = true;
+  if (!dictSubjects.value.length) {
+    try {
+      dictSubjects.value = (await listSubjects(1, 100)).data ?? [];
+    } catch {
+      dictSubjects.value = [];
+    }
+  }
+}
+
+async function generateDictDraft() {
+  if (!dictSubject.value || dictBusy.value) return;
+  dictBusy.value = true;
+  try {
+    const resp = await previewAssistant(
+      dictSubject.value,
+      dictBase64.value,
+      dictInstructions.value,
+    );
+    dictItemsSubject.value = dictSubject.value;
+    dictItems.value = resp.items.map((item) => ({ ...item }));
+    dictRevision.value++;
+    dictConflicts.value.clear();
+    dictDialog.value = false;
+    if (!resp.items.length) notifyError(new Error("empty"), t("assistant.empty"));
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  } finally {
+    dictBusy.value = false;
+  }
+}
+
+const dictItemsSubject = ref("");
+async function decideDictionary(ids: string[], action: "apply" | "reject") {
+  if (batchBusy.value) return;
+  batchBusy.value = true;
+  let changed = false;
+  try {
+    for (const id of ids) {
+      const item = dictItems.value[Number(id)];
+      if (!item || item.applied || item.ignored || item.status === "already_applied") continue;
+      if (action === "reject") {
+        item.ignored = true;
+        dictConflicts.value.delete(id);
+        continue;
+      }
+      try {
+        await applyAssistantItem(dictItemsSubject.value, item);
+        changed = item.applied = true;
+        dictConflicts.value.delete(id);
+        for (const sibling of dictItems.value) {
+          if (
+            sibling !== item &&
+            !sibling.applied &&
+            sibling.target_key === item.target_key &&
+            sibling.field === item.field
+          ) {
+            sibling.current_value = dictionaryAfter(item);
+          }
+        }
+      } catch (error) {
+        if (normalizeError(error).status === 409) dictConflicts.value.add(id);
+        else notifyError(error, t("common.operationFailed"));
+      }
+    }
+  } finally {
+    if (changed) refreshWorkspace();
+    batchBusy.value = false;
+  }
+}
+
+function startNewChat() {
+  if (busy.value || loading.value) return;
+  newChat();
+  showHistory.value = false;
+}
+
+async function openConversation(id: string) {
+  if (await resume(id)) showHistory.value = false;
+}
+
+function openSettings() {
+  open.value = false;
+  void router.push("/settings/assistant");
+}
+</script>
+
+<template>
+  <DialogRoot :open="open" @update:open="open = $event">
+    <component :is="mobile ? DialogPortal : 'div'" :class="!mobile && 'contents'">
+      <Transition name="dock">
+        <component
+          :is="mobile ? DialogContent : 'aside'"
+          v-if="open"
+          id="platform-assistant"
+          class="assistant-panel"
+          :class="{ 'assistant-sheet': mobile }"
+          :style="mobile ? undefined : { width: `${width}px`, '--dock-width': `${width}px` }"
+          :aria-labelledby="mobile ? undefined : 'platform-assistant-title'"
+          @close-auto-focus="returnFocus"
+        >
+          <div
+            v-if="!mobile"
+            class="dock-resize"
+            role="separator"
+            tabindex="0"
+            aria-orientation="vertical"
+            :aria-label="t('assistantChat.resizeDock')"
+            :aria-valuemin="minDockWidth"
+            :aria-valuemax="maxWidth"
+            :aria-valuenow="width"
+            @keydown="keyboardResize"
+            @pointerdown="beginResize"
+            @pointermove="moveResize"
+            @lostpointercapture="endResize"
+          />
+          <div class="chat-header">
+            <div class="min-w-0">
+              <component
+                :is="mobile ? DialogTitle : 'h2'"
+                id="platform-assistant-title"
+                class="font-semibold"
+              >
+                {{ t("assistantChat.platformTitle") }}
+              </component>
+              <DialogDescription v-if="mobile" class="sr-only">{{
+                t("assistantChat.platformEmpty")
+              }}</DialogDescription>
+              <div v-if="current" class="truncate text-xs text-muted-foreground">{{ title }}</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <el-button
+                link
+                :disabled="busy || loading"
+                :aria-label="t('assistantChat.newChat')"
+                @click="startNewChat"
+              >
+                <Plus :size="16" />
+              </el-button>
+              <el-button
+                link
+                :aria-label="t('assistantChat.history')"
+                :aria-expanded="showHistory"
+                @click="
+                  showHistory = !showHistory;
+                  loadHistory();
+                "
+              >
+                <History :size="16" />
+              </el-button>
+              <el-button link :aria-label="t('common.fullscreen')" @click="openFullChat">
+                <Maximize2 :size="16" />
+              </el-button>
+              <el-button
+                v-if="isAdmin"
+                link
+                :aria-label="t('assistantChat.settings')"
+                @click="openSettings"
+              >
+                <Settings :size="16" />
+              </el-button>
+              <el-button link :aria-label="t('assistantChat.close')" @click="closePanel">
+                <X :size="16" />
+              </el-button>
+            </div>
+          </div>
+
+          <div v-if="showHistory" class="history-panel">
+            <el-button v-if="historyFailed" link type="primary" @click="loadHistory">{{
+              t("common.refresh")
+            }}</el-button>
+            <div v-else-if="!conversations.length" class="p-4 text-[13px] text-muted-foreground">
+              {{ t("assistantChat.noSessions") }}
+            </div>
+            <div v-for="item in conversations" :key="item.id" class="history-row">
+              <button
+                type="button"
+                :disabled="busy || loading"
+                class="cursor-pointer flex-1 truncate text-left text-[13px]"
+                :aria-current="current === item.id ? 'true' : undefined"
+                @click="openConversation(item.id)"
+              >
+                {{ item.title || t("assistantChat.untitled") }}
+              </button>
+              <el-button
+                link
+                :disabled="busy || loading"
+                :aria-label="t('assistantChat.rename')"
+                @click="editConversation(item, false)"
+              >
+                <Pencil :size="14" />
+              </el-button>
+              <el-button
+                link
+                type="danger"
+                :disabled="busy || loading"
+                :aria-label="t('assistantChat.delete')"
+                @click="editConversation(item, true)"
+              >
+                <Trash2 :size="14" />
+              </el-button>
+            </div>
+          </div>
+
+          <template v-else>
+            <ul
+              v-if="chips.some(([, label]) => label)"
+              class="context-chips"
+              :aria-label="t('assistantChat.pageContext')"
+            >
+              <template v-for="[key, label] in chips" :key="key">
+                <li v-if="key && label" :title="label">
+                  <strong>{{ t(key) }}:</strong> {{ label }}
+                </li>
+              </template>
+            </ul>
+            <ChatTranscript
+              :turns="turns"
+              :busy="busy"
+              :loading="loading"
+              :active-tool="activeTool"
+              :draft="draft"
+              :in-flight="inFlight"
+              :notice="notice"
+              :proposal-busy="proposalBusy"
+              :conflicts="conflicts"
+              :rerunning="rerunning"
+              :rerun-results="rerunResults"
+              :queries-disabled="capabilities?.mcp_enabled !== true"
+              @decide="decide"
+              @rerun="rerun"
+            >
+              <template #proposals="{ proposals }">
+                <AssistantProposalReview
+                  :proposals="proposals"
+                  :busy="proposalBusy"
+                  :conflicts="conflicts"
+                  :batch-busy="batchBusy"
+                  @decide="(ids, action) => decideBatch(proposals, ids, action)"
+                />
+              </template>
+              <template #empty>
+                <div class="flex flex-col items-center gap-2 px-6 py-10 text-center">
+                  <div
+                    class="w-11 h-11 rounded-control bg-[var(--surface-subtle)] flex items-center justify-center"
+                  >
+                    <Sparkles :size="20" class="text-[var(--ep-color-primary)]" />
+                  </div>
+                  <p class="text-sm font-semibold">{{ t("assistantChat.platformEmptyTitle") }}</p>
+                  <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[300px]">
+                    {{ t("assistantChat.platformEmpty") }}
+                  </p>
+                </div>
+              </template>
+              <AssistantProposalReview
+                :key="dictRevision"
+                :proposals="dictProposals"
+                :busy="proposalBusy"
+                :conflicts="dictConflicts"
+                :batch-busy="batchBusy"
+                @decide="decideDictionary"
+              />
+              <template #after>
+                <el-button
+                  v-if="turns.length && !busy"
+                  link
+                  type="primary"
+                  class="self-start"
+                  :disabled="loading || turns[turns.length - 1]?.status === 'RUNNING'"
+                  @click="send(true)"
+                >
+                  <RotateCcw :size="14" class="mr-1" />{{ t("assistantChat.retry") }}
+                </el-button>
+              </template>
+            </ChatTranscript>
+
+            <Suggestions v-if="!busy && !loading" class="px-3 py-1">
+              <Suggestion
+                v-for="prompt in prompts"
+                :key="prompt"
+                :suggestion="t(`assistantChat.${prompt}`)"
+                @click="send(false, t(`assistantChat.${prompt}`))"
+              />
+            </Suggestions>
+
+            <ChatComposer
+              :key="composerRevision"
+              :busy="busy"
+              :loading="loading"
+              :input="input"
+              form-class="chat-input"
+              @send="send(false, $event)"
+              @stop="stop"
+            >
+              <template #tools>
+                <el-button
+                  link
+                  :disabled="busy || loading"
+                  :aria-label="t('assistant.uploadDict')"
+                  @click="pickDictFile"
+                >
+                  <Paperclip :size="15" />
+                </el-button>
+                <input
+                  ref="filePicker"
+                  type="file"
+                  accept=".xlsx"
+                  class="hidden"
+                  @change="onDictFile"
+                />
+              </template>
+            </ChatComposer>
+
+            <el-dialog v-model="dictDialog" :title="t('assistant.dictionary')" width="380px">
+              <p class="text-xs text-muted-foreground mb-2">{{ dictFileName }}</p>
+              <el-select
+                v-model="dictSubject"
+                :placeholder="t('assistant.subjectSelect')"
+                class="w-full mb-2"
+              >
+                <el-option
+                  v-for="subject in dictSubjects"
+                  :key="subject.id"
+                  :value="subject.id"
+                  :label="subject.name"
+                />
+              </el-select>
+              <el-input
+                v-model="dictInstructions"
+                type="textarea"
+                :rows="3"
+                :aria-label="t('assistant.instructions')"
+              />
+              <template #footer>
+                <el-button @click="dictDialog = false">{{ t("common.cancel") }}</el-button>
+                <el-button
+                  type="primary"
+                  :loading="dictBusy"
+                  :disabled="!dictSubject || batchBusy"
+                  @click="generateDictDraft"
+                  >{{ t("assistant.generate") }}</el-button
+                >
+              </template>
+            </el-dialog>
+          </template>
+        </component>
+      </Transition>
+    </component>
+  </DialogRoot>
+</template>
+
+<style scoped>
+.assistant-panel {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-default);
+  border-inline-start: 1px solid var(--stroke-default);
+}
+
+.assistant-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: 100%;
+  height: 100dvh;
+  border: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.dock-resize {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 6px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.dock-resize:hover,
+.dock-resize:focus-visible {
+  border-inline-start: 2px solid var(--brand-primary);
+}
+
+.context-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--stroke-default);
+}
+
+.context-chips li {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.chat-header :deep(.ep-button + .ep-button) {
+  margin-inline-start: 0;
+}
+
+.history-panel {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.history-row:hover {
+  background: var(--accent);
+}
+
+:deep(.chat-input) {
+  border: none;
+  border-top: 1px solid var(--border);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dock-enter-active,
+  .dock-leave-active {
+    transition: max-width 160ms ease;
+    max-width: var(--dock-width);
+  }
+
+  .dock-enter-from,
+  .dock-leave-to {
+    max-width: 0;
+  }
+
+  .assistant-sheet.dock-enter-active,
+  .assistant-sheet.dock-leave-active {
+    max-width: none;
+    transition: opacity 160ms ease;
+  }
+
+  .assistant-sheet.dock-enter-from,
+  .assistant-sheet.dock-leave-to {
+    opacity: 0;
+  }
+}
+</style>

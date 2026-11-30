@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRoute } from "vue-router";
+import { useEventBus } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, Search } from "@lucide/vue";
 import type { MetricJoinPlan, MetricVO } from "~/api/metric";
@@ -8,12 +10,14 @@ import { deleteMetric, getMetricJoinPlan, listMetrics } from "~/api/metric";
 import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables/datetime";
 import { useTableDensity } from "~/composables/responsiveTable";
+import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import MetricJoinDiagnostics from "./MetricJoinDiagnostics.vue";
 import DbtImportDialog from "./DbtImportDialog.vue";
 
 const props = defineProps<{ subjectId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
+const route = useRoute();
 const { compactActions, compactColumns } = useTableDensity();
 
 const loading = ref(false);
@@ -104,6 +108,7 @@ function handleSaved() {
 }
 
 onMounted(loadMetrics);
+useEventBus(assistantWorkspaceChange).on(loadMetrics);
 </script>
 
 <template>
@@ -153,7 +158,15 @@ onMounted(loadMetrics);
           </template>
         </el-table-column>
         <el-table-column prop="name" :label="t('common.name')" min-width="120">
-          <template #default="{ row }"><ListCellText :value="row.name" /></template>
+          <template #default="{ row }">
+            <RouterLink
+              :to="{ path: route.path, query: { ...route.query, metric: row.id } }"
+              :aria-current="route.query.metric === row.id ? 'true' : undefined"
+              class="text-[var(--brand-primary)] hover:underline aria-[current=true]:font-semibold"
+            >
+              <ListCellText :value="row.name" />
+            </RouterLink>
+          </template>
         </el-table-column>
         <el-table-column
           v-if="!compactColumns"

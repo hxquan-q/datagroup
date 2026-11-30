@@ -68,6 +68,10 @@ export interface MetricVO extends BaseResourceVO {
   revision?: number;
 }
 
+export function getMetric(id: string, signal?: AbortSignal) {
+  return get<MetricVO>(`/v1/metrics/${encodeURIComponent(id)}`, undefined, signal);
+}
+
 export interface MetricPayload {
   code?: string;
   name: string;

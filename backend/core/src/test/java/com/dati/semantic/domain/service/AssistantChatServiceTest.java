@@ -200,7 +200,7 @@ class AssistantChatServiceTest {
     @Test
     void aMetricOutsideThePageScopeIsNotCited() {
         seedCatalog();
-        var context = new AssistantPageContext("s2", null, null, null);
+        var context = new AssistantPageContext("s2", null, null, null, null);
         when(scopes.resolve(context, true)).thenReturn(new AssistantToolScope.Scope(Set.of("s2"), null, false));
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
             .thenReturn(toolCallResult("get_metric_detail", "{\"id\": \"m1\"}"))
@@ -210,9 +210,28 @@ class AssistantChatServiceTest {
     }
 
     @Test
+    void verifiesPageMetricBeforeSendingTheContextToTheModel() {
+        seedCatalog();
+        var context = JsonUtils.fromJson("{\"subject_id\":\"s1\",\"metric_id\":\"m1\"}", AssistantPageContext.class);
+        var scope = new AssistantToolScope.Scope(Set.of("s1"), null, false);
+        when(scopes.resolve(context, true)).thenReturn(scope);
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
+            .thenReturn(finalReply("Metric context"));
+
+        chat(List.of(), context, ignored -> {});
+
+        verify(llmClient).chat(eq(model), org.mockito.ArgumentMatchers.argThat(messages ->
+            messages.getFirst().get("content").toString().contains("\"metric_id\":\"m1\"")),
+            anyList(), any(), any(), any());
+        var mismatched = JsonUtils.fromJson("{\"subject_id\":\"s1\",\"metric_id\":\"missing\"}", AssistantPageContext.class);
+        when(scopes.resolve(mismatched, true)).thenReturn(scope);
+        assertThatThrownBy(() -> chat(List.of(), mismatched, ignored -> {})).isInstanceOf(DatiException.class);
+    }
+
+    @Test
     void mcpViewerGetsPublishedMetricDetailWithoutReadingDrafts() {
         seedCatalog();
-        var context = new AssistantPageContext(null, "service", null, null);
+        var context = new AssistantPageContext(null, "service", null, null, null);
         when(scopes.resolve(context, true)).thenReturn(new AssistantToolScope.Scope(Set.of("s1"), "service", false));
         var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Published yield", null, List.of(),
             null, null, null, null, true, null, null, null, null, null, null, 1);
@@ -237,7 +256,7 @@ class AssistantChatServiceTest {
     @Test
     void onlySearchThenInspectUnlocksAQueryInTheCurrentService() {
         seedCatalog();
-        var context = new AssistantPageContext(null, "service", null, null);
+        var context = new AssistantPageContext(null, "service", null, null, null);
         when(scopes.resolve(context, true)).thenReturn(new AssistantToolScope.Scope(Set.of(), "service", true));
         when(queries.search("service", "yield", null)).thenReturn(List.of(
             new com.dati.mcp.server.pojo.SemanticCatalog.SemanticMetric("m1", "s1", "fpy", "Published yield",
@@ -363,7 +382,7 @@ class AssistantChatServiceTest {
             .thenReturn(toolCallResult("query_metric", "{\"metric\":\"m1\"}"))
             .thenReturn(finalReply("Scoped answer"));
         var behavior = new AssistantConfigService.BehaviorSettings(null, 6, 120, true, false);
-        var reply = scopedChat.chat(List.of(), new AssistantPageContext(null, "old-service", null, null),
+        var reply = scopedChat.chat(List.of(), new AssistantPageContext(null, "old-service", null, null, null),
             model, behavior, deadline, ignored -> {}, ignored -> {}, ignored -> {});
 
         verify(queries).search("old-service", "yield", null);

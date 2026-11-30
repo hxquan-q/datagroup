@@ -14,6 +14,8 @@ import {
   type ComponentPublicInstance,
 } from "vue";
 import { useRoute } from "vue-router";
+import { useEventBus } from "@vueuse/core";
+import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { InputInstance } from "element-plus";
 import { Search } from "@lucide/vue";
@@ -288,6 +290,7 @@ const loadColumns = async () => {
     loading.value = false;
   }
 };
+useEventBus(assistantWorkspaceChange).on(loadColumns);
 
 const handleSearch = () => {
   page.value = 1;

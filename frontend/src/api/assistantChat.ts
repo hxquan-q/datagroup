@@ -5,6 +5,7 @@ export type AssistantContext = {
   mcp_service_id?: string;
   datasource_id?: string;
   table_id?: string;
+  metric_id?: string;
 };
 export type AssistantConversation = { id: string; title: string | null; updated_at: string };
 export type AssistantSource = {
@@ -21,9 +22,10 @@ export type AssistantProposal = {
   status: "PENDING" | "APPLIED" | "REJECTED" | "SUPERSEDED";
   change: {
     kind: "metric" | "term";
+    target_id?: string;
     target_name: string;
     field: string;
-    current_value: string;
+    current_value?: string | null;
     proposed_value: string;
     reason: string;
   };
