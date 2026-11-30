@@ -48,7 +48,7 @@ public class McpUsageService {
      */
     public McpUsageStatsVO getUsageStats(String serviceId, int days) {
         int queryDays = days > 0 ? days : retentionDays;
-        String sinceDate = LocalDate.now().minusDays(queryDays).toString();
+        String sinceDate = LocalDate.now().minusDays(queryDays - 1L).toString();
         List<McpUsageDailyStatPO> dailyList = dailyStatDAO
             .findByServiceIdAndStatDateGreaterThanEqualOrderByStatDateAsc(serviceId, sinceDate);
 
