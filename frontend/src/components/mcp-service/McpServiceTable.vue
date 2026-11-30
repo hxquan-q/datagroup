@@ -148,7 +148,7 @@ const handleCopy = async (endpointPath: string) => {
       <el-table-column
         class-name="console-action-column"
         :label="t('common.actions')"
-        :width="compactActions ? 76 : 110"
+        :width="compactActions ? 76 : 124"
         fixed="right"
         align="right"
       >
