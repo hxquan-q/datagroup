@@ -63,12 +63,16 @@ const grainLabels = computed(() => ({
           prop="table_name"
           :label="t('mcpService.toolTest.dimensionTable')"
           min-width="130"
-        />
+        >
+          <template #default="{ row }"><ListCellText :value="row.table_name" mono /></template>
+        </el-table-column>
         <el-table-column
           prop="column"
           :label="t('mcpService.toolTest.dimensionColumn')"
           min-width="110"
-        />
+        >
+          <template #default="{ row }"><ListCellText :value="row.column" mono /></template>
+        </el-table-column>
       </el-table>
     </div>
 
