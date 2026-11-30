@@ -167,7 +167,7 @@ function handleRetry(turnIdx: number) {
           <Message :from="turn.role">
             <MessageContent>
               <template v-if="turn.role === 'assistant'">
-                <Tool v-for="(call, callIdx) in turn.toolCalls ?? []" :key="callIdx" class="mb-2">
+                <Tool v-for="(call, callIdx) in turn.toolCalls ?? []" :key="callIdx" class="mb-0.5 border-0 rounded-none border-b border-border/40 last:border-b-0">
                   <ToolHeader
                     :type="toolType(call.name)"
                     :state="toolState(call)"
