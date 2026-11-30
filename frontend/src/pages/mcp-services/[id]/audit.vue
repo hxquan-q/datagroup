@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useQuery } from "@tanstack/vue-query";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { get } from "~/api/http";
@@ -20,6 +20,8 @@ watch([tool, status, time, serviceId], () => {
   page.value = 1;
 });
 const { data, isFetching, isError } = useQuery({
+  placeholderData: (previousData, previousQuery) =>
+    previousQuery?.queryKey[1] === serviceId.value ? keepPreviousData(previousData) : undefined,
   queryKey: computed(() => [
     "mcp-audit",
     serviceId.value,
