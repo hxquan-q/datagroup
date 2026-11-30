@@ -2,8 +2,11 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
+import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.service.InspectMetricExecutor;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
 import com.dati.mcp.domain.service.ToolExecuteException;
@@ -53,6 +56,16 @@ public class AssistantGovernedQuery {
             null, Permission.EDIT);
     }
 
+    public MetricInspection.MetricDetail detail(String serviceId, String metricId) {
+        var content = activeSnapshot(serviceId, Permission.VIEW);
+        List<MetricDraft> metrics = content.getMetrics() == null ? List.of()
+            : content.getMetrics();
+        return metrics.stream()
+            .filter(metric -> metricId.equals(metric.metricId()) && permissions.canSubject(metric.subjectId(), Permission.VIEW))
+            .findFirst().map(InspectMetricExecutor::describe)
+            .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, metricId));
+    }
+
     public List<QueryResult> query(String serviceId, Map<String, Object> args) {
         return query(serviceId, args, null);
     }
@@ -70,15 +83,7 @@ public class AssistantGovernedQuery {
 
     private ToolTestData execute(String serviceId, McpToolType type, Map<String, Object> args, Long deadlineNanos,
                                  String subjectId, Permission requiredPermission) {
-        if (serviceId == null) throw new DatiException(ErrorCode.INVALID_PARAMETER, "open an MCP service to query data");
-        permissions.requireMcpService(serviceId, requiredPermission);
-        var service = services.findById(serviceId)
-            .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        var content = snapshots.get(serviceId, service.getActiveVersionId());
-        if (content == null) throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
-        if (service.getStatus() != McpServiceStatus.PUBLISHED) {
-            throw new DatiException(ErrorCode.MS_SERVICE_STATUS_INVALID, service.getStatus());
-        }
+        var content = activeSnapshot(serviceId, requiredPermission);
         var tool = dispatcher.resolve(content, type.getToolName()).filter(resolved -> resolved.toolType() == type)
             .orElseThrow(() -> new DatiException(ErrorCode.MS_TOOL_DISABLED, type.getToolName()));
         var readable = new HashMap<String, Boolean>();
@@ -89,6 +94,19 @@ public class AssistantGovernedQuery {
         } catch (ToolExecuteException e) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getMessage());
         }
+    }
+
+    private SnapshotContent activeSnapshot(String serviceId, Permission requiredPermission) {
+        if (serviceId == null) throw new DatiException(ErrorCode.INVALID_PARAMETER, "open an MCP service to query data");
+        permissions.requireMcpService(serviceId, requiredPermission);
+        var service = services.findById(serviceId)
+            .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
+        var content = snapshots.get(serviceId, service.getActiveVersionId());
+        if (content == null) throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
+        if (service.getStatus() != McpServiceStatus.PUBLISHED) {
+            throw new DatiException(ErrorCode.MS_SERVICE_STATUS_INVALID, service.getStatus());
+        }
+        return content;
     }
 
     private QueryResult view(StatementResult.SelectResult result) {

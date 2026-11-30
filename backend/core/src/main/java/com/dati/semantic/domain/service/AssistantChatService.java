@@ -274,6 +274,11 @@ public class AssistantChatService {
     }
 
     private String metricDetail(String id, TurnTools tools) {
+        if (tools.scope.serviceId() != null) {
+            var detail = queries.detail(tools.scope.serviceId(), id);
+            tools.source("metric", detail.metricId(), detail.name(), detail.subjectId());
+            return JsonUtils.toJson(detail);
+        }
         MetricPO po = metricDAO.findById(id)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, id));
         if (!canAccess(po.getSubjectId(), tools.scope)) {

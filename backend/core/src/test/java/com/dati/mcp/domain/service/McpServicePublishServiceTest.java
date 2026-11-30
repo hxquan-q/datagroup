@@ -185,6 +185,8 @@ class McpServicePublishServiceTest {
 
         when(permissionService.canSubject(subjectId, Permission.VIEW)).thenReturn(false);
         assertThat(assistant.search(serviceId, "yield", null)).isEmpty();
+        assertThatThrownBy(() -> assistant.detail(serviceId, "fpy"))
+            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_METRIC_NOT_FOUND));
         assertThatThrownBy(() -> assistant.query(serviceId, Map.of("metric", "fpy"))).isInstanceOf(DatiException.class);
     }
 
@@ -198,6 +200,7 @@ class McpServicePublishServiceTest {
         String serviceId = testServicePO.getId();
         assertThat(assistant.search(serviceId, "yield", null)).singleElement()
             .satisfies(metric -> assertThat(metric.revision()).isEqualTo(expected));
+        assertThat(assistant.detail(serviceId, "fpy").revision()).isEqualTo(expected);
         assertThat(assistant.inspect(serviceId, "fpy").metric().revision()).isEqualTo(expected);
         assertThat(assistant.query(serviceId, Map.of("metric", "fpy")).getFirst().rows()).containsExactly(List.of(expected));
 
