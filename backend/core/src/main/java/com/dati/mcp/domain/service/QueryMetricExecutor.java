@@ -80,13 +80,14 @@ public class QueryMetricExecutor implements ToolExecutor {
         });
         if (structured) {
             enforceRowPermission(metric, argumentsWithDefaults);
-            boolean timestamp = false;
+            String timestampZone = null;
             if (trend) {
                 StructuredMetricSqlBuilder.requireTrendGrain(metric, args);
-                timestamp = trendTime.isTimestamp(metric, StructuredMetricSqlBuilder.mysqlTimeZone(metric), ctx.deadlineNanos());
-                StructuredMetricSqlBuilder.applyTrendWindow(metric, args, argumentsWithDefaults, timestamp);
+                String mysqlZone = StructuredMetricSqlBuilder.mysqlTimeZone(metric, args);
+                if (trendTime.isTimestamp(metric, mysqlZone, ctx.deadlineNanos())) timestampZone = mysqlZone;
+                StructuredMetricSqlBuilder.applyTrendWindow(metric, args, argumentsWithDefaults, timestampZone != null);
             }
-            sqlTemplate = StructuredMetricSqlBuilder.build(metric, args, rowLimit, timestamp, ctx.relations(), argumentsWithDefaults);
+            sqlTemplate = StructuredMetricSqlBuilder.build(metric, args, rowLimit, timestampZone, ctx.relations(), argumentsWithDefaults);
         }
         if (containsRawPlaceholder(sqlTemplate)) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID,

@@ -46,8 +46,7 @@ class MetricTrendTime {
                 }
                 if ("timestamp".equalsIgnoreCase(rows.getString(1))) {
                     if (!rows.getBoolean(2)) {
-                        throw new ToolExecuteException(ToolError.PARAM_INVALID,
-                            "MySQL cannot resolve the metric time zone; load MySQL time zone tables or use a supported fixed offset");
+                        throw new ToolExecuteException(ToolError.TIME_ZONE_UNAVAILABLE, zone);
                     }
                     return true;
                 }

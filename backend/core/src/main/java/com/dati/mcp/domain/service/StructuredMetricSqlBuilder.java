@@ -83,9 +83,28 @@ final class StructuredMetricSqlBuilder {
         return utc.getNano() == 0 ? seconds : seconds.add(BigDecimal.valueOf(utc.getNano(), 9));
     }
 
-    static String mysqlTimeZone(McpServiceSnapshot.MetricDraft metric) {
+    static String mysqlTimeZone(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query) {
         ZoneId zone = timeZone(metric).normalized();
-        return ZoneOffset.UTC.equals(zone) ? "+00:00" : zone.getId();
+        if (zone instanceof ZoneOffset offset) return mysqlOffset(offset, zone.getId());
+        var rules = zone.getRules();
+        if (!rules.getTransitionRules().isEmpty()) return zone.getId();
+        try {
+            var start = windowBound(query.arguments().get(START_TIME), START_TIME, zone, true).toInstant(ZoneOffset.UTC);
+            var end = windowBound(query.arguments().get(END_TIME), END_TIME, zone, true).toInstant(ZoneOffset.UTC);
+            var next = rules.nextTransition(start);
+            if (next == null || !next.getInstant().isBefore(end)) {
+                return mysqlOffset(rules.getOffset(start), zone.getId());
+            }
+        } catch (ToolExecuteException ignored) {
+            // The column type determines whether local bounds must resolve to instants.
+        }
+        return zone.getId();
+    }
+
+    private static String mysqlOffset(ZoneOffset offset, String zoneId) {
+        int seconds = offset.getTotalSeconds();
+        if (seconds % 60 != 0 || seconds < -50_340 || seconds > 50_400) return zoneId;
+        return seconds == 0 ? "+00:00" : offset.getId();
     }
 
     private static boolean hasWindowConflict(McpServiceSnapshot.MetricDraft metric) {
@@ -122,7 +141,7 @@ final class StructuredMetricSqlBuilder {
         }
     }
 
-    static String build(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Integer rowLimit, boolean timestamp,
+    static String build(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Integer rowLimit, String timestampZone,
                         List<McpServiceSnapshot.TableRelationDraft> relations, Map<String, Object> arguments) {
         List<String> requestedDimensions = query.dimensions();
         String measureExpression = effectiveMeasure(metric);
@@ -183,7 +202,7 @@ final class StructuredMetricSqlBuilder {
         List<String> projections = new ArrayList<>();
         List<String> groups = new ArrayList<>();
         if (query.timeGrain() != null) {
-            String bucket = bucketExpression(metric, query.timeGrain(), timestamp);
+            String bucket = bucketExpression(metric, query.timeGrain(), timestampZone);
             projections.add(bucket + " AS " + BUCKET);
             groups.add(bucket);
         }
@@ -211,7 +230,7 @@ final class StructuredMetricSqlBuilder {
             sql.append("\n{{#where}}\n");
             if (hasTimeFilter) {
                 String timeColumn = "f." + metric.timeField();
-                String timeValue = timestamp ? unixTimestamp(timeColumn) : timeColumn;
+                String timeValue = timestampZone != null ? unixTimestamp(timeColumn) : timeColumn;
                 sql.append("{{#if start_time}}AND ").append(timeValue).append(" >= {{start_time}}{{/if}}\n");
                 sql.append("{{#if end_time}}AND ").append(timeValue).append(" < {{end_time}}{{/if}}\n");
             }
@@ -246,12 +265,12 @@ final class StructuredMetricSqlBuilder {
         return "UNIX_TIMESTAMP(" + column + ")";
     }
 
-    private static String bucketExpression(McpServiceSnapshot.MetricDraft metric, String grain, boolean timestamp) {
+    private static String bucketExpression(McpServiceSnapshot.MetricDraft metric, String grain, String timestampZone) {
         validateIdentifier(metric.timeField(), "time field");
         String column = "f." + metric.timeField();
-        if (timestamp) {
+        if (timestampZone != null) {
             column = "CONVERT_TZ(TIMESTAMPADD(SECOND, FLOOR(" + unixTimestamp(column)
-                + "), '1970-01-01 00:00:00'), '+00:00', '" + mysqlTimeZone(metric) + "')";
+                + "), '1970-01-01 00:00:00'), '+00:00', '" + timestampZone + "')";
         }
         return switch (grain) {
             case "day" -> "DATE(" + column + ")";

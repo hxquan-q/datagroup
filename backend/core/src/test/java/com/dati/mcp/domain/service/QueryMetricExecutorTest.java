@@ -229,9 +229,13 @@ class QueryMetricExecutorTest {
     }
 
     private McpServiceSnapshot.MetricDraft fpyMetric() {
+        return fpyMetric("Asia/Shanghai");
+    }
+
+    private McpServiceSnapshot.MetricDraft fpyMetric(String timeZone) {
         return new McpServiceSnapshot.MetricDraft(
             "metric-fpy", "subject-1", "ds-1", "fpy", "First pass yield", null,
-            List.of(), "owner", "day", "inspect_time", "Asia/Shanghai", List.of("line"),
+            List.of(), "owner", "day", "inspect_time", timeZone, List.of("line"),
             List.of(new MetricDimension("line", null, "mes_inspection", "line", null)),
             null,
             "COUNT(CASE WHEN inspect_type = 'FIRST' AND result = 'PASS' THEN 1 END)",
@@ -301,7 +305,7 @@ class QueryMetricExecutorTest {
 
     @Test
     void bucketsTimestampsInMetricZoneAndComparesInstantBounds() {
-        when(trendTime.isTimestamp(fpyMetric(), "Asia/Shanghai", null)).thenReturn(true);
+        when(trendTime.isTimestamp(fpyMetric(), "+08:00", null)).thenReturn(true);
         when(parameterizedSqlExecutor.execute(any())).thenReturn(new SqlExecution("SELECT", List.of(), List.of()));
         var query = new QueryMetricArgs("fpy", Map.of("start_time", "2026-01-01", "end_time", "2026-01-01T18:00:00Z"),
             List.of(), "day", null, null);
@@ -312,11 +316,54 @@ class QueryMetricExecutorTest {
         var execution = captor.getValue();
         var config = (ToolConfig.ParamSqlConfig) execution.config();
         var sql = new SqlRenderer().render(new HandlebarsStyleParser().parse(config.getSqlTemplate()), execution.argumentsMap());
-        assertThat(sql.sql()).contains("DATE(CONVERT_TZ(", "'+00:00', 'Asia/Shanghai')",
+        assertThat(sql.sql()).contains("DATE(CONVERT_TZ(", "'+00:00', '+08:00')",
             "UNIX_TIMESTAMP(f.inspect_time) >= ?", "UNIX_TIMESTAMP(f.inspect_time) < ?");
         assertThat(sql.bindings()).extracting(binding -> binding.value().toString())
             .containsExactly("1767196800", "1767290400");
         new SqlPolicy().validate(SqlAnalyzer.analyze(sql.sql()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Asia/Shanghai, 1991-04-01, 1991-05-01, Asia/Shanghai",
+        "Asia/Shanghai, 1991-04-14T01:00:00+08:00, 1991-04-14T03:00:00+09:00, +08:00",
+        "America/New_York, 2026-01-01, 2026-02-01, America/New_York",
+        "+05:30, 2026-01-01, 2026-02-01, +05:30",
+        "UTC, 2026-01-01, 2026-02-01, +00:00"
+    })
+    void usesNumericOffsetsOnlyWhenZoneRulesAllow(String zone, String start, String end, String mysqlZone) {
+        var metric = fpyMetric(zone);
+        when(trendTime.isTimestamp(metric, mysqlZone, null)).thenReturn(true);
+        when(parameterizedSqlExecutor.execute(any())).thenReturn(new SqlExecution("SELECT", List.of(), List.of()));
+        var args = new QueryMetricArgs("fpy", Map.of("start_time", start, "end_time", end), List.of(), "day", null, null);
+        executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+            args, List.of(), List.of(metric)));
+        assertThat(capturedTemplate()).contains("'+00:00', '" + mysqlZone + "')");
+    }
+
+    @Test
+    void reportsMissingMysqlZoneTablesForNamedTimestampZone() throws java.sql.SQLException {
+        var source = new com.dati.datasource.domain.model.DataSource();
+        source.setType(com.dati.db.DbType.MYSQL);
+        var sources = org.mockito.Mockito.mock(com.dati.datasource.domain.service.DataSourceService.class);
+        when(sources.getDataSourceInternal("ds-1")).thenReturn(java.util.Optional.of(source));
+        var connection = org.mockito.Mockito.mock(java.sql.Connection.class);
+        var statement = org.mockito.Mockito.mock(java.sql.PreparedStatement.class);
+        var rows = org.mockito.Mockito.mock(java.sql.ResultSet.class);
+        when(connection.prepareStatement(any(String.class))).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(rows);
+        when(rows.next()).thenReturn(true);
+        when(rows.getString(1)).thenReturn("timestamp");
+        try (var pools = org.mockito.Mockito.mockStatic(com.dati.db.HikariPoolManager.class)) {
+            pools.when(() -> com.dati.db.HikariPoolManager.getConnection(new com.dati.db.JdbcConnector(source)))
+                .thenReturn(connection);
+            assertThatThrownBy(() -> new MetricTrendTime(sources).isTimestamp(fpyMetric(), "America/New_York", null))
+                .isInstanceOfSatisfying(ToolExecuteException.class, error -> {
+                    assertThat(error.getErrorCategory()).isEqualTo("TIME_ZONE_UNAVAILABLE");
+                    assertThat(error).hasMessageContaining("load the MySQL time zone tables");
+                });
+            verify(statement).setString(1, "America/New_York");
+        }
     }
 
     @Test
