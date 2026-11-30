@@ -1,5 +1,12 @@
 package com.dati.mcp.audit;
 
+import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.model.ToolError;
+import com.dati.mcp.domain.model.param.ExecuteQueryBatchArgs;
+import com.dati.mcp.domain.service.ExecuteQueryBatchExecutor;
+import com.dati.mcp.domain.service.ExecuteSqlExecutor;
+import com.dati.mcp.domain.service.ToolExecuteException;
+import com.dati.mcp.domain.service.ToolExecutionContext;
 import com.dati.mcp.server.pojo.MetadataUpdateData;
 import com.dati.mcp.server.pojo.MetadataUpdateResult;
 import com.dati.mcp.server.pojo.SqlExecution;
@@ -18,6 +25,32 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.times;
 
 class McpAuditTrailTest {
+    @Test
+    void batchReportsScopeRejectionEvenWhenOtherStepsPass() {
+        var store = mock(McpAuditStore.class);
+        var trail = new McpAuditTrail(store, 30);
+        var delegate = mock(ExecuteSqlExecutor.class);
+        org.mockito.Mockito.when(delegate.execute(org.mockito.ArgumentMatchers.any()))
+            .thenAnswer(invocation -> {
+                McpAuditTrail.passed();
+                return new SqlExecution("select 1", List.of(), null);
+            })
+            .thenThrow(new ToolExecuteException(ToolError.SCOPE_VIOLATION, "outside published scope"))
+            .thenAnswer(invocation -> {
+                McpAuditTrail.passed();
+                return new SqlExecution("select 2", List.of(), null);
+            });
+        var ctx = new ToolExecutionContext("service", McpToolType.EXECUTE_QUERY_BATCH, null,
+            new ExecuteQueryBatchArgs("source", List.of("select 1", "select restricted", "select 2")), List.of());
+        trail.record("service", 3, "MCP_HTTP", "execute_query_batch", () -> new ExecuteQueryBatchExecutor(delegate).execute(ctx));
+        trail.flush();
+
+        verify(store).insert(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 1
+            && rows.getFirst().status().equals("ERROR") && rows.getFirst().errorCode().equals("SCOPE_VIOLATION")
+            && rows.getFirst().guardrailStatus().equals("BLOCKED_SCOPE")
+            && rows.getFirst().guardrailReason().equals("outside published scope")));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void metadataUpdateWithAnyFailedItemIsAnError(boolean includeSuccess) {

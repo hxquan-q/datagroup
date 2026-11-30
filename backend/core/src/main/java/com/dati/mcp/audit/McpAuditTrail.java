@@ -84,9 +84,19 @@ public class McpAuditTrail {
 
     public static void blocked(String status, String reason) {
         Call call = CURRENT.get();
-        if (call != null) {
+        if (call != null && call.reason == null) {
             call.guardrail = status;
             call.reason = limit(reason, 512);
+        }
+    }
+
+    public static void batchStepFailed(ToolExecuteException failure) {
+        Call call = CURRENT.get();
+        if (call != null) {
+            call.captureGuardrail(failure);
+            if (call.reason != null && call.batchGuardrailError == null) {
+                call.batchGuardrailError = failure.getToolError().name();
+            }
         }
     }
 
@@ -162,6 +172,7 @@ public class McpAuditTrail {
         private String guardrail = "NOT_APPLICABLE";
         private String reason;
         private String error = "INTERNAL_ERROR";
+        private String batchGuardrailError;
         private Long returned;
         private boolean truncated;
 
@@ -187,16 +198,18 @@ public class McpAuditTrail {
         public void failure(RuntimeException failure) {
             if (failure instanceof ToolExecuteException e) {
                 error = e.getToolError().name();
-                if (guardrail.equals("NOT_APPLICABLE")) {
-                    switch (e.getToolError()) {
-                        case SQL_POLICY_VIOLATION -> blocked("BLOCKED_AST", e.getMessage());
-                        case SCOPE_VIOLATION, ROW_PERMISSION_DENIED -> blocked("BLOCKED_SCOPE", e.getMessage());
-                        case SCAN_LIMIT_EXCEEDED -> blocked("BLOCKED_EXPLAIN", e.getMessage());
-                        default -> { }
-                    }
-                }
+                captureGuardrail(e);
             } else if (failure instanceof DatiException e) {
                 error = e.getCode().getCode();
+            }
+        }
+
+        private void captureGuardrail(ToolExecuteException failure) {
+            switch (failure.getToolError()) {
+                case SQL_POLICY_VIOLATION -> blocked("BLOCKED_AST", failure.getMessage());
+                case SCOPE_VIOLATION, ROW_PERMISSION_DENIED -> blocked("BLOCKED_SCOPE", failure.getMessage());
+                case SCAN_LIMIT_EXCEEDED -> blocked("BLOCKED_EXPLAIN", failure.getMessage());
+                default -> { }
             }
         }
 
@@ -232,6 +245,9 @@ public class McpAuditTrail {
                             error = "SQL_EXECUTION_ERROR";
                         }
                         summarize(step.execution(), includeSql);
+                    }
+                    if (batchGuardrailError != null) {
+                        error = batchGuardrailError;
                     }
                 }
                 case SampleData sample -> {
