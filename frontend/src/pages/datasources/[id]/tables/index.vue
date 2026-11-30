@@ -30,7 +30,7 @@ import {
   type TableInfoVO,
 } from "~/api/tableinfo.ts";
 import { getSchemas, getTables, getDataSource, type TableVO } from "~/api/datasource.ts";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 import { notifyError } from "~/api/http";
 
 const { t } = useI18n();

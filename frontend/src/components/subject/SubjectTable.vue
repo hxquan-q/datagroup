@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SubjectVO } from "~/api/subject";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 import { useI18n } from "vue-i18n";
 import { useMediaQuery } from "@vueuse/core";
 import ListRowActions from "~/components/common/ListRowActions.vue";

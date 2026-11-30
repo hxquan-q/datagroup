@@ -13,7 +13,7 @@ src/
 │   ├── openapi.types.ts    # Generated from docs/api/openapi.json; never edit manually
 │   ├── query-keys.ts       # Shared Vue Query key factories
 │   └── <feature>.ts        # Domain APIs + local VO/Request types
-├── composables/            # Reusable composables, barrel-exported via index.ts
+├── composables/            # Reusable composables, imported from their own file (no barrel)
 ├── stores/                 # Pinia (setup syntax)
 ├── locales/                # i18n (zh.ts, en.ts)
 ├── styles/                 # TailwindCSS 4 + Element Plus SCSS overrides
@@ -40,6 +40,12 @@ Rules:
 
 - Pages and business components use Element Plus or `components/common/` for controls. Importing `components/ui/` is an ESLint error (`no-restricted-imports`); chat views import `components/ai-elements/` explicitly.
 - shadcn theme tokens in `styles/tailwind.css` resolve to `--ep-*` variables, so `ui/` and `ai-elements/` follow the Element Plus palette and dark mode. Colors are defined only in `styles/index.scss`.
+
+## Code Organization
+
+- **Composables**: import each composable from its own file, e.g. `import { formatDateTime } from "~/composables/datetime"`. There is no `~/composables` barrel; importing it is an ESLint error (`no-restricted-imports`). A barrel would put every composable and its dependencies into the import graph of any module that needs one of them, e.g. the startup `BaseHeader` loading table APIs through `useTablePicker`.
+- **Tests**: Vitest unit tests live in a `__tests__/` directory next to the source they cover, are named `*.test.ts`, and import the source through `../`. `pnpm test` runs them.
+- **Component size**: once a component grows past about 500 lines, split it into feature subcomponents or composables the next time that feature changes. There is no `max-lines` lint rule, and existing large components are not split in standalone refactors.
 
 ## Lint and Format
 
@@ -264,3 +270,6 @@ Every async operation: try/catch with `console.error` + `ElMessage.error`. Alway
 | Form validation | Element Plus `FormRules`, no custom validation |
 | Deletion | `ElMessageBox.confirm` + `error !== 'cancel'` guard |
 | Pagination | Search resets page to 1 |
+| Composables | Import from the file, never the `~/composables` barrel |
+| Tests | `__tests__/*.test.ts` next to the source |
+| Component size | Split past ~500 lines when the feature next changes |

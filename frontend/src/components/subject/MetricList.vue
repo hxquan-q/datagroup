@@ -6,7 +6,7 @@ import { Plus, Search } from "@lucide/vue";
 import type { MetricJoinPlan, MetricVO } from "~/api/metric";
 import { deleteMetric, getMetricJoinPlan, listMetrics } from "~/api/metric";
 import { notifyError } from "~/api/http";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 import MetricJoinDiagnostics from "./MetricJoinDiagnostics.vue";
 import DbtImportDialog from "./DbtImportDialog.vue";
 

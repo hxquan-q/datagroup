@@ -16,15 +16,17 @@ frontend/src/
 │   ├── useCodeMirror.ts            # CodeMirror 实例管理 composable
 │   └── useEditorFullscreen.ts      # 编辑器全屏切换 composable
 ├── utils/codemirror/
+│   ├── __tests__/
+│   │   └── template-decorations.test.ts     # 高亮/错误检测单元测试（21 用例）
 │   ├── completions/
+│   │   ├── __tests__/
+│   │   │   ├── template-completions.test.ts # 补全源单元测试（33 用例）
+│   │   │   └── template-auto-close.test.ts  # 闭合检测单元测试（17 用例）
 │   │   ├── template-completions.ts          # 模板补全源（变量 + 块指令）
-│   │   ├── template-completions.test.ts     # 补全源单元测试（33 用例）
-│   │   ├── template-auto-close.ts           # }} 闭合 → 自动插入 {{/if}}
-│   │   └── template-auto-close.test.ts      # 闭合检测单元测试（17 用例）
+│   │   └── template-auto-close.ts           # }} 闭合 → 自动插入 {{/if}}
 │   ├── editor-theme.css            # 编辑器外观 + 模板语法颜色
 │   ├── sql-highlight.ts            # SQL token 颜色定义（HighlightStyle）
-│   ├── template-decorations.ts     # 模板语法正则高亮 + 未闭合错误检测
-│   └── template-decorations.test.ts          # 高亮/错误检测单元测试（21 用例）
+│   └── template-decorations.ts     # 模板语法正则高亮 + 未闭合错误检测
 └── main.ts                         # 全局导入 editor-theme.css
 ```
 

@@ -19,7 +19,7 @@ import {
   updateTableRelation,
 } from "~/api/table-relation";
 import { notifyError } from "~/api/http";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 
 const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const { t } = useI18n();

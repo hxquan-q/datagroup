@@ -12,7 +12,7 @@ import { Info as InfoFilled } from "@lucide/vue";
 import type { SubjectVO, UpdateSubjectRequest } from "~/api/subject";
 import { getSubject, updateSubject } from "~/api/subject";
 import { notifyError } from "~/api/http";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 import AuthDialog from "~/components/common/AuthDialog.vue";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 

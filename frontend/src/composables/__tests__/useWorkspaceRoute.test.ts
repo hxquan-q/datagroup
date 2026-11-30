@@ -1,6 +1,6 @@
 import { createMemoryHistory, createRouter } from "vue-router";
 import { describe, expect, it, vi } from "vitest";
-import { detailTabPath, guardDetailNavigation, workspaceListLocation } from "./useWorkspaceRoute";
+import { detailTabPath, guardDetailNavigation, workspaceListLocation } from "../useWorkspaceRoute";
 
 const View = { template: "<router-view />" };
 

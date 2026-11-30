@@ -11,7 +11,8 @@ import { replayInvocationLog } from "~/api/mcp-service";
 import { mcpUsageKeys } from "~/api/query-keys";
 import BaseChart from "~/components/common/BaseChart.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
-import { formatDateTime, useChartColors } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
+import { useChartColors } from "~/composables/useChartColors";
 import { escapeHtml } from "~/utils/html";
 import { fillDailyTrendGaps } from "~/utils/usage-stats";
 

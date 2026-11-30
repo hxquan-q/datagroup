@@ -2,7 +2,7 @@
 import { ElMessage } from "element-plus";
 import { Copy as DocumentCopy } from "@lucide/vue";
 import type { McpServiceVO } from "~/api/mcp-service";
-import { formatDateTime } from "~/composables";
+import { formatDateTime } from "~/composables/datetime";
 import { copyToClipboard } from "~/utils/clipboard";
 import { useI18n } from "vue-i18n";
 import { useMediaQuery } from "@vueuse/core";
