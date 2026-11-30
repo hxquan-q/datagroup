@@ -57,6 +57,12 @@ const hoverPoint = computed(() => {
   return { x, y, point: props.points[hoverIndex.value] };
 });
 
+const singlePoint = computed(() => {
+  if (props.points.length !== 1) return null;
+  const [x, y] = xy(0, props.points[0].value);
+  return { x, y };
+});
+
 function onMove(event: MouseEvent) {
   const el = wrapRef.value;
   if (!el || !props.points.length) return;
@@ -92,6 +98,15 @@ function onMove(event: MouseEvent) {
         stroke-width="2"
         stroke-linecap="round"
         vector-effect="non-scaling-stroke"
+      />
+      <circle
+        v-if="singlePoint"
+        :cx="singlePoint.x"
+        :cy="singlePoint.y"
+        r="3"
+        :fill="color"
+        stroke="var(--ep-bg-color)"
+        stroke-width="1.5"
       />
       <circle
         v-if="hoverPoint"
