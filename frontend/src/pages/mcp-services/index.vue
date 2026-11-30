@@ -88,7 +88,15 @@ const handleCreate = () => {
 };
 
 const handleDetail = (service: McpServiceVO) => {
-  router.push(listRoute.toDetail(`/mcp-services/${service.id}`, searchKeyword.value, page.value, pageSize.value, statusFilter.value));
+  router.push(
+    listRoute.toDetail(
+      `/mcp-services/${service.id}`,
+      searchKeyword.value,
+      page.value,
+      pageSize.value,
+      statusFilter.value,
+    ),
+  );
 };
 
 const authDialogVisible = ref(false);
@@ -125,7 +133,15 @@ const handleDelete = async (service: McpServiceVO) => {
 
 const handleDialogSuccess = (id: string) => {
   dialogVisible.value = false;
-  router.push(listRoute.toDetail(`/mcp-services/${id}`, searchKeyword.value, page.value, pageSize.value, statusFilter.value));
+  router.push(
+    listRoute.toDetail(
+      `/mcp-services/${id}`,
+      searchKeyword.value,
+      page.value,
+      pageSize.value,
+      statusFilter.value,
+    ),
+  );
 };
 
 onMounted(() => {
@@ -159,7 +175,12 @@ onMounted(() => {
       @page-size-change="handlePageSizeChange"
     >
       <template #toolbar>
-        <ListToolbar v-model="searchKeyword" :placeholder="t('mcpService.searchPlaceholder')" @search="handleSearch" @clear="handleSearch">
+        <ListToolbar
+          v-model="searchKeyword"
+          :placeholder="t('mcpService.searchPlaceholder')"
+          @search="handleSearch"
+          @clear="handleSearch"
+        >
           <el-select
             v-model="statusFilter"
             :placeholder="t('mcpService.status.all')"

@@ -39,7 +39,11 @@ const batchTotal = ref(0);
 const advancedArguments = ref(false);
 const structuredArguments = ref<Record<string, any>>({});
 
-const emptyForm = (): ValidationCasePayload & { argumentsJson: string; dimensionsText: string; dimensions: string[] } => ({
+const emptyForm = (): ValidationCasePayload & {
+  argumentsJson: string;
+  dimensionsText: string;
+  dimensions: string[];
+} => ({
   name: "",
   description: "",
   metric_id: "",
@@ -58,27 +62,46 @@ const emptyForm = (): ValidationCasePayload & { argumentsJson: string; dimension
 const form = ref(emptyForm());
 const pinActions = useMediaQuery("(min-width: 640px)");
 const enabledCases = computed(() => healthCases.value.filter((item) => item.enabled !== false));
-const passCount = computed(() => enabledCases.value.filter((item) => item.last_status === "PASS").length);
-const failCount = computed(() => enabledCases.value.filter((item) => item.last_status === "FAIL").length);
-const errorCount = computed(() => enabledCases.value.filter((item) => item.last_status === "ERROR").length);
+const passCount = computed(
+  () => enabledCases.value.filter((item) => item.last_status === "PASS").length,
+);
+const failCount = computed(
+  () => enabledCases.value.filter((item) => item.last_status === "FAIL").length,
+);
+const errorCount = computed(
+  () => enabledCases.value.filter((item) => item.last_status === "ERROR").length,
+);
 const healthScore = computed(() => {
   const completed = passCount.value + failCount.value + errorCount.value;
   return completed ? Math.round((passCount.value / completed) * 100) : null;
 });
-const metricOptions = computed(() => metrics.value.map((metric) => ({ label: `${metric.name} (${metric.code})`, value: metric.id })));
-const selectedMetric = computed(() => metrics.value.find((metric) => metric.id === form.value.metric_id) || null);
+const metricOptions = computed(() =>
+  metrics.value.map((metric) => ({ label: `${metric.name} (${metric.code})`, value: metric.id })),
+);
+const selectedMetric = computed(
+  () => metrics.value.find((metric) => metric.id === form.value.metric_id) || null,
+);
 const metricParameters = computed(() => selectedMetric.value?.parameters || []);
 const dimensionOptions = computed(() => selectedMetric.value?.allowed_dimensions || []);
-const filteredCases = computed(() => healthCases.value.filter((item) => {
-  if (statusFilter.value === "PASS") return item.last_status === "PASS";
-  if (statusFilter.value === "ISSUES") return item.last_status === "FAIL" || item.last_status === "ERROR";
-  return true;
-}));
+const filteredCases = computed(() =>
+  healthCases.value.filter((item) => {
+    if (statusFilter.value === "PASS") return item.last_status === "PASS";
+    if (statusFilter.value === "ISSUES")
+      return item.last_status === "FAIL" || item.last_status === "ERROR";
+    return true;
+  }),
+);
 const filteredTotal = computed(() => filteredCases.value.length);
-const pagedCases = computed(() => filteredCases.value.slice((page.value - 1) * size.value, page.value * size.value));
-const batchProgress = computed(() => (batchTotal.value ? Math.round((batchDone.value / batchTotal.value) * 100) : 0));
+const pagedCases = computed(() =>
+  filteredCases.value.slice((page.value - 1) * size.value, page.value * size.value),
+);
+const batchProgress = computed(() =>
+  batchTotal.value ? Math.round((batchDone.value / batchTotal.value) * 100) : 0,
+);
 
-async function fetchAllPages<T>(fetchPage: (page: number, size: number) => Promise<{ data: T[]; total: number }>) {
+async function fetchAllPages<T>(
+  fetchPage: (page: number, size: number) => Promise<{ data: T[]; total: number }>,
+) {
   const pageSize = 100;
   const first = await fetchPage(1, pageSize);
   const items = [...first.data];
@@ -95,7 +118,9 @@ async function fetchAllPages<T>(fetchPage: (page: number, size: number) => Promi
 async function loadCases() {
   loading.value = true;
   try {
-    healthCases.value = await fetchAllPages((nextPage, nextSize) => listValidationCases(props.subjectId, nextPage, nextSize));
+    healthCases.value = await fetchAllPages((nextPage, nextSize) =>
+      listValidationCases(props.subjectId, nextPage, nextSize),
+    );
   } catch (error) {
     notifyError(error, t("common.loadFailed"));
   } finally {
@@ -105,7 +130,9 @@ async function loadCases() {
 
 async function loadMetrics() {
   try {
-    metrics.value = await fetchAllPages((nextPage, nextSize) => listMetrics(props.subjectId, nextPage, nextSize));
+    metrics.value = await fetchAllPages((nextPage, nextSize) =>
+      listMetrics(props.subjectId, nextPage, nextSize),
+    );
   } catch (error) {
     notifyError(error, t("common.loadFailed"));
   }
@@ -205,7 +232,12 @@ async function saveCase() {
       metric_id: form.value.metric_id,
       question: form.value.question,
       arguments: args,
-      dimensions: Array.isArray(form.value.dimensions) ? form.value.dimensions : (form.value.dimensionsText || "").split(",").map((item) => item.trim()).filter(Boolean),
+      dimensions: Array.isArray(form.value.dimensions)
+        ? form.value.dimensions
+        : (form.value.dimensionsText || "")
+            .split(",")
+            .map((item) => item.trim())
+            .filter(Boolean),
       assertion_type: form.value.assertion_type,
       owner: form.value.owner || "",
       enabled: form.value.enabled,
@@ -245,8 +277,16 @@ async function runCase(item: ValidationCaseVO) {
   runningId.value = item.id;
   try {
     const result = await runValidationCase(item.id);
-    const type = result.last_status === "PASS" ? "success" : result.last_status === "FAIL" ? "warning" : "error";
-    ElMessage({ type, message: result.last_message || result.last_status || t("validation.runFinished") });
+    const type =
+      result.last_status === "PASS"
+        ? "success"
+        : result.last_status === "FAIL"
+          ? "warning"
+          : "error";
+    ElMessage({
+      type,
+      message: result.last_message || result.last_status || t("validation.runFinished"),
+    });
     await loadCases();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
@@ -271,7 +311,9 @@ async function runAllEnabledCases() {
         batchDone.value += 1;
       }
     }
-    ElMessage.success(t("validation.batchFinished", { done: batchDone.value, total: batchTotal.value }));
+    ElMessage.success(
+      t("validation.batchFinished", { done: batchDone.value, total: batchTotal.value }),
+    );
     await loadCases();
   } finally {
     batchRunning.value = false;
@@ -285,7 +327,9 @@ function setStatusFilter(value: "ALL" | "PASS" | "ISSUES") {
 
 function isMetricStale(item: ValidationCaseVO) {
   const metric = metrics.value.find((entry) => entry.id === item.metric_id);
-  return Boolean(item.last_metric_revision && metric?.revision && item.last_metric_revision < metric.revision);
+  return Boolean(
+    item.last_metric_revision && metric?.revision && item.last_metric_revision < metric.revision,
+  );
 }
 
 function resultRestricted(item: ValidationCaseVO) {
@@ -293,7 +337,9 @@ function resultRestricted(item: ValidationCaseVO) {
 }
 
 function resultLabel(item: ValidationCaseVO) {
-  return resultRestricted(item) ? t("validation.resultRestricted") : item.last_status || t("validation.notRun");
+  return resultRestricted(item)
+    ? t("validation.resultRestricted")
+    : item.last_status || t("validation.notRun");
 }
 
 async function removeCase(item: ValidationCaseVO) {
@@ -301,7 +347,11 @@ async function removeCase(item: ValidationCaseVO) {
     await ElMessageBox.confirm(
       t("validation.deleteConfirm", { name: item.name }),
       t("common.warning"),
-      { type: "warning", confirmButtonText: t("common.confirm"), cancelButtonText: t("common.cancel") },
+      {
+        type: "warning",
+        confirmButtonText: t("common.confirm"),
+        cancelButtonText: t("common.cancel"),
+      },
     );
     await deleteValidationCase(item.id);
     ElMessage.success(t("validation.deleteSuccess"));
@@ -332,15 +382,21 @@ function formatJson(value: unknown) {
   return JSON.stringify(value ?? {}, null, 2);
 }
 
-watch(() => props.subjectId, () => {
-  page.value = 1;
-  statusFilter.value = "ALL";
-  loadMetrics();
-  loadCases();
-});
-watch(() => form.value.metric_id, () => {
-  if (!editingCase.value) onMetricChanged();
-});
+watch(
+  () => props.subjectId,
+  () => {
+    page.value = 1;
+    statusFilter.value = "ALL";
+    loadMetrics();
+    loadCases();
+  },
+);
+watch(
+  () => form.value.metric_id,
+  () => {
+    if (!editingCase.value) onMetricChanged();
+  },
+);
 watch(structuredArguments, syncArgumentsJson, { deep: true });
 
 onMounted(() => {
@@ -353,45 +409,107 @@ onMounted(() => {
   <div class="validation-workbench flex flex-col gap-4">
     <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div>
-        <div class="text-base font-semibold text-[var(--ep-text-color-primary)]">{{ t("validation.title") }}</div>
-        <div class="mt-1 text-xs text-[var(--ep-text-color-secondary)]">{{ t("validation.subtitle") }}</div>
+        <div class="text-base font-semibold text-[var(--ep-text-color-primary)]">
+          {{ t("validation.title") }}
+        </div>
+        <div class="mt-1 text-xs text-[var(--ep-text-color-secondary)]">
+          {{ t("validation.subtitle") }}
+        </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <el-button :icon="Refresh" @click="loadCases">{{ t("common.refresh") }}</el-button>
-        <el-button :loading="batchRunning" :disabled="!enabledCases.length" @click="runAllEnabledCases">{{ t("validation.runAll") }}</el-button>
-        <el-button type="primary" :icon="Plus" @click="openCreate">{{ t("validation.createButton") }}</el-button>
+        <el-button
+          :loading="batchRunning"
+          :disabled="!enabledCases.length"
+          @click="runAllEnabledCases"
+          >{{ t("validation.runAll") }}</el-button
+        >
+        <el-button type="primary" :icon="Plus" @click="openCreate">{{
+          t("validation.createButton")
+        }}</el-button>
       </div>
     </div>
 
     <div v-if="batchRunning" class="batch-progress" aria-live="polite">
       <span>{{ t("validation.batchProgress", { done: batchDone, total: batchTotal }) }}</span>
-      <div class="batch-progress-track"><div class="batch-progress-bar" :style="{ width: `${batchProgress}%` }"></div></div>
+      <div class="batch-progress-track">
+        <div class="batch-progress-bar" :style="{ width: `${batchProgress}%` }"></div>
+      </div>
     </div>
 
     <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-      <button type="button" class="kpi-card" :class="{ 'kpi-card-active': statusFilter === 'ALL' }" @click="setStatusFilter('ALL')">
-        <div class="text-xs text-[var(--ep-text-color-secondary)]">{{ t("validation.healthScore") }}</div>
-        <div class="mt-2 text-2xl font-bold" :class="healthScore === 100 ? 'text-[var(--ep-color-success)]' : healthScore === null ? 'text-[var(--ep-text-color-secondary)]' : 'text-[var(--ep-color-warning)]'">
+      <button
+        type="button"
+        class="kpi-card"
+        :class="{ 'kpi-card-active': statusFilter === 'ALL' }"
+        @click="setStatusFilter('ALL')"
+      >
+        <div class="text-xs text-[var(--ep-text-color-secondary)]">
+          {{ t("validation.healthScore") }}
+        </div>
+        <div
+          class="mt-2 text-2xl font-bold"
+          :class="
+            healthScore === 100
+              ? 'text-[var(--ep-color-success)]'
+              : healthScore === null
+                ? 'text-[var(--ep-text-color-secondary)]'
+                : 'text-[var(--ep-color-warning)]'
+          "
+        >
           {{ healthScore === null ? "-" : `${healthScore}%` }}
         </div>
       </button>
-      <button type="button" class="kpi-card" :class="{ 'kpi-card-active': statusFilter === 'ALL' }" @click="setStatusFilter('ALL')">
-        <div class="text-xs text-[var(--ep-text-color-secondary)]">{{ t("validation.totalCases") }}</div>
+      <button
+        type="button"
+        class="kpi-card"
+        :class="{ 'kpi-card-active': statusFilter === 'ALL' }"
+        @click="setStatusFilter('ALL')"
+      >
+        <div class="text-xs text-[var(--ep-text-color-secondary)]">
+          {{ t("validation.totalCases") }}
+        </div>
         <div class="mt-2 text-2xl font-bold">{{ enabledCases.length }}</div>
       </button>
-      <button type="button" class="kpi-card" :class="{ 'kpi-card-active': statusFilter === 'PASS' }" @click="setStatusFilter('PASS')">
-        <div class="text-xs text-[var(--ep-text-color-secondary)]">{{ t("validation.passCount") }}</div>
+      <button
+        type="button"
+        class="kpi-card"
+        :class="{ 'kpi-card-active': statusFilter === 'PASS' }"
+        @click="setStatusFilter('PASS')"
+      >
+        <div class="text-xs text-[var(--ep-text-color-secondary)]">
+          {{ t("validation.passCount") }}
+        </div>
         <div class="mt-2 text-2xl font-bold text-[var(--ep-color-success)]">{{ passCount }}</div>
       </button>
-      <button type="button" class="kpi-card" :class="{ 'kpi-card-active': statusFilter === 'ISSUES' }" @click="setStatusFilter('ISSUES')">
-        <div class="text-xs text-[var(--ep-text-color-secondary)]">{{ t("validation.issueCount") }}</div>
-        <div class="mt-2 text-2xl font-bold text-[var(--ep-color-danger)]">{{ failCount + errorCount }}</div>
+      <button
+        type="button"
+        class="kpi-card"
+        :class="{ 'kpi-card-active': statusFilter === 'ISSUES' }"
+        @click="setStatusFilter('ISSUES')"
+      >
+        <div class="text-xs text-[var(--ep-text-color-secondary)]">
+          {{ t("validation.issueCount") }}
+        </div>
+        <div class="mt-2 text-2xl font-bold text-[var(--ep-color-danger)]">
+          {{ failCount + errorCount }}
+        </div>
       </button>
     </div>
 
     <el-table v-loading="loading" :data="pagedCases" stripe class="w-full">
-      <el-table-column prop="name" :label="t('common.name')" min-width="170" show-overflow-tooltip />
-      <el-table-column prop="question" :label="t('validation.question')" min-width="240" show-overflow-tooltip />
+      <el-table-column
+        prop="name"
+        :label="t('common.name')"
+        min-width="170"
+        show-overflow-tooltip
+      />
+      <el-table-column
+        prop="question"
+        :label="t('validation.question')"
+        min-width="240"
+        show-overflow-tooltip
+      />
       <el-table-column :label="t('validation.metric')" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">{{ metricLabel(row.metric_id) }}</template>
       </el-table-column>
@@ -405,18 +523,37 @@ onMounted(() => {
         </template>
       </el-table-column>
       <el-table-column :label="t('validation.lastRunAt')" width="165">
-        <template #default="{ row }">{{ row.last_run_at ? formatDateTime(row.last_run_at) : "-" }}</template>
+        <template #default="{ row }">{{
+          row.last_run_at ? formatDateTime(row.last_run_at) : "-"
+        }}</template>
       </el-table-column>
       <el-table-column :label="t('validation.lastMessage')" min-width="210" show-overflow-tooltip>
         <template #default="{ row }">{{ row.last_message || "-" }}</template>
       </el-table-column>
       <!-- @vue-generic {ValidationCaseVO} -->
-      <el-table-column :label="t('common.actions')" width="230" :fixed="pinActions ? 'right' : false">
+      <el-table-column
+        :label="t('common.actions')"
+        width="230"
+        :fixed="pinActions ? 'right' : false"
+      >
         <template #default="{ row }">
-          <el-button type="primary" link :disabled="resultRestricted(row)" :loading="runningId === row.id" @click="runCase(row)">{{ t("validation.run") }}</el-button>
-          <el-button type="primary" link @click="openDetail(row)">{{ t("validation.detail") }}</el-button>
-          <el-button type="primary" link :disabled="resultRestricted(row)" @click="openEdit(row)">{{ t("common.edit") }}</el-button>
-          <el-button type="danger" link @click="removeCase(row)">{{ t("common.delete") }}</el-button>
+          <el-button
+            type="primary"
+            link
+            :disabled="resultRestricted(row)"
+            :loading="runningId === row.id"
+            @click="runCase(row)"
+            >{{ t("validation.run") }}</el-button
+          >
+          <el-button type="primary" link @click="openDetail(row)">{{
+            t("validation.detail")
+          }}</el-button>
+          <el-button type="primary" link :disabled="resultRestricted(row)" @click="openEdit(row)">{{
+            t("common.edit")
+          }}</el-button>
+          <el-button type="danger" link @click="removeCase(row)">{{
+            t("common.delete")
+          }}</el-button>
         </template>
       </el-table-column>
       <template #empty>
@@ -436,15 +573,30 @@ onMounted(() => {
       />
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="editingCase ? t('validation.editTitle') : t('validation.createTitle')" width="min(680px, calc(100vw - 32px))" destroy-on-close>
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editingCase ? t('validation.editTitle') : t('validation.createTitle')"
+      width="min(680px, calc(100vw - 32px))"
+      destroy-on-close
+    >
       <el-form label-position="top">
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <el-form-item :label="t('common.name')" required>
             <el-input v-model="form.name" />
           </el-form-item>
           <el-form-item :label="t('validation.metric')" required>
-            <el-select v-model="form.metric_id" :disabled="Boolean(editingCase)" filterable class="w-full">
-              <el-option v-for="option in metricOptions" :key="option.value" :label="option.label" :value="option.value" />
+            <el-select
+              v-model="form.metric_id"
+              :disabled="Boolean(editingCase)"
+              filterable
+              class="w-full"
+            >
+              <el-option
+                v-for="option in metricOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
             </el-select>
           </el-form-item>
         </div>
@@ -455,16 +607,28 @@ onMounted(() => {
           <div class="mb-2 flex items-center justify-between gap-3">
             <span class="text-sm font-medium">{{ t("validation.arguments") }}</span>
             <el-button link type="primary" @click="toggleAdvancedArguments">
-              {{ advancedArguments ? t("validation.structuredMode") : t("validation.advancedMode") }}
+              {{
+                advancedArguments ? t("validation.structuredMode") : t("validation.advancedMode")
+              }}
             </el-button>
           </div>
           <template v-if="!advancedArguments">
             <div v-if="metricParameters.length" class="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <el-form-item v-for="parameter in metricParameters" :key="parameter.name" :label="parameter.name" :required="parameter.required">
-                <ParameterInput v-model="structuredArguments[parameter.name]" :parameter="parameter" />
+              <el-form-item
+                v-for="parameter in metricParameters"
+                :key="parameter.name"
+                :label="parameter.name"
+                :required="parameter.required"
+              >
+                <ParameterInput
+                  v-model="structuredArguments[parameter.name]"
+                  :parameter="parameter"
+                />
               </el-form-item>
             </div>
-            <p v-else class="text-sm text-[var(--ep-text-color-secondary)]">{{ t("validation.noMetricParameters") }}</p>
+            <p v-else class="text-sm text-[var(--ep-text-color-secondary)]">
+              {{ t("validation.noMetricParameters") }}
+            </p>
           </template>
           <el-form-item v-else :label="t('validation.argumentsJson')">
             <el-input v-model="form.argumentsJson" type="textarea" :rows="7" class="font-mono" />
@@ -480,7 +644,10 @@ onMounted(() => {
             </el-select>
           </el-form-item>
           <el-form-item :label="t('validation.expectedValue')">
-            <el-input v-model.trim="form.expected_value" :disabled="!['ROW_COUNT', 'METRIC_VALUE'].includes(form.assertion_type || '')" />
+            <el-input
+              v-model.trim="form.expected_value"
+              :disabled="!['ROW_COUNT', 'METRIC_VALUE'].includes(form.assertion_type || '')"
+            />
           </el-form-item>
           <el-form-item :label="t('validation.owner')">
             <el-input v-model="form.owner" />
@@ -507,7 +674,12 @@ onMounted(() => {
               class="w-full"
               :placeholder="t('validation.dimensionsPlaceholder')"
             >
-              <el-option v-for="dimension in dimensionOptions" :key="dimension" :label="dimension" :value="dimension" />
+              <el-option
+                v-for="dimension in dimensionOptions"
+                :key="dimension"
+                :label="dimension"
+                :value="dimension"
+              />
             </el-select>
           </el-form-item>
           <el-form-item :label="t('validation.enabled')">
@@ -520,7 +692,9 @@ onMounted(() => {
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">{{ t("common.cancel") }}</el-button>
-        <el-button type="primary" :loading="saving" @click="saveCase">{{ t("common.save") }}</el-button>
+        <el-button type="primary" :loading="saving" @click="saveCase">{{
+          t("common.save")
+        }}</el-button>
       </template>
     </el-dialog>
 
@@ -528,27 +702,53 @@ onMounted(() => {
       <div v-if="detailCase" class="flex flex-col gap-4">
         <el-descriptions :column="2" border>
           <el-descriptions-item :label="t('validation.status')">
-            <el-tag :type="statusType(detailCase.last_status)" size="small">{{ resultLabel(detailCase) }}</el-tag>
+            <el-tag :type="statusType(detailCase.last_status)" size="small">{{
+              resultLabel(detailCase)
+            }}</el-tag>
           </el-descriptions-item>
-          <el-descriptions-item :label="t('validation.lastRunAt')">{{ detailCase.last_run_at ? formatDateTime(detailCase.last_run_at) : "-" }}</el-descriptions-item>
-          <el-descriptions-item :label="t('validation.metric')" :span="2">{{ metricLabel(detailCase.metric_id) }}</el-descriptions-item>
-          <el-descriptions-item :label="t('validation.question')" :span="2">{{ detailCase.question }}</el-descriptions-item>
-          <template v-if="detailCase.assertion_type === 'METRIC_VALUE' && !resultRestricted(detailCase)">
-            <el-descriptions-item :label="t('validation.expectedValue')" :span="2">{{ detailCase.expected_value }}</el-descriptions-item>
-            <el-descriptions-item :label="t('validation.absoluteTolerance')">{{ detailCase.absolute_tolerance || "0" }}</el-descriptions-item>
-            <el-descriptions-item :label="t('validation.relativeTolerance')">{{ detailCase.relative_tolerance || "0" }}</el-descriptions-item>
+          <el-descriptions-item :label="t('validation.lastRunAt')">{{
+            detailCase.last_run_at ? formatDateTime(detailCase.last_run_at) : "-"
+          }}</el-descriptions-item>
+          <el-descriptions-item :label="t('validation.metric')" :span="2">{{
+            metricLabel(detailCase.metric_id)
+          }}</el-descriptions-item>
+          <el-descriptions-item :label="t('validation.question')" :span="2">{{
+            detailCase.question
+          }}</el-descriptions-item>
+          <template
+            v-if="detailCase.assertion_type === 'METRIC_VALUE' && !resultRestricted(detailCase)"
+          >
+            <el-descriptions-item :label="t('validation.expectedValue')" :span="2">{{
+              detailCase.expected_value
+            }}</el-descriptions-item>
+            <el-descriptions-item :label="t('validation.absoluteTolerance')">{{
+              detailCase.absolute_tolerance || "0"
+            }}</el-descriptions-item>
+            <el-descriptions-item :label="t('validation.relativeTolerance')">{{
+              detailCase.relative_tolerance || "0"
+            }}</el-descriptions-item>
           </template>
-          <el-descriptions-item :label="t('validation.lastMessage')" :span="2">{{ detailCase.last_message || "-" }}</el-descriptions-item>
-          <el-descriptions-item :label="t('validation.lastMetricRevision')">{{ detailCase.last_metric_revision ? `v${detailCase.last_metric_revision}` : "-" }}</el-descriptions-item>
-          <el-descriptions-item :label="t('validation.duration')">{{ detailCase.last_duration_ms ? `${detailCase.last_duration_ms}ms` : "-" }}</el-descriptions-item>
+          <el-descriptions-item :label="t('validation.lastMessage')" :span="2">{{
+            detailCase.last_message || "-"
+          }}</el-descriptions-item>
+          <el-descriptions-item :label="t('validation.lastMetricRevision')">{{
+            detailCase.last_metric_revision ? `v${detailCase.last_metric_revision}` : "-"
+          }}</el-descriptions-item>
+          <el-descriptions-item :label="t('validation.duration')">{{
+            detailCase.last_duration_ms ? `${detailCase.last_duration_ms}ms` : "-"
+          }}</el-descriptions-item>
         </el-descriptions>
         <div v-if="!resultRestricted(detailCase)">
           <div class="mb-2 text-sm font-semibold">{{ t("validation.evidence") }}</div>
-          <pre class="max-h-80 overflow-auto rounded-lg bg-[var(--ep-fill-color)] p-3 text-xs leading-5">{{ formatJson(detailCase.last_evidence) }}</pre>
+          <pre
+            class="max-h-80 overflow-auto rounded-lg bg-[var(--ep-fill-color)] p-3 text-xs leading-5"
+            >{{ formatJson(detailCase.last_evidence) }}</pre>
         </div>
         <div>
           <div class="mb-2 text-sm font-semibold">{{ t("validation.argumentsJson") }}</div>
-          <pre class="max-h-48 overflow-auto rounded-lg bg-[var(--ep-fill-color)] p-3 text-xs leading-5">{{ formatJson(detailCase.arguments) }}</pre>
+          <pre
+            class="max-h-48 overflow-auto rounded-lg bg-[var(--ep-fill-color)] p-3 text-xs leading-5"
+            >{{ formatJson(detailCase.arguments) }}</pre>
         </div>
       </div>
     </el-drawer>
@@ -580,7 +780,9 @@ onMounted(() => {
   padding: 16px;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 
 .kpi-card:hover,

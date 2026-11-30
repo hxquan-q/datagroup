@@ -50,9 +50,7 @@ export function useTablePicker() {
   const schemaOptionsFor = (entry: any) =>
     [
       ...new Set(
-        (tablesByDs.value[entry?.data_source_id] || [])
-          .map((t) => t.schema)
-          .filter(Boolean),
+        (tablesByDs.value[entry?.data_source_id] || []).map((t) => t.schema).filter(Boolean),
       ),
     ].sort() as string[];
 
@@ -66,8 +64,7 @@ export function useTablePicker() {
 
   const ensureColumnsLoaded = async (entry: any) => {
     const key = colKey(entry);
-    if (!entry?.data_source_id || !entry?.table || columnsByTable.value[key])
-      return;
+    if (!entry?.data_source_id || !entry?.table || columnsByTable.value[key]) return;
     const table = tablesByDs.value[entry.data_source_id]?.find(
       (t) => t.name === entry.table && (!entry.schema || t.schema === entry.schema),
     );
@@ -133,9 +130,7 @@ export function useTablePicker() {
 
   /** Column picked: echo current column description/aliases. */
   const onColumnPicked = (entry: any) => {
-    const col = (columnsByTable.value[colKey(entry)] || []).find(
-      (c) => c.name === entry.column,
-    );
+    const col = (columnsByTable.value[colKey(entry)] || []).find((c) => c.name === entry.column);
     entry.description = col?.description ?? "";
     entry.aliases = col?.aliases ? [...col.aliases] : [];
   };

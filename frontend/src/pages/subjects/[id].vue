@@ -57,7 +57,11 @@ const isDirty = computed(() => {
 });
 
 function resetForm(s: SubjectVO) {
-  formData.value = { name: s.name, description: s.description || undefined, aliases: [...(s.aliases || [])] };
+  formData.value = {
+    name: s.name,
+    description: s.description || undefined,
+    aliases: [...(s.aliases || [])],
+  };
   newAliasInputVisible.value = false;
   newAlias.value = "";
 }
@@ -121,25 +125,35 @@ const handleSave = async () => {
   }
 };
 
-watch(subjectId, () => {
-  subject.value = null;
-  formData.value = {};
-  newAlias.value = "";
-  newAliasInputVisible.value = false;
-  authDialogVisible.value = false;
-  void loadSubject();
-}, { immediate: true });
+watch(
+  subjectId,
+  () => {
+    subject.value = null;
+    formData.value = {};
+    newAlias.value = "";
+    newAliasInputVisible.value = false;
+    authDialogVisible.value = false;
+    void loadSubject();
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
-  <div v-loading="loading" class="subject-detail-page flex flex-col flex-1 min-h-0 gap-6 p-6 overflow-hidden">
+  <div
+    v-loading="loading"
+    class="subject-detail-page flex flex-col flex-1 min-h-0 gap-6 p-6 overflow-hidden"
+  >
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
       :title="subject?.name || subjectId"
       :description="subject?.description || undefined"
     >
       <template #meta>
-        <span>{{ t("subject.datasource") }}: {{ subject?.datasource_name || subject?.datasource_id || '-' }}</span>
+        <span
+          >{{ t("subject.datasource") }}:
+          {{ subject?.datasource_name || subject?.datasource_id || "-" }}</span
+        >
       </template>
       <template #actions>
         <el-button @click="authDialogVisible = true">
@@ -154,7 +168,9 @@ watch(subjectId, () => {
       <div v-if="activeTab === 'basic'" class="panel p-6 flex flex-col gap-6">
         <el-form label-position="top" class="subject-form flex flex-col gap-5">
           <el-form-item label="ID" class="!mb-0">
-            <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">{{ subject?.id || '-' }}</span>
+            <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">{{
+              subject?.id || "-"
+            }}</span>
           </el-form-item>
 
           <el-form-item :label="t('common.name')" required class="!mb-0">
@@ -182,7 +198,7 @@ watch(subjectId, () => {
                 @blur="handleNewAliasConfirm"
               />
               <el-button v-else size="small" class="!px-2.5" @click="showNewAliasInput">
-                + {{ t('common.addAlias') }}
+                + {{ t("common.addAlias") }}
               </el-button>
             </div>
           </el-form-item>
@@ -198,33 +214,42 @@ watch(subjectId, () => {
 
           <el-form-item :label="t('subject.datasource')" class="!mb-0">
             <span class="font-mono text-xs text-[var(--ep-text-color-secondary)] select-all">
-              {{ subject?.datasource_name || subject?.datasource_id || '-' }}
+              {{ subject?.datasource_name || subject?.datasource_id || "-" }}
             </span>
           </el-form-item>
         </el-form>
 
-        <div class="flex items-center justify-between border-t border-[var(--ep-border-color-lighter)] pt-4">
-          <el-button
-            type="primary"
-            :loading="saving"
-            :disabled="!isDirty"
-            @click="handleSave"
-          >
+        <div
+          class="flex items-center justify-between border-t border-[var(--ep-border-color-lighter)] pt-4"
+        >
+          <el-button type="primary" :loading="saving" :disabled="!isDirty" @click="handleSave">
             {{ t("common.save") }}
           </el-button>
 
           <div class="flex items-center gap-3 text-xs text-[var(--ep-text-color-secondary)]">
-            <span v-if="isDirty" class="text-[var(--ep-color-warning)] font-medium flex items-center gap-1">
+            <span
+              v-if="isDirty"
+              class="text-[var(--ep-color-warning)] font-medium flex items-center gap-1"
+            >
               <el-icon><InfoFilled /></el-icon> {{ t("common.unsavedChanges") }}
             </span>
-            <span>{{ t("common.lastModifiedAt", { time: subject?.updated_at ? formatDateTime(subject.updated_at) : '-' }) }}</span>
+            <span>{{
+              t("common.lastModifiedAt", {
+                time: subject?.updated_at ? formatDateTime(subject.updated_at) : "-",
+              })
+            }}</span>
           </div>
         </div>
       </div>
 
       <div v-else class="scope-panel" :class="{ 'validation-panel': activeTab === 'validation' }">
         <RouterView v-slot="{ Component }">
-          <component :is="Component" :subject-id="subjectId" :datasource-id="subject?.datasource_id" @refresh="loadSubject" />
+          <component
+            :is="Component"
+            :subject-id="subjectId"
+            :datasource-id="subject?.datasource_id"
+            @refresh="loadSubject"
+          />
         </RouterView>
       </div>
     </main>
@@ -265,7 +290,6 @@ watch(subjectId, () => {
     padding: 16px;
     gap: 14px;
   }
-
 }
 
 @media (max-width: 640px) {

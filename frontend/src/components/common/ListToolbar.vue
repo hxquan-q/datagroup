@@ -11,11 +11,20 @@ const { t } = useI18n();
 <template>
   <form class="toolbar toolbar--compact" role="search" @submit.prevent="emit('search')">
     <div class="toolbar-fields">
-      <el-input v-model="keyword" :placeholder="placeholder" :aria-label="placeholder" clearable class="toolbar-search" @clear="emit('clear')">
+      <el-input
+        v-model="keyword"
+        :placeholder="placeholder"
+        :aria-label="placeholder"
+        clearable
+        class="toolbar-search"
+        @clear="emit('clear')"
+      >
         <template #prefix><Search :size="16" /></template>
       </el-input>
       <slot />
-      <el-button type="primary" plain native-type="submit" :icon="Search">{{ t("common.search") }}</el-button>
+      <el-button type="primary" plain native-type="submit" :icon="Search">{{
+        t("common.search")
+      }}</el-button>
     </div>
   </form>
 </template>

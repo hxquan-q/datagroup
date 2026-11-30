@@ -56,27 +56,15 @@ defineExpose({
     v-if="(tool.config as any)?.data_source_id"
     class="ds-readonly flex items-center gap-2 py-2.5 px-3.5 bg-[var(--ep-fill-color-lighter)] border border-[var(--ep-border-color-lighter)] rounded-lg mb-5"
   >
-    <span class="text-xs text-[var(--ep-text-color-secondary)]">{{
-      t("common.dataSource")
-    }}</span>
+    <span class="text-xs text-[var(--ep-text-color-secondary)]">{{ t("common.dataSource") }}</span>
     <span class="text-[13px] font-semibold text-[var(--ep-text-color-primary)]">{{
-      dsNameMap[(tool.config as any).data_source_id] ||
-      (tool.config as any).data_source_id
+      dsNameMap[(tool.config as any).data_source_id] || (tool.config as any).data_source_id
     }}</span>
   </div>
-  <div
-    v-if="paramDefs.length === 0"
-    class="text-sm text-[var(--ep-text-color-placeholder)]"
-  >
+  <div v-if="paramDefs.length === 0" class="text-sm text-[var(--ep-text-color-placeholder)]">
     {{ t("mcpService.toolTest.noParams") }}
   </div>
-  <el-form
-    v-else
-    ref="formRef"
-    :model="form"
-    :rules="formRules"
-    label-position="top"
-  >
+  <el-form v-else ref="formRef" :model="form" :rules="formRules" label-position="top">
     <el-form-item
       v-for="p in paramDefs"
       :key="p.name"

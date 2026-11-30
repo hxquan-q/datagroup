@@ -20,14 +20,20 @@ const props = withDefaults(
   },
 );
 const ready = shallowRef(false);
-watch(() => props.variant, async (variant, _previous, onCleanup) => {
-  let cancelled = false;
-  onCleanup(() => { cancelled = true; });
-  ready.value = false;
-  const { BarChart, LineChart } = await import("echarts/charts");
-  use(variant === "bar-line" ? [BarChart, LineChart] : [BarChart]);
-  if (!cancelled) ready.value = true;
-}, { immediate: true });
+watch(
+  () => props.variant,
+  async (variant, _previous, onCleanup) => {
+    let cancelled = false;
+    onCleanup(() => {
+      cancelled = true;
+    });
+    ready.value = false;
+    const { BarChart, LineChart } = await import("echarts/charts");
+    use(variant === "bar-line" ? [BarChart, LineChart] : [BarChart]);
+    if (!cancelled) ready.value = true;
+  },
+  { immediate: true },
+);
 </script>
 
 <template>

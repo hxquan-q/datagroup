@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 
-const props = withDefaults(defineProps<{
-  points: { label: string; value: number }[];
-  color: string;
-  height?: number;
-}>(), {
-  height: 42,
-});
+const props = withDefaults(
+  defineProps<{
+    points: { label: string; value: number }[];
+    color: string;
+    height?: number;
+  }>(),
+  {
+    height: 42,
+  },
+);
 
 const width = 200;
 const hoverIndex = ref(-1);
@@ -59,7 +62,10 @@ function onMove(event: MouseEvent) {
   if (!el || !props.points.length) return;
   const rect = el.getBoundingClientRect();
   const ratio = (event.clientX - rect.left) / rect.width;
-  hoverIndex.value = Math.max(0, Math.min(props.points.length - 1, Math.round(ratio * (props.points.length - 1))));
+  hoverIndex.value = Math.max(
+    0,
+    Math.min(props.points.length - 1, Math.round(ratio * (props.points.length - 1))),
+  );
 }
 </script>
 
@@ -78,7 +84,15 @@ function onMove(event: MouseEvent) {
       aria-hidden="true"
     >
       <path v-if="areaPath" :d="areaPath" :fill="color" opacity="0.14" />
-      <path v-if="linePath" :d="linePath" fill="none" :stroke="color" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+      <path
+        v-if="linePath"
+        :d="linePath"
+        fill="none"
+        :stroke="color"
+        stroke-width="2"
+        stroke-linecap="round"
+        vector-effect="non-scaling-stroke"
+      />
       <circle
         v-if="hoverPoint"
         :cx="hoverPoint.x"

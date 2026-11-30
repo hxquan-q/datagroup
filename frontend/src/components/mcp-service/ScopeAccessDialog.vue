@@ -17,10 +17,7 @@ interface Props {
 
 interface Emits {
   (e: "update:modelValue", value: boolean): void;
-  (
-    e: "confirm",
-    payload: { access_mode: DataScopeAccessMode; allowed_schemas: string[] },
-  ): void;
+  (e: "confirm", payload: { access_mode: DataScopeAccessMode; allowed_schemas: string[] }): void;
 }
 
 const props = defineProps<Props>();
@@ -61,11 +58,7 @@ const modeOptions = computed(() => [
 const rules: FormRules = {
   allowed_schemas: [
     {
-      validator: (
-        _rule: unknown,
-        value: string[],
-        callback: (error?: Error) => void,
-      ) => {
+      validator: (_rule: unknown, value: string[], callback: (error?: Error) => void) => {
         if (isSchemaScope.value && (!value || value.length === 0)) {
           callback(new Error(t("mcpService.dataScope.allowedSchemasRequired")));
           return;
@@ -133,9 +126,7 @@ const handleConfirm = async () => {
   emit("confirm", {
     access_mode: form.access_mode,
     allowed_schemas:
-      form.access_mode === "SCHEMA_SCOPE"
-        ? normalizeAllowedSchemas(form.allowed_schemas)
-        : [],
+      form.access_mode === "SCHEMA_SCOPE" ? normalizeAllowedSchemas(form.allowed_schemas) : [],
   });
 };
 </script>
@@ -160,11 +151,7 @@ const handleConfirm = async () => {
             @click="form.access_mode = option.value"
           >
             <div class="flex items-start gap-3">
-              <el-radio
-                :model-value="form.access_mode"
-                :value="option.value"
-                class="mode-radio"
-              />
+              <el-radio :model-value="form.access_mode" :value="option.value" class="mode-radio" />
               <div class="flex flex-col gap-0.5 flex-1 min-w-0">
                 <span class="mode-title">{{ option.label }}</span>
                 <span class="mode-desc">{{ option.description }}</span>
@@ -200,14 +187,8 @@ const handleConfirm = async () => {
             :value="schema"
           />
           <template #empty>
-            <div
-              class="px-3 py-4 text-center text-xs text-[var(--ep-text-color-secondary)]"
-            >
-              {{
-                loadingSchemas
-                  ? t("common.loading")
-                  : t("mcpService.dataScope.noSchemas")
-              }}
+            <div class="px-3 py-4 text-center text-xs text-[var(--ep-text-color-secondary)]">
+              {{ loadingSchemas ? t("common.loading") : t("mcpService.dataScope.noSchemas") }}
             </div>
           </template>
         </el-select>

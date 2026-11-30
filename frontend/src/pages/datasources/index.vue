@@ -32,15 +32,14 @@ const datasourceQueryKey = computed(() =>
   datasourceKeys.list(page.value, pageSize.value, appliedKeyword.value),
 );
 
-const { data: datasourcePage, isFetching, refetch } = useQuery({
+const {
+  data: datasourcePage,
+  isFetching,
+  refetch,
+} = useQuery({
   queryKey: datasourceQueryKey,
   queryFn: ({ signal }) =>
-    listDataSources(
-      page.value,
-      pageSize.value,
-      appliedKeyword.value || undefined,
-      signal,
-    ),
+    listDataSources(page.value, pageSize.value, appliedKeyword.value || undefined, signal),
   placeholderData: keepPreviousData,
 });
 
@@ -57,8 +56,7 @@ const handleAuthorize = (datasource: DatasourceVO) => {
 };
 
 const handleSearch = () => {
-  const isSameQuery =
-    appliedKeyword.value === searchKeyword.value && page.value === 1;
+  const isSameQuery = appliedKeyword.value === searchKeyword.value && page.value === 1;
   appliedKeyword.value = searchKeyword.value;
   page.value = 1;
   listRoute.sync(appliedKeyword.value, page.value, pageSize.value);
@@ -100,7 +98,14 @@ const handleEdit = (datasource: DatasourceVO) => {
 };
 
 const handleTableManage = (datasource: DatasourceVO) => {
-  router.push(listRoute.toDetail(`/datasources/${datasource.id}/tables`, appliedKeyword.value, page.value, pageSize.value));
+  router.push(
+    listRoute.toDetail(
+      `/datasources/${datasource.id}/tables`,
+      appliedKeyword.value,
+      page.value,
+      pageSize.value,
+    ),
+  );
 };
 
 const handleDelete = async (datasource: DatasourceVO) => {
@@ -136,8 +141,8 @@ const handleDialogSuccess = () => {
   <div class="list-page">
     <div class="page-heading">
       <div>
-        <h1>{{ t('datasource.title') }}</h1>
-        <p>{{ t('datasource.subtitle') }}</p>
+        <h1>{{ t("datasource.title") }}</h1>
+        <p>{{ t("datasource.subtitle") }}</p>
       </div>
       <div class="heading-actions">
         <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
@@ -158,7 +163,12 @@ const handleDialogSuccess = () => {
       @page-size-change="handlePageSizeChange"
     >
       <template #toolbar>
-        <ListToolbar v-model="searchKeyword" :placeholder="t('datasource.searchPlaceholder')" @search="handleSearch" @clear="handleClearSearch" />
+        <ListToolbar
+          v-model="searchKeyword"
+          :placeholder="t('datasource.searchPlaceholder')"
+          @search="handleSearch"
+          @clear="handleClearSearch"
+        />
       </template>
       <DatasourceTable
         :data="datasourceList"

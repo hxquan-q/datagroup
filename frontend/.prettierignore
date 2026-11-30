@@ -1,0 +1,9 @@
+# Vendored component sources, updated through the shadcn-vue / AI Elements CLI
+src/components/ui/
+src/components/ai-elements/
+
+# Generated files
+**/*.d.ts
+src/api/openapi.types.ts
+.eslintrc-auto-import.json
+pnpm-lock.yaml

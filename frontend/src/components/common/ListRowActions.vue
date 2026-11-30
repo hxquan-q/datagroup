@@ -15,17 +15,37 @@ const { t } = useI18n();
 
 <template>
   <div class="table-actions" @click.stop>
-    <el-button v-for="action in props.actions.filter((item) => item.inline)" :key="action.label"
-      class="desktop-action" link :type="action.danger ? 'danger' : 'primary'" @click="action.run">
+    <el-button
+      v-for="action in props.actions.filter((item) => item.inline)"
+      :key="action.label"
+      class="desktop-action"
+      link
+      :type="action.danger ? 'danger' : 'primary'"
+      @click="action.run"
+    >
       {{ action.label }}
     </el-button>
-    <el-dropdown trigger="click" :class="{ 'mobile-menu': props.actions.every((item) => item.inline) }">
-      <el-button link :icon="MoreHorizontal" class="row-action-trigger" :aria-label="t('common.actions')" />
+    <el-dropdown
+      trigger="click"
+      :class="{ 'mobile-menu': props.actions.every((item) => item.inline) }"
+    >
+      <el-button
+        link
+        :icon="MoreHorizontal"
+        class="row-action-trigger"
+        :aria-label="t('common.actions')"
+      />
       <template #dropdown>
         <el-dropdown-menu>
-          <el-dropdown-item v-for="action in props.actions" :key="action.label"
-            :class="{ 'desktop-hidden-action': action.inline }" @click="action.run">
-            <span :class="{ 'text-[var(--ep-color-danger)]': action.danger }">{{ action.label }}</span>
+          <el-dropdown-item
+            v-for="action in props.actions"
+            :key="action.label"
+            :class="{ 'desktop-hidden-action': action.inline }"
+            @click="action.run"
+          >
+            <span :class="{ 'text-[var(--ep-color-danger)]': action.danger }">{{
+              action.label
+            }}</span>
           </el-dropdown-item>
         </el-dropdown-menu>
       </template>
@@ -34,12 +54,23 @@ const { t } = useI18n();
 </template>
 
 <style scoped>
-.row-action-trigger { min-width: 32px; min-height: 32px; }
+.row-action-trigger {
+  min-width: 32px;
+  min-height: 32px;
+}
 @media (min-width: 769px) {
-  .desktop-hidden-action, .mobile-menu { display: none; }
+  .desktop-hidden-action,
+  .mobile-menu {
+    display: none;
+  }
 }
 @media (max-width: 768px) {
-  .desktop-action { display: none; }
-  .row-action-trigger { min-width: 40px; min-height: 40px; }
+  .desktop-action {
+    display: none;
+  }
+  .row-action-trigger {
+    min-width: 40px;
+    min-height: 40px;
+  }
 }
 </style>

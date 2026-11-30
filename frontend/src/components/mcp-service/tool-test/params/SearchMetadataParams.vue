@@ -11,9 +11,10 @@ const form = reactive({ keywords: [] as string[] });
 const errors = reactive({ keywords: "" });
 
 function validate() {
-  errors.keywords = !props.requireKeywords || form.keywords.some((keyword) => keyword.trim())
-    ? ""
-    : t("mcpService.toolTest.requiredHint", { name: t("mcpService.toolTest.keywords") });
+  errors.keywords =
+    !props.requireKeywords || form.keywords.some((keyword) => keyword.trim())
+      ? ""
+      : t("mcpService.toolTest.requiredHint", { name: t("mcpService.toolTest.keywords") });
   return !errors.keywords;
 }
 
@@ -25,7 +26,11 @@ defineExpose({
 
 <template>
   <el-form label-position="top" size="small">
-    <el-form-item :label="t('mcpService.toolTest.keywords')" :required="requireKeywords" :error="errors.keywords">
+    <el-form-item
+      :label="t('mcpService.toolTest.keywords')"
+      :required="requireKeywords"
+      :error="errors.keywords"
+    >
       <el-input-tag
         v-model="form.keywords"
         size="small"

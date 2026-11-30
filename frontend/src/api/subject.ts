@@ -27,7 +27,7 @@ export interface TermVO extends BaseResourceVO {
 export interface TermRelationVO {
   id: string;
   term_id: string;
-  entity_type: 'TABLE' | 'FIELD';
+  entity_type: "TABLE" | "FIELD";
   table_id: string;
   table_name?: string;
   schema?: string;
@@ -64,7 +64,7 @@ export interface UpdateTermRequest {
 }
 
 export interface LinkTermRelationRequest {
-  entity_type: 'TABLE' | 'FIELD';
+  entity_type: "TABLE" | "FIELD";
   table_id: string;
   field_name?: string;
 }
@@ -75,23 +75,30 @@ export function listSubjects(
   keyword?: string,
   signal?: AbortSignal,
 ): Promise<PageResponse<SubjectVO>> {
-  return get<PageResponse<SubjectVO>>(
-    "/v1/subjects",
-    { page, size, keyword },
-    signal,
-  );
+  return get<PageResponse<SubjectVO>>("/v1/subjects", { page, size, keyword }, signal);
 }
 
 export function getSubject(id: string, signal?: AbortSignal): Promise<SubjectVO> {
   return get<SubjectVO>(`/v1/subjects/${encodeURIComponent(id)}`, undefined, signal);
 }
 
-export function createSubject(body: CreateSubjectRequest, signal?: AbortSignal): Promise<IdResponse> {
+export function createSubject(
+  body: CreateSubjectRequest,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
   return post<IdResponse, CreateSubjectRequest>("/v1/subjects", body, signal);
 }
 
-export function updateSubject(id: string, body: UpdateSubjectRequest, signal?: AbortSignal): Promise<IdResponse> {
-  return put<IdResponse, UpdateSubjectRequest>(`/v1/subjects/${encodeURIComponent(id)}`, body, signal);
+export function updateSubject(
+  id: string,
+  body: UpdateSubjectRequest,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
+  return put<IdResponse, UpdateSubjectRequest>(
+    `/v1/subjects/${encodeURIComponent(id)}`,
+    body,
+    signal,
+  );
 }
 
 export function deleteSubject(id: string, signal?: AbortSignal): Promise<IdResponse> {
@@ -112,20 +119,40 @@ export function getSubjectTables(
   );
 }
 
-export function getAvailableTables(subjectId: string, schema: string, signal?: AbortSignal): Promise<SubjectAvailableTableVO[]> {
+export function getAvailableTables(
+  subjectId: string,
+  schema: string,
+  signal?: AbortSignal,
+): Promise<SubjectAvailableTableVO[]> {
   return get<SubjectAvailableTableVO[]>(
     `/v1/subjects/${encodeURIComponent(subjectId)}/available-tables`,
     { schema },
-    signal
+    signal,
   );
 }
 
-export function addTableToSubject(subjectId: string, body: AddTableToSubjectRequest, signal?: AbortSignal): Promise<IdResponse> {
-  return post<IdResponse, AddTableToSubjectRequest>(`/v1/subjects/${encodeURIComponent(subjectId)}/tables`, body, signal);
+export function addTableToSubject(
+  subjectId: string,
+  body: AddTableToSubjectRequest,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
+  return post<IdResponse, AddTableToSubjectRequest>(
+    `/v1/subjects/${encodeURIComponent(subjectId)}/tables`,
+    body,
+    signal,
+  );
 }
 
-export function removeTableFromSubject(subjectId: string, tableId: string, signal?: AbortSignal): Promise<IdResponse> {
-  return del<IdResponse>(`/v1/subjects/${encodeURIComponent(subjectId)}/tables/${encodeURIComponent(tableId)}`, undefined, signal);
+export function removeTableFromSubject(
+  subjectId: string,
+  tableId: string,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
+  return del<IdResponse>(
+    `/v1/subjects/${encodeURIComponent(subjectId)}/tables/${encodeURIComponent(tableId)}`,
+    undefined,
+    signal,
+  );
 }
 
 export function getTermsBySubject(
@@ -142,11 +169,23 @@ export function getTermsBySubject(
   );
 }
 
-export function createTerm(subjectId: string, body: CreateTermRequest, signal?: AbortSignal): Promise<IdResponse> {
-  return post<IdResponse, CreateTermRequest>(`/v1/subjects/${encodeURIComponent(subjectId)}/terms`, body, signal);
+export function createTerm(
+  subjectId: string,
+  body: CreateTermRequest,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
+  return post<IdResponse, CreateTermRequest>(
+    `/v1/subjects/${encodeURIComponent(subjectId)}/terms`,
+    body,
+    signal,
+  );
 }
 
-export function updateTerm(id: string, body: UpdateTermRequest, signal?: AbortSignal): Promise<IdResponse> {
+export function updateTerm(
+  id: string,
+  body: UpdateTermRequest,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
   return put<IdResponse, UpdateTermRequest>(`/v1/terms/${encodeURIComponent(id)}`, body, signal);
 }
 
@@ -158,18 +197,26 @@ export function getTermDetail(id: string, signal?: AbortSignal): Promise<TermVO>
   return get<TermVO>(`/v1/terms/${encodeURIComponent(id)}`, undefined, signal);
 }
 
-export function linkTermRelation(termId: string, body: LinkTermRelationRequest, signal?: AbortSignal): Promise<IdResponse> {
-  return post<IdResponse, LinkTermRelationRequest>(`/v1/terms/${encodeURIComponent(termId)}/relations`, body, signal);
+export function linkTermRelation(
+  termId: string,
+  body: LinkTermRelationRequest,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
+  return post<IdResponse, LinkTermRelationRequest>(
+    `/v1/terms/${encodeURIComponent(termId)}/relations`,
+    body,
+    signal,
+  );
 }
 
 export function unlinkTermRelation(
   termId: string,
   relationId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<IdResponse> {
   return del<IdResponse>(
     `/v1/terms/${encodeURIComponent(termId)}/relations/${encodeURIComponent(relationId)}`,
     undefined,
-    signal
+    signal,
   );
 }

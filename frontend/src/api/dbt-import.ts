@@ -33,6 +33,15 @@ export function previewDbtImport(subjectId: string, yaml: string) {
   return post<DbtImportPreview, DbtImportPayload>(`${importPath(subjectId)}/preview`, { yaml });
 }
 
-export function applyDbtImport(subjectId: string, yaml: string, token: string, selectedIds: string[]) {
-  return post<{ items: string[] }>(`${importPath(subjectId)}/apply`, { yaml, token, selected_ids: selectedIds });
+export function applyDbtImport(
+  subjectId: string,
+  yaml: string,
+  token: string,
+  selectedIds: string[],
+) {
+  return post<{ items: string[] }>(`${importPath(subjectId)}/apply`, {
+    yaml,
+    token,
+    selected_ids: selectedIds,
+  });
 }

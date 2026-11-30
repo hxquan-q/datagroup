@@ -4,7 +4,8 @@ import type { LocationQuery, RouteLocationNormalized, RouteLocationRaw } from "v
 import { ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 
-export const detailTabPath = (base: string, tab: string) => tab === "basic" ? base : `${base}/${tab}`;
+export const detailTabPath = (base: string, tab: string) =>
+  tab === "basic" ? base : `${base}/${tab}`;
 
 export function workspaceListLocation(path: string, query: LocationQuery): RouteLocationRaw {
   return { path, query: { q: query.q, status: query.status, page: query.page, size: query.size } };
@@ -19,7 +20,11 @@ export function guardDetailNavigation(
   return !dirty || to.path === from.path ? true : confirmDiscard();
 }
 
-export function useDetailTabs(collection: string, dirty: Readonly<Ref<boolean>>, discard: () => void) {
+export function useDetailTabs(
+  collection: string,
+  dirty: Readonly<Ref<boolean>>,
+  discard: () => void,
+) {
   const route = useRoute();
   const router = useRouter();
   const { t } = useI18n();
@@ -40,13 +45,19 @@ export function useDetailTabs(collection: string, dirty: Readonly<Ref<boolean>>,
         type: "warning",
         confirmButtonText: t("common.discard"),
         cancelButtonText: t("common.cancel"),
-      }).then(() => true, () => false),
+      }).then(
+        () => true,
+        () => false,
+      ),
     );
   onBeforeRouteUpdate(guard);
   onBeforeRouteLeave(guard);
-  watch(() => route.path, () => {
-    if (dirty.value) discard();
-  });
+  watch(
+    () => route.path,
+    () => {
+      if (dirty.value) discard();
+    },
+  );
 
   function onUnload(event: BeforeUnloadEvent) {
     if (!dirty.value) return;
@@ -68,10 +79,12 @@ export function useQueryField(key: string) {
       return typeof value === "string" ? value : "";
     },
     set: (value: string) => {
-      void router.replace({ query: {
-        ...route.query,
-        [key]: value || undefined,
-      } });
+      void router.replace({
+        query: {
+          ...route.query,
+          [key]: value || undefined,
+        },
+      });
     },
   });
 }
@@ -98,7 +111,9 @@ export function useListRoute() {
     sync: (keyword: string, page: number, size: number, status?: string) => {
       void router.replace({ query: query(keyword, page, size, status) });
     },
-    toDetail: (path: string, keyword: string, page: number, size: number, status?: string) =>
-      ({ path, query: query(keyword, page, size, status) }),
+    toDetail: (path: string, keyword: string, page: number, size: number, status?: string) => ({
+      path,
+      query: query(keyword, page, size, status),
+    }),
   };
 }

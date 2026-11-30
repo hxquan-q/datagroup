@@ -13,9 +13,7 @@ defineProps<{ data: TableMetadata }>();
       <div
         class="result-card-header flex items-center gap-1.5 text-xs font-semibold text-[var(--ep-text-color-secondary)] bg-[var(--ep-fill-color)] py-2 px-3"
       >
-        <el-icon class="text-[var(--ep-color-success)]"
-          ><CircleCheckFilled
-        /></el-icon>
+        <el-icon class="text-[var(--ep-color-success)]"><CircleCheckFilled /></el-icon>
         <span>{{ entry.schema ? entry.schema + "." : "" }}{{ entry.table }}</span>
       </div>
       <div class="result-card-body p-0">
@@ -25,13 +23,7 @@ defineProps<{ data: TableMetadata }>();
           <el-table-column prop="comment" label="Comment" min-width="120" />
           <el-table-column label="Aliases" width="140">
             <template #default="{ row }">
-              <el-tag
-                v-for="a in row.aliases"
-                :key="a"
-                size="small"
-                class="mr-1"
-                >{{ a }}</el-tag
-              >
+              <el-tag v-for="a in row.aliases" :key="a" size="small" class="mr-1">{{ a }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="Sample Values" min-width="160">

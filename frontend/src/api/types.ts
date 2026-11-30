@@ -10,7 +10,6 @@ export interface PageResponse<T> {
   total_pages: number;
 }
 
-
 export interface BaseResourceVO {
   id: string;
   name: string;
@@ -41,26 +40,25 @@ export interface User {
   display_name?: string;
 }
 
-
 export interface AclEntry {
-  id: string
-  principal_type: string
-  principal_id: string
-  principal_name?: string
-  permission: 'VIEW' | 'EDIT'
-  created_by: string
+  id: string;
+  principal_type: string;
+  principal_id: string;
+  principal_name?: string;
+  permission: "VIEW" | "EDIT";
+  created_by: string;
 }
 
 export interface GrantRequest {
-  principal_type: 'USER' | 'GROUP'
-  principal_id: string
-  permission: 'VIEW' | 'EDIT'
+  principal_type: "USER" | "GROUP";
+  principal_id: string;
+  permission: "VIEW" | "EDIT";
 }
 
 export interface UserBrief {
-  id: string
-  name: string
-  display_name?: string
+  id: string;
+  name: string;
+  display_name?: string;
 }
 
 // API key (GET /v1/auth/api-keys list item)

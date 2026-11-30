@@ -23,16 +23,25 @@ export async function sendPlaygroundChat(
   history: PlaygroundHistoryMessage[],
 ): Promise<PlaygroundChatResponse> {
   // Multi-round tool calling can take minutes; the default 15s timeout is too short.
-  return http.post(`/v1/mcp-services/${serviceId}/playground/chat`, {
-    message,
-    history,
-  }, { timeout: 180000 }) as unknown as Promise<PlaygroundChatResponse>;
+  return http.post(
+    `/v1/mcp-services/${serviceId}/playground/chat`,
+    {
+      message,
+      history,
+    },
+    { timeout: 180000 },
+  ) as unknown as Promise<PlaygroundChatResponse>;
 }
 
 export interface PlaygroundStreamCallbacks {
   onDelta?: (text: string) => void;
   onReasoning?: (text: string) => void;
-  onTrace: (trace: { name: string; arguments?: Record<string, unknown>; success: boolean; preview: string }) => void;
+  onTrace: (trace: {
+    name: string;
+    arguments?: Record<string, unknown>;
+    success: boolean;
+    preview: string;
+  }) => void;
   onDone: (resp: PlaygroundChatResponse) => void;
   onError: (message: string) => void;
 }
@@ -55,7 +64,12 @@ export async function streamPlaygroundChat(
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ message, history, model_id: modelId || undefined, reasoning_effort: reasoningEffort || undefined }),
+    body: JSON.stringify({
+      message,
+      history,
+      model_id: modelId || undefined,
+      reasoning_effort: reasoningEffort || undefined,
+    }),
     signal,
   });
   if (resp.status === 401) {
@@ -88,12 +102,10 @@ export async function streamPlaygroundChat(
       if (name === "delta") {
         const piece = JSON.parse(data).text;
         if (piece) callbacks.onDelta?.(piece);
-      }
-      else if (name === "reasoning") {
+      } else if (name === "reasoning") {
         const piece = JSON.parse(data).text;
         if (piece) callbacks.onReasoning?.(piece);
-      }
-      else if (name === "trace") callbacks.onTrace(JSON.parse(data));
+      } else if (name === "trace") callbacks.onTrace(JSON.parse(data));
       else if (name === "done") callbacks.onDone(JSON.parse(data));
       else if (name === "error") callbacks.onError(data);
     }
@@ -108,17 +120,35 @@ export interface PlaygroundSessionVO {
 }
 
 export async function listPlaygroundSessions(serviceId: string): Promise<PlaygroundSessionVO[]> {
-  return http.get(`/v1/mcp-services/${serviceId}/playground/sessions`) as unknown as Promise<PlaygroundSessionVO[]>;
+  return http.get(`/v1/mcp-services/${serviceId}/playground/sessions`) as unknown as Promise<
+    PlaygroundSessionVO[]
+  >;
 }
 
-export async function getPlaygroundSession(serviceId: string, sessionId: string): Promise<PlaygroundSessionVO> {
-  return http.get(`/v1/mcp-services/${serviceId}/playground/sessions/${sessionId}`) as unknown as Promise<PlaygroundSessionVO>;
+export async function getPlaygroundSession(
+  serviceId: string,
+  sessionId: string,
+): Promise<PlaygroundSessionVO> {
+  return http.get(
+    `/v1/mcp-services/${serviceId}/playground/sessions/${sessionId}`,
+  ) as unknown as Promise<PlaygroundSessionVO>;
 }
 
-export async function savePlaygroundSession(serviceId: string, title: string, transcript: string, sessionId?: string): Promise<{ id: string }> {
-  return http.post(`/v1/mcp-services/${serviceId}/playground/sessions`, { title, transcript, session_id: sessionId }) as unknown as Promise<{ id: string }>;
+export async function savePlaygroundSession(
+  serviceId: string,
+  title: string,
+  transcript: string,
+  sessionId?: string,
+): Promise<{ id: string }> {
+  return http.post(`/v1/mcp-services/${serviceId}/playground/sessions`, {
+    title,
+    transcript,
+    session_id: sessionId,
+  }) as unknown as Promise<{ id: string }>;
 }
 
 export async function deletePlaygroundSession(serviceId: string, sessionId: string): Promise<void> {
-  return http.delete(`/v1/mcp-services/${serviceId}/playground/sessions/${sessionId}`) as unknown as Promise<void>;
+  return http.delete(
+    `/v1/mcp-services/${serviceId}/playground/sessions/${sessionId}`,
+  ) as unknown as Promise<void>;
 }

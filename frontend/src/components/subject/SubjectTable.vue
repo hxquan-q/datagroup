@@ -1,27 +1,27 @@
 <script setup lang="ts">
-import type { SubjectVO } from '~/api/subject'
-import { formatDateTime } from '~/composables'
-import { useI18n } from 'vue-i18n'
+import type { SubjectVO } from "~/api/subject";
+import { formatDateTime } from "~/composables";
+import { useI18n } from "vue-i18n";
 import { useMediaQuery } from "@vueuse/core";
 import ListRowActions from "~/components/common/ListRowActions.vue";
 
-const { t } = useI18n()
+const { t } = useI18n();
 const mobile = useMediaQuery("(max-width: 768px)");
 
 interface Props {
-  data: SubjectVO[]
-  hasFilter?: boolean
+  data: SubjectVO[];
+  hasFilter?: boolean;
 }
 
 interface Emits {
-  (e: 'detail', subject: SubjectVO): void
-  (e: 'edit', subject: SubjectVO): void
-  (e: 'delete', subject: SubjectVO): void
-  (e: 'authorize', subject: SubjectVO): void
+  (e: "detail", subject: SubjectVO): void;
+  (e: "edit", subject: SubjectVO): void;
+  (e: "delete", subject: SubjectVO): void;
+  (e: "authorize", subject: SubjectVO): void;
 }
 
-defineProps<Props>()
-defineEmits<Emits>()
+defineProps<Props>();
+defineEmits<Emits>();
 </script>
 
 <template>
@@ -43,7 +43,10 @@ defineEmits<Emits>()
           >
             {{ row.name }}
           </el-button>
-          <span v-if="row.id" class="text-xs text-[var(--ep-text-color-placeholder)] font-mono truncate">
+          <span
+            v-if="row.id"
+            class="text-xs text-[var(--ep-text-color-placeholder)] font-mono truncate"
+          >
             {{ row.id }}
           </span>
         </div>
@@ -53,7 +56,12 @@ defineEmits<Emits>()
     <el-table-column :label="t('common.aliases')" min-width="210">
       <template #default="{ row }">
         <div @click.stop>
-          <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" editable @edit="$emit('edit', row)" />
+          <AliasOverflowCell
+            :aliases="row.aliases"
+            :owner-name="row.name"
+            editable
+            @edit="$emit('edit', row)"
+          />
         </div>
       </template>
     </el-table-column>
@@ -62,7 +70,12 @@ defineEmits<Emits>()
         {{ row.datasource_name || row.datasource_id }}
       </template>
     </el-table-column>
-    <el-table-column prop="description" :label="t('common.description')" min-width="170" show-overflow-tooltip />
+    <el-table-column
+      prop="description"
+      :label="t('common.description')"
+      min-width="170"
+      show-overflow-tooltip
+    />
     <el-table-column prop="created_user_name" :label="t('common.createdBy')" min-width="100" />
     <el-table-column prop="updated_at" :label="t('common.updatedAt')" min-width="150">
       <template #default="{ row }">
@@ -70,14 +83,21 @@ defineEmits<Emits>()
       </template>
     </el-table-column>
     <!-- @vue-generic {SubjectVO} -->
-    <el-table-column :label="t('common.actions')" :width="mobile ? 76 : 180" fixed="right" align="right">
+    <el-table-column
+      :label="t('common.actions')"
+      :width="mobile ? 76 : 180"
+      fixed="right"
+      align="right"
+    >
       <template #default="{ row }">
-        <ListRowActions :actions="[
-          { label: t('common.detail'), run: () => $emit('detail', row), inline: true },
-          { label: t('common.edit'), run: () => $emit('edit', row), inline: true },
-          { label: t('permission.button'), run: () => $emit('authorize', row) },
-          { label: t('common.delete'), run: () => $emit('delete', row), danger: true },
-        ]" />
+        <ListRowActions
+          :actions="[
+            { label: t('common.detail'), run: () => $emit('detail', row), inline: true },
+            { label: t('common.edit'), run: () => $emit('edit', row), inline: true },
+            { label: t('permission.button'), run: () => $emit('authorize', row) },
+            { label: t('common.delete'), run: () => $emit('delete', row), danger: true },
+          ]"
+        />
       </template>
     </el-table-column>
     <template #empty>

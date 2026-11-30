@@ -54,8 +54,8 @@ export function useCodeMirror(options: UseCodeMirrorOptions) {
       }
     };
     const editorDom = editorView.value.dom;
-    editorDom.addEventListener('mousedown', handleMousedown);
-    cleanupMousedown = () => editorDom.removeEventListener('mousedown', handleMousedown);
+    editorDom.addEventListener("mousedown", handleMousedown);
+    cleanupMousedown = () => editorDom.removeEventListener("mousedown", handleMousedown);
   });
 
   // External changes → write back to editor (e.g. loadForm reset)

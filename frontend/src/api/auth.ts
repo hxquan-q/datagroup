@@ -1,17 +1,7 @@
 import { del, get, post } from "./http";
-import type {
-  ApiKey,
-  ApiKeyCreated,
-  LoginRequest,
-  LoginResponse,
-  User,
-} from "./types";
+import type { ApiKey, ApiKeyCreated, LoginRequest, LoginResponse, User } from "./types";
 
-export async function login(
-  type: string,
-  name: string,
-  password: string,
-): Promise<LoginResponse> {
+export async function login(type: string, name: string, password: string): Promise<LoginResponse> {
   return post<LoginResponse>("/v1/auth/login", {
     type,
     name,
@@ -19,15 +9,11 @@ export async function login(
   } as LoginRequest);
 }
 
-
 export async function me(): Promise<User> {
   return get<User>("/v1/auth/me");
 }
 
-export async function createApiKey(
-  name: string,
-  expiresInDays?: number,
-): Promise<ApiKeyCreated> {
+export async function createApiKey(name: string, expiresInDays?: number): Promise<ApiKeyCreated> {
   return post<ApiKeyCreated>("/v1/auth/api-keys", {
     name,
     expires_in_days: expiresInDays,

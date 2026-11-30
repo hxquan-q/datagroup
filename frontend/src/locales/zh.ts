@@ -1,10 +1,15 @@
 export default {
   home: {
     taskFlow: {
-      title: "工作台概览", setup: "配置流程", connect: "连接数据源",
-      model: "配置语义", publish: "测试并发布",
+      title: "工作台概览",
+      setup: "配置流程",
+      connect: "连接数据源",
+      model: "配置语义",
+      publish: "测试并发布",
       publishDetail: "运行验证并发布 MCP 服务，供 AI 客户端使用。",
-      progress: "已完成 {count} / 3 步", activity: "最近活动", noActivity: "暂无工作台活动",
+      progress: "已完成 {count} / 3 步",
+      activity: "最近活动",
+      noActivity: "暂无工作台活动",
     },
     heroTitle: "为 Agent 接入数据库",
     heroDesc: "将数据库转为安全、语义增强的 MCP 服务，让 Agent 灵活分析与维护数据。",
@@ -19,19 +24,19 @@ export default {
     noServiceTitle: "尚未发布 MCP 服务",
     noServiceHint: "接入数据源后可生成服务",
     onboarding: {
-    step1: "连接数据源",
-    step1Desc: "添加并验证 MES 数据库连接",
-    step2: "配置主题范围",
-    step2Desc: "选择表、关系和业务术语",
-    step3: "定义指标与验证",
-    step3Desc: "创建治理指标和回归样例",
-    step4: "发布 MCP 服务",
-    step4Desc: "发布服务并复制客户端接入配置",
-    done: "已完成",
-    pending: "待完成",
-  },
+      step1: "连接数据源",
+      step1Desc: "添加并验证 MES 数据库连接",
+      step2: "配置主题范围",
+      step2Desc: "选择表、关系和业务术语",
+      step3: "定义指标与验证",
+      step3Desc: "创建治理指标和回归样例",
+      step4: "发布 MCP 服务",
+      step4Desc: "发布服务并复制客户端接入配置",
+      done: "已完成",
+      pending: "待完成",
+    },
 
-  workflow: {
+    workflow: {
       title: "如何开始",
       step1Title: "接入数据源",
       step1Desc: "连接主流数据库，同步并管理表、列与列值元数据",
@@ -188,7 +193,7 @@ export default {
       help: "帮助",
     },
     side: {
-    playground: "试炼场",
+      playground: "试炼场",
       overview: "概览",
       workspace: "工作区",
       expand: "展开",
@@ -356,7 +361,8 @@ export default {
     untitled: "未命名会话",
     callingTool: "正在调用 {tool}…",
     close: "关闭",
-    empty: "问我任何业务口径问题，例如解释指标口径、修改指标描述或别名。所有修改都需要你确认后才会保存。",
+    empty:
+      "问我任何业务口径问题，例如解释指标口径、修改指标描述或别名。所有修改都需要你确认后才会保存。",
     placeholder: "输入消息，回车发送",
     send: "发送",
     confirm: "确认修改",
@@ -528,14 +534,14 @@ export default {
     deleteConfirm: "确定删除指标「{name}」吗？",
   },
 
-
   relation: {
     title: "表关系",
     subtitle: "维护事实表与维表的关联键和基数，为语义计算和联表校验提供已审核关系",
     createButton: "新建关系",
     recommendButton: "智能推荐",
     recommendTitle: "推荐表关系",
-    recommendSubtitle: "优先展示数据库物理外键，再结合字段名、业务别名、描述和字典值推断候选关系；确认后才会成为正式关系",
+    recommendSubtitle:
+      "优先展示数据库物理外键，再结合字段名、业务别名、描述和字典值推断候选关系；确认后才会成为正式关系",
     source: "来源",
     sourcePhysical: "物理外键",
     sourceInferred: "智能推断",
@@ -711,8 +717,12 @@ export default {
 
   column: {
     sections: {
-      structure: "结构", governance: "字段治理",
-      primaryKey: "主键", uniqueKey: "唯一键", yes: "是", no: "否",
+      structure: "结构",
+      governance: "字段治理",
+      primaryKey: "主键",
+      uniqueKey: "唯一键",
+      yes: "是",
+      no: "否",
     },
     // 列名
     columnName: "列名",
@@ -746,7 +756,7 @@ export default {
     newValueTag: "新建",
     synonyms: "同义词",
     synonymPlaceholder: "同义词",
-    noValues: "暂无值，点击\"从数据库抽取\"获取或手动添加",
+    noValues: '暂无值，点击"从数据库抽取"获取或手动添加',
     noValueSearchResult: "未找到匹配值，可点击“添加”创建",
     valueRequired: "请输入值",
     valueDuplicate: "值已存在",
@@ -874,7 +884,8 @@ export default {
       dataScopeRequired: "请至少添加一个数据范围",
       addDataScope: "添加数据范围",
       emptyDataScope: "尚未添加数据范围，MCP 服务需至少一个数据源或主题",
-      dataScopeAccessModeHint: "数据源默认仅允许访问已导入表；如需按 Schema 授权可在服务创建后调整。",
+      dataScopeAccessModeHint:
+        "数据源默认仅允许访问已导入表；如需按 Schema 授权可在服务创建后调整。",
     },
     emptyList: "暂无 MCP 服务",
     emptySearchResult: "无匹配的 MCP 服务",
@@ -896,8 +907,10 @@ export default {
     changeModified: "修改",
     changeDeleted: "删除",
     moreChanges: "等 {count} 项变更",
-    publishDisabledConfirmDesc: "服务当前处于停用状态，发布后将更新线上快照，但服务仍保持停用，需手动启用才对外服务。",
-    publishChangesConfirmDesc: "发布变更后，系统将打包最新的草稿配置覆盖线上快照并生成新的版本号，外部 MCP Client 会立刻访问到最新能力。",
+    publishDisabledConfirmDesc:
+      "服务当前处于停用状态，发布后将更新线上快照，但服务仍保持停用，需手动启用才对外服务。",
+    publishChangesConfirmDesc:
+      "发布变更后，系统将打包最新的草稿配置覆盖线上快照并生成新的版本号，外部 MCP Client 会立刻访问到最新能力。",
     releaseNote: "发布说明 / Release Notes",
     releaseNotePlaceholder: "请输入本次发布的变更说明（如：更新 SQL 工具限制及 Prompt）",
     confirmPublish: "确认发布",
@@ -910,7 +923,8 @@ export default {
     withUnpublishedChanges: "有未发布变更",
     noUnpublishedChanges: "线上为最新",
     rollbackConfirmTitle: "回滚版本确认",
-    rollbackConfirmMsg: "确定要将服务配置回滚至 v{version} 吗？当前未发布的草稿修改将被 v{version} 内容覆盖，且将生成新版本快照切换线上。",
+    rollbackConfirmMsg:
+      "确定要将服务配置回滚至 v{version} 吗？当前未发布的草稿修改将被 v{version} 内容覆盖，且将生成新版本快照切换线上。",
     emptyVersionHistory: "暂无发布历史快照",
     tab: {
       basic: "基础信息",
@@ -1048,7 +1062,8 @@ export default {
       maxRows: "最大返回行数",
       timeout: "超时时间",
       annotationsSection: "行为标注 (MCP Annotations)",
-      annotationsSectionHint: "声明工具的运行时特征，用于指导 LLM 与客户端进行权限判定与重试（未指定则不向 MCP 客户端下发相应标注）。",
+      annotationsSectionHint:
+        "声明工具的运行时特征，用于指导 LLM 与客户端进行权限判定与重试（未指定则不向 MCP 客户端下发相应标注）。",
       annotationUnset: "未指定",
       annotationYes: "是",
       annotationNo: "否",

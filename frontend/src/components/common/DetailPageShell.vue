@@ -75,7 +75,9 @@ onBeforeUnmount(() => {
 }
 
 @media (min-width: 769px) {
-  .detail-shell-breadcrumb { display: none; }
+  .detail-shell-breadcrumb {
+    display: none;
+  }
 }
 
 .detail-shell-breadcrumb :deep(.el-breadcrumb__inner) {

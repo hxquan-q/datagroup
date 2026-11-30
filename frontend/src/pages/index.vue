@@ -157,7 +157,15 @@ function go(path: string) {
           <el-button type="primary" size="large" @click="go('/datasources')">
             {{ t("home.primaryAction") }}
           </el-button>
-          <el-button size="large" plain :icon="BookOpen" tag="a" :href="docLink" target="_blank" rel="noopener">
+          <el-button
+            size="large"
+            plain
+            :icon="BookOpen"
+            tag="a"
+            :href="docLink"
+            target="_blank"
+            rel="noopener"
+          >
             {{ t("home.docLink") }}
           </el-button>
         </div>
@@ -167,9 +175,7 @@ function go(path: string) {
         <div class="visual-glow visual-glow-a"></div>
         <div class="visual-glow visual-glow-b"></div>
         <div class="signal-card">
-          <div class="signal-card-header">
-            <span></span><span></span><span></span>
-          </div>
+          <div class="signal-card-header"><span></span><span></span><span></span></div>
           <div v-if="loadingFeatured" class="signal-service signal-empty">
             <div class="service-icon"><Zap :size="17" /></div>
             <div class="signal-service-copy">
@@ -181,7 +187,9 @@ function go(path: string) {
             <div class="service-icon"><Zap :size="17" /></div>
             <div class="signal-service-copy">
               <strong>{{ featuredService.name }}</strong>
-              <small :title="featuredService.endpoint_path">{{ featuredService.endpoint_path }}</small>
+              <small :title="featuredService.endpoint_path">{{
+                featuredService.endpoint_path
+              }}</small>
             </div>
             <em>{{ featuredService.status }}</em>
           </div>
@@ -193,9 +201,15 @@ function go(path: string) {
             </div>
           </div>
           <div class="signal-grid">
-            <div><b>{{ datasourceCount }}</b><span>{{ t("home.stats.dataSources") }}</span></div>
-            <div><b>{{ subjectCount }}</b><span>{{ t("home.stats.subjects") }}</span></div>
-            <div><b>{{ mcpServiceCount }}</b><span>{{ t("home.stats.mcpServices") }}</span></div>
+            <div>
+              <b>{{ datasourceCount }}</b><span>{{ t("home.stats.dataSources") }}</span>
+            </div>
+            <div>
+              <b>{{ subjectCount }}</b><span>{{ t("home.stats.subjects") }}</span>
+            </div>
+            <div>
+              <b>{{ mcpServiceCount }}</b><span>{{ t("home.stats.mcpServices") }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -230,7 +244,11 @@ function go(path: string) {
               role="img"
               :aria-label="`${module.statLabel}: ${t('home.stats.creationTrend')}`"
             >
-              <SparklineChart :points="sparkPoints(module.trend)" :color="module.color" :height="42" />
+              <SparklineChart
+                :points="sparkPoints(module.trend)"
+                :color="module.color"
+                :height="42"
+              />
             </div>
             <div @click.stop @keydown.enter.stop @keydown.space.stop>
               <el-popover placement="bottom-end" :width="230" trigger="click">
@@ -294,7 +312,9 @@ function go(path: string) {
             <strong>{{ module.title }}</strong>
             <small>{{ module.desc }}</small>
           </span>
-          <span class="step-status" :class="{ done: module.done }">{{ module.done ? t("home.onboarding.done") : t("home.onboarding.pending") }}</span>
+          <span class="step-status" :class="{ done: module.done }">{{
+            module.done ? t("home.onboarding.done") : t("home.onboarding.pending")
+          }}</span>
         </button>
       </div>
     </section>
@@ -332,7 +352,11 @@ function go(path: string) {
   border-radius: 24px;
   background:
     linear-gradient(135deg, rgba(37, 99, 235, 0.12), transparent 42%),
-    linear-gradient(180deg, var(--ep-bg-color), color-mix(in srgb, var(--ep-bg-color) 82%, var(--ep-color-primary-light-9)));
+    linear-gradient(
+      180deg,
+      var(--ep-bg-color),
+      color-mix(in srgb, var(--ep-bg-color) 82%, var(--ep-color-primary-light-9))
+    );
   box-shadow: 0 24px 70px rgba(15, 23, 42, 0.08);
 }
 
@@ -437,7 +461,9 @@ function go(path: string) {
   border: 1px solid rgba(96, 165, 250, 0.22);
   border-radius: 22px;
   background: linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(2, 6, 23, 0.96));
-  box-shadow: 0 30px 80px rgba(2, 6, 23, 0.34), inset 0 1px 0 rgba(255,255,255,0.08);
+  box-shadow:
+    0 30px 80px rgba(2, 6, 23, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
   color: var(--xiaoai-ink);
 }
 
@@ -454,7 +480,9 @@ function go(path: string) {
   background: rgba(148, 163, 184, 0.4);
 }
 
-.signal-card-header span:first-child { background: var(--xiaoai-cyan-bright); }
+.signal-card-header span:first-child {
+  background: var(--xiaoai-cyan-bright);
+}
 
 .signal-service {
   display: grid;
@@ -487,9 +515,28 @@ function go(path: string) {
   overflow-wrap: anywhere;
 }
 
-.signal-service strong { font-size: 14px; }
-.signal-service small { margin-top: 3px; color: var(--xiaoai-ink-muted); font-family: ui-monospace, monospace; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.signal-service em { padding: 4px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.13); color: var(--xiaoai-success-soft); font-size: 10px; font-style: normal; font-weight: 800; white-space: nowrap; }
+.signal-service strong {
+  font-size: 14px;
+}
+.signal-service small {
+  margin-top: 3px;
+  color: var(--xiaoai-ink-muted);
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.signal-service em {
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.13);
+  color: var(--xiaoai-success-soft);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  white-space: nowrap;
+}
 
 .signal-empty {
   grid-template-columns: auto minmax(0, 1fr);
@@ -532,9 +579,15 @@ function go(path: string) {
   display: block;
 }
 
-.signal-grid b { color: var(--xiaoai-cyan-soft); font-size: 20px; }
-.signal-grid span { margin-top: 3px; color: var(--xiaoai-ink-muted); font-size: 11px; }
-
+.signal-grid b {
+  color: var(--xiaoai-cyan-soft);
+  font-size: 20px;
+}
+.signal-grid span {
+  margin-top: 3px;
+  color: var(--xiaoai-ink-muted);
+  font-size: 11px;
+}
 
 .module-grid {
   display: grid;
@@ -551,7 +604,10 @@ function go(path: string) {
   background: color-mix(in srgb, var(--ep-bg-color) 90%, transparent);
   box-shadow: 0 14px 40px rgba(15, 23, 42, 0.05);
   cursor: pointer;
-  transition: transform var(--xiaoai-motion), border-color var(--xiaoai-motion), box-shadow var(--xiaoai-motion);
+  transition:
+    transform var(--xiaoai-motion),
+    border-color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
 }
 
 .module-card:hover {
@@ -577,7 +633,7 @@ function go(path: string) {
   display: grid;
   place-items: center;
   border-radius: 12px;
-  background: linear-gradient(135deg, rgba(37,99,235,.12), rgba(6,182,212,.1));
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(6, 182, 212, 0.1));
   color: var(--ep-color-primary);
 }
 
@@ -595,7 +651,9 @@ function go(path: string) {
   background: transparent;
   color: var(--ep-text-color-placeholder);
   cursor: pointer;
-  transition: transform var(--xiaoai-motion), color var(--xiaoai-motion);
+  transition:
+    transform var(--xiaoai-motion),
+    color var(--xiaoai-motion);
 }
 
 .module-arrow:focus-visible {
@@ -704,7 +762,6 @@ function go(path: string) {
   font-size: 13px;
   line-height: 1.65;
 }
-
 
 .workflow-panel {
   padding: 24px;

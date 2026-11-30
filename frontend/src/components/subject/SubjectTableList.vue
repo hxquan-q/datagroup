@@ -259,11 +259,7 @@ onMounted(() => {
             </div>
           </template>
         </el-table-column>
-        <el-table-column
-          prop="schema"
-          :label="t('common.schema')"
-          min-width="120"
-        />
+        <el-table-column prop="schema" :label="t('common.schema')" min-width="120" />
         <el-table-column :label="t('common.aliases')" min-width="280">
           <template #default="{ row }">
             <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
@@ -276,12 +272,7 @@ onMounted(() => {
           show-overflow-tooltip
         />
         <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column
-          :label="t('common.actions')"
-          min-width="100"
-          fixed="right"
-          align="right"
-        >
+        <el-table-column :label="t('common.actions')" min-width="100" fixed="right" align="right">
           <template #default="{ row }">
             <div class="table-actions">
               <el-button link type="danger" @click="handleRemoveTable(row)">
@@ -310,12 +301,7 @@ onMounted(() => {
             :loading="schemaLoading"
             @change="handleSchemaChange"
           >
-            <el-option
-              v-for="schema in schemas"
-              :key="schema"
-              :label="schema"
-              :value="schema"
-            />
+            <el-option v-for="schema in schemas" :key="schema" :label="schema" :value="schema" />
           </el-select>
         </el-form-item>
 
@@ -326,10 +312,7 @@ onMounted(() => {
             filterable
             :filter-method="filterTableMethod"
             :filter-placeholder="t('tableInfo.searchPlaceholder')"
-            :titles="[
-              t('tableInfo.availableTables'),
-              t('tableInfo.selectedTables'),
-            ]"
+            :titles="[t('tableInfo.availableTables'), t('tableInfo.selectedTables')]"
             :button-texts="['', '']"
           >
             <template #default="{ option }">

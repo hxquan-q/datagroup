@@ -3,21 +3,64 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ElMessageBox } from "element-plus";
-import { History, Link, MessageCircleMore, Paperclip, Pencil, Plus, RotateCcw, Settings, Sparkles, Square, Trash2, X } from "@lucide/vue";
 import {
-  assistantAccess, cancelAssistantTurn, createAssistantConversation, decideAssistantProposal, deleteAssistantConversation,
-  listAssistantConversations, readAssistantConversation, renameAssistantConversation, streamAssistantTurn,
-  rerunAssistantQuery, type AssistantConversation, type AssistantProposal, type AssistantResult, type AssistantTurn,
+  History,
+  Link,
+  MessageCircleMore,
+  Paperclip,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Settings,
+  Sparkles,
+  Square,
+  Trash2,
+  X,
+} from "@lucide/vue";
+import {
+  assistantAccess,
+  cancelAssistantTurn,
+  createAssistantConversation,
+  decideAssistantProposal,
+  deleteAssistantConversation,
+  listAssistantConversations,
+  readAssistantConversation,
+  renameAssistantConversation,
+  streamAssistantTurn,
+  rerunAssistantQuery,
+  type AssistantConversation,
+  type AssistantProposal,
+  type AssistantResult,
+  type AssistantTurn,
 } from "~/api/assistantChat";
 import { normalizeError, notifyError } from "~/api/http";
 import { previewAssistant, applyAssistantItem, type AssistantDraftItem } from "~/api/assistant";
-import { Confirmation, ConfirmationAccepted, ConfirmationAction, ConfirmationActions, ConfirmationRejected, ConfirmationRequest, ConfirmationTitle } from "~/components/ai-elements/confirmation";
+import {
+  Confirmation,
+  ConfirmationAccepted,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationRejected,
+  ConfirmationRequest,
+  ConfirmationTitle,
+} from "~/components/ai-elements/confirmation";
 import { listSubjects, type SubjectVO } from "~/api/subject";
-import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "~/components/ai-elements/conversation";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationEmptyState,
+  ConversationScrollButton,
+} from "~/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "~/components/ai-elements/message";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
 import { Loader } from "~/components/ai-elements/loader";
-import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from "~/components/ai-elements/prompt-input";
+import {
+  PromptInput,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "~/components/ai-elements/prompt-input";
 import AssistantQueryResult from "./AssistantQueryResult.vue";
 import { assistantPage, assistantSourcePath } from "./assistantRoute";
 
@@ -25,12 +68,18 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const isAdmin = ref(false);
-assistantAccess().then(result => { isAdmin.value = result.admin; }).catch(() => {});
+assistantAccess()
+  .then((result) => {
+    isAdmin.value = result.admin;
+  })
+  .catch(() => {});
 const composerRevision = ref(0);
 const page = computed(() => assistantPage(route.path, route.params));
-const prompts = computed(() => page.value.kind === "general"
-  ? ["suggestion1", "suggestion2", "suggestion3"]
-  : [`prompts.${page.value.kind}.first`, `prompts.${page.value.kind}.second`]);
+const prompts = computed(() =>
+  page.value.kind === "general"
+    ? ["suggestion1", "suggestion2", "suggestion3"]
+    : [`prompts.${page.value.kind}.first`, `prompts.${page.value.kind}.second`],
+);
 const open = ref(false);
 const showHistory = ref(false);
 const conversations = ref<AssistantConversation[]>([]);
@@ -51,7 +100,11 @@ const rerunResults = ref<Record<string, AssistantResult[]>>({});
 let active: AbortController | undefined;
 let canceling: Promise<void> | undefined;
 let stopped = false;
-const title = computed(() => conversations.value.find(item => item.id === current.value)?.title || t("assistantChat.untitled"));
+const title = computed(
+  () =>
+    conversations.value.find((item) => item.id === current.value)?.title ||
+    t("assistantChat.untitled"),
+);
 
 async function loadHistory() {
   try {
@@ -63,7 +116,9 @@ async function loadHistory() {
   }
 }
 
-watch(open, value => { if (value) void loadHistory(); });
+watch(open, (value) => {
+  if (value) void loadHistory();
+});
 onUnmounted(() => active?.abort());
 
 async function resume(id: string) {
@@ -97,13 +152,21 @@ async function editConversation(item: AssistantConversation, remove: boolean) {
   if (busy.value || loading.value) return;
   try {
     if (remove) {
-      await ElMessageBox.confirm(t("assistantChat.deleteWarning"), t("assistantChat.delete"), { type: "warning" });
+      await ElMessageBox.confirm(t("assistantChat.deleteWarning"), t("assistantChat.delete"), {
+        type: "warning",
+      });
       await deleteAssistantConversation(item.id);
       if (current.value === item.id) newChat();
     } else {
-      const { value } = await ElMessageBox.prompt(t("assistantChat.titleLabel"), t("assistantChat.rename"), {
-        inputValue: item.title || "", inputPattern: /^\s*\S.{0,119}$/s, inputErrorMessage: t("assistantChat.titleInvalid"),
-      });
+      const { value } = await ElMessageBox.prompt(
+        t("assistantChat.titleLabel"),
+        t("assistantChat.rename"),
+        {
+          inputValue: item.title || "",
+          inputPattern: /^\s*\S.{0,119}$/s,
+          inputErrorMessage: t("assistantChat.titleInvalid"),
+        },
+      );
       await renameAssistantConversation(item.id, value.trim());
     }
     await loadHistory();
@@ -133,12 +196,18 @@ async function send(retry = false, prompt = input.value) {
       conversations.value = [created, ...conversations.value];
     }
     if (controller.signal.aborted) throw new Error();
-    const result = await streamAssistantTurn(retry ? { conversation_id: id, retry: true }
-      : { conversation_id: id, message, context }, controller, delta => {
-      activeTool.value = "";
-      draft.value += delta;
-    }, tool => { activeTool.value = tool; });
-    turns.value = [...turns.value.filter(turn => turn.id !== result.turn.id), result.turn];
+    const result = await streamAssistantTurn(
+      retry ? { conversation_id: id, retry: true } : { conversation_id: id, message, context },
+      controller,
+      (delta) => {
+        activeTool.value = "";
+        draft.value += delta;
+      },
+      (tool) => {
+        activeTool.value = tool;
+      },
+    );
+    turns.value = [...turns.value.filter((turn) => turn.id !== result.turn.id), result.turn];
     if (!result.llm_configured) notice.value = "notConfigured";
   } catch {
     await canceling;
@@ -146,14 +215,14 @@ async function send(retry = false, prompt = input.value) {
     if (id) {
       try {
         const detail = await readAssistantConversation(id);
-        turns.value = detail.turns.map(turn => {
-          const previous = turns.value.find(item => item.id === turn.id);
+        turns.value = detail.turns.map((turn) => {
+          const previous = turns.value.find((item) => item.id === turn.id);
           if (previous && turn.artifacts.queries[0]?.id === previous.artifacts.queries[0]?.id) {
             turn.artifacts.results = previous.artifacts.results;
           }
           return turn;
         });
-        if (!retry && !detail.turns.some(turn => turn.message === message)) restoreInput(message);
+        if (!retry && !detail.turns.some((turn) => turn.message === message)) restoreInput(message);
       } catch {
         if (!retry) restoreInput(message);
       }
@@ -172,14 +241,17 @@ async function send(retry = false, prompt = input.value) {
 function stop() {
   if (!active || active.signal.aborted) return;
   stopped = true;
-  if (current.value) canceling = cancelAssistantTurn(current.value).catch(error => {
-    notifyError(error, t("common.operationFailed"));
-  });
+  if (current.value)
+    canceling = cancelAssistantTurn(current.value).catch((error) => {
+      notifyError(error, t("common.operationFailed"));
+    });
   active.abort();
 }
 
 function proposalState(proposal: AssistantProposal) {
-  return proposal.status === "PENDING" ? "approval-requested" as const : "output-available" as const;
+  return proposal.status === "PENDING"
+    ? ("approval-requested" as const)
+    : ("output-available" as const);
 }
 
 function proposalApproval(proposal: AssistantProposal) {
@@ -262,9 +334,13 @@ async function generateDictDraft() {
   if (!dictSubject.value || dictBusy.value) return;
   dictBusy.value = true;
   try {
-    const resp = await previewAssistant(dictSubject.value, dictBase64.value, dictInstructions.value);
+    const resp = await previewAssistant(
+      dictSubject.value,
+      dictBase64.value,
+      dictInstructions.value,
+    );
     dictItemsSubject.value = dictSubject.value;
-    dictItems.value = resp.items.map(item => ({ ...item }));
+    dictItems.value = resp.items.map((item) => ({ ...item }));
     dictDialog.value = false;
     if (!resp.items.length) notifyError(new Error("empty"), t("assistant.empty"));
   } catch (error) {
@@ -281,7 +357,9 @@ async function applyDictItem(item: AssistantDraftItem & { applied?: boolean; ign
   if (item.applied || item.ignored || dictApplying.value) return;
   try {
     if (item.current_value) {
-      await ElMessageBox.confirm(t("assistant.confirmChange"), t("assistant.apply"), { type: "warning" });
+      await ElMessageBox.confirm(t("assistant.confirmChange"), t("assistant.apply"), {
+        type: "warning",
+      });
     }
   } catch {
     return;
@@ -291,7 +369,12 @@ async function applyDictItem(item: AssistantDraftItem & { applied?: boolean; ign
     await applyAssistantItem(dictItemsSubject.value, item);
     item.applied = true;
     for (const sibling of dictItems.value) {
-      if (sibling !== item && !sibling.applied && sibling.target_key === item.target_key && sibling.field === item.field) {
+      if (
+        sibling !== item &&
+        !sibling.applied &&
+        sibling.target_key === item.target_key &&
+        sibling.field === item.field
+      ) {
         sibling.current_value = item.suggested_value;
       }
     }
@@ -322,13 +405,31 @@ function openSettings() {
             <div v-if="current" class="truncate text-xs text-muted-foreground">{{ title }}</div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
-            <el-button link :disabled="busy || loading" :aria-label="t('assistantChat.newChat')" @click="newChat">
+            <el-button
+              link
+              :disabled="busy || loading"
+              :aria-label="t('assistantChat.newChat')"
+              @click="newChat"
+            >
               <Plus :size="16" />
             </el-button>
-            <el-button link :aria-label="t('assistantChat.history')" :aria-expanded="showHistory" @click="showHistory = !showHistory; loadHistory()">
+            <el-button
+              link
+              :aria-label="t('assistantChat.history')"
+              :aria-expanded="showHistory"
+              @click="
+                showHistory = !showHistory;
+                loadHistory();
+              "
+            >
               <History :size="16" />
             </el-button>
-            <el-button v-if="isAdmin" link :aria-label="t('assistantChat.settings')" @click="openSettings">
+            <el-button
+              v-if="isAdmin"
+              link
+              :aria-label="t('assistantChat.settings')"
+              @click="openSettings"
+            >
               <Settings :size="16" />
             </el-button>
             <el-button link :aria-label="t('assistantChat.close')" @click="open = false">
@@ -338,17 +439,37 @@ function openSettings() {
         </div>
 
         <div v-if="showHistory" class="history-panel">
-          <el-button v-if="historyFailed" link type="primary" @click="loadHistory">{{ t("common.refresh") }}</el-button>
-          <div v-else-if="!conversations.length" class="p-4 text-[13px] text-muted-foreground">{{ t("assistantChat.noSessions") }}</div>
+          <el-button v-if="historyFailed" link type="primary" @click="loadHistory">{{
+            t("common.refresh")
+          }}</el-button>
+          <div v-else-if="!conversations.length" class="p-4 text-[13px] text-muted-foreground">
+            {{ t("assistantChat.noSessions") }}
+          </div>
           <div v-for="item in conversations" :key="item.id" class="history-row">
-            <button type="button" :disabled="busy || loading" class="cursor-pointer flex-1 truncate text-left text-[13px]"
-              :aria-current="current === item.id ? 'true' : undefined" @click="resume(item.id)">
+            <button
+              type="button"
+              :disabled="busy || loading"
+              class="cursor-pointer flex-1 truncate text-left text-[13px]"
+              :aria-current="current === item.id ? 'true' : undefined"
+              @click="resume(item.id)"
+            >
               {{ item.title || t("assistantChat.untitled") }}
             </button>
-            <el-button link :disabled="busy || loading" :aria-label="t('assistantChat.rename')" @click="editConversation(item, false)">
+            <el-button
+              link
+              :disabled="busy || loading"
+              :aria-label="t('assistantChat.rename')"
+              @click="editConversation(item, false)"
+            >
               <Pencil :size="14" />
             </el-button>
-            <el-button link type="danger" :disabled="busy || loading" :aria-label="t('assistantChat.delete')" @click="editConversation(item, true)">
+            <el-button
+              link
+              type="danger"
+              :disabled="busy || loading"
+              :aria-label="t('assistantChat.delete')"
+              @click="editConversation(item, true)"
+            >
               <Trash2 :size="14" />
             </el-button>
           </div>
@@ -359,78 +480,158 @@ function openSettings() {
             <ConversationContent>
               <ConversationEmptyState v-if="!turns.length && !busy">
                 <div class="flex flex-col items-center gap-2 px-6 py-10 text-center">
-                  <div class="w-11 h-11 rounded-xl bg-[var(--ep-color-primary-light-9)] flex items-center justify-center">
+                  <div
+                    class="w-11 h-11 rounded-xl bg-[var(--ep-color-primary-light-9)] flex items-center justify-center"
+                  >
                     <Sparkles :size="20" class="text-[var(--ep-color-primary)]" />
                   </div>
                   <p class="text-sm font-semibold">{{ t("assistantChat.emptyTitle") }}</p>
-                  <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[300px]">{{ t("assistantChat.empty") }}</p>
+                  <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[300px]">
+                    {{ t("assistantChat.empty") }}
+                  </p>
                 </div>
               </ConversationEmptyState>
 
               <template v-for="turn in turns" :key="turn.id">
-                <Message from="user"><MessageContent>{{ turn.message }}</MessageContent></Message>
+                <Message from="user"
+                  ><MessageContent>{{ turn.message }}</MessageContent></Message
+                >
                 <Message v-if="turn.reply" from="assistant">
                   <MessageContent><MessageResponse :content="turn.reply" /></MessageContent>
                 </Message>
-                <p v-if="turn.status === 'FAILED' && !busy && !notice" class="text-xs text-muted-foreground">{{ t("assistantChat.turnFailed") }}</p>
-          <div v-if="turn.artifacts.sources.length" class="flex flex-wrap gap-1" :aria-label="t('assistantChat.sources')">
-            <RouterLink v-for="source in turn.artifacts.sources" :key="`${source.kind}:${source.id}`" :to="assistantSourcePath(source)" :title="source.label" class="source-chip">
-              <Link :size="13" /><span>{{ source.label }}</span>
-            </RouterLink>
-          </div>
-          <AssistantQueryResult v-for="(result, i) in turn.artifacts.results" :key="i" :result="result" />
-          <div v-for="query in turn.artifacts.queries" :key="query.id">
-            <el-button link type="primary" :loading="rerunning.has(query.id)" @click="rerun(turn.id, query.id)">
-              {{ t("assistantChat.rerunQuery") }}
-            </el-button>
-            <AssistantQueryResult v-for="(result, i) in rerunResults[query.id]" :key="i" :result="result" />
-            <p v-if="rerunResults[query.id]?.length === 0" class="text-xs text-muted-foreground">{{ t("assistantChat.emptyResult") }}</p>
-          </div>
-          <Confirmation
-            v-for="proposal in turn.proposals"
-            :key="proposal.id"
-            :state="proposalState(proposal)"
-            :approval="proposalApproval(proposal)"
-            class="proposal-confirm"
-          >
-            <ConfirmationTitle class="block">
-              <strong>{{ proposal.change.target_name }} · {{ proposal.change.field }}</strong>
-              <dl class="grid grid-cols-[auto_1fr] gap-x-2 text-xs mt-1">
-                <dt>{{ t("assistant.current") }}</dt><dd>{{ proposal.change.current_value || "—" }}</dd>
-                <dt>{{ t("assistant.suggested") }}</dt><dd>{{ proposal.change.proposed_value }}</dd>
-              </dl>
-              <p v-if="proposal.change.reason" class="text-xs text-muted-foreground mt-1">{{ proposal.change.reason }}</p>
-              <p v-if="conflicts.has(proposal.id)" class="text-xs text-[var(--ep-color-warning)] mt-1" role="alert">{{ t("assistantChat.conflict") }}</p>
-            </ConfirmationTitle>
-            <ConfirmationRequest>
-              <ConfirmationActions>
-                <ConfirmationAction variant="outline" :disabled="proposalBusy.has(proposal.id)" @click="decide(proposal, 'reject')">{{ t("assistantChat.reject") }}</ConfirmationAction>
-                <ConfirmationAction :disabled="proposalBusy.has(proposal.id) || conflicts.has(proposal.id)" @click="decide(proposal, 'apply')">{{ t("assistantChat.confirm") }}</ConfirmationAction>
-              </ConfirmationActions>
-            </ConfirmationRequest>
-            <ConfirmationAccepted>
-              <el-tag size="small" type="success">{{ t("assistantChat.status.APPLIED") }}</el-tag>
-            </ConfirmationAccepted>
-            <ConfirmationRejected>
-              <el-tag size="small" type="info">{{ t("assistantChat.status.REJECTED") }}</el-tag>
-            </ConfirmationRejected>
-          </Confirmation>
+                <p
+                  v-if="turn.status === 'FAILED' && !busy && !notice"
+                  class="text-xs text-muted-foreground"
+                >
+                  {{ t("assistantChat.turnFailed") }}
+                </p>
+                <div
+                  v-if="turn.artifacts.sources.length"
+                  class="flex flex-wrap gap-1"
+                  :aria-label="t('assistantChat.sources')"
+                >
+                  <RouterLink
+                    v-for="source in turn.artifacts.sources"
+                    :key="`${source.kind}:${source.id}`"
+                    :to="assistantSourcePath(source)"
+                    :title="source.label"
+                    class="source-chip"
+                  >
+                    <Link :size="13" /><span>{{ source.label }}</span>
+                  </RouterLink>
+                </div>
+                <AssistantQueryResult
+                  v-for="(result, i) in turn.artifacts.results"
+                  :key="i"
+                  :result="result"
+                />
+                <div v-for="query in turn.artifacts.queries" :key="query.id">
+                  <el-button
+                    link
+                    type="primary"
+                    :loading="rerunning.has(query.id)"
+                    @click="rerun(turn.id, query.id)"
+                  >
+                    {{ t("assistantChat.rerunQuery") }}
+                  </el-button>
+                  <AssistantQueryResult
+                    v-for="(result, i) in rerunResults[query.id]"
+                    :key="i"
+                    :result="result"
+                  />
+                  <p
+                    v-if="rerunResults[query.id]?.length === 0"
+                    class="text-xs text-muted-foreground"
+                  >
+                    {{ t("assistantChat.emptyResult") }}
+                  </p>
+                </div>
+                <Confirmation
+                  v-for="proposal in turn.proposals"
+                  :key="proposal.id"
+                  :state="proposalState(proposal)"
+                  :approval="proposalApproval(proposal)"
+                  class="proposal-confirm"
+                >
+                  <ConfirmationTitle class="block">
+                    <strong>{{ proposal.change.target_name }} · {{ proposal.change.field }}</strong>
+                    <dl class="grid grid-cols-[auto_1fr] gap-x-2 text-xs mt-1">
+                      <dt>{{ t("assistant.current") }}</dt>
+                      <dd>{{ proposal.change.current_value || "—" }}</dd>
+                      <dt>{{ t("assistant.suggested") }}</dt>
+                      <dd>{{ proposal.change.proposed_value }}</dd>
+                    </dl>
+                    <p v-if="proposal.change.reason" class="text-xs text-muted-foreground mt-1">
+                      {{ proposal.change.reason }}
+                    </p>
+                    <p
+                      v-if="conflicts.has(proposal.id)"
+                      class="text-xs text-[var(--ep-color-warning)] mt-1"
+                      role="alert"
+                    >
+                      {{ t("assistantChat.conflict") }}
+                    </p>
+                  </ConfirmationTitle>
+                  <ConfirmationRequest>
+                    <ConfirmationActions>
+                      <ConfirmationAction
+                        variant="outline"
+                        :disabled="proposalBusy.has(proposal.id)"
+                        @click="decide(proposal, 'reject')"
+                        >{{ t("assistantChat.reject") }}</ConfirmationAction
+                      >
+                      <ConfirmationAction
+                        :disabled="proposalBusy.has(proposal.id) || conflicts.has(proposal.id)"
+                        @click="decide(proposal, 'apply')"
+                        >{{ t("assistantChat.confirm") }}</ConfirmationAction
+                      >
+                    </ConfirmationActions>
+                  </ConfirmationRequest>
+                  <ConfirmationAccepted>
+                    <el-tag size="small" type="success">{{
+                      t("assistantChat.status.APPLIED")
+                    }}</el-tag>
+                  </ConfirmationAccepted>
+                  <ConfirmationRejected>
+                    <el-tag size="small" type="info">{{
+                      t("assistantChat.status.REJECTED")
+                    }}</el-tag>
+                  </ConfirmationRejected>
+                </Confirmation>
               </template>
 
-              <section v-for="(item, i) in dictItems.filter(it => !it.ignored)" :key="`dict-${i}`" class="proposal-card">
+              <section
+                v-for="(item, i) in dictItems.filter((it) => !it.ignored)"
+                :key="`dict-${i}`"
+                class="proposal-card"
+              >
                 <strong>{{ item.target_key }} · {{ item.field }}</strong>
                 <dl class="grid grid-cols-[auto_1fr] gap-x-2 text-xs">
-                  <dt>{{ t("assistant.current") }}</dt><dd>{{ item.current_value || "—" }}</dd>
-                  <dt>{{ t("assistant.suggested") }}</dt><dd>{{ item.suggested_value }}</dd>
+                  <dt>{{ t("assistant.current") }}</dt>
+                  <dd>{{ item.current_value || "—" }}</dd>
+                  <dt>{{ t("assistant.suggested") }}</dt>
+                  <dd>{{ item.suggested_value }}</dd>
                 </dl>
-                <p v-if="item.evidence" class="text-xs text-muted-foreground">{{ item.evidence }}</p>
+                <p v-if="item.evidence" class="text-xs text-muted-foreground">
+                  {{ item.evidence }}
+                </p>
                 <div v-if="!item.applied">
-                  <el-button size="small" type="primary" :disabled="dictApplying" @click="applyDictItem(item)">{{ t("assistant.apply") }}</el-button>
-                  <el-button size="small" @click="ignoreDictItem(item)">{{ t("assistantChat.reject") }}</el-button>
+                  <el-button
+                    size="small"
+                    type="primary"
+                    :disabled="dictApplying"
+                    @click="applyDictItem(item)"
+                    >{{ t("assistant.apply") }}</el-button
+                  >
+                  <el-button size="small" @click="ignoreDictItem(item)">{{
+                    t("assistantChat.reject")
+                  }}</el-button>
                 </div>
                 <el-tag v-else size="small" type="success">{{ t("assistant.applied") }}</el-tag>
               </section>
-              <Message v-if="inFlight" from="user"><MessageContent>{{ inFlight }}</MessageContent></Message>
+              <Message v-if="inFlight" from="user"
+                ><MessageContent>{{ inFlight }}</MessageContent></Message
+              >
               <Message v-if="busy" from="assistant">
                 <MessageContent>
                   <p v-if="activeTool" class="text-xs text-muted-foreground" role="status">
@@ -440,9 +641,17 @@ function openSettings() {
                   <Loader v-else :size="16" :aria-label="t('assistantChat.thinking')" />
                 </MessageContent>
               </Message>
-              <p v-if="notice" class="text-xs text-muted-foreground" role="status">{{ t(`assistantChat.${notice}`) }}</p>
-              <el-button v-if="turns.length && !busy" link type="primary" class="self-start"
-                :disabled="loading || turns[turns.length - 1]?.status === 'RUNNING'" @click="send(true)">
+              <p v-if="notice" class="text-xs text-muted-foreground" role="status">
+                {{ t(`assistantChat.${notice}`) }}
+              </p>
+              <el-button
+                v-if="turns.length && !busy"
+                link
+                type="primary"
+                class="self-start"
+                :disabled="loading || turns[turns.length - 1]?.status === 'RUNNING'"
+                @click="send(true)"
+              >
                 <RotateCcw :size="14" class="mr-1" />{{ t("assistantChat.retry") }}
               </el-button>
             </ConversationContent>
@@ -450,41 +659,102 @@ function openSettings() {
           </Conversation>
 
           <Suggestions v-if="!busy && !loading" class="px-3 py-1">
-            <Suggestion v-for="prompt in prompts" :key="prompt" :suggestion="t(`assistantChat.${prompt}`)"
-              @click="send(false, t(`assistantChat.${prompt}`))" />
+            <Suggestion
+              v-for="prompt in prompts"
+              :key="prompt"
+              :suggestion="t(`assistantChat.${prompt}`)"
+              @click="send(false, t(`assistantChat.${prompt}`))"
+            />
           </Suggestions>
-          <PromptInput :key="composerRevision" :initial-input="input" class="chat-input" @submit="({ text }) => send(false, text)">
+          <PromptInput
+            :key="composerRevision"
+            :initial-input="input"
+            class="chat-input"
+            @submit="({ text }) => send(false, text)"
+          >
             <PromptInputBody>
-              <PromptInputTextarea :disabled="busy || loading" maxlength="8000"
-                :placeholder="t('assistantChat.placeholder')" :aria-label="t('assistantChat.message')" />
+              <PromptInputTextarea
+                :disabled="busy || loading"
+                maxlength="8000"
+                :placeholder="t('assistantChat.placeholder')"
+                :aria-label="t('assistantChat.message')"
+              />
             </PromptInputBody>
             <PromptInputFooter>
-              <el-button link :disabled="busy || loading" :aria-label="t('assistant.uploadDict')" @click="pickDictFile">
+              <el-button
+                link
+                :disabled="busy || loading"
+                :aria-label="t('assistant.uploadDict')"
+                @click="pickDictFile"
+              >
                 <Paperclip :size="15" />
               </el-button>
-              <input ref="filePicker" type="file" accept=".xlsx" class="hidden" @change="onDictFile">
+              <input
+                ref="filePicker"
+                type="file"
+                accept=".xlsx"
+                class="hidden"
+                @change="onDictFile"
+              />
               <span class="flex-1" />
-              <el-button v-if="busy" :aria-label="t('assistantChat.stop')" @click="stop"><Square :size="16" /></el-button>
-              <PromptInputSubmit v-else :disabled="loading" :aria-label="t('assistantChat.send')" status="ready" />
+              <el-button v-if="busy" :aria-label="t('assistantChat.stop')" @click="stop"
+                ><Square :size="16"
+              /></el-button>
+              <PromptInputSubmit
+                v-else
+                :disabled="loading"
+                :aria-label="t('assistantChat.send')"
+                status="ready"
+              />
             </PromptInputFooter>
           </PromptInput>
 
-          <el-dialog v-model="dictDialog" :title="t('assistant.dictionary')" width="380px" append-to-body>
+          <el-dialog
+            v-model="dictDialog"
+            :title="t('assistant.dictionary')"
+            width="380px"
+            append-to-body
+          >
             <p class="text-xs text-muted-foreground mb-2">{{ dictFileName }}</p>
-            <el-select v-model="dictSubject" :placeholder="t('assistant.subjectSelect')" class="w-full mb-2">
-              <el-option v-for="subject in dictSubjects" :key="subject.id" :value="subject.id" :label="subject.name" />
+            <el-select
+              v-model="dictSubject"
+              :placeholder="t('assistant.subjectSelect')"
+              class="w-full mb-2"
+            >
+              <el-option
+                v-for="subject in dictSubjects"
+                :key="subject.id"
+                :value="subject.id"
+                :label="subject.name"
+              />
             </el-select>
-            <el-input v-model="dictInstructions" type="textarea" :rows="3" :aria-label="t('assistant.instructions')" />
+            <el-input
+              v-model="dictInstructions"
+              type="textarea"
+              :rows="3"
+              :aria-label="t('assistant.instructions')"
+            />
             <template #footer>
               <el-button @click="dictDialog = false">{{ t("common.cancel") }}</el-button>
-              <el-button type="primary" :loading="dictBusy" :disabled="!dictSubject" @click="generateDictDraft">{{ t("assistant.generate") }}</el-button>
+              <el-button
+                type="primary"
+                :loading="dictBusy"
+                :disabled="!dictSubject"
+                @click="generateDictDraft"
+                >{{ t("assistant.generate") }}</el-button
+              >
             </template>
           </el-dialog>
         </template>
       </div>
     </transition>
 
-    <button class="fab" :aria-expanded="open" :aria-label="t('assistantChat.title')" @click="open = !open">
+    <button
+      class="fab"
+      :aria-expanded="open"
+      :aria-label="t('assistantChat.title')"
+      @click="open = !open"
+    >
       <MessageCircleMore :size="22" />
     </button>
   </div>
@@ -622,7 +892,9 @@ function openSettings() {
 
 .fade-scale-enter-active,
 .fade-scale-leave-active {
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
 }
 
 .fade-scale-enter-from,

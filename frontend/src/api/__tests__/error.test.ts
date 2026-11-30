@@ -108,9 +108,7 @@ describe("resolveErrorMessage", () => {
       serverMessage: "Service code already exists: demo",
     });
 
-    expect(resolveErrorMessage(error, "fallback")).toBe(
-      "Service code already exists: demo",
-    );
+    expect(resolveErrorMessage(error, "fallback")).toBe("Service code already exists: demo");
   });
 
   it("appends the code for 5xx errors", () => {
@@ -119,9 +117,7 @@ describe("resolveErrorMessage", () => {
       serverMessage: "Internal server error",
     });
 
-    expect(resolveErrorMessage(error, "fallback")).toBe(
-      "Internal server error (CM003)",
-    );
+    expect(resolveErrorMessage(error, "fallback")).toBe("Internal server error (CM003)");
   });
 
   it("uses a localized status fallback when the backend has no message", () => {
@@ -144,9 +140,7 @@ describe("resolveErrorMessage", () => {
     expect(resolveErrorMessage(new ApiError("unknown", 0, "custom failure"), "fallback")).toBe(
       "custom failure",
     );
-    expect(resolveErrorMessage(new ApiError("unknown", 0, ""), "fallback")).toBe(
-      "fallback",
-    );
+    expect(resolveErrorMessage(new ApiError("unknown", 0, ""), "fallback")).toBe("fallback");
   });
 
   it("returns an empty string for cancelled requests", () => {

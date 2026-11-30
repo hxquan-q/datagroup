@@ -96,7 +96,11 @@ export interface QueryMetricToolArguments {
 }
 
 export function listTools(serviceId: string, signal?: AbortSignal): Promise<ToolsResponse> {
-  return get<ToolsResponse>(`/v1/mcp-services/${encodeURIComponent(serviceId)}/tools`, undefined, signal);
+  return get<ToolsResponse>(
+    `/v1/mcp-services/${encodeURIComponent(serviceId)}/tools`,
+    undefined,
+    signal,
+  );
 }
 
 export function updateTool(
@@ -112,7 +116,11 @@ export function updateTool(
   );
 }
 
-export function createCustomTool(serviceId: string, body: CustomToolPayload, signal?: AbortSignal): Promise<IdResponse> {
+export function createCustomTool(
+  serviceId: string,
+  body: CustomToolPayload,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
   return post<IdResponse, CustomToolPayload>(
     `/v1/mcp-services/${encodeURIComponent(serviceId)}/tools`,
     body,
@@ -120,7 +128,11 @@ export function createCustomTool(serviceId: string, body: CustomToolPayload, sig
   );
 }
 
-export function deleteCustomTool(serviceId: string, toolId: string, signal?: AbortSignal): Promise<IdResponse> {
+export function deleteCustomTool(
+  serviceId: string,
+  toolId: string,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
   return del<IdResponse>(
     `/v1/mcp-services/${encodeURIComponent(serviceId)}/tools/${encodeURIComponent(toolId)}`,
     undefined,

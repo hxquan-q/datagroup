@@ -5,28 +5,31 @@ import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
 
-const props = withDefaults(defineProps<{
-  allowSelect: boolean;
-  allowInsert: boolean;
-  allowUpdate: boolean;
-  allowDelete: boolean;
-  allowDdl: boolean;
-  allowMetadata: boolean;
-  allowTransaction: boolean;
-  allowSet: boolean;
-  allowMulti?: boolean;
-  maxRows: number;
-  timeout: number;
-  showMulti?: boolean;
-  showAnnotations?: boolean;
-}>(), {
-  allowMetadata: false,
-  allowTransaction: false,
-  allowSet: false,
-  allowMulti: false,
-  showMulti: false,
-  showAnnotations: false,
-});
+const props = withDefaults(
+  defineProps<{
+    allowSelect: boolean;
+    allowInsert: boolean;
+    allowUpdate: boolean;
+    allowDelete: boolean;
+    allowDdl: boolean;
+    allowMetadata: boolean;
+    allowTransaction: boolean;
+    allowSet: boolean;
+    allowMulti?: boolean;
+    maxRows: number;
+    timeout: number;
+    showMulti?: boolean;
+    showAnnotations?: boolean;
+  }>(),
+  {
+    allowMetadata: false,
+    allowTransaction: false,
+    allowSet: false,
+    allowMulti: false,
+    showMulti: false,
+    showAnnotations: false,
+  },
+);
 
 const emit = defineEmits<{
   (e: "update:allowSelect", v: boolean): void;
@@ -75,8 +78,14 @@ const toggleOp = (key: string) => {
 };
 
 const annotations = computed(() => {
-  const isReadOnly = props.allowSelect && !props.allowInsert && !props.allowUpdate && !props.allowDelete && !props.allowDdl;
-  const isDestructive = props.allowInsert || props.allowUpdate || props.allowDelete || props.allowDdl;
+  const isReadOnly =
+    props.allowSelect &&
+    !props.allowInsert &&
+    !props.allowUpdate &&
+    !props.allowDelete &&
+    !props.allowDdl;
+  const isDestructive =
+    props.allowInsert || props.allowUpdate || props.allowDelete || props.allowDdl;
   return {
     readOnlyHint: isReadOnly,
     destructiveHint: isDestructive,
@@ -88,7 +97,9 @@ const annotations = computed(() => {
 <template>
   <div class="flex flex-col gap-4">
     <div>
-      <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{ t("mcpService.tool.allowedOps") }}</label>
+      <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{
+        t("mcpService.tool.allowedOps")
+      }}</label>
       <div class="flex flex-wrap gap-2">
         <button
           v-for="op in ops"
@@ -109,7 +120,9 @@ const annotations = computed(() => {
 
     <div class="flex items-start gap-8">
       <div class="w-44">
-        <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{ t("mcpService.tool.maxRows") }}</label>
+        <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{
+          t("mcpService.tool.maxRows")
+        }}</label>
         <el-input-number
           :model-value="maxRows"
           :min="1"
@@ -120,7 +133,9 @@ const annotations = computed(() => {
         />
       </div>
       <div class="w-44">
-        <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{ t("mcpService.tool.timeout") }} (s)</label>
+        <label class="block mb-1.5 text-[var(--ep-text-color-primary)]"
+          >{{ t("mcpService.tool.timeout") }} (s)</label
+        >
         <el-input-number
           :model-value="timeout"
           :min="1"
@@ -133,11 +148,17 @@ const annotations = computed(() => {
     </div>
 
     <div v-if="showAnnotations">
-      <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{ t("mcpService.tool.annotationsPreview") }}</label>
-      <div class="bg-[var(--ep-fill-color-lighter)] px-5 py-4 rounded-lg border border-[var(--ep-border-color-lighter)]">
+      <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{
+        t("mcpService.tool.annotationsPreview")
+      }}</label>
+      <div
+        class="bg-[var(--ep-fill-color-lighter)] px-5 py-4 rounded-lg border border-[var(--ep-border-color-lighter)]"
+      >
         <div class="grid grid-cols-3 gap-x-4 gap-y-2">
           <div v-for="(val, key) in annotations" :key="key" class="flex items-center gap-2">
-            <span class="text-xs font-mono text-[var(--ep-text-color-secondary)] shrink-0">{{ key }}:</span>
+            <span class="text-xs font-mono text-[var(--ep-text-color-secondary)] shrink-0"
+              >{{ key }}:</span
+            >
             <el-tag :type="val ? 'success' : 'info'" size="small" effect="plain">
               {{ val }}
             </el-tag>

@@ -8,8 +8,7 @@ defineProps<{ dataSources: { id: string; name: string }[] }>();
 
 const { t } = useI18n();
 
-const { tableLoading, ensureTablesLoaded, schemaOptionsFor, tableOptionsFor } =
-  useTablePicker();
+const { tableLoading, ensureTablesLoaded, schemaOptionsFor, tableOptionsFor } = useTablePicker();
 
 const form = reactive<{ tables: Record<string, any>[] }>({
   tables: [{ data_source_id: "", schema: "", table: "" }],
@@ -103,14 +102,12 @@ defineExpose({
         class="w-full"
         :placeholder="t('mcpService.toolTest.dataSourcePlaceholder')"
         filterable
-        @change="entry.schema = ''; entry.table = ''"
+        @change="
+          entry.schema = '';
+          entry.table = '';
+        "
       >
-        <el-option
-          v-for="ds in dataSources"
-          :key="ds.id"
-          :label="ds.name"
-          :value="ds.id"
-        />
+        <el-option v-for="ds in dataSources" :key="ds.id" :label="ds.name" :value="ds.id" />
       </el-select>
 
       <div class="flex gap-2">
@@ -125,12 +122,7 @@ defineExpose({
           :disabled="!entry.data_source_id"
           @change="entry.table = ''"
         >
-          <el-option
-            v-for="s in schemaOptionsFor(entry)"
-            :key="s"
-            :label="s"
-            :value="s"
-          />
+          <el-option v-for="s in schemaOptionsFor(entry)" :key="s" :label="s" :value="s" />
         </el-select>
 
         <el-select

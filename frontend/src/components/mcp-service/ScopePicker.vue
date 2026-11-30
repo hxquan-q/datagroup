@@ -61,9 +61,10 @@ const selectableOnPage = computed(() =>
   dialogOptions.value.filter((opt) => !isAlreadyAdded(opt.value)),
 );
 
-const allSelectableSelected = computed(() =>
-  selectableOnPage.value.length > 0 &&
-  selectableOnPage.value.every((opt) => currentSelected.value.includes(opt.value)),
+const allSelectableSelected = computed(
+  () =>
+    selectableOnPage.value.length > 0 &&
+    selectableOnPage.value.every((opt) => currentSelected.value.includes(opt.value)),
 );
 
 const searchPlaceholder = computed(() =>
@@ -135,7 +136,10 @@ const handleSelectAllToggle = () => {
 };
 
 // 选中即记录 id→label（跨页选中也能拿到名称，不依赖分页缓存）
-const labelByType = ref<Record<ScopeType, Record<string, string>>>({ DATA_SOURCE: {}, SUBJECT: {} });
+const labelByType = ref<Record<ScopeType, Record<string, string>>>({
+  DATA_SOURCE: {},
+  SUBJECT: {},
+});
 
 const toggleSelection = (id: string) => {
   if (isAlreadyAdded(id)) return;
@@ -176,8 +180,8 @@ const handleConfirm = () => {
   if (confirmCount.value === 0) return;
   // 合并两个 Tab 的选中，各自携带正确类型与名称
   const toItem = (type: ScopeType, id: string): DataScopeItem => {
-    const label = labelByType.value[type][id]
-      ?? optionsByType.value[type].find((o) => o.value === id)?.label;
+    const label =
+      labelByType.value[type][id] ?? optionsByType.value[type].find((o) => o.value === id)?.label;
     return label
       ? { scope_type: type, reference_id: id, reference_name: label }
       : { scope_type: type, reference_id: id };
@@ -304,17 +308,17 @@ const handleConfirm = () => {
     <template #footer>
       <div class="flex items-center justify-between gap-3 w-full">
         <span class="text-sm text-[var(--ep-text-color-secondary)]">
-          {{ confirmCount > 0 ? t("mcpService.dataScope.selectedCount", { count: confirmCount }) : t("mcpService.dataScope.noSelection") }}
+          {{
+            confirmCount > 0
+              ? t("mcpService.dataScope.selectedCount", { count: confirmCount })
+              : t("mcpService.dataScope.noSelection")
+          }}
         </span>
         <div class="flex items-center gap-3">
           <el-button @click="handleCancel">
             {{ t("common.cancel") }}
           </el-button>
-          <el-button
-            type="primary"
-            :disabled="confirmCount === 0"
-            @click="handleConfirm"
-          >
+          <el-button type="primary" :disabled="confirmCount === 0" @click="handleConfirm">
             {{ t("mcpService.dataScope.confirmAdd", { count: confirmCount }) }}
           </el-button>
         </div>

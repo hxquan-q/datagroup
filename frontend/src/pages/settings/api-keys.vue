@@ -24,10 +24,14 @@ const keyword = ref(listRoute.initial.keyword);
 const appliedKeyword = ref(listRoute.initial.keyword);
 const page = ref(listRoute.initial.page);
 const pageSize = ref(listRoute.initial.size);
-const matchedKeys = computed(() => keys.value.filter((key) =>
-  key.name.toLocaleLowerCase().includes(appliedKeyword.value.toLocaleLowerCase()),
-));
-const visibleKeys = computed(() => matchedKeys.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
+const matchedKeys = computed(() =>
+  keys.value.filter((key) =>
+    key.name.toLocaleLowerCase().includes(appliedKeyword.value.toLocaleLowerCase()),
+  ),
+);
+const visibleKeys = computed(() =>
+  matchedKeys.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
+);
 
 function changePage(next: number) {
   page.value = next;
@@ -97,11 +101,11 @@ async function submitCreate() {
     if (!valid) return;
     creating.value = true;
     try {
-      const expiresInDays = createForm.value.expiresInDays === NEVER_EXPIRES ? undefined : createForm.value.expiresInDays;
-      createdKey.value = await createApiKey(
-        createForm.value.name.trim(),
-        expiresInDays
-      );
+      const expiresInDays =
+        createForm.value.expiresInDays === NEVER_EXPIRES
+          ? undefined
+          : createForm.value.expiresInDays;
+      createdKey.value = await createApiKey(createForm.value.name.trim(), expiresInDays);
       dialogVisible.value = false;
       await loadKeys();
     } catch (error: any) {
@@ -122,7 +126,7 @@ async function removeKey(key: ApiKey) {
         type: "warning",
         confirmButtonText: t("common.confirm"),
         cancelButtonText: t("common.cancel"),
-      }
+      },
     );
     await deleteApiKey(key.id);
     ElMessage.success(t("apiKeys.deleted"));
@@ -164,10 +168,21 @@ onMounted(loadKeys);
       </div>
     </div>
 
-    <DataTableShell :total="matchedKeys.length" :page="page" :page-size="pageSize" :loading="loading"
-      @page-change="changePage" @page-size-change="changePageSize">
+    <DataTableShell
+      :total="matchedKeys.length"
+      :page="page"
+      :page-size="pageSize"
+      :loading="loading"
+      @page-change="changePage"
+      @page-size-change="changePageSize"
+    >
       <template #toolbar>
-        <ListToolbar v-model="keyword" :placeholder="t('apiKeys.searchPlaceholder')" @search="searchKeys" @clear="searchKeys" />
+        <ListToolbar
+          v-model="keyword"
+          :placeholder="t('apiKeys.searchPlaceholder')"
+          @search="searchKeys"
+          @clear="searchKeys"
+        />
       </template>
       <el-table :data="visibleKeys" class="w-full">
         <el-table-column prop="name" :label="t('apiKeys.name')" min-width="160">
@@ -211,12 +226,23 @@ onMounted(loadKeys);
         <!-- @vue-generic {ApiKey} -->
         <el-table-column :label="t('common.actions')" min-width="100" align="right" fixed="right">
           <template #default="{ row }">
-            <ListRowActions :actions="[{ label: t('common.delete'), run: () => removeKey(row), inline: true, danger: true }]" />
+            <ListRowActions
+              :actions="[
+                {
+                  label: t('common.delete'),
+                  run: () => removeKey(row),
+                  inline: true,
+                  danger: true,
+                },
+              ]"
+            />
           </template>
         </el-table-column>
 
         <template #empty>
-          <el-empty :description="t(appliedKeyword ? 'common.noSearchResults' : 'apiKeys.emptyList')" />
+          <el-empty
+            :description="t(appliedKeyword ? 'common.noSearchResults' : 'apiKeys.emptyList')"
+          />
         </template>
       </el-table>
     </DataTableShell>
@@ -228,7 +254,13 @@ onMounted(loadKeys);
       :close-on-click-modal="false"
       destroy-on-close
     >
-      <el-form ref="formRef" :model="createForm" :rules="rules" label-position="top" @submit.prevent="submitCreate">
+      <el-form
+        ref="formRef"
+        :model="createForm"
+        :rules="rules"
+        label-position="top"
+        @submit.prevent="submitCreate"
+      >
         <el-form-item :label="t('apiKeys.name')" prop="name">
           <el-input
             v-model="createForm.name"

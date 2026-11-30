@@ -38,16 +38,35 @@ export interface TableRelationPayload {
   description?: string;
 }
 
-export function listTableRelations(subjectId: string, page = 1, size = 20): Promise<PageResponse<TableRelationVO>> {
-  return get<PageResponse<TableRelationVO>>(`/v1/subjects/${encodeURIComponent(subjectId)}/relations`, { page, size });
+export function listTableRelations(
+  subjectId: string,
+  page = 1,
+  size = 20,
+): Promise<PageResponse<TableRelationVO>> {
+  return get<PageResponse<TableRelationVO>>(
+    `/v1/subjects/${encodeURIComponent(subjectId)}/relations`,
+    { page, size },
+  );
 }
 
-export function listTableRelationRecommendations(subjectId: string, limit = 50): Promise<TableRelationRecommendationVO[]> {
-  return get<TableRelationRecommendationVO[]>(`/v1/subjects/${encodeURIComponent(subjectId)}/relations/recommendations`, { limit });
+export function listTableRelationRecommendations(
+  subjectId: string,
+  limit = 50,
+): Promise<TableRelationRecommendationVO[]> {
+  return get<TableRelationRecommendationVO[]>(
+    `/v1/subjects/${encodeURIComponent(subjectId)}/relations/recommendations`,
+    { limit },
+  );
 }
 
-export function createTableRelation(subjectId: string, body: TableRelationPayload): Promise<IdResponse> {
-  return post<IdResponse, TableRelationPayload>(`/v1/subjects/${encodeURIComponent(subjectId)}/relations`, body);
+export function createTableRelation(
+  subjectId: string,
+  body: TableRelationPayload,
+): Promise<IdResponse> {
+  return post<IdResponse, TableRelationPayload>(
+    `/v1/subjects/${encodeURIComponent(subjectId)}/relations`,
+    body,
+  );
 }
 
 export function updateTableRelation(id: string, body: TableRelationPayload): Promise<IdResponse> {
@@ -59,5 +78,7 @@ export function deleteTableRelation(id: string): Promise<IdResponse> {
 }
 
 export function listRelationColumns(subjectId: string, tableId: string) {
-  return get<any[]>(`/v1/subjects/${encodeURIComponent(subjectId)}/tables/${encodeURIComponent(tableId)}/relation-columns`);
+  return get<any[]>(
+    `/v1/subjects/${encodeURIComponent(subjectId)}/tables/${encodeURIComponent(tableId)}/relation-columns`,
+  );
 }

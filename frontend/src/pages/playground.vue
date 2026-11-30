@@ -28,7 +28,9 @@ onMounted(async () => {
     <div class="flex items-center justify-between flex-wrap gap-3 pb-4">
       <div>
         <h1 class="text-[24px] font-bold leading-tight">{{ t("playground.pageTitle") }}</h1>
-        <p class="text-[13px] text-[var(--ep-text-color-secondary)] mt-1">{{ t("playground.pageSubtitle") }}</p>
+        <p class="text-[13px] text-[var(--ep-text-color-secondary)] mt-1">
+          {{ t("playground.pageSubtitle") }}
+        </p>
       </div>
       <el-select
         v-if="services.length > 0"
@@ -36,21 +38,23 @@ onMounted(async () => {
         style="width: 260px"
         :placeholder="t('playground.pickService')"
       >
-        <el-option
-          v-for="svc in services"
-          :key="svc.id"
-          :value="svc.id"
-          :label="svc.name"
-        />
+        <el-option v-for="svc in services" :key="svc.id" :value="svc.id" :label="svc.name" />
       </el-select>
     </div>
 
-    <div v-loading="loading" class="flex-1 min-h-0 rounded-2xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] p-5">
+    <div
+      v-loading="loading"
+      class="flex-1 min-h-0 rounded-2xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] p-5"
+    >
       <el-empty
         v-if="!loading && services.length === 0"
         :description="t('playground.noPublishedService')"
       />
-      <PlaygroundTab v-else-if="selectedServiceId" :key="selectedServiceId" :service-id="selectedServiceId" />
+      <PlaygroundTab
+        v-else-if="selectedServiceId"
+        :key="selectedServiceId"
+        :service-id="selectedServiceId"
+      />
     </div>
   </div>
 </template>

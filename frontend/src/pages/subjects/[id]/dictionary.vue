@@ -39,7 +39,11 @@ function encodeDictionary(source: File): Promise<string> {
 async function preview() {
   loading.value = true;
   try {
-    const result = await previewAssistant(props.subjectId, file.value ? await encodeDictionary(file.value) : null, instructions.value.trim());
+    const result = await previewAssistant(
+      props.subjectId,
+      file.value ? await encodeDictionary(file.value) : null,
+      instructions.value.trim(),
+    );
     items.value = result.items;
     modelMissing.value = !result.llm_configured;
     previewed.value = true;
@@ -52,8 +56,14 @@ async function preview() {
 
 async function apply(item: AssistantDraftItem) {
   if (item.status === "needs_confirmation") {
-    const confirmed = await ElMessageBox.confirm(t("assistant.confirmChange"), t("common.warning"), { type: "warning" })
-      .then(() => true, () => false);
+    const confirmed = await ElMessageBox.confirm(
+      t("assistant.confirmChange"),
+      t("common.warning"),
+      { type: "warning" },
+    ).then(
+      () => true,
+      () => false,
+    );
     if (!confirmed) return;
   }
   applying.value = item;
@@ -62,7 +72,12 @@ async function apply(item: AssistantDraftItem) {
     item.status = "already_applied";
     if (item.type === "column_description") {
       for (const other of items.value) {
-        if (other !== item && other.type === item.type && other.target_key === item.target_key && other.status !== "already_applied") {
+        if (
+          other !== item &&
+          other.type === item.type &&
+          other.target_key === item.target_key &&
+          other.status !== "already_applied"
+        ) {
           other.current_value = item.suggested_value;
           other.status = "needs_confirmation";
         }
@@ -84,27 +99,76 @@ async function apply(item: AssistantDraftItem) {
     <form class="flex flex-col gap-4" @submit.prevent="preview">
       <label class="flex flex-col gap-2 text-sm">
         {{ t("assistant.uploadDict") }}
-        <input class="max-w-full" type="file" accept=".xlsx" :disabled="loading || !!applying" @change="selectFile" />
+        <input
+          class="max-w-full"
+          type="file"
+          accept=".xlsx"
+          :disabled="loading || !!applying"
+          @change="selectFile"
+        />
       </label>
-      <p v-if="invalidFile" role="alert" class="text-sm text-[var(--ep-color-danger)]">{{ t("assistant.invalidDictionary") }}</p>
-      <el-input v-model="instructions" type="textarea" :rows="3" :aria-label="t('assistant.instructions')" />
-      <el-button class="self-start" type="primary" native-type="submit" :loading="loading"
-        :disabled="!!applying || (!file && !instructions.trim())">{{ t("assistant.generate") }}</el-button>
+      <p v-if="invalidFile" role="alert" class="text-sm text-[var(--ep-color-danger)]">
+        {{ t("assistant.invalidDictionary") }}
+      </p>
+      <el-input
+        v-model="instructions"
+        type="textarea"
+        :rows="3"
+        :aria-label="t('assistant.instructions')"
+      />
+      <el-button
+        class="self-start"
+        type="primary"
+        native-type="submit"
+        :loading="loading"
+        :disabled="!!applying || (!file && !instructions.trim())"
+        >{{ t("assistant.generate") }}</el-button
+      >
     </form>
-    <p v-if="modelMissing" class="text-sm text-[var(--ep-text-color-secondary)]">{{ t("assistant.llmMissing") }}</p>
+    <p v-if="modelMissing" class="text-sm text-[var(--ep-text-color-secondary)]">
+      {{ t("assistant.llmMissing") }}
+    </p>
     <el-empty v-if="previewed && !items.length" :description="t('assistant.empty')" />
     <el-table v-if="items.length" :data="items">
-      <el-table-column prop="target_key" :label="t('common.name')" min-width="160" show-overflow-tooltip />
+      <el-table-column
+        prop="target_key"
+        :label="t('common.name')"
+        min-width="160"
+        show-overflow-tooltip
+      />
       <el-table-column prop="field" :label="t('assistant.field')" width="120" />
-      <el-table-column prop="current_value" :label="t('assistant.current')" min-width="140" show-overflow-tooltip />
-      <el-table-column prop="suggested_value" :label="t('assistant.suggested')" min-width="160" show-overflow-tooltip />
-      <el-table-column prop="evidence" :label="t('assistant.evidence')" min-width="140" show-overflow-tooltip />
+      <el-table-column
+        prop="current_value"
+        :label="t('assistant.current')"
+        min-width="140"
+        show-overflow-tooltip
+      />
+      <el-table-column
+        prop="suggested_value"
+        :label="t('assistant.suggested')"
+        min-width="160"
+        show-overflow-tooltip
+      />
+      <el-table-column
+        prop="evidence"
+        :label="t('assistant.evidence')"
+        min-width="140"
+        show-overflow-tooltip
+      />
       <!-- @vue-generic {AssistantDraftItem} -->
       <el-table-column :label="t('assistant.reviewStatus')" min-width="145" align="right">
         <template #default="{ row }">
-          <el-tag v-if="row.status === 'already_applied'" type="success">{{ t("assistant.applied") }}</el-tag>
-          <el-button v-else-if="row.status === 'ready' || row.status === 'needs_confirmation'" type="primary" link
-            :disabled="!!applying || loading" :loading="applying === row" @click="apply(row)">
+          <el-tag v-if="row.status === 'already_applied'" type="success">{{
+            t("assistant.applied")
+          }}</el-tag>
+          <el-button
+            v-else-if="row.status === 'ready' || row.status === 'needs_confirmation'"
+            type="primary"
+            link
+            :disabled="!!applying || loading"
+            :loading="applying === row"
+            @click="apply(row)"
+          >
             {{ t("assistant.apply") }}
           </el-button>
           <span v-else :title="row.issues?.join('; ')">{{ row.question || "—" }}</span>

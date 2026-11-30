@@ -5,10 +5,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { RotateCw as RefreshRight } from "@lucide/vue";
 import { notifyError } from "~/api/http";
 import type { McpServiceSnapshotVO, McpServiceVO } from "~/api/mcp-service";
-import {
-  getMcpServiceSnapshots,
-  rollbackMcpService,
-} from "~/api/mcp-service";
+import { getMcpServiceSnapshots, rollbackMcpService } from "~/api/mcp-service";
 import { formatDateTime } from "~/composables";
 
 const props = defineProps<{
@@ -111,13 +108,17 @@ watch(
 
       <el-table-column prop="release_note" :label="t('mcpService.releaseNote')">
         <template #default="{ row }">
-          <span class="text-xs text-[var(--ep-text-color-primary)]">{{ row.release_note || '-' }}</span>
+          <span class="text-xs text-[var(--ep-text-color-primary)]">{{
+            row.release_note || "-"
+          }}</span>
         </template>
       </el-table-column>
 
       <el-table-column prop="created_at" :label="t('common.updatedAt')" width="180">
         <template #default="{ row }">
-          <span class="text-xs text-[var(--ep-text-color-secondary)]">{{ row.created_at ? formatDateTime(row.created_at) : '-' }}</span>
+          <span class="text-xs text-[var(--ep-text-color-secondary)]">{{
+            row.created_at ? formatDateTime(row.created_at) : "-"
+          }}</span>
         </template>
       </el-table-column>
 

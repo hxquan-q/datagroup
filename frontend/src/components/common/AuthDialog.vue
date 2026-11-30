@@ -1,154 +1,155 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { useI18n } from 'vue-i18n'
-import { useDebounceFn } from '@vueuse/core'
-import { UserRound as UserFilled, Eye as View, PenLine as EditPen, Trash2 as Delete } from '@lucide/vue'
-import { grantAcl, listAcl, revokeAcl } from '~/api/permission'
-import { searchUsers } from '~/api/user'
-import { notifyError } from '~/api/http'
-import type { AclEntry, UserBrief } from '~/api/types'
+import { ref, watch } from "vue";
+import { ElMessage } from "element-plus";
+import { useI18n } from "vue-i18n";
+import { useDebounceFn } from "@vueuse/core";
+import {
+  UserRound as UserFilled,
+  Eye as View,
+  PenLine as EditPen,
+  Trash2 as Delete,
+} from "@lucide/vue";
+import { grantAcl, listAcl, revokeAcl } from "~/api/permission";
+import { searchUsers } from "~/api/user";
+import { notifyError } from "~/api/http";
+import type { AclEntry, UserBrief } from "~/api/types";
 
-const { t } = useI18n()
-const props = defineProps<{ resourceType: string; resourceId: string; visible: boolean }>()
-const emit = defineEmits<{ (e: 'update:visible', v: boolean): void }>()
+const { t } = useI18n();
+const props = defineProps<{ resourceType: string; resourceId: string; visible: boolean }>();
+const emit = defineEmits<{ (e: "update:visible", v: boolean): void }>();
 
-const loading = ref(false)
-const granting = ref(false)
-const togglingPublic = ref(false)
-const revokingId = ref<string | null>(null)
-const entries = ref<AclEntry[]>([])
-const searching = ref(false)
-const userOptions = ref<UserBrief[]>([])
-const selectedUser = ref<UserBrief | null>(null)
-const newPermission = ref<'VIEW' | 'EDIT'>('VIEW')
-const isPublic = ref(false)
+const loading = ref(false);
+const granting = ref(false);
+const togglingPublic = ref(false);
+const revokingId = ref<string | null>(null);
+const entries = ref<AclEntry[]>([]);
+const searching = ref(false);
+const userOptions = ref<UserBrief[]>([]);
+const selectedUser = ref<UserBrief | null>(null);
+const newPermission = ref<"VIEW" | "EDIT">("VIEW");
+const isPublic = ref(false);
 
 async function load() {
-  if (!props.resourceId) return
-  loading.value = true
+  if (!props.resourceId) return;
+  loading.value = true;
   try {
-    const allEntries = await listAcl(props.resourceType, props.resourceId)
+    const allEntries = await listAcl(props.resourceType, props.resourceId);
     // 判断是否有 GROUP: ALL_USERS 的只读授权
     isPublic.value = allEntries.some(
-      (e) => e.principal_type === 'GROUP' && e.principal_id === 'ALL_USERS'
-    )
+      (e) => e.principal_type === "GROUP" && e.principal_id === "ALL_USERS",
+    );
     // 列表仅展示针对用户个体的授权 (USER)
-    entries.value = allEntries.filter((e) => e.principal_type === 'USER')
+    entries.value = allEntries.filter((e) => e.principal_type === "USER");
   } catch (error) {
-    console.error('Failed to load ACL entries:', error)
-    notifyError(error, t('common.loadFailed'))
+    console.error("Failed to load ACL entries:", error);
+    notifyError(error, t("common.loadFailed"));
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 function resetForm() {
-  selectedUser.value = null
-  userOptions.value = []
-  newPermission.value = 'VIEW'
+  selectedUser.value = null;
+  userOptions.value = [];
+  newPermission.value = "VIEW";
 }
 
 watch(
   () => props.visible,
   (val) => {
     if (val) {
-      load()
-      resetForm()
+      load();
+      resetForm();
     }
-  }
-)
+  },
+);
 
 const remoteSearch = useDebounceFn(async (keyword: string) => {
   if (!keyword.trim()) {
-    userOptions.value = []
-    return
+    userOptions.value = [];
+    return;
   }
-  searching.value = true
+  searching.value = true;
   try {
-    userOptions.value = await searchUsers(keyword.trim())
+    userOptions.value = await searchUsers(keyword.trim());
   } catch (error) {
-    console.error('Failed to search users:', error)
+    console.error("Failed to search users:", error);
   } finally {
-    searching.value = false
+    searching.value = false;
   }
-}, 300)
+}, 300);
 
 async function handlePublicToggle(val: boolean | string | number) {
-  const active = Boolean(val)
+  const active = Boolean(val);
   // 开启公开影响所有登录用户，需确认；取消则还原开关
   if (active) {
     try {
-      await ElMessageBox.confirm(
-        t('permission.confirmPublic'),
-        t('common.confirm'),
-        {
-          confirmButtonText: t('common.confirm'),
-          cancelButtonText: t('common.cancel'),
-          type: 'warning',
-        }
-      )
+      await ElMessageBox.confirm(t("permission.confirmPublic"), t("common.confirm"), {
+        confirmButtonText: t("common.confirm"),
+        cancelButtonText: t("common.cancel"),
+        type: "warning",
+      });
     } catch {
-      isPublic.value = false
-      return
+      isPublic.value = false;
+      return;
     }
   }
-  togglingPublic.value = true
+  togglingPublic.value = true;
   try {
     if (active) {
       await grantAcl(props.resourceType, props.resourceId, {
-        principal_type: 'GROUP',
-        principal_id: 'ALL_USERS',
-        permission: 'VIEW',
-      })
+        principal_type: "GROUP",
+        principal_id: "ALL_USERS",
+        permission: "VIEW",
+      });
     } else {
-      await revokeAcl(props.resourceType, props.resourceId, 'ALL_USERS', 'GROUP')
+      await revokeAcl(props.resourceType, props.resourceId, "ALL_USERS", "GROUP");
     }
-    ElMessage.success(t(active ? 'permission.publicOn' : 'permission.revokeSuccess'))
-    await load()
+    ElMessage.success(t(active ? "permission.publicOn" : "permission.revokeSuccess"));
+    await load();
   } catch (error) {
-    isPublic.value = !active
-    notifyError(error, t('common.operationFailed'))
+    isPublic.value = !active;
+    notifyError(error, t("common.operationFailed"));
   } finally {
-    togglingPublic.value = false
+    togglingPublic.value = false;
   }
 }
 
 async function add() {
-  if (!selectedUser.value || granting.value) return
-  granting.value = true
+  if (!selectedUser.value || granting.value) return;
+  granting.value = true;
   try {
     await grantAcl(props.resourceType, props.resourceId, {
-      principal_type: 'USER',
+      principal_type: "USER",
       principal_id: selectedUser.value.id,
       permission: newPermission.value,
-    })
-    ElMessage.success(t('permission.grantSuccess'))
-    resetForm()
-    await load()
+    });
+    ElMessage.success(t("permission.grantSuccess"));
+    resetForm();
+    await load();
   } catch (error) {
-    notifyError(error, t('common.operationFailed'))
+    notifyError(error, t("common.operationFailed"));
   } finally {
-    granting.value = false
+    granting.value = false;
   }
 }
 
 async function revoke(entry: AclEntry) {
-  revokingId.value = entry.principal_id
+  revokingId.value = entry.principal_id;
   try {
-    await revokeAcl(props.resourceType, props.resourceId, entry.principal_id, entry.principal_type)
-    ElMessage.success(t('permission.revokeSuccess'))
-    await load()
+    await revokeAcl(props.resourceType, props.resourceId, entry.principal_id, entry.principal_type);
+    ElMessage.success(t("permission.revokeSuccess"));
+    await load();
   } catch (error) {
-    notifyError(error, t('common.operationFailed'))
+    notifyError(error, t("common.operationFailed"));
   } finally {
-    revokingId.value = null
+    revokingId.value = null;
   }
 }
 
 function getAvatarChar(name?: string): string {
-  if (!name) return 'U'
-  return name.trim().charAt(0).toUpperCase()
+  if (!name) return "U";
+  return name.trim().charAt(0).toUpperCase();
 }
 </script>
 
@@ -191,28 +192,29 @@ function getAvatarChar(name?: string): string {
           <el-option :label="t('permission.roleEditor')" value="EDIT" />
         </el-select>
 
-        <el-button
-          type="primary"
-          :disabled="!selectedUser"
-          :loading="granting"
-          @click="add"
-        >
-          {{ t('permission.grant') }}
+        <el-button type="primary" :disabled="!selectedUser" :loading="granting" @click="add">
+          {{ t("permission.grant") }}
         </el-button>
       </div>
 
-      <div class="flex items-center justify-between pt-1 pb-1 border-b border-[var(--ep-border-color-lighter)]">
+      <div
+        class="flex items-center justify-between pt-1 pb-1 border-b border-[var(--ep-border-color-lighter)]"
+      >
         <div class="flex items-center gap-2">
-          <span class="text-xs font-semibold text-[var(--ep-text-color-regular)] tracking-wide uppercase">
-            {{ t('permission.authorizedUsers') }} ({{ entries.length }})
+          <span
+            class="text-xs font-semibold text-[var(--ep-text-color-regular)] tracking-wide uppercase"
+          >
+            {{ t("permission.authorizedUsers") }} ({{ entries.length }})
           </span>
           <el-tag v-if="isPublic" size="small" type="warning" round class="font-normal">
-            {{ t('permission.publicTag') }}
+            {{ t("permission.publicTag") }}
           </el-tag>
         </div>
 
         <div class="flex items-center gap-1.5">
-          <span class="text-xs text-[var(--ep-text-color-secondary)]">{{ t('permission.publicLabel') }}</span>
+          <span class="text-xs text-[var(--ep-text-color-secondary)]">{{
+            t("permission.publicLabel")
+          }}</span>
           <el-switch
             size="small"
             v-model="isPublic"
@@ -223,7 +225,10 @@ function getAvatarChar(name?: string): string {
       </div>
 
       <div class="min-h-[180px] max-h-[300px] overflow-y-auto pr-1 custom-scrollbar -mt-1">
-        <div v-if="!loading && entries.length === 0" class="h-[180px] flex items-center justify-center">
+        <div
+          v-if="!loading && entries.length === 0"
+          class="h-[180px] flex items-center justify-center"
+        >
           <el-empty :description="t('permission.empty')" :image-size="60" class="py-0!" />
         </div>
 
@@ -233,7 +238,10 @@ function getAvatarChar(name?: string): string {
           class="flex items-center justify-between py-2.5 border-b border-[var(--ep-border-color-extra-light)] last:border-b-0"
         >
           <div class="flex items-center gap-3 min-w-0">
-            <el-avatar :size="28" class="flex-shrink-0 bg-[var(--ep-color-primary-light-9)] text-[var(--ep-color-primary)] font-semibold text-xs">
+            <el-avatar
+              :size="28"
+              class="flex-shrink-0 bg-[var(--ep-color-primary-light-9)] text-[var(--ep-color-primary)] font-semibold text-xs"
+            >
               {{ getAvatarChar(entry.principal_name || entry.principal_id) }}
             </el-avatar>
 
@@ -248,9 +256,15 @@ function getAvatarChar(name?: string): string {
               class="font-normal flex-shrink-0"
             >
               <template #icon>
-                <el-icon class="mr-0.5"><EditPen v-if="entry.permission === 'EDIT'" /><View v-else /></el-icon>
+                <el-icon class="mr-0.5"
+                  ><EditPen v-if="entry.permission === 'EDIT'" /><View v-else
+                /></el-icon>
               </template>
-              {{ entry.permission === 'EDIT' ? t('permission.roleEditor') : t('permission.roleViewer') }}
+              {{
+                entry.permission === "EDIT"
+                  ? t("permission.roleEditor")
+                  : t("permission.roleViewer")
+              }}
             </el-tag>
           </div>
 
@@ -265,7 +279,7 @@ function getAvatarChar(name?: string): string {
             <template #icon>
               <el-icon><Delete /></el-icon>
             </template>
-            {{ t('permission.revoke') }}
+            {{ t("permission.revoke") }}
           </el-button>
         </div>
       </div>

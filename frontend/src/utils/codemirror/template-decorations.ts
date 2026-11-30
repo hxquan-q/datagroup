@@ -26,22 +26,22 @@ const PATTERNS: { regex: RegExp; cls: string }[] = [
  * how far the error underline extends.
  */
 function validOpenPrefix(line: string, start: number): number {
-  const rest = line.slice(start)
+  const rest = line.slice(start);
 
   // Block directive: {{#if, {{#if varname, {{#where, {{#where varname, {{/if, {{/where
-  const dir = rest.match(/^\{\{[#\/](?:if|where)(?:\s+[\w.]+)?/)
-  if (dir) return dir[0].length
+  const dir = rest.match(/^\{\{[#\/](?:if|where)(?:\s+[\w.]+)?/);
+  if (dir) return dir[0].length;
 
   // Raw variable: {{{var, {{{var:default
-  const raw = rest.match(/^\{\{\{[\w.]+(?::[^}\s]*)?/)
-  if (raw) return raw[0].length
+  const raw = rest.match(/^\{\{\{[\w.]+(?::[^}\s]*)?/);
+  if (raw) return raw[0].length;
 
   // Variable: {{var, {{var:default
-  const vr = rest.match(/^\{\{[\w.]+(?::[^}\s]+)?/)
-  if (vr) return vr[0].length
+  const vr = rest.match(/^\{\{[\w.]+(?::[^}\s]+)?/);
+  if (vr) return vr[0].length;
 
   // Bare {{ (no valid syntax following, but still an unclosed opener)
-  return 2
+  return 2;
 }
 
 /**
@@ -51,30 +51,30 @@ function validOpenPrefix(line: string, start: number): number {
  * end of its syntax-aware valid prefix is reported as unclosed.
  */
 export function detectUnclosedRanges(line: string): { from: number; to: number }[] {
-  const openPositions: number[] = []
+  const openPositions: number[] = [];
   for (const m of line.matchAll(/(?<!\\)\{\{/g)) {
-    openPositions.push(m.index!)
+    openPositions.push(m.index!);
   }
-  if (openPositions.length === 0) return []
+  if (openPositions.length === 0) return [];
 
-  const closePositions: number[] = []
+  const closePositions: number[] = [];
   for (const m of line.matchAll(/}}/g)) {
-    closePositions.push(m.index!)
+    closePositions.push(m.index!);
   }
 
-  const errors: { from: number; to: number }[] = []
+  const errors: { from: number; to: number }[] = [];
   for (let i = 0; i < openPositions.length; i++) {
-    const open = openPositions[i]
-    const boundary = i + 1 < openPositions.length ? openPositions[i + 1] : line.length
+    const open = openPositions[i];
+    const boundary = i + 1 < openPositions.length ? openPositions[i + 1] : line.length;
 
     // Is there a `}}` after this `{{` but before the next `{{`?
-    const close = closePositions.find((c) => c > open && c <= boundary)
+    const close = closePositions.find((c) => c > open && c <= boundary);
     if (close === undefined) {
-      errors.push({ from: open, to: Math.min(open + validOpenPrefix(line, open), boundary) })
+      errors.push({ from: open, to: Math.min(open + validOpenPrefix(line, open), boundary) });
     }
   }
 
-  return errors
+  return errors;
 }
 
 function buildDecorations(view: EditorView): DecorationSet {
@@ -95,15 +95,15 @@ function buildDecorations(view: EditorView): DecorationSet {
 
   // Error detection: unclosed {{ on each line
   let offset = 0;
-  for (const line of text.split('\n')) {
+  for (const line of text.split("\n")) {
     for (const range of detectUnclosedRanges(line)) {
       decorations.push({
         from: offset + range.from,
         to: offset + range.to,
-        deco: Decoration.mark({ class: 'cm-tpl-error' }),
-      })
+        deco: Decoration.mark({ class: "cm-tpl-error" }),
+      });
     }
-    offset += line.length + 1 // +1 for the \n we split on
+    offset += line.length + 1; // +1 for the \n we split on
   }
 
   // Sort by position for Decoration.set

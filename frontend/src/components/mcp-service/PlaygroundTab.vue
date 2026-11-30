@@ -15,13 +15,38 @@ import {
   type PlaygroundSessionVO,
   type PlaygroundToolCallTrace,
 } from "~/api/mcp-playground";
-import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "~/components/ai-elements/conversation";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationEmptyState,
+  ConversationScrollButton,
+} from "~/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "~/components/ai-elements/message";
 import { Loader } from "~/components/ai-elements/loader";
-import { ModelSelector, ModelSelectorDialog, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorInput, ModelSelectorItem, ModelSelectorList, ModelSelectorTrigger } from "~/components/ai-elements/model-selector";
-import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from "~/components/ai-elements/prompt-input";
+import {
+  ModelSelector,
+  ModelSelectorDialog,
+  ModelSelectorEmpty,
+  ModelSelectorGroup,
+  ModelSelectorInput,
+  ModelSelectorItem,
+  ModelSelectorList,
+  ModelSelectorTrigger,
+} from "~/components/ai-elements/model-selector";
+import {
+  PromptInput,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "~/components/ai-elements/prompt-input";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
-import { ChainOfThought, ChainOfThoughtContent, ChainOfThoughtHeader, ChainOfThoughtStep } from "~/components/ai-elements/chain-of-thought";
+import {
+  ChainOfThought,
+  ChainOfThoughtContent,
+  ChainOfThoughtHeader,
+  ChainOfThoughtStep,
+} from "~/components/ai-elements/chain-of-thought";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "~/components/ai-elements/reasoning";
 import { ToolInput, ToolOutput } from "~/components/ai-elements/tool";
 
@@ -29,7 +54,7 @@ const props = defineProps<{ serviceId: string }>();
 const { t } = useI18n();
 
 interface ChatTurn {
-  id: number
+  id: number;
   role: "user" | "assistant";
   content: string;
   reasoning?: string;
@@ -45,8 +70,12 @@ const historyOpen = ref(false);
 
 async function refreshSessions() {
   try {
-    sessions.value = await listPlaygroundSessions(props.serviceId) as unknown as PlaygroundSessionVO[];
-  } catch { /* history unavailable */ }
+    sessions.value = (await listPlaygroundSessions(
+      props.serviceId,
+    )) as unknown as PlaygroundSessionVO[];
+  } catch {
+    /* history unavailable */
+  }
 }
 refreshSessions();
 
@@ -60,27 +89,37 @@ interface StoredTurn {
 
 async function persistSession() {
   try {
-    const transcript: StoredTurn[] = turns.value.map(turn => ({
+    const transcript: StoredTurn[] = turns.value.map((turn) => ({
       role: turn.role,
       content: turn.content,
       reasoning: turn.reasoning,
       toolCalls: turn.toolCalls,
       stats: turn.stats,
     }));
-    const firstUser = turns.value.find(turn => turn.role === "user");
+    const firstUser = turns.value.find((turn) => turn.role === "user");
     const title = (firstUser?.content ?? "chat").slice(0, 60);
-    const resp = await savePlaygroundSession(props.serviceId, title, JSON.stringify(transcript), activeSessionId.value || undefined);
+    const resp = await savePlaygroundSession(
+      props.serviceId,
+      title,
+      JSON.stringify(transcript),
+      activeSessionId.value || undefined,
+    );
     activeSessionId.value = (resp as unknown as { id: string }).id;
     refreshSessions();
-  } catch { /* persistence is best-effort */ }
+  } catch {
+    /* persistence is best-effort */
+  }
 }
 
 async function handleRestore(sessionId: string) {
   if (sending.value) return;
   try {
-    const detail = await getPlaygroundSession(props.serviceId, sessionId) as unknown as PlaygroundSessionVO;
+    const detail = (await getPlaygroundSession(
+      props.serviceId,
+      sessionId,
+    )) as unknown as PlaygroundSessionVO;
     const stored = JSON.parse(detail.transcript ?? "[]") as StoredTurn[];
-    turns.value = stored.map(turn => ({ ...turn, id: nextTurnId++ }));
+    turns.value = stored.map((turn) => ({ ...turn, id: nextTurnId++ }));
     activeSessionId.value = sessionId;
     historyOpen.value = false;
   } catch (error) {
@@ -94,22 +133,28 @@ async function handleDeleteSession(sessionId: string, event: Event) {
     await deletePlaygroundSession(props.serviceId, sessionId);
     if (activeSessionId.value === sessionId) activeSessionId.value = "";
     refreshSessions();
-  } catch { /* best-effort */ }
+  } catch {
+    /* best-effort */
+  }
 }
 const selectedModelId = useLocalStorage("xiaoai.playground.defaultModelId", "");
 const thinkingStrength = useLocalStorage("xiaoai.playground.thinkingStrength", "medium");
 (async () => {
   try {
-    models.value = ((await listModels()) as unknown as ModelVO[]).filter(m => m.enabled !== false);
+    models.value = ((await listModels()) as unknown as ModelVO[]).filter(
+      (m) => m.enabled !== false,
+    );
     if (!selectedModelId.value) {
-      const def = models.value.find(m => m.is_default);
+      const def = models.value.find((m) => m.is_default);
       if (def) selectedModelId.value = def.id;
     }
-  } catch { /* model list unavailable (non-admin) — fall back to server default */ }
+  } catch {
+    /* model list unavailable (non-admin) — fall back to server default */
+  }
 })();
 const modelPickerOpen = ref(false);
 const currentModelName = computed(() => {
-  const hit = models.value.find(m => m.id === selectedModelId.value);
+  const hit = models.value.find((m) => m.id === selectedModelId.value);
   return hit ? hit.model_name : t("playground.defaultModel");
 });
 function pickModel(id: string) {
@@ -144,40 +189,56 @@ async function handleSend(text?: string) {
   const assistantTurn = () => turns.value[assistantIdx] as ChatTurn | undefined;
   try {
     let failed: string | null = null;
-    await streamPlaygroundChat(props.serviceId, message, history, {
-      onDelta: (piece) => {
-        if (!assistantTurn()) return;
-        assistantTurn()!.content += piece;
+    await streamPlaygroundChat(
+      props.serviceId,
+      message,
+      history,
+      {
+        onDelta: (piece) => {
+          if (!assistantTurn()) return;
+          assistantTurn()!.content += piece;
+        },
+        onReasoning: (piece) => {
+          if (!assistantTurn()) return;
+          assistantTurn()!.reasoning = (assistantTurn()!.reasoning ?? "") + piece;
+        },
+        onTrace: (trace) => {
+          if (!assistantTurn()) return;
+          assistantTurn()!.toolCalls!.push({
+            name: trace.name,
+            arguments: trace.arguments ?? {},
+            success: trace.success,
+            result_preview: trace.preview,
+          });
+        },
+        onDone: (resp) => {
+          if (!assistantTurn()) return;
+          assistantTurn()!.content = resp.reply || t("playground.emptyReply");
+          assistantTurn()!.toolCalls =
+            (resp.tool_calls ?? []).length > 0 ? resp.tool_calls : assistantTurn()!.toolCalls;
+          const count = assistantTurn()!.toolCalls?.length ?? 0;
+          assistantTurn()!.stats = {
+            tools: count,
+            seconds: Math.round((Date.now() - startedAt) / 100) / 10,
+          };
+          persistSession();
+        },
+        onError: (message) => {
+          failed = message;
+        },
       },
-      onReasoning: (piece) => {
-        if (!assistantTurn()) return;
-        assistantTurn()!.reasoning = (assistantTurn()!.reasoning ?? "") + piece;
-      },
-      onTrace: (trace) => {
-        if (!assistantTurn()) return;
-        assistantTurn()!.toolCalls!.push({
-          name: trace.name,
-          arguments: trace.arguments ?? {},
-          success: trace.success,
-          result_preview: trace.preview,
-        });
-      },
-      onDone: (resp) => {
-        if (!assistantTurn()) return;
-        assistantTurn()!.content = resp.reply || t("playground.emptyReply");
-        assistantTurn()!.toolCalls = (resp.tool_calls ?? []).length > 0 ? resp.tool_calls : assistantTurn()!.toolCalls;
-        const count = assistantTurn()!.toolCalls?.length ?? 0;
-        assistantTurn()!.stats = { tools: count, seconds: Math.round((Date.now() - startedAt) / 100) / 10 };
-        persistSession();
-      },
-      onError: (message) => {
-        failed = message;
-      },
-    }, activeAbort.signal, selectedModelId.value || undefined, thinkingStrength.value || undefined);
+      activeAbort.signal,
+      selectedModelId.value || undefined,
+      thinkingStrength.value || undefined,
+    );
     if (failed) {
       throw new Error(failed);
     }
-    if (assistantTurn() && !assistantTurn()!.content && (assistantTurn()!.toolCalls ?? []).length === 0) {
+    if (
+      assistantTurn() &&
+      !assistantTurn()!.content &&
+      (assistantTurn()!.toolCalls ?? []).length === 0
+    ) {
       assistantTurn()!.content = t("playground.emptyReply");
     }
   } catch (error) {
@@ -212,8 +273,12 @@ async function handleCopy(turn: ChatTurn) {
   try {
     await navigator.clipboard.writeText(turn.content);
     copiedTurnId.value = turn.id;
-    window.setTimeout(() => { if (copiedTurnId.value === turn.id) copiedTurnId.value = 0; }, 1500);
-  } catch { /* clipboard unavailable */ }
+    window.setTimeout(() => {
+      if (copiedTurnId.value === turn.id) copiedTurnId.value = 0;
+    }, 1500);
+  } catch {
+    /* clipboard unavailable */
+  }
 }
 
 function handleRetry(turnIdx: number) {
@@ -240,7 +305,12 @@ function handleRetry(turnIdx: number) {
           </el-button>
         </template>
         <div class="max-h-72 overflow-auto">
-          <p v-if="!sessions.length" class="text-xs text-[var(--ep-text-color-secondary)] px-1 py-2">{{ t("playground.noHistory") }}</p>
+          <p
+            v-if="!sessions.length"
+            class="text-xs text-[var(--ep-text-color-secondary)] px-1 py-2"
+          >
+            {{ t("playground.noHistory") }}
+          </p>
           <div
             v-for="session in sessions"
             :key="session.id"
@@ -248,7 +318,12 @@ function handleRetry(turnIdx: number) {
             @click="handleRestore(session.id)"
           >
             <span class="flex-1 min-w-0 truncate text-[13px]">{{ session.title }}</span>
-            <button type="button" class="p-0.5 text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-color-danger)] cursor-pointer" :aria-label="t('playground.deleteSession')" @click="handleDeleteSession(session.id, $event)">
+            <button
+              type="button"
+              class="p-0.5 text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-color-danger)] cursor-pointer"
+              :aria-label="t('playground.deleteSession')"
+              @click="handleDeleteSession(session.id, $event)"
+            >
               <Trash2 :size="12" />
             </button>
           </div>
@@ -263,11 +338,15 @@ function handleRetry(turnIdx: number) {
       <ConversationContent>
         <ConversationEmptyState v-if="!turns.length && !sending">
           <div class="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <div class="w-11 h-11 rounded-xl bg-[var(--ep-color-primary-light-9)] flex items-center justify-center">
+            <div
+              class="w-11 h-11 rounded-xl bg-[var(--ep-color-primary-light-9)] flex items-center justify-center"
+            >
               <FlaskConical :size="20" class="text-[var(--ep-color-primary)]" />
             </div>
             <p class="text-sm font-semibold">{{ t("playground.emptyTitle") }}</p>
-            <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[340px]">{{ t("playground.empty") }}</p>
+            <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[340px]">
+              {{ t("playground.empty") }}
+            </p>
           </div>
         </ConversationEmptyState>
 
@@ -276,20 +355,35 @@ function handleRetry(turnIdx: number) {
             <MessageContent>
               <template v-if="turn.role === 'assistant'">
                 <ChainOfThought v-if="(turn.toolCalls ?? []).length" class="mb-2">
-                  <ChainOfThoughtHeader>{{ t("playground.processTrace", { count: (turn.toolCalls ?? []).length }) }}</ChainOfThoughtHeader>
+                  <ChainOfThoughtHeader>{{
+                    t("playground.processTrace", { count: (turn.toolCalls ?? []).length })
+                  }}</ChainOfThoughtHeader>
                   <ChainOfThoughtContent>
                     <ChainOfThoughtStep
                       v-for="(call, callIdx) in turn.toolCalls ?? []"
                       :key="callIdx"
                       :label="call.name"
-                      :status="callIdx === (turn.toolCalls ?? []).length - 1 && sending && turnIdx === turns.length - 1 ? 'active' : 'complete'"
+                      :status="
+                        callIdx === (turn.toolCalls ?? []).length - 1 &&
+                        sending &&
+                        turnIdx === turns.length - 1
+                          ? 'active'
+                          : 'complete'
+                      "
                       :description="call.success ? undefined : t('playground.toolFailed')"
                     >
                       <div class="space-y-1 text-xs">
                         <details class="group">
-                          <summary class="cursor-pointer text-muted-foreground hover:text-foreground select-none">{{ t("playground.ioDetails") }}</summary>
+                          <summary
+                            class="cursor-pointer text-muted-foreground hover:text-foreground select-none"
+                          >
+                            {{ t("playground.ioDetails") }}
+                          </summary>
                           <ToolInput :input="call.arguments" class="mt-1" />
-                          <ToolOutput :output="call.success ? call.result_preview : undefined" :error-text="call.success ? undefined : call.result_preview" />
+                          <ToolOutput
+                            :output="call.success ? call.result_preview : undefined"
+                            :error-text="call.success ? undefined : call.result_preview"
+                          />
                         </details>
                       </div>
                     </ChainOfThoughtStep>
@@ -304,16 +398,34 @@ function handleRetry(turnIdx: number) {
                   <ReasoningContent :content="turn.reasoning" />
                 </Reasoning>
                 <MessageResponse v-if="turn.content" :content="turn.content" />
-                <div v-if="turn.content && turn.stats" class="mt-2 flex items-center gap-1 text-muted-foreground">
-                  <button type="button" class="p-1 rounded hover:text-foreground cursor-pointer" :aria-label="t('playground.copy')" @click="handleCopy(turn)">
+                <div
+                  v-if="turn.content && turn.stats"
+                  class="mt-2 flex items-center gap-1 text-muted-foreground"
+                >
+                  <button
+                    type="button"
+                    class="p-1 rounded hover:text-foreground cursor-pointer"
+                    :aria-label="t('playground.copy')"
+                    @click="handleCopy(turn)"
+                  >
                     <Check v-if="copiedTurnId === turn.id" :size="13" />
                     <Copy v-else :size="13" />
                   </button>
-                  <button type="button" class="p-1 rounded hover:text-foreground cursor-pointer" :aria-label="t('playground.retry')" @click="handleRetry(turnIdx)">
+                  <button
+                    type="button"
+                    class="p-1 rounded hover:text-foreground cursor-pointer"
+                    :aria-label="t('playground.retry')"
+                    @click="handleRetry(turnIdx)"
+                  >
                     <RotateCcw :size="13" />
                   </button>
                   <span class="ml-2 text-[11px] tabular-nums">
-                    {{ t("playground.statsLine", { tools: turn.stats.tools, seconds: turn.stats.seconds }) }}
+                    {{
+                      t("playground.statsLine", {
+                        tools: turn.stats.tools,
+                        seconds: turn.stats.seconds,
+                      })
+                    }}
                   </span>
                 </div>
               </template>
@@ -340,7 +452,12 @@ function handleRetry(turnIdx: number) {
       />
     </Suggestions>
 
-    <PromptInput :key="composerRevision" :initial-input="input" class="mt-2" @submit="({ text }) => handleSend(text)">
+    <PromptInput
+      :key="composerRevision"
+      :initial-input="input"
+      class="mt-2"
+      @submit="({ text }) => handleSend(text)"
+    >
       <PromptInputBody>
         <PromptInputTextarea
           :disabled="sending"
@@ -363,10 +480,7 @@ function handleRetry(turnIdx: number) {
               <ModelSelectorList>
                 <ModelSelectorEmpty>{{ t("playground.noModels") }}</ModelSelectorEmpty>
                 <ModelSelectorGroup>
-                  <ModelSelectorItem
-                    value=""
-                    @select="pickModel('')"
-                  >
+                  <ModelSelectorItem value="" @select="pickModel('')">
                     <span>{{ t("playground.defaultModel") }}</span>
                     <Check v-if="!selectedModelId" :size="13" class="ml-auto" />
                   </ModelSelectorItem>

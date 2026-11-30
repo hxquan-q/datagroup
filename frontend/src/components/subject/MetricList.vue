@@ -31,7 +31,12 @@ let joinRequest = 0;
 async function loadMetrics() {
   loading.value = true;
   try {
-    const resp = await listMetrics(props.subjectId, page.value, size.value, keyword.value || undefined);
+    const resp = await listMetrics(
+      props.subjectId,
+      page.value,
+      size.value,
+      keyword.value || undefined,
+    );
     metrics.value = resp.data;
     total.value = resp.total;
   } catch (error) {
@@ -75,7 +80,11 @@ async function removeMetric(metric: MetricVO) {
     await ElMessageBox.confirm(
       t("metric.deleteConfirm", { name: metric.name }),
       t("common.warning"),
-      { type: "warning", confirmButtonText: t("common.confirm"), cancelButtonText: t("common.cancel") },
+      {
+        type: "warning",
+        confirmButtonText: t("common.confirm"),
+        cancelButtonText: t("common.cancel"),
+      },
     );
     await deleteMetric(metric.id);
     ElMessage.success(t("metric.deleteSuccess"));
@@ -101,22 +110,39 @@ onMounted(loadMetrics);
         clearable
         class="metric-search"
         :prefix-icon="Search"
-        @keyup.enter="page = 1; loadMetrics()"
-        @clear="page = 1; loadMetrics()"
+        @keyup.enter="
+          page = 1;
+          loadMetrics();
+        "
+        @clear="
+          page = 1;
+          loadMetrics();
+        "
       />
       <div class="flex flex-wrap gap-2">
-        <el-button class="!ml-0" @click="dbtImportVisible = true">{{ t("dbtImport.title") }}</el-button>
-        <el-button class="!ml-0" type="primary" :icon="Plus" @click="openCreate">{{ t("metric.createButton") }}</el-button>
+        <el-button class="!ml-0" @click="dbtImportVisible = true">{{
+          t("dbtImport.title")
+        }}</el-button>
+        <el-button class="!ml-0" type="primary" :icon="Plus" @click="openCreate">{{
+          t("metric.createButton")
+        }}</el-button>
       </div>
     </div>
 
     <el-table v-loading="loading" :data="metrics" class="w-full">
       <el-table-column prop="code" :label="t('metric.code')" min-width="170">
         <template #default="{ row }">
-          <code class="rounded bg-[var(--ep-fill-color)] px-1.5 py-0.5 text-xs">{{ row.code }}</code>
+          <code class="rounded bg-[var(--ep-fill-color)] px-1.5 py-0.5 text-xs">{{
+            row.code
+          }}</code>
         </template>
       </el-table-column>
-      <el-table-column prop="name" :label="t('common.name')" min-width="180" show-overflow-tooltip />
+      <el-table-column
+        prop="name"
+        :label="t('common.name')"
+        min-width="180"
+        show-overflow-tooltip
+      />
       <el-table-column prop="owner" :label="t('metric.owner')" width="110" show-overflow-tooltip>
         <template #default="{ row }">{{ row.owner || "-" }}</template>
       </el-table-column>
@@ -130,14 +156,20 @@ onMounted(loadMetrics);
         <template #default="{ row }">v{{ row.revision || 1 }}</template>
       </el-table-column>
       <el-table-column :label="t('common.updatedAt')" width="190">
-        <template #default="{ row }">{{ row.updated_at ? formatDateTime(row.updated_at) : "-" }}</template>
+        <template #default="{ row }">{{
+          row.updated_at ? formatDateTime(row.updated_at) : "-"
+        }}</template>
       </el-table-column>
       <!-- @vue-generic {MetricVO} -->
       <el-table-column :label="t('common.actions')" min-width="210" fixed="right">
         <template #default="{ row }">
-          <el-button type="primary" link @click="openJoinPlan(row)">{{ t("metric.joinPlan") }}</el-button>
+          <el-button type="primary" link @click="openJoinPlan(row)">{{
+            t("metric.joinPlan")
+          }}</el-button>
           <el-button type="primary" link @click="openEdit(row)">{{ t("common.edit") }}</el-button>
-          <el-button type="danger" link @click="removeMetric(row)">{{ t("common.delete") }}</el-button>
+          <el-button type="danger" link @click="removeMetric(row)">{{
+            t("common.delete")
+          }}</el-button>
         </template>
       </el-table-column>
       <template #empty>
@@ -154,21 +186,35 @@ onMounted(loadMetrics);
         layout="total, sizes, prev, pager, next"
         background
         @current-change="loadMetrics"
-        @size-change="page = 1; loadMetrics()"
+        @size-change="
+          page = 1;
+          loadMetrics();
+        "
       />
     </div>
 
-    <MetricWizard v-model:visible="wizardVisible" :subject-id="subjectId" :metric="editingMetric" @saved="handleSaved" />
-    <DbtImportDialog v-model:visible="dbtImportVisible" :subject-id="subjectId" @applied="handleSaved" />
-    <el-dialog v-model="joinVisible" :title="t('metric.joinPlanFor', { name: joinMetric?.name || '' })"
-      width="min(640px, calc(100vw - 32px))">
+    <MetricWizard
+      v-model:visible="wizardVisible"
+      :subject-id="subjectId"
+      :metric="editingMetric"
+      @saved="handleSaved"
+    />
+    <DbtImportDialog
+      v-model:visible="dbtImportVisible"
+      :subject-id="subjectId"
+      @applied="handleSaved"
+    />
+    <el-dialog
+      v-model="joinVisible"
+      :title="t('metric.joinPlanFor', { name: joinMetric?.name || '' })"
+      width="min(640px, calc(100vw - 32px))"
+    >
       <div v-loading="joinLoading" class="min-h-16">
         <MetricJoinDiagnostics v-if="joinPlan" :plan="joinPlan" />
       </div>
     </el-dialog>
   </div>
 </template>
-
 
 <style scoped>
 .metric-search {

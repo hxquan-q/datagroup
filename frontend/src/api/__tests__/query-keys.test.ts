@@ -18,12 +18,7 @@ describe("datasource query keys", () => {
 
 describe("mcp usage query keys", () => {
   it("scopes stats and logs by service", () => {
-    expect(mcpUsageKeys.stats("svc-1", 15)).toEqual([
-      "mcp-usage",
-      "stats",
-      "svc-1",
-      15,
-    ]);
+    expect(mcpUsageKeys.stats("svc-1", 15)).toEqual(["mcp-usage", "stats", "svc-1", 15]);
     expect(mcpUsageKeys.logs("svc-1", 2, 20, "query", false)).toEqual([
       "mcp-usage",
       "logs",
@@ -32,7 +27,6 @@ describe("mcp usage query keys", () => {
     ]);
   });
 });
-
 
 describe("dashboard query keys", () => {
   it("scopes overview by day window", () => {

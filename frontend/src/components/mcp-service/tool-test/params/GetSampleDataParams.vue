@@ -22,12 +22,13 @@ function validate() {
 
 defineExpose({
   validate: () => Promise.resolve(validate()),
-  getArgs: () => stripEmpty({
-    data_source_id: form.data_source_id,
-    table_name: form.table_name.trim(),
-    columns: form.columns.length ? form.columns : undefined,
-    limit: form.limit,
-  }),
+  getArgs: () =>
+    stripEmpty({
+      data_source_id: form.data_source_id,
+      table_name: form.table_name.trim(),
+      columns: form.columns.length ? form.columns : undefined,
+      limit: form.limit,
+    }),
 });
 </script>
 
@@ -46,10 +47,19 @@ defineExpose({
       </el-select>
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.tableName')" required :error="errors.table_name">
-      <el-input v-model="form.table_name" placeholder="schema.table" @input="errors.table_name = ''" />
+      <el-input
+        v-model="form.table_name"
+        placeholder="schema.table"
+        @input="errors.table_name = ''"
+      />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.sampleColumns')">
-      <el-input-tag v-model="form.columns" size="small" class="w-full" :placeholder="t('mcpService.toolTest.sampleColumnsPlaceholder')" />
+      <el-input-tag
+        v-model="form.columns"
+        size="small"
+        class="w-full"
+        :placeholder="t('mcpService.toolTest.sampleColumnsPlaceholder')"
+      />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.sampleLimit')">
       <el-input-number v-model="form.limit" :min="1" :max="20" size="small" class="w-full" />

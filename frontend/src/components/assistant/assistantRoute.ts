@@ -1,12 +1,17 @@
 import type { AssistantContext, AssistantSource } from "~/api/assistantChat";
 
-export function assistantPage(path: string, params: Record<string, string | string[]>): {
-  kind: "subject" | "service" | "datasource" | "table" | "general"; context?: AssistantContext;
+export function assistantPage(
+  path: string,
+  params: Record<string, string | string[]>,
+): {
+  kind: "subject" | "service" | "datasource" | "table" | "general";
+  context?: AssistantContext;
 } {
   const id = typeof params.id === "string" ? params.id : undefined;
   if (!id) return { kind: "general" };
   if (path.startsWith("/subjects/")) return { kind: "subject", context: { subject_id: id } };
-  if (path.startsWith("/mcp-services/")) return { kind: "service", context: { mcp_service_id: id } };
+  if (path.startsWith("/mcp-services/"))
+    return { kind: "service", context: { mcp_service_id: id } };
   if (path.startsWith("/datasources/")) {
     if (typeof params.tableId === "string") {
       return { kind: "table", context: { datasource_id: id, table_id: params.tableId } };

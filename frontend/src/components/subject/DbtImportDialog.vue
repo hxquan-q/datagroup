@@ -35,10 +35,14 @@ function invalidate() {
 }
 
 watch(yaml, invalidate, { flush: "sync" });
-watch([visible, () => props.subjectId], () => {
-  yaml.value = "";
-  invalidate();
-}, { flush: "sync" });
+watch(
+  [visible, () => props.subjectId],
+  () => {
+    yaml.value = "";
+    invalidate();
+  },
+  { flush: "sync" },
+);
 
 async function upload(event: Event) {
   const target = event.target as HTMLInputElement;
@@ -99,14 +103,20 @@ async function apply() {
   if (!plan || !selected.value.length) return;
   const current = request;
   const ids = [...selected.value];
-  const replacing = plan.items.filter((item) => item.status === "UPDATE" && ids.includes(item.id)).length;
+  const replacing = plan.items.filter(
+    (item) => item.status === "UPDATE" && ids.includes(item.id),
+  ).length;
   applying.value = true;
   try {
-    await ElMessageBox.confirm(t("dbtImport.confirmBody", { count: ids.length, replacing }), t("dbtImport.confirmTitle"), {
-      type: "warning",
-      confirmButtonText: t("dbtImport.applySelected"),
-      cancelButtonText: t("common.cancel"),
-    });
+    await ElMessageBox.confirm(
+      t("dbtImport.confirmBody", { count: ids.length, replacing }),
+      t("dbtImport.confirmTitle"),
+      {
+        type: "warning",
+        confirmButtonText: t("dbtImport.applySelected"),
+        cancelButtonText: t("common.cancel"),
+      },
+    );
     if (current !== request) return;
     const result = await applyDbtImport(props.subjectId, yaml.value, plan.token, ids);
     if (current !== request) return;
@@ -134,40 +144,73 @@ async function apply() {
   >
     <div class="flex flex-col gap-4">
       <el-form-item :label="t('dbtImport.yamlLabel')" label-position="top" class="!mb-0">
-        <el-input v-model="yaml" type="textarea" :rows="6" :maxlength="maxLength" :disabled="busy"
-          class="font-mono" />
+        <el-input
+          v-model="yaml"
+          type="textarea"
+          :rows="6"
+          :maxlength="maxLength"
+          :disabled="busy"
+          class="font-mono"
+        />
       </el-form-item>
       <div class="flex flex-wrap gap-2">
-        <input ref="input" type="file" accept=".yml,.yaml,text/yaml,application/yaml" hidden @change="upload" />
-        <el-button :icon="Upload" :disabled="busy" @click="input?.click()">{{ t("dbtImport.chooseFile") }}</el-button>
-        <el-button type="primary" :loading="previewing" :disabled="busy || !yaml.trim()" @click="inspect">
+        <input
+          ref="input"
+          type="file"
+          accept=".yml,.yaml,text/yaml,application/yaml"
+          hidden
+          @change="upload"
+        />
+        <el-button :icon="Upload" :disabled="busy" @click="input?.click()">{{
+          t("dbtImport.chooseFile")
+        }}</el-button>
+        <el-button
+          type="primary"
+          :loading="previewing"
+          :disabled="busy || !yaml.trim()"
+          @click="inspect"
+        >
           {{ t("dbtImport.preview") }}
         </el-button>
       </div>
       <template v-if="preview">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-base font-semibold">{{ t("dbtImport.preview") }}</h3>
-          <p class="text-xs text-[var(--ep-text-color-secondary)]">{{ t("dbtImport.counts", counts) }}</p>
+          <p class="text-xs text-[var(--ep-text-color-secondary)]">
+            {{ t("dbtImport.counts", counts) }}
+          </p>
         </div>
         <el-table :data="preview.items" border max-height="420" :empty-text="t('dbtImport.empty')">
           <!-- @vue-generic {DbtImportItem} -->
           <el-table-column width="54" align="center">
             <template #default="{ row }">
-              <el-checkbox v-if="selectable(row)" :model-value="selected.includes(row.id)" :disabled="busy"
-                :aria-label="t('dbtImport.selectItem', { name: row.name })" @change="toggle(row.id, $event === true)" />
+              <el-checkbox
+                v-if="selectable(row)"
+                :model-value="selected.includes(row.id)"
+                :disabled="busy"
+                :aria-label="t('dbtImport.selectItem', { name: row.name })"
+                @change="toggle(row.id, $event === true)"
+              />
             </template>
           </el-table-column>
           <!-- @vue-generic {DbtImportItem} -->
           <el-table-column :label="t('dbtImport.item')" min-width="145">
             <template #default="{ row }">
               <div class="break-all font-medium">{{ row.name || "—" }}</div>
-              <div class="text-xs text-[var(--ep-text-color-secondary)]">{{ t(`dbtImport.kinds.${row.kind}`) }}</div>
+              <div class="text-xs text-[var(--ep-text-color-secondary)]">
+                {{ t(`dbtImport.kinds.${row.kind}`) }}
+              </div>
             </template>
           </el-table-column>
           <!-- @vue-generic {DbtImportItem} -->
           <el-table-column :label="t('dbtImport.status')" min-width="108">
             <template #default="{ row }">
-              <el-tag :type="row.status === 'NEW' ? 'success' : row.status === 'CONFLICT' ? 'danger' : 'info'" size="small">
+              <el-tag
+                :type="
+                  row.status === 'NEW' ? 'success' : row.status === 'CONFLICT' ? 'danger' : 'info'
+                "
+                size="small"
+              >
                 {{ t(`dbtImport.statuses.${row.status}`) }}
               </el-tag>
             </template>
@@ -177,7 +220,12 @@ async function apply() {
             <template #default="{ row }">
               <ul class="flex flex-col gap-1">
                 <li v-for="(binding, index) in row.bindings" :key="index" class="break-all text-xs">
-                  <code>{{ binding.field }} → {{ [binding.schema, binding.table, binding.column].filter(Boolean).join(".") }}</code>
+                  <code
+                    >{{ binding.field }} →
+                    {{
+                      [binding.schema, binding.table, binding.column].filter(Boolean).join(".")
+                    }}</code
+                  >
                 </li>
               </ul>
               <span v-if="!row.bindings.length">—</span>
@@ -199,7 +247,12 @@ async function apply() {
     </div>
     <template #footer>
       <el-button :disabled="applying" @click="visible = false">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :disabled="busy || !selected.length" :loading="applying" @click="apply">
+      <el-button
+        type="primary"
+        :disabled="busy || !selected.length"
+        :loading="applying"
+        @click="apply"
+      >
         {{ t("dbtImport.applySelected") }}
       </el-button>
     </template>

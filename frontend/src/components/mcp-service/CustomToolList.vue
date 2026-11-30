@@ -37,7 +37,9 @@ onMounted(async () => {
         dsNameMap.value[item.reference_id] = item.reference_name ?? item.reference_id;
       }
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 });
 
 const filteredTools = computed(() => {
@@ -53,7 +55,10 @@ const filteredTools = computed(() => {
 
 const handleToggle = async (tool: McpToolVO) => {
   try {
-    await updateTool(props.serviceId, tool.id, { tool_type: tool.tool_type, enabled: !tool.enabled });
+    await updateTool(props.serviceId, tool.id, {
+      tool_type: tool.tool_type,
+      enabled: !tool.enabled,
+    });
     ElMessage.success(t("common.saveSuccess"));
     emit("refresh");
   } catch (e: any) {
@@ -75,11 +80,11 @@ const handleEdit = (tool: McpToolVO) => {
 
 const handleDelete = async (tool: McpToolVO) => {
   try {
-    await ElMessageBox.confirm(
-      t("mcpService.tool.deleteConfirm"),
-      t("common.warning"),
-      { confirmButtonText: t("common.confirm"), cancelButtonText: t("common.cancel"), type: "warning" },
-    );
+    await ElMessageBox.confirm(t("mcpService.tool.deleteConfirm"), t("common.warning"), {
+      confirmButtonText: t("common.confirm"),
+      cancelButtonText: t("common.cancel"),
+      type: "warning",
+    });
     await deleteCustomTool(props.serviceId, tool.id);
     ElMessage.success(t("common.deleteSuccess"));
     emit("refresh");
@@ -106,15 +111,23 @@ const handleDialogSaved = () => {
       />
       <span class="total">
         {{ t("mcpService.tool.totalCount", { count: props.tools.length }) }}
-        <template v-if="searchQuery">，{{ t("mcpService.tool.matchCount", { count: filteredTools.length }) }}</template>
+        <template v-if="searchQuery"
+          >，{{ t("mcpService.tool.matchCount", { count: filteredTools.length }) }}</template
+        >
       </span>
       <el-button type="primary" :icon="Plus" @click="handleCreate">
         {{ t("mcpService.tool.addCustom") }}
       </el-button>
     </div>
 
-    <el-empty v-if="filteredTools.length === 0 && searchQuery" :description="t('mcpService.tool.emptySearch')" />
-    <el-empty v-else-if="filteredTools.length === 0" :description="t('mcpService.tool.emptyCustom')" />
+    <el-empty
+      v-if="filteredTools.length === 0 && searchQuery"
+      :description="t('mcpService.tool.emptySearch')"
+    />
+    <el-empty
+      v-else-if="filteredTools.length === 0"
+      :description="t('mcpService.tool.emptyCustom')"
+    />
 
     <div v-else class="custom-list">
       <div
@@ -126,20 +139,28 @@ const handleDialogSaved = () => {
           <div class="flex items-center gap-2 mb-1">
             <span class="custom-title">{{ tool.title || tool.name }}</span>
             <code class="custom-name">{{ tool.name }}</code>
-            <el-tag size="small" type="info">{{ t("mcpService.tool.type.PARAMETERIZED_SQL") }}</el-tag>
+            <el-tag size="small" type="info">{{
+              t("mcpService.tool.type.PARAMETERIZED_SQL")
+            }}</el-tag>
           </div>
           <p class="custom-desc">{{ tool.description }}</p>
 
           <div v-if="tool.config" class="flex items-center gap-1.5 mt-2 text-xs custom-meta-color">
             <span class="flex items-center gap-1">
               <el-icon><Coin /></el-icon>
-              {{ dsNameMap[(tool.config as any).data_source_id] || (tool.config as any).data_source_id }}
+              {{
+                dsNameMap[(tool.config as any).data_source_id] ||
+                (tool.config as any).data_source_id
+              }}
             </span>
             <span class="meta-divider">|</span>
             <span class="flex items-center gap-1">
-              {{ t("mcpService.tool.paramCount", { count: (tool.config as any).parameters?.length ?? 0 }) }}
+              {{
+                t("mcpService.tool.paramCount", {
+                  count: (tool.config as any).parameters?.length ?? 0,
+                })
+              }}
             </span>
-
           </div>
         </div>
 
@@ -170,10 +191,7 @@ const handleDialogSaved = () => {
           >
             <Play :size="16" />
           </el-button>
-          <el-switch
-            :model-value="tool.enabled"
-            @change="handleToggle(tool)"
-          />
+          <el-switch :model-value="tool.enabled" @change="handleToggle(tool)" />
         </div>
       </div>
     </div>
@@ -201,8 +219,14 @@ const handleDialogSaved = () => {
   border-radius: 12px;
   background: var(--ep-bg-color);
 }
-.search-input { width: 240px; }
-.total { font-size: 13px; color: var(--ep-text-color-secondary); flex: 1; }
+.search-input {
+  width: 240px;
+}
+.total {
+  font-size: 13px;
+  color: var(--ep-text-color-secondary);
+  flex: 1;
+}
 .custom-list {
   border: 1px solid var(--ep-border-color-lighter);
   border-radius: 12px;
@@ -212,8 +236,14 @@ const handleDialogSaved = () => {
 .custom-card {
   border-bottom: 1px solid var(--ep-border-color-lighter);
 }
-.custom-card:last-child { border-bottom: none; }
-.custom-title { font-size: 14px; font-weight: 600; color: var(--ep-text-color-primary); }
+.custom-card:last-child {
+  border-bottom: none;
+}
+.custom-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ep-text-color-primary);
+}
 .custom-name {
   font-size: 12px;
   color: var(--ep-text-color-secondary);
@@ -221,17 +251,29 @@ const handleDialogSaved = () => {
   padding: 1px 6px;
   border-radius: 4px;
 }
-.custom-desc { margin-top: 4px; font-size: 13px; color: var(--ep-text-color-secondary); }
-.custom-meta-color { color: var(--ep-text-color-secondary); }
-.meta-divider { color: var(--ep-border-color); }
-.confirm-badge { color: var(--ep-color-warning); }
+.custom-desc {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ep-text-color-secondary);
+}
+.custom-meta-color {
+  color: var(--ep-text-color-secondary);
+}
+.meta-divider {
+  color: var(--ep-border-color);
+}
+.confirm-badge {
+  color: var(--ep-color-warning);
+}
 .tool-action-button {
   width: 28px;
   height: 28px;
   padding: 0;
   border-radius: 6px;
   color: var(--ep-text-color-secondary);
-  transition: color 0.15s, background-color 0.15s;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
 }
 
 .tool-action-button :deep(svg) {

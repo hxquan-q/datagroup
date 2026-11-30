@@ -30,10 +30,11 @@ function validate() {
 
 defineExpose({
   validate: () => Promise.resolve(validate()),
-  getArgs: () => stripEmpty({
-    data_source_id: form.data_source_id,
-    statements: parseStatements(),
-  }),
+  getArgs: () =>
+    stripEmpty({
+      data_source_id: form.data_source_id,
+      statements: parseStatements(),
+    }),
 });
 </script>
 
@@ -51,7 +52,11 @@ defineExpose({
         <el-option v-for="ds in dataSources" :key="ds.id" :label="ds.name" :value="ds.id" />
       </el-select>
     </el-form-item>
-    <el-form-item :label="t('mcpService.toolTest.batchStatements')" required :error="errors.statementsText">
+    <el-form-item
+      :label="t('mcpService.toolTest.batchStatements')"
+      required
+      :error="errors.statementsText"
+    >
       <el-input
         v-model="form.statementsText"
         type="textarea"

@@ -1,8 +1,18 @@
 import { del, get, http, post, put } from "./http";
 
-export type AssistantContext = { subject_id?: string; mcp_service_id?: string; datasource_id?: string; table_id?: string };
+export type AssistantContext = {
+  subject_id?: string;
+  mcp_service_id?: string;
+  datasource_id?: string;
+  table_id?: string;
+};
 export type AssistantConversation = { id: string; title: string | null; updated_at: string };
-export type AssistantSource = { kind: "subject" | "metric" | "term"; id: string; label: string; subject_id: string };
+export type AssistantSource = {
+  kind: "subject" | "metric" | "term";
+  id: string;
+  label: string;
+  subject_id: string;
+};
 export type AssistantCell = string | number | boolean | null;
 export type AssistantResult = { columns: string[]; rows: AssistantCell[][]; truncated: boolean };
 export type AssistantQueryReference = { id: string; arguments: { metric: string } };
@@ -10,8 +20,12 @@ export type AssistantProposal = {
   id: string;
   status: "PENDING" | "APPLIED" | "REJECTED" | "SUPERSEDED";
   change: {
-    kind: "metric" | "term"; target_name: string; field: string;
-    current_value: string; proposed_value: string; reason: string;
+    kind: "metric" | "term";
+    target_name: string;
+    field: string;
+    current_value: string;
+    proposed_value: string;
+    reason: string;
   };
 };
 export type AssistantTurn = {
@@ -20,9 +34,15 @@ export type AssistantTurn = {
   reply: string | null;
   status: "RUNNING" | "SUCCEEDED" | "FAILED";
   proposals: AssistantProposal[];
-  artifacts: { sources: AssistantSource[]; results: AssistantResult[]; queries: AssistantQueryReference[] };
+  artifacts: {
+    sources: AssistantSource[];
+    results: AssistantResult[];
+    queries: AssistantQueryReference[];
+  };
 };
-type TurnRequest = { conversation_id: string } & ({ message: string; context?: AssistantContext } | { retry: true });
+type TurnRequest = { conversation_id: string } & (
+  { message: string; context?: AssistantContext } | { retry: true }
+);
 type TurnResult = { turn: AssistantTurn; llm_configured: boolean };
 type StreamEvent = { name: string; data: string };
 
@@ -42,12 +62,16 @@ export const cancelAssistantTurn = (id: string) => del<void>(`${conversationUrl(
 export const rerunAssistantQuery = (conversationId: string, turnId: string, queryId: string) =>
   post<AssistantResult[]>(
     `${conversationUrl(conversationId)}/turns/${encodeURIComponent(turnId)}/queries/${encodeURIComponent(queryId)}`,
-    undefined, undefined, CLIENT_TIMEOUT,
+    undefined,
+    undefined,
+    CLIENT_TIMEOUT,
   );
 export const decideAssistantProposal = (id: string, decision: "apply" | "reject") =>
   post<AssistantProposal>(`${root}/proposals/${encodeURIComponent(id)}/${decision}`);
 
-export async function* readAssistantEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<StreamEvent> {
+export async function* readAssistantEvents(
+  body: ReadableStream<Uint8Array>,
+): AsyncGenerator<StreamEvent> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let pending = "";
@@ -80,26 +104,32 @@ export async function* readAssistantEvents(body: ReadableStream<Uint8Array>): As
 }
 
 export async function streamAssistantTurn(
-  request: TurnRequest, controller: AbortController, onDelta: (text: string) => void, onTool?: (tool: string) => void,
+  request: TurnRequest,
+  controller: AbortController,
+  onDelta: (text: string) => void,
+  onTool?: (tool: string) => void,
 ) {
   const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT);
   try {
     const body = await http.post<unknown, ReadableStream<Uint8Array>>(`${root}/chat`, request, {
-      adapter: "fetch", responseType: "stream", signal: controller.signal, timeout: CLIENT_TIMEOUT,
+      adapter: "fetch",
+      responseType: "stream",
+      signal: controller.signal,
+      timeout: CLIENT_TIMEOUT,
       headers: { Accept: "text/event-stream" },
     });
     for await (const event of readAssistantEvents(body)) {
       if (event.name === "delta") onDelta((JSON.parse(event.data) as { text: string }).text);
       if (event.name === "status") onTool?.((JSON.parse(event.data) as { tool: string }).tool);
       if (event.name === "done") return JSON.parse(event.data) as TurnResult;
-      if (event.name === "failed") throw new Error((JSON.parse(event.data) as { message: string }).message);
+      if (event.name === "failed")
+        throw new Error((JSON.parse(event.data) as { message: string }).message);
     }
     throw new Error("Assistant stream ended without a result");
   } finally {
     clearTimeout(timer);
   }
 }
-
 
 export interface ProviderVO {
   id: string;
@@ -131,11 +161,25 @@ export function listProviders() {
   return get<ProviderVO[]>("/v1/assistant/admin/providers");
 }
 
-export function createProvider(data: { name: string; base_url: string; api_key: string; description?: string }) {
+export function createProvider(data: {
+  name: string;
+  base_url: string;
+  api_key: string;
+  description?: string;
+}) {
   return post<{ id: string }>("/v1/assistant/admin/providers", data);
 }
 
-export function updateProvider(id: string, data: Partial<{ name: string; base_url: string; api_key: string; enabled: boolean; description: string }>) {
+export function updateProvider(
+  id: string,
+  data: Partial<{
+    name: string;
+    base_url: string;
+    api_key: string;
+    enabled: boolean;
+    description: string;
+  }>,
+) {
   return put<{ id: string }>(`/v1/assistant/admin/providers/${id}`, data);
 }
 
@@ -152,7 +196,10 @@ export function listModels() {
 }
 
 export function createModel(providerId: string, modelName: string) {
-  return post<{ id: string }>("/v1/assistant/admin/models", { provider_id: providerId, model_name: modelName });
+  return post<{ id: string }>("/v1/assistant/admin/models", {
+    provider_id: providerId,
+    model_name: modelName,
+  });
 }
 
 export function setDefaultModel(id: string) {
@@ -167,7 +214,11 @@ export function getAssistantSettings() {
   return get<AssistantSettingsVO>("/v1/assistant/admin/settings");
 }
 
-export function updateAssistantSettings(data: { system_prompt: string | null; max_rounds: number | null; timeout_seconds: number | null }) {
+export function updateAssistantSettings(data: {
+  system_prompt: string | null;
+  max_rounds: number | null;
+  timeout_seconds: number | null;
+}) {
   return put("/v1/assistant/admin/settings", data);
 }
 

@@ -11,21 +11,14 @@ const { t } = useI18n();
 const systemStore = useSystemStore();
 
 const totalTables = computed(
-  () =>
-    props.data.data_sources?.reduce(
-      (sum, ds) => sum + (ds.tables?.length ?? 0),
-      0,
-    ) ?? 0,
+  () => props.data.data_sources?.reduce((sum, ds) => sum + (ds.tables?.length ?? 0), 0) ?? 0,
 );
 
 const totalTerms = computed(() => props.data.terms?.length ?? 0);
 
 const getDbTypeLabel = (type?: string) => {
   if (!type) return "";
-  return (
-    systemStore.supportedDatabaseTypes.find((item) => item.type === type)
-      ?.label || type
-  );
+  return systemStore.supportedDatabaseTypes.find((item) => item.type === type)?.label || type;
 };
 </script>
 
@@ -51,10 +44,7 @@ const getDbTypeLabel = (type?: string) => {
             {{ term.subject_name }}
           </span>
         </div>
-        <p
-          v-if="term.description"
-          class="text-sm mt-1 text-[var(--ep-text-color-secondary)]"
-        >
+        <p v-if="term.description" class="text-sm mt-1 text-[var(--ep-text-color-secondary)]">
           {{ term.description }}
         </p>
       </div>
@@ -84,8 +74,7 @@ const getDbTypeLabel = (type?: string) => {
               </el-tag>
             </div>
             <el-tag size="small" round
-              >{{ ds.tables.length }}
-              {{ t("mcpService.toolTest.tables") }}</el-tag
+              >{{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}</el-tag
             >
           </div>
           <div
@@ -103,8 +92,7 @@ const getDbTypeLabel = (type?: string) => {
               <code class="table-name shrink-0">
                 <span class="text-[var(--ep-text-color-placeholder)]">{{
                   tbl.schema ? tbl.schema + "." : ""
-                }}</span
-                >{{ tbl.table }}
+                }}</span>{{ tbl.table }}
               </code>
               <p
                 v-if="tbl.description"
@@ -112,13 +100,8 @@ const getDbTypeLabel = (type?: string) => {
               >
                 {{ tbl.description }}
               </p>
-              <div
-                v-if="tbl.aliases?.length"
-                class="flex items-center gap-1 shrink-0 flex-wrap"
-              >
-                <el-tag v-for="a in tbl.aliases" :key="a" size="small">{{
-                  a
-                }}</el-tag>
+              <div v-if="tbl.aliases?.length" class="flex items-center gap-1 shrink-0 flex-wrap">
+                <el-tag v-for="a in tbl.aliases" :key="a" size="small">{{ a }}</el-tag>
               </div>
             </div>
           </div>
