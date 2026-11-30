@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
-import ListCellText from "./ListCellText.vue";
+import ListCellText from "../ListCellText.vue";
 
 function render(value: unknown, mono = false) {
   return renderToString(createSSRApp(() => h(ListCellText, { value, mono })));
