@@ -222,7 +222,7 @@ public final class SqlAnalyzer {
         public <S> Void visit(Table table, S context) {
             String name = table.getUnquotedName();
             String schema = table.getUnquotedSchemaName();
-            if (name != null && !cteNames.contains(name)) {
+            if (name != null && (schema != null || !cteNames.contains(name))) {
                 refs.add(new TableRef(schema, name));
             }
             return null;

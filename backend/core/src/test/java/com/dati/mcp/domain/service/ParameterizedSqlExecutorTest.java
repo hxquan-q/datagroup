@@ -1,5 +1,8 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.datasource.repository.dao.TableInfoDAO;
+import com.dati.db.execution.QueryExecutionPipeline;
+import com.dati.db.execution.QueryTableRules;
 import com.dati.base.RequestContext;
 import com.dati.common.template.HandlebarsStyleParser;
 import com.dati.common.template.SqlRenderer;
@@ -80,7 +83,7 @@ class ParameterizedSqlExecutorTest {
         // mocks are injected by MockitoExtension before this runs
         executor = new ParameterizedSqlExecutor(
             scopeValidator, dataSourceService, new HandlebarsStyleParser(), new SqlRenderer(),
-            new SystemVariableResolver());
+            new SystemVariableResolver(), new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(mock(TableInfoDAO.class))));
     }
 
     @AfterEach
@@ -110,9 +113,9 @@ class ParameterizedSqlExecutorTest {
 
     private PreparedStatement mockStatementNoResults() throws SQLException {
         PreparedStatement stmt = mock(PreparedStatement.class);
-        when(stmt.getResultSet()).thenReturn(null);
-        when(stmt.getUpdateCount()).thenReturn(-1);
-        when(stmt.getMoreResults()).thenReturn(false);
+        var result = mock(java.sql.ResultSet.class);
+        when(result.getMetaData()).thenReturn(mock(java.sql.ResultSetMetaData.class));
+        when(stmt.executeQuery()).thenReturn(result);
         return stmt;
     }
 
@@ -177,7 +180,7 @@ class ParameterizedSqlExecutorTest {
     void execute_sqlException_mappedToSqlExecutionError() throws SQLException {
         when(dataSourceService.getDataSourceInternal("ds-1")).thenReturn(Optional.of(dataSource()));
         PreparedStatement stmt = mock(PreparedStatement.class);
-        when(stmt.execute()).thenThrow(new SQLException("boom"));
+        when(stmt.executeQuery()).thenThrow(new SQLException("boom"));
         Connection conn = mock(Connection.class);
         when(conn.prepareStatement(anyString())).thenReturn(stmt);
 
@@ -187,7 +190,7 @@ class ParameterizedSqlExecutorTest {
             Map.of(), List.of());
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(eq("ds-1"), any(JdbcConnector.class))).thenReturn(conn);
 
             assertThatThrownBy(() -> executor.execute(ctx))
                 .isInstanceOf(ToolExecuteException.class)
@@ -216,7 +219,7 @@ class ParameterizedSqlExecutorTest {
             Map.of(), List.of());
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(eq("ds-1"), any(JdbcConnector.class))).thenReturn(conn);
 
             ToolTestData data = executor.execute(ctx);
 
@@ -243,7 +246,7 @@ class ParameterizedSqlExecutorTest {
             Map.of(), List.of());
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(eq("ds-1"), any(JdbcConnector.class))).thenReturn(conn);
 
             ToolTestData data = executor.execute(ctx);
 
@@ -269,7 +272,7 @@ class ParameterizedSqlExecutorTest {
             Map.of(), List.of());
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(eq("ds-1"), any(JdbcConnector.class))).thenReturn(conn);
 
             ToolTestData data = executor.execute(ctx);
 
@@ -299,7 +302,7 @@ class ParameterizedSqlExecutorTest {
             Map.of("_user.id", "hacker-injected-id"), List.of());
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(eq("ds-1"), any(JdbcConnector.class))).thenReturn(conn);
 
             ToolTestData data = executor.execute(ctx);
 
@@ -398,7 +401,7 @@ class ParameterizedSqlExecutorTest {
             "svc-1", McpToolType.PARAMETERIZED_SQL, cfg, Map.of(), List.of());
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(eq("ds-1"), any(JdbcConnector.class))).thenReturn(conn);
 
             SqlExecution exec = (SqlExecution) executor.execute(ctx);
 
@@ -423,7 +426,7 @@ class ParameterizedSqlExecutorTest {
             "svc-1", McpToolType.PARAMETERIZED_SQL, cfg, Map.of("genre_name", "Rock"), List.of());
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(eq("ds-1"), any(JdbcConnector.class))).thenReturn(conn);
 
             SqlExecution exec = (SqlExecution) executor.execute(ctx);
 
@@ -448,7 +451,7 @@ class ParameterizedSqlExecutorTest {
             "svc-1", McpToolType.PARAMETERIZED_SQL, cfg, Map.of(), List.of());
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(eq("ds-1"), any(JdbcConnector.class))).thenReturn(conn);
 
             SqlExecution exec = (SqlExecution) executor.execute(ctx);
 
@@ -471,7 +474,7 @@ class ParameterizedSqlExecutorTest {
             Map.of(), List.of());
 
         try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
-            hpm.when(() -> HikariPoolManager.getConnection(any(JdbcConnector.class))).thenReturn(conn);
+            hpm.when(() -> HikariPoolManager.getQueryConnection(eq("ds-1"), any(JdbcConnector.class))).thenReturn(conn);
 
             ToolTestData data = executor.execute(ctx);
 

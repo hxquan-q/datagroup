@@ -1,6 +1,5 @@
 package com.dati.mcp.domain.service;
 
-import net.sf.jsqlparser.expression.BinaryExpression;
 import net.sf.jsqlparser.expression.DateValue;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.JdbcParameter;
@@ -14,6 +13,10 @@ import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.statement.select.FromItem;
+import net.sf.jsqlparser.statement.select.ParenthesedFromItem;
+import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.util.TablesNamesFinder;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -21,6 +24,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Time-window enforcement for large tables: a SELECT touching a rule-marked table must
@@ -65,6 +69,58 @@ public final class TimeWindowEnforcer {
             }
         }
         return violations;
+    }
+
+    public static List<Violation> checkSelect(Statement statement, List<?> params, Map<String, Rule> rules) {
+        if (rules.isEmpty()) return List.of();
+        var violations = new ArrayList<Violation>();
+        new TablesNamesFinder<Void>() {
+            @Override
+            public <S> Void visit(PlainSelect select, S context) {
+                var sources = new ArrayList<FromItem>();
+                addSources(select.getFromItem(), sources);
+                if (select.getJoins() != null) {
+                    select.getJoins().forEach(join -> addSources(join.getRightItem(), sources));
+                }
+                for (var source : sources) {
+                    if (!(source instanceof Table table)) continue;
+                    var name = table.getUnquotedName();
+                    if (name == null) continue;
+                    var rule = rules.get(name.toLowerCase(java.util.Locale.ROOT));
+                    if (rule == null) continue;
+                    String qualifier = table.getAlias() == null ? name : table.getAlias().getUnquotedName();
+                    var filter = scan(select.getWhere(), expression -> {
+                        if (!(expression instanceof Column column) ||
+                            !rule.timeColumn().equalsIgnoreCase(column.getUnquotedColumnName())) return false;
+                        if (column.getTable() == null) return sources.size() == 1;
+                        return qualifier.equalsIgnoreCase(column.getTable().getUnquotedName());
+                    }, params);
+                    if (!bounded(filter, rule.maxRangeDays(), true)) {
+                        String detail = rule.maxRangeDays() == null ? "a bounded range"
+                            : "a bounded range of at most " + rule.maxRangeDays() + " days";
+                        violations.add(new Violation(rule.tableName(), rule.timeColumn(), detail));
+                    }
+                }
+                return super.visit(select, context);
+            }
+        }.getTables(statement);
+        return violations;
+    }
+
+    private static void addSources(FromItem item, List<FromItem> sources) {
+        if (item instanceof ParenthesedFromItem group) {
+            addSources(group.getFromItem(), sources);
+            if (group.getJoins() != null) group.getJoins().forEach(join -> addSources(join.getRightItem(), sources));
+        } else if (item != null) {
+            sources.add(item);
+        }
+    }
+
+    private static boolean bounded(long[] filter, Integer maxRangeDays, boolean requireKnownWidth) {
+        if (filter[0] != 1 || filter[1] != 1) return false;
+        if (maxRangeDays == null) return true;
+        if (filter[2] == Long.MIN_VALUE || filter[3] == Long.MIN_VALUE) return !requireKnownWidth;
+        return filter[3] - filter[2] <= maxRangeDays * 86_400L;
     }
 
     private static void collectWheres(Statement statement, List<Expression> out) {
@@ -117,7 +173,7 @@ public final class TimeWindowEnforcer {
         long lowerSec = Long.MIN_VALUE;
         long upperSec = Long.MIN_VALUE;
         for (Expression where : wheres) {
-            long[] found = scan(where, timeColumn, params);
+            long[] found = scan(where, expression -> isTimeColumn(expression, timeColumn), params);
             if (found[0] == 1) {
                 hasLower = true;
                 if (found[2] != Long.MIN_VALUE) {
@@ -145,18 +201,18 @@ public final class TimeWindowEnforcer {
      * Scans an expression tree for comparisons on the time column.
      * Returns [hasLower(1/0), hasUpper(1/0), lowerEpochSecOrMIN, upperEpochSecOrMIN].
      */
-    private static long[] scan(Expression expr, String timeColumn, List<?> params) {
+    private static long[] scan(Expression expr, Predicate<Expression> timeColumn, List<?> params) {
         long[] result = {0, 0, Long.MIN_VALUE, Long.MIN_VALUE};
         scanInto(expr, timeColumn, result, params);
         return result;
     }
 
-    private static void scanInto(Expression expr, String timeColumn, long[] result, List<?> params) {
+    private static void scanInto(Expression expr, Predicate<Expression> timeColumn, long[] result, List<?> params) {
         if (expr == null) {
             return;
         }
         if (expr instanceof ComparisonOperator cmp) {
-            if (isTimeColumn(cmp.getLeftExpression(), timeColumn)) {
+            if (timeColumn.test(cmp.getLeftExpression())) {
                 String op = cmp.getStringExpression();
                 Long literal = literalEpochSeconds(cmp.getRightExpression(), params);
                 if (">=".equals(op) || ">".equals(op)) {
@@ -175,7 +231,7 @@ public final class TimeWindowEnforcer {
             if (between.isNot()) {
                 return;
             }
-            if (isTimeColumn(between.getLeftExpression(), timeColumn)) {
+            if (timeColumn.test(between.getLeftExpression())) {
                 result[0] = 1;
                 result[1] = 1;
                 Long lo = literalEpochSeconds(between.getBetweenExpressionStart(), params);
@@ -196,7 +252,7 @@ public final class TimeWindowEnforcer {
             // bounds under OR do not constrain every row, so they never qualify
             return;
         }
-        if (expr instanceof BinaryExpression binary) {
+        if (expr instanceof net.sf.jsqlparser.expression.operators.conditional.AndExpression binary) {
             scanInto(binary.getLeftExpression(), timeColumn, result, params);
             scanInto(binary.getRightExpression(), timeColumn, result, params);
         }

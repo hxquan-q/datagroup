@@ -61,6 +61,7 @@ export interface SampleData {
   columns: string[];
   rows: any[][];
   masked_columns?: string[];
+  truncated?: boolean;
 }
 
 export interface BatchExecution {

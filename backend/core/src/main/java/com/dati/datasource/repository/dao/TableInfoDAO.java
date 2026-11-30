@@ -24,6 +24,14 @@ public interface TableInfoDAO extends JpaRepository<TableInfoPO, String> {
                                                    @Param("keyword") String keyword,
                                                    Pageable pageable);
     List<TableInfoPO> findByDataSourceId(String dataSourceId);
+    @Query("""
+            SELECT t FROM TableInfoPO t
+            WHERE t.dataSourceId = :dataSourceId
+              AND (t.timeWindowRequired = true OR (:freeSql = true AND t.sqlBlocked = true))
+            """)
+    List<TableInfoPO> findQueryGuardrailTables(@Param("dataSourceId") String dataSourceId,
+                                              @Param("freeSql") boolean freeSql);
+
     List<TableInfoPO> findByDataSourceIdAndSchema(String dataSourceId, String schema);
     Optional<TableInfoPO> findFirstByDataSourceIdAndSchemaAndNameIgnoreCase(
             String dataSourceId, String schema, String name);

@@ -1775,6 +1775,7 @@ export interface components {
             columns?: string[];
             rows?: unknown[][];
             maskedColumns?: string[];
+            truncated?: boolean;
         });
         SearchHit: {
             type: "SearchHit";
