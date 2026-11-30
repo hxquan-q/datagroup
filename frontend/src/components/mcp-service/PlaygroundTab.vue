@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { FlaskConical, RotateCcw } from "@lucide/vue";
+import { Check, Copy, FlaskConical, RotateCcw } from "@lucide/vue";
 import { notifyError } from "~/api/http";
 import {
   streamPlaygroundChat,
@@ -119,6 +119,28 @@ function handleStop() {
 function handleReset() {
   turns.value = [];
 }
+
+const copiedTurnId = ref(0);
+async function handleCopy(turn: ChatTurn) {
+  try {
+    await navigator.clipboard.writeText(turn.content);
+    copiedTurnId.value = turn.id;
+    window.setTimeout(() => { if (copiedTurnId.value === turn.id) copiedTurnId.value = 0; }, 1500);
+  } catch { /* clipboard unavailable */ }
+}
+
+function handleRetry(turnIdx: number) {
+  if (sending.value) return;
+  // Resend the closest preceding user message, dropping everything after it.
+  for (let i = turnIdx - 1; i >= 0; i--) {
+    if (turns.value[i].role === "user") {
+      const text = turns.value[i].content;
+      turns.value = turns.value.slice(0, i);
+      handleSend(text);
+      return;
+    }
+  }
+}
 </script>
 
 <template>
@@ -141,7 +163,7 @@ function handleReset() {
           </div>
         </ConversationEmptyState>
 
-        <template v-for="turn in turns" :key="turn.id">
+        <template v-for="(turn, turnIdx) in turns" :key="turn.id">
           <Message :from="turn.role">
             <MessageContent>
               <template v-if="turn.role === 'assistant'">
@@ -156,9 +178,18 @@ function handleReset() {
                   </ToolContent>
                 </Tool>
                 <MessageResponse v-if="turn.content" :content="turn.content" />
-                <p v-if="turn.stats" class="mt-2 text-[11px] text-muted-foreground">
-                  {{ t("playground.statsLine", { tools: turn.stats.tools, seconds: turn.stats.seconds }) }}
-                </p>
+                <div v-if="turn.content && turn.stats" class="mt-2 flex items-center gap-1 text-muted-foreground">
+                  <button type="button" class="p-1 rounded hover:text-foreground cursor-pointer" :aria-label="t('playground.copy')" @click="handleCopy(turn)">
+                    <Check v-if="copiedTurnId === turn.id" :size="13" />
+                    <Copy v-else :size="13" />
+                  </button>
+                  <button type="button" class="p-1 rounded hover:text-foreground cursor-pointer" :aria-label="t('playground.retry')" @click="handleRetry(turnIdx)">
+                    <RotateCcw :size="13" />
+                  </button>
+                  <span class="ml-2 text-[11px] tabular-nums">
+                    {{ t("playground.statsLine", { tools: turn.stats.tools, seconds: turn.stats.seconds }) }}
+                  </span>
+                </div>
               </template>
               <template v-else>{{ turn.content }}</template>
             </MessageContent>

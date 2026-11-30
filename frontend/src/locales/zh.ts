@@ -775,6 +775,8 @@ export default {
   },
 
   playground: {
+    copy: "复制",
+    retry: "重试",
     stop: "停止",
     stopped: "（已停止生成）",
     statsLine: "调用 {tools} 个工具 · 耗时 {seconds}s",
