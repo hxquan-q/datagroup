@@ -11,7 +11,12 @@ const { t } = useI18n();
     <div v-if="data.masked_columns?.length" class="masked-hint">
       {{ t("mcpService.toolTest.maskedHint", { columns: data.masked_columns.join(", ") }) }}
     </div>
-    <el-table :data="data.rows.map((r) => Object.fromEntries(r.map((v, i) => [String(i), v])))" border size="small" max-height="430">
+    <el-table
+      :data="data.rows.map((r) => Object.fromEntries(r.map((v, i) => [String(i), v])))"
+      border
+      size="small"
+      max-height="430"
+    >
       <el-table-column
         v-for="(col, i) in data.columns"
         :key="col"

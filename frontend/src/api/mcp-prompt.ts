@@ -30,14 +30,35 @@ export function listPrompts(serviceId: string, signal?: AbortSignal): Promise<Mc
   return get(`/v1/mcp-services/${encodeURIComponent(serviceId)}/prompts`, undefined, signal);
 }
 
-export function createPrompt(serviceId: string, body: McpPromptPayload, signal?: AbortSignal): Promise<IdResponse> {
+export function createPrompt(
+  serviceId: string,
+  body: McpPromptPayload,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
   return post(`/v1/mcp-services/${encodeURIComponent(serviceId)}/prompts`, body, signal);
 }
 
-export function updatePrompt(serviceId: string, promptId: string, body: McpPromptPayload, signal?: AbortSignal): Promise<IdResponse> {
-  return put(`/v1/mcp-services/${encodeURIComponent(serviceId)}/prompts/${encodeURIComponent(promptId)}`, body, signal);
+export function updatePrompt(
+  serviceId: string,
+  promptId: string,
+  body: McpPromptPayload,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
+  return put(
+    `/v1/mcp-services/${encodeURIComponent(serviceId)}/prompts/${encodeURIComponent(promptId)}`,
+    body,
+    signal,
+  );
 }
 
-export function deletePrompt(serviceId: string, promptId: string, signal?: AbortSignal): Promise<IdResponse> {
-  return del(`/v1/mcp-services/${encodeURIComponent(serviceId)}/prompts/${encodeURIComponent(promptId)}`, undefined, signal);
+export function deletePrompt(
+  serviceId: string,
+  promptId: string,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
+  return del(
+    `/v1/mcp-services/${encodeURIComponent(serviceId)}/prompts/${encodeURIComponent(promptId)}`,
+    undefined,
+    signal,
+  );
 }

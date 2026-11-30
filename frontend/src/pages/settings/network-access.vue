@@ -30,9 +30,12 @@ const serviceCode = ref("");
 const result = ref<ConnectivityResult>();
 const interfaces = computed(() => groupNetworkInterfaces(settings.value?.interfaces ?? []));
 const interfaceTagTones = { LOOPBACK: "neutral", LAN: "success", CONTAINER: "primary" } as const;
-const dirty = computed(() => settings.value != null
-  && (publicBaseUrl.value.trim() !== (settings.value.public_base_url ?? "")
-    || accessScope.value !== settings.value.access_scope));
+const dirty = computed(
+  () =>
+    settings.value != null &&
+    (publicBaseUrl.value.trim() !== (settings.value.public_base_url ?? "") ||
+      accessScope.value !== settings.value.access_scope),
+);
 
 function syncSettings(value: NetworkAccessSettings) {
   settings.value = value;
@@ -47,7 +50,10 @@ onMounted(async () => {
       denied.value = true;
       return;
     }
-    const [current, published] = await Promise.all([getNetworkAccess(), listMcpServices(1, 100, undefined, "PUBLISHED")]);
+    const [current, published] = await Promise.all([
+      getNetworkAccess(),
+      listMcpServices(1, 100, undefined, "PUBLISHED"),
+    ]);
     syncSettings(current);
     services.value = published.data;
     serviceCode.value = services.value[0]?.code ?? "";
@@ -62,10 +68,12 @@ async function save() {
   if (!dirty.value || saving.value || checking.value) return;
   saving.value = true;
   try {
-    syncSettings(await saveNetworkAccess({
-      public_base_url: publicBaseUrl.value.trim() || null,
-      access_scope: accessScope.value,
-    }));
+    syncSettings(
+      await saveNetworkAccess({
+        public_base_url: publicBaseUrl.value.trim() || null,
+        access_scope: accessScope.value,
+      }),
+    );
     result.value = undefined;
     ElMessage.success(t("networkAccess.saved"));
   } catch (error) {
@@ -102,20 +110,39 @@ async function check() {
             <Globe :size="18" aria-hidden="true" />
             {{ t("networkAccess.advertisedAddress") }}
           </h2>
-          <el-form class="flex flex-1 flex-col gap-4" label-position="top" :disabled="saving || checking" @submit.prevent="save">
+          <el-form
+            class="flex flex-1 flex-col gap-4"
+            label-position="top"
+            :disabled="saving || checking"
+            @submit.prevent="save"
+          >
             <el-form-item class="!mb-0" :label="t('networkAccess.baseUrl')">
               <el-input v-model="publicBaseUrl" maxlength="255" clearable />
             </el-form-item>
             <el-form-item class="!mb-0" :label="t('networkAccess.scope')">
               <el-select v-model="accessScope" class="w-full">
-                <el-option v-for="scope in scopes" :key="scope" :label="t(`networkAccess.accessScope.${scope}`)" :value="scope" />
+                <el-option
+                  v-for="scope in scopes"
+                  :key="scope"
+                  :label="t(`networkAccess.accessScope.${scope}`)"
+                  :value="scope"
+                />
               </el-select>
             </el-form-item>
             <div class="settings-actions">
-              <el-button class="cursor-pointer" type="primary" native-type="submit" :disabled="!dirty" :loading="saving">
+              <el-button
+                class="cursor-pointer"
+                type="primary"
+                native-type="submit"
+                :disabled="!dirty"
+                :loading="saving"
+              >
                 {{ t("common.save") }}
               </el-button>
-              <span v-if="dirty" class="flex items-center gap-1 text-xs font-medium text-[var(--ep-color-warning)]">
+              <span
+                v-if="dirty"
+                class="flex items-center gap-1 text-xs font-medium text-[var(--ep-color-warning)]"
+              >
                 <CircleAlert :size="14" aria-hidden="true" />
                 {{ t("common.unsavedChanges") }}
               </span>
@@ -129,22 +156,44 @@ async function check() {
           </h2>
           <el-form class="flex flex-1 flex-col gap-4" label-position="top" @submit.prevent="check">
             <el-form-item class="!mb-0" :label="t('networkAccess.service')">
-              <el-select v-model="serviceCode" class="w-full" :disabled="checking" :no-data-text="t('networkAccess.noServices')" @change="result = undefined">
-                <el-option v-for="service in services" :key="service.code" :label="service.name" :value="service.code" />
+              <el-select
+                v-model="serviceCode"
+                class="w-full"
+                :disabled="checking"
+                :no-data-text="t('networkAccess.noServices')"
+                @change="result = undefined"
+              >
+                <el-option
+                  v-for="service in services"
+                  :key="service.code"
+                  :label="service.name"
+                  :value="service.code"
+                />
               </el-select>
             </el-form-item>
             <div role="status">
               <div v-if="result" class="probe-result">
                 <span class="network-tag" :data-tone="result.reachable ? 'success' : 'danger'">
-                  {{ t(result.reachable ? "networkAccess.reachable" : "networkAccess.unreachable") }}
+                  {{
+                    t(result.reachable ? "networkAccess.reachable" : "networkAccess.unreachable")
+                  }}
                 </span>
                 <span v-if="result.status != null" class="font-mono">HTTP {{ result.status }}</span>
-                <span v-if="result.latency_ms != null">{{ t("networkAccess.latency", { ms: result.latency_ms }) }}</span>
-                <span v-if="result.failure" class="basis-full">{{ t(`networkAccess.failure.${result.failure}`) }}</span>
+                <span v-if="result.latency_ms != null">{{
+                  t("networkAccess.latency", { ms: result.latency_ms })
+                }}</span>
+                <span v-if="result.failure" class="basis-full">{{
+                  t(`networkAccess.failure.${result.failure}`)
+                }}</span>
               </div>
             </div>
             <div class="settings-actions">
-              <el-button class="cursor-pointer" native-type="submit" :disabled="!serviceCode || dirty || saving" :loading="checking">
+              <el-button
+                class="cursor-pointer"
+                native-type="submit"
+                :disabled="!serviceCode || dirty || saving"
+                :loading="checking"
+              >
                 {{ t("networkAccess.check") }}
               </el-button>
             </div>
@@ -167,8 +216,14 @@ async function check() {
           </div>
         </dl>
         <div>
-          <h3 id="interfaces-title" class="m-0 mb-3 text-base font-semibold">{{ t("networkAccess.interfaces") }}</h3>
-          <table v-if="interfaces.length" class="interfaces-table" aria-labelledby="interfaces-title">
+          <h3 id="interfaces-title" class="m-0 mb-3 text-base font-semibold">
+            {{ t("networkAccess.interfaces") }}
+          </h3>
+          <table
+            v-if="interfaces.length"
+            class="interfaces-table"
+            aria-labelledby="interfaces-title"
+          >
             <thead>
               <tr>
                 <th scope="col" class="w-[24%]">{{ t("networkAccess.interfaceName") }}</th>
@@ -180,8 +235,16 @@ async function check() {
               <tr v-for="row in interfaces" :key="`${row.kind}:${row.name}`">
                 <th scope="row" class="break-all font-medium">{{ row.name }}</th>
                 <td>
-                  <ul class="m-0 list-none space-y-1 p-0 font-mono text-xs text-[var(--ep-text-color-secondary)]">
-                    <li v-for="address in row.addresses" :key="address" class="break-all select-all">{{ address }}</li>
+                  <ul
+                    class="m-0 list-none space-y-1 p-0 font-mono text-xs text-[var(--ep-text-color-secondary)]"
+                  >
+                    <li
+                      v-for="address in row.addresses"
+                      :key="address"
+                      class="break-all select-all"
+                    >
+                      {{ address }}
+                    </li>
                   </ul>
                 </td>
                 <td>

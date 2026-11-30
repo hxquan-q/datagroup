@@ -46,7 +46,13 @@ const initForm = () => {
   form.timeout = cfg?.timeout ?? 30;
 };
 
-watch(() => props.modelValue, (v) => { if (v) initForm(); }, { immediate: true });
+watch(
+  () => props.modelValue,
+  (v) => {
+    if (v) initForm();
+  },
+  { immediate: true },
+);
 
 const handleSave = async () => {
   saving.value = true;
@@ -82,7 +88,6 @@ const handleSave = async () => {
     saving.value = false;
   }
 };
-
 </script>
 
 <template>
@@ -111,7 +116,9 @@ const handleSave = async () => {
 
     <template #footer>
       <el-button @click="emit('update:modelValue', false)">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="saving" @click="handleSave">{{ t("common.save") }}</el-button>
+      <el-button type="primary" :loading="saving" @click="handleSave">{{
+        t("common.save")
+      }}</el-button>
     </template>
   </el-dialog>
 </template>

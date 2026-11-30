@@ -1,13 +1,19 @@
 export default {
   home: {
     taskFlow: {
-      title: "Workspace overview", setup: "Setup workflow", connect: "Connect a data source",
-      model: "Configure semantics", publish: "Test and publish",
+      title: "Workspace overview",
+      setup: "Setup workflow",
+      connect: "Connect a data source",
+      model: "Configure semantics",
+      publish: "Test and publish",
       publishDetail: "Run validation and publish an MCP service for AI clients.",
-      progress: "{count} of 3 complete", activity: "Recent activity", noActivity: "No workspace activity yet",
+      progress: "{count} of 3 complete",
+      activity: "Recent activity",
+      noActivity: "No workspace activity yet",
     },
     heroTitle: "Bring Databases to AI Agents",
-    heroDesc: "Turn databases into secure, semantically enriched MCP servers — enabling agents to flexibly analyze and maintain data.",
+    heroDesc:
+      "Turn databases into secure, semantically enriched MCP servers — enabling agents to flexibly analyze and maintain data.",
     brandTagline: "Intelligent Data Q&A Platform",
     docLink: "View Documentation",
     consoleLabel: "Semantic Data Console",
@@ -19,26 +25,28 @@ export default {
     noServiceTitle: "No MCP service yet",
     noServiceHint: "Connect a data source to create one",
     onboarding: {
-    step1: "Connect data source",
-    step1Desc: "Add and verify the MES database connection",
-    step2: "Configure subject scope",
-    step2Desc: "Choose tables, relations, and business terms",
-    step3: "Define metrics and validation",
-    step3Desc: "Create governed metrics and regression cases",
-    step4: "Publish MCP service",
-    step4Desc: "Publish and copy the client connection config",
-    done: "Done",
-    pending: "Pending",
-  },
+      step1: "Connect data source",
+      step1Desc: "Add and verify the MES database connection",
+      step2: "Configure subject scope",
+      step2Desc: "Choose tables, relations, and business terms",
+      step3: "Define metrics and validation",
+      step3Desc: "Create governed metrics and regression cases",
+      step4: "Publish MCP service",
+      step4Desc: "Publish and copy the client connection config",
+      done: "Done",
+      pending: "Pending",
+    },
 
-  workflow: {
+    workflow: {
       title: "Get Started",
       step1Title: "Connect Data Sources",
-      step1Desc: "Connect mainstream databases to sync and manage table, column, and value metadata",
+      step1Desc:
+        "Connect mainstream databases to sync and manage table, column, and value metadata",
       step2Title: "Organize Data Subjects",
       step2Desc: "Scope tables by business domain and maintain business terms",
       step3Title: "Generate & Publish MCP Services",
-      step3Desc: "Built-in tools for metadata search, SQL execution, and schema updates, plus custom SQL tools and prompts",
+      step3Desc:
+        "Built-in tools for metadata search, SQL execution, and schema updates, plus custom SQL tools and prompts",
       countUnit: "{count} total",
     },
     stats: {
@@ -52,9 +60,11 @@ export default {
     },
     features: {
       security: "Security & Governance",
-      securityDesc: "User-level permissions & data scope isolation · Granular SQL operation controls",
+      securityDesc:
+        "User-level permissions & data scope isolation · Granular SQL operation controls",
       semanticPrecision: "Semantic Precision",
-      semanticPrecisionDesc: "Ground models in business semantics for accurate SQL · Parameterized SQL for complex scenarios",
+      semanticPrecisionDesc:
+        "Ground models in business semantics for accurate SQL · Parameterized SQL for complex scenarios",
       flexibleIntegration: "Flexible Integration",
       flexibleIntegrationDesc: "Streamable HTTP MCP services · Seamless connection to any MCP host",
     },
@@ -138,7 +148,7 @@ export default {
     operationFailed: "Operation failed",
     copySuccess: "Copied to clipboard",
     copyFailed: "Copy failed",
-    confirmDelete: "Are you sure you want to delete \"{name}\"?",
+    confirmDelete: 'Are you sure you want to delete "{name}"?',
 
     // Form Placeholders
     placeholder: {
@@ -178,7 +188,7 @@ export default {
       help: "Help",
     },
     side: {
-    playground: "Proving Ground",
+      playground: "Proving Ground",
       overview: "Overview",
       workspace: "Workspace",
       expand: "Expand",
@@ -263,8 +273,8 @@ export default {
     noSubject: "No subjects yet",
     noTables: "No linked tables",
     noTerms: "No terms yet",
-    removeTableConfirm: "Are you sure you want to remove table \"{name}\"?",
-    removeTermConfirm: "Are you sure you want to delete term \"{name}\"?",
+    removeTableConfirm: 'Are you sure you want to remove table "{name}"?',
+    removeTermConfirm: 'Are you sure you want to delete term "{name}"?',
     removeRelationConfirm: "Are you sure you want to remove this link?",
 
     // Success Messages
@@ -278,7 +288,8 @@ export default {
     addRelationResult: "{added} linked, {skipped} duplicates skipped",
     removeRelationSuccess: "Link removed successfully",
     validationTab: "Validation Cases",
-    validationEmpty: "Validation cases will live here after the metric regression suite is configured",
+    validationEmpty:
+      "Validation cases will live here after the metric regression suite is configured",
   },
 
   assistant: {
@@ -304,7 +315,8 @@ export default {
   },
   assistantSettings: {
     title: "AI Assistant Settings",
-    subtitle: "Manage model providers, the default model, and assistant behavior. Database configuration takes precedence over environment variables.",
+    subtitle:
+      "Manage model providers, the default model, and assistant behavior. Database configuration takes precedence over environment variables.",
     effective: "Effective",
     notConfigured: "Not configured",
     sourceDb: "from database configuration",
@@ -329,10 +341,12 @@ export default {
     testSuccess: "Connected, {count} models discovered",
     testFailed: "Connection test failed",
     noModels: "No models yet",
-    emptyProviders: "No model providers configured yet. Once added, the assistant uses the database configuration.",
+    emptyProviders:
+      "No model providers configured yet. Once added, the assistant uses the database configuration.",
     deleteProviderConfirm: "Deleting a provider also deletes all its models. Continue?",
     systemPrompt: "Custom system prompt",
-    systemPromptPlaceholder: "Operator instructions appended to the built-in prompt, e.g. answer style or forbidden actions",
+    systemPromptPlaceholder:
+      "Operator instructions appended to the built-in prompt, e.g. answer style or forbidden actions",
     maxRounds: "Max tool rounds",
     timeout: "Timeout (seconds)",
   },
@@ -346,7 +360,8 @@ export default {
     untitled: "Untitled",
     callingTool: "Calling {tool}…",
     close: "Close",
-    empty: "Ask me anything about business semantics: explain a metric definition, or revise descriptions and aliases. Every change requires your confirmation before it is saved.",
+    empty:
+      "Ask me anything about business semantics: explain a metric definition, or revise descriptions and aliases. Every change requires your confirmation before it is saved.",
     placeholder: "Type a message, Enter to send",
     send: "Send",
     confirm: "Confirm",
@@ -356,7 +371,8 @@ export default {
     applying: "Saving",
     metric: "Metric",
     term: "Term",
-    notConfigured: "No assistant model is configured. Ask an administrator to check the assistant settings.",
+    notConfigured:
+      "No assistant model is configured. Ask an administrator to check the assistant settings.",
     suggestion1: "How is first pass yield calculated?",
     suggestion2: "Help me improve metric descriptions",
     suggestion3: "What business terms exist?",
@@ -364,7 +380,8 @@ export default {
     noHistory: "No saved conversations yet.",
     rename: "Rename conversation",
     delete: "Delete conversation",
-    deleteWarning: "This permanently deletes this conversation and its messages. Applied changes are not undone.",
+    deleteWarning:
+      "This permanently deletes this conversation and its messages. Applied changes are not undone.",
     titleLabel: "Conversation title",
     titleInvalid: "Enter a title between 1 and 120 characters.",
     message: "Message",
@@ -383,10 +400,22 @@ export default {
     truncated: "Only a preview of the results is shown.",
     chart: "{measure} · first 12 rows",
     prompts: {
-      subject: { first: "What metrics are in this subject?", second: "Explain the business terms in this subject" },
-      service: { first: "What metrics can this service query?", second: "Help me run a governed metric query" },
-      datasource: { first: "What subjects use this data source?", second: "What metrics are defined for this data source?" },
-      table: { first: "Which subjects include this table?", second: "What business terms are defined for subjects using this table?" },
+      subject: {
+        first: "What metrics are in this subject?",
+        second: "Explain the business terms in this subject",
+      },
+      service: {
+        first: "What metrics can this service query?",
+        second: "Help me run a governed metric query",
+      },
+      datasource: {
+        first: "What subjects use this data source?",
+        second: "What metrics are defined for this data source?",
+      },
+      table: {
+        first: "Which subjects include this table?",
+        second: "What business terms are defined for subjects using this table?",
+      },
     },
   },
   dbtImport: {
@@ -406,7 +435,8 @@ export default {
     counts: "{items} items · {selected} selected",
     selectItem: "Select {name}",
     confirmTitle: "Apply to subject draft?",
-    confirmBody: "Apply {count} selected items, including {replacing} updates. This will not publish the draft.",
+    confirmBody:
+      "Apply {count} selected items, including {replacing} updates. This will not publish the draft.",
     applySelected: "Apply selected",
     applied: "Applied {count} items to the subject draft.",
     kinds: {
@@ -445,7 +475,8 @@ export default {
       AMBIGUOUS_ENTITY: "More than one join is possible:",
       SELF_RELATION: "Self-joins are not supported:",
       EXISTING_JOIN_CONFLICT: "An incompatible relation already joins these tables:",
-      UNSUPPORTED_MODEL_REFERENCE: "Use a literal table name, schema.table or ref('table'); Jinja and SQL are not executed:",
+      UNSUPPORTED_MODEL_REFERENCE:
+        "Use a literal table name, schema.table or ref('table'); Jinja and SQL are not executed:",
       UNBOUND_TABLE: "Expected one matching table attached to the subject:",
       UNSUPPORTED_EXPRESSION: "Use a literal column name or count of 1:",
       UNBOUND_COLUMN: "Column is missing from the bound table:",
@@ -462,7 +493,8 @@ export default {
     joinFanOut: "This relationship can multiply fact rows and cannot be used for aggregation.",
     joinInvalidColumn: "A join column is not a supported unquoted SQL identifier.",
     title: "Metrics",
-    subtitle: "Maintain governed business metrics with stable codes, owners, grains, dimensions, and executable SQL definitions",
+    subtitle:
+      "Maintain governed business metrics with stable codes, owners, grains, dimensions, and executable SQL definitions",
     createTitle: "Create Metric",
     editTitle: "Edit Metric",
     createButton: "New Metric",
@@ -507,7 +539,8 @@ export default {
     descriptionPlaceholder: "Business meaning, numerator/denominator, and usage boundary",
     basicRequired: "Please fill in metric code and name",
     sqlRequired: "Please provide the metric SQL template",
-    definitionRequired: "Provide either a custom SQL template or a complete structured metric definition",
+    definitionRequired:
+      "Provide either a custom SQL template or a complete structured metric definition",
     dimensionMappingRequired: "Each dimension mapping requires logical name, table, and column",
     parametersInvalid: "Parameters must be a valid JSON array",
     parameterTypeRequired: "Each parameter requires a non-empty name and type",
@@ -515,17 +548,18 @@ export default {
     createSuccess: "Metric created successfully",
     updateSuccess: "Metric updated successfully",
     deleteSuccess: "Metric deleted successfully",
-    deleteConfirm: "Delete metric \"{name}\"?",
+    deleteConfirm: 'Delete metric "{name}"?',
   },
-
 
   relation: {
     title: "Table Relations",
-    subtitle: "Maintain reviewed fact-to-dimension join keys and cardinality for semantic execution and validation",
+    subtitle:
+      "Maintain reviewed fact-to-dimension join keys and cardinality for semantic execution and validation",
     createButton: "New Relation",
     recommendButton: "Recommend",
     recommendTitle: "Recommended Table Relations",
-    recommendSubtitle: "Physical foreign keys are shown first, then candidates inferred from names, aliases, descriptions, and dictionary values; nothing becomes governed until confirmed",
+    recommendSubtitle:
+      "Physical foreign keys are shown first, then candidates inferred from names, aliases, descriptions, and dictionary values; nothing becomes governed until confirmed",
     source: "Source",
     sourcePhysical: "Foreign key",
     sourceInferred: "Inferred",
@@ -536,8 +570,10 @@ export default {
     confirmSuccess: "Recommended relation confirmed",
     batchConfirm: "Confirm selected ({count})",
     batchConfirmSuccess: "Confirmed {count} relations",
-    batchConfirmPartial: "{count} relations were not confirmed; check duplicates or invalid columns",
-    emptyRecommendations: "No recommendations yet; enrich column aliases, descriptions, or dictionary values first",
+    batchConfirmPartial:
+      "{count} relations were not confirmed; check duplicates or invalid columns",
+    emptyRecommendations:
+      "No recommendations yet; enrich column aliases, descriptions, or dictionary values first",
     evidenceLabels: {
       COLUMN_NAME_MATCH: "Column names match",
       COLUMN_ALIAS_MATCH: "Column aliases match",
@@ -595,7 +631,8 @@ export default {
 
   validation: {
     title: "Validation Cases",
-    subtitle: "Regression questions, executable assertions, health status, and evidence for governed metrics",
+    subtitle:
+      "Regression questions, executable assertions, health status, and evidence for governed metrics",
     createButton: "New Case",
     createTitle: "Create Validation Case",
     editTitle: "Edit Validation Case",
@@ -642,7 +679,7 @@ export default {
     structuredMode: "Structured form",
     noMetricParameters: "The selected metric has no declared parameters.",
     dimensionsPlaceholder: "Select or add dimensions",
-    deleteConfirm: "Delete validation case \"{name}\"?",
+    deleteConfirm: 'Delete validation case "{name}"?',
   },
 
   metadataSync: {
@@ -692,17 +729,23 @@ export default {
     addFailed: "Failed to add",
     syncSuccess: "Synced successfully",
     syncFailed: "Failed to sync",
-    syncColumnsConfirm: "Sync columns will update column definitions with the latest information from the database",
+    syncColumnsConfirm:
+      "Sync columns will update column definitions with the latest information from the database",
     syncColumnsOverwrite: "Overwrite existing descriptions with non-empty database comments",
-    removeConfirm: 'Are you sure you want to remove table "{name}"? Related column information will also be deleted.',
+    removeConfirm:
+      'Are you sure you want to remove table "{name}"? Related column information will also be deleted.',
     removeSuccess: "Removed successfully",
     removeFailed: "Failed to remove",
   },
 
   column: {
     sections: {
-      structure: "Structure", governance: "Field governance",
-      primaryKey: "Primary key", uniqueKey: "Unique key", yes: "Yes", no: "No",
+      structure: "Structure",
+      governance: "Field governance",
+      primaryKey: "Primary key",
+      uniqueKey: "Unique key",
+      yes: "Yes",
+      no: "No",
     },
     // Column Names
     columnName: "Column Name",
@@ -723,7 +766,8 @@ export default {
     valueMatching: "Value Matching",
     valueMatchingEnabled: "Value matching enabled",
     valueMatchingDisabled: "Value matching disabled",
-    disableValueMatchingConfirm: "Disabling value matching will clear all extracted values for this column. Continue?",
+    disableValueMatchingConfirm:
+      "Disabling value matching will clear all extracted values for this column. Continue?",
     valueMatchingUnsupported: "Value matching is not supported for this column type",
     manageValues: "Manage Values",
     manageValuesTitle: "Manage Values - {columnName}",
@@ -736,7 +780,7 @@ export default {
     newValueTag: "New",
     synonyms: "Synonyms",
     synonymPlaceholder: "Synonym",
-    noValues: "No values yet, click \"Extract from Database\" or add manually",
+    noValues: 'No values yet, click "Extract from Database" or add manually',
     noValueSearchResult: "No matching value, click Add to create one",
     valueRequired: "Please enter a value",
     valueDuplicate: "Value already exists",
@@ -751,7 +795,8 @@ export default {
     extractConfirmMessage: "Will extract distinct values from the database, choose mode:",
     extractAppend: "Append",
     extractOverwrite: "Overwrite",
-    extractOverwriteConfirm: "Overwrite will clear all existing values, then re-extract from database. Continue?",
+    extractOverwriteConfirm:
+      "Overwrite will clear all existing values, then re-extract from database. Continue?",
     extractSuccess: "Extraction successful",
     extractFailed: "Extraction failed",
   },
@@ -781,7 +826,8 @@ export default {
     stopped: "(generation stopped)",
     statsLine: "{tools} tool calls · {seconds}s",
     pageTitle: "Proving Ground",
-    pageSubtitle: "Simulate how an external agent really calls it — acceptance-test the semantic Q&A of a published MCP service",
+    pageSubtitle:
+      "Simulate how an external agent really calls it — acceptance-test the semantic Q&A of a published MCP service",
     pickService: "Select service",
     noPublishedService: "No published MCP service yet — publish one on the MCP Services page first",
     emptyTitle: "Proving Ground",
@@ -804,7 +850,8 @@ export default {
     serviceName: "Service Name",
     serviceCode: "Service Code",
     codeRequired: "Service code is required",
-    codeFormatError: "Invalid code format: lowercase letters, digits, hyphens and underscores only, 1-64 chars",
+    codeFormatError:
+      "Invalid code format: lowercase letters, digits, hyphens and underscores only, 1-64 chars",
     listSubtitle: "Manage and publish MCP services",
     createTitle: "Create MCP Service",
     status: {
@@ -826,7 +873,8 @@ export default {
       copySuccess: "Access config copied to clipboard",
       copyEndpoint: "Copy service endpoint",
       copyConfig: "Copy MCP config",
-      publishBeforeUse: "This service is not published yet. Publish it and verify the external base URL before copying this configuration.",
+      publishBeforeUse:
+        "This service is not published yet. Publish it and verify the external base URL before copying this configuration.",
       enableBeforeUse: "This service is disabled. Enable it before using its access configuration.",
     },
     toolCount: "Tools",
@@ -834,8 +882,10 @@ export default {
       dataScopeSection: "Data Scope",
       dataScopeRequired: "Please add at least one data scope",
       addDataScope: "Add Data Scope",
-      emptyDataScope: "No data scope yet. An MCP service needs at least one data source or subject.",
-      dataScopeAccessModeHint: "Data sources default to imported tables only. You can authorize by schema after creation.",
+      emptyDataScope:
+        "No data scope yet. An MCP service needs at least one data source or subject.",
+      dataScopeAccessModeHint:
+        "Data sources default to imported tables only. You can authorize by schema after creation.",
     },
     emptyList: "No MCP services yet",
     emptySearchResult: "No matching MCP services",
@@ -845,33 +895,39 @@ export default {
     disable: "Disable",
     enable: "Enable",
     publishSuccess: "Published successfully!",
-    publishSuccessDisabled: "Published successfully! The service is still disabled. Enable it to expose it externally.",
+    publishSuccessDisabled:
+      "Published successfully! The service is still disabled. Enable it to expose it externally.",
     disableSuccess: "Service disabled",
     enableSuccess: "Service enabled",
     rollbackSuccess: "Rolled back successfully!",
     publishConfirmTitle: "Publish MCP Service",
     publishChangesConfirmTitle: "Publish Changes",
-    publishConfirmDesc: "Publishing will generate the initial live snapshot and open the MCP Endpoint.",
+    publishConfirmDesc:
+      "Publishing will generate the initial live snapshot and open the MCP Endpoint.",
     publishSummaryTitle: "Changes to be published:",
     changeAdded: "Added",
     changeModified: "Modified",
     changeDeleted: "Deleted",
     moreChanges: "+{count} more changes",
-    publishDisabledConfirmDesc: "The service is currently disabled. Publishing will update the live snapshot, but the service will remain disabled until you enable it.",
-    publishChangesConfirmDesc: "Publishing changes will update the live service with the latest draft snapshot and increment the version number.",
+    publishDisabledConfirmDesc:
+      "The service is currently disabled. Publishing will update the live snapshot, but the service will remain disabled until you enable it.",
+    publishChangesConfirmDesc:
+      "Publishing changes will update the live service with the latest draft snapshot and increment the version number.",
     releaseNote: "Release Notes",
     releaseNotePlaceholder: "Describe changes in this release (e.g. updated tools and prompts)...",
     confirmPublish: "Confirm Publish",
     hasUnpublishedChanges: "Unpublished draft changes detected",
     disableConfirmTitle: "Disable Service",
-    disableConfirmMsg: "After disabling, external MCP Clients will not be able to call this endpoint. Continue?",
+    disableConfirmMsg:
+      "After disabling, external MCP Clients will not be able to call this endpoint. Continue?",
     versionNumber: "Version",
     activeTag: "Live",
     activeVersionState: "v{version} live",
     withUnpublishedChanges: "unpublished changes",
     noUnpublishedChanges: "up to date",
     rollbackConfirmTitle: "Rollback Version",
-    rollbackConfirmMsg: "Are you sure you want to roll back the service configuration to v{version}? Any unpublished draft changes will be replaced with v{version}, and a new version snapshot will be created.",
+    rollbackConfirmMsg:
+      "Are you sure you want to roll back the service configuration to v{version}? Any unpublished draft changes will be replaced with v{version}, and a new version snapshot will be created.",
     emptyVersionHistory: "No version history snapshots",
     tab: {
       basic: "Basic Info",
@@ -955,7 +1011,8 @@ export default {
       modeImported: "Data source imported tables",
       modeImportedDesc: "Access only tables already imported in this data source.",
       modeSchemaScope: "Authorize by Schema",
-      modeSchemaScopeDesc: "Includes data source imported tables, plus all tables in selected schemas (including new tables).",
+      modeSchemaScopeDesc:
+        "Includes data source imported tables, plus all tables in selected schemas (including new tables).",
       allowedSchemas: "Select Schemas",
       allowedSchemasPlaceholder: "Select or enter schemas",
       allowedSchemasRequired: "Please select at least one schema",
@@ -981,7 +1038,8 @@ export default {
       toolName: "Tool Name",
       toolTitle: "Display Name",
       titlePlaceholder: "e.g. Get User Stats",
-      descPlaceholder: "Describe what this tool does. Agents use this to decide whether to call it...",
+      descPlaceholder:
+        "Describe what this tool does. Agents use this to decide whether to call it...",
       nameRequired: "Tool name is required",
       descRequired: "Description is required",
       sqlRequired: "SQL template is required",
@@ -1005,11 +1063,13 @@ export default {
       sysVarDate: "Current date (yyyy-MM-dd)",
       configExecuteSql: "SQL Execution Policy",
       allowedOps: "Allowed SQL Operations",
-      sqlRiskWarning: "We recommend enabling only SELECT queries. DML and DDL operations pose data security risks.",
+      sqlRiskWarning:
+        "We recommend enabling only SELECT queries. DML and DDL operations pose data security risks.",
       maxRows: "Max Rows",
       timeout: "Timeout",
       annotationsSection: "MCP Annotations",
-      annotationsSectionHint: "Declares runtime behavior hints to guide LLMs and clients for permission decisions and safe retries (omitted if unset).",
+      annotationsSectionHint:
+        "Declares runtime behavior hints to guide LLMs and clients for permission decisions and safe retries (omitted if unset).",
       annotationUnset: "Unset",
       annotationYes: "Yes",
       annotationNo: "No",
@@ -1060,10 +1120,12 @@ export default {
       title: "Pre-publish health check",
       scopeRelations: "Relation scope coverage",
       scopeRelationsPass: "Confirmed relations are covered by the current data scope.",
-      scopeRelationsWarn: "{count} relations reference tables outside the imported table whitelist.",
+      scopeRelationsWarn:
+        "{count} relations reference tables outside the imported table whitelist.",
       timeWindows: "Metric time windows",
       timeWindowsPass: "Governed metrics declare time fields where needed.",
-      timeWindowsWarn: "{count} metrics have no time field; large fact tables may scan broad ranges.",
+      timeWindowsWarn:
+        "{count} metrics have no time field; large fact tables may scan broad ranges.",
       validation: "Validation status",
       validationPass: "Enabled validation cases are passing.",
       validationFailed: "{count} enabled validation cases are failing or errored.",
@@ -1073,7 +1135,8 @@ export default {
       writeToolsEnabled: "{count} metadata write tools are enabled.",
       review: "Review",
       unavailable: "Health check unavailable",
-      unavailableDetail: "Some configuration data could not be loaded. Review scope, tools, and validation manually.",
+      unavailableDetail:
+        "Some configuration data could not be loaded. Review scope, tools, and validation manually.",
     },
     prompt: {
       addPrompt: "New Prompt",
@@ -1092,7 +1155,7 @@ export default {
       parameters: "Parameters",
       noParams: "No parameters",
       paramCount: "{count} parameters",
-      deleteConfirm: "Delete prompt \"{name}\"?",
+      deleteConfirm: 'Delete prompt "{name}"?',
       previewRender: "Preview",
     },
     toolTest: {
@@ -1114,7 +1177,8 @@ export default {
       hint: "Fill in parameters and click Run Test",
       adviceParamError: "Please check the parameters are filled correctly.",
       adviceScopeError: "Please ask the admin to adjust the Data Scope configuration.",
-      advicePermissionDenied: "Operation rejected by SQL policy. Please ask the admin to adjust the policy.",
+      advicePermissionDenied:
+        "Operation rejected by SQL policy. Please ask the admin to adjust the policy.",
       adviceSqlError: "Please check the SQL syntax or verify the table exists.",
       adviceTimeout: "Query timed out. Try narrowing the query scope or increasing the timeout.",
       requiredHint: "Please fill in {name}",
@@ -1158,7 +1222,8 @@ export default {
       dimensions: "Dimensions",
       dimensionsPlaceholder: "Allowed grouping dimensions",
       metricId: "Metric ID",
-      metricArgumentsUnsafeInteger: "Large integer filters must be quoted as strings to avoid precision loss",
+      metricArgumentsUnsafeInteger:
+        "Large integer filters must be quoted as strings to avoid precision loss",
       metricCode: "Code",
       metricName: "Name",
       metricOwner: "Owner",
@@ -1176,7 +1241,8 @@ export default {
       metricTimeFieldLabel: "Time Field",
       metricTimeZoneLabel: "Time Zone",
       metricArgumentsLabel: "Arguments",
-      metricSummaryHint: "Review the governed metric identity and evidence before using the data in an answer or downstream agent workflow.",
+      metricSummaryHint:
+        "Review the governed metric identity and evidence before using the data in an answer or downstream agent workflow.",
       metricStatusSuccess: "Metric executed successfully · {count} rows returned",
       metricStatusEmpty: "Metric executed but returned no row data",
       metricStatusFailed: "Metric execution failed; inspect SQL evidence and execution details",
@@ -1257,7 +1323,8 @@ export default {
     latency: "{ms} ms",
     failure: {
       NOT_CONFIGURED: "No public base URL is configured",
-      ADDRESS_BLOCKED: "The server does not probe link-local, cloud metadata, or other restricted addresses",
+      ADDRESS_BLOCKED:
+        "The server does not probe link-local, cloud metadata, or other restricted addresses",
       TIMEOUT: "Request timed out",
       CONNECTION_FAILED: "Connection failed",
       BUSY: "Another check is running",
@@ -1277,7 +1344,8 @@ export default {
     expiresInDaysLabel: "Expiration (Days)",
     expired: "Expired",
     deleteTitle: "Delete API Key",
-    deleteConfirm: "Are you sure you want to delete API key \"{name}\"? It will be revoked immediately and cannot be recovered.",
+    deleteConfirm:
+      'Are you sure you want to delete API key "{name}"? It will be revoked immediately and cannot be recovered.',
     deleted: "Deleted",
     never: "Never",
     days7: "7 days",
@@ -1286,7 +1354,8 @@ export default {
     days180: "180 days",
     days365: "365 days",
     createdTitle: "API Key Created",
-    showOnceWarning: "Please copy and save this API key securely now. You will not be able to see it again.",
+    showOnceWarning:
+      "Please copy and save this API key securely now. You will not be able to see it again.",
     emptyList: "No API keys yet. Create one from the top right.",
   },
 };

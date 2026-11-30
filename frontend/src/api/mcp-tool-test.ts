@@ -87,8 +87,20 @@ export interface MetricInspection extends MetricJoinPlan {
     fact_table_name?: string;
     revision?: number;
   };
-  dimensions: { name: string; schema?: string; table_name?: string; column?: string; description?: string }[];
-  parameters: { name: string; type?: string; required: boolean; default_value?: string; description?: string }[];
+  dimensions: {
+    name: string;
+    schema?: string;
+    table_name?: string;
+    column?: string;
+    description?: string;
+  }[];
+  parameters: {
+    name: string;
+    type?: string;
+    required: boolean;
+    default_value?: string;
+    description?: string;
+  }[];
   available_grains: ("day" | "week" | "month")[];
   filterable_fields: string[];
   example: { tool: string; arguments: Record<string, any> };

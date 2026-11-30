@@ -55,8 +55,10 @@ describe("data scope access mode", () => {
   });
 
   it("preserves first-seen order while deduplicating", () => {
-    expect(
-      normalizeAllowedSchemas([" zeta ", "alpha", "zeta", "beta"]),
-    ).toEqual(["zeta", "alpha", "beta"]);
+    expect(normalizeAllowedSchemas([" zeta ", "alpha", "zeta", "beta"])).toEqual([
+      "zeta",
+      "alpha",
+      "beta",
+    ]);
   });
 });

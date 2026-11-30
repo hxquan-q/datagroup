@@ -58,15 +58,8 @@ export function updateMcpService(
   );
 }
 
-export function getMcpService(
-  id: string,
-  signal?: AbortSignal,
-): Promise<McpServiceVO> {
-  return get<McpServiceVO>(
-    `/v1/mcp-services/${encodeURIComponent(id)}`,
-    undefined,
-    signal,
-  );
+export function getMcpService(id: string, signal?: AbortSignal): Promise<McpServiceVO> {
+  return get<McpServiceVO>(`/v1/mcp-services/${encodeURIComponent(id)}`, undefined, signal);
 }
 
 export function listMcpServices(
@@ -111,10 +104,7 @@ export interface DataScopeResponse {
   resolved_data_sources: DataSourceRef[];
 }
 
-export function getDataScope(
-  id: string,
-  signal?: AbortSignal,
-): Promise<DataScopeResponse> {
+export function getDataScope(id: string, signal?: AbortSignal): Promise<DataScopeResponse> {
   return get<DataScopeResponse>(
     `/v1/mcp-services/${encodeURIComponent(id)}/data-scope`,
     undefined,
@@ -134,15 +124,8 @@ export function saveDataScope(
   );
 }
 
-export function deleteMcpService(
-  id: string,
-  signal?: AbortSignal,
-): Promise<IdResponse> {
-  return del<IdResponse>(
-    `/v1/mcp-services/${encodeURIComponent(id)}`,
-    undefined,
-    signal,
-  );
+export function deleteMcpService(id: string, signal?: AbortSignal): Promise<IdResponse> {
+  return del<IdResponse>(`/v1/mcp-services/${encodeURIComponent(id)}`, undefined, signal);
 }
 
 export function publishMcpService(
@@ -157,10 +140,7 @@ export function publishMcpService(
   );
 }
 
-export function disableMcpService(
-  id: string,
-  signal?: AbortSignal,
-): Promise<IdResponse> {
+export function disableMcpService(id: string, signal?: AbortSignal): Promise<IdResponse> {
   return post<IdResponse, void>(
     `/v1/mcp-services/${encodeURIComponent(id)}/disable`,
     undefined,
@@ -168,10 +148,7 @@ export function disableMcpService(
   );
 }
 
-export function enableMcpService(
-  id: string,
-  signal?: AbortSignal,
-): Promise<IdResponse> {
+export function enableMcpService(id: string, signal?: AbortSignal): Promise<IdResponse> {
   return post<IdResponse, void>(
     `/v1/mcp-services/${encodeURIComponent(id)}/enable`,
     undefined,
@@ -179,10 +156,7 @@ export function enableMcpService(
   );
 }
 
-export function getMcpServiceDiff(
-  id: string,
-  signal?: AbortSignal,
-): Promise<McpServiceDiffVO> {
+export function getMcpServiceDiff(id: string, signal?: AbortSignal): Promise<McpServiceDiffVO> {
   return get<McpServiceDiffVO>(
     `/v1/mcp-services/${encodeURIComponent(id)}/diff`,
     undefined,
@@ -206,10 +180,11 @@ export function rollbackMcpService(
   body: { target_version_number: number; release_note?: string },
   signal?: AbortSignal,
 ): Promise<IdResponse> {
-  return post<
-    IdResponse,
-    { target_version_number: number; release_note?: string }
-  >(`/v1/mcp-services/${encodeURIComponent(id)}/rollback`, body, signal);
+  return post<IdResponse, { target_version_number: number; release_note?: string }>(
+    `/v1/mcp-services/${encodeURIComponent(id)}/rollback`,
+    body,
+    signal,
+  );
 }
 
 export interface McpReplayResultVO {
@@ -228,5 +203,9 @@ export interface McpReplayResultVO {
 }
 
 export function replayInvocationLog(serviceId: string, logId: string, signal?: AbortSignal) {
-  return post<McpReplayResultVO, void>(`/v1/mcp-services/${serviceId}/invocation-logs/${logId}/replay`, undefined, signal);
+  return post<McpReplayResultVO, void>(
+    `/v1/mcp-services/${serviceId}/invocation-logs/${logId}/replay`,
+    undefined,
+    signal,
+  );
 }

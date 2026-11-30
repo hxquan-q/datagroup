@@ -4,7 +4,15 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+  type ComponentPublicInstance,
+} from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { InputInstance } from "element-plus";
@@ -43,11 +51,16 @@ const pageSize = ref(20);
 const total = ref(0);
 const fetchedTableName = ref("");
 const tableSchema = ref("");
-const tableName = computed(() => fetchedTableName.value || String(route.query.tableName || tableId.value));
+const tableName = computed(
+  () => fetchedTableName.value || String(route.query.tableName || tableId.value),
+);
 const sectionQuery = useQueryField("section");
 const section = computed({
-  get: () => ["governance", "values"].includes(sectionQuery.value) ? sectionQuery.value : "structure",
-  set: (value) => { sectionQuery.value = value === "structure" ? "" : value; },
+  get: () =>
+    ["governance", "values"].includes(sectionQuery.value) ? sectionQuery.value : "structure",
+  set: (value) => {
+    sectionQuery.value = value === "structure" ? "" : value;
+  },
 });
 const sections = computed(() => [
   { key: "structure", label: t("column.sections.structure") },
@@ -57,7 +70,10 @@ const sections = computed(() => [
 const breadcrumbs = computed(() => [
   { label: t("layout.side.dataSources"), to: workspaceListLocation("/datasources", route.query) },
   { label: datasourceName.value || datasourceId.value },
-  { label: t("tableInfo.title"), to: workspaceListLocation(`/datasources/${datasourceId.value}/tables`, route.query) },
+  {
+    label: t("tableInfo.title"),
+    to: workspaceListLocation(`/datasources/${datasourceId.value}/tables`, route.query),
+  },
   { label: tableName.value },
 ]);
 
@@ -120,16 +136,8 @@ const displayedColumnValues = computed(() => {
     rows.push(draftValue.value);
   }
 
-  rows.push(
-    ...createdValues.value.filter(
-      (item) => !pendingDeletedIds.value.has(item.id),
-    ),
-  );
-  rows.push(
-    ...columnValues.value.filter((item) =>
-      !pendingDeletedIds.value.has(item.id),
-    ),
-  );
+  rows.push(...createdValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
+  rows.push(...columnValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
   return rows;
 });
 
@@ -142,10 +150,7 @@ const cloneEditableValue = (item: EditableColumnValue): EditableColumnValue => (
   _isDraft: item._isDraft,
 });
 
-const isSameValueRow = (
-  left: EditableColumnValue,
-  right?: EditableColumnValue,
-): boolean => {
+const isSameValueRow = (left: EditableColumnValue, right?: EditableColumnValue): boolean => {
   if (!right) return false;
   if (left === right) return true;
   if (left.id && right.id) return left.id === right.id;
@@ -211,44 +216,47 @@ const loadValues = async () => {
 const isValueMatchingSupported = (columnType?: string): boolean => {
   if (!columnType) return false;
   const lowerType = columnType.toLowerCase();
-  return lowerType.includes('varchar') || 
-         lowerType.includes('char') || 
-         lowerType.includes('text') ||
-         lowerType.includes('string');
+  return (
+    lowerType.includes("varchar") ||
+    lowerType.includes("char") ||
+    lowerType.includes("text") ||
+    lowerType.includes("string")
+  );
 };
 
 // 值匹配开关二次确认
 const handleBeforeToggle = (row: TableColumnVO | null): Promise<boolean> => {
   if (!row) return Promise.resolve(false);
   if (row.extract_value_enabled) {
-    return ElMessageBox.confirm(
-      t('column.disableValueMatchingConfirm'),
-      t('common.warning'),
-      {
-        type: 'warning',
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-      }
-    ).then(() => true);
+    return ElMessageBox.confirm(t("column.disableValueMatchingConfirm"), t("common.warning"), {
+      type: "warning",
+      confirmButtonText: t("common.confirm"),
+      cancelButtonText: t("common.cancel"),
+    }).then(() => true);
   }
   return Promise.resolve(true);
 };
 
 // 行内切换值匹配开关
-const handleToggleValueMatching = async (row: TableColumnVO, newValue: string | number | boolean) => {
+const handleToggleValueMatching = async (
+  row: TableColumnVO,
+  newValue: string | number | boolean,
+) => {
   if (!row.id || togglingColumnIds.value.has(row.id)) return;
 
   togglingColumnIds.value.add(row.id);
   try {
     await saveColumnMetadata(datasourceId.value, tableId.value, {
       ...row,
-      extract_value_enabled: Boolean(newValue)
+      extract_value_enabled: Boolean(newValue),
     });
-    ElMessage.success(newValue ? t('column.valueMatchingEnabled') : t('column.valueMatchingDisabled'));
+    ElMessage.success(
+      newValue ? t("column.valueMatchingEnabled") : t("column.valueMatchingDisabled"),
+    );
   } catch (error) {
     row.extract_value_enabled = !newValue;
-    console.error('Failed to save value matching status:', error);
-    notifyError(error, t('common.operationFailed'));
+    console.error("Failed to save value matching status:", error);
+    notifyError(error, t("common.operationFailed"));
   } finally {
     togglingColumnIds.value.delete(row.id);
   }
@@ -334,18 +342,12 @@ const showNewAliasInput = () => {
 
 const removeAlias = (alias: string) => {
   if (!currentColumn.value?.aliases) return;
-  currentColumn.value.aliases = currentColumn.value.aliases.filter(
-    (a) => a !== alias,
-  );
+  currentColumn.value.aliases = currentColumn.value.aliases.filter((a) => a !== alias);
 };
 
 const handleSaveMetadata = async () => {
   try {
-    await saveColumnMetadata(
-      datasourceId.value,
-      tableId.value,
-      currentColumn.value!,
-    );
+    await saveColumnMetadata(datasourceId.value, tableId.value, currentColumn.value!);
     ElMessage.success(t("common.saveSuccess"));
     metadataDialogVisible.value = false;
     await loadColumns();
@@ -375,11 +377,9 @@ const handleConfirmExtract = async (overwrite: boolean) => {
   // 覆盖操作需要二次确认
   if (overwrite) {
     try {
-      await ElMessageBox.confirm(
-        t('column.extractOverwriteConfirm'),
-        t('common.warning'),
-        { type: 'warning' }
-      );
+      await ElMessageBox.confirm(t("column.extractOverwriteConfirm"), t("common.warning"), {
+        type: "warning",
+      });
     } catch {
       return;
     }
@@ -387,12 +387,7 @@ const handleConfirmExtract = async (overwrite: boolean) => {
 
   try {
     extractingValues.value = true;
-    await extractColumnValues(
-      datasourceId.value,
-      tableId.value,
-      currentColumn.value.id,
-      overwrite,
-    );
+    await extractColumnValues(datasourceId.value, tableId.value, currentColumn.value.id, overwrite);
     ElMessage.success(t("column.extractSuccess"));
     valuesPage.value = 1;
     await loadValues();
@@ -413,10 +408,7 @@ const handleOpenValuesDialog = async () => {
 
 // ========== 值列表管理 ==========
 
-const validateColumnValue = (
-  rawValue: string,
-  excludeRow?: EditableColumnValue,
-): string | null => {
+const validateColumnValue = (rawValue: string, excludeRow?: EditableColumnValue): string | null => {
   const normalizedInput = rawValue.trim();
   if (!normalizedInput) {
     return t("column.valueRequired");
@@ -559,10 +551,7 @@ const handleSaveValues = async () => {
 
   try {
     savingValues.value = true;
-    const changedValues = [
-      ...Array.from(dirtyValueMap.value.values()),
-      ...createdValues.value,
-    ];
+    const changedValues = [...Array.from(dirtyValueMap.value.values()), ...createdValues.value];
     await saveColumnValues(
       datasourceId.value,
       tableId.value,
@@ -626,12 +615,16 @@ onMounted(async () => {
   try {
     const ds = await getDataSource(datasourceId.value);
     datasourceName.value = ds.name || "";
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   try {
     const table = await getTableInfo(datasourceId.value, tableId.value);
     fetchedTableName.value = table.name || "";
     tableSchema.value = table.schema || "";
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   loadColumns();
 });
 </script>
@@ -661,42 +654,50 @@ onMounted(async () => {
       @page-size-change="handlePageSizeChange"
     >
       <template #toolbar>
-      <div class="toolbar toolbar--compact">
-        <div class="toolbar-fields">
-          <el-input
-            v-model="searchKeyword"
-            :placeholder="t('column.searchPlaceholder')"
-            clearable
-            class="toolbar-search"
-            @keyup.enter="handleSearch"
-            @clear="handleClearSearch"
-          >
-            <template #prefix>
-              <el-icon><Search /></el-icon>
-            </template>
-          </el-input>
-          <el-button type="primary" plain :icon="Search" @click="handleSearch">
-            {{ t("common.search") }}
-          </el-button>
+        <div class="toolbar toolbar--compact">
+          <div class="toolbar-fields">
+            <el-input
+              v-model="searchKeyword"
+              :placeholder="t('column.searchPlaceholder')"
+              clearable
+              class="toolbar-search"
+              @keyup.enter="handleSearch"
+              @clear="handleClearSearch"
+            >
+              <template #prefix>
+                <el-icon><Search /></el-icon>
+              </template>
+            </el-input>
+            <el-button type="primary" plain :icon="Search" @click="handleSearch">
+              {{ t("common.search") }}
+            </el-button>
+          </div>
         </div>
-      </div>
       </template>
       <el-table :key="section" :data="columnList">
-        <el-table-column
-          prop="name"
-          :label="t('column.columnName')"
-          min-width="150"
-        />
+        <el-table-column prop="name" :label="t('column.columnName')" min-width="150" />
         <template v-if="section === 'structure'">
           <el-table-column prop="column_type" :label="t('column.type')" min-width="120" />
           <el-table-column :label="t('column.sections.primaryKey')" min-width="110">
-            <template #default="{ row }">{{ row.primary_key == null ? "—" : t(row.primary_key ? "column.sections.yes" : "column.sections.no") }}</template>
+            <template #default="{ row }">{{
+              row.primary_key == null
+                ? "—"
+                : t(row.primary_key ? "column.sections.yes" : "column.sections.no")
+            }}</template>
           </el-table-column>
           <el-table-column :label="t('column.sections.uniqueKey')" min-width="110">
-            <template #default="{ row }">{{ row.unique_key == null ? "—" : t(row.unique_key ? "column.sections.yes" : "column.sections.no") }}</template>
+            <template #default="{ row }">{{
+              row.unique_key == null
+                ? "—"
+                : t(row.unique_key ? "column.sections.yes" : "column.sections.no")
+            }}</template>
           </el-table-column>
         </template>
-        <el-table-column v-if="section === 'governance'" :label="t('common.aliases')" min-width="220">
+        <el-table-column
+          v-if="section === 'governance'"
+          :label="t('common.aliases')"
+          min-width="220"
+        >
           <template #default="{ row }">
             <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
           </template>
@@ -759,7 +760,11 @@ onMounted(async () => {
                 {{ t("common.edit") }}
               </el-button>
               <el-button
-                v-if="section === 'values' && row.extract_value_enabled && isValueMatchingSupported(row.column_type)"
+                v-if="
+                  section === 'values' &&
+                  row.extract_value_enabled &&
+                  isValueMatchingSupported(row.column_type)
+                "
                 link
                 type="primary"
                 @click="handleManageValues(row)"
@@ -776,16 +781,8 @@ onMounted(async () => {
     </DataTableShell>
 
     <!-- 列元数据配置弹窗 -->
-    <el-dialog
-      v-model="metadataDialogVisible"
-      :title="t('column.editTitle')"
-      width="600px"
-    >
-      <el-form
-        v-if="currentColumn"
-        :model="currentColumn"
-        label-width="120px"
-      >
+    <el-dialog v-model="metadataDialogVisible" :title="t('column.editTitle')" width="600px">
+      <el-form v-if="currentColumn" :model="currentColumn" label-width="120px">
         <el-form-item :label="t('column.columnName')">
           <el-input v-model="currentColumn.name" disabled />
         </el-form-item>
@@ -830,7 +827,7 @@ onMounted(async () => {
             :before-change="() => handleBeforeToggle(currentColumn)"
           />
           <span v-else class="text-[var(--ep-text-color-placeholder)] text-sm">
-            {{ t('column.valueMatchingUnsupported') }}
+            {{ t("column.valueMatchingUnsupported") }}
           </span>
         </el-form-item>
       </el-form>
@@ -848,7 +845,11 @@ onMounted(async () => {
     <!-- 管理值弹窗 -->
     <el-dialog
       v-model="valuesDialogVisible"
-      :title="currentColumn ? t('column.manageValuesTitle', { columnName: currentColumn.name }) : t('column.manageValues')"
+      :title="
+        currentColumn
+          ? t('column.manageValuesTitle', { columnName: currentColumn.name })
+          : t('column.manageValues')
+      "
       width="780px"
       :close-on-click-modal="false"
       class="values-dialog"
@@ -874,7 +875,7 @@ onMounted(async () => {
               :disabled="valuesLoading || savingValues || hasDraftRow"
               @click="handleExtractValues"
             >
-              {{ t('column.extractButton') }}
+              {{ t("column.extractButton") }}
             </el-button>
             <el-button
               :disabled="valuesLoading || savingValues || extractingValues"
@@ -886,7 +887,7 @@ onMounted(async () => {
         </div>
 
         <div class="mb-3 text-[var(--ep-text-color-secondary)] text-sm">
-          {{ t('column.sampleLimitHint', { limit: systemStore.columnValueSampleLimit }) }}
+          {{ t("column.sampleLimitHint", { limit: systemStore.columnValueSampleLimit }) }}
         </div>
 
         <!-- 值列表表格 -->
@@ -900,7 +901,12 @@ onMounted(async () => {
           @page-change="handleValuePageChange"
           @page-size-change="handleValuePageSizeChange"
         >
-          <el-table :data="displayedColumnValues" stripe style="width: 100%" :max-height="tableMaxHeight">
+          <el-table
+            :data="displayedColumnValues"
+            stripe
+            style="width: 100%"
+            :max-height="tableMaxHeight"
+          >
             <!-- @vue-generic {EditableColumnValue} -->
             <el-table-column :label="t('column.valueLabel')" min-width="180" show-overflow-tooltip>
               <template #default="{ row, $index }">
@@ -921,92 +927,82 @@ onMounted(async () => {
               </template>
             </el-table-column>
 
-          <!-- 同义词列（行内编辑） -->
-          <!-- @vue-generic {EditableColumnValue} -->
-          <el-table-column :label="t('column.synonyms')" min-width="220">
-            <template #default="{ row }">
-              <div class="flex flex-wrap gap-1 items-center">
-                <el-tag
-                  v-for="syn in row.synonyms"
-                  :key="syn"
-                  size="small"
-                  closable
-                  @close="removeSynonym(row, syn)"
-                >
-                  {{ syn }}
-                </el-tag>
-
-                <!-- 同义词输入框 -->
-                <el-input
-                  v-if="row._editing"
-                  v-model="row._synonymInput"
-                  class="w-24"
-                  size="small"
-                  :placeholder="t('column.synonymPlaceholder')"
-                  @keyup.enter="handleSynonymConfirm(row)"
-                  @blur="handleSynonymConfirm(row)"
-                />
-                <el-button
-                  v-else
-                  link
-                  size="small"
-                  @click="showSynonymInput(row)"
-                >
-                  + {{ t("common.add") }}
-                </el-button>
-              </div>
-            </template>
-          </el-table-column>
-
-          <!-- @vue-generic {EditableColumnValue} -->
-          <el-table-column
-            :label="t('common.actions')"
-            min-width="140"
-            fixed="right"
-            align="right"
-          >
-            <template #default="{ row }">
-              <div class="table-actions">
-                <template v-if="row._isDraft">
-                  <el-button
-                    link
-                    type="primary"
+            <!-- 同义词列（行内编辑） -->
+            <!-- @vue-generic {EditableColumnValue} -->
+            <el-table-column :label="t('column.synonyms')" min-width="220">
+              <template #default="{ row }">
+                <div class="flex flex-wrap gap-1 items-center">
+                  <el-tag
+                    v-for="syn in row.synonyms"
+                    :key="syn"
                     size="small"
-                    @click="handleConfirmDraftValue(row)"
+                    closable
+                    @close="removeSynonym(row, syn)"
                   >
-                    {{ t("common.confirm") }}
-                  </el-button>
-                  <el-button
-                    link
+                    {{ syn }}
+                  </el-tag>
+
+                  <!-- 同义词输入框 -->
+                  <el-input
+                    v-if="row._editing"
+                    v-model="row._synonymInput"
+                    class="w-24"
                     size="small"
-                    @click="handleCancelDraftValue"
-                  >
-                    {{ t("common.cancel") }}
+                    :placeholder="t('column.synonymPlaceholder')"
+                    @keyup.enter="handleSynonymConfirm(row)"
+                    @blur="handleSynonymConfirm(row)"
+                  />
+                  <el-button v-else link size="small" @click="showSynonymInput(row)">
+                    + {{ t("common.add") }}
                   </el-button>
-                </template>
-                <el-button
-                  v-else
-                  link
-                  type="danger"
-                  size="small"
-                  @click="handleDeleteValue(row)"
-                >
-                  {{ t("common.delete") }}
-                </el-button>
-              </div>
+                </div>
+              </template>
+            </el-table-column>
+
+            <!-- @vue-generic {EditableColumnValue} -->
+            <el-table-column
+              :label="t('common.actions')"
+              min-width="140"
+              fixed="right"
+              align="right"
+            >
+              <template #default="{ row }">
+                <div class="table-actions">
+                  <template v-if="row._isDraft">
+                    <el-button
+                      link
+                      type="primary"
+                      size="small"
+                      @click="handleConfirmDraftValue(row)"
+                    >
+                      {{ t("common.confirm") }}
+                    </el-button>
+                    <el-button link size="small" @click="handleCancelDraftValue">
+                      {{ t("common.cancel") }}
+                    </el-button>
+                  </template>
+                  <el-button v-else link type="danger" size="small" @click="handleDeleteValue(row)">
+                    {{ t("common.delete") }}
+                  </el-button>
+                </div>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <el-empty
+                :description="
+                  valueSearchKeyword ? t('column.noValueSearchResult') : t('column.noValues')
+                "
+              />
             </template>
-          </el-table-column>
-          <template #empty>
-            <el-empty
-              :description="valueSearchKeyword ? t('column.noValueSearchResult') : t('column.noValues')"
-            />
-          </template>
           </el-table>
         </DataTableShell>
       </div>
 
       <template #footer>
-        <el-button :disabled="savingValues || extractingValues" @click="valuesDialogVisible = false">
+        <el-button
+          :disabled="savingValues || extractingValues"
+          @click="valuesDialogVisible = false"
+        >
           {{ t("common.cancel") }}
         </el-button>
         <el-button type="primary" :loading="savingValues" @click="handleSaveValues">
@@ -1022,13 +1018,15 @@ onMounted(async () => {
       width="35%"
       :close-on-click-modal="false"
     >
-      <p class="text-[var(--ep-text-color-regular)] mb-6">{{ t('column.extractConfirmMessage') }}</p>
+      <p class="text-[var(--ep-text-color-regular)] mb-6">
+        {{ t("column.extractConfirmMessage") }}
+      </p>
       <div class="flex gap-3">
         <el-button class="flex-1" @click="handleConfirmExtract(true)">
-          {{ t('column.extractOverwrite') }}
+          {{ t("column.extractOverwrite") }}
         </el-button>
         <el-button type="primary" class="flex-1" @click="handleConfirmExtract(false)">
-          {{ t('column.extractAppend') }}
+          {{ t("column.extractAppend") }}
         </el-button>
       </div>
     </el-dialog>

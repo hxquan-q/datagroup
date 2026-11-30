@@ -15,7 +15,6 @@ const prebuiltTools = ref<McpToolVO[]>([]);
 const customTools = ref<McpToolVO[]>([]);
 const activeSubTab = ref<"prebuilt" | "custom">("prebuilt");
 
-
 const loadTools = async () => {
   try {
     loading.value = true;
@@ -40,23 +39,23 @@ onMounted(loadTools);
   <div v-loading="loading" class="flex flex-col gap-4">
     <!-- Sub Tabs -->
     <div class="sub-tabs flex items-center gap-6 w-full">
-        <button
-          class="sub-tab"
-          :class="{ active: activeSubTab === 'prebuilt' }"
-          @click="activeSubTab = 'prebuilt'"
-        >
-          {{ t("mcpService.tool.prebuiltTitle") }}
-          <span class="count">{{ prebuiltTools.length }}</span>
-        </button>
-        <button
-          class="sub-tab"
-          :class="{ active: activeSubTab === 'custom' }"
-          @click="activeSubTab = 'custom'"
-        >
-          {{ t("mcpService.tool.customTitle") }}
-          <span class="count">{{ customTools.length }}</span>
-        </button>
-      </div>
+      <button
+        class="sub-tab"
+        :class="{ active: activeSubTab === 'prebuilt' }"
+        @click="activeSubTab = 'prebuilt'"
+      >
+        {{ t("mcpService.tool.prebuiltTitle") }}
+        <span class="count">{{ prebuiltTools.length }}</span>
+      </button>
+      <button
+        class="sub-tab"
+        :class="{ active: activeSubTab === 'custom' }"
+        @click="activeSubTab = 'custom'"
+      >
+        {{ t("mcpService.tool.customTitle") }}
+        <span class="count">{{ customTools.length }}</span>
+      </button>
+    </div>
 
     <PrebuiltToolList
       v-if="activeSubTab === 'prebuilt'"
@@ -92,7 +91,9 @@ onMounted(loadTools);
   border: none;
   border-bottom: 2px solid transparent;
   cursor: pointer;
-  transition: color 0.2s, border-color 0.2s;
+  transition:
+    color 0.2s,
+    border-color 0.2s;
   display: flex;
   align-items: center;
   gap: 6px;

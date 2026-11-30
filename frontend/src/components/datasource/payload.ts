@@ -1,4 +1,4 @@
-import type {DataSourcePayload} from "~/api/datasource";
+import type { DataSourcePayload } from "~/api/datasource";
 
 /**
  * Builds the create/update payload. On edit an empty password means "keep the stored one",

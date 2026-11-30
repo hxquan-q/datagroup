@@ -83,11 +83,7 @@ defineExpose({
     @submit.prevent
   >
     <el-form-item :label="t('mcpService.serviceCode')" prop="code">
-      <el-input
-        v-model="modelValue.code"
-        maxlength="64"
-        show-word-limit
-      />
+      <el-input v-model="modelValue.code" maxlength="64" show-word-limit />
     </el-form-item>
     <el-form-item :label="t('common.name')" prop="name">
       <el-input
@@ -116,5 +112,4 @@ defineExpose({
   color: var(--ep-text-color-primary);
   font-weight: 600;
 }
-
 </style>

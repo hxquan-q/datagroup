@@ -51,5 +51,7 @@ const cm = useCodeMirror({
 </template>
 
 <style scoped>
-.sql-editor :deep(.cm-editor) { min-height: 220px; }
+.sql-editor :deep(.cm-editor) {
+  min-height: 220px;
+}
 </style>

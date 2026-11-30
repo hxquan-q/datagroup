@@ -25,27 +25,41 @@ const rules: FormRules = {
   ],
 };
 
-const form = reactive({ name: "", description: "", content: "", parameters: [] as PromptParameter[] });
+const form = reactive({
+  name: "",
+  description: "",
+  content: "",
+  parameters: [] as PromptParameter[],
+});
 
 const loadForm = () => {
   if (props.prompt) {
-    form.name = props.prompt.name; form.description = props.prompt.description || "";
-    form.content = props.prompt.content || ""; form.parameters = props.prompt.parameters ? [...props.prompt.parameters] : [];
+    form.name = props.prompt.name;
+    form.description = props.prompt.description || "";
+    form.content = props.prompt.content || "";
+    form.parameters = props.prompt.parameters ? [...props.prompt.parameters] : [];
   } else {
-    form.name = ""; form.description = ""; form.content = ""; form.parameters = [];
+    form.name = "";
+    form.description = "";
+    form.content = "";
+    form.parameters = [];
   }
   formRef.value?.clearValidate();
 };
-watch(() => props.modelValue, (v) => {
-  if (v) {
-    loadForm();
-    nextTick(() => {
-      if (scrollBodyRef.value) {
-        scrollBodyRef.value.scrollTop = 0;
-      }
-    });
-  }
-}, { immediate: true });
+watch(
+  () => props.modelValue,
+  (v) => {
+    if (v) {
+      loadForm();
+      nextTick(() => {
+        if (scrollBodyRef.value) {
+          scrollBodyRef.value.scrollTop = 0;
+        }
+      });
+    }
+  },
+  { immediate: true },
+);
 
 const scanning = ref(false);
 const scanParams = async () => {
@@ -63,7 +77,8 @@ const scanParams = async () => {
         addedCount++;
       }
     });
-    if (addedCount > 0) ElMessage.success(t("mcpService.tool.scanParamsSuccess", { count: addedCount }));
+    if (addedCount > 0)
+      ElMessage.success(t("mcpService.tool.scanParamsSuccess", { count: addedCount }));
     else ElMessage.info(t("mcpService.tool.scanParamsNoNew"));
   } catch (err: any) {
     notifyError(err, t("common.operationFailed"));
@@ -75,7 +90,7 @@ const addParam = () => form.parameters.push({ name: "", description: "", require
 const removeParam = (i: number) => form.parameters.splice(i, 1);
 
 const handleSave = async () => {
-  if (!await formRef.value?.validate().catch(() => false)) return;
+  if (!(await formRef.value?.validate().catch(() => false))) return;
 
   if (!form.content.trim()) {
     ElMessage.warning(t("mcpService.prompt.contentRequired"));
@@ -86,19 +101,27 @@ const handleSave = async () => {
   try {
     if (isEdit.value) {
       await updatePrompt(props.serviceId, props.prompt!.id, {
-        name: form.name.trim(), description: form.description || undefined,
-        enabled: props.prompt!.enabled, content: form.content, parameters: form.parameters,
+        name: form.name.trim(),
+        description: form.description || undefined,
+        enabled: props.prompt!.enabled,
+        content: form.content,
+        parameters: form.parameters,
       });
     } else {
       await createPrompt(props.serviceId, {
-        name: form.name.trim(), description: form.description || undefined,
-        content: form.content, parameters: form.parameters,
+        name: form.name.trim(),
+        description: form.description || undefined,
+        content: form.content,
+        parameters: form.parameters,
       });
     }
-    ElMessage.success(t("common.saveSuccess")); emit("saved");
+    ElMessage.success(t("common.saveSuccess"));
+    emit("saved");
   } catch (e: any) {
     notifyError(e, t("common.operationFailed"));
-  } finally { saving.value = false; }
+  } finally {
+    saving.value = false;
+  }
 };
 </script>
 
@@ -113,64 +136,103 @@ const handleSave = async () => {
     append-to-body
   >
     <div ref="scrollBodyRef" class="dialog-body-scroll flex flex-col overflow-y-auto px-3 py-1">
-    <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
-      <section class="flex flex-col mb-6">
-        <h4 class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2">{{ t("mcpService.prompt.basicInfo") }}</h4>
-        <el-form-item prop="name">
-          <template #label>{{ t("mcpService.prompt.promptName") }}</template>
-          <el-input v-model="form.name" maxlength="128" />
-        </el-form-item>
-        <el-form-item>
-          <template #label>{{ t("common.description") }}</template>
-          <el-input
-            v-model="form.description"
-            type="textarea"
-            :autosize="{ minRows: 2, maxRows: 6 }"
-            :placeholder="t('mcpService.prompt.descPlaceholder')"
-          />
-        </el-form-item>
-      </section>
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
+        <section class="flex flex-col mb-6">
+          <h4
+            class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2"
+          >
+            {{ t("mcpService.prompt.basicInfo") }}
+          </h4>
+          <el-form-item prop="name">
+            <template #label>{{ t("mcpService.prompt.promptName") }}</template>
+            <el-input v-model="form.name" maxlength="128" />
+          </el-form-item>
+          <el-form-item>
+            <template #label>{{ t("common.description") }}</template>
+            <el-input
+              v-model="form.description"
+              type="textarea"
+              :autosize="{ minRows: 2, maxRows: 6 }"
+              :placeholder="t('mcpService.prompt.descPlaceholder')"
+            />
+          </el-form-item>
+        </section>
 
-      <section class="flex flex-col mb-6">
-        <el-form-item prop="content">
-          <PromptTemplateEditor v-model="form.content" :label="t('mcpService.prompt.content')" required />
-        </el-form-item>
-      </section>
+        <section class="flex flex-col mb-6">
+          <el-form-item prop="content">
+            <PromptTemplateEditor
+              v-model="form.content"
+              :label="t('mcpService.prompt.content')"
+              required
+            />
+          </el-form-item>
+        </section>
 
-      <section class="flex flex-col">
-        <h4 class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2">{{ t("mcpService.prompt.parameters") }}</h4>
-        <div class="flex gap-2 mb-4">
-          <el-button size="small" :loading="scanning" @click="scanParams">{{ t("mcpService.tool.scanParams") }}</el-button>
-          <el-button size="small" :icon="Plus" @click="addParam">{{ t("mcpService.tool.addParam") }}</el-button>
-        </div>
+        <section class="flex flex-col">
+          <h4
+            class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2"
+          >
+            {{ t("mcpService.prompt.parameters") }}
+          </h4>
+          <div class="flex gap-2 mb-4">
+            <el-button size="small" :loading="scanning" @click="scanParams">{{
+              t("mcpService.tool.scanParams")
+            }}</el-button>
+            <el-button size="small" :icon="Plus" @click="addParam">{{
+              t("mcpService.tool.addParam")
+            }}</el-button>
+          </div>
 
-        <el-table :data="form.parameters" size="small" border max-height="220" class="param-table">
-          <el-table-column prop="name" :label="t('common.name')" width="180">
-            <template #default="{ row }">
-              <el-input v-model="row.name" size="small" placeholder="name" />
+          <el-table
+            :data="form.parameters"
+            size="small"
+            border
+            max-height="220"
+            class="param-table"
+          >
+            <el-table-column prop="name" :label="t('common.name')" width="180">
+              <template #default="{ row }">
+                <el-input v-model="row.name" size="small" placeholder="name" />
+              </template>
+            </el-table-column>
+            <el-table-column
+              prop="required"
+              :label="t('mcpService.tool.paramRequired')"
+              width="80"
+              align="center"
+            >
+              <template #default="{ row }">
+                <el-checkbox v-model="row.required" />
+              </template>
+            </el-table-column>
+            <el-table-column prop="description" :label="t('common.description')">
+              <template #default="{ row }">
+                <el-input
+                  v-model="row.description"
+                  size="small"
+                  :placeholder="t('mcpService.tool.paramDesc')"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('common.actions')" min-width="80" align="center">
+              <template #default="{ $index }">
+                <el-button
+                  size="small"
+                  text
+                  type="danger"
+                  :icon="Delete"
+                  @click="removeParam($index)"
+                />
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="py-4 text-[var(--ep-text-color-placeholder)]">
+                {{ t("mcpService.prompt.noParams") }}
+              </div>
             </template>
-          </el-table-column>
-          <el-table-column prop="required" :label="t('mcpService.tool.paramRequired')" width="80" align="center">
-            <template #default="{ row }">
-              <el-checkbox v-model="row.required" />
-            </template>
-          </el-table-column>
-          <el-table-column prop="description" :label="t('common.description')">
-            <template #default="{ row }">
-              <el-input v-model="row.description" size="small" :placeholder="t('mcpService.tool.paramDesc')" />
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('common.actions')" min-width="80" align="center">
-            <template #default="{ $index }">
-              <el-button size="small" text type="danger" :icon="Delete" @click="removeParam($index)" />
-            </template>
-          </el-table-column>
-          <template #empty>
-            <div class="py-4 text-[var(--ep-text-color-placeholder)]">{{ t("mcpService.prompt.noParams") }}</div>
-          </template>
-        </el-table>
-      </section>
-    </el-form>
+          </el-table>
+        </section>
+      </el-form>
     </div>
 
     <TemplatePreviewDialog
@@ -180,7 +242,6 @@ const handleSave = async () => {
       :parameters="form.parameters"
     />
 
-
     <template #footer>
       <div class="flex justify-end items-center gap-3">
         <el-button plain :disabled="form.parameters.length === 0" @click="previewVisible = true">
@@ -188,7 +249,12 @@ const handleSave = async () => {
         </el-button>
         <el-divider direction="vertical" />
         <el-button @click="emit('update:modelValue', false)">{{ t("common.cancel") }}</el-button>
-        <el-button type="primary" :loading="saving" :disabled="!form.name.trim()" @click="handleSave">
+        <el-button
+          type="primary"
+          :loading="saving"
+          :disabled="!form.name.trim()"
+          @click="handleSave"
+        >
           {{ t("common.save") }}
         </el-button>
       </div>

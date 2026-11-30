@@ -2,17 +2,20 @@
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
-const props = withDefaults(defineProps<{
-  aliases?: string[];
-  ownerName?: string;
-  maxVisible?: number;
-  editable?: boolean;
-}>(), {
-  aliases: () => [],
-  ownerName: "",
-  maxVisible: 3,
-  editable: false,
-});
+const props = withDefaults(
+  defineProps<{
+    aliases?: string[];
+    ownerName?: string;
+    maxVisible?: number;
+    editable?: boolean;
+  }>(),
+  {
+    aliases: () => [],
+    ownerName: "",
+    maxVisible: 3,
+    editable: false,
+  },
+);
 
 const emit = defineEmits<{ (e: "edit"): void }>();
 const { t } = useI18n();

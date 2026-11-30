@@ -40,7 +40,7 @@ watch(
 
 <template>
   <el-config-provider namespace="ep">
-    <a href="#main-content" class="skip-link">{{ t('common.skipToContent') }}</a>
+    <a href="#main-content" class="skip-link">{{ t("common.skipToContent") }}</a>
     <template v-if="isAuthPage">
       <RouterView />
     </template>

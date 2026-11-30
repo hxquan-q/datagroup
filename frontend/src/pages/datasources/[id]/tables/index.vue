@@ -9,10 +9,26 @@ import { useRoute, useRouter } from "vue-router";
 import { workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { InputInstance } from "element-plus";
-import { Plus, Search, RefreshCw as Refresh, MoreHorizontal as MoreFilled, Copy as CopyDocument, History } from "@lucide/vue";
+import {
+  Plus,
+  Search,
+  RefreshCw as Refresh,
+  MoreHorizontal as MoreFilled,
+  Copy as CopyDocument,
+  History,
+} from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { copyToClipboard } from "~/utils/clipboard";
-import { listTableInfos, getAddedTables, batchAddTables, syncColumns, deleteTable, updateTable, type AddedTable, type TableInfoVO } from "~/api/tableinfo.ts";
+import {
+  listTableInfos,
+  getAddedTables,
+  batchAddTables,
+  syncColumns,
+  deleteTable,
+  updateTable,
+  type AddedTable,
+  type TableInfoVO,
+} from "~/api/tableinfo.ts";
 import { getSchemas, getTables, getDataSource, type TableVO } from "~/api/datasource.ts";
 import { formatDateTime } from "~/composables";
 import { notifyError } from "~/api/http";
@@ -61,11 +77,13 @@ interface TransferItem {
 }
 
 const transferData = computed<TransferItem[]>(() => {
-  return availableTables.value.map(table => ({
+  return availableTables.value.map((table) => ({
     key: table.name,
     label: table.name,
     comment: table.comment,
-    disabled: addedTables.value.some(added => added.schema === selectedSchema.value && added.name === table.name),
+    disabled: addedTables.value.some(
+      (added) => added.schema === selectedSchema.value && added.name === table.name,
+    ),
   }));
 });
 
@@ -164,7 +182,7 @@ const handleBatchAdd = async () => {
 
   try {
     addTableLoading.value = true;
-    const tables = selectedTables.value.map(name => ({ name, schema: selectedSchema.value }));
+    const tables = selectedTables.value.map((name) => ({ name, schema: selectedSchema.value }));
     await batchAddTables(datasourceId.value, tables);
     ElMessage.success(t("tableInfo.addSuccess"));
     addTableDialogVisible.value = false;
@@ -207,7 +225,7 @@ const handleRemoveTable = async (table: TableInfoVO) => {
         confirmButtonText: t("common.confirm"),
         cancelButtonText: t("common.cancel"),
         type: "warning",
-      }
+      },
     );
     await deleteTable(datasourceId.value, table.id);
     ElMessage.success(t("tableInfo.removeSuccess"));
@@ -223,7 +241,7 @@ const handleConfigMetadata = (table: TableInfoVO) => {
   metadataDialogVisible.value = true;
 };
 
-const newAlias = ref('');
+const newAlias = ref("");
 const newAliasInputVisible = ref(false);
 const newAliasInputRef = ref<InputInstance>();
 
@@ -236,7 +254,7 @@ const handleNewAliasConfirm = () => {
     currentTable.value.aliases.push(newAlias.value.trim());
   }
   newAliasInputVisible.value = false;
-  newAlias.value = '';
+  newAlias.value = "";
 };
 
 const showNewAliasInput = () => {
@@ -248,7 +266,7 @@ const showNewAliasInput = () => {
 
 const removeAlias = (alias: string) => {
   if (!currentTable.value?.aliases) return;
-  currentTable.value.aliases = currentTable.value.aliases.filter(a => a !== alias);
+  currentTable.value.aliases = currentTable.value.aliases.filter((a) => a !== alias);
 };
 
 const handleColumnManage = (table: TableInfoVO) => {
@@ -297,7 +315,9 @@ onMounted(async () => {
     if (ds.default_schema) {
       defaultSchema.value = ds.default_schema;
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   loadTables();
 });
 </script>
@@ -335,25 +355,25 @@ onMounted(async () => {
       @page-size-change="handlePageSizeChange"
     >
       <template #toolbar>
-      <div class="toolbar toolbar--compact">
-        <div class="toolbar-fields">
-          <el-input
-            v-model="searchKeyword"
-            :placeholder="t('datasource.searchPlaceholder')"
-            clearable
-            class="toolbar-search"
-            @keyup.enter="handleSearch"
-            @clear="handleClearSearch"
-          >
-            <template #prefix>
-              <el-icon><Search /></el-icon>
-            </template>
-          </el-input>
-          <el-button type="primary" plain :icon="Search" @click="handleSearch">
-            {{ t("common.search") }}
-          </el-button>
+        <div class="toolbar toolbar--compact">
+          <div class="toolbar-fields">
+            <el-input
+              v-model="searchKeyword"
+              :placeholder="t('datasource.searchPlaceholder')"
+              clearable
+              class="toolbar-search"
+              @keyup.enter="handleSearch"
+              @clear="handleClearSearch"
+            >
+              <template #prefix>
+                <el-icon><Search /></el-icon>
+              </template>
+            </el-input>
+            <el-button type="primary" plain :icon="Search" @click="handleSearch">
+              {{ t("common.search") }}
+            </el-button>
+          </div>
         </div>
-      </div>
       </template>
       <el-table :data="tableList" stripe style="width: 100%">
         <!-- @vue-generic {TableInfoVO} -->
@@ -383,10 +403,7 @@ onMounted(async () => {
             </div>
           </template>
         </el-table-column>
-        <el-table-column
-          :label="t('common.aliases')"
-          min-width="260"
-        >
+        <el-table-column :label="t('common.aliases')" min-width="260">
           <template #default="{ row }">
             <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
           </template>
@@ -397,27 +414,14 @@ onMounted(async () => {
           min-width="150"
           show-overflow-tooltip
         />
-        <el-table-column
-          prop="schema"
-          :label="t('common.schema')"
-          min-width="120"
-        />
-        <el-table-column
-          prop="updated_at"
-          :label="t('common.updatedAt')"
-          min-width="140"
-        >
+        <el-table-column prop="schema" :label="t('common.schema')" min-width="120" />
+        <el-table-column prop="updated_at" :label="t('common.updatedAt')" min-width="140">
           <template #default="{ row }">
             {{ formatDateTime(row.updated_at) }}
           </template>
         </el-table-column>
         <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column
-          :label="t('common.actions')"
-          min-width="200"
-          fixed="right"
-          align="right"
-        >
+        <el-table-column :label="t('common.actions')" min-width="200" fixed="right" align="right">
           <template #default="{ row }">
             <div class="table-actions">
               <el-button type="primary" link @click="handleColumnManage(row)">
@@ -450,11 +454,7 @@ onMounted(async () => {
       </el-table>
     </DataTableShell>
 
-    <el-dialog
-      v-model="metadataDialogVisible"
-      :title="t('common.edit')"
-      width="600px"
-    >
+    <el-dialog v-model="metadataDialogVisible" :title="t('common.edit')" width="600px">
       <el-form v-if="currentTable" :model="currentTable" label-width="120px">
         <el-form-item :label="t('common.tableName')">
           <el-input v-model="currentTable.name" disabled />
@@ -480,7 +480,7 @@ onMounted(async () => {
               @blur="handleNewAliasConfirm"
             />
             <el-button v-else size="small" @click="showNewAliasInput">
-              + {{ t('common.aliases') }}
+              + {{ t("common.aliases") }}
             </el-button>
           </div>
         </el-form-item>
@@ -515,12 +515,7 @@ onMounted(async () => {
             :loading="schemaLoading"
             @change="handleSchemaChange"
           >
-            <el-option
-              v-for="schema in schemas"
-              :key="schema"
-              :label="schema"
-              :value="schema"
-            />
+            <el-option v-for="schema in schemas" :key="schema" :label="schema" :value="schema" />
           </el-select>
         </el-form-item>
 
@@ -535,14 +530,13 @@ onMounted(async () => {
             :button-texts="['', '']"
           >
             <template #default="{ option }">
-              <el-tooltip
-                placement="top"
-                :show-after="200"
-                :enterable="false"
-              >
+              <el-tooltip placement="top" :show-after="200" :enterable="false">
                 <template #content>
                   <div class="font-mono text-xs">{{ option.label }}</div>
-                  <div v-if="option.comment" class="text-xs text-[var(--ep-text-color-secondary)] opacity-85 mt-0.5 max-w-xs break-words">
+                  <div
+                    v-if="option.comment"
+                    class="text-xs text-[var(--ep-text-color-secondary)] opacity-85 mt-0.5 max-w-xs break-words"
+                  >
                     {{ option.comment }}
                   </div>
                 </template>
@@ -550,10 +544,10 @@ onMounted(async () => {
               </el-tooltip>
             </template>
             <template #left-empty>
-              <span>{{ t('tableInfo.emptyList') }}</span>
+              <span>{{ t("tableInfo.emptyList") }}</span>
             </template>
             <template #right-empty>
-              <span>{{ t('tableInfo.emptySelected') }}</span>
+              <span>{{ t("tableInfo.emptySelected") }}</span>
             </template>
           </el-transfer>
         </el-form-item>
@@ -574,11 +568,7 @@ onMounted(async () => {
       </template>
     </el-dialog>
 
-    <el-dialog
-      v-model="syncDialogVisible"
-      :title="t('tableInfo.syncColumns')"
-      width="35%"
-    >
+    <el-dialog v-model="syncDialogVisible" :title="t('tableInfo.syncColumns')" width="35%">
       <p class="mb-4">{{ t("tableInfo.syncColumnsConfirm") }}</p>
       <el-checkbox v-model="syncDialogOverwrite">
         {{ t("tableInfo.syncColumnsOverwrite") }}

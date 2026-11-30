@@ -130,7 +130,10 @@ const handleCancel = () => {
         >
           <div class="flex min-w-0 items-center gap-2">
             <el-icon class="text-[var(--ep-color-primary)]">
-              <span v-if="item.scope_type === 'DATA_SOURCE'" class="icon-[codicon--database]"></span>
+              <span
+                v-if="item.scope_type === 'DATA_SOURCE'"
+                class="icon-[codicon--database]"
+              ></span>
               <IconMenu v-else />
             </el-icon>
             <span class="truncate text-sm text-[var(--ep-text-color-primary)]">

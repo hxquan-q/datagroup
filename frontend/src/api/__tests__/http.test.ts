@@ -15,12 +15,7 @@ vi.mock("element-plus", () => {
 import { i18n } from "~/plugins/i18n";
 import en from "~/locales/en";
 import { ApiError } from "../error";
-import {
-  acceptLanguageHeader,
-  http,
-  isAuthEntryUrl,
-  isHandledError,
-} from "../http";
+import { acceptLanguageHeader, http, isAuthEntryUrl, isHandledError } from "../http";
 
 beforeEach(() => {
   i18n.global.setLocaleMessage("en", en);

@@ -14,9 +14,7 @@ function validate() {
   errors.data_source_id = form.data_source_id
     ? ""
     : t("mcpService.toolTest.requiredHint", { name: t("common.dataSource") });
-  errors.sql = form.sql.trim()
-    ? ""
-    : t("mcpService.toolTest.requiredHint", { name: "SQL" });
+  errors.sql = form.sql.trim() ? "" : t("mcpService.toolTest.requiredHint", { name: "SQL" });
   return !errors.data_source_id && !errors.sql;
 }
 
@@ -37,12 +35,7 @@ defineExpose({
         filterable
         @change="errors.data_source_id = ''"
       >
-        <el-option
-          v-for="ds in dataSources"
-          :key="ds.id"
-          :label="ds.name"
-          :value="ds.id"
-        />
+        <el-option v-for="ds in dataSources" :key="ds.id" :label="ds.name" :value="ds.id" />
       </el-select>
     </el-form-item>
     <el-form-item>

@@ -23,15 +23,24 @@ export async function sendPlaygroundChat(
   history: PlaygroundHistoryMessage[],
 ): Promise<PlaygroundChatResponse> {
   // Multi-round tool calling can take minutes; the default 15s timeout is too short.
-  return http.post(`/v1/mcp-services/${serviceId}/playground/chat`, {
-    message,
-    history,
-  }, { timeout: 180000 }) as unknown as Promise<PlaygroundChatResponse>;
+  return http.post(
+    `/v1/mcp-services/${serviceId}/playground/chat`,
+    {
+      message,
+      history,
+    },
+    { timeout: 180000 },
+  ) as unknown as Promise<PlaygroundChatResponse>;
 }
 
 export interface PlaygroundStreamCallbacks {
   onDelta?: (text: string) => void;
-  onTrace: (trace: { name: string; arguments?: Record<string, unknown>; success: boolean; preview: string }) => void;
+  onTrace: (trace: {
+    name: string;
+    arguments?: Record<string, unknown>;
+    success: boolean;
+    preview: string;
+  }) => void;
   onDone: (resp: PlaygroundChatResponse) => void;
   onError: (message: string) => void;
 }
@@ -85,8 +94,7 @@ export async function streamPlaygroundChat(
       if (name === "delta") {
         const piece = JSON.parse(data).text;
         if (piece) callbacks.onDelta?.(piece);
-      }
-      else if (name === "trace") callbacks.onTrace(JSON.parse(data));
+      } else if (name === "trace") callbacks.onTrace(JSON.parse(data));
       else if (name === "done") callbacks.onDone(JSON.parse(data));
       else if (name === "error") callbacks.onError(data);
     }

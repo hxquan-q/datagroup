@@ -43,11 +43,7 @@ const loadSubjects = async () => {
     loading.value = true;
     const keyword = searchKeyword.value.trim() || undefined;
     listRoute.sync(keyword ?? "", page.value, pageSize.value);
-    const response = await listSubjects(
-      page.value,
-      pageSize.value,
-      keyword,
-    );
+    const response = await listSubjects(page.value, pageSize.value, keyword);
     subjectList.value = response.data || [];
     total.value = response.total ?? 0;
   } catch (error) {
@@ -116,7 +112,9 @@ const handleDelete = async (subject: SubjectVO) => {
 };
 
 const handleDetail = (subject: SubjectVO) => {
-  router.push(listRoute.toDetail(`/subjects/${subject.id}`, searchKeyword.value, page.value, pageSize.value));
+  router.push(
+    listRoute.toDetail(`/subjects/${subject.id}`, searchKeyword.value, page.value, pageSize.value),
+  );
 };
 
 const handleDialogSuccess = () => {
@@ -133,8 +131,8 @@ onMounted(() => {
   <div class="list-page">
     <div class="page-heading">
       <div>
-        <h1>{{ t('subject.title') }}</h1>
-        <p>{{ t('subject.subtitle') }}</p>
+        <h1>{{ t("subject.title") }}</h1>
+        <p>{{ t("subject.subtitle") }}</p>
       </div>
       <div class="heading-actions">
         <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
@@ -155,7 +153,12 @@ onMounted(() => {
       @page-size-change="handlePageSizeChange"
     >
       <template #toolbar>
-        <ListToolbar v-model="searchKeyword" :placeholder="t('subject.searchPlaceholder')" @search="handleSearch" @clear="handleClearSearch" />
+        <ListToolbar
+          v-model="searchKeyword"
+          :placeholder="t('subject.searchPlaceholder')"
+          @search="handleSearch"
+          @clear="handleClearSearch"
+        />
       </template>
       <SubjectTable
         :data="subjectList"

@@ -46,7 +46,9 @@ const visibleItems = computed(() => {
     >
       <div class="flex items-center justify-between font-medium">
         <span>{{ item.label }}</span>
-        <span v-if="item.detail" class="text-[var(--ep-text-color-secondary)]">{{ item.detail }}</span>
+        <span v-if="item.detail" class="text-[var(--ep-text-color-secondary)]">{{
+          item.detail
+        }}</span>
       </div>
       <div v-if="item.added?.length" class="flex items-center gap-1 flex-wrap pl-1">
         <span class="text-[var(--ep-color-success)] text-[11px] font-medium">

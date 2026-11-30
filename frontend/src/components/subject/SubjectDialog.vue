@@ -1,195 +1,206 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from 'vue'
-import { ElMessage } from 'element-plus'
-import { useI18n } from 'vue-i18n'
-import type { FormInstance, FormRules } from 'element-plus'
-import type { SubjectVO, CreateSubjectRequest, UpdateSubjectRequest } from '~/api/subject'
-import type { DatasourceVO } from '~/api/datasource'
-import { createSubject, updateSubject } from '~/api/subject'
-import { listDataSources } from '~/api/datasource'
-import { notifyError } from '~/api/http'
+import { ref, computed, watch, nextTick } from "vue";
+import { ElMessage } from "element-plus";
+import { useI18n } from "vue-i18n";
+import type { FormInstance, FormRules } from "element-plus";
+import type { SubjectVO, CreateSubjectRequest, UpdateSubjectRequest } from "~/api/subject";
+import type { DatasourceVO } from "~/api/datasource";
+import { createSubject, updateSubject } from "~/api/subject";
+import { listDataSources } from "~/api/datasource";
+import { notifyError } from "~/api/http";
 
-const { t } = useI18n()
+const { t } = useI18n();
 
 interface Props {
-  modelValue: boolean
-  subject?: SubjectVO | null
+  modelValue: boolean;
+  subject?: SubjectVO | null;
 }
 
 interface Emits {
-  (e: 'update:modelValue', value: boolean): void
-  (e: 'success'): void
+  (e: "update:modelValue", value: boolean): void;
+  (e: "success"): void;
 }
 
-const props = defineProps<Props>()
-const emit = defineEmits<Emits>()
+const props = defineProps<Props>();
+const emit = defineEmits<Emits>();
 
-const formRef = ref<FormInstance>()
-const submitting = ref(false)
-const datasources = ref<DatasourceVO[]>([])
-const datasourceLoading = ref(false)
+const formRef = ref<FormInstance>();
+const submitting = ref(false);
+const datasources = ref<DatasourceVO[]>([]);
+const datasourceLoading = ref(false);
 
 const formData = ref<CreateSubjectRequest>({
-  name: '',
-  description: '',
-  datasource_id: '',
-  aliases: []
-})
+  name: "",
+  description: "",
+  datasource_id: "",
+  aliases: [],
+});
 
 const visible = computed({
   get: () => props.modelValue,
-  set: (value) => emit('update:modelValue', value)
-})
+  set: (value) => emit("update:modelValue", value),
+});
 
-const isEdit = computed(() => !!props.subject)
+const isEdit = computed(() => !!props.subject);
 
 const rules = computed<FormRules>(() => ({
   name: [
-    { required: true, message: t('common.required', { name: t('common.name') }), trigger: 'blur' },
-    { min: 1, max: 64, message: t('common.nameLengthError'), trigger: 'blur' }
+    { required: true, message: t("common.required", { name: t("common.name") }), trigger: "blur" },
+    { min: 1, max: 64, message: t("common.nameLengthError"), trigger: "blur" },
   ],
   datasource_id: [
-    { required: true, message: t('common.selectRequired', { name: t('subject.datasource') }), trigger: 'change' }
-  ]
-}))
+    {
+      required: true,
+      message: t("common.selectRequired", { name: t("subject.datasource") }),
+      trigger: "change",
+    },
+  ],
+}));
 
-watch(() => props.subject, (newVal) => {
-  if (newVal) {
-    formData.value = {
-      name: newVal.name,
-      description: newVal.description || '',
-      datasource_id: newVal.datasource_id,
-      aliases: newVal.aliases ? [...newVal.aliases] : []
+watch(
+  () => props.subject,
+  (newVal) => {
+    if (newVal) {
+      formData.value = {
+        name: newVal.name,
+        description: newVal.description || "",
+        datasource_id: newVal.datasource_id,
+        aliases: newVal.aliases ? [...newVal.aliases] : [],
+      };
+    } else {
+      resetForm();
     }
-  } else {
-    resetForm()
-  }
-}, { immediate: true })
+  },
+  { immediate: true },
+);
 
-watch(() => props.modelValue, async (newVal) => {
-  if (newVal) {
-    if (!props.subject) {
-      resetForm()
+watch(
+  () => props.modelValue,
+  async (newVal) => {
+    if (newVal) {
+      if (!props.subject) {
+        resetForm();
+      }
+      nextTick(() => {
+        formRef.value?.clearValidate();
+      });
+      await loadDatasources();
     }
-    nextTick(() => {
-      formRef.value?.clearValidate()
-    })
-    await loadDatasources()
-  }
-})
+  },
+);
 
-let searchTimer: ReturnType<typeof setTimeout> | null = null
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function loadDatasources(keyword?: string) {
   try {
-    datasourceLoading.value = true
-    const response = await listDataSources(1, 20, keyword || undefined)
-    const list = response.data || []
+    datasourceLoading.value = true;
+    const response = await listDataSources(1, 20, keyword || undefined);
+    const list = response.data || [];
 
     if (formData.value.datasource_id) {
-      const exists = list.some(ds => ds.id === formData.value.datasource_id)
+      const exists = list.some((ds) => ds.id === formData.value.datasource_id);
       if (!exists) {
-        const selectedName = props.subject?.datasource_name || formData.value.datasource_id
+        const selectedName = props.subject?.datasource_name || formData.value.datasource_id;
         list.unshift({
           id: formData.value.datasource_id,
           name: selectedName,
-          type: '',
-          jdbc_url: '',
-          username: '',
-          created_at: '',
-          updated_at: ''
-        })
+          type: "",
+          jdbc_url: "",
+          username: "",
+          created_at: "",
+          updated_at: "",
+        });
       }
     }
-    datasources.value = list
+    datasources.value = list;
   } catch (error) {
-    console.error('Failed to load datasources:', error)
-    notifyError(error, t('common.loadFailed'))
+    console.error("Failed to load datasources:", error);
+    notifyError(error, t("common.loadFailed"));
   } finally {
-    datasourceLoading.value = false
+    datasourceLoading.value = false;
   }
 }
 
 function onSearchDatasources(query: string) {
-  if (searchTimer) clearTimeout(searchTimer)
+  if (searchTimer) clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
-    loadDatasources(query.trim())
-  }, 300)
+    loadDatasources(query.trim());
+  }, 300);
 }
 
 function resetForm() {
   formData.value = {
-    name: '',
-    description: '',
-    datasource_id: '',
-    aliases: []
-  }
-  formRef.value?.clearValidate()
+    name: "",
+    description: "",
+    datasource_id: "",
+    aliases: [],
+  };
+  formRef.value?.clearValidate();
 }
 
-const newAlias = ref('')
-const newAliasInputVisible = ref(false)
-const newAliasInputRef = ref()
+const newAlias = ref("");
+const newAliasInputVisible = ref(false);
+const newAliasInputRef = ref();
 
 const showNewAliasInput = () => {
-  newAliasInputVisible.value = true
+  newAliasInputVisible.value = true;
   nextTick(() => {
-    newAliasInputRef.value?.focus()
-  })
-}
+    newAliasInputRef.value?.focus();
+  });
+};
 
 const handleNewAliasConfirm = () => {
-  const value = newAlias.value.trim()
+  const value = newAlias.value.trim();
   if (value && !formData.value.aliases?.includes(value)) {
     if (!formData.value.aliases) {
-      formData.value.aliases = []
+      formData.value.aliases = [];
     }
-    formData.value.aliases.push(value)
+    formData.value.aliases.push(value);
   }
-  newAlias.value = ''
-  newAliasInputVisible.value = false
-}
+  newAlias.value = "";
+  newAliasInputVisible.value = false;
+};
 
 const removeAlias = (alias: string) => {
-  formData.value.aliases = formData.value.aliases?.filter(a => a !== alias) || []
-}
+  formData.value.aliases = formData.value.aliases?.filter((a) => a !== alias) || [];
+};
 
 const handleSubmit = async () => {
   try {
-    await formRef.value?.validate()
+    await formRef.value?.validate();
   } catch {
-    return
+    return;
   }
 
   try {
-    submitting.value = true
+    submitting.value = true;
 
     if (isEdit.value) {
       const updateData: UpdateSubjectRequest = {
         name: formData.value.name,
         description: formData.value.description,
-        aliases: formData.value.aliases
-      }
-      await updateSubject(props.subject!.id, updateData)
-      ElMessage.success(t('subject.updateSuccess'))
+        aliases: formData.value.aliases,
+      };
+      await updateSubject(props.subject!.id, updateData);
+      ElMessage.success(t("subject.updateSuccess"));
     } else {
-      await createSubject(formData.value)
-      ElMessage.success(t('subject.createSuccess'))
+      await createSubject(formData.value);
+      ElMessage.success(t("subject.createSuccess"));
     }
 
-    emit('success')
-    visible.value = false
+    emit("success");
+    visible.value = false;
   } catch (error) {
-    console.error('Submit failed:', error)
-    notifyError(error, t('common.operationFailed'))
+    console.error("Submit failed:", error);
+    notifyError(error, t("common.operationFailed"));
   } finally {
-    submitting.value = false
+    submitting.value = false;
   }
-}
+};
 
 const handleCancel = () => {
-  visible.value = false
-}
+  visible.value = false;
+};
 </script>
 
 <template>
@@ -199,13 +210,7 @@ const handleCancel = () => {
     width="35%"
     :close-on-click-modal="false"
   >
-    <el-form
-      ref="formRef"
-      :model="formData"
-      :rules="rules"
-      label-width="120px"
-      @submit.prevent
-    >
+    <el-form ref="formRef" :model="formData" :rules="rules" label-width="120px" @submit.prevent>
       <el-form-item :label="t('common.name')" prop="name">
         <el-input
           v-model="formData.name"
@@ -236,7 +241,7 @@ const handleCancel = () => {
             @blur="handleNewAliasConfirm"
           />
           <el-button v-else size="small" @click="showNewAliasInput">
-            + {{ t('common.aliases') }}
+            + {{ t("common.aliases") }}
           </el-button>
         </div>
       </el-form-item>
@@ -262,25 +267,16 @@ const handleCancel = () => {
           :remote-method="onSearchDatasources"
           style="width: 100%"
         >
-          <el-option
-            v-for="ds in datasources"
-            :key="ds.id"
-            :label="ds.name"
-            :value="ds.id"
-          />
+          <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
         </el-select>
       </el-form-item>
     </el-form>
 
     <template #footer>
       <div class="flex items-center justify-end gap-2">
-        <el-button @click="handleCancel">{{ t('common.cancel') }}</el-button>
-        <el-button
-          type="primary"
-          :loading="submitting"
-          @click="handleSubmit"
-        >
-          {{ isEdit ? t('common.update') : t('common.create') }}
+        <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
+        <el-button type="primary" :loading="submitting" @click="handleSubmit">
+          {{ isEdit ? t("common.update") : t("common.create") }}
         </el-button>
       </div>
     </template>

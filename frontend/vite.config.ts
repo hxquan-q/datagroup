@@ -8,9 +8,7 @@ import VueRouter from "vue-router/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { ElementPlusResolver } from "unplugin-vue-components/resolvers";
 
-const pkg = JSON.parse(
-  fs.readFileSync(new URL("./package.json", import.meta.url), "utf-8")
-);
+const pkg = JSON.parse(fs.readFileSync(new URL("./package.json", import.meta.url), "utf-8"));
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -21,20 +19,15 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [
-            { name: "chart-renderer", test: /node_modules[\\/]zrender[\\/]/ },
-          ],
+          groups: [{ name: "chart-renderer", test: /node_modules[\\/]zrender[\\/]/ }],
         },
       },
     },
   },
   server: {
-    allowedHosts: ['.trycloudflare.com', '.preview.devinapps.com'],
+    allowedHosts: [".trycloudflare.com", ".preview.devinapps.com"],
     warmup: {
-      clientFiles: [
-        "./src/pages/**/*.vue",
-        "./src/components/**/*.vue",
-      ],
+      clientFiles: ["./src/pages/**/*.vue", "./src/components/**/*.vue"],
     },
     proxy: {
       "/docs": {
@@ -47,7 +40,7 @@ export default defineConfig({
       },
       "/api": {
         target: "http://localhost:8085",
-        rewrite: (path) => path.replace(/^\/api/, '')
+        rewrite: (path) => path.replace(/^\/api/, ""),
       },
     },
   },

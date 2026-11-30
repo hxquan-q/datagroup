@@ -16,13 +16,7 @@ export const mcpUsageKeys = {
     size: number,
     toolName: string,
     success: boolean | null,
-  ) =>
-    [
-      ...mcpUsageKeys.all,
-      "logs",
-      serviceId,
-      { page, size, toolName, success },
-    ] as const,
+  ) => [...mcpUsageKeys.all, "logs", serviceId, { page, size, toolName, success }] as const,
 };
 
 export const dashboardKeys = {

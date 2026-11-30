@@ -8,18 +8,35 @@ import {
   type PlaygroundHistoryMessage,
   type PlaygroundToolCallTrace,
 } from "~/api/mcp-playground";
-import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "~/components/ai-elements/conversation";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationEmptyState,
+  ConversationScrollButton,
+} from "~/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "~/components/ai-elements/message";
 import { Loader } from "~/components/ai-elements/loader";
-import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from "~/components/ai-elements/prompt-input";
+import {
+  PromptInput,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "~/components/ai-elements/prompt-input";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
-import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from "~/components/ai-elements/tool";
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+} from "~/components/ai-elements/tool";
 
 const props = defineProps<{ serviceId: string }>();
 const { t } = useI18n();
 
 interface ChatTurn {
-  id: number
+  id: number;
   role: "user" | "assistant";
   content: string;
   toolCalls?: PlaygroundToolCallTrace[];
@@ -34,7 +51,7 @@ let nextTurnId = 1;
 let activeAbort: AbortController | null = null;
 
 function toolState(call: PlaygroundToolCallTrace) {
-  return call.success ? "output-available" as const : "output-error" as const;
+  return call.success ? ("output-available" as const) : ("output-error" as const);
 }
 
 function toolType(name: string): `tool-${string}` {
@@ -63,35 +80,49 @@ async function handleSend(text?: string) {
   const assistantTurn = () => turns.value[assistantIdx] as ChatTurn | undefined;
   try {
     let failed: string | null = null;
-    await streamPlaygroundChat(props.serviceId, message, history, {
-      onDelta: (piece) => {
-        if (!assistantTurn()) return;
-        assistantTurn()!.content += piece;
+    await streamPlaygroundChat(
+      props.serviceId,
+      message,
+      history,
+      {
+        onDelta: (piece) => {
+          if (!assistantTurn()) return;
+          assistantTurn()!.content += piece;
+        },
+        onTrace: (trace) => {
+          if (!assistantTurn()) return;
+          assistantTurn()!.toolCalls!.push({
+            name: trace.name,
+            arguments: trace.arguments ?? {},
+            success: trace.success,
+            result_preview: trace.preview,
+          });
+        },
+        onDone: (resp) => {
+          if (!assistantTurn()) return;
+          assistantTurn()!.content = resp.reply || t("playground.emptyReply");
+          assistantTurn()!.toolCalls =
+            (resp.tool_calls ?? []).length > 0 ? resp.tool_calls : assistantTurn()!.toolCalls;
+          const count = assistantTurn()!.toolCalls?.length ?? 0;
+          assistantTurn()!.stats = {
+            tools: count,
+            seconds: Math.round((Date.now() - startedAt) / 100) / 10,
+          };
+        },
+        onError: (message) => {
+          failed = message;
+        },
       },
-      onTrace: (trace) => {
-        if (!assistantTurn()) return;
-        assistantTurn()!.toolCalls!.push({
-          name: trace.name,
-          arguments: trace.arguments ?? {},
-          success: trace.success,
-          result_preview: trace.preview,
-        });
-      },
-      onDone: (resp) => {
-        if (!assistantTurn()) return;
-        assistantTurn()!.content = resp.reply || t("playground.emptyReply");
-        assistantTurn()!.toolCalls = (resp.tool_calls ?? []).length > 0 ? resp.tool_calls : assistantTurn()!.toolCalls;
-        const count = assistantTurn()!.toolCalls?.length ?? 0;
-        assistantTurn()!.stats = { tools: count, seconds: Math.round((Date.now() - startedAt) / 100) / 10 };
-      },
-      onError: (message) => {
-        failed = message;
-      },
-    }, activeAbort.signal);
+      activeAbort.signal,
+    );
     if (failed) {
       throw new Error(failed);
     }
-    if (assistantTurn() && !assistantTurn()!.content && (assistantTurn()!.toolCalls ?? []).length === 0) {
+    if (
+      assistantTurn() &&
+      !assistantTurn()!.content &&
+      (assistantTurn()!.toolCalls ?? []).length === 0
+    ) {
       assistantTurn()!.content = t("playground.emptyReply");
     }
   } catch (error) {
@@ -125,8 +156,12 @@ async function handleCopy(turn: ChatTurn) {
   try {
     await navigator.clipboard.writeText(turn.content);
     copiedTurnId.value = turn.id;
-    window.setTimeout(() => { if (copiedTurnId.value === turn.id) copiedTurnId.value = 0; }, 1500);
-  } catch { /* clipboard unavailable */ }
+    window.setTimeout(() => {
+      if (copiedTurnId.value === turn.id) copiedTurnId.value = 0;
+    }, 1500);
+  } catch {
+    /* clipboard unavailable */
+  }
 }
 
 function handleRetry(turnIdx: number) {
@@ -155,11 +190,15 @@ function handleRetry(turnIdx: number) {
       <ConversationContent>
         <ConversationEmptyState v-if="!turns.length && !sending">
           <div class="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <div class="w-11 h-11 rounded-xl bg-[var(--ep-color-primary-light-9)] flex items-center justify-center">
+            <div
+              class="w-11 h-11 rounded-xl bg-[var(--ep-color-primary-light-9)] flex items-center justify-center"
+            >
               <FlaskConical :size="20" class="text-[var(--ep-color-primary)]" />
             </div>
             <p class="text-sm font-semibold">{{ t("playground.emptyTitle") }}</p>
-            <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[340px]">{{ t("playground.empty") }}</p>
+            <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[340px]">
+              {{ t("playground.empty") }}
+            </p>
           </div>
         </ConversationEmptyState>
 
@@ -167,27 +206,49 @@ function handleRetry(turnIdx: number) {
           <Message :from="turn.role">
             <MessageContent>
               <template v-if="turn.role === 'assistant'">
-                <Tool v-for="(call, callIdx) in turn.toolCalls ?? []" :key="callIdx" class="mb-0.5 border-0 rounded-none border-b border-border/40 last:border-b-0">
-                  <ToolHeader
-                    :type="toolType(call.name)"
-                    :state="toolState(call)"
-                  />
+                <Tool
+                  v-for="(call, callIdx) in turn.toolCalls ?? []"
+                  :key="callIdx"
+                  class="mb-0.5 border-0 rounded-none border-b border-border/40 last:border-b-0"
+                >
+                  <ToolHeader :type="toolType(call.name)" :state="toolState(call)" />
                   <ToolContent>
                     <ToolInput :input="call.arguments" />
-                    <ToolOutput :output="call.success ? call.result_preview : undefined" :error-text="call.success ? undefined : call.result_preview" />
+                    <ToolOutput
+                      :output="call.success ? call.result_preview : undefined"
+                      :error-text="call.success ? undefined : call.result_preview"
+                    />
                   </ToolContent>
                 </Tool>
                 <MessageResponse v-if="turn.content" :content="turn.content" />
-                <div v-if="turn.content && turn.stats" class="mt-2 flex items-center gap-1 text-muted-foreground">
-                  <button type="button" class="p-1 rounded hover:text-foreground cursor-pointer" :aria-label="t('playground.copy')" @click="handleCopy(turn)">
+                <div
+                  v-if="turn.content && turn.stats"
+                  class="mt-2 flex items-center gap-1 text-muted-foreground"
+                >
+                  <button
+                    type="button"
+                    class="p-1 rounded hover:text-foreground cursor-pointer"
+                    :aria-label="t('playground.copy')"
+                    @click="handleCopy(turn)"
+                  >
                     <Check v-if="copiedTurnId === turn.id" :size="13" />
                     <Copy v-else :size="13" />
                   </button>
-                  <button type="button" class="p-1 rounded hover:text-foreground cursor-pointer" :aria-label="t('playground.retry')" @click="handleRetry(turnIdx)">
+                  <button
+                    type="button"
+                    class="p-1 rounded hover:text-foreground cursor-pointer"
+                    :aria-label="t('playground.retry')"
+                    @click="handleRetry(turnIdx)"
+                  >
                     <RotateCcw :size="13" />
                   </button>
                   <span class="ml-2 text-[11px] tabular-nums">
-                    {{ t("playground.statsLine", { tools: turn.stats.tools, seconds: turn.stats.seconds }) }}
+                    {{
+                      t("playground.statsLine", {
+                        tools: turn.stats.tools,
+                        seconds: turn.stats.seconds,
+                      })
+                    }}
                   </span>
                 </div>
               </template>
@@ -214,7 +275,12 @@ function handleRetry(turnIdx: number) {
       />
     </Suggestions>
 
-    <PromptInput :key="composerRevision" :initial-input="input" class="mt-2" @submit="({ text }) => handleSend(text)">
+    <PromptInput
+      :key="composerRevision"
+      :initial-input="input"
+      class="mt-2"
+      @submit="({ text }) => handleSend(text)"
+    >
       <PromptInputBody>
         <PromptInputTextarea
           :disabled="sending"

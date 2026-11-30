@@ -53,11 +53,15 @@ const navItems = computed(() => [
     label: t("layout.side.dataSources"),
     icon: Database,
   },
-  ...(networkAccess.value?.admin ? [{
-    path: "/settings/network-access",
-    label: t("layout.side.systemSettings"),
-    icon: Settings,
-  }] : []),
+  ...(networkAccess.value?.admin
+    ? [
+        {
+          path: "/settings/network-access",
+          label: t("layout.side.systemSettings"),
+          icon: Settings,
+        },
+      ]
+    : []),
 ]);
 
 function isActive(path: string, exact = false) {

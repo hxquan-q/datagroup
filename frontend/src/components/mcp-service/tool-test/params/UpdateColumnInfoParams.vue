@@ -126,12 +126,7 @@ defineExpose({
         filterable
         @change="onDsPicked(entry)"
       >
-        <el-option
-          v-for="ds in dataSources"
-          :key="ds.id"
-          :label="ds.name"
-          :value="ds.id"
-        />
+        <el-option v-for="ds in dataSources" :key="ds.id" :label="ds.name" :value="ds.id" />
       </el-select>
 
       <div class="flex gap-2">
@@ -144,14 +139,14 @@ defineExpose({
           class="flex-1 min-w-0"
           :disabled="!entry.data_source_id"
           :loading="tableLoading"
-          @change="entry.table = ''; entry.column = ''; entry.description = ''; entry.aliases = []"
+          @change="
+            entry.table = '';
+            entry.column = '';
+            entry.description = '';
+            entry.aliases = [];
+          "
         >
-          <el-option
-            v-for="s in schemaOptionsFor(entry)"
-            :key="s"
-            :label="s"
-            :value="s"
-          />
+          <el-option v-for="s in schemaOptionsFor(entry)" :key="s" :label="s" :value="s" />
         </el-select>
 
         <el-select
@@ -185,12 +180,7 @@ defineExpose({
         :loading="columnLoading"
         @change="onColumnPicked(entry)"
       >
-        <el-option
-          v-for="c in columnOptionsFor(entry)"
-          :key="c"
-          :label="c"
-          :value="c"
-        />
+        <el-option v-for="c in columnOptionsFor(entry)" :key="c" :label="c" :value="c" />
       </el-select>
 
       <el-input

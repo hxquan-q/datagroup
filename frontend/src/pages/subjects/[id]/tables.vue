@@ -7,5 +7,10 @@ defineEmits<{ refresh: [] }>();
 </script>
 
 <template>
-  <SubjectTableList v-if="datasourceId" :subject-id="subjectId" :datasource-id="datasourceId" @refresh="$emit('refresh')" />
+  <SubjectTableList
+    v-if="datasourceId"
+    :subject-id="subjectId"
+    :datasource-id="datasourceId"
+    @refresh="$emit('refresh')"
+  />
 </template>

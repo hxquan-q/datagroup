@@ -123,15 +123,20 @@ function parseParameters(): MetricParameter[] | null {
 
 function validateDefinition(): boolean {
   const hasSql = Boolean(form.value.sql_template?.trim());
-  const hasRatio = Boolean(form.value.numerator_expression?.trim() && form.value.denominator_expression?.trim());
-  const hasStructured = Boolean((form.value.measure_expression?.trim() || hasRatio) && form.value.fact_table_name?.trim());
+  const hasRatio = Boolean(
+    form.value.numerator_expression?.trim() && form.value.denominator_expression?.trim(),
+  );
+  const hasStructured = Boolean(
+    (form.value.measure_expression?.trim() || hasRatio) && form.value.fact_table_name?.trim(),
+  );
   if (!hasSql && !hasStructured) {
     ElMessage.warning(t("metric.definitionRequired"));
     return false;
   }
   if (!hasSql && hasStructured) {
-    const invalid = (form.value.dimension_mappings || []).some((item) =>
-      !item.name?.trim() || !item.table_name?.trim() || !item.column?.trim());
+    const invalid = (form.value.dimension_mappings || []).some(
+      (item) => !item.name?.trim() || !item.table_name?.trim() || !item.column?.trim(),
+    );
     if (invalid) {
       ElMessage.warning(t("metric.dimensionMappingRequired"));
       return false;
@@ -150,17 +155,22 @@ function next() {
 }
 
 function addDimensionMapping() {
-  form.value.dimension_mappings = [...(form.value.dimension_mappings || []), {
-    name: "",
-    schema: "",
-    table_name: "",
-    column: "",
-    description: "",
-  }];
+  form.value.dimension_mappings = [
+    ...(form.value.dimension_mappings || []),
+    {
+      name: "",
+      schema: "",
+      table_name: "",
+      column: "",
+      description: "",
+    },
+  ];
 }
 
 function removeDimensionMapping(index: number) {
-  form.value.dimension_mappings = (form.value.dimension_mappings || []).filter((_, itemIndex) => itemIndex !== index);
+  form.value.dimension_mappings = (form.value.dimension_mappings || []).filter(
+    (_, itemIndex) => itemIndex !== index,
+  );
 }
 
 async function save() {
@@ -226,7 +236,11 @@ async function save() {
           <el-input v-model="form.name" :placeholder="t('metric.namePlaceholder')" />
         </el-form-item>
         <el-form-item :label="t('common.aliases')" class="md:col-span-2">
-          <el-input-tag v-model="form.aliases" :placeholder="t('metric.aliasesPlaceholder')" class="w-full" />
+          <el-input-tag
+            v-model="form.aliases"
+            :placeholder="t('metric.aliasesPlaceholder')"
+            class="w-full"
+          />
         </el-form-item>
         <el-form-item :label="t('metric.owner')">
           <el-input v-model="form.owner" :placeholder="t('metric.ownerPlaceholder')" />
@@ -235,7 +249,12 @@ async function save() {
           <el-input v-model="form.grain" />
         </el-form-item>
         <el-form-item :label="t('common.description')" class="md:col-span-2">
-          <el-input v-model="form.description" type="textarea" :rows="3" :placeholder="t('metric.descriptionPlaceholder')" />
+          <el-input
+            v-model="form.description"
+            type="textarea"
+            :rows="3"
+            :placeholder="t('metric.descriptionPlaceholder')"
+          />
         </el-form-item>
       </el-form>
     </div>
@@ -250,16 +269,26 @@ async function save() {
             <el-input v-model="form.time_zone" />
           </el-form-item>
           <el-form-item :label="t('metric.allowedDimensions')">
-            <el-input-tag v-model="form.allowed_dimensions" :placeholder="t('metric.dimensionsPlaceholder')" class="w-full" />
+            <el-input-tag
+              v-model="form.allowed_dimensions"
+              :placeholder="t('metric.dimensionsPlaceholder')"
+              class="w-full"
+            />
           </el-form-item>
         </el-form>
       </div>
-      <div class="rounded-xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] p-4">
+      <div
+        class="rounded-xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] p-4"
+      >
         <div class="mb-3 flex items-start justify-between gap-3">
           <div>
-            <div class="text-sm font-semibold text-[var(--ep-text-color-primary)]">{{ t("metric.structuredTitle") }}</div>
+            <div class="text-sm font-semibold text-[var(--ep-text-color-primary)]">
+              {{ t("metric.structuredTitle") }}
+            </div>
           </div>
-          <el-button size="small" type="primary" plain @click="addDimensionMapping">{{ t("metric.addDimensionMapping") }}</el-button>
+          <el-button size="small" type="primary" plain @click="addDimensionMapping">{{
+            t("metric.addDimensionMapping")
+          }}</el-button>
         </div>
         <div class="grid gap-3 md:grid-cols-3">
           <el-form label-position="top" class="contents">
@@ -273,7 +302,12 @@ async function save() {
               <el-input v-model="form.denominator_expression" />
             </el-form-item>
             <el-form-item :label="t('metric.permissionDimension')">
-              <el-select v-model="form.permission_dimension" clearable :placeholder="t('metric.permissionDimensionPlaceholder')" class="w-full">
+              <el-select
+                v-model="form.permission_dimension"
+                clearable
+                :placeholder="t('metric.permissionDimensionPlaceholder')"
+                class="w-full"
+              >
                 <el-option
                   v-for="item in (form.dimension_mappings || []).filter((d) => d.name?.trim())"
                   :key="item.name"
@@ -291,12 +325,34 @@ async function save() {
           </el-form>
         </div>
         <div v-if="form.dimension_mappings?.length" class="mt-2 flex flex-col gap-2">
-          <div v-for="(dimension, index) in form.dimension_mappings" :key="index" class="grid items-end gap-2 rounded-lg bg-[var(--ep-bg-color)] p-3 md:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-            <el-input v-model="dimension.name" :placeholder="t('metric.dimensionName')" size="small" />
-            <el-input v-model="dimension.schema" :placeholder="t('metric.dimensionSchema')" size="small" />
-            <el-input v-model="dimension.table_name" :placeholder="t('metric.dimensionTable')" size="small" />
-            <el-input v-model="dimension.column" :placeholder="t('metric.dimensionColumn')" size="small" />
-            <el-button size="small" type="danger" link @click="removeDimensionMapping(index)">{{ t("common.delete") }}</el-button>
+          <div
+            v-for="(dimension, index) in form.dimension_mappings"
+            :key="index"
+            class="grid items-end gap-2 rounded-lg bg-[var(--ep-bg-color)] p-3 md:grid-cols-[1fr_1fr_1fr_1fr_auto]"
+          >
+            <el-input
+              v-model="dimension.name"
+              :placeholder="t('metric.dimensionName')"
+              size="small"
+            />
+            <el-input
+              v-model="dimension.schema"
+              :placeholder="t('metric.dimensionSchema')"
+              size="small"
+            />
+            <el-input
+              v-model="dimension.table_name"
+              :placeholder="t('metric.dimensionTable')"
+              size="small"
+            />
+            <el-input
+              v-model="dimension.column"
+              :placeholder="t('metric.dimensionColumn')"
+              size="small"
+            />
+            <el-button size="small" type="danger" link @click="removeDimensionMapping(index)">{{
+              t("common.delete")
+            }}</el-button>
           </div>
         </div>
       </div>
@@ -318,26 +374,47 @@ async function save() {
       </div>
     </div>
 
-    <div v-show="activeStep === 2" class="rounded-xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] p-4">
-      <div class="mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)]">{{ t("metric.reviewTitle") }}</div>
+    <div
+      v-show="activeStep === 2"
+      class="rounded-xl border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] p-4"
+    >
+      <div class="mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)]">
+        {{ t("metric.reviewTitle") }}
+      </div>
       <el-descriptions :column="2" border size="small">
         <el-descriptions-item :label="t('metric.code')">{{ form.code }}</el-descriptions-item>
         <el-descriptions-item :label="t('common.name')">{{ form.name }}</el-descriptions-item>
-        <el-descriptions-item :label="t('metric.owner')">{{ form.owner || "-" }}</el-descriptions-item>
-        <el-descriptions-item :label="t('metric.grain')">{{ form.grain || "-" }}</el-descriptions-item>
-        <el-descriptions-item :label="t('metric.allowedDimensions')" :span="2">{{ form.allowed_dimensions?.join(", ") || "-" }}</el-descriptions-item>
-        <el-descriptions-item :label="t('metric.parameters')" :span="2">{{ form.parameters?.length || 0 }}</el-descriptions-item>
+        <el-descriptions-item :label="t('metric.owner')">{{
+          form.owner || "-"
+        }}</el-descriptions-item>
+        <el-descriptions-item :label="t('metric.grain')">{{
+          form.grain || "-"
+        }}</el-descriptions-item>
+        <el-descriptions-item :label="t('metric.allowedDimensions')" :span="2">{{
+          form.allowed_dimensions?.join(", ") || "-"
+        }}</el-descriptions-item>
+        <el-descriptions-item :label="t('metric.parameters')" :span="2">{{
+          form.parameters?.length || 0
+        }}</el-descriptions-item>
       </el-descriptions>
-      <pre class="mt-4 max-h-52 overflow-auto rounded-lg bg-[var(--ep-bg-color)] p-3 text-xs leading-6">{{ form.sql_template }}</pre>
+      <pre
+        class="mt-4 max-h-52 overflow-auto rounded-lg bg-[var(--ep-bg-color)] p-3 text-xs leading-6"
+        >{{ form.sql_template }}</pre>
     </div>
 
     <template #footer>
       <div class="flex items-center justify-between">
-        <el-button :disabled="activeStep === 0" @click="activeStep -= 1">{{ t("metric.previous") }}</el-button>
+        <el-button :disabled="activeStep === 0" @click="activeStep -= 1">{{
+          t("metric.previous")
+        }}</el-button>
         <div class="flex gap-2">
           <el-button @click="dialogVisible = false">{{ t("common.cancel") }}</el-button>
-          <el-button v-if="activeStep < 2" type="primary" @click="next">{{ t("metric.next") }}</el-button>
-          <el-button v-else type="primary" :loading="saving" @click="save">{{ t("metric.saveMetric") }}</el-button>
+          <el-button v-if="activeStep < 2" type="primary" @click="next">{{
+            t("metric.next")
+          }}</el-button>
+          <el-button v-else type="primary" :loading="saving" @click="save">{{
+            t("metric.saveMetric")
+          }}</el-button>
         </div>
       </div>
     </template>
