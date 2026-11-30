@@ -86,9 +86,12 @@ const option = computed<EChartsOption>(() => {
       animation: false,
       grid: { top: 20, right: 24, bottom: 34, left: 48 },
       tooltip: { trigger: "axis", confine: true },
-      legend: { bottom: 0, type: "scroll" },
+      legend: current.series.length > 1 ? { bottom: 0, type: "scroll" } : undefined,
       xAxis: { type: "category", data: current.categories, boundaryGap: false },
-      yAxis: { type: "value" },
+      yAxis: {
+        type: "value",
+        name: current.series.length === 1 ? current.series[0].measure : undefined,
+      },
       series: current.series.map((series) => ({
         type: "line",
         name: series.measure,
@@ -102,8 +105,11 @@ const option = computed<EChartsOption>(() => {
     animation: false,
     grid: { top: 12, right: 24, bottom: 8, left: 8, outerBoundsMode: "same" },
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, confine: true },
-    legend: { bottom: 0, type: "scroll" },
-    xAxis: { type: "value" },
+    legend: current.series.length > 1 ? { bottom: 0, type: "scroll" } : undefined,
+    xAxis: {
+      type: "value",
+      name: current.series.length === 1 ? current.series[0].measure : undefined,
+    },
     yAxis: {
       type: "category",
       data: current.categories,
@@ -127,13 +133,13 @@ const option = computed<EChartsOption>(() => {
       <div class="inline-flex items-center gap-2.5">
         <el-button v-if="chart" link type="primary" size="small" @click="downloadChartPng">
           <span class="inline-flex items-center gap-1">
-            <ImageDown :size="15" />
+            <ImageDown :size="15" :stroke-width="1.75" />
             <span>{{ t("assistantChat.exportChart") }}</span>
           </span>
         </el-button>
         <el-button link type="primary" size="small" @click="downloadQueryResultCsv(result)">
           <span class="inline-flex items-center gap-1">
-            <Download :size="15" />
+            <Download :size="15" :stroke-width="1.75" />
             <span>{{ t("assistantChat.exportCsv") }}</span>
           </span>
         </el-button>
