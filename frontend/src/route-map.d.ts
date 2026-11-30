@@ -134,9 +134,23 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<false> },
       | never
     >,
+    '/playground': RouteRecordInfo<
+      '/playground',
+      '/playground',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/settings/api-keys': RouteRecordInfo<
       '/settings/api-keys',
       '/settings/api-keys',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/settings/network-access': RouteRecordInfo<
+      '/settings/network-access',
+      '/settings/network-access',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -333,9 +347,25 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | never
     }
+    'src/pages/playground.vue': {
+      routes:
+        | '/playground'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
     'src/pages/settings/api-keys.vue': {
       routes:
         | '/settings/api-keys'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/settings/network-access.vue': {
+      routes:
+        | '/settings/network-access'
       views:
         | never
       pathParamNames:

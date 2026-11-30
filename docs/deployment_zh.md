@@ -75,6 +75,33 @@ docker compose up -d --build
 3. **公网访问控制**
    - 系统仅开放登录。若部署于公网，请更换初始管理员密码。
 
+4. **MCP 公网入口（nginx HTTPS）**
+
+   在 `.env` 设置 `MCP_ENDPOINT_BASE_URL=https://mcp.example.com`。如果 MCP 客户端会发送 `Origin`，在 `MCP_ALLOWED_ORIGINS` 中填入实际可信来源（完整 origin，逗号分隔）。管理员在「系统设置 → 网络与访问」保存的对外基础地址优先；预期访问范围不更改监听、端口或防火墙。
+
+   下例假定 nginx 与 Docker 宿主机在同一台机器。用防火墙或端口绑定限制 `8085` 和 Elasticsearch 端口，不直接暴露到公网。配置 DNS 和有效证书后，仅代理 MCP 路由：
+
+   ```nginx
+   server {
+       listen 443 ssl;
+       server_name mcp.example.com;
+       ssl_certificate /etc/letsencrypt/live/mcp.example.com/fullchain.pem;
+       ssl_certificate_key /etc/letsencrypt/live/mcp.example.com/privkey.pem;
+
+       location ~ "^/[a-z0-9_-]{1,64}/mcp$" {
+           proxy_pass http://127.0.0.1:8085;
+           proxy_http_version 1.1;
+           proxy_set_header Host $host;
+           proxy_set_header X-Forwarded-Proto $scheme;
+           proxy_set_header X-Forwarded-For $remote_addr;
+       }
+
+       location / { return 404; }
+   }
+   ```
+
+   服务端自检只探测管理员已保存的对外地址，支持回环和局域网地址，但会拦截链路本地地址、云元数据地址及其他受限地址。自检不发送凭据、不跟随跳转；收到 `401` 只表示 HTTP 路径可达。正式验收应从部署目标网络使用凭据调用 MCP。
+
 ---
 
 ## 元数据库备份与升级
