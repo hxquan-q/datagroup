@@ -101,6 +101,14 @@ public class OpenAiLlmChatClient implements LlmChatClient {
     @Override
     public ChatOutcome chatStreaming(List<Map<String, Object>> messages, List<ToolSpec> tools,
                                      java.util.function.Consumer<String> onDelta, String reasoningEffort) {
+        return chatStreaming(messages, tools, onDelta, piece -> { }, reasoningEffort);
+    }
+
+    @Override
+    public ChatOutcome chatStreaming(List<Map<String, Object>> messages, List<ToolSpec> tools,
+                                     java.util.function.Consumer<String> onDelta,
+                                     java.util.function.Consumer<String> onReasoning,
+                                     String reasoningEffort) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("model", model);
         payload.put("messages", messages);
@@ -146,6 +154,11 @@ public class OpenAiLlmChatClient implements LlmChatClient {
                     continue;
                 }
                 JsonNode delta = chunk.path("choices").path(0).path("delta");
+                JsonNode reasoning = delta.path("reasoning_content").isTextual()
+                    ? delta.path("reasoning_content") : delta.path("reasoning");
+                if (reasoning.isTextual() && !reasoning.asText().isEmpty()) {
+                    onReasoning.accept(reasoning.asText());
+                }
                 if (delta.path("content").isTextual()) {
                     String piece = delta.path("content").asText();
                     content.append(piece);

@@ -78,7 +78,7 @@ class PlaygroundChatServiceTest {
     @Test
     @DisplayName("chat: direct LLM reply without tool calls returns the reply and an empty trace")
     void chat_directReply() {
-        when(llmClient.chatStreaming(anyList(), anyList(), any(), any()))
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome("直接回答", List.of()));
 
         try (MockedStatic<RequestContext> mocked = mockStatic(RequestContext.class)) {
@@ -95,7 +95,7 @@ class PlaygroundChatServiceTest {
     @DisplayName("chat: tool call round executes through the pipeline and feeds the result back")
     void chat_toolRound() {
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of("keyword", "order"));
-        when(llmClient.chatStreaming(anyList(), anyList(), any(), any()))
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)))
             .thenReturn(new LlmChatClient.ChatOutcome("共 3 张订单相关表", List.of()));
 
@@ -122,7 +122,7 @@ class PlaygroundChatServiceTest {
     @DisplayName("chat: tool execution failure is captured in the trace instead of crashing the round")
     void chat_toolFailure() {
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of());
-        when(llmClient.chatStreaming(anyList(), anyList(), any(), any()))
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)))
             .thenReturn(new LlmChatClient.ChatOutcome("查询失败,换种问法试试", List.of()));
 
@@ -202,7 +202,7 @@ class PlaygroundChatServiceTest {
     void chat_pinsSnapshotAcrossToolRounds() {
         var firstCall = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of());
         var secondCall = new LlmChatClient.ToolCall("call-2", "search_metadata", Map.of());
-        when(llmClient.chatStreaming(anyList(), anyList(), any(), any()))
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(firstCall)))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(secondCall)))
             .thenReturn(new LlmChatClient.ChatOutcome("Done", List.of()));
@@ -226,7 +226,7 @@ class PlaygroundChatServiceTest {
             dispatcher, permissionService, 2);
 
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("c", "search_metadata", Map.of());
-        when(llmClient.chatStreaming(anyList(), anyList(), any(), any()))
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)));
         when(snapshotToolResolver.resolve(any(), any()))
             .thenReturn(Optional.of(new SnapshotToolResolver.ResolvedTool(McpToolType.SEARCH_METADATA, null, "search_metadata")));

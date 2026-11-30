@@ -95,7 +95,7 @@ public class PlaygroundChatService {
     /** Chat variant reporting each executed tool call as it completes, for streaming UIs. */
     public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message,
                                  java.util.function.Consumer<ToolTrace> onToolTrace) {
-        return doChat(serviceId, history, message, null, null, onToolTrace, delta -> { });
+        return doChat(serviceId, history, message, null, null, onToolTrace, delta -> { }, piece -> { });
     }
 
     /** One chat turn with an explicit assistant model pick; null falls back to the default. */
@@ -103,13 +103,23 @@ public class PlaygroundChatService {
                                  String modelId, String reasoningEffort,
                                  java.util.function.Consumer<ToolTrace> onToolTrace,
                                  java.util.function.Consumer<String> onDelta) {
-        return doChat(serviceId, history, message, modelId, reasoningEffort, onToolTrace, onDelta);
+        return doChat(serviceId, history, message, modelId, reasoningEffort, onToolTrace, onDelta, piece -> { });
+    }
+
+    /** One chat turn that also reports model reasoning/thinking deltas. */
+    public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message,
+                                 String modelId, String reasoningEffort,
+                                 java.util.function.Consumer<ToolTrace> onToolTrace,
+                                 java.util.function.Consumer<String> onDelta,
+                                 java.util.function.Consumer<String> onReasoning) {
+        return doChat(serviceId, history, message, modelId, reasoningEffort, onToolTrace, onDelta, onReasoning);
     }
 
     private PlaygroundResult doChat(String serviceId, List<Map<String, String>> history, String message,
                                     String modelId, String reasoningEffort,
                                     java.util.function.Consumer<ToolTrace> onToolTrace,
-                                    java.util.function.Consumer<String> onDelta) {
+                                    java.util.function.Consumer<String> onDelta,
+                                    java.util.function.Consumer<String> onReasoning) {
         LlmChatClient resolved = clientFactory == null ? null : clientFactory.create(modelId);
         LlmChatClient llmClient = resolved != null ? resolved : this.llmClient;
         if (!llmClient.configured()) {
@@ -138,7 +148,7 @@ public class PlaygroundChatService {
 
         List<ToolTrace> traces = new ArrayList<>();
         for (int round = 0; round < maxRounds; round++) {
-            LlmChatClient.ChatOutcome outcome = llmClient.chatStreaming(messages, tools, onDelta, reasoningEffort);
+            LlmChatClient.ChatOutcome outcome = llmClient.chatStreaming(messages, tools, onDelta, onReasoning, reasoningEffort);
             if (!outcome.toolCalls().isEmpty()) {
                 log.info("Playground round {}: {}", round, outcome.toolCalls().stream()
                     .map(LlmChatClient.ToolCall::name).toList());

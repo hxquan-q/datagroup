@@ -31,6 +31,7 @@ export async function sendPlaygroundChat(
 
 export interface PlaygroundStreamCallbacks {
   onDelta?: (text: string) => void;
+  onReasoning?: (text: string) => void;
   onTrace: (trace: { name: string; arguments?: Record<string, unknown>; success: boolean; preview: string }) => void;
   onDone: (resp: PlaygroundChatResponse) => void;
   onError: (message: string) => void;
@@ -87,6 +88,10 @@ export async function streamPlaygroundChat(
       if (name === "delta") {
         const piece = JSON.parse(data).text;
         if (piece) callbacks.onDelta?.(piece);
+      }
+      else if (name === "reasoning") {
+        const piece = JSON.parse(data).text;
+        if (piece) callbacks.onReasoning?.(piece);
       }
       else if (name === "trace") callbacks.onTrace(JSON.parse(data));
       else if (name === "done") callbacks.onDone(JSON.parse(data));
