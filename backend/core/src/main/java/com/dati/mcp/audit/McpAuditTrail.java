@@ -4,6 +4,7 @@ import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.server.pojo.BatchExecution;
+import com.dati.mcp.server.pojo.MetadataUpdateData;
 import com.dati.mcp.server.pojo.MetricExecution;
 import com.dati.mcp.server.pojo.SampleData;
 import com.dati.mcp.server.pojo.SqlExecution;
@@ -237,6 +238,11 @@ public class McpAuditTrail {
                     returned = (long) sample.rows().size();
                     truncated = sample.truncated();
                 }
+                case MetadataUpdateData update -> update.results().stream()
+                    .filter(result -> !result.success())
+                    .findFirst()
+                    .ifPresent(result -> error = result.error() == null || result.error().errorCategory() == null
+                        ? "METADATA_UPDATE_FAILED" : result.error().errorCategory());
                 case null, default -> { }
             }
         }

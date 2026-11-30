@@ -1,8 +1,12 @@
 package com.dati.mcp.audit;
 
+import com.dati.mcp.server.pojo.MetadataUpdateData;
+import com.dati.mcp.server.pojo.MetadataUpdateResult;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
@@ -14,6 +18,23 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.times;
 
 class McpAuditTrailTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void metadataUpdateWithAnyFailedItemIsAnError(boolean includeSuccess) {
+        var store = mock(McpAuditStore.class);
+        var trail = new McpAuditTrail(store, 30);
+        var failed = new MetadataUpdateResult("table", "missing", false, null, null, null,
+            new MetadataUpdateResult.MetadataUpdateError("PARAM_ERROR", "not found"));
+        var successful = new MetadataUpdateResult("table", "orders", true, "updated", null, null, null);
+        try (var call = trail.begin("service", null, "TOOL_TEST", null, "update_table_info")) {
+            call.success(new MetadataUpdateData(includeSuccess ? List.of(successful, failed) : List.of(failed)));
+        }
+        trail.flush();
+
+        verify(store).insert(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 1
+            && rows.getFirst().status().equals("ERROR") && rows.getFirst().errorCode().equals("PARAM_ERROR")));
+    }
+
     @Test
     void shutdownDrainsMoreThanOneBatch() {
         var store = mock(McpAuditStore.class);
