@@ -212,16 +212,13 @@ const confirmSyncColumns = async () => {
 };
 
 const handleRemoveTable = async (table: TableInfoVO) => {
+  const name = table.schema ? `${table.schema}.${table.name}` : table.name;
   try {
-    await ElMessageBox.confirm(
-      t("tableInfo.removeConfirm", { name: table.name }),
-      t("common.warning"),
-      {
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      },
-    );
+    await ElMessageBox.confirm(t("tableInfo.removeConfirm", { name }), t("common.warning"), {
+      confirmButtonText: t("common.confirm"),
+      cancelButtonText: t("common.cancel"),
+      type: "warning",
+    });
     await deleteTable(datasourceId.value, table.id);
     ElMessage.success(t("tableInfo.removeSuccess"));
     await loadTables();
@@ -365,11 +362,17 @@ onMounted(async () => {
               <el-button
                 link
                 type="primary"
-                class="!p-0 font-medium truncate"
+                class="!p-0 font-medium truncate min-w-0"
                 @click="handleColumnManage(row)"
               >
                 <span class="truncate" :title="row.name">{{ row.name }}</span>
               </el-button>
+              <code
+                v-if="compactColumns && row.schema"
+                class="max-w-[40%] shrink-0 truncate text-xs text-[var(--ep-text-color-secondary)]"
+                :title="row.schema"
+                >{{ row.schema }}</code
+              >
               <el-button
                 link
                 :icon="CopyDocument"
