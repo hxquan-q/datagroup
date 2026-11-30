@@ -118,14 +118,16 @@ const { t } = useI18n();
       </p>
     </div>
 
-    <ChatProposal
-      v-for="proposal in turn.proposals"
-      :key="proposal.id"
-      :proposal="proposal"
-      :busy="proposalBusy.has(proposal.id)"
-      :conflict="conflicts.has(proposal.id)"
-      @decide="emit('decide', proposal, $event)"
-    />
+    <slot name="proposals" :proposals="turn.proposals">
+      <ChatProposal
+        v-for="proposal in turn.proposals"
+        :key="proposal.id"
+        :proposal="proposal"
+        :busy="proposalBusy.has(proposal.id)"
+        :conflict="conflicts.has(proposal.id)"
+        @decide="emit('decide', proposal, $event)"
+      />
+    </slot>
     <MessageActions
       v-if="fullPage"
       class="turn-actions -ms-1.5 w-fit gap-0.5 text-muted-foreground motion-safe:transition-opacity"

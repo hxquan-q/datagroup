@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from "vue";
+import { useEventBus } from "@vueuse/core";
+import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import type { FormInstance, FormRules } from "element-plus";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Link2, Plus, Search } from "@lucide/vue";
@@ -592,6 +594,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
 onMounted(() => {
   loadTerms();
 });
+useEventBus(assistantWorkspaceChange).on(loadTerms);
 </script>
 
 <template>

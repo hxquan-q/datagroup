@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { isDark, toggleDark } from "~/composables/dark";
-import { BookOpen, KeyRound, LogOut, Menu, Moon, Sun } from "@lucide/vue";
+import { BookOpen, KeyRound, LogOut, Menu, Moon, Sparkles, Sun } from "@lucide/vue";
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
@@ -19,10 +19,13 @@ const appVersion = __APP_VERSION__;
 interface Props {
   mobileNavigation: boolean;
   navigationOpen: boolean;
+  assistantAvailable: boolean;
+  assistantOpen: boolean;
 }
 
 interface Emits {
   (e: "openNavigation"): void;
+  (e: "toggleAssistant"): void;
 }
 
 defineProps<Props>();
@@ -86,6 +89,20 @@ function goToDocs() {
     </nav>
 
     <div class="header-actions">
+      <button
+        v-if="assistantAvailable"
+        id="assistant-dock-trigger"
+        type="button"
+        class="header-icon-button"
+        :aria-label="t('assistantChat.platformTitle')"
+        :title="`${t('assistantChat.platformTitle')} (⌘/Ctrl+K)`"
+        :aria-expanded="assistantOpen"
+        :aria-controls="assistantOpen ? 'platform-assistant' : undefined"
+        aria-keyshortcuts="Meta+K Control+K"
+        @click="$emit('toggleAssistant')"
+      >
+        <Sparkles :size="17" />
+      </button>
       <button
         type="button"
         class="header-icon-button"

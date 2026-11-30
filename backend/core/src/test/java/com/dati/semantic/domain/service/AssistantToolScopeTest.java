@@ -34,7 +34,7 @@ class AssistantToolScopeTest {
         when(scopeDAO.findAllByServiceId("service")).thenReturn(List.of(subject));
         var resolver = new AssistantToolScope(permissions, mock(SubjectDAO.class), mock(SubjectTableDAO.class),
             mock(TableInfoDAO.class), scopeDAO);
-        var context = new AssistantPageContext(null, "service", null, null);
+        var context = new AssistantPageContext(null, "service", null, null, null);
 
         var viewer = resolver.resolve(context, true);
         verify(permissions).requireMcpService("service", Permission.VIEW);
@@ -55,7 +55,7 @@ class AssistantToolScopeTest {
         when(scopeDAO.findAllByServiceId("old-service")).thenReturn(List.of(subject));
         var resolver = new AssistantToolScope(permissions, mock(SubjectDAO.class), mock(SubjectTableDAO.class),
             mock(TableInfoDAO.class), scopeDAO);
-        var context = new AssistantPageContext(null, "old-service", null, null);
+        var context = new AssistantPageContext(null, "old-service", null, null, null);
 
         var restricted = resolver.resolve(context, false);
         assertThat(restricted.subjects()).containsExactly("scoped-subject");
@@ -69,7 +69,7 @@ class AssistantToolScopeTest {
         doThrow(new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND))
             .when(permissions).requireMcpService("missing", Permission.VIEW);
         for (String id : List.of("revoked", "missing")) {
-            assertThatThrownBy(() -> resolver.resolve(new AssistantPageContext(null, id, null, null), false))
+            assertThatThrownBy(() -> resolver.resolve(new AssistantPageContext(null, id, null, null, null), false))
                 .isInstanceOf(DatiException.class);
             verify(scopeDAO, never()).findAllByServiceId(id);
         }

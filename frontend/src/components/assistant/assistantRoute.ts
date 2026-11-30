@@ -3,13 +3,21 @@ import type { AssistantContext, AssistantSource } from "~/api/assistantChat";
 export function assistantPage(
   path: string,
   params: Record<string, string | string[]>,
+  metric: unknown = undefined,
 ): {
   kind: "subject" | "service" | "datasource" | "table" | "general";
   context?: AssistantContext;
 } {
   const id = typeof params.id === "string" ? params.id : undefined;
   if (!id) return { kind: "general" };
-  if (path.startsWith("/subjects/")) return { kind: "subject", context: { subject_id: id } };
+  if (path.startsWith("/subjects/")) {
+    const metricId =
+      path.split("/")[3] === "metrics" && typeof metric === "string" && metric ? metric : undefined;
+    return {
+      kind: "subject",
+      context: { subject_id: id, ...(metricId ? { metric_id: metricId } : {}) },
+    };
+  }
   if (path.startsWith("/mcp-services/"))
     return { kind: "service", context: { mcp_service_id: id } };
   if (path.startsWith("/datasources/")) {
@@ -23,8 +31,8 @@ export function assistantPage(
 
 export function assistantSourcePath(source: AssistantSource) {
   const subject = `/subjects/${encodeURIComponent(source.subject_id)}`;
-  const tab = source.kind === "metric" ? "metrics" : source.kind === "term" ? "terms" : undefined;
-  return tab ? `${subject}/${tab}` : subject;
+  if (source.kind === "metric") return `${subject}/metrics?metric=${encodeURIComponent(source.id)}`;
+  return source.kind === "term" ? `${subject}/terms` : subject;
 }
 
 export function subjectTab(path: string, query: unknown) {

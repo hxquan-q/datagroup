@@ -228,7 +228,7 @@ class AssistantChatControllerTest {
         var user = mock(User.class);
         when(user.getName()).thenReturn("alice");
         var stored = new AssistantConversationService.StartedTurn("c", "t", "attempt",
-            new AssistantPageContext(null, "old-service", null, null), List.of());
+            new AssistantPageContext(null, "old-service", null, null, null), List.of());
         when(conversations.start("alice", "c", null, true, null, null, disabled.timeout())).thenReturn(stored);
         when(conversations.start("alice", "c", "ask", false, null, stored.context(), disabled.timeout())).thenReturn(stored);
         when(conversations.isActive("alice", stored)).thenReturn(true);

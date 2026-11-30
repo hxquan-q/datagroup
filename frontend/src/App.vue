@@ -3,13 +3,14 @@ import { useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
-import FloatingAssistant from "~/components/assistant/FloatingAssistant.vue";
+import AssistantDock from "~/components/assistant/AssistantDock.vue";
 import BaseHeader from "~/components/layouts/BaseHeader.vue";
 import BaseSide from "~/components/layouts/BaseSide.vue";
 import { useSystemStore } from "~/stores/system";
 import { useAuthStore } from "~/stores/auth";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
 import { responsiveTable as vResponsiveTable } from "~/composables/responsiveTable";
+import { useAssistantDock } from "~/composables/useAssistantDock";
 
 const systemStore = useSystemStore();
 const authStore = useAuthStore();
@@ -17,6 +18,10 @@ const route = useRoute();
 const { t } = useI18n();
 
 const isAuthPage = computed(() => route.path === "/login");
+const assistantAvailable = computed(
+  () => authStore.isLoggedIn && !isAuthPage.value && route.path !== "/chat",
+);
+const dock = useAssistantDock(assistantAvailable);
 const isPhone = useMediaQuery("(width < 768px)");
 const navigationOpen = ref(false);
 const mainRef = ref<HTMLElement>();
@@ -56,7 +61,10 @@ watch(
         <BaseHeader
           :mobile-navigation="isPhone"
           :navigation-open="navigationOpen"
+          :assistant-available="assistantAvailable"
+          :assistant-open="dock.open.value"
           @open-navigation="navigationOpen = true"
+          @toggle-assistant="dock.toggle"
         />
         <div class="app-body">
           <el-drawer
@@ -74,7 +82,14 @@ watch(
           <main id="main-content" ref="mainRef" tabindex="-1" class="app-main">
             <RouterView :key="'id' in route.params ? route.params.id : ''" />
           </main>
-          <FloatingAssistant v-if="authStore.isLoggedIn && route.path !== '/chat'" />
+          <AssistantDock
+            v-if="assistantAvailable"
+            v-model:open="dock.open.value"
+            :mobile="dock.mobile.value"
+            :width="dock.width.value"
+            :max-width="dock.limit.value"
+            @resize="dock.resize"
+          />
         </div>
       </div>
     </template>
@@ -106,7 +121,6 @@ watch(
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  scroll-padding-bottom: 72px;
   background: var(--xiaoai-canvas);
   outline: none;
 }

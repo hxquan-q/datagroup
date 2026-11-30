@@ -134,6 +134,11 @@ public class AssistantChatService {
             return new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
         }
         var scope = scopes.resolve(context, behavior.mcpEnabled());
+        if (context != null && context.metricId() != null && metricDAO.findById(context.metricId())
+                .filter(metric -> Objects.equals(context.subjectId(), metric.getSubjectId())
+                    && scope.includes(metric.getSubjectId())).isEmpty()) {
+            throw new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, context.metricId());
+        }
         var tools = new TurnTools(scope, deadline);
         List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt(behavior, mode) + (context == null ? "" :

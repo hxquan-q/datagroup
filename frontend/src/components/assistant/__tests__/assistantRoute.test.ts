@@ -3,6 +3,11 @@ import { assistantPage, assistantSourcePath, subjectTab } from "../assistantRout
 
 it("extracts all supported route contexts from current route parameters", () => {
   expect(assistantPage("/subjects/s/terms", { id: "s" }).context).toEqual({ subject_id: "s" });
+  expect(assistantPage("/subjects/s/terms", { id: "s" }, "m").context).toEqual({ subject_id: "s" });
+  expect(assistantPage("/subjects/s/metrics", { id: "s" }, "m").context).toEqual({
+    subject_id: "s",
+    metric_id: "m",
+  });
   expect(assistantPage("/mcp-services/m/tools", { id: "m" }).context).toEqual({
     mcp_service_id: "m",
   });
@@ -23,6 +28,6 @@ it("reads canonical citation tabs and an alternate tab from the URL", () => {
 
 it("builds an encoded subject catalog link from a tool source", () => {
   expect(assistantSourcePath({ kind: "metric", id: "m", subject_id: "s#1", label: "Yield" })).toBe(
-    "/subjects/s%231/metrics",
+    "/subjects/s%231/metrics?metric=m",
   );
 });

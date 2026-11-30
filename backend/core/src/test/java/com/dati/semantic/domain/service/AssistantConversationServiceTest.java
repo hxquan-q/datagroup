@@ -104,7 +104,7 @@ class AssistantConversationServiceTest {
     @Test
     void editingEarlierTurnReusesContextAndTruncatesMessagesAndUnappliedProposals() {
         var session = service.create("alice").id();
-        var context = new AssistantPageContext(null, "mcp-original", null, null);
+        var context = new AssistantPageContext(null, "mcp-original", null, null, null);
         var first = service.start("alice", session, "Find yield", false, null, context, TIMEOUT);
         var draft = new Proposal("metric", "m1", "Yield", "description", "old", "new", "test", "v1");
         var firstResult = service.finish("alice", first, new ChatReply("Original", List.of(draft), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
@@ -119,7 +119,7 @@ class AssistantConversationServiceTest {
         entityManager.clear();
 
         var edit = service.start("alice", session, "Find weekly yield", false, first.turnId(),
-            new AssistantPageContext("ignored", null, null, null), TIMEOUT);
+            new AssistantPageContext("ignored", null, null, null, null), TIMEOUT);
         assertThat(edit.turnId()).isEqualTo(first.turnId());
         assertThat(edit.context()).isEqualTo(context);
         assertThat(edit.history()).containsExactly(Map.of("role", "user", "content", "Find weekly yield"));
