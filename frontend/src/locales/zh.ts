@@ -374,6 +374,8 @@ export default {
     welcomeDetailWithoutMcp: "了解指标口径和业务术语。",
     emptyTitle: "我是你的语义配置助手",
     title: "AI 语义助手",
+    floatingTitle: "平台助手",
+    floatingEmptyTitle: "我是你的平台助手",
     newChat: "新会话",
     history: "历史会话",
     settings: "助手设置",

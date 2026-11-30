@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { clampFabPos, defaultFabPos, DRAG_THRESHOLD, panelPlacement } from "../fab-position";
+import {
+  clampFabPos,
+  defaultFabPos,
+  DRAG_THRESHOLD,
+  panelPlacement,
+  parseFabPos,
+} from "../fab-position";
 
 describe("fab position", () => {
   it("keeps a restored position inside a smaller viewport", () => {
@@ -44,5 +50,15 @@ describe("fab position", () => {
   it("treats movement below the threshold as a click", () => {
     expect(Math.hypot(2, 2)).toBeLessThan(DRAG_THRESHOLD);
     expect(Math.hypot(3, 3)).toBeGreaterThan(DRAG_THRESHOLD);
+  });
+
+  it("recovers to default corner when stored position is corrupted or non-finite", () => {
+    expect(parseFabPos("[object Object]")).toBeNull();
+    expect(parseFabPos("")).toBeNull();
+    expect(parseFabPos('{"x":"bad","y":100}')).toBeNull();
+    expect(parseFabPos('{"x":420,"y":680}')).toEqual({ x: 420, y: 680 });
+    expect(clampFabPos({ x: Number.NaN, y: Number.NaN }, { width: 1440, height: 900 })).toEqual(
+      defaultFabPos({ width: 1440, height: 900 }),
+    );
   });
 });

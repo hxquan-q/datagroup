@@ -21,10 +21,26 @@ export function defaultFabPos(viewport: Viewport): Point {
   };
 }
 
+export function isValidPoint(value: unknown): value is Point {
+  if (!value || typeof value !== "object") return false;
+  const { x, y } = value as { x?: unknown; y?: unknown };
+  return typeof x === "number" && Number.isFinite(x) && typeof y === "number" && Number.isFinite(y);
+}
+
+export function parseFabPos(raw: string): Point | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isValidPoint(parsed) ? { x: parsed.x, y: parsed.y } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function clampFabPos(pos: Point, viewport: Viewport): Point {
+  const safe = isValidPoint(pos) ? pos : defaultFabPos(viewport);
   return {
-    x: Math.min(Math.max(pos.x, FAB_MARGIN + FAB_HALF), viewport.width - FAB_MARGIN - FAB_HALF),
-    y: Math.min(Math.max(pos.y, FAB_MARGIN + FAB_HALF), viewport.height - FAB_MARGIN - FAB_HALF),
+    x: Math.min(Math.max(safe.x, FAB_MARGIN + FAB_HALF), viewport.width - FAB_MARGIN - FAB_HALF),
+    y: Math.min(Math.max(safe.y, FAB_MARGIN + FAB_HALF), viewport.height - FAB_MARGIN - FAB_HALF),
   };
 }
 

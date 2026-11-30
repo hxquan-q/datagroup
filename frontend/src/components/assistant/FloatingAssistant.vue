@@ -37,6 +37,7 @@ import {
   defaultFabPos,
   DRAG_THRESHOLD,
   panelPlacement,
+  parseFabPos,
   type Point,
   type Viewport,
 } from "~/utils/fab-position";
@@ -61,7 +62,12 @@ const prompts = computed(() =>
 const open = ref(false);
 const showHistory = ref(false);
 
-const savedFabPos = useLocalStorage<Point | null>("xiaoai.assistant.fabPos", null);
+const savedFabPos = useLocalStorage<Point | null>("xiaoai.assistant.fabPos", null, {
+  serializer: {
+    read: parseFabPos,
+    write: (value) => (value ? JSON.stringify(value) : ""),
+  },
+});
 const viewport = ref<Viewport>({ width: window.innerWidth, height: window.innerHeight });
 const fabPos = ref<Point>(
   clampFabPos(savedFabPos.value ?? defaultFabPos(viewport.value), viewport.value),
@@ -326,11 +332,11 @@ function openSettings() {
         class="chat-panel"
         :style="panelStyle"
         role="dialog"
-        :aria-label="t('assistantChat.title')"
+        :aria-label="t('assistantChat.floatingTitle')"
       >
         <div class="chat-header">
           <div class="min-w-0">
-            <div class="font-semibold text-[15px]">{{ t("assistantChat.title") }}</div>
+            <div class="font-semibold text-[15px]">{{ t("assistantChat.floatingTitle") }}</div>
             <div v-if="current" class="truncate text-xs text-muted-foreground">{{ title }}</div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
@@ -431,7 +437,7 @@ function openSettings() {
                 >
                   <Sparkles :size="20" class="text-[var(--ep-color-primary)]" />
                 </div>
-                <p class="text-sm font-semibold">{{ t("assistantChat.emptyTitle") }}</p>
+                <p class="text-sm font-semibold">{{ t("assistantChat.floatingEmptyTitle") }}</p>
                 <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[300px]">
                   {{ t("assistantChat.empty") }}
                 </p>
@@ -561,7 +567,7 @@ function openSettings() {
       class="fab"
       :style="fabStyle"
       :aria-expanded="open"
-      :aria-label="t('assistantChat.title')"
+      :aria-label="t('assistantChat.floatingTitle')"
       @click="togglePanel"
       @pointerdown="onFabPointerDown"
       @pointermove="onFabPointerMove"
@@ -587,6 +593,7 @@ function openSettings() {
   border-radius: 50%;
   border: none;
   cursor: grab;
+  user-select: none;
   touch-action: none;
   display: flex;
   align-items: center;
@@ -599,6 +606,10 @@ function openSettings() {
 
 .fab:hover {
   transform: translate(-50%, -50%) scale(1.06);
+}
+
+.fab:active {
+  cursor: grabbing;
 }
 
 .chat-panel {
