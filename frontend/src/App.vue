@@ -106,7 +106,6 @@ watch(
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  scroll-padding-bottom: 72px;
   background: var(--xiaoai-canvas);
   outline: none;
 }
