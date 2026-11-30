@@ -1235,7 +1235,7 @@ export default {
     latency: "{ms} ms",
     failure: {
       NOT_CONFIGURED: "No public base URL is configured",
-      ADDRESS_BLOCKED: "The server does not probe private or reserved addresses",
+      ADDRESS_BLOCKED: "The server does not probe link-local, cloud metadata, or other restricted addresses",
       TIMEOUT: "Request timed out",
       CONNECTION_FAILED: "Connection failed",
       BUSY: "Another check is running",

@@ -20,6 +20,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.util.Arrays;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -33,6 +34,8 @@ public class McpConnectivityProbe {
     public record Result(boolean reachable, Integer status, Long latencyMs, Failure failure) {}
 
     private static final Timeout TIMEOUT = Timeout.ofSeconds(3);
+    private static final Set<String> CLOUD_SERVICE_ADDRESSES = Set.of(
+            "168.63.129.16", "fd00:ec2:0:0:0:0:0:254", "fd20:ce:0:0:0:0:0:254");
     private final NetworkAccessService settings;
     private final McpServiceDAO mcpServiceDAO;
     private final Semaphore concurrentProbes = new Semaphore(4);
@@ -72,7 +75,7 @@ public class McpConnectivityProbe {
             }
             try {
                 InetAddress[] addresses = InetAddress.getAllByName(target.getHost());
-                if (addresses.length == 0 || Arrays.stream(addresses).anyMatch(address -> !isPublicAddress(address))) {
+                if (addresses.length == 0 || Arrays.stream(addresses).anyMatch(address -> !isAllowedProbeAddress(address))) {
                     return failed(started, Failure.ADDRESS_BLOCKED);
                 }
                 return new Result(true, send(request, target.getHost(), addresses), elapsed(started), null);
@@ -126,10 +129,13 @@ public class McpConnectivityProbe {
         }
     }
 
-    static boolean isPublicAddress(InetAddress address) {
-        if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
-                || address.isSiteLocalAddress() || address.isMulticastAddress()) {
+    static boolean isAllowedProbeAddress(InetAddress address) {
+        if (address.isAnyLocalAddress() || address.isLinkLocalAddress() || address.isMulticastAddress()
+                || CLOUD_SERVICE_ADDRESSES.contains(address.getHostAddress())) {
             return false;
+        }
+        if (address.isLoopbackAddress()) {
+            return true;
         }
         byte[] bytes = address.getAddress();
         int a = Byte.toUnsignedInt(bytes[0]);
@@ -141,7 +147,7 @@ public class McpConnectivityProbe {
                     && !(a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100)))
                     && !(a == 203 && b == 0 && c == 113);
         }
-        return (a & 0xe0) == 0x20
+        return (a & 0xfe) == 0xfc || (a & 0xe0) == 0x20
                 && !(a == 0x20 && (b == 0x02 || (b == 0x01 && (c <= 1 || (c == 0x0d && bytes[3] == (byte) 0xb8)))))
                 && !(a == 0x3f && b == 0xff);
     }

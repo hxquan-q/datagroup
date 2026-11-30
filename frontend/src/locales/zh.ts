@@ -1235,7 +1235,7 @@ export default {
     latency: "{ms} 毫秒",
     failure: {
       NOT_CONFIGURED: "未配置对外基础地址",
-      ADDRESS_BLOCKED: "服务端不探测私网或保留地址",
+      ADDRESS_BLOCKED: "服务端不探测链路本地、云元数据或其他受限地址",
       TIMEOUT: "请求超时",
       CONNECTION_FAILED: "连接失败",
       BUSY: "已有自检正在运行",

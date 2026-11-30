@@ -6,12 +6,16 @@ import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.system.repository.NetworkAccessSettingsDAO;
 import com.dati.system.repository.NetworkAccessSettingsPO;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.util.Optional;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,24 +54,31 @@ class NetworkAccessServiceTest {
     }
 
     @Test
-    void probeRejectsNonPublicAndSpecialUseAddresses() throws Exception {
-        for (String ip : new String[] {"127.0.0.1", "10.0.0.1", "169.254.169.254", "100.64.0.1",
-                "192.0.2.1", "0.0.0.0", "198.18.0.1", "::1", "::ffff:10.0.0.1", "fc00::1",
-                "2001:db8::1", "2002:7f00:1::1"}) {
-            assertThat(McpConnectivityProbe.isPublicAddress(InetAddress.getByName(ip))).as(ip).isFalse();
+    void probeRejectsMetadataAndOtherSpecialUseAddresses() throws Exception {
+        for (String ip : new String[] {"169.254.0.1", "169.254.169.254", "100.64.0.1", "100.100.100.200",
+                "168.63.129.16", "192.0.2.1", "0.0.0.0", "198.18.0.1", "fe80::1", "febf::1",
+                "::ffff:169.254.169.254", "fd00:ec2::254", "fd20:ce::254", "2001:db8::1", "2002:7f00:1::1"}) {
+            assertThat(McpConnectivityProbe.isAllowedProbeAddress(InetAddress.getByName(ip))).as(ip).isFalse();
         }
-        assertThat(McpConnectivityProbe.isPublicAddress(InetAddress.getByName("8.8.8.8"))).isTrue();
-        assertThat(McpConnectivityProbe.isPublicAddress(InetAddress.getByName("2606:4700::1111"))).isTrue();
+        assertThat(McpConnectivityProbe.isAllowedProbeAddress(InetAddress.getByName("8.8.8.8"))).isTrue();
+        assertThat(McpConnectivityProbe.isAllowedProbeAddress(InetAddress.getByName("2606:4700::1111"))).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.10",
+            "::1", "::ffff:10.0.0.1", "fc00::1", "fd12:3456::1"})
+    void probeAllowsLoopbackAndPrivateAddresses(String ip) throws Exception {
+        assertThat(McpConnectivityProbe.isAllowedProbeAddress(InetAddress.getByName(ip))).as(ip).isTrue();
     }
 
     @Test
-    void connectivityCheckRejectsConfiguredPrivateTarget() {
+    void connectivityCheckRejectsConfiguredLinkLocalTarget() {
         McpServiceDAO services = mock(McpServiceDAO.class);
         McpServicePO published = new McpServicePO();
         published.setStatus(McpServiceStatus.PUBLISHED);
         when(services.findByCode("test-service")).thenReturn(Optional.of(published));
         NetworkAccessService settings = mock(NetworkAccessService.class);
-        when(settings.publicBaseUrl()).thenReturn("http://127.0.0.1:8085");
+        when(settings.publicBaseUrl()).thenReturn("http://169.254.169.254");
         McpConnectivityProbe probe = new McpConnectivityProbe(settings, services);
         try {
             var result = probe.check("test-service");
@@ -76,6 +87,50 @@ class NetworkAccessServiceTest {
             assertThat(result.status()).isNull();
         } finally {
             probe.stop();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"127.0.0.1", "::1"})
+    void connectivityCheckReachesConfiguredLoopbackWithoutCredentialsOrRedirects(String ip) throws Exception {
+        McpServiceDAO services = mock(McpServiceDAO.class);
+        McpServicePO published = new McpServicePO();
+        published.setStatus(McpServiceStatus.PUBLISHED);
+        when(services.findByCode("test-service")).thenReturn(Optional.of(published));
+        NetworkAccessService settings = mock(NetworkAccessService.class);
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName(ip), 0), 0);
+        String host = ip.contains(":") ? "[" + ip + "]" : ip;
+        String base = "http://" + host + ":" + server.getAddress().getPort();
+        when(settings.publicBaseUrl()).thenReturn(base);
+        var credentials = new LinkedBlockingQueue<Optional<String>>();
+        var redirectHits = new AtomicInteger();
+        server.createContext("/test-service/mcp", exchange -> {
+            try (exchange) {
+                credentials.add(Optional.ofNullable(exchange.getRequestHeaders().getFirst("Authorization")));
+                credentials.add(Optional.ofNullable(exchange.getRequestHeaders().getFirst("Cookie")));
+                exchange.getResponseHeaders().set("Location", base + "/redirect");
+                exchange.sendResponseHeaders(307, -1);
+            }
+        });
+        server.createContext("/redirect", exchange -> {
+            try (exchange) {
+                redirectHits.incrementAndGet();
+                exchange.sendResponseHeaders(200, -1);
+            }
+        });
+        server.start();
+        McpConnectivityProbe probe = new McpConnectivityProbe(settings, services);
+        try {
+            var result = probe.check("test-service");
+            assertThat(result.reachable()).isTrue();
+            assertThat(result.status()).isEqualTo(307);
+            assertThat(result.latencyMs()).isNotNegative();
+            assertThat(result.failure()).isNull();
+            assertThat(credentials).containsExactly(Optional.empty(), Optional.empty());
+            assertThat(redirectHits.get()).isZero();
+        } finally {
+            probe.stop();
+            server.stop(0);
         }
     }
 }
