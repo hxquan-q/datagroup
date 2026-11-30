@@ -34,15 +34,17 @@ public class SemanticIndexInitializer {
         this.analyzerConfig = analyzerConfig;
     }
 
-    boolean initializeForBackfill() {
+    enum StartupAction { SKIP, BACKFILL, REBUILD }
+
+    StartupAction initializeForBackfill() {
         ElasticsearchOperations operations = operationsProvider.getObject();
         IndexOperations indexOps = operations.indexOps(ElasticsearchDocument.class);
         if (!indexOps.exists()) {
             createIndex(indexOps);
-            return true;
+            return StartupAction.BACKFILL;
         }
-        reportExistingIndexState(indexOps, indexOps.getIndexCoordinates().getIndexName());
-        return operations.count(Query.findAll(), ElasticsearchDocument.class) == 0;
+        boolean empty = operations.count(Query.findAll(), ElasticsearchDocument.class) == 0;
+        return inspectExistingIndex(indexOps, empty);
     }
 
     public void recreateIndex() {
@@ -75,16 +77,36 @@ public class SemanticIndexInitializer {
         }
     }
 
-    private void reportExistingIndexState(IndexOperations indexOps, String indexName) {
+    private StartupAction inspectExistingIndex(IndexOperations indexOps, boolean empty) {
+        String indexName = indexOps.getIndexCoordinates().getIndexName();
+        Map<String, Object> mapping;
         try {
-            Map<String, Object> mapping = indexOps.getMapping();
-            if (!SemanticIndexSettings.hasExpectedMapping(mapping)) {
-                log.warn("Semantic search index [{}] already exists but its mapping does not match the expected "
-                                + "semantic document structure (it may have been created outside the application or "
-                                + "left over by a partial creation). Run the admin rebuild operation in a maintenance window.",
-                        indexName);
-                return;
+            mapping = indexOps.getMapping();
+        } catch (RuntimeException e) {
+            if (empty) {
+                throw new IllegalStateException("Cannot verify the mapping of empty semantic search index [" + indexName + "]", e);
             }
+            log.warn("Could not verify the mapping of semantic search index [{}]: {}", indexName, e.getMessage());
+            return StartupAction.SKIP;
+        }
+        if (!SemanticIndexSettings.hasExpectedMapping(mapping)) {
+            if (empty) {
+                log.warn("Empty semantic search index [{}] has an incompatible mapping. Rebuilding it requires "
+                        + "Elasticsearch index delete permission.", indexName);
+                return StartupAction.REBUILD;
+            }
+            log.warn("Semantic search index [{}] already exists but its mapping does not match the expected "
+                            + "semantic document structure (it may have been created outside the application or "
+                            + "left over by a partial creation). Run the admin rebuild operation in a maintenance window.",
+                    indexName);
+            return StartupAction.SKIP;
+        }
+        reportAnalyzers(indexOps, indexName, mapping);
+        return empty ? StartupAction.BACKFILL : StartupAction.SKIP;
+    }
+
+    private void reportAnalyzers(IndexOperations indexOps, String indexName, Map<String, Object> mapping) {
+        try {
             SemanticIndexSettings.AppliedAnalyzers applied =
                     SemanticIndexSettings.appliedAnalyzers(mapping, indexOps.getSettings());
             String configuredIndex = analyzerConfig.getIndexAnalyzer();

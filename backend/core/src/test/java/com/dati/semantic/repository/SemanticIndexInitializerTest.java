@@ -27,6 +27,7 @@ import org.springframework.data.elasticsearch.core.mapping.IndexCoordinates;
 import org.springframework.data.elasticsearch.core.query.Query;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -106,6 +107,7 @@ class SemanticIndexInitializerTest {
     @Test
     void rebuildsExistingEmptyIndexAtStartup() {
         stubExistingIndex(0);
+        when(indexOperations.getMapping()).thenReturn(mappingWithEntityType("nested"));
         var subjects = mock(SubjectDAO.class);
         var tables = mock(TableInfoDAO.class);
         var fields = mock(ColumnInfoDAO.class);
@@ -132,6 +134,17 @@ class SemanticIndexInitializerTest {
     }
 
     @Test
+    void resetsExistingEmptyIndexWithIncompatibleMappingAtStartup() {
+        stubExistingIndex(0);
+        when(indexOperations.getMapping()).thenReturn(mappingWithEntityType("object"));
+
+        new ElasticsearchSearchBootstrap(initializer, rebuild).run(null);
+
+        verify(rebuild).rebuildIndex();
+        verify(rebuild, never()).backfillIndex();
+    }
+
+    @Test
     void leavesPopulatedIndexIntactAtStartup() {
         stubExistingIndex(1);
 
@@ -145,5 +158,9 @@ class SemanticIndexInitializerTest {
         when(indexOperations.exists()).thenReturn(true);
         when(indexOperations.getIndexCoordinates()).thenReturn(IndexCoordinates.of("semantic_search"));
         when(operations.count(any(Query.class), eq(ElasticsearchDocument.class))).thenReturn(count);
+    }
+
+    private static Map<String, Object> mappingWithEntityType(String type) {
+        return Map.of("properties", Map.of("description", Map.of("type", "text"), "entity", Map.of("type", type)));
     }
 }

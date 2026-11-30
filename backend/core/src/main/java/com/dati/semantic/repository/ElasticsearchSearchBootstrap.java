@@ -20,8 +20,10 @@ class ElasticsearchSearchBootstrap implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        if (initializer.initializeForBackfill()) {
-            rebuild.backfillIndex();
+        switch (initializer.initializeForBackfill()) {
+            case BACKFILL -> rebuild.backfillIndex();
+            case REBUILD -> rebuild.rebuildIndex();
+            case SKIP -> {}
         }
     }
 }
