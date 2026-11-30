@@ -222,27 +222,18 @@ async function check() {
           <el-table
             v-if="interfaces.length"
             :data="interfaces"
-            class="console-list-table"
+            class="console-list-table max-md:hidden"
             aria-labelledby="interfaces-title"
           >
-            <el-table-column prop="name" :label="t('networkAccess.interfaceName')" min-width="72">
+            <el-table-column prop="name" :label="t('networkAccess.interfaceName')" min-width="106">
               <template #default="{ row }"><ListCellText :value="row.name" /></template>
             </el-table-column>
             <el-table-column :label="t('networkAccess.interfaceAddresses')" min-width="120">
               <template #default="{ row }">
-                <ListCellText :value="row.addresses.join(', ')" mono class="max-md:hidden" />
-                <ul class="m-0 list-none space-y-1 p-0 font-mono text-xs md:hidden">
-                  <li
-                    v-for="address in row.addresses"
-                    :key="address"
-                    class="whitespace-normal [overflow-wrap:anywhere]"
-                  >
-                    {{ address }}
-                  </li>
-                </ul>
+                <ListCellText :value="row.addresses.join(', ')" mono />
               </template>
             </el-table-column>
-            <el-table-column :label="t('networkAccess.interfaceType')" width="80">
+            <el-table-column :label="t('networkAccess.interfaceType')" width="96">
               <template #default="{ row }">
                 <span
                   class="network-tag"
@@ -253,6 +244,29 @@ async function check() {
               </template>
             </el-table-column>
           </el-table>
+          <ul
+            v-if="interfaces.length"
+            class="interface-list m-0 list-none divide-y divide-[var(--ep-border-color-lighter)] p-0 md:hidden"
+            aria-labelledby="interfaces-title"
+          >
+            <li v-for="row in interfaces" :key="`${row.kind}:${row.name}`" class="space-y-2 py-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-sm font-medium [overflow-wrap:anywhere]">{{ row.name }}</span>
+                <span class="network-tag" :data-tone="interfaceTagTones[row.kind]">
+                  {{ t(`networkAccess.interfaceKind.${row.kind}`) }}
+                </span>
+              </div>
+              <ul class="m-0 list-none space-y-1 p-0 font-mono text-xs">
+                <li
+                  v-for="address in row.addresses"
+                  :key="address"
+                  class="[overflow-wrap:anywhere]"
+                >
+                  {{ address }}
+                </li>
+              </ul>
+            </li>
+          </ul>
           <el-empty v-else :image-size="48" :description="t('networkAccess.noInterfaces')" />
         </div>
       </section>
