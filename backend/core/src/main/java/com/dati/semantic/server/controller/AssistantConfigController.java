@@ -168,6 +168,19 @@ public class AssistantConfigController {
         AssistantProviderPO po = providerDAO.findById(id)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "provider not found"));
         List<String> models = configService.fetchRemoteModels(po.getBaseUrl(), EncryptionUtils.decrypt(po.getApiKey()));
+        for (String modelName : models) {
+            boolean exists = modelDAO.findByProviderIdAndDeletedFalse(id).stream()
+                .anyMatch(m -> m.getModelName().equals(modelName));
+            if (!exists) {
+                boolean noDefaultYet = modelDAO.findByDeletedFalse().stream()
+                    .noneMatch(m -> Boolean.TRUE.equals(m.getIsDefault()));
+                AssistantModelPO model = new AssistantModelPO();
+                model.setProviderId(id);
+                model.setModelName(modelName);
+                model.setIsDefault(noDefaultYet);
+                modelDAO.save(model);
+            }
+        }
         return new TestResponse(true, models);
     }
 

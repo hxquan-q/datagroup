@@ -124,6 +124,7 @@ async function testConnection(p: ProviderVO) {
   try {
     const result = await testProvider(p.id);
     ElMessage.success(t("assistantSettings.testSuccess", { count: result.models.length }));
+    await reload();
   } catch (error) {
     notifyError(error, t("assistantSettings.testFailed"));
   } finally {
