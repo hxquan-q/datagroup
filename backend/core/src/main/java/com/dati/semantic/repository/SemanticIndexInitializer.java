@@ -1,5 +1,8 @@
 package com.dati.semantic.repository;
 
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.core.CountRequest;
+import co.elastic.clients.elasticsearch.core.CountResponse;
 import com.dati.config.ElasticsearchAnalyzerConfig;
 import com.dati.semantic.repository.po.ElasticsearchDocument;
 import com.dati.semantic.search.ConditionalOnSearchEngine;
@@ -8,9 +11,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.IndexOperations;
-import org.springframework.data.elasticsearch.core.query.Query;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Map;
 
 /**
@@ -27,11 +31,13 @@ public class SemanticIndexInitializer {
 
     private final ObjectProvider<ElasticsearchOperations> operationsProvider;
     private final ElasticsearchAnalyzerConfig analyzerConfig;
+    private final ElasticsearchClient client;
 
     public SemanticIndexInitializer(ObjectProvider<ElasticsearchOperations> operationsProvider,
-                                    ElasticsearchAnalyzerConfig analyzerConfig) {
+                                    ElasticsearchAnalyzerConfig analyzerConfig, ElasticsearchClient client) {
         this.operationsProvider = operationsProvider;
         this.analyzerConfig = analyzerConfig;
+        this.client = client;
     }
 
     enum StartupAction { SKIP, BACKFILL, REBUILD }
@@ -43,8 +49,25 @@ public class SemanticIndexInitializer {
             createIndex(indexOps);
             return StartupAction.BACKFILL;
         }
-        boolean empty = operations.count(Query.findAll(), ElasticsearchDocument.class) == 0;
-        return inspectExistingIndex(indexOps, empty);
+        String indexName = indexOps.getIndexCoordinates().getIndexName();
+        CountResponse count;
+        try {
+            count = client.count(CountRequest.of(request -> request.index(indexName)));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot count documents in semantic search index [" + indexName + "]", e);
+        }
+        var shards = count.shards();
+        long total = shards.total().longValue();
+        long successful = shards.successful().longValue();
+        long failed = shards.failed().longValue();
+        long skipped = shards.skipped() == null ? 0 : shards.skipped().longValue();
+        if (total == 0 || successful != total || failed != 0 || skipped != 0) {
+            log.warn("Skipping startup backfill for semantic search index [{}]: incomplete count "
+                    + "(total shards: {}, successful: {}, failed: {}, skipped: {}).",
+                    indexName, total, successful, failed, skipped);
+            return StartupAction.SKIP;
+        }
+        return inspectExistingIndex(indexOps, count.count() == 0);
     }
 
     public void recreateIndex() {

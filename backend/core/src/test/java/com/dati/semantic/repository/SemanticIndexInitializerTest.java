@@ -1,5 +1,8 @@
 package com.dati.semantic.repository;
 
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.core.CountRequest;
+import co.elastic.clients.elasticsearch.core.CountResponse;
 import com.dati.config.ElasticsearchAnalyzerConfig;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.ColumnValueDAO;
@@ -14,6 +17,8 @@ import com.dati.semantic.search.SemanticSearchEngine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
@@ -24,14 +29,13 @@ import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.IndexOperations;
 import org.springframework.data.elasticsearch.core.document.Document;
 import org.springframework.data.elasticsearch.core.mapping.IndexCoordinates;
-import org.springframework.data.elasticsearch.core.query.Query;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -47,6 +51,8 @@ class SemanticIndexInitializerTest {
     @Mock
     private ElasticsearchOperations operations;
     @Mock
+    private ElasticsearchClient client;
+    @Mock
     private IndexOperations indexOperations;
     @Mock
     private SemanticIndexRebuildService rebuild;
@@ -60,7 +66,7 @@ class SemanticIndexInitializerTest {
         ElasticsearchAnalyzerConfig analyzers = new ElasticsearchAnalyzerConfig();
         analyzers.setIndexAnalyzer("ik_max_word");
         analyzers.setSearchAnalyzer("ik_smart");
-        initializer = new SemanticIndexInitializer(operationsProvider, analyzers);
+        initializer = new SemanticIndexInitializer(operationsProvider, analyzers, client);
     }
 
     private void stubCreation() {
@@ -105,7 +111,7 @@ class SemanticIndexInitializerTest {
     }
 
     @Test
-    void rebuildsExistingEmptyIndexAtStartup() {
+    void rebuildsExistingEmptyIndexAtStartup() throws IOException {
         stubExistingIndex(0);
         when(indexOperations.getMapping()).thenReturn(mappingWithEntityType("nested"));
         var subjects = mock(SubjectDAO.class);
@@ -134,7 +140,7 @@ class SemanticIndexInitializerTest {
     }
 
     @Test
-    void resetsExistingEmptyIndexWithIncompatibleMappingAtStartup() {
+    void resetsExistingEmptyIndexWithIncompatibleMappingAtStartup() throws IOException {
         stubExistingIndex(0);
         when(indexOperations.getMapping()).thenReturn(mappingWithEntityType("object"));
 
@@ -145,7 +151,7 @@ class SemanticIndexInitializerTest {
     }
 
     @Test
-    void leavesPopulatedIndexIntactAtStartup() {
+    void leavesPopulatedIndexIntactAtStartup() throws IOException {
         stubExistingIndex(1);
 
         new ElasticsearchSearchBootstrap(initializer, rebuild).run(null);
@@ -153,11 +159,28 @@ class SemanticIndexInitializerTest {
         verifyNoInteractions(rebuild);
     }
 
-    private void stubExistingIndex(long count) {
+    @ParameterizedTest
+    @CsvSource({"1, 0, 1", "0, 1, 2", "0, 0, 1"})
+    void doesNotBackfillOrResetWhenZeroCountIsPartial(int failed, int skipped, int successful) throws IOException {
+        stubExistingIndex(CountResponse.of(r -> r.count(0)
+                .shards(s -> s.total(2).failed(failed).skipped(skipped).successful(successful))));
+
+        new ElasticsearchSearchBootstrap(initializer, rebuild).run(null);
+
+        verifyNoInteractions(rebuild);
+        verify(indexOperations, never()).getMapping();
+        verify(indexOperations, never()).delete();
+    }
+
+    private void stubExistingIndex(long count) throws IOException {
+        stubExistingIndex(CountResponse.of(r -> r.count(count).shards(s -> s.total(1).failed(0).successful(1))));
+    }
+
+    private void stubExistingIndex(CountResponse response) throws IOException {
         when(operationsProvider.getObject()).thenReturn(operations);
         when(indexOperations.exists()).thenReturn(true);
         when(indexOperations.getIndexCoordinates()).thenReturn(IndexCoordinates.of("semantic_search"));
-        when(operations.count(any(Query.class), eq(ElasticsearchDocument.class))).thenReturn(count);
+        when(client.count(any(CountRequest.class))).thenReturn(response);
     }
 
     private static Map<String, Object> mappingWithEntityType(String type) {
