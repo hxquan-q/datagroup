@@ -674,7 +674,7 @@ onMounted(async () => {
           </div>
         </div>
       </template>
-      <el-table :key="section" :data="columnList">
+      <el-table :key="section" :data="columnList" class="console-list-table">
         <el-table-column prop="name" :label="t('column.columnName')" min-width="150" />
         <template v-if="section === 'structure'">
           <el-table-column prop="column_type" :label="t('column.type')" min-width="120" />

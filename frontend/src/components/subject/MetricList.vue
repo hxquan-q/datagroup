@@ -129,7 +129,7 @@ onMounted(loadMetrics);
       </div>
     </div>
 
-    <el-table v-loading="loading" :data="metrics" class="w-full">
+    <el-table v-loading="loading" :data="metrics" class="console-list-table w-full">
       <el-table-column prop="code" :label="t('metric.code')" min-width="170">
         <template #default="{ row }">
           <code class="rounded bg-[var(--ep-fill-color)] px-1.5 py-0.5 text-xs">{{

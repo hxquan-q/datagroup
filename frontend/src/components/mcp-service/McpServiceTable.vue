@@ -5,8 +5,9 @@ import type { McpServiceVO } from "~/api/mcp-service";
 import { formatDateTime } from "~/composables";
 import { copyToClipboard } from "~/utils/clipboard";
 import { useI18n } from "vue-i18n";
-import { createReusableTemplate, useElementSize, useMediaQuery } from "@vueuse/core";
+import { useElementSize, useMediaQuery } from "@vueuse/core";
 import { computed, ref } from "vue";
+import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
 import ListRowActions from "~/components/common/ListRowActions.vue";
 import { getMcpListColumns } from "~/utils/mcp-list-columns";
 
@@ -15,7 +16,6 @@ const mobile = useMediaQuery("(max-width: 768px)");
 const tableContainer = ref<HTMLElement>();
 const { width: tableWidth } = useElementSize(tableContainer);
 const columns = computed(() => getMcpListColumns(tableWidth.value));
-const [DefineEndpoint, ReuseEndpoint] = createReusableTemplate<{ endpoint?: string }>();
 
 interface Props {
   data: McpServiceVO[];
@@ -66,70 +66,42 @@ const handleCopy = async (endpointPath: string) => {
 </script>
 
 <template>
-  <DefineEndpoint v-slot="{ endpoint }">
-    <div v-if="endpoint" class="flex min-w-0 items-center gap-1.5">
-      <code
-        class="service-endpoint block min-w-0 flex-1 truncate font-mono text-xs"
-        :title="endpoint"
-        >{{ endpoint }}</code
-      >
-      <el-button
-        link
-        type="primary"
-        class="shrink-0 cursor-pointer"
-        :icon="DocumentCopy"
-        :aria-label="`${t('mcpService.accessConfig.copyEndpoint')}: ${endpoint}`"
-        @click="handleCopy(endpoint)"
-      />
-    </div>
-  </DefineEndpoint>
   <div ref="tableContainer" class="min-h-0 min-w-0 flex-1">
-    <el-table :data="data" stripe style="width: 100%">
+    <el-table :data="data" stripe class="console-list-table w-full">
       <!-- @vue-generic {McpServiceVO} -->
       <el-table-column
         prop="name"
         :label="t('mcpService.serviceName')"
-        :min-width="columns.inlineEndpoint ? 148 : 200"
+        :min-width="mobile ? 190 : 250"
       >
         <template #default="{ row }">
-          <div class="flex flex-col gap-0.5 min-w-0">
-            <el-button
-              link
-              type="primary"
-              class="service-name !justify-start !p-0 cursor-pointer font-medium"
-              @click="$emit('detail', row)"
-            >
-              <span class="whitespace-normal [overflow-wrap:anywhere]">{{ row.name }}</span>
-            </el-button>
-            <span
-              class="truncate font-mono text-xs text-[var(--ep-text-color-placeholder)]"
-              :title="row.code"
-            >
-              {{ row.code }}
-            </span>
-            <ReuseEndpoint v-if="columns.inlineEndpoint" :endpoint="row.endpoint_path" />
-          </div>
+          <ListIdentityCell :label="row.name" :identifier="row.code" @open="$emit('detail', row)" />
         </template>
       </el-table-column>
-      <el-table-column
-        prop="status"
-        :label="t('mcpService.status.label')"
-        :width="columns.inlineEndpoint ? 76 : 84"
-      >
+      <el-table-column prop="status" :label="t('mcpService.status.label')" width="84">
         <template #default="{ row }">
           <el-tag :type="statusType(row.status)" size="small">
             {{ statusLabel(row.status) }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column
-        v-if="!columns.inlineEndpoint"
-        prop="endpoint_path"
-        :label="t('mcpService.endpointPath')"
-        min-width="224"
-      >
+      <el-table-column prop="endpoint_path" :label="t('mcpService.endpointPath')" min-width="224">
         <template #default="{ row }">
-          <ReuseEndpoint v-if="row.endpoint_path" :endpoint="row.endpoint_path" />
+          <div v-if="row.endpoint_path" class="flex min-w-0 items-center gap-1.5">
+            <code
+              class="block min-w-0 flex-1 truncate font-mono text-xs !bg-transparent !p-0 !text-[var(--ep-text-color-secondary)]"
+              :title="row.endpoint_path"
+              >{{ row.endpoint_path }}</code
+            >
+            <el-button
+              link
+              type="primary"
+              class="shrink-0 cursor-pointer"
+              :icon="DocumentCopy"
+              :aria-label="`${t('mcpService.accessConfig.copyEndpoint')}: ${row.endpoint_path}`"
+              @click="handleCopy(row.endpoint_path)"
+            />
+          </div>
           <span v-else class="text-sm text-[var(--ep-text-color-placeholder)]">-</span>
         </template>
       </el-table-column>
@@ -199,23 +171,3 @@ const handleCopy = async (endpointPath: string) => {
     </el-table>
   </div>
 </template>
-
-<style scoped>
-.service-endpoint {
-  padding: 2px 6px;
-  border-radius: 4px;
-  background-color: var(--ep-fill-color-light);
-  color: var(--ep-text-color-secondary);
-}
-
-.service-name {
-  height: auto;
-  min-width: 0;
-  line-height: 1.4;
-  text-align: left;
-}
-
-.service-name > :deep(span) {
-  min-width: 0;
-}
-</style>

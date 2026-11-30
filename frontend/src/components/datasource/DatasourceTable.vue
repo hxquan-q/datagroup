@@ -4,6 +4,7 @@ import { formatDateTime } from "~/composables";
 import { useI18n } from "vue-i18n";
 import { useMediaQuery } from "@vueuse/core";
 import ListRowActions from "~/components/common/ListRowActions.vue";
+import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
 
 const { t } = useI18n();
 const mobile = useMediaQuery("(max-width: 768px)");
@@ -25,26 +26,15 @@ defineEmits<Emits>();
 </script>
 
 <template>
-  <el-table :data="data" stripe style="width: 100%">
+  <el-table :data="data" stripe class="console-list-table w-full">
     <!-- @vue-generic {DatasourceVO} -->
     <el-table-column prop="name" :label="t('common.name')" min-width="180">
       <template #default="{ row }">
-        <div class="flex flex-col gap-0.5 min-w-0">
-          <el-button
-            link
-            type="primary"
-            class="!justify-start font-medium text-left !p-0 truncate"
-            @click="$emit('table-manage', row)"
-          >
-            {{ row.name }}
-          </el-button>
-          <span
-            v-if="row.id"
-            class="text-xs text-[var(--ep-text-color-placeholder)] font-mono truncate"
-          >
-            {{ row.id }}
-          </span>
-        </div>
+        <ListIdentityCell
+          :label="row.name"
+          :identifier="row.id"
+          @open="$emit('table-manage', row)"
+        />
       </template>
     </el-table-column>
     <el-table-column prop="type" :label="t('common.type')" min-width="110" />

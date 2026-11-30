@@ -4,6 +4,7 @@ import { formatDateTime } from "~/composables";
 import { useI18n } from "vue-i18n";
 import { useMediaQuery } from "@vueuse/core";
 import ListRowActions from "~/components/common/ListRowActions.vue";
+import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
 
 const { t } = useI18n();
 const mobile = useMediaQuery("(max-width: 768px)");
@@ -28,28 +29,13 @@ defineEmits<Emits>();
   <el-table
     :data="data"
     stripe
-    style="width: 100%"
+    class="console-list-table w-full"
     @row-click="(row: SubjectVO) => $emit('detail', row)"
   >
     <!-- @vue-generic {SubjectVO} -->
     <el-table-column prop="name" :label="t('common.name')" min-width="180">
       <template #default="{ row }">
-        <div class="flex flex-col gap-0.5 min-w-0" @click.stop>
-          <el-button
-            link
-            type="primary"
-            class="!justify-start font-medium text-left !p-0 truncate"
-            @click="$emit('detail', row)"
-          >
-            {{ row.name }}
-          </el-button>
-          <span
-            v-if="row.id"
-            class="text-xs text-[var(--ep-text-color-placeholder)] font-mono truncate"
-          >
-            {{ row.id }}
-          </span>
-        </div>
+        <ListIdentityCell :label="row.name" :identifier="row.id" @open="$emit('detail', row)" />
       </template>
     </el-table-column>
     <!-- @vue-generic {SubjectVO} -->

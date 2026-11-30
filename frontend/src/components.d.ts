@@ -76,6 +76,7 @@ declare module 'vue' {
     GetSampleDataParams: typeof import('./components/mcp-service/tool-test/params/GetSampleDataParams.vue')['default']
     GetTableInfoParams: typeof import('./components/mcp-service/tool-test/params/GetTableInfoParams.vue')['default']
     InspectMetricParams: typeof import('./components/mcp-service/tool-test/params/InspectMetricParams.vue')['default']
+    ListIdentityCell: typeof import('./components/common/ListIdentityCell.vue')['default']
     ListRowActions: typeof import('./components/common/ListRowActions.vue')['default']
     ListTablesParams: typeof import('./components/mcp-service/tool-test/params/ListTablesParams.vue')['default']
     ListToolbar: typeof import('./components/common/ListToolbar.vue')['default']

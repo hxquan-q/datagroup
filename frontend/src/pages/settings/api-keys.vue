@@ -184,10 +184,12 @@ onMounted(loadKeys);
           @clear="searchKeys"
         />
       </template>
-      <el-table :data="visibleKeys" class="w-full">
+      <el-table :data="visibleKeys" class="console-list-table w-full">
         <el-table-column prop="name" :label="t('apiKeys.name')" min-width="160">
           <template #default="{ row }">
-            <span class="font-medium text-[var(--ep-text-color-primary)]">{{ row.name }}</span>
+            <span class="font-medium text-[var(--ep-text-color-primary)]" :title="row.name">{{
+              row.name
+            }}</span>
           </template>
         </el-table-column>
 

@@ -446,6 +446,21 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   font-size: 13px;
 }
 
+.console-list-table {
+  --list-cell-size: var(--ep-component-size);
+
+  :is(.ep-table__body, .el-table__body) > tbody > tr > td > .cell {
+    min-block-size: var(--list-cell-size);
+    align-content: center;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  @media (max-width: 768px) {
+    --list-cell-size: var(--ep-component-size-large);
+  }
+}
+
 /* ============ Dialogs and form feedback ============ */
 .ep-dialog,
 .el-dialog {
