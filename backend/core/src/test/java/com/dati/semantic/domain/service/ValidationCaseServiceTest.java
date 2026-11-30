@@ -3,6 +3,8 @@ package com.dati.semantic.domain.service;
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.common.template.HandlebarsStyleParser;
 import com.dati.common.template.SqlRenderer;
 import com.dati.datasource.domain.model.DataSource;
@@ -13,6 +15,8 @@ import com.dati.mcp.domain.service.ParameterizedSqlExecutor;
 import com.dati.mcp.domain.service.ScopeValidator;
 import com.dati.mcp.domain.service.SystemVariableResolver;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.model.ResourceType;
 import com.dati.semantic.domain.model.ValidationCase;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.repository.dao.MetricDAO;
@@ -41,15 +45,22 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 
 import java.util.Optional;
 import java.sql.DriverManager;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -365,6 +376,104 @@ class ValidationCaseServiceTest {
         assertThat(result.getLastStatus()).isNull();
         assertThat(result.getLastRunAt()).isNull();
         assertThat(result.getLastEvidence()).isEmpty();
+    }
+
+    @Test
+    void redactsMetricValueExpectationsAndResultForAViewerWithoutSourceAccess() {
+        var item = passingMetricValueCase();
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        when(validationCaseDAO.findBySubjectId("subject-1", Pageable.unpaged())).thenReturn(new PageImpl<>(List.of(item)));
+        when(dataSourceDAO.findById("ds-1")).thenReturn(Optional.of(metricDataSource()));
+
+        assertRedacted(service.getCase("case-1"));
+        assertRedacted(service.getCases("subject-1", Pageable.unpaged()).getContent().getFirst());
+        assertThat(item.getExpectedValue()).isEqualTo("123.45");
+        assertThat(item.getLastStatus()).isEqualTo("PASS");
+    }
+
+    @Test
+    void retainsMetricValueDetailsForAViewerWithSourceAccess() {
+        var item = passingMetricValueCase();
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        when(dataSourceDAO.findById("ds-1")).thenReturn(Optional.of(metricDataSource()));
+        when(permissionService.can(anyString(), anyString(), eq(ResourceType.DATA_SOURCE),
+            eq("ds-1"), eq(Permission.VIEW), anyString())).thenReturn(true);
+
+        var result = service.getCase("case-1");
+        assertThat(result.getExpectedValue()).isEqualTo("123.45");
+        assertThat(result.getAbsoluteTolerance()).isEqualTo("0");
+        assertThat(result.getRelativeTolerance()).isEqualTo("0");
+        assertThat(result.getLastStatus()).isEqualTo("PASS");
+        assertThat(result.getLastEvidence()).containsKey("sample_rows");
+    }
+
+    @Test
+    void metricValuePublishGateDoesNotRevealWhetherAnUnauthorizedCasePassed() {
+        var item = passingMetricValueCase();
+        when(validationCaseDAO.findBySubjectIdIn(List.of("subject-1"))).thenReturn(List.of(item));
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireDataSource("ds-1", Permission.VIEW);
+        for (String status : List.of("PASS", "FAIL")) {
+            item.setLastStatus(status);
+            assertThatThrownBy(() -> service.publishBlockingMessages(List.of("subject-1")))
+                .isInstanceOfSatisfying(DatiException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        }
+    }
+
+    @Test
+    void cannotExposeAMetricValueExpectationByChangingTheAssertionTypeWithoutSourceAccess() {
+        var item = passingMetricValueCase();
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireDataSource("ds-1", Permission.VIEW);
+        var patch = new ValidationCase();
+        patch.setAssertionType("ROW_COUNT");
+
+        assertThatThrownBy(() -> service.updateCase("case-1", patch))
+            .isInstanceOfSatisfying(DatiException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        assertThat(item.getAssertionType()).isEqualTo("METRIC_VALUE");
+    }
+
+    @Test
+    void aDeletedMetricDataSourceDoesNotExposeAssertionDetailsOnReadOrRun() {
+        var item = passingMetricValueCase();
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        when(dataSourceDAO.existsById("ds-1")).thenReturn(false);
+        when(dataSourceDAO.findById("ds-1")).thenReturn(Optional.empty());
+        assertRedacted(service.getCase("case-1"));
+        assertRedacted(service.runCase("case-1"));
+        assertThat(item.getLastStatus()).isEqualTo("ERROR");
+    }
+
+    private ValidationCasePO passingMetricValueCase() {
+        var item = existingCase("METRIC_VALUE");
+        item.setExpectedValue("123.45");
+        item.setAbsoluteTolerance("0");
+        item.setRelativeTolerance("0");
+        item.setLastStatus("PASS");
+        item.setLastMessage("value matched");
+        item.setLastRunAt(Instant.now());
+        item.setLastDurationMs(4L);
+        item.setLastMetricRevision(1);
+        item.setLastEvidence(Map.of("relation_fingerprint", "", "sample_rows", List.of(List.of(123.45))));
+        return item;
+    }
+
+    private DataSourcePO metricDataSource() {
+        var source = new DataSourcePO();
+        source.setId("ds-1");
+        source.setCreatedBy("someone-else");
+        return source;
+    }
+
+    private void assertRedacted(ValidationCase item) {
+        assertThat(item.getExpectedValue()).isNull();
+        assertThat(item.getAbsoluteTolerance()).isNull();
+        assertThat(item.getRelativeTolerance()).isNull();
+        assertThat(item.getLastStatus()).isNull();
+        assertThat(item.getLastMessage()).isNull();
+        assertThat(item.getLastRunAt()).isNull();
+        assertThat(item.getLastDurationMs()).isNull();
+        assertThat(item.getLastMetricRevision()).isNull();
+        assertThat(item.getLastEvidence()).containsExactlyEntriesOf(Map.of("result_redacted", true));
     }
 
     @Test

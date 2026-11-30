@@ -95,6 +95,11 @@ public class ValidationCaseService {
         permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.EDIT, subject.getCreatedBy());
         boolean executableInputChanged = false;
         String assertionBefore = po.getAssertionType() == null ? "EXECUTION_SUCCESS" : po.getAssertionType();
+        if (METRIC_VALUE.equals(assertionBefore)) {
+            MetricPO metric = metricDAO.findById(po.getMetricId())
+                .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, po.getMetricId()));
+            permissionService.requireDataSource(metric.getDataSourceId(), Permission.VIEW);
+        }
         String assertionAfter = patch.getAssertionType() != null ? patch.getAssertionType() : assertionBefore;
         if (patch.getName() != null) po.setName(patch.getName());
         if (patch.getDescription() != null) po.setDescription(patch.getDescription());
@@ -240,7 +245,8 @@ public class ValidationCaseService {
             po.setLastEvidence(evidence);
         }
         po.setLastDurationMs(System.currentTimeMillis() - started);
-        return ValidationCaseMapper.toModel(validationCaseDAO.save(po));
+        ValidationCase result = ValidationCaseMapper.toModel(validationCaseDAO.save(po));
+        return dataSourceMissing && METRIC_VALUE.equals(result.getAssertionType()) ? redactMetricValue(result) : result;
     }
 
     private void clearLastResult(ValidationCasePO po) {
@@ -258,6 +264,15 @@ public class ValidationCaseService {
     }
 
     private ValidationCase prepareForView(ValidationCase item, SubjectPO subject) {
+        if (METRIC_VALUE.equals(item.getAssertionType())) {
+            boolean canReadMetricValue = metricDAO.findById(item.getMetricId())
+                .filter(metric -> Objects.equals(item.getSubjectId(), metric.getSubjectId()))
+                .map(MetricPO::getDataSourceId)
+                .flatMap(dataSourceDAO::findById)
+                .map(this::canViewDataSource)
+                .orElse(false);
+            return canReadMetricValue ? item : redactMetricValue(item);
+        }
         DataSourcePO dataSource = dataSourceDAO.findById(subject.getDatasourceId()).orElse(null);
         if (dataSource == null) {
             item.setLastStatus("ERROR");
@@ -273,6 +288,19 @@ public class ValidationCaseService {
         redacted.remove("sample_rows");
         redacted.put("sample_rows_redacted", true);
         item.setLastEvidence(redacted);
+        return item;
+    }
+
+    private ValidationCase redactMetricValue(ValidationCase item) {
+        item.setExpectedValue(null);
+        item.setAbsoluteTolerance(null);
+        item.setRelativeTolerance(null);
+        item.setLastStatus(null);
+        item.setLastMessage(null);
+        item.setLastRunAt(null);
+        item.setLastDurationMs(null);
+        item.setLastMetricRevision(null);
+        item.setLastEvidence(Map.of("result_redacted", true));
         return item;
     }
 
@@ -451,6 +479,9 @@ public class ValidationCaseService {
         MetricPO metric = metricDAO.findById(item.getMetricId()).orElse(null);
         if (metric == null) {
             return item.getName() + ": metric is missing";
+        }
+        if (METRIC_VALUE.equals(item.getAssertionType())) {
+            permissionService.requireDataSource(metric.getDataSourceId(), Permission.VIEW);
         }
         if (!"PASS".equals(item.getLastStatus())) {
             return item.getName() + ": latest validation did not pass";
