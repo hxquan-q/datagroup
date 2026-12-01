@@ -11,16 +11,17 @@ public record AssistantArtifacts(List<Source> sources, List<QueryResult> results
     }
 
     public Persisted persisted(AssistantTrace trace) {
-        return new Persisted(sources, queries, trace);
+        return new Persisted(sources, results, queries, trace);
     }
 
     public AssistantArtifacts forClient() {
         return new AssistantArtifacts(sources, results, queries.stream().map(QueryReference::forClient).toList());
     }
 
-    public record Persisted(List<Source> sources, List<QueryReference> queries, AssistantTrace trace) {
+    public record Persisted(List<Source> sources, List<QueryResult> results,
+                            List<QueryReference> queries, AssistantTrace trace) {
         public AssistantArtifacts view() {
-            return new AssistantArtifacts(sources, List.of(), queries).forClient();
+            return new AssistantArtifacts(sources, results, queries).forClient();
         }
     }
 

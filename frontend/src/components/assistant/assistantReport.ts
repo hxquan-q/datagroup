@@ -1,6 +1,5 @@
 export type AssistantReportSegment =
-  | { type: "markdown"; text: string }
-  | { type: "result"; index: number };
+  { type: "markdown"; text: string } | { type: "result"; index: number };
 
 const RESULT_MARKER = /^<!--\s*query_result\s*:\s*(\d+)\s*-->$/;
 const FENCE = /^\s*(`{3,}|~{3,})/;

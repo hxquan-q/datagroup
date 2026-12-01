@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { defineAsyncComponent } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Copy, Link, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "@lucide/vue";
@@ -20,9 +19,8 @@ import AssistantQueryResult from "~/components/assistant/AssistantQueryResult.vu
 import { assistantSourcePath } from "~/components/assistant/assistantRoute";
 import ChatProposal from "./ChatProposal.vue";
 import ChatProcess from "./ChatProcess.vue";
+import ChatReportAnswer from "./ChatReportAnswer.vue";
 import type { ChatArtifact } from "./rich/chatArtifact";
-
-const ChatRichResponse = defineAsyncComponent(() => import("./rich/ChatRichResponse.vue"));
 
 interface Props {
   turn: AssistantTurn;
@@ -70,10 +68,12 @@ const { t } = useI18n();
           :tools="turn.trace.tools"
           :default-open="processOpen"
         />
-        <ChatRichResponse
+        <ChatReportAnswer
           v-if="fullPage && turn.reply"
           :id="turn.reply_id ?? turn.id"
-          :text="turn.reply"
+          :reply="turn.reply"
+          :results="turn.artifacts.results"
+          :question="turn.message"
           @preview="emit('preview', $event)"
         />
         <MessageResponse v-else-if="turn.reply" :content="turn.reply" />
@@ -97,12 +97,14 @@ const { t } = useI18n();
         <Link :size="13" /><span>{{ source.label }}</span>
       </RouterLink>
     </div>
-    <AssistantQueryResult
-      v-for="(result, i) in turn.artifacts.results"
-      :key="i"
-      :result="result"
-      :question="turn.message"
-    />
+    <template v-if="!fullPage || !turn.reply">
+      <AssistantQueryResult
+        v-for="(result, i) in turn.artifacts.results"
+        :key="i"
+        :result="result"
+        :question="turn.message"
+      />
+    </template>
     <div v-for="query in turn.artifacts.queries" :key="query.id">
       <el-button
         v-if="!queriesDisabled"
