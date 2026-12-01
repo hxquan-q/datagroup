@@ -5,6 +5,7 @@ vi.mock("~/api/http", () => ({
 }));
 
 import { notifyError } from "~/api/http";
+import { relationColumnKeys } from "~/api/query-keys";
 import { createXiaoaiQueryClient } from "../query";
 
 describe("createXiaoaiQueryClient", () => {
@@ -32,5 +33,29 @@ describe("createXiaoaiQueryClient", () => {
     ).rejects.toThrow("request failed");
 
     expect(notifyError).toHaveBeenCalledWith(failure, expect.any(String));
+  });
+
+  it("invalidates fresh column metadata for a synced table across subjects", async () => {
+    const client = createXiaoaiQueryClient();
+    const first = relationColumnKeys.table("subject-a", "synced");
+    const second = relationColumnKeys.table("subject-b", "synced");
+    const unrelated = relationColumnKeys.table("subject-a", "other");
+    for (const key of [first, second, unrelated]) {
+      client.setQueryData(key, ["old_column"]);
+    }
+
+    await client.invalidateQueries(relationColumnKeys.forTable("synced"));
+
+    const fetchColumns = vi.fn(async () => ["new_column"]);
+    await expect(client.fetchQuery({ queryKey: first, queryFn: fetchColumns })).resolves.toEqual([
+      "new_column",
+    ]);
+    await expect(client.fetchQuery({ queryKey: second, queryFn: fetchColumns })).resolves.toEqual([
+      "new_column",
+    ]);
+    await expect(
+      client.fetchQuery({ queryKey: unrelated, queryFn: fetchColumns }),
+    ).resolves.toEqual(["old_column"]);
+    expect(fetchColumns).toHaveBeenCalledTimes(2);
   });
 });
