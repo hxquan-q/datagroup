@@ -11,6 +11,17 @@ out_dir=${2:-"$ROOT/dist"}
 
 cd "$ROOT"
 
+pom_version=$(python3 - <<'PY'
+import xml.etree.ElementTree as ET
+ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+print(ET.parse("pom.xml").getroot().findtext("m:version", namespaces=ns))
+PY
+)
+if [[ $pom_version != "$version" ]]; then
+  echo "error: requested version $version does not match project version $pom_version in pom.xml" >&2
+  exit 1
+fi
+
 git fetch --tags --quiet || true
 commit=$(git rev-parse HEAD)
 dirty=false
