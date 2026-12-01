@@ -1,0 +1,195 @@
+package com.dati.semantic.domain.service;
+
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
+import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.datasource.repository.dao.TableInfoDAO;
+import com.dati.datasource.repository.po.ColumnInfoPO;
+import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.Concept;
+import com.dati.semantic.domain.model.ConceptRelation;
+import com.dati.semantic.repository.dao.ConceptDAO;
+import com.dati.semantic.repository.dao.ConceptRelationDAO;
+import com.dati.semantic.repository.dao.SubjectTableDAO;
+import com.dati.semantic.repository.dao.TableRelationDAO;
+import com.dati.semantic.repository.po.ConceptPO;
+import com.dati.semantic.repository.po.ConceptRelationPO;
+import com.dati.semantic.repository.po.SubjectTablePO;
+import com.dati.semantic.repository.po.TableRelationPO;
+import com.dati.permission.domain.service.PermissionService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class OntologyTemplateServiceTest {
+    @Mock private ConceptDAO concepts;
+    @Mock private ConceptRelationDAO conceptRelations;
+    @Mock private SubjectTableDAO subjectTables;
+    @Mock private TableRelationDAO tableRelations;
+    @Mock private TableInfoDAO tables;
+    @Mock private ColumnInfoDAO columns;
+    @Mock private OntologyService ontology;
+    @Mock private PermissionService permissions;
+    private OntologyTemplateService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new OntologyTemplateService(concepts, conceptRelations, subjectTables, tableRelations,
+            tables, columns, ontology, permissions);
+    }
+
+    @Test
+    void listsBuiltInTemplates() {
+        var templates = service.listTemplates("subject");
+        assertThat(templates).hasSize(1);
+        assertThat(templates.get(0).key()).isEqualTo("mes_manufacturing");
+        assertThat(templates.get(0).conceptCount()).isEqualTo(5);
+    }
+
+    @Test
+    void previewMarksReadyAndAmbiguousConcepts() {
+        stubSubject(List.of(table("t1", "t_mo"), table("t2", "t_mo"), table("t3", "t_mes_passstaion")),
+            List.of(), List.of());
+        when(columns.findByTableIdIn(any())).thenReturn(List.of(
+            column("t1", "F_id"), column("t1", "FCode"), column("t3", "F_id"), column("t3", "FBarcode")));
+
+        var preview = service.preview("subject", "mes_manufacturing");
+        var byCode = preview.concepts().stream()
+            .collect(java.util.stream.Collectors.toMap(OntologyTemplateService.ConceptItemPreview::code, item -> item));
+        assertThat(byCode.get("work_order").status()).isEqualTo("AMBIGUOUS_TABLE");
+        assertThat(byCode.get("pass_station").status()).isEqualTo("READY");
+        assertThat(byCode.get("station").status()).isEqualTo("MISSING_TABLE");
+        assertThat(byCode.get("pass_station").tableId()).isEqualTo("t3");
+    }
+
+    @Test
+    void previewDetectsMissingColumnsAndExistingCodes() {
+        stubSubject(List.of(table("t1", "t_mo")), List.of(), List.of());
+        when(columns.findByTableIdIn(any())).thenReturn(List.of(column("t1", "F_id")));
+        ConceptPO existing = new ConceptPO();
+        existing.setId("c1");
+        existing.setSubjectId("subject");
+        existing.setCode("work_order");
+        when(concepts.findBySubjectId("subject")).thenReturn(List.of(existing));
+
+        var preview = service.preview("subject", "mes_manufacturing");
+        var workOrder = preview.concepts().get(0);
+        assertThat(workOrder.status()).isEqualTo("EXISTING");
+        assertThat(workOrder.tableId()).isEqualTo("t1");
+    }
+
+    @Test
+    void previewOffersTableRelationCandidates() {
+        stubSubject(List.of(table("t1", "t_mo"), table("t2", "t_mes_passstaion")),
+            List.of(join("j1", "t1", "F_id", "t2", "FMoID"), join("j2", "t2", "FMoID", "t1", "F_id")),
+            List.of());
+        when(columns.findByTableIdIn(any())).thenReturn(List.of(
+            column("t1", "F_id"), column("t1", "FCode"), column("t2", "F_id"), column("t2", "FBarcode")));
+
+        var preview = service.preview("subject", "mes_manufacturing");
+        var relation = preview.relations().get(0);
+        assertThat(relation.status()).isEqualTo("AMBIGUOUS_TABLE_RELATION");
+        assertThat(relation.candidates()).hasSize(2);
+    }
+
+    @Test
+    void importCreatesConceptsThenRelationsAndSkipsExisting() {
+        when(concepts.findBySubjectId("subject")).thenReturn(List.of());
+        when(conceptRelations.findBySubjectId("subject")).thenReturn(List.of());
+        when(ontology.createConcept(any(), any())).thenAnswer(call -> {
+            Concept concept = call.getArgument(1);
+            return new Concept("id-" + concept.code(), "subject", concept.code(), concept.name(), concept.definition(),
+                concept.synonyms(), concept.tableId(), concept.primaryKeyColumn(), concept.displayColumn(), null, null);
+        });
+        var result = service.importTemplate("subject", "mes_manufacturing",
+            new OntologyTemplateService.ImportRequest(
+                List.of(new OntologyTemplateService.ConceptSelection("work_order", "t-mapping"),
+                    new OntologyTemplateService.ConceptSelection("pass_station", "")),
+                List.of(new OntologyTemplateService.RelationSelection("work_order", "pass_station",
+                    "工单包含过站记录", "j-1"))));
+
+        assertThat(result.items()).anySatisfy(item -> {
+            assertThat(item.kind()).isEqualTo("CONCEPT");
+            assertThat(item.code()).isEqualTo("work_order");
+            assertThat(item.status()).isEqualTo("CREATED");
+        });
+        assertThat(result.items()).anySatisfy(item -> {
+            assertThat(item.code()).isEqualTo("pass_station");
+            assertThat(item.status()).isEqualTo("SKIPPED");
+        });
+        assertThat(result.items()).anySatisfy(item -> {
+            assertThat(item.kind()).isEqualTo("RELATION");
+            assertThat(item.status()).isEqualTo("SKIPPED");
+        });
+    }
+
+    @Test
+    void importRejectsUnknownCodes() {
+        assertThatThrownBy(() -> service.importTemplate("subject", "mes_manufacturing",
+            new OntologyTemplateService.ImportRequest(
+                List.of(new OntologyTemplateService.ConceptSelection("unknown", "t1")), List.of())))
+            .isInstanceOf(DatiException.class)
+            .extracting(error -> ((DatiException) error).getCode()).isEqualTo(ErrorCode.SM_ONTOLOGY_IMPORT_INVALID);
+    }
+
+    @Test
+    void unknownTemplateIsNotFound() {
+        assertThatThrownBy(() -> service.preview("subject", "nope"))
+            .isInstanceOf(DatiException.class)
+            .extracting(error -> ((DatiException) error).getCode()).isEqualTo(ErrorCode.SM_ONTOLOGY_TEMPLATE_NOT_FOUND);
+    }
+
+    private void stubSubject(List<TableInfoPO> tables, List<TableRelationPO> joins, List<ConceptPO> conceptList) {
+        List<SubjectTablePO> links = tables.stream().map(table -> {
+            SubjectTablePO link = new SubjectTablePO();
+            link.setSubjectId("subject");
+            link.setTableId(table.getId());
+            return link;
+        }).toList();
+        when(subjectTables.findBySubjectId("subject")).thenReturn(links);
+        when(this.tables.findAllById(any())).thenReturn(tables);
+        when(tableRelations.findBySubjectId("subject")).thenReturn(joins);
+        when(concepts.findBySubjectId("subject")).thenReturn(conceptList);
+        when(conceptRelations.findBySubjectId("subject")).thenReturn(List.of());
+    }
+
+    private static TableInfoPO table(String id, String name) {
+        TableInfoPO table = new TableInfoPO();
+        table.setId(id);
+        table.setName(name);
+        table.setSchema("dbo");
+        return table;
+    }
+
+    private static ColumnInfoPO column(String tableId, String name) {
+        ColumnInfoPO column = new ColumnInfoPO();
+        column.setTableId(tableId);
+        column.setName(name);
+        return column;
+    }
+
+    private static TableRelationPO join(String id, String factTable, String factColumn,
+                                        String dimensionTable, String dimensionColumn) {
+        TableRelationPO join = new TableRelationPO();
+        join.setId(id);
+        join.setSubjectId("subject");
+        join.setName(id);
+        join.setFactTableId(factTable);
+        join.setFactColumn(factColumn);
+        join.setDimensionTableId(dimensionTable);
+        join.setDimensionColumn(dimensionColumn);
+        return join;
+    }
+}
