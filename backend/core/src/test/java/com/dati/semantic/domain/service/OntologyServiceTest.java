@@ -19,6 +19,8 @@ import com.dati.semantic.repository.po.TableRelationPO;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -84,6 +86,25 @@ class OntologyServiceTest {
 
         assertThat(existing.getCreatedBy()).isEqualTo("author");
         assertThat(existing.getUpdatedBy()).isEqualTo("editor");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " \t "})
+    void blankDisplayColumnClearsTheExistingMapping(String blank) {
+        var existing = concept("work", "work_orders");
+        existing.setDisplayColumn("label");
+        when(concepts.findByIdAndSubjectId("work", "subject")).thenReturn(Optional.of(existing));
+        when(subjectTables.findBySubjectIdAndTableId("subject", "work_orders"))
+            .thenReturn(Optional.of(table("work_orders")));
+        when(columns.existsByTableIdAndName("work_orders", "id")).thenReturn(true);
+        when(concepts.saveAndFlush(existing)).thenReturn(existing);
+
+        var updated = service.updateConcept("subject", "work",
+            new Concept(null, null, "work_order", "Work order", "Manufacturing order",
+                List.of(), "work_orders", "id", blank, null, "editor"));
+
+        assertThat(updated.displayColumn()).isNull();
+        assertThat(existing.getDisplayColumn()).isNull();
     }
 
     @Test
