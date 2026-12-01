@@ -25,7 +25,7 @@ import {
 } from "~/api/assistantChat";
 import { normalizeError, notifyError } from "~/api/http";
 import { previewAssistant, applyAssistantItem, type AssistantDraftItem } from "~/api/assistant";
-import { assistantChatKeys, datasourceKeys, mcpServiceKeys } from "~/api/query-keys";
+import { assistantChatKeys, datasourceKeys, mcpServiceKeys, ontologyKeys } from "~/api/query-keys";
 import { getSubject, listSubjects, type SubjectVO } from "~/api/subject";
 import { getMetric } from "~/api/metric";
 import { getTableInfo } from "~/api/tableinfo";
@@ -186,6 +186,7 @@ function refreshWorkspace() {
   workspaceChanges.emit();
   void queryClient.invalidateQueries({ queryKey: mcpServiceKeys.all });
   void queryClient.invalidateQueries({ queryKey: datasourceKeys.all });
+  void queryClient.invalidateQueries({ queryKey: ontologyKeys.all });
   void queryClient.invalidateQueries({ queryKey: ["assistant-diff-source"] });
   void queryClient.invalidateQueries({ queryKey: ["assistant-context-metric"] });
 }

@@ -4,6 +4,7 @@ import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.base.pojo.BaseResource;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
+import com.dati.semantic.domain.model.OntologyGraph;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -38,6 +39,11 @@ public class McpServiceSnapshot extends BaseResource {
         private List<PromptDraft> prompts;
         private List<MetricDraft> metrics;
         private List<TableRelationDraft> relations;
+        private OntologyGraph ontology = OntologyGraph.EMPTY;
+
+        public OntologyGraph getOntology() {
+            return ontology == null ? OntologyGraph.EMPTY : ontology;
+        }
     }
 
     @Data

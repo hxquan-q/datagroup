@@ -26,7 +26,7 @@ const { data: current } = useQuery({
   retry: false,
   queryFn: async ({ signal }) => {
     const { kind, target_id: id } = change.value;
-    if (!id || kind === "column") return null;
+    if (!id || (kind !== "metric" && kind !== "term")) return null;
     return kind === "metric" ? getMetric(id, signal) : getTermDetail(id, signal);
   },
 });
@@ -37,6 +37,13 @@ const diff = computed(() =>
   ),
 );
 const showBefore = computed(() => diff.value.fields.some((field) => field.before !== undefined));
+const actionLabel = computed(() =>
+  diff.value.action === "create"
+    ? "common.add"
+    : diff.value.action === "delete"
+      ? "common.delete"
+      : "common.edit",
+);
 </script>
 
 <template>
@@ -62,7 +69,8 @@ const showBefore = computed(() => diff.value.fields.some((field) => field.before
       </label>
       <strong v-else>{{ diff.target }}</strong>
       <span class="diff-kind">
-        {{ t("common.edit") }} · {{ t(`assistantChat.${diff.kind}`) }}
+        {{ t(actionLabel) }}
+        · {{ t(`assistantChat.${diff.kind}`) }}
       </span>
     </header>
     <table>

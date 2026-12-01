@@ -74,6 +74,8 @@ class PlatformAssistantToolsTest {
     @Mock TableRelationService tableRelationService;
     @Mock ColumnService columnService;
     @Mock PermissionService permissionService;
+    @Mock OntologyAssistantProposals ontology;
+    @Mock OntologyGraphService graph;
 
     private PlatformAssistantTools tools;
     private User user;
@@ -84,7 +86,7 @@ class PlatformAssistantToolsTest {
             dataSourceDAO, tableInfoDAO, columnInfoDAO, tableForeignKeyDAO,
             subjectDAO, subjectTableDAO, tableRelationDAO, termDAO,
             providerDAO, modelDAO, subjectService, termService,
-            tableRelationService, columnService, permissionService
+            tableRelationService, columnService, permissionService, ontology, graph
         );
         user = new User();
         user.setId("u1");
@@ -95,6 +97,23 @@ class PlatformAssistantToolsTest {
     @AfterEach
     void tearDown() {
         RequestContext.clear();
+    }
+
+    @Test
+    void dispatchesOntologyActionsThroughProposalAndConfirmation() {
+        var proposals = new ArrayList<Proposal>();
+        var args = JsonUtils.parseJson("""
+            {"kind":"concept_create","target_id":"subject","payload":{"name":"Station"},"reason":"catalog"}
+            """);
+        var proposal = new Proposal("concept_create", "subject", "Station", "create",
+            "", "{\"name\":\"Station\"}", "catalog", "new");
+        when(ontology.propose("concept_create", "subject", args.path("payload"), "catalog")).thenReturn(proposal);
+
+        assertThat(tools.proposePlatformAction(args, proposals)).contains("proposal_created");
+        assertThat(proposals).containsExactly(proposal);
+        org.mockito.Mockito.verify(ontology, org.mockito.Mockito.never()).apply(any());
+        when(ontology.apply(proposal)).thenReturn("applied");
+        assertThat(tools.applyProposal(proposal)).isEqualTo("applied");
     }
 
     @Test

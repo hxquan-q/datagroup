@@ -10,6 +10,24 @@ const change = {
 };
 
 describe("assistant proposal diffs", () => {
+  it("shows concept updates as named field changes instead of raw JSON", () => {
+    const result = mapAssistantDiff({
+      kind: "concept_update",
+      target_name: "Station",
+      field: "update",
+      current_value: '{"code":"station","name":"Station","display_column":"name"}',
+      proposed_value: '{"code":"station","name":"Station","display_column":null}',
+      reason: "The display column was removed",
+    });
+    expect(result).toMatchObject({
+      kind: "concept",
+      action: "update",
+      fields: [
+        { field: "display_column", label: "ontology.displayColumn", before: "name", after: "" },
+      ],
+    });
+  });
+
   it("maps the target and a localized field with its before and after values", () => {
     expect(mapAssistantDiff({ ...change, current_value: "Yield" })).toEqual({
       kind: "metric",

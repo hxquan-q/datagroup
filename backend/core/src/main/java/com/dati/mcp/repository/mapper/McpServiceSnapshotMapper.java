@@ -108,6 +108,11 @@ public class McpServiceSnapshotMapper {
         }
 
         // prompts — Draft record
+        if (root.hasNonNull("ontology")) {
+            content.setOntology(JsonUtils.fromJson(root.get("ontology").toString(),
+                com.dati.semantic.domain.model.OntologyGraph.class));
+        }
+
         if (root.has("prompts")) {
             List<McpServiceSnapshot.PromptDraft> prompts = new ArrayList<>();
             for (JsonNode n : root.get("prompts")) {

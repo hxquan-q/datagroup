@@ -12,6 +12,7 @@ import com.dati.mcp.domain.model.param.SearchSemanticsArgs;
 import com.dati.mcp.server.pojo.SemanticCatalog;
 import com.dati.mcp.server.pojo.ToolTestData;
 import com.dati.semantic.domain.service.SemanticSearchService;
+import com.dati.semantic.domain.model.OntologyGraph;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -53,7 +54,9 @@ public class SearchSemanticsExecutor implements ToolExecutor {
         List<McpServiceSnapshot.TableRelationDraft> relations = ctx.relations().stream()
             .filter(relation -> TableRelationSearch.relevant(relation, args.keywords(), matchedTables))
             .toList();
-        return new SemanticCatalog(metrics, relations);
+        var matchedSubjects = metrics.stream().map(SemanticCatalog.SemanticMetric::subjectId).collect(Collectors.toSet());
+        return new SemanticCatalog(metrics, relations,
+            ctx.ontology().select(id -> matchedSubjects.isEmpty() || matchedSubjects.contains(id), OntologyGraph.TOOL_LIMIT));
     }
 
     private List<DataSourceDef> searchMatchedTables(ToolExecutionContext ctx, List<String> rawKeywords) {

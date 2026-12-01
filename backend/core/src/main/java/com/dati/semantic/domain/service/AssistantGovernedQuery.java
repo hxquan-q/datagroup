@@ -21,6 +21,7 @@ import com.dati.mcp.server.pojo.SemanticCatalog;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.ToolTestData;
 import com.dati.permission.domain.model.Permission;
+import com.dati.semantic.domain.model.OntologyGraph;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import org.springframework.stereotype.Component;
@@ -65,6 +66,22 @@ public class AssistantGovernedQuery {
 
     public MetricInspection inspect(String serviceId, String metric) {
         return (MetricInspection) execute(serviceId, McpToolType.INSPECT_METRIC, Map.of("metric", metric), null);
+    }
+
+    public OntologyGraph ontology(String serviceId, java.util.function.Predicate<String> includeSubject) {
+        var service = activeService(serviceId, Permission.VIEW);
+        if (service.getStatus() != McpServiceStatus.PUBLISHED || service.getActiveVersionId() == null) {
+            return OntologyGraph.EMPTY;
+        }
+        var content = snapshots.get(serviceId, service.getActiveVersionId());
+        if (content == null) {
+            return OntologyGraph.EMPTY;
+        }
+        var readable = new HashMap<String, Boolean>();
+        return content.getOntology().select(
+            id -> includeSubject.test(id)
+                && readable.computeIfAbsent(id, key -> permissions.canSubject(key, Permission.VIEW)),
+            OntologyGraph.TOOL_LIMIT);
     }
 
     public MetricInspection.MetricDetail detail(String serviceId, String metricId) {

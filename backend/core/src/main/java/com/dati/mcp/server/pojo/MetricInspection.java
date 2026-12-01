@@ -1,6 +1,7 @@
 package com.dati.mcp.server.pojo;
 
 import com.dati.semantic.domain.model.FirstPassDedup;
+import com.dati.semantic.domain.model.OntologyGraph;
 
 import java.util.List;
 import java.util.Map;
@@ -13,8 +14,15 @@ public record MetricInspection(
     List<JoinRejection> joinRejections,
     List<String> availableGrains,
     List<String> filterableFields,
-    ExampleCall example
+    ExampleCall example,
+    OntologyGraph ontology
 ) implements ToolTestData {
+    public MetricInspection(MetricDetail metric, List<DimensionDetail> dimensions, List<ParameterDetail> parameters,
+                            List<JoinPath> joinPaths, List<JoinRejection> joinRejections,
+                            List<String> availableGrains, List<String> filterableFields, ExampleCall example) {
+        this(metric, dimensions, parameters, joinPaths, joinRejections, availableGrains,
+            filterableFields, example, OntologyGraph.EMPTY);
+    }
 
     public record MetricDetail(
         String metricId,
