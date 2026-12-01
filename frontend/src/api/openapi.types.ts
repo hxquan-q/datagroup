@@ -52,6 +52,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/subjects/{subjectId}/concepts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getConcept"];
+        put: operations["updateConcept"];
+        post?: never;
+        delete: operations["deleteConcept"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subjects/{subjectId}/concept-relations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getConceptRelation"];
+        put: operations["updateConceptRelation"];
+        post?: never;
+        delete: operations["deleteConceptRelation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/subjects/{id}": {
         parameters: {
             query?: never;
@@ -558,6 +590,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subjects/{subjectId}/concepts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConcepts"];
+        put?: never;
+        post: operations["createConcept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subjects/{subjectId}/concept-relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConceptRelations"];
+        put?: never;
+        post: operations["createConceptRelation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1714,6 +1778,24 @@ export interface components {
             /** @enum {string} */
             access_scope?: "LOCAL" | "LAN" | "PUBLIC";
         };
+        ConceptRequest: {
+            code: string;
+            name: string;
+            definition: string;
+            synonyms?: string[];
+            table_id: string;
+            primary_key_column: string;
+            display_column?: string;
+        };
+        ConceptRelationRequest: {
+            from_concept_id: string;
+            to_concept_id: string;
+            name: string;
+            /** @enum {string} */
+            cardinality: "ONE_TO_ONE" | "ONE_TO_MANY" | "MANY_TO_ONE" | "MANY_TO_MANY";
+            definition: string;
+            table_relation_id: string;
+        };
         UpdateSubjectRequest: {
             name?: string;
             description?: string;
@@ -1766,6 +1848,8 @@ export interface components {
             denominator_expression?: string;
             /** @description Omit to keep the existing first-pass rule. Explicit null or an empty object clears it. */
             first_pass_dedup?: components["schemas"]["FirstPassDedup"] | null;
+            /** @description Omit to keep the owning concept. An empty string clears it. */
+            concept_id?: string;
             permission_dimension?: string;
             fact_schema?: string;
             fact_table_name?: string;
@@ -2047,6 +2131,7 @@ export interface components {
             numerator_expression?: string;
             denominator_expression?: string;
             first_pass_dedup?: components["schemas"]["FirstPassDedup"];
+            concept_id?: string;
             permission_dimension?: string;
             fact_schema?: string;
             fact_table_name?: string;
@@ -2832,6 +2917,7 @@ export interface components {
             numerator_expression?: string;
             denominator_expression?: string;
             first_pass_dedup?: components["schemas"]["FirstPassDedup"];
+            concept_id?: string;
             permission_dimension?: string;
             fact_schema?: string;
             fact_table_name?: string;
@@ -2846,6 +2932,50 @@ export interface components {
         };
         PageResponseMetricVO: {
             data?: components["schemas"]["MetricVO"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int32 */
+            total_pages?: number;
+        };
+        Concept: {
+            id?: string;
+            subject_id?: string;
+            code?: string;
+            name?: string;
+            definition?: string;
+            synonyms?: string[];
+            table_id?: string;
+            primary_key_column?: string;
+            display_column?: string;
+        };
+        PageResponseConcept: {
+            data?: components["schemas"]["Concept"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int32 */
+            total_pages?: number;
+        };
+        ConceptRelation: {
+            id?: string;
+            subject_id?: string;
+            from_concept_id?: string;
+            to_concept_id?: string;
+            name?: string;
+            /** @enum {string} */
+            cardinality?: "ONE_TO_ONE" | "ONE_TO_MANY" | "MANY_TO_ONE" | "MANY_TO_MANY";
+            definition?: string;
+            table_relation_id?: string;
+        };
+        PageResponseConceptRelation: {
+            data?: components["schemas"]["ConceptRelation"][];
             /** Format: int64 */
             total?: number;
             /** Format: int32 */
@@ -3503,6 +3633,152 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Settings"];
+                };
+            };
+        };
+    };
+    getConcept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Concept"];
+                };
+            };
+        };
+    };
+    updateConcept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConceptRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    deleteConcept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    getConceptRelation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConceptRelation"];
+                };
+            };
+        };
+    };
+    updateConceptRelation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConceptRelationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    deleteConceptRelation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
                 };
             };
         };
@@ -4820,6 +5096,106 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Applied"];
+                };
+            };
+        };
+    };
+    listConcepts: {
+        parameters: {
+            query: {
+                page: components["schemas"]["PageReq"];
+            };
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseConcept"];
+                };
+            };
+        };
+    };
+    createConcept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConceptRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    listConceptRelations: {
+        parameters: {
+            query: {
+                page: components["schemas"]["PageReq"];
+            };
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseConceptRelation"];
+                };
+            };
+        };
+    };
+    createConceptRelation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConceptRelationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
                 };
             };
         };

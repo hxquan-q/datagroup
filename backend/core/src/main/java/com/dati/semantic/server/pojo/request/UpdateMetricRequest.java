@@ -43,6 +43,10 @@ public class UpdateMetricRequest {
     private String denominatorExpression;
     @Schema(nullable = true, description = "Omit to keep the existing first-pass rule. Explicit null or an empty object clears it.")
     private FirstPassDedup firstPassDedup;
+
+    @Size(max = 36)
+    @Schema(description = "Omit to keep the owning concept. An empty string clears it.")
+    private String conceptId;
     private String permissionDimension;
 
     @Size(max = 128)

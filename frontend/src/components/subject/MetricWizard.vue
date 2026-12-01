@@ -6,6 +6,7 @@ import type { FormInstance, FormRules } from "element-plus";
 import type { MetricParameter, MetricPayload, MetricVO } from "~/api/metric";
 import { createMetric, updateMetric } from "~/api/metric";
 import { notifyError } from "~/api/http";
+import { useConcepts } from "./useConcepts";
 
 const props = defineProps<{
   visible: boolean;
@@ -20,6 +21,10 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const activeStep = ref(0);
 const saving = ref(false);
+const { data: concepts, isFetching: conceptsLoading } = useConcepts(
+  () => props.subjectId,
+  () => props.visible,
+);
 const parametersJson = ref("[]");
 const firstPassForm = ref<FormInstance>();
 const firstPass = ref({ json: "" });
@@ -92,6 +97,7 @@ watch(
       const metric = props.metric;
       form.value = {
         code: metric.code,
+        concept_id: metric.concept_id || undefined,
         name: metric.name,
         description: metric.description || "",
         aliases: [...(metric.aliases || [])],
@@ -290,6 +296,23 @@ async function save() {
         </el-form-item>
         <el-form-item :label="t('metric.grain')">
           <el-input v-model="form.grain" />
+        </el-form-item>
+        <el-form-item :label="t('ontology.owningConcept')" class="md:col-span-2">
+          <el-select
+            v-model="form.concept_id"
+            :loading="conceptsLoading"
+            :value-on-clear="''"
+            clearable
+            filterable
+            class="w-full"
+          >
+            <el-option
+              v-for="item in concepts"
+              :key="item.id"
+              :label="`${item.name} (${item.code})`"
+              :value="item.id"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item :label="t('common.description')" class="md:col-span-2">
           <el-input

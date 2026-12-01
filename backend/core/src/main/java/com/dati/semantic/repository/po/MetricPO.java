@@ -76,6 +76,9 @@ public class MetricPO extends BaseResourcePO {
     @Column(name = "first_pass_dedup", columnDefinition = "json")
     private FirstPassDedup firstPassDedup;
 
+    @Column(name = "concept_id", length = 36)
+    private String conceptId;
+
     @Column(name = "permission_dimension", length = 128)
     private String permissionDimension;
 

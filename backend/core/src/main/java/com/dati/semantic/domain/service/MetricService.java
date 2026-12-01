@@ -18,6 +18,7 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.repository.dao.ConceptDAO;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.ValidationCaseDAO;
@@ -46,11 +47,12 @@ public class MetricService {
     private final McpTableRelationSnapshotService relationSnapshots;
     private final SemanticSearchEngine search;
     private final DataSourceService dataSources;
+    private final ConceptDAO concepts;
 
     public MetricService(MetricDAO metricDAO, SubjectDAO subjectDAO, ValidationCaseDAO validationCaseDAO,
                          PermissionService permissionService, McpScopeResolver scopeResolver,
                          McpTableRelationSnapshotService relationSnapshots, SemanticSearchEngine search,
-                         DataSourceService dataSources) {
+                         DataSourceService dataSources, ConceptDAO concepts) {
         this.metricDAO = metricDAO;
         this.subjectDAO = subjectDAO;
         this.validationCaseDAO = validationCaseDAO;
@@ -59,6 +61,7 @@ public class MetricService {
         this.relationSnapshots = relationSnapshots;
         this.search = search;
         this.dataSources = dataSources;
+        this.concepts = concepts;
     }
 
     @Transactional
@@ -66,6 +69,7 @@ public class MetricService {
         SubjectPO subject = requireSubject(subjectId);
         permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
         validateForCreate(metric, subject.getDatasourceId());
+        metric.setConceptId(validateConcept(subjectId, metric.getConceptId()));
         metricDAO.findBySubjectIdAndCode(subjectId, metric.getCode()).ifPresent(existing -> {
             throw new DatiException(ErrorCode.SM_METRIC_CODE_EXISTS, metric.getCode());
         });
@@ -99,6 +103,9 @@ public class MetricService {
         if (patch.getDenominatorExpression() != null) po.setDenominatorExpression(patch.getDenominatorExpression());
         if (patch.getFirstPassDedup() != null) {
             po.setFirstPassDedup(patch.getFirstPassDedup().isEmpty() ? null : patch.getFirstPassDedup());
+        }
+        if (patch.getConceptId() != null) {
+            po.setConceptId(validateConcept(po.getSubjectId(), patch.getConceptId()));
         }
         if (patch.getPermissionDimension() != null) po.setPermissionDimension(patch.getPermissionDimension());
         if (patch.getFactSchema() != null) po.setFactSchema(patch.getFactSchema());
@@ -134,6 +141,16 @@ public class MetricService {
         metricDAO.delete(po);
         metricDAO.flush();
         search.deleteById("metric:" + id);
+    }
+
+    private String validateConcept(String subjectId, String conceptId) {
+        if (conceptId == null || conceptId.isBlank()) {
+            return null;
+        }
+        if (!concepts.existsByIdAndSubjectId(conceptId, subjectId)) {
+            throw new DatiException(ErrorCode.SM_CONCEPT_NOT_FOUND, conceptId);
+        }
+        return conceptId;
     }
 
     @Transactional(readOnly = true)

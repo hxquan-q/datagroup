@@ -56,6 +56,7 @@ const nodes = computed(() => [
   { key: "basic", label: t("subject.basicInfo") },
   { key: "tables", label: t("subject.tableManagement"), count: counts.value.tables },
   { key: "terms", label: t("subject.termManagement"), count: counts.value.terms },
+  { key: "concepts", label: t("ontology.title") },
   { key: "metrics", label: t("metric.title"), count: counts.value.metrics },
   { key: "relations", label: t("relation.title"), count: counts.value.relations },
   { key: "validation", label: t("subject.validationTab"), count: counts.value.validation },

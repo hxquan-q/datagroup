@@ -25,6 +25,14 @@ export const relationColumnKeys = {
     [...relationColumnKeys.subject(subjectId), tableId] as const,
 };
 
+export const ontologyKeys = {
+  subject: (subjectId: string) => ["ontology", subjectId] as const,
+  concepts: (subjectId: string) => [...ontologyKeys.subject(subjectId), "concepts"] as const,
+  relations: (subjectId: string) => [...ontologyKeys.subject(subjectId), "relations"] as const,
+  tables: (subjectId: string) => [...ontologyKeys.subject(subjectId), "tables"] as const,
+  joins: (subjectId: string) => [...ontologyKeys.subject(subjectId), "joins"] as const,
+};
+
 export const dashboardKeys = {
   all: ["dashboard"] as const,
   overview: (days: number) => [...dashboardKeys.all, "overview", days] as const,

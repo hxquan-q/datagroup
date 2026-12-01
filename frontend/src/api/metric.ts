@@ -46,6 +46,7 @@ export interface MetricParameter {
 
 export interface MetricVO extends BaseResourceVO {
   subject_id: string;
+  concept_id?: string | null;
   data_source_id: string;
   code: string;
   aliases?: string[];
@@ -81,6 +82,7 @@ export interface FirstPassDedup {
 
 export interface MetricPayload {
   code?: string;
+  concept_id?: string;
   name: string;
   description?: string;
   aliases?: string[];
