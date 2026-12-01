@@ -33,3 +33,21 @@ export function conceptNeighborhood(id: string, relations: readonly ConceptRelat
 export function tableRelationLabel(relation: TableRelationVO) {
   return `${relation.fact_table_name || relation.fact_table_id}.${relation.fact_column} → ${relation.dimension_table_name || relation.dimension_table_id}.${relation.dimension_column}`;
 }
+
+export function conceptEdgeLanes(relations: readonly ConceptRelation[]) {
+  const groups = new Map<string, ConceptRelation[]>();
+  for (const relation of relations) {
+    const key = JSON.stringify([relation.from_concept_id, relation.to_concept_id].sort());
+    const group = groups.get(key) ?? [];
+    group.push(relation);
+    groups.set(key, group);
+  }
+  const lanes = new Map<string, number>();
+  for (const group of groups.values()) {
+    group.forEach((relation, index) => {
+      const direction = relation.from_concept_id <= relation.to_concept_id ? 1 : -1;
+      lanes.set(relation.id, (index - (group.length - 1) / 2) * direction);
+    });
+  }
+  return lanes;
+}

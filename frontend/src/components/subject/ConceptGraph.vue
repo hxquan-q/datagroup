@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Background, Controls, Handle, MarkerType, Position, VueFlow } from "@xyflow/vue";
+import { Background, BaseEdge, Controls, Handle, MarkerType, Position, VueFlow } from "@xyflow/vue";
 import type { Edge, Node } from "@xyflow/vue";
 import "@xyflow/vue/dist/style.css";
 import type { Concept, ConceptRelation } from "~/api/ontology";
-import { conceptNeighborhood } from "./conceptGraphLogic";
+import { conceptEdgeLanes, conceptNeighborhood } from "./conceptGraphLogic";
 import { nodeWidth, useRelationGraphLayout } from "./relationGraphLayout";
 
 const props = defineProps<{ concepts: Concept[]; relations: ConceptRelation[]; focus: string }>();
@@ -24,11 +24,13 @@ const links = computed(() =>
 const fields = new Map<string, string>();
 const { positionsFor } = useRelationGraphLayout((id) => [fields.get(id) ?? ""]);
 const nodes = ref<Node[]>([]);
+const lanes = computed(() => conceptEdgeLanes(links.value));
 const edges = computed<Edge[]>(() =>
   links.value.map((relation) => ({
     id: relation.id,
     source: relation.from_concept_id,
     target: relation.to_concept_id,
+    type: lanes.value.get(relation.id) ? "parallel" : "default",
     label: symbols[relation.cardinality],
     markerEnd: MarkerType.ArrowClosed,
     style: { stroke: "var(--brand-primary)" },
@@ -40,6 +42,26 @@ let graph: { fitView: (options?: Record<string, unknown>) => unknown } | undefin
 
 function onInit(instance: typeof graph) {
   graph = instance;
+}
+
+function parallelGeometry(
+  id: string,
+  sourceX: number,
+  sourceY: number,
+  targetX: number,
+  targetY: number,
+) {
+  const length = Math.hypot(targetX - sourceX, targetY - sourceY) || 1;
+  const offset = (lanes.value.get(id) ?? 0) * 56;
+  const midX = (sourceX + targetX) / 2;
+  const midY = (sourceY + targetY) / 2;
+  const x = midX - ((targetY - sourceY) / length) * offset;
+  const y = midY + ((targetX - sourceX) / length) * offset;
+  return {
+    path: `M ${sourceX} ${sourceY} Q ${x} ${y} ${targetX} ${targetY}`,
+    labelX: (midX + x) / 2,
+    labelY: (midY + y) / 2,
+  };
 }
 
 watch(
@@ -95,6 +117,16 @@ watch(
     >
       <Background :gap="18" :size="1" color="var(--stroke-strong)" />
       <Controls position="bottom-right" />
+      <template #edge-parallel="edge">
+        <BaseEdge
+          v-bind="parallelGeometry(edge.id, edge.sourceX, edge.sourceY, edge.targetX, edge.targetY)"
+          :label="edge.label"
+          :label-style="edge.labelStyle"
+          :label-bg-style="edge.labelBgStyle"
+          :marker-end="edge.markerEnd"
+          :style="edge.style"
+        />
+      </template>
       <template #node-concept="{ id, data }">
         <div class="concept-node" :title="String(data.name)">
           <Handle type="target" :position="Position.Left" />
