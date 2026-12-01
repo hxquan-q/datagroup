@@ -1764,7 +1764,7 @@ export interface components {
             numerator_expression?: string;
             denominator_expression?: string;
             /** @description Omit to keep the existing first-pass rule. Explicit null or an empty object clears it. */
-            first_pass_dedup?: components["schemas"]["FirstPassDedup"];
+            first_pass_dedup?: components["schemas"]["FirstPassDedup"] | null;
             permission_dimension?: string;
             fact_schema?: string;
             fact_table_name?: string;
@@ -2081,9 +2081,9 @@ export interface components {
             name?: string;
             /** @enum {string} */
             status?: "BOUND" | "NEW" | "UPDATE" | "CONFLICT" | "UNBOUND" | "UNSUPPORTED";
-            existing_id?: string;
+            existing_id?: string | null;
             /** Format: int32 */
-            existing_revision?: number;
+            existing_revision?: number | null;
             bindings?: components["schemas"]["Binding"][];
             issues?: components["schemas"]["Issue"][];
         };

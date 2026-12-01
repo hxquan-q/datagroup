@@ -41,7 +41,7 @@ public class UpdateMetricRequest {
     private String measureExpression;
     private String numeratorExpression;
     private String denominatorExpression;
-    @Schema(description = "Omit to keep the existing first-pass rule. Explicit null or an empty object clears it.")
+    @Schema(nullable = true, description = "Omit to keep the existing first-pass rule. Explicit null or an empty object clears it.")
     private FirstPassDedup firstPassDedup;
     private String permissionDimension;
 

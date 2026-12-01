@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Configuration
 @ConditionalOnProperty(name = "springdoc.api-docs.enabled", havingValue = "true", matchIfMissing = true)
@@ -22,6 +23,28 @@ public class SpringDocConfig {
                 .info(new Info()
                         .title("XIAOAI API")
                         .version("0.12.0"));
+    }
+
+    @Bean
+    public OpenApiCustomizer nullableReferencesCustomizer() {
+        return openApi -> {
+            if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) {
+                return;
+            }
+            openApi.getComponents().getSchemas().values().forEach(this::normalizeNullableReferences);
+        };
+    }
+
+    private void normalizeNullableReferences(Schema<?> schema) {
+        String reference = schema.get$ref();
+        if (reference != null && Set.of("null").equals(schema.getTypes())) {
+            schema.set$ref(null);
+            schema.setTypes(null);
+            schema.setAnyOf(List.of(new Schema<>().$ref(reference), new Schema<>().types(Set.of("null"))));
+        }
+        if (schema.getProperties() != null) {
+            schema.getProperties().values().forEach(this::normalizeNullableReferences);
+        }
     }
 
     /**
