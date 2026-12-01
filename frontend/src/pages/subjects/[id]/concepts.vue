@@ -409,11 +409,9 @@ async function remove(kind: "concept" | "relation", id: string) {
 .ontology-workbench {
   container-type: inline-size;
 }
-.ontology-toolbar {
-  flex-wrap: nowrap;
-}
 .ontology-toolbar :deep(.console-toolbar-controls) {
-  flex-basis: 0;
+  flex-basis: auto;
+  overflow-wrap: anywhere;
 }
 .ontology-toolbar :deep(.console-toolbar-actions) {
   flex-shrink: 0;
