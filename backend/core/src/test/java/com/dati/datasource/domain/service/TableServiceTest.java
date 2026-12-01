@@ -21,6 +21,7 @@ import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
+import com.dati.semantic.repository.dao.SubjectTableDAO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -75,6 +76,9 @@ class TableServiceTest {
 
     @Mock
     private TableRelationDAO tableRelationDAO;
+
+    @Mock
+    private SubjectTableDAO subjectTableDAO;
 
     @Mock
     private TableForeignKeyDAO tableForeignKeyDAO;
@@ -485,6 +489,7 @@ class TableServiceTest {
 
         // then
         verify(termRelationDAO).deleteByTableIdIn(tableIds);
+        verify(subjectTableDAO).deleteByTableIdIn(tableIds);
         verify(columnInfoDAO).deleteByTableIdIn(tableIds);
         verify(tableInfoDAO).deleteAllById(tableIds);
         verify(tableInfoDAO).flush();

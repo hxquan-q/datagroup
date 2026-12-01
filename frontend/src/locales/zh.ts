@@ -108,6 +108,7 @@ export default {
     mappedTable: "映射表",
     primaryKey: "主键列",
     displayColumn: "显示列（可选）",
+    missingColumn: "该列已不可用，请编辑概念以更新映射。",
     from: "起点概念",
     to: "终点概念",
     cardinality: "基数",
@@ -275,7 +276,8 @@ export default {
     passwordEditHint: "修改连接地址、用户名或类型时，需要重新填写密码",
     passwordKeepHint: "不修改请留空",
     testFailed: "连接测试失败",
-    deleteConfirmMessage: "确定要删除数据源「{name}」吗？",
+    deleteConfirmMessage:
+      "删除数据源「{name}」？其导入的表、主题关联、映射的概念和受影响的概念关系将被移除，指标上的相关所属概念也将清除。",
 
     // 列表页
     createButton: "创建数据源",
@@ -868,7 +870,8 @@ export default {
     syncFailed: "同步失败",
     syncColumnsConfirm: "同步列将使用数据库中的最新信息更新列定义",
     syncColumnsOverwrite: "用非空数据库注释覆盖已有描述",
-    removeConfirm: "确定要移除表「{name}」吗？移除后相关列信息也会被删除。",
+    removeConfirm:
+      "移除表「{name}」？该表的列、主题关联、映射的概念和受影响的概念关系将被移除，指标上的相关所属概念也将清除。",
     removeSuccess: "移除成功",
     removeFailed: "移除失败",
   },
