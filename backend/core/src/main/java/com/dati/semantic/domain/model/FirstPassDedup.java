@@ -1,6 +1,7 @@
 package com.dati.semantic.domain.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.dati.db.DbType;
 
 import java.util.HashSet;
 import java.util.List;
@@ -8,6 +9,12 @@ import java.util.Locale;
 
 public record FirstPassDedup(List<String> partitionColumns, List<String> orderColumns,
                              List<Eligibility> eligibility) {
+    public static final String UNSUPPORTED_DIALECT = "first_pass_dedup requires MySQL 8+ or Doris";
+
+    public static boolean supports(DbType type) {
+        return type == DbType.MYSQL || type == DbType.DORIS;
+    }
+
     public record Eligibility(String column, Integer value, boolean includeNull) {}
 
     @JsonIgnore

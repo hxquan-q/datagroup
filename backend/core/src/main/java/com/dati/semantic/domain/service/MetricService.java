@@ -4,6 +4,7 @@ import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.StringUtils;
+import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.mcp.domain.model.McpDataScopeType;
 import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.service.InspectMetricExecutor;
@@ -44,10 +45,12 @@ public class MetricService {
     private final McpScopeResolver scopeResolver;
     private final McpTableRelationSnapshotService relationSnapshots;
     private final SemanticSearchEngine search;
+    private final DataSourceService dataSources;
 
     public MetricService(MetricDAO metricDAO, SubjectDAO subjectDAO, ValidationCaseDAO validationCaseDAO,
                          PermissionService permissionService, McpScopeResolver scopeResolver,
-                         McpTableRelationSnapshotService relationSnapshots, SemanticSearchEngine search) {
+                         McpTableRelationSnapshotService relationSnapshots, SemanticSearchEngine search,
+                         DataSourceService dataSources) {
         this.metricDAO = metricDAO;
         this.subjectDAO = subjectDAO;
         this.validationCaseDAO = validationCaseDAO;
@@ -55,13 +58,14 @@ public class MetricService {
         this.scopeResolver = scopeResolver;
         this.relationSnapshots = relationSnapshots;
         this.search = search;
+        this.dataSources = dataSources;
     }
 
     @Transactional
     public Metric createMetric(String subjectId, Metric metric) {
         SubjectPO subject = requireSubject(subjectId);
         permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
-        validateForCreate(metric);
+        validateForCreate(metric, subject.getDatasourceId());
         metricDAO.findBySubjectIdAndCode(subjectId, metric.getCode()).ifPresent(existing -> {
             throw new DatiException(ErrorCode.SM_METRIC_CODE_EXISTS, metric.getCode());
         });
@@ -113,7 +117,7 @@ public class MetricService {
         validateRatioAndPermission(po.getNumeratorExpression(), po.getDenominatorExpression(),
             po.getPermissionDimension(), po.getFactTableName(), po.getDimensionMappings());
         validateFirstPass(po.getFirstPassDedup(), po.getFactTableName(), po.getMeasureExpression(),
-            po.getNumeratorExpression(), po.getDenominatorExpression(), po.getPermissionDimension());
+            po.getNumeratorExpression(), po.getDenominatorExpression(), po.getPermissionDimension(), subject.getDatasourceId());
         po.setRevision((po.getRevision() == null ? 1 : po.getRevision()) + 1);
         MetricPO saved = metricDAO.saveAndFlush(po);
         search.save(SemanticDocumentMapper.fromMetric(saved));
@@ -175,7 +179,7 @@ public class MetricService {
             .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
     }
 
-    private void validateForCreate(Metric metric) {
+    private void validateForCreate(Metric metric, String sourceId) {
         if (metric.getCode() == null || !CODE_PATTERN.matcher(metric.getCode()).matches()) {
             throw new DatiException(ErrorCode.SM_METRIC_CODE_INVALID, metric.getCode());
         }
@@ -185,12 +189,12 @@ public class MetricService {
         validateRatioAndPermission(metric.getNumeratorExpression(), metric.getDenominatorExpression(),
             metric.getPermissionDimension(), metric.getFactTableName(), metric.getDimensionMappings());
         validateFirstPass(metric.getFirstPassDedup(), metric.getFactTableName(), metric.getMeasureExpression(),
-            metric.getNumeratorExpression(), metric.getDenominatorExpression(), metric.getPermissionDimension());
+            metric.getNumeratorExpression(), metric.getDenominatorExpression(), metric.getPermissionDimension(), sourceId);
         validateBudget(metric.getTimeout(), metric.getMaxRows());
     }
 
     private void validateFirstPass(FirstPassDedup rule, String table, String measure, String numerator,
-                                   String denominator, String permissionDimension) {
+                                   String denominator, String permissionDimension, String sourceId) {
         if (rule == null) return;
         boolean hasRatio = numerator != null && !numerator.isBlank() && denominator != null && !denominator.isBlank();
         if (table == null || table.isBlank() || (!hasRatio && (measure == null || measure.isBlank()))) {
@@ -203,6 +207,9 @@ public class MetricService {
             rule.validate();
         } catch (IllegalArgumentException e) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getMessage());
+        }
+        if (dataSources.getDataSourceInternal(sourceId).filter(source -> FirstPassDedup.supports(source.getType())).isEmpty()) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, FirstPassDedup.UNSUPPORTED_DIALECT);
         }
     }
 

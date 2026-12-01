@@ -37,6 +37,26 @@ class SubjectPublishGateTest {
     @Spy private HandlebarsStyleParser templates = new HandlebarsStyleParser();
     @Spy private SqlRenderer renderer = new SqlRenderer();
     @InjectMocks private SubjectPublishGate gate;
+    @Mock private com.dati.datasource.domain.service.DataSourceService dataSources;
+
+    @Test
+    void blocksPublicationWhenFirstPassDialectIsUnsupported() {
+        var source = new com.dati.datasource.domain.model.DataSource();
+        source.setType(com.dati.db.DbType.POSTGRESQL);
+        org.mockito.Mockito.lenient().when(dataSources.getDataSourceInternal("ds-1"))
+            .thenReturn(java.util.Optional.of(source));
+        var metric = new MetricPO();
+        metric.setId("first-pass");
+        metric.setDataSourceId("ds-1");
+        metric.setFactTableName("events");
+        metric.setMeasureExpression("COUNT(*)");
+        metric.setFirstPassDedup(new com.dati.semantic.domain.model.FirstPassDedup(
+            List.of("barcode"), List.of("occurred_at", "id"), null));
+        when(metrics.findBySubjectId("subject-1")).thenReturn(List.of(metric));
+
+        assertThat(gate.inspectDraft("subject-1").blockers()).extracting(SubjectPublishGate.Issue::code)
+            .contains("FIRST_PASS_DIALECT_UNSUPPORTED");
+    }
 
     @Test
     void reportsDraftHealthAndValidationIssuesWithoutExecutingSql() {

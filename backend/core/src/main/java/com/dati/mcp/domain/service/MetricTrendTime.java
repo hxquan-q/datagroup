@@ -6,6 +6,7 @@ import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
 import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
 import com.dati.mcp.domain.model.ToolError;
+import com.dati.semantic.domain.model.FirstPassDedup;
 import org.springframework.stereotype.Component;
 
 import java.sql.SQLException;
@@ -28,8 +29,8 @@ class MetricTrendTime {
         var type = dataSources.getDataSourceInternal(metric.dataSourceId())
             .orElseThrow(() -> new ToolExecuteException(ToolError.DATA_SOURCE_NOT_FOUND, metric.dataSourceId()))
             .getType();
-        if (type != DbType.MYSQL && type != DbType.DORIS) {
-            throw new ToolExecuteException(ToolError.PARAM_INVALID, "first_pass_dedup requires MySQL 8+ or Doris");
+        if (!FirstPassDedup.supports(type)) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, FirstPassDedup.UNSUPPORTED_DIALECT);
         }
     }
 

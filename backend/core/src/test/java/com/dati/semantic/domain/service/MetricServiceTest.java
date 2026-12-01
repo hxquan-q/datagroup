@@ -53,6 +53,24 @@ class MetricServiceTest {
     @InjectMocks
     private MetricService metricService;
 
+    @Mock
+    private com.dati.datasource.domain.service.DataSourceService dataSources;
+
+    @Test
+    void rejectsFirstPassOnUnsupportedSubjectSource() {
+        var source = new com.dati.datasource.domain.model.DataSource();
+        source.setType(com.dati.db.DbType.POSTGRESQL);
+        lenient().when(dataSources.getDataSourceInternal("ds-1")).thenReturn(Optional.of(source));
+        var metric = validMetric();
+        metric.setSqlTemplate(null);
+        metric.setFactTableName("events");
+        metric.setMeasureExpression("COUNT(*)");
+        metric.setFirstPassDedup(new com.dati.semantic.domain.model.FirstPassDedup(
+            java.util.List.of("barcode"), java.util.List.of("occurred_at", "id"), null));
+        assertThatThrownBy(() -> metricService.createMetric("subject-1", metric))
+            .isInstanceOf(DatiException.class).hasMessageContaining("MySQL 8+ or Doris");
+    }
+
     private SubjectPO subject;
 
     @BeforeEach
