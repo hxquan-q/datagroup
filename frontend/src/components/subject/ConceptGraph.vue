@@ -86,20 +86,26 @@ watch(
       v-model:nodes="nodes"
       :edges="edges"
       :nodes-connectable="false"
+      :nodes-focusable="false"
       :delete-key-code="null"
       :min-zoom="0.15"
       :max-zoom="2"
       fit-view-on-init
       @init="onInit"
-      @node-click="emit('focus', $event.node.id)"
     >
       <Background :gap="18" :size="1" color="var(--stroke-strong)" />
       <Controls position="bottom-right" />
-      <template #node-concept="{ data }">
+      <template #node-concept="{ id, data }">
         <div class="concept-node" :title="String(data.name)">
           <Handle type="target" :position="Position.Left" />
-          <span class="truncate font-semibold">{{ data.name }}</span>
-          <code class="truncate text-xs text-[var(--ink-secondary)]">{{ data.code }}</code>
+          <button
+            type="button"
+            class="nodrag grid min-w-0 gap-1 text-start"
+            @click="emit('focus', id)"
+          >
+            <span class="truncate font-semibold">{{ data.name }}</span>
+            <code class="truncate text-xs text-[var(--ink-secondary)]">{{ data.code }}</code>
+          </button>
           <Handle type="source" :position="Position.Right" />
         </div>
       </template>
