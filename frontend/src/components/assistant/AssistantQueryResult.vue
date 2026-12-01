@@ -153,6 +153,16 @@ const option = computed<EChartsOption>(() => {
     </header>
     <p v-if="!result.rows.length">{{ t("assistantChat.emptyResult") }}</p>
     <template v-else>
+      <figure v-if="chart">
+        <figcaption>{{ caption }}</figcaption>
+        <BaseChart
+          ref="chart"
+          :variant="variant"
+          :option="option"
+          :height="height"
+          aria-hidden="true"
+        />
+      </figure>
       <div
         class="result-table"
         tabindex="0"
@@ -173,16 +183,6 @@ const option = computed<EChartsOption>(() => {
         </table>
       </div>
       <p v-if="result.truncated">{{ t("assistantChat.truncated") }}</p>
-      <figure v-if="chart">
-        <figcaption>{{ caption }}</figcaption>
-        <BaseChart
-          ref="chart"
-          :variant="variant"
-          :option="option"
-          :height="height"
-          aria-hidden="true"
-        />
-      </figure>
     </template>
   </section>
 </template>

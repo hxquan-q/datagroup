@@ -6,29 +6,43 @@ import java.util.Map;
 public record AssistantArtifacts(List<Source> sources, List<QueryResult> results, List<QueryReference> queries) {
     public static final AssistantArtifacts EMPTY = new AssistantArtifacts(List.of(), List.of(), List.of());
 
+    public AssistantArtifacts {
+        sources = sources == null ? List.of() : sources;
+        results = results == null ? List.of() : results;
+        queries = queries == null ? List.of() : queries;
+    }
+
     public Persisted persisted() {
         return persisted(AssistantTrace.EMPTY);
     }
 
     public Persisted persisted(AssistantTrace trace) {
-        return new Persisted(sources, queries, trace);
+        return new Persisted(sources, results, queries, trace);
     }
 
     public AssistantArtifacts forClient() {
         return new AssistantArtifacts(sources, results, queries.stream().map(QueryReference::forClient).toList());
     }
 
-    public record Persisted(List<Source> sources, List<QueryReference> queries, AssistantTrace trace) {
+    public record Persisted(List<Source> sources, List<QueryResult> results,
+                            List<QueryReference> queries, AssistantTrace trace) {
+        public Persisted {
+            sources = sources == null ? List.of() : sources;
+            results = results == null ? List.of() : results;
+            queries = queries == null ? List.of() : queries;
+            trace = trace == null ? AssistantTrace.EMPTY : trace;
+        }
+
         public AssistantArtifacts view() {
-            return new AssistantArtifacts(sources, List.of(), queries).forClient();
+            return new AssistantArtifacts(sources, results, queries).forClient();
         }
     }
 
     public record Source(String kind, String id, String label, String subjectId) {}
     public record QueryResult(List<String> columns, List<List<Object>> rows, boolean truncated) {}
-    public record QueryReference(String id, String serviceId, Map<String, Object> arguments) {
+    public record QueryReference(String id, String serviceId, String subjectId, Map<String, Object> arguments) {
         private QueryReference forClient() {
-            return new QueryReference(id, serviceId, Map.of("metric", arguments.get("metric")));
+            return new QueryReference(id, serviceId, subjectId, Map.of("metric", arguments.get("metric")));
         }
     }
 }

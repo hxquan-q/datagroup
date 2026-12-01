@@ -3,6 +3,8 @@ package com.dati.semantic.domain.service;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantPageContext;
@@ -63,12 +65,14 @@ public class AssistantConversationService {
     private final AssistantSessionDAO sessions;
     private final AssistantMessageDAO messages;
     private final AssistantProposalDAO proposals;
+    private final PermissionService permissions;
 
     public AssistantConversationService(AssistantSessionDAO sessions, AssistantMessageDAO messages,
-                                        AssistantProposalDAO proposals) {
+                                        AssistantProposalDAO proposals, PermissionService permissions) {
         this.sessions = sessions;
         this.messages = messages;
         this.proposals = proposals;
+        this.permissions = permissions;
     }
 
     @Transactional
@@ -352,8 +356,20 @@ public class AssistantConversationService {
     }
 
     private AssistantArtifacts artifacts(Messages turn) {
-        return turn.answer() == null || turn.answer().getArtifacts() == null
+        var artifacts = turn.answer() == null || turn.answer().getArtifacts() == null
             ? AssistantArtifacts.EMPTY : turn.answer().getArtifacts().view();
+        if (artifacts.results().isEmpty() || evidenceAccessible(artifacts)) {
+            return artifacts;
+        }
+        return new AssistantArtifacts(artifacts.sources(), List.of(), artifacts.queries());
+    }
+
+    private boolean evidenceAccessible(AssistantArtifacts artifacts) {
+        var servicesAccessible = !artifacts.queries().isEmpty() && artifacts.queries().stream()
+            .allMatch(query -> query.serviceId() != null && permissions.canMcpService(query.serviceId(), Permission.EDIT));
+        var subjectsAccessible = artifacts.queries().stream()
+            .allMatch(query -> query.subjectId() != null && permissions.canSubject(query.subjectId(), Permission.VIEW));
+        return servicesAccessible && subjectsAccessible;
     }
 
     private SavedProposal view(AssistantProposalPO proposal) {

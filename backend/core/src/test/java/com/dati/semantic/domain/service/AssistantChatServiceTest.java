@@ -285,12 +285,14 @@ class AssistantChatServiceTest {
         verify(queries).search("service", "yield", null);
         verify(queries).inspect("service", "m1");
         verify(queries).run("service", Map.of("metric", "m1"), deadline);
-        assertThat(reply.artifacts().queries()).singleElement().satisfies(query ->
-            assertThat(query.arguments()).isEqualTo(replay));
+        assertThat(reply.artifacts().queries()).singleElement().satisfies(query -> {
+            assertThat(query.arguments()).isEqualTo(replay);
+            assertThat(query.subjectId()).isEqualTo("s1");
+        });
         assertThat(JsonUtils.toJson(reply.trace())).doesNotContain(longValue, "label", "yield");
         assertThat(reply.artifacts().sources()).anyMatch(source -> "Published yield".equals(source.label()));
         assertThat(reply.artifacts().results()).containsExactly(rows);
-        assertThat(reply.artifacts().persisted().view().results()).isEmpty();
+        assertThat(reply.artifacts().persisted().view().results()).containsExactly(rows);
         ArgumentCaptor<List<Map<String, Object>>> modelMessages = ArgumentCaptor.captor();
         verify(llmClient, atLeastOnce()).chat(eq(model), modelMessages.capture(), anyList(), any(), any(), any());
         var toolContent = modelMessages.getValue().reversed().stream()
@@ -303,6 +305,8 @@ class AssistantChatServiceTest {
         assertThat(modelRows.get(0).get(0).asInt()).isEqualTo(17);
         assertThat(modelRows.get(0).get(1).asText()).isEqualTo("a".repeat(256));
         assertThat(modelRows.get(0).get(2).isNull()).isTrue();
+        assertThat(modelMessages.getValue().getFirst().get("content").toString())
+            .contains("<!-- query_result:1 -->", "分析报告");
     }
 
     @Test

@@ -39,7 +39,7 @@ public interface AssistantSessionDAO extends JpaRepository<AssistantSessionPO, S
     List<AssistantSessionPO> findByCreatedByOrderByUpdatedAtDesc(String createdBy);
 
     @Query("select s from AssistantSessionPO s where s.createdBy = :createdBy"
-        + " and (:keyword is null or locate(lower(:keyword), lower(s.title)) > 0)"
+        + " and (:keyword is null or locate(lower(cast(:keyword as String)), lower(s.title)) > 0)"
         + " and exists (select 1 from AssistantMessagePO m where m.sessionId = s.id)"
         + " order by s.updatedAt desc")
     List<AssistantSessionPO> findNonEmptyByCreatedByOrderByUpdatedAtDesc(@Param("createdBy") String createdBy,

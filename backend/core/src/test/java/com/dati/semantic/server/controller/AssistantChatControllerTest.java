@@ -69,7 +69,7 @@ class AssistantChatControllerTest {
         when(user.getName()).thenReturn("alice");
         var arguments = Map.<String, Object>of("metric", "m1");
         when(conversations.queryReference("alice", "conversation", "turn", "query"))
-            .thenReturn(new QueryReference("query", "service", arguments));
+            .thenReturn(new QueryReference("query", "service", "s1", arguments));
         Object response;
         RequestContext.setUser(user);
         try {

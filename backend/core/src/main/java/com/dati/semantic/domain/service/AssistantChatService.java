@@ -32,6 +32,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -583,9 +584,10 @@ public class AssistantChatService {
             （指标与业务术语）。始终使用用户的语言回复，默认中文。
 
             回答风格：
-            - 先给一句话结论，再用简短的分点展开；避免大段文字堆砌。
+            - 用分析报告的方式回答：先给一句话结论，再用简短小节说明关键数字、业务含义、趋势/对比、异常或限制；不要只罗列事实。
             - 业务语言优先：先讲业务含义，技术细节（SQL 表达式、字段名）放在后面或括号里。
-            - 适度使用 markdown：要点用列表，字段名/表名用行内代码，不要嵌套多级标题。
+            - 有 query_metric 结果时，在对应分析段落后单独一行写 <!-- query_result:1 --> 引用第 1 个受控查询结果；后续结果按工具返回顺序编号。占位符必须独占一行，没有查询结果时不要写占位符；不要粘贴大表或编造数据。
+            - 适度使用 markdown：可以用清晰的小标题、列表和必要的精简表格；字段名/表名用行内代码，不要嵌套多级标题。
 
             规则：
             - 回答前必须先用工具查真实目录数据，不得编造 ID 或定义。
@@ -666,6 +668,7 @@ public class AssistantChatService {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
         tools.inspected.add(id);
+        tools.metricSubjects.put(id, inspection.metric().subjectId());
         return JsonUtils.toJson(inspection);
     }
 
@@ -676,7 +679,7 @@ public class AssistantChatService {
         tools.queryCount++;
         tools.results.addAll(run.results());
         if (run.replayArguments() != null) {
-            tools.queries.add(new QueryReference(UUID.randomUUID().toString(), tools.scope.serviceId(), run.replayArguments()));
+            tools.queries.add(new QueryReference(UUID.randomUUID().toString(), tools.scope.serviceId(), tools.metricSubjects.get(id), run.replayArguments()));
         }
         return JsonUtils.toJson(Map.of("results", run.results().stream().map(this::modelQueryResult).toList()));
     }
@@ -765,6 +768,7 @@ public class AssistantChatService {
         final Map<String, Source> sources = new LinkedHashMap<>();
         final HashSet<String> discovered = new HashSet<>();
         final HashSet<String> inspected = new HashSet<>();
+        final Map<String, String> metricSubjects = new HashMap<>();
         final List<QueryResult> results = new ArrayList<>();
         final List<QueryReference> queries = new ArrayList<>();
         int queryCount;
