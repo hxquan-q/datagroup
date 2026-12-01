@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from "element-plus";
+import type { FormInstance, FormRules } from "element-plus";
 import type { MetricParameter, MetricPayload, MetricVO } from "~/api/metric";
 import { createMetric, updateMetric } from "~/api/metric";
 import { notifyError } from "~/api/http";
@@ -20,7 +21,31 @@ const { t } = useI18n();
 const activeStep = ref(0);
 const saving = ref(false);
 const parametersJson = ref("[]");
-const firstPassJson = ref("");
+const firstPassForm = ref<FormInstance>();
+const firstPass = ref({ json: "" });
+const firstPassRules: FormRules<{ json: string }> = {
+  json: [
+    {
+      trigger: "blur",
+      validator: (_rule, value: string, callback) => {
+        if (value.trim()) {
+          try {
+            const parsed = JSON.parse(value);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              callback();
+              return;
+            }
+          } catch {
+            // Invalid JSON is reported by the form item.
+          }
+          callback(new Error(t("metric.firstPassInvalid")));
+          return;
+        }
+        callback();
+      },
+    },
+  ],
+};
 const form = ref<MetricPayload & { sql_template: string }>(emptyForm());
 
 function emptyForm(): MetricPayload & { sql_template: string } {
@@ -59,9 +84,10 @@ watch(
   (visible) => {
     if (!visible) return;
     activeStep.value = 0;
-    firstPassJson.value = props.metric?.first_pass_dedup
+    firstPass.value.json = props.metric?.first_pass_dedup
       ? JSON.stringify(props.metric.first_pass_dedup, null, 2)
       : "";
+    firstPassForm.value?.clearValidate();
     if (props.metric) {
       const metric = props.metric;
       form.value = {
@@ -152,9 +178,13 @@ function validateDefinition(): boolean {
   return true;
 }
 
-function next() {
+async function next() {
   if (activeStep.value === 0 && !validateBasic()) return;
-  if (activeStep.value === 1 && !validateDefinition()) return;
+  if (activeStep.value === 1) {
+    if (!validateDefinition() || !(await firstPassForm.value?.validate().catch(() => false))) {
+      return;
+    }
+  }
   activeStep.value += 1;
 }
 
@@ -179,6 +209,10 @@ function removeDimensionMapping(index: number) {
 
 async function save() {
   if (!validateBasic() || !validateDefinition()) return;
+  if (!(await firstPassForm.value?.validate().catch(() => false))) {
+    activeStep.value = 1;
+    return;
+  }
   saving.value = true;
   try {
     const payload: MetricPayload = {
@@ -199,15 +233,8 @@ async function save() {
       fact_table_name: form.value.fact_table_name || "",
       sql_template: form.value.sql_template,
     };
-    if (firstPassJson.value.trim()) {
-      try {
-        const rule = JSON.parse(firstPassJson.value);
-        if (!rule || typeof rule !== "object" || Array.isArray(rule)) throw new Error();
-        payload.first_pass_dedup = rule;
-      } catch {
-        ElMessage.error(t("metric.firstPassInvalid"));
-        return;
-      }
+    if (firstPass.value.json.trim()) {
+      payload.first_pass_dedup = JSON.parse(firstPass.value.json);
     } else if (props.metric?.first_pass_dedup) {
       payload.first_pass_dedup = {};
     }
@@ -307,7 +334,13 @@ async function save() {
           }}</el-button>
         </div>
         <div class="grid gap-3 md:grid-cols-3">
-          <el-form label-position="top" class="contents">
+          <el-form
+            ref="firstPassForm"
+            :model="firstPass"
+            :rules="firstPassRules"
+            label-position="top"
+            class="contents"
+          >
             <el-form-item :label="t('metric.measureExpression')">
               <el-input v-model="form.measure_expression" />
             </el-form-item>
@@ -317,9 +350,9 @@ async function save() {
             <el-form-item :label="t('metric.denominatorExpression')">
               <el-input v-model="form.denominator_expression" />
             </el-form-item>
-            <el-form-item :label="t('metric.firstPassDedup')" class="md:col-span-3">
+            <el-form-item prop="json" :label="t('metric.firstPassDedup')" class="md:col-span-3">
               <el-input
-                v-model="firstPassJson"
+                v-model="firstPass.json"
                 type="textarea"
                 :rows="2"
                 placeholder='{"partition_columns":["barcode","station"],"order_columns":["occurred_at","id"]}'
