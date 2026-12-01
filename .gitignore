@@ -4,6 +4,8 @@ target/
 !**/src/test/**/target/
 node_modules/
 **/node_modules/
+# Symlink created by frontend/scripts/docs-link.mjs (a symlink is not matched by the dir-only patterns above)
+docs/user-guide/node_modules
 dist/
 **/dist/
 

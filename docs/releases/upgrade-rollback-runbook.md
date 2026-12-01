@@ -1,0 +1,61 @@
+# 升级与回滚手册（单实例，无 Docker）
+
+适用范围：首期支持 **Java 21 + PostgreSQL 17 + 内嵌搜索（embedded）** 的单实例部署。Linux 与 Windows 使用同一份 JAR，目标主机不要求安装 Docker；仅需 JDK 21 或更高版本。
+
+## 产物与溯源
+
+- 发布产物为 `-Pstandalone` 构建的可执行 JAR（内含前端静态资源与用户指南），文件名 `dati-app-<version>.jar`。
+- 每个 Release 附带 `dati-app-<version>.jar.manifest.json`，记录 `version`、`tag`、完整 `commit`、构建时间与 SHA-256。
+- 发布由 tag `v<version>` 触发 `.github/workflows/release.yml`：先构建产物，再用 `scripts/smoke-prod-restore.sh` 对**同一份 JAR** 做生产模式启动与备份恢复冒烟，全部通过后才发布。
+
+## 部署（首次）
+
+1. 安装 Java 21（Linux: `sudo apt install openjdk-21-jre-headless`；Windows: Eclipse Temurin MSI）。
+2. 准备 PostgreSQL 17 数据库与账号，记录 JDBC URL：`jdbc:postgresql://<host>:5432/<db>`。
+3. 选择一个应用目录，Linux 建议 `/opt/xiaoai`，Windows 建议 `C:\xiaoai`。
+4. 复制 `dati-app-<version>.jar` 与 manifest 到该目录，校验 SHA-256 与 manifest 一致。
+5. 配置环境变量（两平台相同）：
+
+   | 变量 | 说明 |
+   | --- | --- |
+   | `SPRING_PROFILES_ACTIVE=prod` | 生产配置 |
+   | `SPRING_DATASOURCE_URL` / `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | 元数据库连接 |
+   | `JWT_SECRET` | 登录令牌密钥；**升级/回滚期间必须保持不变**，否则已加密的数据源凭据无法解密 |
+   | `DATI_ENCRYPTION_KEY` | 可选；不设置时回退使用 `JWT_SECRET` 派生密钥 |
+   | `ADMIN_USERS` / `ADMIN_PASSWORD` | 首次启动的管理员引导（库内已有管理员后不再生效） |
+   | `SERVER_PORT` | 默认 8085 |
+   | `XIAOAI_SEARCH_ENGINE=embedded` | 内嵌搜索，无需外部 Elasticsearch |
+
+6. 启动：Linux `java -jar dati-app-<version>.jar > app.log 2>&1 &`（生产建议 systemd unit，见下）；Windows 用 `javaw -jar` 或注册为 Windows 服务。
+7. 验证：`curl http://127.0.0.1:8085/actuator/health` 返回 `{"status":"UP"}`，浏览器打开 `http://<host>:<port>` 可登录。
+
+日志位置：应用将日志写入 stdout，按上面的方式重定向到应用目录 `app.log`；Flyway 迁移记录可查元数据库 `flyway_schema_history` 表。
+
+## 升级
+
+前提：目标版本的 Flyway 迁移只做加法（新增表/列/索引），不修改旧数据。`v0.12.x → v0.13.0` 为首个受支持的跨版本路径；更早版本（无 Flyway 历史的 `v0.12.0` 及以前）不在直接升级范围，需另行立项迁移。
+
+1. **停写并停应用**：先停止所有对该实例的写入流量（管理端登录、MCP 服务调用方），然后**停止应用**。平台内置定时任务（元数据同步，默认每晚 02:00，`dati.metadata.sync-cron` 可调）会在应用运行期间写库，"只断外部流量"不足以保证停写；应用停止后再备份，备份才是无写入的最终状态。
+2. **备份元数据库**：`pg_dump -Fc -f dati-pre-upgrade-<timestamp>.dump <db>`，同时记录当前 JAR 的版本、tag 与 commit（manifest）。此备份是回滚点。
+3. **替换 JAR**：将新 `dati-app-<version>.jar` 放入应用目录，保留旧 JAR 为 `dati-app-<old>.jar`。
+4. **启动候选版本**：使用与升级前完全相同的环境变量（尤其 `JWT_SECRET`/`DATI_ENCRYPTION_KEY`）启动。启动时 Flyway 自动应用新迁移。
+5. **验收（全部通过才算升级成功）**：
+   - `flyway_schema_history` 中新版本迁移 `success=true`，启动日志无 Flyway 报错；
+   - 管理员可登录；
+   - 升级前创建的数据源使用保存的加密凭据连接测试通过；
+   - 升级前发布的 MCP 服务可正常 `tools/list` 与 `tools/call` 查询；
+   - `curl /actuator/health` 为 UP。
+6. 观察一段时间后恢复写入。**停写/恢复写入的验收条件**：恢复写入前完成第 5 步全部检查；若任一失败，立即按下节回滚。
+
+## 回滚
+
+回滚会把**数据**恢复到升级前备份时点（第 2 步），升级期间产生的写入会丢失，因此回滚前应再次确认无关键新数据，或接受该损失。
+
+1. 停止候选版本应用（停写）。
+2. 用备份恢复元数据库：`pg_restore -c -d <db> dati-pre-upgrade-<timestamp>.dump`（或新建库恢复后切换连接）。
+3. 恢复升级前的 JAR 与原配置（含原 `JWT_SECRET`/`DATI_ENCRYPTION_KEY`），启动旧版本。
+4. 重新执行第 5 步的登录、数据源连通、MCP 查询三项验证。
+
+## 首次上线前演练
+
+按 `docs/releases/<version>-record.md` 的模板，在与目标环境一致的机器上完成一次升级+回滚演练并留存记录（Flyway 结果、登录、数据源连通、MCP 查询、回滚后三项验证），确认无误后再对生产执行。
