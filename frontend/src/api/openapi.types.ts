@@ -532,6 +532,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/subjects/{subjectId}/ontology/templates/{key}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewOntologyTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subjects/{subjectId}/ontology/templates/{key}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importOntologyTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/subjects/{subjectId}/metrics": {
         parameters: {
             query?: never;
@@ -1329,6 +1361,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/subjects/{subjectId}/ontology/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOntologyTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/subjects/{subjectId}/metrics/gitops-export": {
         parameters: {
             query?: never;
@@ -2115,6 +2163,74 @@ export interface components {
             cardinality?: string;
             owner?: string;
             description?: string;
+        };
+        OntologyTemplateConceptItem: {
+            code?: string;
+            name?: string;
+            definition?: string;
+            synonyms?: string[];
+            table_name?: string;
+            primary_key_column?: string;
+            display_column?: string;
+            status?: string;
+            table_id?: string;
+            candidates?: components["schemas"]["OntologyTemplateTableOption"][];
+        };
+        OntologyTemplatePreview: {
+            key?: string;
+            name?: string;
+            description?: string;
+            concepts?: components["schemas"]["OntologyTemplateConceptItem"][];
+            relations?: components["schemas"]["OntologyTemplateRelationItem"][];
+        };
+        OntologyTemplateRelationItem: {
+            from_code?: string;
+            to_code?: string;
+            name?: string;
+            /** @enum {string} */
+            cardinality?: "ONE_TO_ONE" | "ONE_TO_MANY" | "MANY_TO_ONE" | "MANY_TO_MANY";
+            definition?: string;
+            status?: string;
+            table_relation_id?: string;
+            candidates?: components["schemas"]["OntologyTemplateRelationOption"][];
+        };
+        OntologyTemplateRelationOption: {
+            id?: string;
+            name?: string;
+            fact_table_name?: string;
+            dimension_table_name?: string;
+            fact_column?: string;
+            dimension_column?: string;
+        };
+        OntologyTemplateTableOption: {
+            table_id?: string;
+            name?: string;
+            schema?: string;
+        };
+        OntologyTemplateConceptSelection: {
+            code: string;
+            table_id?: string;
+        };
+        OntologyTemplateImportRequest: {
+            concepts?: components["schemas"]["OntologyTemplateConceptSelection"][];
+            relations?: components["schemas"]["OntologyTemplateRelationSelection"][];
+        };
+        OntologyTemplateRelationSelection: {
+            from_code: string;
+            to_code: string;
+            name: string;
+            table_relation_id?: string;
+        };
+        OntologyTemplateImportItem: {
+            kind?: string;
+            code?: string;
+            name?: string;
+            status?: string;
+            id?: string;
+            message?: string;
+        };
+        OntologyTemplateImportResult: {
+            items?: components["schemas"]["OntologyTemplateImportItem"][];
         };
         CreateMetricRequest: {
             code: string;
@@ -2924,6 +3040,15 @@ export interface components {
         SubjectPublishReport: {
             blockers?: components["schemas"]["SubjectPublishIssue"][];
             warnings?: components["schemas"]["SubjectPublishIssue"][];
+        };
+        OntologyTemplateInfo: {
+            key?: string;
+            name?: string;
+            description?: string;
+            /** Format: int32 */
+            concept_count?: number;
+            /** Format: int32 */
+            relation_count?: number;
         };
         MetricVO: {
             id?: string;
@@ -5005,6 +5130,56 @@ export interface operations {
             };
         };
     };
+    previewOntologyTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OntologyTemplatePreview"];
+                };
+            };
+        };
+    };
+    importOntologyTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OntologyTemplateImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OntologyTemplateImportResult"];
+                };
+            };
+        };
+    };
     getMetrics: {
         parameters: {
             query: {
@@ -6617,6 +6792,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SubjectPublishReport"];
+                };
+            };
+        };
+    };
+    listOntologyTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OntologyTemplateInfo"][];
                 };
             };
         };

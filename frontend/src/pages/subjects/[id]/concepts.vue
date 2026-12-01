@@ -21,6 +21,7 @@ import { ontologyKeys, relationColumnKeys } from "~/api/query-keys";
 import SegmentedTabs from "~/components/common/SegmentedTabs.vue";
 import ConceptGraph from "~/components/subject/ConceptGraph.vue";
 import OntologyEditorDrawer from "~/components/subject/OntologyEditorDrawer.vue";
+import OntologyTemplateDrawer from "~/components/subject/OntologyTemplateDrawer.vue";
 import { tableRelationLabel } from "~/components/subject/conceptGraphLogic";
 import { useConcepts } from "~/components/subject/useConcepts";
 
@@ -56,6 +57,7 @@ const relations = computed(() => relationsQuery.data.value ?? []);
 const tables = computed(() => tablesQuery.data.value ?? []);
 const tableRelations = computed(() => joinsQuery.data.value ?? []);
 const selected = ref("");
+const templateImportOpen = ref(false);
 const search = ref("");
 const view = ref("detail");
 const tabs = computed(() => [
@@ -191,6 +193,9 @@ async function remove(kind: "concept" | "relation", id: string) {
           @click="drawer = { mode: createMode }"
           >{{ createLabel }}</el-button
         >
+        <el-button :disabled="loading || failed" @click="templateImportOpen = true">
+          {{ t("ontology.template.title") }}
+        </el-button>
       </template>
     </ConsoleToolbar>
 
@@ -390,6 +395,11 @@ async function remove(kind: "concept" | "relation", id: string) {
       </div>
     </template>
 
+    <OntologyTemplateDrawer
+      v-model:open="templateImportOpen"
+      :subject-id="subjectId"
+      @imported="refresh()"
+    />
     <OntologyEditorDrawer
       v-if="drawer"
       :subject-id="subjectId"
