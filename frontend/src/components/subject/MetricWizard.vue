@@ -6,7 +6,7 @@ import type { FormInstance, FormRules } from "element-plus";
 import type { MetricParameter, MetricPayload, MetricVO } from "~/api/metric";
 import { createMetric, updateMetric } from "~/api/metric";
 import { notifyError } from "~/api/http";
-import { allPages, listConcepts, type Concept } from "~/api/ontology";
+import { useConcepts } from "./useConcepts";
 
 const props = defineProps<{
   visible: boolean;
@@ -21,8 +21,10 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const activeStep = ref(0);
 const saving = ref(false);
-const concepts = ref<Concept[]>([]);
-const conceptsLoading = ref(false);
+const { data: concepts, isFetching: conceptsLoading } = useConcepts(
+  () => props.subjectId,
+  () => props.visible,
+);
 const parametersJson = ref("[]");
 const firstPassForm = ref<FormInstance>();
 const firstPass = ref({ json: "" });
@@ -81,27 +83,6 @@ const dialogVisible = computed({
   get: () => props.visible,
   set: (value: boolean) => emit("update:visible", value),
 });
-
-watch(
-  () => [props.visible, props.subjectId] as const,
-  async ([visible, subjectId], _previous, onCleanup) => {
-    if (!visible) return;
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    concepts.value = [];
-    conceptsLoading.value = true;
-    try {
-      const result = await allPages((page) =>
-        listConcepts(subjectId, page, 100, controller.signal),
-      );
-      if (!controller.signal.aborted) concepts.value = result;
-    } catch (error) {
-      if (!controller.signal.aborted) notifyError(error, t("common.loadFailed"));
-    } finally {
-      if (!controller.signal.aborted) conceptsLoading.value = false;
-    }
-  },
-);
 
 watch(
   () => props.visible,

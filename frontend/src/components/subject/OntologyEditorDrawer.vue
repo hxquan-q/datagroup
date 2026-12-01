@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useQuery } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import {
   DialogContent,
@@ -21,11 +22,8 @@ import {
   type ConceptRelation,
   type ConceptRelationInput,
 } from "~/api/ontology";
-import {
-  listRelationColumns,
-  type RelationColumnVO,
-  type TableRelationVO,
-} from "~/api/table-relation";
+import { listRelationColumns, type TableRelationVO } from "~/api/table-relation";
+import { relationColumnKeys } from "~/api/query-keys";
 import type { TableInfoVO } from "~/api/subject";
 import { matchingTableRelations, tableRelationLabel } from "./conceptGraphLogic";
 
@@ -74,8 +72,14 @@ const title = computed(() =>
         : "ontology.addRelation",
   ),
 );
-const columns = ref<RelationColumnVO[]>([]);
-const columnsLoading = ref(false);
+const columnsQuery = useQuery({
+  queryKey: () => relationColumnKeys.table(props.subjectId, concept.value.table_id),
+  queryFn: ({ queryKey: [, subjectId, tableId], signal }) =>
+    listRelationColumns(subjectId, tableId, signal),
+  enabled: () => props.mode === "concept" && Boolean(concept.value.table_id),
+});
+const columns = computed(() => columnsQuery.data.value ?? []);
+const columnsLoading = columnsQuery.isFetching;
 const saving = ref(false);
 const form = ref<FormInstance>();
 const joins = computed(() =>
@@ -140,28 +144,11 @@ const relationRules: FormRules<ConceptRelationInput> = {
 
 watch(
   () => concept.value.table_id,
-  async (tableId, previous, onCleanup) => {
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    columns.value = [];
-    columnsLoading.value = false;
-    if (previous !== undefined) {
-      concept.value.primary_key_column = "";
-      concept.value.display_column = "";
-      form.value?.clearValidate(["primary_key_column", "display_column"]);
-    }
-    if (!tableId) return;
-    columnsLoading.value = true;
-    try {
-      const result = await listRelationColumns(props.subjectId, tableId, controller.signal);
-      if (!controller.signal.aborted) columns.value = result;
-    } catch (error) {
-      if (!controller.signal.aborted) notifyError(error, t("common.loadFailed"));
-    } finally {
-      if (!controller.signal.aborted) columnsLoading.value = false;
-    }
+  () => {
+    concept.value.primary_key_column = "";
+    concept.value.display_column = "";
+    form.value?.clearValidate(["primary_key_column", "display_column"]);
   },
-  { immediate: true },
 );
 
 function resetJoin() {

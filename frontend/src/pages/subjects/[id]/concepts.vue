@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useMediaQuery } from "@vueuse/core";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -11,32 +12,53 @@ import {
   deleteConcept,
   deleteConceptRelation,
   listConceptRelations,
-  listConcepts,
   type Concept,
   type ConceptRelation,
 } from "~/api/ontology";
-import { getSubjectTables, type TableInfoVO } from "~/api/subject";
-import { listTableRelations, type TableRelationVO } from "~/api/table-relation";
+import { getSubjectTables } from "~/api/subject";
+import { listTableRelations } from "~/api/table-relation";
+import { ontologyKeys } from "~/api/query-keys";
 import ConceptGraph from "~/components/subject/ConceptGraph.vue";
 import OntologyEditorDrawer from "~/components/subject/OntologyEditorDrawer.vue";
 import { tableRelationLabel } from "~/components/subject/conceptGraphLogic";
+import { useConcepts } from "~/components/subject/useConcepts";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
 const { t } = useI18n();
 const route = useRoute();
 const desktop = useMediaQuery("(min-width: 768px)");
-const concepts = ref<Concept[]>([]);
-const relations = ref<ConceptRelation[]>([]);
-const tables = ref<TableInfoVO[]>([]);
-const tableRelations = ref<TableRelationVO[]>([]);
+const client = useQueryClient();
+const conceptsQuery = useConcepts(() => props.subjectId);
+const relationsQuery = useQuery({
+  queryKey: () => ontologyKeys.relations(props.subjectId),
+  queryFn: ({ queryKey: [, subject], signal }) =>
+    allPages((page) => listConceptRelations(subject, page, 100, signal)),
+  staleTime: 0,
+});
+const tablesQuery = useQuery({
+  queryKey: () => ontologyKeys.tables(props.subjectId),
+  queryFn: ({ queryKey: [, subject], signal }) =>
+    allPages((page) => getSubjectTables(subject, page, 100, undefined, signal)),
+  staleTime: 0,
+});
+const joinsQuery = useQuery({
+  queryKey: () => ontologyKeys.joins(props.subjectId),
+  queryFn: ({ queryKey: [, subject], signal }) =>
+    allPages((page) => listTableRelations(subject, page, 100, signal)),
+  staleTime: 0,
+});
+const queries = [conceptsQuery, relationsQuery, tablesQuery, joinsQuery];
+const concepts = computed(() => conceptsQuery.data.value ?? []);
+const relations = computed(() => relationsQuery.data.value ?? []);
+const tables = computed(() => tablesQuery.data.value ?? []);
+const tableRelations = computed(() => joinsQuery.data.value ?? []);
 const selected = ref("");
 const search = ref("");
 const view = ref<"detail" | "graph">("detail");
 const focus = ref("");
-const revision = ref(0);
-const loading = ref(true);
-const failed = ref(false);
+const loading = computed(() => queries.some((query) => query.isFetching.value));
+const failed = computed(() => queries.some((query) => query.isError.value));
 const drawer = ref<{
   mode: "concept" | "relation";
   concept?: Concept;
@@ -63,48 +85,25 @@ const conceptById = computed(() => new Map(concepts.value.map((item) => [item.id
 const relationById = computed(() => new Map(tableRelations.value.map((item) => [item.id, item])));
 
 watch(
-  [() => props.subjectId, revision],
-  async ([id], previous, onCleanup) => {
-    if (id !== previous?.[0]) {
-      concepts.value = [];
-      relations.value = [];
-      tables.value = [];
-      tableRelations.value = [];
-      selected.value = "";
-      focus.value = "";
-      drawer.value = undefined;
-    }
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    const { signal } = controller;
-    loading.value = true;
-    failed.value = false;
-    try {
-      const [loadedConcepts, loadedRelations, loadedTables, loadedTableRelations] =
-        await Promise.all([
-          allPages((page) => listConcepts(id, page, 100, signal)),
-          allPages((page) => listConceptRelations(id, page, 100, signal)),
-          allPages((page) => getSubjectTables(id, page, 100, undefined, signal)),
-          allPages((page) => listTableRelations(id, page, 100, signal)),
-        ]);
-      if (signal.aborted) return;
-      concepts.value = loadedConcepts;
-      relations.value = loadedRelations;
-      tables.value = loadedTables;
-      tableRelations.value = loadedTableRelations;
-      if (!active.value) selected.value = loadedConcepts[0]?.id ?? "";
-      if (focus.value && !conceptById.value.has(focus.value)) focus.value = "";
-    } catch (error) {
-      if (!signal.aborted) {
-        failed.value = true;
-        notifyError(error, t("common.loadFailed"));
-      }
-    } finally {
-      if (!signal.aborted) loading.value = false;
-    }
+  () => props.subjectId,
+  () => {
+    selected.value = "";
+    focus.value = "";
+    drawer.value = undefined;
+  },
+);
+watch(
+  concepts,
+  (items) => {
+    if (!active.value) selected.value = items[0]?.id ?? "";
+    if (focus.value && !conceptById.value.has(focus.value)) focus.value = "";
   },
   { immediate: true },
 );
+
+function refresh(subjectId = props.subjectId) {
+  return client.invalidateQueries({ queryKey: ontologyKeys.subject(subjectId) });
+}
 
 function choose(id: string) {
   if (id) selected.value = id;
@@ -125,9 +124,10 @@ function physicalRelationName(id: string) {
 function saved(_id: string, conceptId: string) {
   drawer.value = undefined;
   choose(conceptId);
-  revision.value += 1;
+  void refresh();
 }
 async function remove(kind: "concept" | "relation", id: string) {
+  const subjectId = props.subjectId;
   const confirm = await ElMessageBox.confirm(
     t(kind === "concept" ? "ontology.deleteConceptConfirm" : "ontology.deleteRelationConfirm"),
     t("common.delete"),
@@ -138,9 +138,9 @@ async function remove(kind: "concept" | "relation", id: string) {
   );
   if (!confirm) return;
   try {
-    await (kind === "concept" ? deleteConcept : deleteConceptRelation)(props.subjectId, id);
+    await (kind === "concept" ? deleteConcept : deleteConceptRelation)(subjectId, id);
     ElMessage.success(t("common.deleteSuccess"));
-    revision.value += 1;
+    void refresh(subjectId);
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   }
@@ -155,7 +155,7 @@ async function remove(kind: "concept" | "relation", id: string) {
         <p class="mt-1 text-sm text-[var(--ink-secondary)]">{{ t("ontology.subtitle") }}</p>
       </div>
       <template #actions>
-        <el-button :icon="RefreshCw" :loading="loading" @click="revision++">{{
+        <el-button :icon="RefreshCw" :loading="loading" @click="refresh()">{{
           t("common.refresh")
         }}</el-button>
         <el-button
