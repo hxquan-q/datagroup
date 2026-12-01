@@ -582,6 +582,7 @@ export default {
       UNSUPPORTED_TIME_DIMENSIONS: "Only one time dimension can be mapped:",
       EXISTING_NAME_CONFLICT: "Conflicts with an existing metric name or code:",
       EXISTING_GOVERNED_METRIC: "Update this row-permission metric manually:",
+      FIRST_PASS_DEDUP_REMOVED: "Replacing this metric removes its first-pass deduplication rule:",
       UNSUPPORTED_METRIC_TYPE: "Only simple and compatible ratio metrics can be imported:",
       UNSUPPORTED_RATIO_INPUT: "Ratio input must refer to a simple metric in this file:",
       UNRESOLVED_MEASURE: "Cannot resolve a single measure:",
@@ -631,6 +632,10 @@ export default {
     measureExpression: "Measure Expression",
     numeratorExpression: "Numerator Expression (ratio)",
     denominatorExpression: "Denominator Expression (ratio)",
+    firstPassDedup: "First-pass deduplication (optional)",
+    firstPassHelp:
+      "Rank across all eligible history before applying report filters. End the order with a unique tie-break column.",
+    firstPassInvalid: "First-pass deduplication must be a JSON object.",
     permissionDimension: "Permission Dimension",
     permissionDimensionPlaceholder: "Dimension filtered by caller data grants",
     factSchema: "Fact Schema",

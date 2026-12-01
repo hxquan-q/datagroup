@@ -2,6 +2,7 @@ package com.dati.semantic.server.pojo.vo;
 
 import com.dati.base.pojo.BaseResourceVO;
 import com.dati.semantic.domain.model.MetricDimension;
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.domain.model.MetricParameter;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -25,6 +26,7 @@ public class MetricVO extends BaseResourceVO {
     private String measureExpression;
     private String numeratorExpression;
     private String denominatorExpression;
+    private FirstPassDedup firstPassDedup;
     private String permissionDimension;
     private String factSchema;
     private String factTableName;

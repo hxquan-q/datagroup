@@ -4,6 +4,7 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.template.SqlRenderer;
 import com.dati.common.template.TemplateParser;
+import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.TableInfoPO;
@@ -12,6 +13,7 @@ import com.dati.mcp.domain.service.QueryMetricExecutor;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
@@ -45,6 +47,7 @@ public class SubjectPublishGate {
     private final PermissionService permissions;
     private final TemplateParser templates;
     private final SqlRenderer renderer;
+    private final DataSourceService dataSources;
 
     @Schema(name = "SubjectPublishIssue")
     public record Issue(String code, String resourceId, String message) {}
@@ -110,6 +113,11 @@ public class SubjectPublishGate {
     }
 
     private void checkMetric(MetricPO metric, Iterable<TableInfoPO> scopedTables, List<Issue> blockers, List<Issue> warnings) {
+        if (metric.getFirstPassDedup() != null && dataSources.getDataSourceInternal(metric.getDataSourceId())
+            .filter(source -> FirstPassDedup.supports(source.getType())).isEmpty()) {
+            blockers.add(new Issue("FIRST_PASS_DIALECT_UNSUPPORTED", metric.getId(),
+                metric.getName() + ": " + FirstPassDedup.UNSUPPORTED_DIALECT));
+        }
         if (isBlank(metric.getDescription())) {
             warnings.add(new Issue("METRIC_DESCRIPTION_MISSING", metric.getId(), "Describe the business definition of " + metric.getName()));
         }

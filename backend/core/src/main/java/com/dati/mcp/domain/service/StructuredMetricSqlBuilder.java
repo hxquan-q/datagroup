@@ -237,7 +237,8 @@ final class StructuredMetricSqlBuilder {
         }
         projections.add(measureExpression + " AS " + VALUE);
         StringBuilder sql = new StringBuilder("SELECT ").append(String.join(", ", projections));
-        sql.append("\nFROM ").append(qualified(metric.factSchema(), metric.factTableName())).append(" f");
+        String factTable = qualified(metric.factSchema(), metric.factTableName());
+        sql.append("\nFROM ").append(firstPassFact(metric, factTable)).append(" f");
         for (String join : joins) {
             sql.append('\n').append(join);
         }
@@ -286,6 +287,32 @@ final class StructuredMetricSqlBuilder {
         if (!order.isEmpty()) sql.append("\nORDER BY ").append(String.join(", ", order));
         if (rowLimit != null) sql.append("\nLIMIT ").append(SqlExecutorHelper.probeRowLimit(rowLimit));
         return sql.toString();
+    }
+
+    private static String firstPassFact(McpServiceSnapshot.MetricDraft metric, String factTable) {
+        var rule = metric.firstPassDedup();
+        if (rule == null) {
+            return factTable;
+        }
+        try {
+            rule.validate();
+        } catch (IllegalArgumentException e) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, e.getMessage());
+        }
+        if (metric.permissionDimension() != null && !metric.permissionDimension().isBlank()) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, "first_pass_dedup cannot rank across row permission boundaries");
+        }
+        String partition = rule.partitionColumns().stream().map(column -> "fp." + column).collect(java.util.stream.Collectors.joining(", "));
+        String order = rule.orderColumns().stream().map(column -> "fp." + column + " ASC").collect(java.util.stream.Collectors.joining(", "));
+        String eligibility = rule.eligibility() == null || rule.eligibility().isEmpty() ? "" : "\nWHERE "
+            + rule.eligibility().stream().map(condition -> {
+                String column = "fp." + condition.column();
+                String equal = column + " = " + condition.value();
+                return condition.includeNull() ? "(" + equal + " OR " + column + " IS NULL)" : equal;
+            }).collect(java.util.stream.Collectors.joining(" AND "));
+        return "(SELECT ranked.* FROM (SELECT fp.*, ROW_NUMBER() OVER (PARTITION BY " + partition
+            + " ORDER BY " + order + ") AS __dati_first_pass_rank\nFROM " + factTable + " fp"
+            + eligibility + ") ranked WHERE ranked.__dati_first_pass_rank = 1)";
     }
 
     private static String unixTimestamp(String column) {

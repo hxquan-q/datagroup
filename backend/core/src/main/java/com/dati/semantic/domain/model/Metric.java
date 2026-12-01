@@ -24,6 +24,7 @@ public class Metric extends BaseResource {
     private String measureExpression;
     private String numeratorExpression;
     private String denominatorExpression;
+    private FirstPassDedup firstPassDedup;
     private String permissionDimension;
     private String factSchema;
     private String factTableName;

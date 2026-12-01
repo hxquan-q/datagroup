@@ -234,7 +234,7 @@ class AssistantChatServiceTest {
         var context = new AssistantPageContext(null, "service", null, null, null);
         when(scopes.resolve(context, true)).thenReturn(new AssistantToolScope.Scope(Set.of("s1"), "service", false));
         var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Published yield", null, List.of(),
-            null, null, null, null, true, null, null, null, null, null, null, 1);
+            null, null, null, null, true, null, null, null, null, null, null, 1, null);
         when(queries.detail("service", "m1")).thenReturn(detail);
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
             .thenReturn(toolCallResult("get_metric_detail", "{\"id\":\"m1\"}"))
@@ -262,7 +262,7 @@ class AssistantChatServiceTest {
             new com.dati.mcp.server.pojo.SemanticCatalog.SemanticMetric("m1", "s1", "fpy", "Published yield",
                 null, List.of(), null, null, null, null, List.of(), List.of(), 1)));
         var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Published yield", null, List.of(),
-            null, null, null, null, true, null, null, null, null, null, null, 1);
+            null, null, null, null, true, null, null, null, null, null, null, 1, null);
         when(queries.detail("service", "m1")).thenReturn(detail);
         when(queries.inspect("service", "m1")).thenReturn(new MetricInspection(
             detail, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null));
@@ -360,6 +360,33 @@ class AssistantChatServiceTest {
         after.setDescription("new desc");
         assertThatThrownBy(() -> service.applyProposal(p)).isInstanceOf(DatiException.class)
             .extracting(error -> ((DatiException) error).getStatus()).isEqualTo(409);
+    }
+
+    @Test
+    void assistantNullProposalExplicitlyClearsFirstPassRule() {
+        seedCatalog();
+        var metric = metricDAO.findById("m1").orElseThrow();
+        metric.setFirstPassDedup(new com.dati.semantic.domain.model.FirstPassDedup(
+            List.of("barcode"), List.of("occurred_at", "id"), null));
+        var proposal = new Proposal("metric", "m1", "FPY", "first_pass_dedup",
+            com.dati.common.JsonUtils.toJson(metric.getFirstPassDedup()), "null", "r", "1@null");
+
+        assertThat(service.applyProposal(proposal)).isEqualTo("applied");
+        var patch = org.mockito.ArgumentCaptor.forClass(com.dati.semantic.domain.model.Metric.class);
+        verify(metricService).updateMetric(eq("m1"), patch.capture());
+        assertThat(patch.getValue().getFirstPassDedup()).isNotNull();
+        assertThat(patch.getValue().getFirstPassDedup().isEmpty()).isTrue();
+    }
+
+    @Test
+    void metricUpdateJsonDistinguishesAnOmittedRuleFromAnExplicitClear() {
+        var type = com.dati.semantic.server.pojo.request.UpdateMetricRequest.class;
+        assertThat(com.dati.common.JsonUtils.fromJson("{}", type).getFirstPassDedup()).isNull();
+        for (String clear : List.of("null", "{}")) {
+            var rule = com.dati.common.JsonUtils.fromJson("{\"first_pass_dedup\":" + clear + "}", type).getFirstPassDedup();
+            assertThat(rule).isNotNull();
+            assertThat(rule.isEmpty()).isTrue();
+        }
     }
 
     @Test

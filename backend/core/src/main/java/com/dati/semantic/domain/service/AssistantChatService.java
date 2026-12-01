@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.BaseResourcePO;
@@ -74,7 +75,7 @@ public class AssistantChatService {
     }
 
     private static final List<String> METRIC_FIELDS = List.of(
-        "description", "aliases", "grain", "time_field", "numerator_expression", "denominator_expression");
+        "description", "aliases", "grain", "time_field", "numerator_expression", "denominator_expression", "first_pass_dedup");
     private static final List<String> TERM_FIELDS = List.of("description", "aliases");
 
     private final AssistantChatLlmClient llmClient;
@@ -351,6 +352,7 @@ public class AssistantChatService {
         detail.put("time_field", nullSafe(po.getTimeField()));
         detail.put("numerator_expression", nullSafe(po.getNumeratorExpression()));
         detail.put("denominator_expression", nullSafe(po.getDenominatorExpression()));
+        detail.put("first_pass_dedup", po.getFirstPassDedup());
         detail.put("measure_expression", nullSafe(po.getMeasureExpression()));
         detail.put("fact_table", nullSafe(po.getFactTableName()));
         detail.put("permission_dimension", nullSafe(po.getPermissionDimension()));
@@ -377,6 +379,10 @@ public class AssistantChatService {
         String targetId = args.path("target_id").asText("");
         String field = args.path("field").asText("");
         String value = args.path("proposed_value").asText("");
+        if ("metric".equals(kind) && "first_pass_dedup".equals(field)
+            && (args.path("proposed_value").isNull() || "null".equals(value.trim()))) {
+            value = "{}";
+        }
         String reason = args.path("reason").asText("");
         if (value.isBlank()) {
             return "{\"error\": \"proposed_value must not be blank\"}";
@@ -425,6 +431,7 @@ public class AssistantChatService {
             case "time_field" -> nullSafe(po.getTimeField());
             case "numerator_expression" -> nullSafe(po.getNumeratorExpression());
             case "denominator_expression" -> nullSafe(po.getDenominatorExpression());
+            case "first_pass_dedup" -> po.getFirstPassDedup() == null ? "{}" : JsonUtils.toJson(po.getFirstPassDedup());
             default -> "";
         };
     }
@@ -444,7 +451,12 @@ public class AssistantChatService {
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, proposal.targetId()));
             permissionService.requireSubject(po.getSubjectId(), Permission.EDIT);
             requireCurrent(proposal, metricVersion(po), metricField(po, proposal.field()));
-            if (metricField(po, proposal.field()).equals(proposal.proposedValue())) {
+            String proposedValue = proposal.proposedValue();
+            if ("first_pass_dedup".equals(proposal.field())
+                && (proposedValue == null || "null".equals(proposedValue.trim()))) {
+                proposedValue = "{}";
+            }
+            if (metricField(po, proposal.field()).equals(proposedValue)) {
                 return "already_applied";
             }
             Metric patch = new Metric();
@@ -464,6 +476,7 @@ public class AssistantChatService {
                 case "time_field" -> patch.setTimeField(proposal.proposedValue());
                 case "numerator_expression" -> patch.setNumeratorExpression(proposal.proposedValue());
                 case "denominator_expression" -> patch.setDenominatorExpression(proposal.proposedValue());
+                case "first_pass_dedup" -> patch.setFirstPassDedup(JsonUtils.fromJson(proposedValue, FirstPassDedup.class));
                 default -> throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT,
                     "unsupported metric field " + proposal.field());
             }
@@ -573,7 +586,7 @@ public class AssistantChatService {
             - 任何修改必须通过 propose_change 提交，每个字段恰好一次。不得声称修改已保存：
               提案只有在用户于界面上确认后才生效。提交提案后，总结将发生的变更并请用户确认。
             - 指标可改字段：description、aliases（逗号分隔）、grain、time_field、
-              numerator_expression、denominator_expression；术语可改：description、aliases。
+              numerator_expression、denominator_expression、first_pass_dedup（JSON 对象：partition_columns、order_columns、可选 eligibility；{} 清除）；术语可改：description、aliases。
             - 用户请求不明确时，只问一个最关键的澄清问题。
             """;
     }

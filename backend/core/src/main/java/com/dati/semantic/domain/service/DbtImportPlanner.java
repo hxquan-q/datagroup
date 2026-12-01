@@ -222,10 +222,13 @@ final class DbtImportPlanner {
             target.setAliases(null);
             target.setTimeout(null);
             target.setMaxRows(null);
+            if (existing.getFirstPassDedup() != null) {
+                issues.add(issue("FIRST_PASS_DEDUP_REMOVED", code, "Replacing this metric removes its first-pass deduplication rule:"));
+            }
         }
         return new Draft(new Item(id, Kind.METRIC, name, existing == null ? Status.NEW : Status.UPDATE,
             existing == null ? null : existing.getId(), existing == null ? null : existing.getRevision(),
-            List.copyOf(bindings), List.of()), target, null);
+            List.copyOf(bindings), List.copyOf(issues)), target, null);
     }
 
     private List<Component> components(Map<?, ?> input, List<Model> models, Map<String, List<Map<?, ?>>> metricsByCode,

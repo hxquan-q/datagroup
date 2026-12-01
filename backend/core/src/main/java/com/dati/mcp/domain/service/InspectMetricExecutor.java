@@ -73,7 +73,7 @@ public class InspectMetricExecutor implements ToolExecutor {
             metric.aliases(), metric.owner(), metric.grain(), metric.timeField(), metric.timeZone(),
             StructuredMetricSqlBuilder.isStructured(metric), metric.measureExpression(), metric.numeratorExpression(),
             metric.denominatorExpression(), metric.permissionDimension(), metric.factSchema(), metric.factTableName(),
-            metric.revision());
+            metric.revision(), metric.firstPassDedup());
     }
 
     public static MetricInspection.JoinPlan inspectJoins(McpServiceSnapshot.MetricDraft metric,

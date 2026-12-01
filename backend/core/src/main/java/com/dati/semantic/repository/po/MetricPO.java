@@ -2,6 +2,7 @@ package com.dati.semantic.repository.po;
 
 import com.dati.base.pojo.BaseResourcePO;
 import com.dati.semantic.domain.model.MetricDimension;
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.domain.model.MetricParameter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -70,6 +71,10 @@ public class MetricPO extends BaseResourcePO {
 
     @Column(name = "denominator_expression", columnDefinition = "text")
     private String denominatorExpression;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "first_pass_dedup", columnDefinition = "json")
+    private FirstPassDedup firstPassDedup;
 
     @Column(name = "permission_dimension", length = 128)
     private String permissionDimension;

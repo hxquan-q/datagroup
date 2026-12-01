@@ -57,6 +57,7 @@ public enum ErrorCode {
     SM_ASSISTANT_CONFLICT("SM014", 409, "Assistant conversation or proposal has changed"),
     SM_GITOPS_INVALID_DOCUMENT("SM015", 400, "Invalid GitOps YAML document: missing metrics list or metric code"),
     SM_GITOPS_AMBIGUOUS_KEY("SM016", 409, "GitOps import key is ambiguous in this subject: {0}"),
+    SM_FIRST_PASS_DIALECT_UNSUPPORTED("SM017", 400, "First-pass deduplication requires MySQL 8+ or Doris"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

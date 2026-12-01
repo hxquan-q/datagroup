@@ -1,7 +1,10 @@
 package com.dati.semantic.server.pojo.request;
 
 import com.dati.semantic.domain.model.MetricDimension;
+import com.dati.semantic.domain.model.FirstPassDedup;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import com.dati.semantic.domain.model.MetricParameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -38,6 +41,8 @@ public class UpdateMetricRequest {
     private String measureExpression;
     private String numeratorExpression;
     private String denominatorExpression;
+    @Schema(nullable = true, description = "Omit to keep the existing first-pass rule. Explicit null or an empty object clears it.")
+    private FirstPassDedup firstPassDedup;
     private String permissionDimension;
 
     @Size(max = 128)
@@ -57,4 +62,9 @@ public class UpdateMetricRequest {
     @Min(1)
     @Max(10000)
     private Integer maxRows;
+
+    @JsonSetter
+    public void setFirstPassDedup(FirstPassDedup firstPassDedup) {
+        this.firstPassDedup = firstPassDedup == null ? new FirstPassDedup(null, null, null) : firstPassDedup;
+    }
 }
