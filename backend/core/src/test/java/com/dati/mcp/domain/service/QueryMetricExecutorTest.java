@@ -39,6 +39,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -46,6 +47,64 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("QueryMetricExecutor tests")
 class QueryMetricExecutorTest {
+
+    @Test
+    void ranksOnlyEligibleRowsAcrossHistoryBeforeFilteringTheReportWindow() throws Exception {
+        var metric = new com.dati.semantic.domain.model.Metric();
+        metric.setFactTableName("first_pass_events");
+        metric.setTimeField("occurred_at");
+        metric.setTimeZone("Asia/Shanghai");
+        metric.setMeasureExpression("SUM(f.id)");
+        metric.setFirstPassDedup(new com.dati.semantic.domain.model.FirstPassDedup(
+            List.of("barcode", "station"), List.of("occurred_at", "id"),
+            List.of(new com.dati.semantic.domain.model.FirstPassDedup.Eligibility("eligible", 1, false))));
+        var draft = com.dati.mcp.repository.mapper.McpServiceSnapshotMapper.toMetricDraft(metric);
+        Map<String, Object> bounds = Map.of("start_time", "2026-01-02 00:00:00", "end_time", "2026-01-03 00:00:00");
+        var query = new com.dati.mcp.domain.model.param.QueryMetricArgs("fpy", bounds, List.of());
+        String template = StructuredMetricSqlBuilder.build(draft, query, null, false, null, List.of(), bounds);
+        var sql = new SqlRenderer().render(new HandlebarsStyleParser().parse(template), bounds);
+        var statementAst = net.sf.jsqlparser.parser.CCJSqlParserUtil.parse(sql.sql());
+        assertThat(TimeWindowEnforcer.checkSelect(statementAst, List.of(),
+            Map.of("first_pass_events", new TimeWindowEnforcer.Rule("first_pass_events", "occurred_at", 1))))
+            .extracting(TimeWindowEnforcer.Violation::table).containsExactly("first_pass_events");
+        try (var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:first_pass_dedup;MODE=MySQL");
+             var statement = connection.createStatement()) {
+            statement.execute("create table first_pass_events (id int, barcode varchar(20), station int, occurred_at timestamp, eligible int)");
+            statement.execute("""
+                insert into first_pass_events values
+                  (1, 'returning', 1, '2026-01-01 12:00:00', 1),
+                  (2, 'returning', 1, '2026-01-02 12:00:00', 1),
+                  (3, 'new', 1, '2026-01-01 12:00:00', 0),
+                  (5, 'new', 1, '2026-01-02 12:00:00', 1),
+                  (4, 'new', 1, '2026-01-02 12:00:00', 1),
+                  (6, 'returning', 2, '2026-01-02 12:00:00', 1)
+                """);
+            try (var prepared = connection.prepareStatement(sql.sql())) {
+                for (int i = 0; i < sql.bindings().size(); i++) prepared.setObject(i + 1, sql.bindings().get(i).value());
+                try (var rows = prepared.executeQuery()) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt(1)).isEqualTo(10);
+                }
+            }
+        }
+    }
+
+    @Test
+    void firstPassDialectSelectsMySqlAndDorisWithoutChangingTrendSupport() {
+        var sources = mock(com.dati.datasource.domain.service.DataSourceService.class);
+        var dataSource = new com.dati.datasource.domain.model.DataSource();
+        when(sources.getDataSourceInternal("ds-1")).thenReturn(java.util.Optional.of(dataSource));
+        var dialect = new MetricTrendTime(sources);
+        dataSource.setType(com.dati.db.DbType.MYSQL);
+        dialect.requireFirstPassSupport(metric());
+        assertThat(dialect.supports(metric())).isTrue();
+        dataSource.setType(com.dati.db.DbType.DORIS);
+        dialect.requireFirstPassSupport(metric());
+        assertThat(dialect.supports(metric())).isFalse();
+        assertThat(dialect.isTimestamp(metric(), null, null)).isFalse();
+        dataSource.setType(com.dati.db.DbType.POSTGRESQL);
+        assertThatThrownBy(() -> dialect.requireFirstPassSupport(metric())).hasMessageContaining("MySQL 8+ or Doris");
+    }
 
     @Mock
     private ParameterizedSqlExecutor parameterizedSqlExecutor;

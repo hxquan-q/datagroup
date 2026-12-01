@@ -20,6 +20,7 @@ const { t } = useI18n();
 const activeStep = ref(0);
 const saving = ref(false);
 const parametersJson = ref("[]");
+const firstPassJson = ref("");
 const form = ref<MetricPayload & { sql_template: string }>(emptyForm());
 
 function emptyForm(): MetricPayload & { sql_template: string } {
@@ -58,6 +59,9 @@ watch(
   (visible) => {
     if (!visible) return;
     activeStep.value = 0;
+    firstPassJson.value = props.metric?.first_pass_dedup
+      ? JSON.stringify(props.metric.first_pass_dedup, null, 2)
+      : "";
     if (props.metric) {
       const metric = props.metric;
       form.value = {
@@ -195,6 +199,18 @@ async function save() {
       fact_table_name: form.value.fact_table_name || "",
       sql_template: form.value.sql_template,
     };
+    if (firstPassJson.value.trim()) {
+      try {
+        const rule = JSON.parse(firstPassJson.value);
+        if (!rule || typeof rule !== "object" || Array.isArray(rule)) throw new Error();
+        payload.first_pass_dedup = rule;
+      } catch {
+        ElMessage.error(t("metric.firstPassInvalid"));
+        return;
+      }
+    } else if (props.metric?.first_pass_dedup) {
+      payload.first_pass_dedup = {};
+    }
     if (isEdit.value && props.metric?.id) {
       const updatePayload = { ...payload };
       delete updatePayload.code;
@@ -300,6 +316,17 @@ async function save() {
             </el-form-item>
             <el-form-item :label="t('metric.denominatorExpression')">
               <el-input v-model="form.denominator_expression" />
+            </el-form-item>
+            <el-form-item :label="t('metric.firstPassDedup')" class="md:col-span-3">
+              <el-input
+                v-model="firstPassJson"
+                type="textarea"
+                :rows="2"
+                placeholder='{"partition_columns":["barcode","station"],"order_columns":["occurred_at","id"]}'
+              />
+              <span class="text-xs text-[var(--ep-text-color-secondary)]">
+                {{ t("metric.firstPassHelp") }}
+              </span>
             </el-form-item>
             <el-form-item :label="t('metric.permissionDimension')">
               <el-select

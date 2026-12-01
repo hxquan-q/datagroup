@@ -631,6 +631,10 @@ export default {
     measureExpression: "Measure Expression",
     numeratorExpression: "Numerator Expression (ratio)",
     denominatorExpression: "Denominator Expression (ratio)",
+    firstPassDedup: "First-pass deduplication (optional)",
+    firstPassHelp:
+      "Rank across all eligible history before applying report filters. End the order with a unique tie-break column.",
+    firstPassInvalid: "First-pass deduplication must be a JSON object.",
     permissionDimension: "Permission Dimension",
     permissionDimensionPlaceholder: "Dimension filtered by caller data grants",
     factSchema: "Fact Schema",

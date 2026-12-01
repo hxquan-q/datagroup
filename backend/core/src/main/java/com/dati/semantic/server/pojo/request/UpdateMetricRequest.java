@@ -1,6 +1,7 @@
 package com.dati.semantic.server.pojo.request;
 
 import com.dati.semantic.domain.model.MetricDimension;
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.domain.model.MetricParameter;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -38,6 +39,7 @@ public class UpdateMetricRequest {
     private String measureExpression;
     private String numeratorExpression;
     private String denominatorExpression;
+    private FirstPassDedup firstPassDedup;
     private String permissionDimension;
 
     @Size(max = 128)

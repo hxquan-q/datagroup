@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.StringUtils;
@@ -92,6 +93,9 @@ public class MetricService {
         if (patch.getMeasureExpression() != null) po.setMeasureExpression(patch.getMeasureExpression());
         if (patch.getNumeratorExpression() != null) po.setNumeratorExpression(patch.getNumeratorExpression());
         if (patch.getDenominatorExpression() != null) po.setDenominatorExpression(patch.getDenominatorExpression());
+        if (patch.getFirstPassDedup() != null) {
+            po.setFirstPassDedup(patch.getFirstPassDedup().isEmpty() ? null : patch.getFirstPassDedup());
+        }
         if (patch.getPermissionDimension() != null) po.setPermissionDimension(patch.getPermissionDimension());
         if (patch.getFactSchema() != null) po.setFactSchema(patch.getFactSchema());
         if (patch.getFactTableName() != null) po.setFactTableName(patch.getFactTableName());
@@ -108,6 +112,8 @@ public class MetricService {
             po.getFactTableName(), po.getTimeField(), po.getDimensionMappings());
         validateRatioAndPermission(po.getNumeratorExpression(), po.getDenominatorExpression(),
             po.getPermissionDimension(), po.getFactTableName(), po.getDimensionMappings());
+        validateFirstPass(po.getFirstPassDedup(), po.getFactTableName(), po.getMeasureExpression(),
+            po.getNumeratorExpression(), po.getDenominatorExpression(), po.getPermissionDimension());
         po.setRevision((po.getRevision() == null ? 1 : po.getRevision()) + 1);
         MetricPO saved = metricDAO.saveAndFlush(po);
         search.save(SemanticDocumentMapper.fromMetric(saved));
@@ -178,7 +184,26 @@ public class MetricService {
             metric.getFactTableName(), metric.getTimeField(), metric.getDimensionMappings());
         validateRatioAndPermission(metric.getNumeratorExpression(), metric.getDenominatorExpression(),
             metric.getPermissionDimension(), metric.getFactTableName(), metric.getDimensionMappings());
+        validateFirstPass(metric.getFirstPassDedup(), metric.getFactTableName(), metric.getMeasureExpression(),
+            metric.getNumeratorExpression(), metric.getDenominatorExpression(), metric.getPermissionDimension());
         validateBudget(metric.getTimeout(), metric.getMaxRows());
+    }
+
+    private void validateFirstPass(FirstPassDedup rule, String table, String measure, String numerator,
+                                   String denominator, String permissionDimension) {
+        if (rule == null) return;
+        boolean hasRatio = numerator != null && !numerator.isBlank() && denominator != null && !denominator.isBlank();
+        if (table == null || table.isBlank() || (!hasRatio && (measure == null || measure.isBlank()))) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "first_pass_dedup requires a structured metric");
+        }
+        if (permissionDimension != null && !permissionDimension.isBlank()) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "first_pass_dedup cannot rank across row permission boundaries");
+        }
+        try {
+            rule.validate();
+        } catch (IllegalArgumentException e) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getMessage());
+        }
     }
 
     private void validateDefinition(String sqlTemplate, String measureExpression, String factSchema,

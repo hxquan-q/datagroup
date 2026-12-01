@@ -24,6 +24,15 @@ class MetricTrendTime {
             .filter(source -> source.getType() == DbType.MYSQL).isPresent();
     }
 
+    void requireFirstPassSupport(MetricDraft metric) {
+        var type = dataSources.getDataSourceInternal(metric.dataSourceId())
+            .orElseThrow(() -> new ToolExecuteException(ToolError.DATA_SOURCE_NOT_FOUND, metric.dataSourceId()))
+            .getType();
+        if (type != DbType.MYSQL && type != DbType.DORIS) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, "first_pass_dedup requires MySQL 8+ or Doris");
+        }
+    }
+
     boolean isTimestamp(MetricDraft metric, String zone, Long deadlineNanos) {
         var source = dataSources.getDataSourceInternal(metric.dataSourceId())
             .orElseThrow(() -> new ToolExecuteException(ToolError.DATA_SOURCE_NOT_FOUND, metric.dataSourceId()));
