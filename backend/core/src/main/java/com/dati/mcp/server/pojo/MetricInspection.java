@@ -1,5 +1,7 @@
 package com.dati.mcp.server.pojo;
 
+import com.dati.semantic.domain.model.FirstPassDedup;
+
 import java.util.List;
 import java.util.Map;
 
@@ -32,7 +34,8 @@ public record MetricInspection(
         String permissionDimension,
         String factSchema,
         String factTableName,
-        Integer revision
+        Integer revision,
+        FirstPassDedup firstPassDedup
     ) {
     }
 

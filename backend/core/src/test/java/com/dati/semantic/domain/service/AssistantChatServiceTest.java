@@ -234,7 +234,7 @@ class AssistantChatServiceTest {
         var context = new AssistantPageContext(null, "service", null, null, null);
         when(scopes.resolve(context, true)).thenReturn(new AssistantToolScope.Scope(Set.of("s1"), "service", false));
         var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Published yield", null, List.of(),
-            null, null, null, null, true, null, null, null, null, null, null, 1);
+            null, null, null, null, true, null, null, null, null, null, null, 1, null);
         when(queries.detail("service", "m1")).thenReturn(detail);
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
             .thenReturn(toolCallResult("get_metric_detail", "{\"id\":\"m1\"}"))
@@ -262,7 +262,7 @@ class AssistantChatServiceTest {
             new com.dati.mcp.server.pojo.SemanticCatalog.SemanticMetric("m1", "s1", "fpy", "Published yield",
                 null, List.of(), null, null, null, null, List.of(), List.of(), 1)));
         var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Published yield", null, List.of(),
-            null, null, null, null, true, null, null, null, null, null, null, 1);
+            null, null, null, null, true, null, null, null, null, null, null, 1, null);
         when(queries.detail("service", "m1")).thenReturn(detail);
         when(queries.inspect("service", "m1")).thenReturn(new MetricInspection(
             detail, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null));

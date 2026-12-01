@@ -29,6 +29,18 @@ class InspectMetricExecutorTest {
     private final DataSourceService sources = mock(DataSourceService.class);
     private final InspectMetricExecutor executor = new InspectMetricExecutor(new MetricTrendTime(sources));
 
+    @Test
+    void describesThePublishedFirstPassRule() {
+        var metric = new com.dati.semantic.domain.model.Metric();
+        metric.setFactTableName("events");
+        metric.setMeasureExpression("COUNT(*)");
+        var rule = new com.dati.semantic.domain.model.FirstPassDedup(
+            List.of("barcode"), List.of("occurred_at", "id"), null);
+        metric.setFirstPassDedup(rule);
+        var draft = com.dati.mcp.repository.mapper.McpServiceSnapshotMapper.toMetricDraft(metric);
+        assertThat(InspectMetricExecutor.describe(draft).firstPassDedup()).isEqualTo(rule);
+    }
+
     private McpServiceSnapshot.MetricDraft structuredMetric() {
         return new McpServiceSnapshot.MetricDraft(
             "metric-1", "subject-1", "ds-1", "sinter_pass_count", "烧结良品数",
