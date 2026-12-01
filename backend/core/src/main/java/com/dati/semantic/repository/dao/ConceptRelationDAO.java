@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ConceptRelationDAO extends JpaRepository<ConceptRelationPO, String> {
+    List<ConceptRelationPO> findBySubjectId(String subjectId);
+
     Page<ConceptRelationPO> findBySubjectId(String subjectId, Pageable pageable);
 
     Optional<ConceptRelationPO> findByIdAndSubjectId(String id, String subjectId);

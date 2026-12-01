@@ -65,6 +65,12 @@ public enum ErrorCode {
     SM_CONCEPT_RELATION_INVALID("SM022", 400, "The table relation must connect the mapped tables of both concepts in this subject"),
     SM_CONCEPT_TABLE_IN_USE("SM023", 409, "Remove this concept's relations before changing its mapped table"),
     SM_TABLE_RELATION_IN_USE("SM024", 409, "Remove these concept relations before deleting the table relation: {0}"),
+    SM_ONTOLOGY_MAPPING_INVALID("SM025", 409, "{0}: mapped table, primary key column, or display column is missing"),
+    SM_ONTOLOGY_RELATION_INVALID("SM026", 409, "{0}: the table relation no longer connects valid concept mappings"),
+    SM_ONTOLOGY_CARDINALITY_UNKNOWN("SM027", 409, "{0}: the physical join direction cannot be verified"),
+    SM_ONTOLOGY_CARDINALITY_CONFLICT("SM028", 409, "{0}: concept cardinality conflicts with the physical join ({1})"),
+    SM_ONTOLOGY_METRIC_FACT_MISMATCH("SM029", 409, "{0}: the owning concept does not map to the metric fact table"),
+    SM_ONTOLOGY_DIMENSION_UNMAPPED("SM030", 409, "{0}: no concept maps dimension {1}"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

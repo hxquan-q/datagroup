@@ -2,11 +2,15 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.base.exception.ErrorMessages;
 import com.dati.common.template.SqlRenderer;
 import com.dati.common.template.TemplateParser;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.datasource.repository.dao.TableForeignKeyDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
+import com.dati.datasource.repository.po.ColumnInfoPO;
+import com.dati.datasource.repository.po.TableForeignKeyPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.mcp.domain.service.QueryMetricExecutor;
@@ -14,14 +18,19 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.FirstPassDedup;
+import com.dati.semantic.domain.model.ConceptRelation.Cardinality;
+import com.dati.semantic.repository.dao.ConceptDAO;
+import com.dati.semantic.repository.dao.ConceptRelationDAO;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectTablePO;
+import com.dati.semantic.repository.po.TableRelationPO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +39,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -43,6 +53,9 @@ public class SubjectPublishGate {
     private final ColumnInfoDAO columns;
     private final TableRelationDAO relations;
     private final MetricDAO metrics;
+    private final ConceptDAO concepts;
+    private final ConceptRelationDAO conceptRelations;
+    private final TableForeignKeyDAO foreignKeys;
     private final ValidationCaseService validations;
     private final PermissionService permissions;
     private final TemplateParser templates;
@@ -74,19 +87,60 @@ public class SubjectPublishGate {
             }
         }
         var subjectRelations = relations.findBySubjectId(subjectId);
+        var subjectConcepts = concepts.findBySubjectId(subjectId);
+        var ontologyRelations = conceptRelations.findBySubjectId(subjectId);
+        var subjectMetrics = metrics.findBySubjectId(subjectId);
         Map<String, Set<String>> columnNames = new HashMap<>();
-        if (!subjectRelations.isEmpty() && !scopedTables.isEmpty()) {
-            for (var column : columns.findByTableIdIn(new ArrayList<>(scopedTables.keySet()))) {
+        List<ColumnInfoPO> scopedColumns = List.of();
+        if ((!subjectRelations.isEmpty() || !subjectConcepts.isEmpty()) && !scopedTables.isEmpty()) {
+            scopedColumns = columns.findByTableIdIn(new ArrayList<>(scopedTables.keySet()));
+            for (var column : scopedColumns) {
                 columnNames.computeIfAbsent(column.getTableId(), ignored -> new HashSet<>()).add(column.getName());
             }
         }
+        var invalidJoins = new HashSet<String>();
         for (var relation : subjectRelations) {
             if (!scopedTables.containsKey(relation.getFactTableId()) || !scopedTables.containsKey(relation.getDimensionTableId())
                 || !hasColumn(columnNames, relation.getFactTableId(), relation.getFactColumn())
                 || !hasColumn(columnNames, relation.getDimensionTableId(), relation.getDimensionColumn())) {
+                invalidJoins.add(relation.getId());
                 blockers.add(new Issue("DANGLING_RELATION", relation.getId(),
                     "A relation references a table or column outside the current subject metadata: "
                         + relation.getFactTableId() + " → " + relation.getDimensionTableId()));
+            }
+        }
+        Map<String, TableInfoPO> mappedConcepts = new HashMap<>();
+        for (var concept : subjectConcepts) {
+            var association = concept.getSubjectTable();
+            var table = association == null ? null : scopedTables.get(association.getTableId());
+            if (table == null || !subjectId.equals(association.getSubjectId())
+                || !hasExactColumn(columnNames, table.getId(), concept.getPrimaryKeyColumn())
+                || (concept.getDisplayColumn() != null
+                    && !hasExactColumn(columnNames, table.getId(), concept.getDisplayColumn()))) {
+                blockers.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_MAPPING_INVALID, concept.getId(), concept.getName()));
+            } else {
+                mappedConcepts.put(concept.getId(), table);
+            }
+        }
+        var joins = subjectRelations.stream().filter(relation -> !invalidJoins.contains(relation.getId()))
+            .collect(Collectors.toMap(TableRelationPO::getId, Function.identity()));
+        var keys = ontologyRelations.isEmpty() || scopedTables.isEmpty() ? List.<TableForeignKeyPO>of()
+            : foreignKeys.findByTableIdIn(scopedTables.keySet());
+        for (var relation : ontologyRelations) {
+            var from = mappedConcepts.get(relation.getFromConceptId());
+            var to = mappedConcepts.get(relation.getToConceptId());
+            var join = joins.get(relation.getTableRelationId());
+            if (from == null || to == null || join == null
+                || !connects(join, from.getId(), to.getId())) {
+                blockers.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_RELATION_INVALID, relation.getId(), relation.getName()));
+                continue;
+            }
+            var cardinality = inferCardinality(join, from, to, scopedColumns, keys);
+            if (cardinality == null) {
+                warnings.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_CARDINALITY_UNKNOWN, relation.getId(), relation.getName()));
+            } else if (cardinality != relation.getCardinality()) {
+                blockers.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_CARDINALITY_CONFLICT,
+                    relation.getId(), relation.getName(), cardinality));
             }
         }
         for (var table : scopedTables.values()) {
@@ -95,8 +149,24 @@ public class SubjectPublishGate {
                     "Configure a time column for " + table.getName()));
             }
         }
-        for (var metric : metrics.findBySubjectId(subjectId)) {
+        for (var metric : subjectMetrics) {
             checkMetric(metric, scopedTables.values(), blockers, warnings);
+            if (metric.getConceptId() != null) {
+                var mapped = mappedConcepts.get(metric.getConceptId());
+                if (mapped == null || (!isBlank(metric.getFactTableName())
+                    && !containsTable(List.of(mapped), metric.getDataSourceId(), metric.getFactSchema(), metric.getFactTableName()))) {
+                    warnings.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_METRIC_FACT_MISMATCH, metric.getId(), metric.getName()));
+                }
+            }
+            if (metric.getDimensionMappings() != null) {
+                for (var dimension : metric.getDimensionMappings()) {
+                    if (!isBlank(dimension.getTableName()) && !containsTable(mappedConcepts.values(),
+                        metric.getDataSourceId(), dimension.getSchema(), dimension.getTableName())) {
+                        warnings.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_DIMENSION_UNMAPPED,
+                            metric.getId(), metric.getName(), dimension.getName()));
+                    }
+                }
+            }
         }
         try {
             for (String message : validations.publishBlockingMessages(List.of(subjectId))) {
@@ -110,6 +180,52 @@ public class SubjectPublishGate {
             blockers.add(new Issue("VALIDATION_ACCESS_REQUIRED", null, "A validation requires access to its metric data source"));
         }
         return new Report(List.copyOf(blockers), List.copyOf(warnings));
+    }
+
+    private static boolean connects(TableRelationPO join, String from, String to) {
+        return (from.equals(join.getFactTableId()) && to.equals(join.getDimensionTableId()))
+            || (to.equals(join.getFactTableId()) && from.equals(join.getDimensionTableId()));
+    }
+
+    private static Issue ontologyIssue(ErrorCode code, String id, Object... args) {
+        return new Issue(code.name().substring(3), id, ErrorMessages.formatLocalized(code, args, LocaleContextHolder.getLocale()));
+    }
+
+    private static Cardinality inferCardinality(TableRelationPO join, TableInfoPO from, TableInfoPO to,
+                                                List<ColumnInfoPO> columns, List<TableForeignKeyPO> keys) {
+        if (from.getId().equals(to.getId())) {
+            return null;
+        }
+        boolean forward = from.getId().equals(join.getFactTableId());
+        String fromColumn = forward ? join.getFactColumn() : join.getDimensionColumn();
+        String toColumn = forward ? join.getDimensionColumn() : join.getFactColumn();
+        boolean fromFk = hasForeignKey(keys, from, fromColumn, to, toColumn);
+        boolean toFk = hasForeignKey(keys, to, toColumn, from, fromColumn);
+        if (fromFk == toFk) {
+            return null;
+        }
+        TableInfoPO referencing = fromFk ? from : to;
+        String referencingColumn = fromFk ? fromColumn : toColumn;
+        if (columns.stream().anyMatch(column -> referencing.getId().equals(column.getTableId())
+            && referencingColumn.equals(column.getName()) && (column.isPrimaryKey() || column.isUniqueKey()))) {
+            return "ONE_TO_ONE".equals(join.getCardinality()) ? Cardinality.ONE_TO_ONE : null;
+        }
+        return fromFk ? Cardinality.MANY_TO_ONE : Cardinality.ONE_TO_MANY;
+    }
+
+    private static boolean hasForeignKey(List<TableForeignKeyPO> keys, TableInfoPO from, String fromColumn,
+                                         TableInfoPO to, String toColumn) {
+        var candidates = keys.stream()
+            .filter(key -> from.getId().equals(key.getTableId())
+                && Objects.equals(to.getSchema(), key.getRefSchema()) && Objects.equals(to.getName(), key.getRefTable()))
+            .toList();
+        return candidates.stream().noneMatch(key -> key.getKeySeq() == null || key.getKeySeq() != 1)
+            && candidates.stream().anyMatch(key -> Objects.equals(fromColumn, key.getColumnName())
+                && Objects.equals(toColumn, key.getRefColumn()));
+    }
+
+    private static boolean hasExactColumn(Map<String, Set<String>> columns, String tableId, String column) {
+        return column != null && columns.getOrDefault(tableId, Set.of()).contains(column);
     }
 
     private void checkMetric(MetricPO metric, Iterable<TableInfoPO> scopedTables, List<Issue> blockers, List<Issue> warnings) {
