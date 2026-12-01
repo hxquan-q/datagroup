@@ -224,6 +224,95 @@ class ValidationCaseServiceTest {
     }
 
     @Test
+    void reconcilesAtTheInclusiveToleranceAndInvalidatesWhenBaselineChanges() {
+        var item = reconciliationCase();
+        item.setRelativeTolerance("0.02");
+        when(validationCaseDAO.findBySubjectIdIn(List.of("subject-1"))).thenReturn(List.of(item));
+        when(queryMetricExecutor.execute(any())).thenAnswer(call -> {
+            var context = call.<com.dati.mcp.domain.service.ToolExecutionContext>getArgument(0);
+            var args = context.args(com.dati.mcp.domain.model.param.QueryMetricArgs.class);
+            assertThat(args.arguments()).isEqualTo(item.getArguments());
+            return scalar(args.metric().equals("baseline") ? 100 : 102);
+        });
+
+        var result = service.runCase("case-1");
+        assertThat(result.getLastStatus()).describedAs(result.getLastMessage()).isEqualTo("PASS");
+        assertThat(result.getLastEvidence()).containsEntry("metric_value", "102").containsEntry("baseline_value", "100");
+        assertThat(service.publishBlockingMessages(List.of("subject-1"))).isEmpty();
+        metricDAO.findById("metric-1").orElseThrow().setRevision(2);
+        assertThat(service.publishBlockingMessages(List.of("subject-1")))
+            .containsExactly("close rate regression: metric changed after validation");
+        metricDAO.findById("metric-1").orElseThrow().setRevision(1);
+        metricDAO.findById("baseline").orElseThrow().setRevision(2);
+        assertThat(service.publishBlockingMessages(List.of("subject-1")))
+            .containsExactly("close rate regression: baseline metric changed after validation");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"empty", "multiple", "null", "truncated"})
+    void rejectsIncompleteBaselineResults(String problem) {
+        reconciliationCase();
+        List<List<Object>> rows = switch (problem) {
+            case "empty" -> List.of();
+            case "multiple" -> List.of(List.of(1), List.of(1));
+            case "null" -> List.of(java.util.Collections.singletonList(null));
+            default -> List.of(List.of(1));
+        };
+        when(queryMetricExecutor.execute(any())).thenReturn(scalar(1), metricExecution(new SqlExecution(
+            "SELECT value", List.of(StatementResult.select(List.of("value"), rows, problem.equals("truncated"))), List.of())));
+
+        var result = service.runCase("case-1");
+        assertThat(result.getLastStatus()).isEqualTo("ERROR");
+        assertThat(result.getLastMessage()).contains("baseline metric", problem);
+        assertThat(result.getLastEvidence()).doesNotContainKeys("metric_value", "baseline_value");
+    }
+
+    @Test
+    void deniesReconciliationBeforeExecutingEitherMetricWhenBaselineSourceIsForbidden() {
+        reconciliationCase();
+        org.mockito.Mockito.doAnswer(call -> {
+            if ("ds-2".equals(call.getArgument(0))) {
+                throw new DatiException(ErrorCode.PERMISSION_DENIED);
+            }
+            return null;
+        }).when(permissionService).requireDataSource(anyString(), eq(Permission.VIEW));
+
+        assertThatThrownBy(() -> service.runCase("case-1")).isInstanceOf(DatiException.class);
+        verify(queryMetricExecutor, never()).execute(any());
+    }
+
+    @Test
+    void recordsBothValuesWhenReconciliationFailsInTheRegressionRun() {
+        var item = reconciliationCase();
+        item.setAbsoluteTolerance("1");
+        when(validationCaseDAO.findBySubjectId("subject-1")).thenReturn(List.of(item));
+        when(queryMetricExecutor.execute(any())).thenReturn(scalar(102), scalar(100));
+
+        assertThat(service.runCasesBySubject("subject-1").fail()).isEqualTo(1);
+        assertThat(item.getLastEvidence()).containsEntry("metric_value", "102").containsEntry("baseline_value", "100");
+    }
+
+    private ValidationCasePO reconciliationCase() {
+        var item = existingCase("METRIC_RECONCILIATION");
+        item.setBaselineMetricId("baseline");
+        var baseline = new MetricPO();
+        baseline.setId("baseline");
+        baseline.setSubjectId("subject-1");
+        baseline.setRevision(1);
+        baseline.setDataSourceId("ds-2");
+        baseline.setSqlTemplate("SELECT 100");
+        when(metricDAO.findById("baseline")).thenReturn(Optional.of(baseline));
+        lenient().when(dataSourceDAO.existsById("ds-2")).thenReturn(true);
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        return item;
+    }
+
+    private MetricExecution scalar(int value) {
+        return metricExecution(new SqlExecution("SELECT value",
+            List.of(StatementResult.select(List.of("value"), List.of(List.of(value)), false)), List.of()));
+    }
+
+    @Test
     void metricValueAssertionBlocksPublishWhenTheValueDoubles() {
         ValidationCasePO item = existingCase("METRIC_VALUE");
         item.setExpectedValue("100");

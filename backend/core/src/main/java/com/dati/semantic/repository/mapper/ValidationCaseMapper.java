@@ -17,6 +17,7 @@ public class ValidationCaseMapper {
     public static void copyFields(ValidationCase item, ValidationCasePO po) {
         po.setSubjectId(item.getSubjectId());
         po.setMetricId(item.getMetricId());
+        po.setBaselineMetricId(item.getBaselineMetricId());
         po.setQuestion(item.getQuestion());
         po.setArguments(item.getArguments() != null ? item.getArguments() : new HashMap<>());
         po.setDimensions(item.getDimensions() != null ? item.getDimensions() : new ArrayList<>());
@@ -31,6 +32,7 @@ public class ValidationCaseMapper {
         po.setLastRunAt(item.getLastRunAt());
         po.setLastDurationMs(item.getLastDurationMs());
         po.setLastMetricRevision(item.getLastMetricRevision());
+        po.setLastBaselineMetricRevision(item.getLastBaselineMetricRevision());
         po.setLastEvidence(item.getLastEvidence() != null ? item.getLastEvidence() : new HashMap<>());
     }
     public static ValidationCase toModel(ValidationCasePO po) {
@@ -38,6 +40,7 @@ public class ValidationCaseMapper {
         MapperUtils.copyBaseResourceInfo(po, item);
         item.setSubjectId(po.getSubjectId());
         item.setMetricId(po.getMetricId());
+        item.setBaselineMetricId(po.getBaselineMetricId());
         item.setQuestion(po.getQuestion());
         item.setArguments(po.getArguments() != null ? po.getArguments() : new HashMap<>());
         item.setDimensions(po.getDimensions() != null ? po.getDimensions() : new ArrayList<>());
@@ -52,6 +55,7 @@ public class ValidationCaseMapper {
         item.setLastRunAt(po.getLastRunAt());
         item.setLastDurationMs(po.getLastDurationMs());
         item.setLastMetricRevision(po.getLastMetricRevision());
+        item.setLastBaselineMetricRevision(po.getLastBaselineMetricRevision());
         item.setLastEvidence(po.getLastEvidence() != null ? po.getLastEvidence() : new HashMap<>());
         return item;
     }

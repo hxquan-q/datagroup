@@ -28,6 +28,7 @@ public class ValidationCaseAssembler extends BaseAssembler {
         super.copyBaseInfo(item, vo);
         vo.setSubjectId(item.getSubjectId());
         vo.setMetricId(item.getMetricId());
+        vo.setBaselineMetricId(item.getBaselineMetricId());
         vo.setQuestion(item.getQuestion());
         vo.setArguments(item.getArguments());
         vo.setDimensions(item.getDimensions());
@@ -42,6 +43,7 @@ public class ValidationCaseAssembler extends BaseAssembler {
         vo.setLastRunAt(item.getLastRunAt());
         vo.setLastDurationMs(item.getLastDurationMs());
         vo.setLastMetricRevision(item.getLastMetricRevision());
+        vo.setLastBaselineMetricRevision(item.getLastBaselineMetricRevision());
         vo.setLastEvidence(item.getLastEvidence());
         return vo;
     }
