@@ -193,7 +193,7 @@ function close() {
     <DialogPortal>
       <DialogOverlay class="ontology-overlay" />
       <DialogContent class="ontology-drawer">
-        <header class="border-b border-[var(--stroke-default)] px-6 py-5">
+        <header class="border-b border-[var(--stroke-default)] px-4 py-4 sm:px-6 sm:py-5">
           <div class="flex items-center justify-between gap-3">
             <DialogTitle class="text-lg font-semibold">{{ title }}</DialogTitle>
             <el-button text :icon="X" :aria-label="t('common.cancel')" @click="close" />
@@ -209,7 +209,7 @@ function close() {
           :rules="conceptRules"
           :disabled="saving"
           label-position="top"
-          class="min-h-0 flex-1 overflow-auto px-6 py-5"
+          class="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
           @submit.prevent="submit"
         >
           <el-form-item :label="t('common.name')" prop="name"
@@ -289,7 +289,7 @@ function close() {
           :rules="relationRules"
           :disabled="saving"
           label-position="top"
-          class="min-h-0 flex-1 overflow-auto px-6 py-5"
+          class="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
           @submit.prevent="submit"
         >
           <el-form-item :label="t('common.name')" prop="name"
@@ -364,12 +364,10 @@ function close() {
             ><el-input v-model="relation.definition" type="textarea" :rows="3" maxlength="1024"
           /></el-form-item>
         </el-form>
-        <footer
-          class="flex flex-wrap items-center justify-end gap-y-2 border-t border-[var(--stroke-default)] px-6 py-4"
-        >
+        <footer class="drawer-footer border-t border-[var(--stroke-default)] px-4 py-3 sm:px-6">
           <span
             v-if="dirty"
-            class="mr-auto flex items-center gap-1 text-xs text-[var(--ep-color-warning)]"
+            class="drawer-status flex min-w-0 items-center gap-1 text-xs text-[var(--ep-color-warning)]"
           >
             <Info :size="14" />{{ t("common.unsavedChanges") }}
           </span>
@@ -404,5 +402,26 @@ function close() {
   background: var(--surface-default);
   color: var(--ink-primary);
   box-shadow: var(--ep-box-shadow-dark);
+}
+.drawer-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding-block-end: max(12px, env(safe-area-inset-bottom));
+}
+.drawer-footer :deep(.ep-button) {
+  margin-inline: 0;
+}
+.drawer-footer > :deep(.ep-button:first-of-type) {
+  grid-column: 2;
+}
+@media (width < 480px) {
+  .drawer-status {
+    grid-column: 1 / -1;
+  }
+  .drawer-footer :deep(.ep-button) {
+    min-height: 36px;
+  }
 }
 </style>

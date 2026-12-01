@@ -113,6 +113,7 @@ export default {
     mappedTable: "Mapped table",
     primaryKey: "Primary key column",
     displayColumn: "Display column (optional)",
+    missingColumn: "Column no longer available. Edit the concept to update the mapping.",
     from: "From concept",
     to: "To concept",
     cardinality: "Cardinality",
@@ -282,7 +283,8 @@ export default {
     passwordEditHint: "Re-enter the password when you change the URL, username or type",
     passwordKeepHint: "Leave blank to keep the current password",
     testFailed: "Connection test failed",
-    deleteConfirmMessage: 'Are you sure you want to delete data source "{name}"?',
+    deleteConfirmMessage:
+      'Delete data source "{name}"? Its imported tables, subject links, mapped concepts and affected concept relations will be removed. Metrics will lose those owning concepts.',
 
     // List Page
     createButton: "New Data Source",
@@ -908,7 +910,7 @@ export default {
       "Sync columns will update column definitions with the latest information from the database",
     syncColumnsOverwrite: "Overwrite existing descriptions with non-empty database comments",
     removeConfirm:
-      'Are you sure you want to remove table "{name}"? Related column information will also be deleted.',
+      'Remove table "{name}"? Its columns, subject links, mapped concepts and affected concept relations will be removed. Metrics will lose those owning concepts.',
     removeSuccess: "Removed successfully",
     removeFailed: "Failed to remove",
   },

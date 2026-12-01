@@ -5,6 +5,7 @@ meta:
 
 <script setup lang="ts">
 import { nextTick, onMounted, ref, computed } from "vue";
+import { useQueryClient } from "@tanstack/vue-query";
 import { useRoute, useRouter } from "vue-router";
 import { workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -23,11 +24,13 @@ import {
   type TableInfoVO,
 } from "~/api/tableinfo.ts";
 import { getSchemas, getTables, getDataSource, type TableVO } from "~/api/datasource.ts";
+import { relationColumnKeys } from "~/api/query-keys";
 import { formatDateTime } from "~/composables/datetime";
 import { useTableDensity } from "~/composables/responsiveTable";
 import { notifyError } from "~/api/http";
 
 const { t } = useI18n();
+const queryClient = useQueryClient();
 const { compactActions, compactColumns } = useTableDensity();
 
 const router = useRouter();
@@ -200,9 +203,11 @@ const syncDialogTable = ref<TableInfoVO | null>(null);
 const syncDialogOverwrite = ref(true);
 
 const confirmSyncColumns = async () => {
-  if (!syncDialogTable.value) return;
+  const table = syncDialogTable.value;
+  if (!table) return;
   try {
-    await syncColumns(datasourceId.value, syncDialogTable.value.id, syncDialogOverwrite.value);
+    await syncColumns(datasourceId.value, table.id, syncDialogOverwrite.value);
+    void queryClient.invalidateQueries(relationColumnKeys.forTable(table.id));
     ElMessage.success(t("tableInfo.syncSuccess"));
     syncDialogVisible.value = false;
   } catch (error) {

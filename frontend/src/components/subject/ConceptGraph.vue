@@ -5,7 +5,7 @@ import { Background, BaseEdge, Controls, Handle, MarkerType, Position, VueFlow }
 import type { Edge, Node } from "@xyflow/vue";
 import "@xyflow/vue/dist/style.css";
 import type { Concept, ConceptRelation } from "~/api/ontology";
-import { conceptEdgeLanes, conceptNeighborhood } from "./conceptGraphLogic";
+import { conceptEdgeHandles, conceptEdgeLanes, conceptNeighborhood } from "./conceptGraphLogic";
 import { nodeWidth, useRelationGraphLayout } from "./relationGraphLayout";
 
 const props = defineProps<{ concepts: Concept[]; relations: ConceptRelation[]; focus: string }>();
@@ -24,12 +24,19 @@ const links = computed(() =>
 const fields = new Map<string, string>();
 const { positionsFor } = useRelationGraphLayout((id) => [fields.get(id) ?? ""]);
 const nodes = ref<Node[]>([]);
+const nodePositions = computed(
+  () => new Map(nodes.value.map(({ id, position }) => [id, position])),
+);
 const lanes = computed(() => conceptEdgeLanes(links.value));
 const edges = computed<Edge[]>(() =>
   links.value.map((relation) => ({
     id: relation.id,
     source: relation.from_concept_id,
     target: relation.to_concept_id,
+    ...conceptEdgeHandles(
+      nodePositions.value.get(relation.from_concept_id),
+      nodePositions.value.get(relation.to_concept_id),
+    ),
     type: lanes.value.get(relation.id) ? "parallel" : "default",
     label: symbols[relation.cardinality],
     markerEnd: MarkerType.ArrowClosed,
@@ -129,7 +136,13 @@ watch(
       </template>
       <template #node-concept="{ id, data }">
         <div class="concept-node" :title="String(data.name)">
-          <Handle type="target" :position="Position.Left" />
+          <template
+            v-for="side in [Position.Left, Position.Right, Position.Top, Position.Bottom]"
+            :key="side"
+          >
+            <Handle :id="side" type="target" :position="side" />
+            <Handle :id="side" type="source" :position="side" />
+          </template>
           <button
             type="button"
             class="nodrag grid min-w-0 gap-1 text-start"
@@ -138,7 +151,6 @@ watch(
             <span class="truncate font-semibold">{{ data.name }}</span>
             <code class="truncate text-xs text-[var(--ink-secondary)]">{{ data.code }}</code>
           </button>
-          <Handle type="source" :position="Position.Right" />
         </div>
       </template>
     </VueFlow>
@@ -166,6 +178,9 @@ watch(
   border: 1px solid var(--stroke-strong);
   border-radius: var(--radius-control);
   background: var(--surface-default);
+}
+.concept-node :deep(.vue-flow__handle) {
+  opacity: 0;
 }
 :deep(.concept-focus .concept-node) {
   border-color: var(--brand-primary);

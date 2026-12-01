@@ -2,12 +2,35 @@ import { describe, expect, it } from "vitest";
 import type { Concept, ConceptRelation } from "~/api/ontology";
 import type { TableRelationVO } from "~/api/table-relation";
 import {
+  conceptEdgeHandles,
   conceptEdgeLanes,
   conceptNeighborhood,
   matchingTableRelations,
 } from "../conceptGraphLogic";
 
 describe("ontology graph", () => {
+  it("attaches links in both directions to the facing sides of the nodes", () => {
+    const left = { x: 0, y: 0 };
+    const right = { x: 320, y: 12 };
+    const below = { x: 0, y: 120 };
+    expect(conceptEdgeHandles(left, right)).toEqual({
+      sourceHandle: "right",
+      targetHandle: "left",
+    });
+    expect(conceptEdgeHandles(right, left)).toEqual({
+      sourceHandle: "left",
+      targetHandle: "right",
+    });
+    expect(conceptEdgeHandles(left, below)).toEqual({
+      sourceHandle: "bottom",
+      targetHandle: "top",
+    });
+    expect(conceptEdgeHandles(below, left)).toEqual({
+      sourceHandle: "top",
+      targetHandle: "bottom",
+    });
+  });
+
   it("allocates separate lanes to parallel and reverse links", () => {
     const relations = [
       { id: "first", from_concept_id: "a", to_concept_id: "b" },
