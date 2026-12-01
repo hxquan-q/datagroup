@@ -1,6 +1,5 @@
 export type AssistantReportSegment =
-  | { type: "markdown"; text: string }
-  | { type: "result"; index: number };
+  { type: "markdown"; text: string } | { type: "result"; index: number };
 
 const RESULT_MARKER = /^<!--\s*query_result\s*:\s*(\d+)\s*-->$/;
 const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
@@ -17,8 +16,8 @@ function fenceToken(line: string): FenceToken | undefined {
 function closesFence(token: FenceToken | undefined, fence: FenceToken) {
   return Boolean(
     token?.marker.startsWith(fence.marker[0]) &&
-      token.marker.length >= fence.marker.length &&
-      !token.info.trim(),
+    token.marker.length >= fence.marker.length &&
+    !token.info.trim(),
   );
 }
 
@@ -111,5 +110,8 @@ export function assistantReportPlainText(reply: string) {
     }
     lines.push(line);
   }
-  return lines.join("\n").trim().replaceAll(/\n{3,}/g, "\n\n");
+  return lines
+    .join("\n")
+    .trim()
+    .replaceAll(/\n{3,}/g, "\n\n");
 }

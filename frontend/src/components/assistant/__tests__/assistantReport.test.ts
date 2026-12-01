@@ -80,6 +80,8 @@ describe("assistant report segments", () => {
   });
 
   it("removes evidence markers from plain copied text", () => {
-    expect(assistantReportPlainText("结论。\n<!-- query_result:1 -->\n建议。")).toBe("结论。\n\n建议。");
+    expect(assistantReportPlainText("结论。\n<!-- query_result:1 -->\n建议。")).toBe(
+      "结论。\n\n建议。",
+    );
   });
 });

@@ -41,4 +41,3 @@ const segments = computed(() => splitAssistantReport(props.reply, props.results.
     </template>
   </div>
 </template>
-
