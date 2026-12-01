@@ -794,8 +794,7 @@ export default {
     createSuccess: "Table relation created successfully",
     updateSuccess: "Table relation updated successfully",
     deleteSuccess: "Table relation deleted successfully",
-    deleteConfirm:
-      "Delete this table relation? Concept relations that use it will also be deleted.",
+    deleteConfirm: "Delete this table relation?",
   },
 
   semantic: {
