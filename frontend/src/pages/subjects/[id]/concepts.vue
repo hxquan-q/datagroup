@@ -114,6 +114,7 @@ watch(
 watch(
   concepts,
   (items) => {
+    if (!items.length) view.value = "detail";
     if (!active.value) selected.value = items[0]?.id ?? "";
     if (focus.value && !conceptById.value.has(focus.value)) focus.value = "";
   },
