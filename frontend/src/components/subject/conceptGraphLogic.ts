@@ -34,6 +34,20 @@ export function tableRelationLabel(relation: TableRelationVO) {
   return `${relation.fact_table_name || relation.fact_table_id}.${relation.fact_column} → ${relation.dimension_table_name || relation.dimension_table_id}.${relation.dimension_column}`;
 }
 
+type Point = { x: number; y: number };
+
+export function conceptEdgeHandles(source?: Point, target?: Point) {
+  if (source && target) {
+    if (source.x > target.x) return { sourceHandle: "left", targetHandle: "right" };
+    if (source.x === target.x && source.y !== target.y) {
+      return source.y < target.y
+        ? { sourceHandle: "bottom", targetHandle: "top" }
+        : { sourceHandle: "top", targetHandle: "bottom" };
+    }
+  }
+  return { sourceHandle: "right", targetHandle: "left" };
+}
+
 export function conceptEdgeLanes(relations: readonly ConceptRelation[]) {
   const groups = new Map<string, ConceptRelation[]>();
   for (const relation of relations) {
