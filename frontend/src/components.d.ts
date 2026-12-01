@@ -112,6 +112,7 @@ declare module 'vue' {
     MetricList: typeof import('./components/subject/MetricList.vue')['default']
     MetricWizard: typeof import('./components/subject/MetricWizard.vue')['default']
     OntologyEditorDrawer: typeof import('./components/subject/OntologyEditorDrawer.vue')['default']
+    OntologyTemplateDrawer: typeof import('./components/subject/OntologyTemplateDrawer.vue')['default']
     ParameterInput: typeof import('./components/mcp-service/ParameterInput.vue')['default']
     ParameterizedSqlParams: typeof import('./components/mcp-service/tool-test/params/ParameterizedSqlParams.vue')['default']
     PlaygroundTab: typeof import('./components/mcp-service/PlaygroundTab.vue')['default']

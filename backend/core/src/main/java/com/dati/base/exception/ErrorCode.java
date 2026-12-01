@@ -71,6 +71,8 @@ public enum ErrorCode {
     SM_ONTOLOGY_CARDINALITY_CONFLICT("SM028", 409, "{0}: concept cardinality conflicts with the physical join ({1})"),
     SM_ONTOLOGY_METRIC_FACT_MISMATCH("SM029", 409, "{0}: the owning concept does not map to the metric fact table"),
     SM_ONTOLOGY_DIMENSION_UNMAPPED("SM030", 409, "{0}: no concept maps dimension {1}"),
+    SM_ONTOLOGY_TEMPLATE_NOT_FOUND("SM031", 404, "Ontology template not found: {0}"),
+    SM_ONTOLOGY_IMPORT_INVALID("SM032", 400, "Invalid ontology template import selection: {0}"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

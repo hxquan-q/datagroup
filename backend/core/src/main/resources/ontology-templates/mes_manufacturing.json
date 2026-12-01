@@ -1,0 +1,128 @@
+{
+  "key": "mes_manufacturing",
+  "name": "MES 制造业本体",
+  "description": "面向 MES 制造场景的轻量本体模板：工单、过站记录、站点、车间、物料五个核心概念及其类型化关系。表名与列名按常见 MES 命名（如 t_mo.F_id）给出，导入时按主题内实际表进行匹配。",
+  "concepts": [
+    {
+      "code": "work_order",
+      "name": "工单",
+      "definition": "制造工单，描述一次产品的生产任务，关联产品物料、车间和工艺路线。",
+      "synonyms": [
+        "MO",
+        "生产工单",
+        "工单号"
+      ],
+      "table_name": "t_mo",
+      "primary_key_column": "F_id",
+      "display_column": "FCode"
+    },
+    {
+      "code": "pass_station",
+      "name": "过站记录",
+      "definition": "产品条码在某一站点的一次过站流转记录，是质量与产能分析的事实来源。",
+      "synonyms": [
+        "过站",
+        "流转记录",
+        "站点记录"
+      ],
+      "table_name": "t_mes_passstaion",
+      "primary_key_column": "F_id",
+      "display_column": "FBarcode"
+    },
+    {
+      "code": "station",
+      "name": "站点",
+      "definition": "产线上的工序站点（工位），过站记录按站点归集产量与质量。",
+      "synonyms": [
+        "工位",
+        "测试站",
+        "站点"
+      ],
+      "table_name": "t_mes_station",
+      "primary_key_column": "F_id",
+      "display_column": "FName"
+    },
+    {
+      "code": "workshop",
+      "name": "车间",
+      "definition": "生产车间，工单和过站记录按车间归集分析。",
+      "synonyms": [
+        "生产车间",
+        "车间"
+      ],
+      "table_name": "t_mes_workshop",
+      "primary_key_column": "F_id",
+      "display_column": "FName"
+    },
+    {
+      "code": "material",
+      "name": "物料",
+      "definition": "产品物料（BOM 物料），工单与过站记录通过物料维度归集。",
+      "synonyms": [
+        "BOM 物料",
+        "产品物料",
+        "物料"
+      ],
+      "table_name": "t_material",
+      "primary_key_column": "F_id",
+      "display_column": "FName"
+    }
+  ],
+  "relations": [
+    {
+      "from_code": "work_order",
+      "to_code": "pass_station",
+      "name": "工单包含过站记录",
+      "cardinality": "ONE_TO_MANY",
+      "definition": "一个工单在生产过程中产生多条过站记录。",
+      "tables": [
+        "t_mo",
+        "t_mes_passstaion"
+      ]
+    },
+    {
+      "from_code": "pass_station",
+      "to_code": "station",
+      "name": "过站发生在站点",
+      "cardinality": "MANY_TO_ONE",
+      "definition": "多条过站记录发生在同一个站点。",
+      "tables": [
+        "t_mes_passstaion",
+        "t_mes_station"
+      ]
+    },
+    {
+      "from_code": "pass_station",
+      "to_code": "material",
+      "name": "过站涉及物料",
+      "cardinality": "MANY_TO_ONE",
+      "definition": "过站记录对应的产品物料。",
+      "tables": [
+        "t_mes_passstaion",
+        "t_material"
+      ]
+    },
+    {
+      "from_code": "work_order",
+      "to_code": "workshop",
+      "name": "工单归属车间",
+      "cardinality": "MANY_TO_ONE",
+      "definition": "多个工单归属同一个车间。",
+      "tables": [
+        "t_mo",
+        "t_mes_workshop"
+      ]
+    },
+    {
+      "from_code": "work_order",
+      "to_code": "material",
+      "name": "工单对应产品物料",
+      "cardinality": "MANY_TO_ONE",
+      "definition": "工单生产的产品对应一个物料。",
+      "tables": [
+        "t_mo",
+        "t_material"
+      ]
+    }
+  ]
+}
