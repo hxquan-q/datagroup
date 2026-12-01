@@ -364,7 +364,8 @@ export default {
     noSubject: "No subjects yet",
     noTables: "No linked tables",
     noTerms: "No terms yet",
-    removeTableConfirm: 'Are you sure you want to remove table "{name}"?',
+    removeTableConfirm:
+      'Remove table "{name}" from this subject? Mapped concepts and affected concept relations will be deleted, and those concepts will be cleared from metrics.',
     removeTermConfirm: 'Are you sure you want to delete term "{name}"?',
     removeRelationConfirm: "Are you sure you want to remove this link?",
 
@@ -791,7 +792,8 @@ export default {
     createSuccess: "Table relation created successfully",
     updateSuccess: "Table relation updated successfully",
     deleteSuccess: "Table relation deleted successfully",
-    deleteConfirm: "Delete this table relation?",
+    deleteConfirm:
+      "Delete this table relation? Concept relations that use it will also be deleted.",
   },
 
   semantic: {

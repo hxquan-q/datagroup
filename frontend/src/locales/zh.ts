@@ -356,7 +356,8 @@ export default {
     noSubject: "暂无主题",
     noTables: "暂无关联表",
     noTerms: "暂无术语",
-    removeTableConfirm: "确定要移除表「{name}」吗？",
+    removeTableConfirm:
+      "从主题中移除表「{name}」？映射到该表的概念和受影响的概念关系将被删除，指标上的相关所属概念也将清除。",
     removeTermConfirm: "确定要删除术语「{name}」吗？",
     removeRelationConfirm: "确定要移除该关联吗？",
 
@@ -755,7 +756,7 @@ export default {
     createSuccess: "表关系创建成功",
     updateSuccess: "表关系更新成功",
     deleteSuccess: "表关系删除成功",
-    deleteConfirm: "确定删除该表关系吗？",
+    deleteConfirm: "删除该表关系？引用它的概念关系也将被删除。",
   },
 
   semantic: {
