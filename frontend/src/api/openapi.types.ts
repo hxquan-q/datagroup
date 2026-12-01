@@ -1763,6 +1763,7 @@ export interface components {
             measure_expression?: string;
             numerator_expression?: string;
             denominator_expression?: string;
+            /** @description Omit to keep the existing first-pass rule. Explicit null or an empty object clears it. */
             first_pass_dedup?: components["schemas"]["FirstPassDedup"];
             permission_dimension?: string;
             fact_schema?: string;
@@ -2058,8 +2059,37 @@ export interface components {
             updated?: number;
             codes?: string[];
         };
-        Preview: {
+        DbtImportPreviewRequest: {
             yaml: string;
+        };
+        Binding: {
+            field?: string;
+            table_id?: string;
+            schema?: string;
+            table?: string;
+            column?: string;
+        };
+        Issue: {
+            code?: string;
+            reference?: string;
+            reason?: string;
+        };
+        Item: {
+            id?: string;
+            /** @enum {string} */
+            kind?: "MODEL" | "METRIC" | "RELATION";
+            name?: string;
+            /** @enum {string} */
+            status?: "BOUND" | "NEW" | "UPDATE" | "CONFLICT" | "UNBOUND" | "UNSUPPORTED";
+            existing_id?: string;
+            /** Format: int32 */
+            existing_revision?: number;
+            bindings?: components["schemas"]["Binding"][];
+            issues?: components["schemas"]["Issue"][];
+        };
+        Preview: {
+            token?: string;
+            items?: components["schemas"]["Item"][];
         };
         Apply: {
             yaml: string;
@@ -4748,7 +4778,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Preview"];
+                "application/json": components["schemas"]["DbtImportPreviewRequest"];
             };
         };
         responses: {

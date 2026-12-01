@@ -4,6 +4,7 @@ import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.FirstPassDedup;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.dati.semantic.domain.model.MetricParameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -40,6 +41,7 @@ public class UpdateMetricRequest {
     private String measureExpression;
     private String numeratorExpression;
     private String denominatorExpression;
+    @Schema(description = "Omit to keep the existing first-pass rule. Explicit null or an empty object clears it.")
     private FirstPassDedup firstPassDedup;
     private String permissionDimension;
 
