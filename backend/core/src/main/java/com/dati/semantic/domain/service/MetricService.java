@@ -195,7 +195,9 @@ public class MetricService {
 
     private void validateFirstPass(FirstPassDedup rule, String table, String measure, String numerator,
                                    String denominator, String permissionDimension, String sourceId) {
-        if (rule == null) return;
+        if (rule == null) {
+            return;
+        }
         boolean hasRatio = numerator != null && !numerator.isBlank() && denominator != null && !denominator.isBlank();
         if (table == null || table.isBlank() || (!hasRatio && (measure == null || measure.isBlank()))) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "first_pass_dedup requires a structured metric");

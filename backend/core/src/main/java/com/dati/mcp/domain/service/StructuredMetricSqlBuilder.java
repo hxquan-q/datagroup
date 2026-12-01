@@ -291,7 +291,9 @@ final class StructuredMetricSqlBuilder {
 
     private static String firstPassFact(McpServiceSnapshot.MetricDraft metric, String factTable) {
         var rule = metric.firstPassDedup();
-        if (rule == null) return factTable;
+        if (rule == null) {
+            return factTable;
+        }
         try {
             rule.validate();
         } catch (IllegalArgumentException e) {

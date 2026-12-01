@@ -80,7 +80,9 @@ class QueryMetricExecutorTest {
                   (6, 'returning', 2, '2026-01-02 12:00:00', 1)
                 """);
             try (var prepared = connection.prepareStatement(sql.sql())) {
-                for (int i = 0; i < sql.bindings().size(); i++) prepared.setObject(i + 1, sql.bindings().get(i).value());
+                for (int i = 0; i < sql.bindings().size(); i++) {
+                    prepared.setObject(i + 1, sql.bindings().get(i).value());
+                }
                 try (var rows = prepared.executeQuery()) {
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getInt(1)).isEqualTo(10);

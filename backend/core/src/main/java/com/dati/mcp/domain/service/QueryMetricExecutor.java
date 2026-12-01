@@ -81,7 +81,9 @@ public class QueryMetricExecutor implements ToolExecutor {
         });
         boolean temporalWindow = structured && (trend || StructuredMetricSqlBuilder.hasTimeWindow(metric, argumentsWithDefaults));
         if (structured) {
-            if (metric.firstPassDedup() != null) trendTime.requireFirstPassSupport(metric);
+            if (metric.firstPassDedup() != null) {
+                trendTime.requireFirstPassSupport(metric);
+            }
             enforceRowPermission(metric, argumentsWithDefaults);
             if (trend) StructuredMetricSqlBuilder.requireTrendGrain(metric, args);
             String mysqlZone = trend ? StructuredMetricSqlBuilder.mysqlTimeZone(metric, args) : null;
