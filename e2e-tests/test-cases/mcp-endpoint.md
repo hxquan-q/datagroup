@@ -162,15 +162,15 @@
 
 ---
 
-## TC-END-012 工具发现：公开 prebuilt 集合与治理工具缺席
+## TC-END-012 工具发现：治理工具缺席与 inputSchema 契约
 **级别：** P0
 **前置：** 已登录，已发布服务（数据范围绑定种子数据源）
 
 1. 发送 `tools/list`（无 params）
 2. 验证响应：
-   - 状态码 200；`result.tools` 中 prebuilt 部分**恰好**为 4 个查询类工具，顺序确定：`search_tables_and_terms` → `get_table_schema` → `list_tables_and_terms` → `execute_sql`，其后为自定义工具（按 name 字母序）
-   - 治理工具 `update_table_metadata`/`update_column_metadata`/`upsert_business_term` **不在**列表中（内部工具，见前置约定）
-   - 每个 prebuilt 的 `inputSchema` 为对象，`properties`/`required` 与工具契约一致；PARAMETERIZED_SQL 自定义工具的 schema `properties`/`required` 与其 `parameters` 一致
+   - 状态码 200；`result.tools` 中**不含**治理工具 `update_table_metadata`/`update_column_metadata`/`upsert_business_term`（内部工具，见前置约定）
+   - 其余工具集合与排序契约同 TC-END-002（prebuilt 在前、custom 按 name 字母序）；每个 prebuilt 含 `title`
+   - 每个工具的 `inputSchema` 为对象；PARAMETERIZED_SQL 自定义工具的 schema `properties`/`required` 与其 `parameters` 一致
 
 ---
 
@@ -179,8 +179,8 @@
 **前置：** 已登录，已发布服务（数据范围绑定种子数据源）
 
 > 治理工具（UPDATE_TABLE_INFO / UPDATE_COLUMN_INFO / UPSERT_TERM）自 #103 起为内部工具，
-> MCP `tools/call` 不再执行它们：一律按未知工具拒绝（JSON-RPC error）。元数据写入的
-> 业务语义由平台管理端 API 用例覆盖，本用例只锁定 MCP 对外契约。
+> MCP `tools/call` 不再执行它们：一律按未知工具拒绝（JSON-RPC error）。元数据治理经平台管理端
+> REST API 完成，本用例只锁定 MCP 对外契约。
 
 1. 对每个治理工具名发送 `tools/call`：params `{name: "<tool>", arguments: {}}`，`<tool>` 依次为 `update_table_metadata`、`update_column_metadata`、`upsert_business_term`
    - 三次调用状态码均为 200；响应均为 JSON-RPC error：`error.code` == -32602（INVALID_PARAMS），`error.message` 含 `Unknown tool: <tool>`；无 `result` 字段
