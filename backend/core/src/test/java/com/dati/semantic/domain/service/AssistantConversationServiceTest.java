@@ -2,6 +2,8 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.repository.po.AssistantMessagePO.Feedback;
@@ -31,6 +33,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @DataJpaTest
 @ActiveProfiles("test")
@@ -48,6 +51,8 @@ class AssistantConversationServiceTest {
     private jakarta.persistence.EntityManager entityManager;
     @MockitoBean
     private AssistantChatService chat;
+    @MockitoBean
+    private PermissionService permissions;
 
     @Test
     void proposalDecisionsUseTheStoredChangeAndKeepApplicationAudit() {
@@ -78,6 +83,8 @@ class AssistantConversationServiceTest {
         var query = new QueryReference("query", "service", Map.of("metric", "m1", "arguments", Map.of("line", "L1")));
         var artifacts = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")),
             List.of(new QueryResult(List.of("yield"), List.of(List.of(17)), false)), List.of(query));
+        when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(true);
+        when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(true);
         assertThat(service.finish("alice", first, new ChatReply("Found yield", List.of(), true, artifacts, AssistantTrace.EMPTY)).turn().artifacts())
             .isEqualTo(artifacts.forClient());
         entityManager.flush();
@@ -99,6 +106,24 @@ class AssistantConversationServiceTest {
         var second = service.start("alice", conversation.id(), "Inspect it", false, null, null, TIMEOUT);
         assertThat(second.history()).extracting(message -> message.get("content"))
             .containsExactly("Find yield", "Found yield", "Inspect it");
+    }
+
+    @Test
+    void revokedEvidenceAccessHidesPersistedRowsButKeepsQueryReferences() {
+        var conversation = service.create("alice");
+        var turn = service.start("alice", conversation.id(), "Find yield", false, null, null, TIMEOUT);
+        var query = new QueryReference("query", "service", Map.of("metric", "m1"));
+        var artifacts = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")),
+            List.of(new QueryResult(List.of("yield"), List.of(List.of(17)), false)), List.of(query));
+        service.finish("alice", turn, new ChatReply("Found yield", List.of(), true, artifacts, AssistantTrace.EMPTY));
+        when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(false);
+        when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(true);
+
+        assertThat(service.read("alice", conversation.id()).turns().getFirst().artifacts())
+            .satisfies(view -> {
+                assertThat(view.results()).isEmpty();
+                assertThat(view.queries()).hasSize(1);
+            });
     }
 
     @Test

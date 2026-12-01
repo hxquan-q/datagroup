@@ -6,6 +6,12 @@ import java.util.Map;
 public record AssistantArtifacts(List<Source> sources, List<QueryResult> results, List<QueryReference> queries) {
     public static final AssistantArtifacts EMPTY = new AssistantArtifacts(List.of(), List.of(), List.of());
 
+    public AssistantArtifacts {
+        sources = sources == null ? List.of() : sources;
+        results = results == null ? List.of() : results;
+        queries = queries == null ? List.of() : queries;
+    }
+
     public Persisted persisted() {
         return persisted(AssistantTrace.EMPTY);
     }
@@ -20,6 +26,13 @@ public record AssistantArtifacts(List<Source> sources, List<QueryResult> results
 
     public record Persisted(List<Source> sources, List<QueryResult> results,
                             List<QueryReference> queries, AssistantTrace trace) {
+        public Persisted {
+            sources = sources == null ? List.of() : sources;
+            results = results == null ? List.of() : results;
+            queries = queries == null ? List.of() : queries;
+            trace = trace == null ? AssistantTrace.EMPTY : trace;
+        }
+
         public AssistantArtifacts view() {
             return new AssistantArtifacts(sources, results, queries).forClient();
         }
