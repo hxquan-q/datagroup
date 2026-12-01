@@ -46,7 +46,7 @@ This guide walks you through setting up and running XIAOAI locally for developme
 
 ### Out-of-the-Box Dev Profile Defaults
 The development environment activates `spring.profiles.active=dev` by default:
-- **PostgreSQL metadata database**: Defaults to `jdbc:postgresql://127.0.0.1:5432/dati`, username `dati`, and the local-only password in `.env.example`. Flyway migrates the schema at startup; Hibernate validates it. Automated tests use in-memory H2.
+- **PostgreSQL metadata database**: Defaults to `jdbc:postgresql://127.0.0.1:5432/dati` and username `dati`; there is no default password. Flyway migrates the schema at startup; Hibernate validates it. Automated tests use in-memory H2.
 - **API Documentation (Swagger)**: Available at `http://localhost:8085/swagger-ui.html`.
 - **Security & Admin**: `application-dev.yaml` ships a local-only `JWT_SECRET` default (so dev tokens survive restarts; unset `JWT_SECRET` in any other profile makes startup fail). Default admin identifier is `admin` (`ADMIN_USERS=admin`).
 - **MCP Endpoint**: `dati.mcp.endpoint-base-url` automatically resolves to `http://localhost:8085`.
@@ -65,7 +65,7 @@ Before starting the backend, verify `backend/app/src/main/resources/application-
    - **Default Behavior**: Password is empty by default, pairing with the no-auth Docker command above. **No configuration changes needed to start.**
 
 2. **Overriding the Metadata Connection (Optional)**
-   - If you change the PostgreSQL port, database, or credentials in `.env`, export the matching `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` before starting Maven or the IDE. Maven does not read the Compose `.env` file.
+   - If you change the PostgreSQL port, database, or username, also set the matching `SPRING_DATASOURCE_URL` and `SPRING_DATASOURCE_USERNAME` in the backend process environment.
 
 3. **Elasticsearch Wire Logging (Optional)**
    - To inspect raw Elasticsearch DSL queries and HTTP wire traffic, uncomment:
@@ -76,7 +76,7 @@ Before starting the backend, verify `backend/app/src/main/resources/application-
      ```
 
 ### Starting the Backend
-From the repository root, prepare `.env` as shown in the README. For local development, keep the template's PostgreSQL settings, then run `docker compose up -d --wait postgres`. Set `ADMIN_PASSWORD` in the backend process environment if you need to bootstrap an administrator for API or UI access.
+From the repository root, set `POSTGRES_PASSWORD` in `.env` and run `docker compose up -d --wait postgres`. Set the same password as `SPRING_DATASOURCE_PASSWORD` in the Maven or IDE process environment; Maven does not read the Compose `.env` file. Set `ADMIN_PASSWORD` in the backend process environment if you need to bootstrap an administrator for API or UI access.
 
 - **Via IDE (Recommended)**: Run the `com.dati.DatIApplication` main class.
 - **Via CLI**:

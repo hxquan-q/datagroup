@@ -45,7 +45,7 @@ Edit `.env` and fill in the required secrets:
 - `JWT_SECRET`: Secret key for signing tokens (random string, minimum 32 characters).
 - `ADMIN_PASSWORD`: Initial password for the administrator created on an empty database.
 - `SPRING_ELASTICSEARCH_PASSWORD`: Password for Elasticsearch authentication.
-- `POSTGRES_PASSWORD`: Database password. Replace the template's development password before deployment.
+- `POSTGRES_PASSWORD`: Required for bundled PostgreSQL. The PostgreSQL container refuses to initialize an empty data directory without a password. Leave blank when starting the app without this service.
 
 ### 2. Start Services
 ```bash

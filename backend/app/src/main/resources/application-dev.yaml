@@ -2,7 +2,7 @@ spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5432/dati}
     username: ${SPRING_DATASOURCE_USERNAME:dati}
-    password: ${SPRING_DATASOURCE_PASSWORD:dati_dev_only}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
   elasticsearch:
     uris: ${SPRING_ELASTICSEARCH_URIS:http://localhost:9200}
     username: ${SPRING_ELASTICSEARCH_USERNAME:elastic}

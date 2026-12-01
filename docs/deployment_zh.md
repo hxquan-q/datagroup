@@ -44,7 +44,7 @@ cp .env.example .env
 - `JWT_SECRET`：Token 签名密钥（不少于 32 字符的随机字符串）。
 - `ADMIN_PASSWORD`：首次启动空库时创建管理员的初始密码。
 - `SPRING_ELASTICSEARCH_PASSWORD`：Elasticsearch 访问密码。
-- `POSTGRES_PASSWORD`：数据库密码，部署前请替换模板中的开发密码。
+- `POSTGRES_PASSWORD`：使用内置 PostgreSQL 时必填。未设置密码时，PostgreSQL 容器拒绝初始化空数据目录。不启动该服务时可留空。
 
 ### 2. 启动服务
 ```bash

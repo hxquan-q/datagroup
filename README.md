@@ -81,11 +81,14 @@ Open `http://localhost:8085` and sign in with `admin` and the `ADMIN_PASSWORD` c
 Prerequisites: **Java 21**, **Maven 3.9+**, **Node.js 24+**, and **pnpm 12+**. Semantic search defaults to `embedded` and needs no Elasticsearch server. Set `XIAOAI_SEARCH_ENGINE=elasticsearch` to use Elasticsearch 9.5.5. See the [Local Development Guide](docs/development.md).
 
 ```bash
-# Backend: prepare .env as above; keep the template's PostgreSQL settings for local defaults
+# Backend: prepare .env as above and keep the default PostgreSQL host port, DB, and user
 docker compose up -d --wait postgres
 mvn -DskipTests install                   # From repo root, before the first app run
 cd backend
 mvn test                                  # Uses in-memory H2
+# At the prompt, enter the same password you set as POSTGRES_PASSWORD in .env
+read -rsp 'PostgreSQL password: ' SPRING_DATASOURCE_PASSWORD; echo
+export SPRING_DATASOURCE_PASSWORD
 mvn -pl app spring-boot:run
 
 # Frontend: install / dev server (port 5173) / quality gates

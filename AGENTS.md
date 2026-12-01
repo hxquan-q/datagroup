@@ -29,7 +29,7 @@ cd backend
 mvn test                                  # Run all tests across modules (H2 metadata)
 mvn -pl core -Dtest=ClassName#MethodName test # Run specific test in module
 mvn -B -DskipTests package                # Build all modules without tests
-mvn -pl app spring-boot:run               # Run app (port 8085)
+mvn -pl app spring-boot:run               # Run app (port 8085), with SPRING_DATASOURCE_PASSWORD set per README
 scripts/fetch-openapi.sh                  # Regenerate docs/api/openapi.json + skill snapshot (backend must be running)
 scripts/set-version.sh <version>          # Bump version across all modules (backend POMs, frontend, SpringDoc, OpenAPI)
 ```

@@ -81,11 +81,14 @@ docker compose up -d --build
 环境要求：**Java 21**、**Maven 3.9+**、**Node.js 24+**、**pnpm 12+**。语义检索默认使用 `embedded`，无需 Elasticsearch 服务；设置 `XIAOAI_SEARCH_ENGINE=elasticsearch` 可使用 Elasticsearch 9.5.5。详见 [本地开发指南](docs/development_zh.md)。
 
 ```bash
-# 后端：按上文准备 .env；本地开发可保留模板中的 PostgreSQL 配置
+# 后端：按上文准备 .env；保留默认的 PostgreSQL 宿主机端口、库名和用户名
 docker compose up -d --wait postgres
 mvn -DskipTests install                   # 首次启动前从仓库根目录安装 Maven 多模块依赖
 cd backend
 mvn test                                  # 使用内存 H2
+# 在提示符处输入 .env 中设置的 POSTGRES_PASSWORD
+read -rsp 'PostgreSQL password: ' SPRING_DATASOURCE_PASSWORD; echo
+export SPRING_DATASOURCE_PASSWORD
 mvn -pl app spring-boot:run
 
 # 前端：安装依赖 / 启动开发服务（端口 5173）/ 质量检查
