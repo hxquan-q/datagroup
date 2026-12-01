@@ -25,6 +25,7 @@ import ChatTranscript from "~/components/chat/ChatTranscript.vue";
 import type { ChatArtifact } from "~/components/chat/rich/chatArtifact";
 import { useAssistantChat } from "~/composables/useAssistantChat";
 import { useAuthStore } from "~/stores/auth";
+import { assistantReportPlainText } from "~/components/assistant/assistantReport";
 import { copyToClipboard } from "~/utils/clipboard";
 
 const ChatArtifactPanel = defineAsyncComponent(
@@ -300,7 +301,7 @@ async function closePreview() {
 }
 
 async function copyReply(turn: AssistantTurn) {
-  if (turn.reply && (await copyToClipboard(turn.reply))) {
+  if (turn.reply && (await copyToClipboard(assistantReportPlainText(turn.reply)))) {
     ElMessage.success(t("assistantChat.copiedReply"));
   } else ElMessage.error(t("assistantChat.copyFailed"));
 }
