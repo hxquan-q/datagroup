@@ -45,9 +45,8 @@ This guide walks you through setting up and running XIAOAI locally for developme
 ## Backend Startup & Configuration
 
 ### Out-of-the-Box Dev Profile Defaults
-The development environment activates `spring.profiles.active=dev` by default, offering zero-configuration local setup:
-- **H2 File Database**: Stores platform metadata at `${user.dir}/db/dati`. Flyway applies schema migrations at startup and Hibernate validates the schema. **No MySQL installation required.**
-- **H2 Web Console**: Enabled by default at `http://localhost:8085/h2-console/dati` (JDBC URL: `jdbc:h2:file:./db/dati`, Username: `sa`, Password: leave blank; click "Connect" directly).
+The development environment activates `spring.profiles.active=dev` by default:
+- **PostgreSQL metadata database**: Defaults to `jdbc:postgresql://127.0.0.1:5432/dati`, username `dati`, and the local-only password in `.env.example`. Flyway migrates the schema at startup; Hibernate validates it. Automated tests use in-memory H2.
 - **API Documentation (Swagger)**: Available at `http://localhost:8085/swagger-ui.html`.
 - **Security & Admin**: `application-dev.yaml` ships a local-only `JWT_SECRET` default (so dev tokens survive restarts; unset `JWT_SECRET` in any other profile makes startup fail). Default admin identifier is `admin` (`ADMIN_USERS=admin`).
 - **MCP Endpoint**: `dati.mcp.endpoint-base-url` automatically resolves to `http://localhost:8085`.
@@ -65,8 +64,8 @@ Before starting the backend, verify `backend/app/src/main/resources/application-
    ```
    - **Default Behavior**: Password is empty by default, pairing with the no-auth Docker command above. **No configuration changes needed to start.**
 
-2. **Switching to External Database (Optional)**
-   - The current default H2 driver and dialect are set directly in `application-dev.yaml`. For MySQL or PostgreSQL development, change `spring.datasource.driver-class-name` and `spring.jpa.database-platform` to the matching vendor values. When using the `prod` profile, set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, and `SPRING_JPA_DATABASE_PLATFORM`.
+2. **Overriding the Metadata Connection (Optional)**
+   - If you change the PostgreSQL port, database, or credentials in `.env`, export the matching `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` before starting Maven or the IDE. Maven does not read the Compose `.env` file.
 
 3. **Elasticsearch Wire Logging (Optional)**
    - To inspect raw Elasticsearch DSL queries and HTTP wire traffic, uncomment:
@@ -77,9 +76,12 @@ Before starting the backend, verify `backend/app/src/main/resources/application-
      ```
 
 ### Starting the Backend
+From the repository root, prepare `.env` as shown in the README. For local development, keep the template's PostgreSQL settings, then run `docker compose up -d --wait postgres`. Set `ADMIN_PASSWORD` in the backend process environment if you need to bootstrap an administrator for API or UI access.
+
 - **Via IDE (Recommended)**: Run the `com.dati.DatIApplication` main class.
 - **Via CLI**:
   ```bash
+  mvn -DskipTests install
   cd backend
   mvn -pl app spring-boot:run
   ```

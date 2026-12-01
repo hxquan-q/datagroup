@@ -217,7 +217,7 @@ permissionService.requireMcpService(servicePO, Permission.EDIT); // PO overload 
 
 ## Key Rules
 
-- **Metadata schema**: Flyway starts at V1 on an empty database. Add a new versioned Flyway migration for every schema change. Update the appropriate vendor locations when SQL differs; never edit a released migration. Hibernate uses `ddl-auto=validate`.
+- **Metadata schema**: PostgreSQL is the dev and Compose default. After configuring `.env` per the README, start it from the repo root with `docker compose up -d --wait postgres` before running `mvn -pl app spring-boot:run` from `backend/`. Tests use in-memory H2. Flyway starts at V1 on an empty database; add a new versioned migration for every schema change, using vendor locations where SQL differs. Never edit a released migration. Hibernate uses `ddl-auto=validate`.
 - **English only in code artifacts**: Log messages (`@Slf4j`), test `@DisplayName`, and code comments use English. Chinese is allowed only in user-facing text (i18n messages, PRD docs).
 - **Naming**: `PascalCase` classes, `camelCase` methods, `lowercase` packages.
 - **Braces**: Always use braces `{}` for `if` / `for` / `while` blocks, even for single statements. One-liners are not allowed.
