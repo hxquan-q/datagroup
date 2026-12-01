@@ -7,18 +7,24 @@ import type { ChatArtifact } from "./rich/chatArtifact";
 
 const ChatRichResponse = defineAsyncComponent(() => import("./rich/ChatRichResponse.vue"));
 
-const props = defineProps<{
+interface Props {
   id: string;
   reply: string;
   results: AssistantResult[];
   question?: string;
-}>();
-const emit = defineEmits<{ preview: [artifact: ChatArtifact] }>();
+}
+
+interface Emits {
+  (e: "preview", artifact: ChatArtifact): void;
+}
+
+const props = defineProps<Props>();
+const emit = defineEmits<Emits>();
 const segments = computed(() => splitAssistantReport(props.reply, props.results.length));
 </script>
 
 <template>
-  <div class="chat-report-answer">
+  <div class="grid min-w-0 gap-3">
     <template v-for="(segment, index) in segments" :key="index">
       <ChatRichResponse
         v-if="segment.type === 'markdown'"
@@ -28,7 +34,7 @@ const segments = computed(() => splitAssistantReport(props.reply, props.results.
       />
       <AssistantQueryResult
         v-else
-        class="report-evidence"
+        class="my-0.5"
         :result="results[segment.index]"
         :question="question"
       />
@@ -36,18 +42,3 @@ const segments = computed(() => splitAssistantReport(props.reply, props.results.
   </div>
 </template>
 
-<style scoped>
-.chat-report-answer {
-  display: grid;
-  min-width: 0;
-  gap: 12px;
-}
-
-.chat-report-answer > :first-child {
-  margin-block-start: 0;
-}
-
-.report-evidence {
-  margin-block: 2px;
-}
-</style>
