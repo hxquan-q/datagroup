@@ -379,6 +379,10 @@ public class AssistantChatService {
         String targetId = args.path("target_id").asText("");
         String field = args.path("field").asText("");
         String value = args.path("proposed_value").asText("");
+        if ("metric".equals(kind) && "first_pass_dedup".equals(field)
+            && (args.path("proposed_value").isNull() || "null".equals(value.trim()))) {
+            value = "{}";
+        }
         String reason = args.path("reason").asText("");
         if (value.isBlank()) {
             return "{\"error\": \"proposed_value must not be blank\"}";
@@ -447,7 +451,12 @@ public class AssistantChatService {
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, proposal.targetId()));
             permissionService.requireSubject(po.getSubjectId(), Permission.EDIT);
             requireCurrent(proposal, metricVersion(po), metricField(po, proposal.field()));
-            if (metricField(po, proposal.field()).equals(proposal.proposedValue())) {
+            String proposedValue = proposal.proposedValue();
+            if ("first_pass_dedup".equals(proposal.field())
+                && (proposedValue == null || "null".equals(proposedValue.trim()))) {
+                proposedValue = "{}";
+            }
+            if (metricField(po, proposal.field()).equals(proposedValue)) {
                 return "already_applied";
             }
             Metric patch = new Metric();
@@ -467,7 +476,7 @@ public class AssistantChatService {
                 case "time_field" -> patch.setTimeField(proposal.proposedValue());
                 case "numerator_expression" -> patch.setNumeratorExpression(proposal.proposedValue());
                 case "denominator_expression" -> patch.setDenominatorExpression(proposal.proposedValue());
-                case "first_pass_dedup" -> patch.setFirstPassDedup(JsonUtils.fromJson(proposal.proposedValue(), FirstPassDedup.class));
+                case "first_pass_dedup" -> patch.setFirstPassDedup(JsonUtils.fromJson(proposedValue, FirstPassDedup.class));
                 default -> throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT,
                     "unsupported metric field " + proposal.field());
             }

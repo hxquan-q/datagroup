@@ -363,6 +363,33 @@ class AssistantChatServiceTest {
     }
 
     @Test
+    void assistantNullProposalExplicitlyClearsFirstPassRule() {
+        seedCatalog();
+        var metric = metricDAO.findById("m1").orElseThrow();
+        metric.setFirstPassDedup(new com.dati.semantic.domain.model.FirstPassDedup(
+            List.of("barcode"), List.of("occurred_at", "id"), null));
+        var proposal = new Proposal("metric", "m1", "FPY", "first_pass_dedup",
+            com.dati.common.JsonUtils.toJson(metric.getFirstPassDedup()), "null", "r", "1@null");
+
+        assertThat(service.applyProposal(proposal)).isEqualTo("applied");
+        var patch = org.mockito.ArgumentCaptor.forClass(com.dati.semantic.domain.model.Metric.class);
+        verify(metricService).updateMetric(eq("m1"), patch.capture());
+        assertThat(patch.getValue().getFirstPassDedup()).isNotNull();
+        assertThat(patch.getValue().getFirstPassDedup().isEmpty()).isTrue();
+    }
+
+    @Test
+    void metricUpdateJsonDistinguishesAnOmittedRuleFromAnExplicitClear() {
+        var type = com.dati.semantic.server.pojo.request.UpdateMetricRequest.class;
+        assertThat(com.dati.common.JsonUtils.fromJson("{}", type).getFirstPassDedup()).isNull();
+        for (String clear : List.of("null", "{}")) {
+            var rule = com.dati.common.JsonUtils.fromJson("{\"first_pass_dedup\":" + clear + "}", type).getFirstPassDedup();
+            assertThat(rule).isNotNull();
+            assertThat(rule.isEmpty()).isTrue();
+        }
+    }
+
+    @Test
     void disablingMcpKeepsPublishedMetricCatalogButDoesNotExecuteQueries() {
         var scopeDAO = mock(McpServiceDataScopeDAO.class);
         var scopedSubject = new McpServiceDataScopePO();

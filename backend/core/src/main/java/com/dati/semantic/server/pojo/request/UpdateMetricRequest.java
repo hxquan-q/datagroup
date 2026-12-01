@@ -2,6 +2,7 @@ package com.dati.semantic.server.pojo.request;
 
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.FirstPassDedup;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import com.dati.semantic.domain.model.MetricParameter;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -59,4 +60,9 @@ public class UpdateMetricRequest {
     @Min(1)
     @Max(10000)
     private Integer maxRows;
+
+    @JsonSetter
+    public void setFirstPassDedup(FirstPassDedup firstPassDedup) {
+        this.firstPassDedup = firstPassDedup == null ? new FirstPassDedup(null, null, null) : firstPassDedup;
+    }
 }
