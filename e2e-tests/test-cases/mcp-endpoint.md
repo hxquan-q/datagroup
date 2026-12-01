@@ -6,9 +6,9 @@
 > 数据准备流程：按 `mcp-service.md` 的 TC-MCP-008 创建服务并发布（携带 `data_scopes` 绑定种子数据源），
 > 按 TC-MCP-003/004 配置 Prompt 和自定义工具。本模块用例按 `code` 查找服务复用。
 >
-> **默认关闭注意**：元数据写工具（UPDATE_TABLE_INFO / UPDATE_COLUMN_INFO / UPSERT_TERM）懒初始化默认 `enabled`=false，
-> 依赖这三个工具的用例（TC-END-002/012/013）需在发布前逐一 PUT `/v1/mcp-services/{id}/tools/{toolType}`
-> （body `{"tool_type": "<枚举名>", "enabled": true}`）显式启用，否则 `tools/list` 不返回、`tools/call` 报 TOOL_DISABLED。
+> **治理工具内部化（#103 起）**：UPDATE_TABLE_INFO / UPDATE_COLUMN_INFO / UPSERT_TERM 为内部治理工具，
+> 不经 MCP 对外暴露：`tools/list` 不返回，`tools/call` 按未知工具拒绝（JSON-RPC error `Unknown tool: <name>`）。
+> 元数据治理走平台管理端 API，不存在"发布前 PUT 启用"步骤；外部客户端勿依赖这三个工具。
 >
 > **请求头约定**：`Accept` 不校验（服务始终返回 JSON，任意 Accept 均可）；非 initialize 请求必须带 `MCP-Protocol-Version: 2025-11-25`；
 > 认证 `Authorization: Bearer <jwt>`。JSON-RPC body 为 camelCase（`method`/`params`/`id`）。
@@ -162,42 +162,29 @@
 
 ---
 
-## TC-END-012 工具发现：元数据写入工具 title/annotations/inputSchema
+## TC-END-012 工具发现：公开 prebuilt 集合与治理工具缺席
 **级别：** P0
-**前置：** 已登录，已发布服务（**7 个预置工具均显式 enabled**——元数据写工具默认关闭，需发布前逐一 PUT 启用；数据范围绑定种子数据源）
+**前置：** 已登录，已发布服务（数据范围绑定种子数据源）
 
 1. 发送 `tools/list`（无 params）
 2. 验证响应：
-   - 状态码 200，`result.tools` 前 7 个为 prebuilt，顺序确定：`search_tables_and_terms` → `get_table_schema` → `list_tables_and_terms` → `execute_sql` → `update_table_metadata` → `update_column_metadata` → `upsert_business_term`
-3. **update_table_metadata（写工具）**：
-   - `title` == `Update Table Metadata`
-   - `annotations`：`readOnlyHint`=false、`destructiveHint`=false、`idempotentHint`=true、`openWorldHint`=true
-   - `inputSchema.properties.tables.items`：`required` == ["data_source_id", "table"]；`properties` 含 `data_source_id`/`schema`/`table`/`description`/`aliases`；`description.maxLength`==500；`aliases.maxItems`==20（全量替换语义）；`aliases.items.maxLength`==100
-4. **update_column_metadata**：`title`==`Update Column Metadata`；`items.required` 与 `["data_source_id", "table", "column"]` 集合相等（victools 按字母序输出，如 `["column", "data_source_id", "table"]`，顺序非契约）
-5. **upsert_business_term**：`title`==`Upsert Business Term`；`items.required`==["name", "subject_name"]；`subject_name.maxLength`==200、`name.maxLength`==200
-6. **只读工具对照**：`search_tables_and_terms`/`get_table_schema` 的 `annotations.readOnlyHint`==true；`execute_sql` **无** `annotations` 字段
-7. **GET_TABLE_INFO schema 回归锚点**：`tables.items.properties` 含 `data_source_id`（decision 12：`data_source_id` 在每行内）
+   - 状态码 200；`result.tools` 中 prebuilt 部分**恰好**为 4 个查询类工具，顺序确定：`search_tables_and_terms` → `get_table_schema` → `list_tables_and_terms` → `execute_sql`，其后为自定义工具（按 name 字母序）
+   - 治理工具 `update_table_metadata`/`update_column_metadata`/`upsert_business_term` **不在**列表中（内部工具，见前置约定）
+   - 每个 prebuilt 的 `inputSchema` 为对象，`properties`/`required` 与工具契约一致；PARAMETERIZED_SQL 自定义工具的 schema `properties`/`required` 与其 `parameters` 一致
 
 ---
 
-## TC-END-013 工具调用：元数据写入工具（部分失败、幂等 upsert、参数错误）
+## TC-END-013 工具调用：治理工具按未知工具拒绝
 **级别：** P0
-**前置：** 已登录，两个已发布服务：服务 A 数据范围绑定种子数据源（步骤 1/3）、服务 B 数据范围绑定种子主题（步骤 2，`scope_type`=SUBJECT）。**两服务发布前均需显式启用 UPDATE_TABLE_INFO 与 UPSERT_TERM**（写工具默认关闭）
-**数据：** `chinook.e2e.{seeded_datasource_name, seeded_subject_name, mcp.write_tool}`
+**前置：** 已登录，已发布服务（数据范围绑定种子数据源）
 
-> **注意**：UPSERT_TERM 通过 `subject_name` 在服务 scope 内定位主题——服务 B 必须绑定种子主题（DATA_SOURCE scope 的服务会对术语返回 SCOPE_ERROR）。
+> 治理工具（UPDATE_TABLE_INFO / UPDATE_COLUMN_INFO / UPSERT_TERM）自 #103 起为内部工具，
+> MCP `tools/call` 不再执行它们：一律按未知工具拒绝（JSON-RPC error）。元数据写入的
+> 业务语义由平台管理端 API 用例覆盖，本用例只锁定 MCP 对外契约。
 
-1. **update_table_metadata 部分失败语义**：`tools/call`，params `{name: "update_table_metadata", arguments: {tables: [{data_source_id: <seedDsId>, table: "genre", description: "<write_tool.table_desc>"}, {data_source_id: <seedDsId>, table: "<write_tool.ghost_table>", description: "x"}]}}`
-   - 状态码 200；`result.isError` == **false**（部分失败不置 error，供 LLM 自纠错）
-   - `result.structuredContent.type` == `METADATA_UPDATE`；`results` 长度 2
-   - `results[0].success`==true、`change_type`==UPDATE、`new.description`==写入值；`results[1].success`==false、`error.error_category`==PARAM_ERROR
-   - 回读验证：`tools/call` get_table_schema → genre 表 description==写入值（写入经协议链路生效）
-   - **恢复**：`tools/call` update_table_metadata 写回 `description`=""、`aliases`=[] → success=true
-2. **upsert_business_term 幂等 upsert（CREATE→UPDATE）**：`tools/call`，params `{name: "upsert_business_term", arguments: {terms: [{subject_name: "<seeded_subject_name>", name: "<write_tool.term_name>", description: "<write_tool.term_desc>", aliases: ["<write_tool.term_aliases[0]>"]}]}}`
-   - 状态码 200；`result.isError`==false；`structuredContent.results[0].change_type`==**CREATE**、`old`==null
-   - **再次调用同参数** → `change_type`==**UPDATE**、`old.description`==`term_desc`（幂等 upsert，不重复创建）
-3. **参数错误 → isError 结果（既有 ToolExecuteException 语义）**：`tools/call` update_table_metadata，arguments 中 `tables[0].description` 为 501 字符（其余字段合法）→ 状态码 200，`result.isError`==**true**，`result.content[0].text` 含 `tables[0].description: must be at most 500 characters`（binder 层 PARAM_INVALID 走 isError 供 LLM 自纠错，与 TC-END-003 的 SQL 策略违规一致；非 JSON-RPC error）
-4. **清理**：平台 API DELETE `/v1/terms/{id}` 删除测试术语（按步骤 2 术语名查询 id）；删除两个测试服务
+1. 对每个治理工具名发送 `tools/call`：params `{name: "<tool>", arguments: {}}`，`<tool>` 依次为 `update_table_metadata`、`update_column_metadata`、`upsert_business_term`
+   - 三次调用状态码均为 200；响应均为 JSON-RPC error：`error.code` == -32602（INVALID_PARAMS），`error.message` 含 `Unknown tool: <tool>`；无 `result` 字段
+2. **无副作用**：调用在协议层被拒绝，未触达任何执行逻辑，无需清理
 
 ---
 

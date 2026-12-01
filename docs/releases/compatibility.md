@@ -17,4 +17,4 @@
 
 ## 验收用例同步
 
-- `e2e-tests/test-cases/mcp-endpoint.md` 已更新：TC-END-002/003 不再期待 3 个治理工具出现在公开工具列表中。
+- `e2e-tests/test-cases/mcp-endpoint.md` 已更新：TC-END-002/012 断言治理 3 工具不出现在公开列表，TC-END-013 改为断言 `tools/call` 按未知工具拒绝。
