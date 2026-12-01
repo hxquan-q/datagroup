@@ -29,7 +29,7 @@ XIAOAI uses a **separated SPA frontend** + **modular-monolith DDD backend** (`do
 |---|---|---|
 | **Backend Core** | Java 21, Spring Boot 4.2.0, Spring Data JPA / JDBC | Modular monolith (`dati-core`, `dati-app`, `ext/auth-local`, `ext/auth-apikey`) |
 | **MCP & Security** | MCP Java SDK 2.2.0, JSqlParser 5.1, JJWT 0.12.6, Caffeine 3.1.8 | Streamable HTTP MCP server, SQL AST guard, JWT auth, caching |
-| **Search & Storage** | Elasticsearch 9.5.5, H2 (default metadata DB), MySQL / PostgreSQL / MariaDB / ClickHouse | Semantic search indexing, platform metadata, external business data sources |
+| **Search & Storage** | Elasticsearch 9.5.5, PostgreSQL 17 (default metadata DB), H2 (optional lightweight metadata DB) | Semantic search indexing and platform metadata |
 | **API & Import** | SpringDoc OpenAPI 3.1.1, Apache POI, Victools JSON Schema 4.38 | OpenAPI contract generation, Excel/dictionary import, tool schema generation |
 | **Frontend Core** | Vue 3.5, TypeScript 5.9, Vite 8.4, pnpm 12 (Node >= 24) | Responsive admin console & chat workbench |
 | **UI & State** | Element Plus 2.14, Tailwind CSS 4.3, Reka UI 2.12, Lucide Vue, Pinia 4.1, TanStack Vue Query 5 | Design system, state management, cached API layer, Vue Router 5.5, Vue I18n 11 |
@@ -56,7 +56,7 @@ datagroup/
 ├── examples/               # Sample end-to-end scenarios (AdventureWorks DW, Family Finance)
 ├── skills/                 # Agent skill definitions (dati-ops)
 ├── scripts/                # OpenAPI fetch & version bump scripts
-├── docker-compose.yml      # Single-node Docker Compose stack (XIAOAI + Elasticsearch)
+├── docker-compose.yml      # Single-node stack (XIAOAI + PostgreSQL + Elasticsearch)
 └── AGENTS.md               # Engineering, TDD, and design-system guidelines
 ```
 
@@ -68,7 +68,7 @@ datagroup/
 git clone https://github.com/hxquan-q/datagroup.git
 cd datagroup
 cp .env.example .env
-# Edit .env and set at least JWT_SECRET, ADMIN_PASSWORD, and SPRING_ELASTICSEARCH_PASSWORD
+# Set POSTGRES_PASSWORD, JWT_SECRET, ADMIN_PASSWORD, and SPRING_ELASTICSEARCH_PASSWORD in .env
 docker compose up -d --build
 ```
 
@@ -81,9 +81,14 @@ Open `http://localhost:8085` and sign in with `admin` and the `ADMIN_PASSWORD` c
 Prerequisites: **Java 21**, **Maven 3.9+**, **Node.js 24+**, and **pnpm 12+**. Semantic search defaults to `embedded` and needs no Elasticsearch server. Set `XIAOAI_SEARCH_ENGINE=elasticsearch` to use Elasticsearch 9.5.5. See the [Local Development Guide](docs/development.md).
 
 ```bash
-# Backend: run tests / start dev server (port 8085)
+# Backend: prepare .env as above and keep the default PostgreSQL host port, DB, and user
+docker compose up -d --wait postgres
+mvn -DskipTests install                   # From repo root, before the first app run
 cd backend
-mvn test
+mvn test                                  # Uses in-memory H2
+# At the prompt, enter the same password you set as POSTGRES_PASSWORD in .env
+read -rsp 'PostgreSQL password: ' SPRING_DATASOURCE_PASSWORD; echo
+export SPRING_DATASOURCE_PASSWORD
 mvn -pl app spring-boot:run
 
 # Frontend: install / dev server (port 5173) / quality gates

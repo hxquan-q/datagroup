@@ -29,6 +29,8 @@ public class ValidationCasePO extends BaseResourcePO {
     private String subjectId;
     @Column(name = "metric_id", nullable = false, length = 64)
     private String metricId;
+    @Column(name = "baseline_metric_id", length = 64)
+    private String baselineMetricId;
     @Column(nullable = false, length = 1024)
     private String question;
     @JdbcTypeCode(SqlTypes.JSON)
@@ -59,6 +61,8 @@ public class ValidationCasePO extends BaseResourcePO {
     private Long lastDurationMs;
     @Column(name = "last_metric_revision")
     private Integer lastMetricRevision;
+    @Column(name = "last_baseline_metric_revision")
+    private Integer lastBaselineMetricRevision;
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "last_evidence", columnDefinition = "json")
     private Map<String, Object> lastEvidence = new HashMap<>();

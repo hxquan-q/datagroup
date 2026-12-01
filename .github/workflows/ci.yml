@@ -12,7 +12,20 @@ jobs:
       DATI_TEST_MYSQL_USERNAME: dati_test
       DATI_TEST_MYSQL_PASSWORD: dati_ci_only
       DATI_SMOKE_ES_URL: http://127.0.0.1:9200
+      DATI_SMOKE_POSTGRES_USERNAME: dati
+      DATI_SMOKE_POSTGRES_PASSWORD: dati_ci_only
     services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: dati
+          POSTGRES_USER: dati
+          POSTGRES_PASSWORD: dati_ci_only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U dati -d dati"
+          --health-interval=5s --health-timeout=3s --health-retries=12
       mysql:
         image: mysql:8.4
         env:
@@ -47,18 +60,6 @@ jobs:
       - name: Test and package backend
         run: mvn -B package
 
-      - name: Check out the upgrade baseline
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: .ci-base
-
-      - name: Package the upgrade baseline
-        if: github.event_name == 'pull_request'
-        run: mvn -B -DskipTests package
-        working-directory: .ci-base
-
       - name: Start Elasticsearch for production smoke test
         run: |
           docker run -d --name dati-ci-es -p 127.0.0.1:9200:9200 \
@@ -67,18 +68,18 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors \
             --max-time 5 http://127.0.0.1:9200/ >/dev/null
 
-      - name: Verify production startup, upgrade and H2 restore
+      - name: Verify PostgreSQL startup and H2 restore
         env:
+          DATI_SMOKE_POSTGRES_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/dati
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
           XIAOAI_ELASTICSEARCH_INDEX_ANALYZER: ik_max_word
           XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER: ik_smart
         run: |
           target=(backend/app/target/dati-app-*.jar)
-          if [[ -d .ci-base ]]; then
-            baseline=(.ci-base/backend/app/target/dati-app-*.jar)
-            bash scripts/smoke-prod-restore.sh "${target[0]}" "${baseline[0]}"
-          else
-            bash scripts/smoke-prod-restore.sh "${target[0]}"
-          fi
+          bash scripts/smoke-prod-restore.sh "${target[0]}"
+          versions=$(docker exec "$POSTGRES_CONTAINER" psql -U "$DATI_SMOKE_POSTGRES_USERNAME" -d dati -Atc \
+            "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4')")
+          test "$versions" = "1,2,3,4"
 
       - name: Show Elasticsearch logs on failure
         if: failure()

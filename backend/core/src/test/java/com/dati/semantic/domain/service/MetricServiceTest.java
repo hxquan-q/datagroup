@@ -9,6 +9,7 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.repository.dao.ConceptDAO;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.ValidationCaseDAO;
@@ -48,10 +49,44 @@ class MetricServiceTest {
     private ValidationCaseDAO validationCaseDAO;
 
     @Mock
+    private ConceptDAO concepts;
+
+    @Mock
     private PermissionService permissionService;
 
     @InjectMocks
     private MetricService metricService;
+
+    @Mock
+    private com.dati.datasource.domain.service.DataSourceService dataSources;
+
+    @Test
+    void owningConceptMustBelongToMetricSubject() {
+        var metric = validMetric();
+        metric.setConceptId("foreign-concept");
+        assertThatThrownBy(() -> metricService.createMetric("subject-1", metric))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_CONCEPT_NOT_FOUND));
+
+        when(concepts.existsByIdAndSubjectId("foreign-concept", "subject-1")).thenReturn(true);
+        assertThat(metricService.createMetric("subject-1", metric).getConceptId()).isEqualTo("foreign-concept");
+    }
+
+    @Test
+    void rejectsFirstPassOnUnsupportedSubjectSource() {
+        var source = new com.dati.datasource.domain.model.DataSource();
+        source.setType(com.dati.db.DbType.POSTGRESQL);
+        lenient().when(dataSources.getDataSourceInternal("ds-1")).thenReturn(Optional.of(source));
+        var metric = validMetric();
+        metric.setSqlTemplate(null);
+        metric.setFactTableName("events");
+        metric.setMeasureExpression("COUNT(*)");
+        metric.setFirstPassDedup(new com.dati.semantic.domain.model.FirstPassDedup(
+            java.util.List.of("barcode"), java.util.List.of("occurred_at", "id"), null));
+        assertThatThrownBy(() -> metricService.createMetric("subject-1", metric))
+            .isInstanceOfSatisfying(DatiException.class, error ->
+                assertThat(error.getCode()).isEqualTo(ErrorCode.SM_FIRST_PASS_DIALECT_UNSUPPORTED));
+    }
 
     private SubjectPO subject;
 

@@ -46,6 +46,7 @@ export interface MetricParameter {
 
 export interface MetricVO extends BaseResourceVO {
   subject_id: string;
+  concept_id?: string | null;
   data_source_id: string;
   code: string;
   aliases?: string[];
@@ -58,6 +59,7 @@ export interface MetricVO extends BaseResourceVO {
   measure_expression?: string;
   numerator_expression?: string;
   denominator_expression?: string;
+  first_pass_dedup?: FirstPassDedup;
   permission_dimension?: string;
   fact_schema?: string;
   fact_table_name?: string;
@@ -72,8 +74,15 @@ export function getMetric(id: string, signal?: AbortSignal) {
   return get<MetricVO>(`/v1/metrics/${encodeURIComponent(id)}`, undefined, signal);
 }
 
+export interface FirstPassDedup {
+  partition_columns?: string[];
+  order_columns?: string[];
+  eligibility?: { column: string; value: number; include_null?: boolean }[];
+}
+
 export interface MetricPayload {
   code?: string;
+  concept_id?: string;
   name: string;
   description?: string;
   aliases?: string[];
@@ -89,6 +98,7 @@ export interface MetricPayload {
   measure_expression?: string;
   numerator_expression?: string;
   denominator_expression?: string;
+  first_pass_dedup?: FirstPassDedup;
   permission_dimension?: string;
   fact_schema?: string;
   fact_table_name?: string;

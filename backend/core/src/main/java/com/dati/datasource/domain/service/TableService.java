@@ -20,6 +20,7 @@ import com.dati.db.Column;
 import com.dati.db.Table;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
@@ -53,6 +54,7 @@ public class TableService {
     private final PermissionService permissionService;
     private final TermRelationDAO termRelationDAO;
     private final TableRelationDAO tableRelationDAO;
+    private final SubjectTableDAO subjectTableDAO;
     private final TableForeignKeyDAO tableForeignKeyDAO;
     private final TableStructureSyncService tableStructureSyncService;
     private final ApplicationEventPublisher events;
@@ -60,7 +62,8 @@ public class TableService {
     public TableService(TableInfoDAO tableInfoDAO, ColumnInfoDAO columnInfoDAO,
                         JdbcMetaService jdbcMetaService, SemanticSearchEngine semanticIndexService,
                         PermissionService permissionService, TermRelationDAO termRelationDAO, TableRelationDAO tableRelationDAO, TableForeignKeyDAO tableForeignKeyDAO,
-                        TableStructureSyncService tableStructureSyncService, ApplicationEventPublisher events) {
+                        TableStructureSyncService tableStructureSyncService, ApplicationEventPublisher events,
+                        SubjectTableDAO subjectTableDAO) {
         this.tableInfoDAO = tableInfoDAO;
         this.columnInfoDAO = columnInfoDAO;
         this.jdbcMetaService = jdbcMetaService;
@@ -68,6 +71,7 @@ public class TableService {
         this.permissionService = permissionService;
         this.termRelationDAO = termRelationDAO;
         this.tableRelationDAO = tableRelationDAO;
+        this.subjectTableDAO = subjectTableDAO;
         this.tableForeignKeyDAO = tableForeignKeyDAO;
         this.tableStructureSyncService = tableStructureSyncService;
         this.events = events;
@@ -214,6 +218,7 @@ public class TableService {
         }
         termRelationDAO.deleteByTableIdIn(tableIds);
         tableRelationDAO.deleteByAnyTableIdIn(tableIds);
+        subjectTableDAO.deleteByTableIdIn(tableIds);
         columnInfoDAO.deleteByTableIdIn(tableIds);
         tableForeignKeyDAO.deleteByTableIdIn(tableIds);
         tableInfoDAO.deleteAllById(tableIds);

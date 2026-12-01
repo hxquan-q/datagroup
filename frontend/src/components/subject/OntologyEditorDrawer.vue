@@ -1,0 +1,427 @@
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import { useQuery } from "@tanstack/vue-query";
+import { useI18n } from "vue-i18n";
+import {
+  DialogContent,
+  DialogDescription,
+  DialogOverlay,
+  DialogPortal,
+  DialogRoot,
+  DialogTitle,
+} from "reka-ui";
+import { Info, X } from "@lucide/vue";
+import type { FormInstance, FormRules } from "element-plus";
+import { notifyError } from "~/api/http";
+import {
+  cardinalities,
+  saveConcept,
+  saveConceptRelation,
+  type Concept,
+  type ConceptInput,
+  type ConceptRelation,
+  type ConceptRelationInput,
+} from "~/api/ontology";
+import { listRelationColumns, type TableRelationVO } from "~/api/table-relation";
+import { relationColumnKeys } from "~/api/query-keys";
+import type { TableInfoVO } from "~/api/subject";
+import { matchingTableRelations, tableRelationLabel } from "./conceptGraphLogic";
+
+const props = defineProps<{
+  subjectId: string;
+  mode: "concept" | "relation";
+  concepts: Concept[];
+  relations: ConceptRelation[];
+  tableRelations: TableRelationVO[];
+  tables: TableInfoVO[];
+  concept?: Concept;
+  relation?: ConceptRelation;
+  initialFrom?: string;
+}>();
+const emit = defineEmits<{ close: []; saved: [id: string, conceptId: string] }>();
+const { t } = useI18n();
+const concept = ref<ConceptInput>({
+  code: props.concept?.code ?? "",
+  name: props.concept?.name ?? "",
+  definition: props.concept?.definition ?? "",
+  synonyms: [...(props.concept?.synonyms ?? [])],
+  table_id: props.concept?.table_id ?? "",
+  primary_key_column: props.concept?.primary_key_column ?? "",
+  display_column: props.concept?.display_column ?? "",
+});
+const relation = ref<ConceptRelationInput>({
+  name: props.relation?.name ?? "",
+  definition: props.relation?.definition ?? "",
+  from_concept_id: props.relation?.from_concept_id ?? props.initialFrom ?? "",
+  to_concept_id: props.relation?.to_concept_id ?? "",
+  cardinality: props.relation?.cardinality ?? "ONE_TO_MANY",
+  table_relation_id: props.relation?.table_relation_id ?? "",
+});
+const entity = computed(() => (props.mode === "concept" ? concept.value : relation.value));
+const initial = JSON.stringify(entity.value);
+const dirty = computed(() => JSON.stringify(entity.value) !== initial);
+const editing = computed(() => Boolean(props.concept || props.relation));
+const title = computed(() =>
+  t(
+    props.mode === "concept"
+      ? editing.value
+        ? "ontology.editConcept"
+        : "ontology.addConcept"
+      : editing.value
+        ? "ontology.editRelation"
+        : "ontology.addRelation",
+  ),
+);
+const columnsQuery = useQuery({
+  queryKey: () => relationColumnKeys.table(props.subjectId, concept.value.table_id),
+  queryFn: ({ queryKey: [, subjectId, tableId], signal }) =>
+    listRelationColumns(subjectId, tableId, signal),
+  enabled: () => props.mode === "concept" && Boolean(concept.value.table_id),
+});
+const columns = computed(() => columnsQuery.data.value ?? []);
+const columnsLoading = columnsQuery.isFetching;
+const saving = ref(false);
+const form = ref<FormInstance>();
+const joins = computed(() =>
+  matchingTableRelations(
+    props.concepts,
+    props.tableRelations,
+    relation.value.from_concept_id,
+    relation.value.to_concept_id,
+  ),
+);
+const mappingLocked = computed(
+  () =>
+    props.concept &&
+    props.relations.some(
+      (link) =>
+        link.from_concept_id === props.concept?.id || link.to_concept_id === props.concept?.id,
+    ),
+);
+const required = { required: true, message: t("ontology.required"), trigger: ["blur", "change"] };
+function matches(values: () => string[], optional = false) {
+  return {
+    trigger: "change",
+    validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
+      if ((!value && optional) || values().includes(value)) {
+        callback();
+      } else {
+        callback(new Error(t("ontology.invalidReference")));
+      }
+    },
+  };
+}
+const conceptRules: FormRules<ConceptInput> = {
+  code: [
+    required,
+    { pattern: /^[a-z][a-z0-9_]{0,127}$/, message: t("ontology.codeRule"), trigger: "blur" },
+  ],
+  name: [required],
+  definition: [required],
+  table_id: [required, matches(() => props.tables.map(({ id }) => id))],
+  primary_key_column: [required, matches(() => columns.value.map(({ name }) => name))],
+  display_column: [matches(() => columns.value.map(({ name }) => name), true)],
+  synonyms: [
+    {
+      trigger: "change",
+      validator: (_rule, value: string[], callback) => {
+        if (value.length <= 100 && value.every((item) => item.trim() && item.length <= 128))
+          callback();
+        else callback(new Error(t("ontology.synonymRule")));
+      },
+    },
+  ],
+};
+const conceptIds = () => props.concepts.map(({ id }) => id);
+const relationRules: FormRules<ConceptRelationInput> = {
+  name: [required],
+  definition: [required],
+  from_concept_id: [required, matches(conceptIds)],
+  to_concept_id: [required, matches(conceptIds)],
+  cardinality: [required],
+  table_relation_id: [required, matches(() => joins.value.map(({ id }) => id))],
+};
+
+watch(
+  () => concept.value.table_id,
+  () => {
+    concept.value.primary_key_column = "";
+    concept.value.display_column = "";
+    form.value?.clearValidate(["primary_key_column", "display_column"]);
+  },
+);
+
+function resetJoin() {
+  if (!joins.value.some(({ id }) => id === relation.value.table_relation_id)) {
+    relation.value.table_relation_id = "";
+    form.value?.clearValidate("table_relation_id");
+  }
+}
+
+async function submit() {
+  if (saving.value || columnsLoading.value || !(await form.value?.validate().catch(() => false)))
+    return;
+  saving.value = true;
+  try {
+    if (props.mode === "concept") {
+      const result = await saveConcept(
+        props.subjectId,
+        {
+          ...concept.value,
+          display_column: concept.value.display_column || null,
+        },
+        props.concept?.id,
+      );
+      emit("saved", result.id, result.id);
+    } else {
+      const result = await saveConceptRelation(props.subjectId, relation.value, props.relation?.id);
+      emit("saved", result.id, relation.value.from_concept_id);
+    }
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  } finally {
+    saving.value = false;
+  }
+}
+function close() {
+  if (!saving.value) emit("close");
+}
+</script>
+
+<template>
+  <DialogRoot :open="true" @update:open="!$event && close()">
+    <DialogPortal>
+      <DialogOverlay class="ontology-overlay" />
+      <DialogContent class="ontology-drawer">
+        <header class="border-b border-[var(--stroke-default)] px-4 py-4 sm:px-6 sm:py-5">
+          <div class="flex items-center justify-between gap-3">
+            <DialogTitle class="text-lg font-semibold">{{ title }}</DialogTitle>
+            <el-button text :icon="X" :aria-label="t('common.cancel')" @click="close" />
+          </div>
+          <DialogDescription class="mt-1 text-sm text-[var(--ink-secondary)]">
+            {{ t(mode === "concept" ? "ontology.conceptHint" : "ontology.relationHint") }}
+          </DialogDescription>
+        </header>
+        <el-form
+          v-if="mode === 'concept'"
+          ref="form"
+          :model="concept"
+          :rules="conceptRules"
+          :disabled="saving"
+          label-position="top"
+          class="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
+          @submit.prevent="submit"
+        >
+          <el-form-item :label="t('common.name')" prop="name"
+            ><el-input v-model="concept.name" maxlength="64"
+          /></el-form-item>
+          <el-form-item :label="t('ontology.code')" prop="code"
+            ><el-input v-model="concept.code" maxlength="128"
+          /></el-form-item>
+          <el-form-item :label="t('ontology.definition')" prop="definition"
+            ><el-input v-model="concept.definition" type="textarea" :rows="3" maxlength="1024"
+          /></el-form-item>
+          <el-form-item :label="t('ontology.synonyms')" prop="synonyms"
+            ><el-input-tag v-model="concept.synonyms" class="w-full"
+          /></el-form-item>
+          <el-form-item :label="t('ontology.mappedTable')" prop="table_id">
+            <el-select
+              v-model="concept.table_id"
+              :teleported="false"
+              filterable
+              :disabled="Boolean(mappingLocked)"
+              class="w-full"
+            >
+              <el-option
+                v-for="item in tables"
+                :key="item.id"
+                :label="item.schema ? `${item.schema}.${item.name}` : item.name"
+                :value="item.id"
+              />
+            </el-select>
+            <span v-if="mappingLocked" class="text-xs text-[var(--ink-secondary)]">{{
+              t("ontology.mappingLocked")
+            }}</span>
+          </el-form-item>
+          <div class="grid gap-x-4 sm:grid-cols-2">
+            <el-form-item :label="t('ontology.primaryKey')" prop="primary_key_column">
+              <el-select
+                v-model="concept.primary_key_column"
+                :teleported="false"
+                :loading="columnsLoading"
+                :disabled="!concept.table_id"
+                filterable
+                class="w-full"
+              >
+                <el-option
+                  v-for="item in columns"
+                  :key="item.name"
+                  :label="item.name"
+                  :value="item.name"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item :label="t('ontology.displayColumn')" prop="display_column">
+              <el-select
+                v-model="concept.display_column"
+                :teleported="false"
+                :loading="columnsLoading"
+                :disabled="!concept.table_id"
+                clearable
+                :value-on-clear="''"
+                filterable
+                class="w-full"
+              >
+                <el-option
+                  v-for="item in columns"
+                  :key="item.name"
+                  :label="item.name"
+                  :value="item.name"
+                />
+              </el-select>
+            </el-form-item>
+          </div>
+        </el-form>
+        <el-form
+          v-else
+          ref="form"
+          :model="relation"
+          :rules="relationRules"
+          :disabled="saving"
+          label-position="top"
+          class="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
+          @submit.prevent="submit"
+        >
+          <el-form-item :label="t('common.name')" prop="name"
+            ><el-input v-model="relation.name" maxlength="64"
+          /></el-form-item>
+          <div class="grid gap-x-4 sm:grid-cols-2">
+            <el-form-item :label="t('ontology.from')" prop="from_concept_id">
+              <el-select
+                v-model="relation.from_concept_id"
+                :teleported="false"
+                filterable
+                class="w-full"
+                @change="resetJoin"
+              >
+                <el-option
+                  v-for="item in concepts"
+                  :key="item.id"
+                  :label="`${item.name} (${item.code})`"
+                  :value="item.id"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item :label="t('ontology.to')" prop="to_concept_id">
+              <el-select
+                v-model="relation.to_concept_id"
+                :teleported="false"
+                filterable
+                class="w-full"
+                @change="resetJoin"
+              >
+                <el-option
+                  v-for="item in concepts"
+                  :key="item.id"
+                  :label="`${item.name} (${item.code})`"
+                  :value="item.id"
+                />
+              </el-select>
+            </el-form-item>
+          </div>
+          <el-form-item :label="t('ontology.cardinality')" prop="cardinality">
+            <el-select v-model="relation.cardinality" :teleported="false" class="w-full">
+              <el-option
+                v-for="item in cardinalities"
+                :key="item"
+                :label="t(`ontology.cardinalities.${item}`)"
+                :value="item"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="t('ontology.physicalRelation')" prop="table_relation_id">
+            <el-select
+              v-model="relation.table_relation_id"
+              :teleported="false"
+              filterable
+              class="w-full"
+            >
+              <el-option
+                v-for="item in joins"
+                :key="item.id"
+                :label="tableRelationLabel(item)"
+                :value="item.id"
+              />
+            </el-select>
+            <span
+              v-if="relation.from_concept_id && relation.to_concept_id && !joins.length"
+              class="text-xs text-[var(--ink-secondary)]"
+            >
+              {{ t("ontology.noMatchingJoin") }}
+            </span>
+          </el-form-item>
+          <el-form-item :label="t('ontology.definition')" prop="definition"
+            ><el-input v-model="relation.definition" type="textarea" :rows="3" maxlength="1024"
+          /></el-form-item>
+        </el-form>
+        <footer class="drawer-footer border-t border-[var(--stroke-default)] px-4 py-3 sm:px-6">
+          <span
+            v-if="dirty"
+            class="drawer-status flex min-w-0 items-center gap-1 text-xs text-[var(--ep-color-warning)]"
+          >
+            <Info :size="14" />{{ t("common.unsavedChanges") }}
+          </span>
+          <el-button :disabled="saving" @click="close">{{ t("common.cancel") }}</el-button>
+          <el-button
+            type="primary"
+            :loading="saving"
+            :disabled="!dirty || columnsLoading"
+            @click="submit"
+            >{{ t("common.save") }}</el-button
+          >
+        </footer>
+      </DialogContent>
+    </DialogPortal>
+  </DialogRoot>
+</template>
+
+<style scoped>
+.ontology-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  background: var(--ep-overlay-color-lighter);
+}
+.ontology-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 2101;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 536px);
+  background: var(--surface-default);
+  color: var(--ink-primary);
+  box-shadow: var(--ep-box-shadow-dark);
+}
+.drawer-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding-block-end: max(12px, env(safe-area-inset-bottom));
+}
+.drawer-footer :deep(.ep-button) {
+  margin-inline: 0;
+}
+.drawer-footer > :deep(.ep-button:first-of-type) {
+  grid-column: 2;
+}
+@media (width < 480px) {
+  .drawer-status {
+    grid-column: 1 / -1;
+  }
+  .drawer-footer :deep(.ep-button) {
+    min-height: 36px;
+  }
+}
+</style>

@@ -12,6 +12,7 @@ const fieldLabels: Record<string, string> = {
   time_field: "metric.timeField",
   numerator_expression: "metric.numeratorExpression",
   denominator_expression: "metric.denominatorExpression",
+  first_pass_dedup: "metric.firstPassDedup",
 };
 
 export function mapAssistantDiff(change: ReviewProposal["change"], current?: string) {

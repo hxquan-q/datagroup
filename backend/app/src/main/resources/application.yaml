@@ -8,8 +8,6 @@ server:
 spring:
   flyway:
     locations: classpath:db/migration/{vendor},classpath:db/migration/common
-    baseline-on-migrate: true
-    baseline-version: 1
   jpa:
     hibernate:
       ddl-auto: validate

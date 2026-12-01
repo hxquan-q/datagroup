@@ -29,7 +29,7 @@
 |---|---|---|
 | **后端核心** | Java 21、Spring Boot 4.2.0、Spring Data JPA / JDBC | 模块化单体（`dati-core`、`dati-app`、`ext/auth-local`、`ext/auth-apikey`） |
 | **MCP 与安全** | MCP Java SDK 2.2.0、JSqlParser 5.1、JJWT 0.12.6、Caffeine 3.1.8 | Streamable HTTP MCP 服务、SQL AST 校验、JWT 鉴权与内存缓存 |
-| **检索与存储** | Elasticsearch 9.5.5、H2（默认元数据库）、MySQL / PostgreSQL / MariaDB / ClickHouse | 语义检索索引、平台元数据存储与外部业务数据源接入 |
+| **检索与存储** | Elasticsearch 9.5.5、PostgreSQL 17（默认元数据库）、H2（可选轻量元数据库） | 语义检索索引与平台元数据存储 |
 | **契约与导入** | SpringDoc OpenAPI 3.1.1、Apache POI、Victools JSON Schema 4.38 | OpenAPI 文档生成、Excel/数据字典导入、工具 Schema 生成 |
 | **前端核心** | Vue 3.5、TypeScript 5.9、Vite 8.4、pnpm 12（Node >= 24） | 响应式管理控制台与对话工作台 |
 | **UI 与状态** | Element Plus 2.14、Tailwind CSS 4.3、Reka UI 2.12、Lucide Vue、Pinia 4.1、TanStack Vue Query 5 | 设计系统、状态管理、请求缓存、Vue Router 5.5、Vue I18n 11（中英双语） |
@@ -56,7 +56,7 @@ datagroup/
 ├── examples/               # 端到端实战案例（AdventureWorks DW、家庭记账）
 ├── skills/                 # Agent Skill 定义（dati-ops）
 ├── scripts/                # OpenAPI 同步与版本号更新脚本
-├── docker-compose.yml      # 单机 Docker Compose 编排（XIAOAI + Elasticsearch）
+├── docker-compose.yml      # 单机编排（XIAOAI + PostgreSQL + Elasticsearch）
 └── AGENTS.md               # 工程规范、TDD 要求与设计系统约定
 ```
 
@@ -68,7 +68,7 @@ datagroup/
 git clone https://github.com/hxquan-q/datagroup.git
 cd datagroup
 cp .env.example .env
-# 编辑 .env，至少配置 JWT_SECRET、ADMIN_PASSWORD 与 SPRING_ELASTICSEARCH_PASSWORD
+# 在 .env 中配置 POSTGRES_PASSWORD、JWT_SECRET、ADMIN_PASSWORD 与 SPRING_ELASTICSEARCH_PASSWORD
 docker compose up -d --build
 ```
 
@@ -81,9 +81,14 @@ docker compose up -d --build
 环境要求：**Java 21**、**Maven 3.9+**、**Node.js 24+**、**pnpm 12+**。语义检索默认使用 `embedded`，无需 Elasticsearch 服务；设置 `XIAOAI_SEARCH_ENGINE=elasticsearch` 可使用 Elasticsearch 9.5.5。详见 [本地开发指南](docs/development_zh.md)。
 
 ```bash
-# 后端：运行测试 / 启动本地服务（端口 8085）
+# 后端：按上文准备 .env；保留默认的 PostgreSQL 宿主机端口、库名和用户名
+docker compose up -d --wait postgres
+mvn -DskipTests install                   # 首次启动前从仓库根目录安装 Maven 多模块依赖
 cd backend
-mvn test
+mvn test                                  # 使用内存 H2
+# 在提示符处输入 .env 中设置的 POSTGRES_PASSWORD
+read -rsp 'PostgreSQL password: ' SPRING_DATASOURCE_PASSWORD; echo
+export SPRING_DATASOURCE_PASSWORD
 mvn -pl app spring-boot:run
 
 # 前端：安装依赖 / 启动开发服务（端口 5173）/ 质量检查

@@ -14,7 +14,7 @@ This file guides agentic coding assistants working on the XIAOAI repository.
 2. **Write a detailed test suite as you add more features.** The test must be re-executed at every major change.
 3. **Stage new files to git before running tests.** Uncommitted changes make it harder to verify what was added or modified.
 4. **English in code, Chinese in docs.** Log messages, test `@DisplayName`, console output, and comments use English; Chinese is reserved for user-facing text (i18n) and PRD docs.
-5. **No legacy API compatibility during beta.** Unless explicitly required, do not support legacy APIs or fields. Every metadata schema change requires a new versioned Flyway migration; Hibernate validates the schema and never updates it.
+5. **No legacy compatibility during beta.** Unless explicitly required, do not support legacy APIs, fields, or metadata databases without Flyway history. Every metadata schema change requires a new versioned Flyway migration; Hibernate validates the schema and never updates it.
 6. **Comments describe the code, not the change behind it.** A comment states what a class, method, or field *is* or guarantees, in the present tense, for a reader who never saw the diff. Change notes — what broke, what was rejected, which bug it fixed — belong in the commit message, the PR, or `e2e-tests/BUGS*.yaml`. Do not define code by absence ("intentionally unvalidated", "deliberately free of X") or by history ("used to be", "before the fix"), and never cite bug IDs in code: a negative or historical remark rots the moment someone legitimately changes the code, and it makes a global class look like it exists to fight one past decision. When a reason must outlive the change, promote it to a rule here or in `.agents/rules/` and let a test enforce it.
    - Good: `/** Every field is optional: omitted fields keep their stored value. */`
    - Bad: `/** Deliberately no @NotBlank here — it broke partial updates in BUG-20261023-008. */`
@@ -23,11 +23,13 @@ This file guides agentic coding assistants working on the XIAOAI repository.
 
 ### Backend (Java/Spring Boot)
 ```bash
+docker compose up -d --wait postgres      # From repo root, after configuring .env per README
+mvn -DskipTests install                   # From repo root, before the first app run
 cd backend
-mvn test                                  # Run all tests across modules
+mvn test                                  # Run all tests across modules (H2 metadata)
 mvn -pl core -Dtest=ClassName#MethodName test # Run specific test in module
 mvn -B -DskipTests package                # Build all modules without tests
-mvn -pl app spring-boot:run               # Run app (port 8085)
+mvn -pl app spring-boot:run               # Run app (port 8085), with SPRING_DATASOURCE_PASSWORD set per README
 scripts/fetch-openapi.sh                  # Regenerate docs/api/openapi.json + skill snapshot (backend must be running)
 scripts/set-version.sh <version>          # Bump version across all modules (backend POMs, frontend, SpringDoc, OpenAPI)
 ```

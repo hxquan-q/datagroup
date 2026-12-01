@@ -2,6 +2,8 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.JsonUtils;
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
@@ -220,6 +222,9 @@ public class MetricGitopsService {
         put(entry, "measure_expression", metric.getMeasureExpression());
         put(entry, "numerator_expression", metric.getNumeratorExpression());
         put(entry, "denominator_expression", metric.getDenominatorExpression());
+        if (metric.getFirstPassDedup() != null) {
+            entry.put("first_pass_dedup", JsonUtils.fromJson(JsonUtils.toJson(metric.getFirstPassDedup()), Map.class));
+        }
         put(entry, "permission_dimension", metric.getPermissionDimension());
         put(entry, "fact_schema", metric.getFactSchema());
         put(entry, "fact_table_name", metric.getFactTableName());
@@ -275,6 +280,9 @@ public class MetricGitopsService {
         metric.setMeasureExpression(str(item.get("measure_expression")));
         metric.setNumeratorExpression(str(item.get("numerator_expression")));
         metric.setDenominatorExpression(str(item.get("denominator_expression")));
+        if (item.get("first_pass_dedup") != null) {
+            metric.setFirstPassDedup(JsonUtils.fromJson(JsonUtils.toJson(item.get("first_pass_dedup")), FirstPassDedup.class));
+        }
         metric.setPermissionDimension(str(item.get("permission_dimension")));
         metric.setFactSchema(str(item.get("fact_schema")));
         metric.setFactTableName(str(item.get("fact_table_name")));

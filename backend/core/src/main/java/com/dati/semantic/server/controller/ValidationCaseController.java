@@ -39,6 +39,7 @@ public class ValidationCaseController {
         item.setName(request.getName());
         item.setDescription(request.getDescription());
         item.setMetricId(request.getMetricId());
+        item.setBaselineMetricId(request.getBaselineMetricId());
         item.setQuestion(request.getQuestion());
         item.setArguments(request.getArguments());
         item.setDimensions(request.getDimensions());
@@ -66,6 +67,7 @@ public class ValidationCaseController {
     @PutMapping("/v1/validation-cases/{id}")
     public IdResponse update(@PathVariable String id, @Valid @RequestBody UpdateValidationCaseRequest request) {
         ValidationCase item = new ValidationCase();
+        item.setBaselineMetricId(request.getBaselineMetricId());
         item.setName(request.getName());
         item.setDescription(request.getDescription());
         item.setQuestion(request.getQuestion());

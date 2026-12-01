@@ -57,6 +57,8 @@ public class MetricController {
         metric.setMeasureExpression(request.getMeasureExpression());
         metric.setNumeratorExpression(request.getNumeratorExpression());
         metric.setDenominatorExpression(request.getDenominatorExpression());
+        metric.setFirstPassDedup(request.getFirstPassDedup());
+        metric.setConceptId(request.getConceptId());
         metric.setPermissionDimension(request.getPermissionDimension());
         metric.setFactSchema(request.getFactSchema());
         metric.setFactTableName(request.getFactTableName());
@@ -101,6 +103,8 @@ public class MetricController {
         metric.setMeasureExpression(request.getMeasureExpression());
         metric.setNumeratorExpression(request.getNumeratorExpression());
         metric.setDenominatorExpression(request.getDenominatorExpression());
+        metric.setFirstPassDedup(request.getFirstPassDedup());
+        metric.setConceptId(request.getConceptId());
         metric.setPermissionDimension(request.getPermissionDimension());
         metric.setFactSchema(request.getFactSchema());
         metric.setFactTableName(request.getFactTableName());

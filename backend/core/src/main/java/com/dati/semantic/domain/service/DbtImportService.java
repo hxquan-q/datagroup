@@ -9,6 +9,7 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.TableRelation;
 import com.dati.semantic.repository.dao.MetricDAO;
@@ -17,6 +18,7 @@ import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.TableRelationPO;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -50,7 +52,8 @@ public class DbtImportService {
     public enum Status { BOUND, NEW, UPDATE, CONFLICT, UNBOUND, UNSUPPORTED }
     public record Binding(String field, String tableId, String schema, String table, String column) {}
     public record Issue(String code, String reference, String reason) {}
-    public record Item(String id, Kind kind, String name, Status status, String existingId, Integer existingRevision,
+    public record Item(String id, Kind kind, String name, Status status,
+                       @Schema(nullable = true) String existingId, @Schema(nullable = true) Integer existingRevision,
                        List<Binding> bindings, List<Issue> issues) {}
     public record Preview(String token, List<Item> items) {}
     public record Applied(List<String> items) {}
@@ -80,8 +83,12 @@ public class DbtImportService {
         for (Draft draft : applicable) {
             String existingId = draft.item().existingId();
             if (draft.metric() != null) {
-                if (existingId == null) metricService.createMetric(subjectId, draft.metric());
-                else metricService.updateMetric(existingId, draft.metric());
+                if (existingId == null) {
+                    metricService.createMetric(subjectId, draft.metric());
+                } else {
+                    draft.metric().setFirstPassDedup(new FirstPassDedup(null, null, null));
+                    metricService.updateMetric(existingId, draft.metric());
+                }
             } else if (existingId == null) {
                 relationService.createRelation(subjectId, draft.relation());
             } else {

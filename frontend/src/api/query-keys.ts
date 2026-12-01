@@ -20,9 +20,22 @@ export const mcpUsageKeys = {
 };
 
 export const relationColumnKeys = {
-  subject: (subjectId: string) => ["relation-columns", subjectId] as const,
+  all: ["relation-columns"] as const,
+  subject: (subjectId: string) => [...relationColumnKeys.all, subjectId] as const,
   table: (subjectId: string, tableId: string) =>
     [...relationColumnKeys.subject(subjectId), tableId] as const,
+  forTable: (tableId: string) => ({
+    queryKey: relationColumnKeys.all,
+    predicate: ({ queryKey }: { queryKey: readonly unknown[] }) => queryKey[2] === tableId,
+  }),
+};
+
+export const ontologyKeys = {
+  subject: (subjectId: string) => ["ontology", subjectId] as const,
+  concepts: (subjectId: string) => [...ontologyKeys.subject(subjectId), "concepts"] as const,
+  relations: (subjectId: string) => [...ontologyKeys.subject(subjectId), "relations"] as const,
+  tables: (subjectId: string) => [...ontologyKeys.subject(subjectId), "tables"] as const,
+  joins: (subjectId: string) => [...ontologyKeys.subject(subjectId), "joins"] as const,
 };
 
 export const dashboardKeys = {

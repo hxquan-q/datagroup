@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.model;
 
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.base.pojo.BaseResource;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
@@ -105,7 +106,19 @@ public class McpServiceSnapshot extends BaseResource {
                               String permissionDimension, String factSchema, String factTableName,
                               String sqlTemplate,
                               List<MetricParameter> parameters, Integer timeout, Integer maxRows,
-                              Integer revision) {
+                              Integer revision, FirstPassDedup firstPassDedup) {
+        public MetricDraft(String metricId, String subjectId, String dataSourceId, String code,
+                           String name, String description, List<String> aliases, String owner,
+                           String grain, String timeField, String timeZone,
+                           List<String> allowedDimensions, List<MetricDimension> dimensionMappings,
+                           String measureExpression, String numeratorExpression, String denominatorExpression,
+                           String permissionDimension, String factSchema, String factTableName, String sqlTemplate,
+                           List<MetricParameter> parameters, Integer timeout, Integer maxRows, Integer revision) {
+            this(metricId, subjectId, dataSourceId, code, name, description, aliases, owner, grain, timeField,
+                timeZone, allowedDimensions, dimensionMappings, measureExpression, numeratorExpression,
+                denominatorExpression, permissionDimension, factSchema, factTableName, sqlTemplate,
+                parameters, timeout, maxRows, revision, null);
+        }
         /** Structured-metric constructor without ratio/permission fields. */
         public MetricDraft(String metricId, String subjectId, String dataSourceId, String code,
                            String name, String description, List<String> aliases, String owner,

@@ -217,12 +217,20 @@ declare module 'vue-router/auto-routes' {
       '/subjects/:id',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
+      | '/subjects/[id]/concepts'
       | '/subjects/[id]/dictionary'
       | '/subjects/[id]/metrics'
       | '/subjects/[id]/relations'
       | '/subjects/[id]/tables'
       | '/subjects/[id]/terms'
       | '/subjects/[id]/validation'
+    >,
+    '/subjects/[id]/concepts': RouteRecordInfo<
+      '/subjects/[id]/concepts',
+      '/subjects/:id/concepts',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
     >,
     '/subjects/[id]/dictionary': RouteRecordInfo<
       '/subjects/[id]/dictionary',
@@ -490,6 +498,7 @@ declare module 'vue-router/auto-routes' {
     'src/pages/subjects/[id].vue': {
       routes:
         | '/subjects/[id]'
+        | '/subjects/[id]/concepts'
         | '/subjects/[id]/dictionary'
         | '/subjects/[id]/metrics'
         | '/subjects/[id]/relations'
@@ -500,6 +509,14 @@ declare module 'vue-router/auto-routes' {
         | 'default'
       pathParamNames:
         | 'id'
+    }
+    'src/pages/subjects/[id]/concepts.vue': {
+      routes:
+        | '/subjects/[id]/concepts'
+      views:
+        | never
+      pathParamNames:
+        | never
     }
     'src/pages/subjects/[id]/dictionary.vue': {
       routes:

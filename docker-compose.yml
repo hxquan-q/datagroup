@@ -1,10 +1,11 @@
 # XIAOAI single-host deployment (default resource budgets fit a 2C4G box):
 #   dati-app     mem_limit 1.5g (JVM heap self-adapts to ~75% of it)
 #   elasticsearch  heap 512m + mem_limit 1g (9.5.5 with bundled IK analyzer)
-# Peak ≈ 2.5GB. Bigger boxes can raise XIAOAI_MEM_LIMIT / ES_HEAP / ES_MEM_LIMIT in .env.
+#   postgres     mem_limit 512m
+# Peak ≈ 3GB. Bigger boxes can raise XIAOAI_MEM_LIMIT / ES_HEAP / ES_MEM_LIMIT in .env.
 #
 # Quick start:
-#   cp .env.example .env            # fill JWT_SECRET + SPRING_ELASTICSEARCH_PASSWORD
+#   cp .env.example .env            # configure the credentials in .env
 #   docker compose up -d --build
 services:
   dati-app:
@@ -22,11 +23,9 @@ services:
       - "${XIAOAI_PORT:-8085}:8085"
     environment:
       - SPRING_PROFILES_ACTIVE=prod
-      # Default: embedded H2 persisted under /app/db (dati_data volume).
-      # External DB (RDS/MySQL...) via SPRING_DATASOURCE_* in .env.
-      - SPRING_DATASOURCE_URL=${SPRING_DATASOURCE_URL:-jdbc:h2:file:/app/db/dati;QUERY_TIMEOUT=30;mode=mysql}
-      - SPRING_DATASOURCE_USERNAME=${SPRING_DATASOURCE_USERNAME:-sa}
-      - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD:-}
+      - SPRING_DATASOURCE_URL=${SPRING_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/${POSTGRES_DB:-dati}}
+      - SPRING_DATASOURCE_USERNAME=${SPRING_DATASOURCE_USERNAME:-${POSTGRES_USER:-dati}}
+      - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD-${POSTGRES_PASSWORD:-}}
       - SPRING_JPA_DATABASE_PLATFORM=${SPRING_JPA_DATABASE_PLATFORM:-}
       - MCP_AUDIT_RETENTION_DAYS=${MCP_AUDIT_RETENTION_DAYS:-30}
       - XIAOAI_SEARCH_ENGINE=elasticsearch
@@ -51,7 +50,28 @@ services:
     volumes:
       - dati_data:/app/db
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dati}
+      POSTGRES_USER: ${POSTGRES_USER:-dati}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
   elasticsearch:
     # IK-analyzer build; 9.x matches the app's bundled ES 9 Java client
@@ -75,7 +95,13 @@ services:
       - ES_JAVA_OPTS=-Xms${ES_HEAP:-512m} -Xmx${ES_HEAP:-512m}
     volumes:
       - es_data9:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -u \"elastic:$$ELASTIC_PASSWORD\" 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=3s' >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
 volumes:
   dati_data:
+  postgres_data:
   es_data9:

@@ -26,6 +26,7 @@ import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.repository.dao.UserDataGrantDAO;
 import com.dati.permission.repository.po.UserDataGrantPO;
 import com.dati.semantic.domain.model.MetricDimension;
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,10 +68,10 @@ class QueryMetricMysqlTest {
             source.setDefaultSchema(setup.getCatalog());
             assertThat(source.getDefaultSchema()).as("test database in DATI_TEST_MYSQL_URL").isNotBlank();
             sql.execute("SET SESSION time_zone = '+08:00'");
-            sql.execute("CREATE TABLE " + table + " (inspect_time " + columnType
+            sql.execute("CREATE TABLE " + table + " (id INT AUTO_INCREMENT PRIMARY KEY, inspect_time " + columnType
                 + "(6) NOT NULL, line_code VARCHAR(8) NOT NULL, passed BOOLEAN NOT NULL)");
             try {
-                sql.executeUpdate("INSERT INTO " + table + " VALUES " + """
+                sql.executeUpdate("INSERT INTO " + table + " (inspect_time, line_code, passed) VALUES " + """
                     ('2025-12-31 23:59:59.999999', 'L1', 0),
                     ('2026-01-01 00:00:00', 'L1', 1),
                     ('2026-01-02 00:00:00', 'L2', 1),
@@ -136,6 +137,16 @@ class QueryMetricMysqlTest {
         assertThat(topWeeklyLine.rows().getFirst().get(0).toString()).isEqualTo("2025-12-29");
         assertThat(topWeeklyLine.rows().getFirst().get(1)).isEqualTo("L1");
         assertRatio(topWeeklyLine.rows().getFirst(), 2, "1");
+
+        var firstPass = new MetricDraft("metric", "subject", "source", "fpy", "First pass yield", null,
+            List.of(), null, "day", "inspect_time", "Asia/Shanghai", List.of("line"),
+            metric.dimensionMappings(), "COUNT(*)", null, null, null,
+            null, table, null, List.of(), 10, 100, 1,
+            new FirstPassDedup(List.of("line_code"), List.of("inspect_time", "id"), null));
+        var firstPassRows = query(executor, scope, firstPass, WINDOW, List.of("line"), null, null);
+        assertThat(firstPassRows.rows()).hasSize(1);
+        assertThat(firstPassRows.rows().getFirst().getFirst()).isEqualTo("L2");
+        assertRatio(firstPassRows.rows().getFirst(), 1, "1");
 
         var user = new User();
         user.setId("user");

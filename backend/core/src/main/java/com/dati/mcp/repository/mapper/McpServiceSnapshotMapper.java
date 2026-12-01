@@ -223,7 +223,7 @@ public class McpServiceSnapshotMapper {
                 metric.getAllowedDimensions(), metric.getDimensionMappings(), metric.getMeasureExpression(),
                 metric.getNumeratorExpression(), metric.getDenominatorExpression(), metric.getPermissionDimension(),
                 metric.getFactSchema(), metric.getFactTableName(), metric.getSqlTemplate(), metric.getParameters(),
-                metric.getTimeout(), metric.getMaxRows(), metric.getRevision());
+                metric.getTimeout(), metric.getMaxRows(), metric.getRevision(), metric.getFirstPassDedup());
     }
 
     public static McpServiceSnapshot.TableRelationDraft toTableRelationDraft(TableRelationPO relation,

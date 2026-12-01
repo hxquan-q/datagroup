@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useQueryClient } from "@tanstack/vue-query";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -22,15 +23,20 @@ import {
 import { notifyError } from "~/api/http";
 import { relationColumnKeys } from "~/api/query-keys";
 import { formatDateTime } from "~/composables/datetime";
+import { tableRelationLabel } from "./conceptGraphLogic";
 
 const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
+const route = useRoute();
 const queryClient = useQueryClient();
 const loading = ref(false);
 const saving = ref(false);
 const relations = ref<TableRelationVO[]>([]);
 const graphRelations = ref<TableRelationVO[]>([]);
+const linkedRelation = computed(() =>
+  graphRelations.value.find(({ id }) => id === route.query.table_relation),
+);
 const tables = ref<TableInfoVO[]>([]);
 const total = ref(0);
 const page = ref(1);
@@ -295,6 +301,16 @@ onMounted(() => {
 
 <template>
   <div class="flex flex-col gap-4">
+    <div
+      v-if="linkedRelation"
+      class="rounded-control border border-[var(--stroke-default)] px-4 py-3 text-sm"
+      role="status"
+    >
+      <strong>{{ t("ontology.physicalRelation") }}</strong>
+      <p class="mt-1 break-all font-mono text-xs text-[var(--ink-secondary)]">
+        {{ tableRelationLabel(linkedRelation) }}
+      </p>
+    </div>
     <ConsoleToolbar>
       <div>
         <div class="text-base font-semibold">{{ t("relation.title") }}</div>

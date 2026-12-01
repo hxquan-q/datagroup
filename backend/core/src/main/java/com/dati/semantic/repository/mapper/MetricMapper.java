@@ -29,6 +29,8 @@ public class MetricMapper {
         po.setMeasureExpression(metric.getMeasureExpression());
         po.setNumeratorExpression(metric.getNumeratorExpression());
         po.setDenominatorExpression(metric.getDenominatorExpression());
+        po.setFirstPassDedup(metric.getFirstPassDedup());
+        po.setConceptId(metric.getConceptId());
         po.setPermissionDimension(metric.getPermissionDimension());
         po.setFactSchema(metric.getFactSchema());
         po.setFactTableName(metric.getFactTableName());
@@ -55,6 +57,8 @@ public class MetricMapper {
         metric.setMeasureExpression(po.getMeasureExpression());
         metric.setNumeratorExpression(po.getNumeratorExpression());
         metric.setDenominatorExpression(po.getDenominatorExpression());
+        metric.setFirstPassDedup(po.getFirstPassDedup());
+        metric.setConceptId(po.getConceptId());
         metric.setPermissionDimension(po.getPermissionDimension());
         metric.setFactSchema(po.getFactSchema());
         metric.setFactTableName(po.getFactTableName());

@@ -11,6 +11,7 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.TableRelation;
+import com.dati.semantic.repository.dao.ConceptRelationDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
@@ -26,11 +27,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class TableRelationService {
     private static final Set<String> CARDINALITIES = Set.of("MANY_TO_ONE", "ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_MANY");
     private final TableRelationDAO tableRelationDAO;
+    private final ConceptRelationDAO conceptRelationDAO;
     private final SubjectDAO subjectDAO;
     private final SubjectTableDAO subjectTableDAO;
     private final ColumnInfoDAO columnInfoDAO;
@@ -38,11 +41,13 @@ public class TableRelationService {
     private final TableForeignKeyDAO tableForeignKeyDAO;
     private final PermissionService permissionService;
 
-    public TableRelationService(TableRelationDAO tableRelationDAO, SubjectDAO subjectDAO,
+    public TableRelationService(TableRelationDAO tableRelationDAO, ConceptRelationDAO conceptRelationDAO,
+                                SubjectDAO subjectDAO,
                                 SubjectTableDAO subjectTableDAO, ColumnInfoDAO columnInfoDAO,
                                 DataSourceDAO dataSourceDAO, TableForeignKeyDAO tableForeignKeyDAO,
                                 PermissionService permissionService) {
         this.tableRelationDAO = tableRelationDAO;
+        this.conceptRelationDAO = conceptRelationDAO;
         this.subjectDAO = subjectDAO;
         this.subjectTableDAO = subjectTableDAO;
         this.columnInfoDAO = columnInfoDAO;
@@ -127,6 +132,11 @@ public class TableRelationService {
         TableRelationPO po = requireRelation(id);
         SubjectPO subject = requireSubject(po.getSubjectId());
         permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.EDIT, subject.getCreatedBy());
+        var references = conceptRelationDAO.findByTableRelationIdOrderByNameAscIdAsc(id);
+        if (!references.isEmpty()) {
+            String names = references.stream().map(relation -> relation.getName()).collect(Collectors.joining(", "));
+            throw new DatiException(ErrorCode.SM_TABLE_RELATION_IN_USE, names);
+        }
         tableRelationDAO.delete(po);
     }
 

@@ -45,9 +45,8 @@
 ## 后端启动与配置说明
 
 ### Dev Profile 默认提供的开箱即用配置
-开发环境默认激活 `spring.profiles.active=dev`，提供了以下零配置开发支持：
-- **H2 文件数据库**：在 `${user.dir}/db/dati` 持久化平台元数据。启动时 Flyway 执行迁移，Hibernate 验证表结构。**本地无需安装 MySQL**。
-- **H2 Web 控制台**：默认开启，访问路径 `http://localhost:8085/h2-console/dati`（JDBC URL: `jdbc:h2:file:./db/dati`，账号 `sa`，密码留空，直接点击「Connect」即可进入）。
+开发环境默认激活 `spring.profiles.active=dev`：
+- **PostgreSQL 元数据库**：默认连接 `jdbc:postgresql://127.0.0.1:5432/dati`，用户名为 `dati`，无默认密码。启动时 Flyway 执行迁移，Hibernate 验证表结构。自动化测试使用内存 H2。
 - **接口文档（Swagger）**：默认开启，访问地址 `http://localhost:8085/swagger-ui.html`。
 - **安全与管理员**：`JWT_SECRET` 的默认值只存在于 `application-dev.yaml`（本地 token 重启后仍有效）；其他 profile 未注入 `JWT_SECRET` 会启动失败。管理员标识 `ADMIN_USERS` 默认为 `admin`。
 - **MCP 端点**：`dati.mcp.endpoint-base-url` 自动推导为 `http://localhost:8085`。
@@ -65,8 +64,8 @@
    ```
    - **默认行为**：密码默认为空，配合上述免密模式拉起的 ES 容器，**无需修改任何配置直接启动**。
 
-2. **切换外部数据库（可选）**
-   - 当前 `application-dev.yaml` 直接指定了 H2 驱动和 dialect。本地开发切换到 MySQL 或 PostgreSQL 时，请把 `spring.datasource.driver-class-name` 与 `spring.jpa.database-platform` 改为对应数据库的值。使用 `prod` profile 时，设置 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD` 与 `SPRING_JPA_DATABASE_PLATFORM`。
+2. **覆盖元数据库连接配置（可选）**
+   - 如果修改了 PostgreSQL 端口、库名或用户名，还需在后端进程环境中设置对应的 `SPRING_DATASOURCE_URL` 和 `SPRING_DATASOURCE_USERNAME`。
 
 3. **ES 交互调试日志（可选）**
    - 若需排查 ES 查询 DSL 或底层 HTTP 报文交互，可解开注释：
@@ -77,9 +76,12 @@
      ```
 
 ### 启动后端服务
+在仓库根目录的 `.env` 中设置 `POSTGRES_PASSWORD`，然后运行 `docker compose up -d --wait postgres`。在 Maven 或 IDE 进程环境中将 `SPRING_DATASOURCE_PASSWORD` 设置为相同的密码；Maven 不会自动读取 Compose 的 `.env`。如需通过界面或 API 登录，在后端进程环境中设置 `ADMIN_PASSWORD`，以便首次启动时初始化管理员。
+
 - **IDE 启动**：直接运行 `com.dati.DatIApplication` 主类即可。
 - **命令行启动**：
   ```bash
+  mvn -DskipTests install
   cd backend
   mvn -pl app spring-boot:run
   ```

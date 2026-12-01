@@ -141,6 +141,7 @@ MCP_TOKEN=<sk_...> MCP_DS_ID=<dsId> scripts/mcp-verify.sh
 - 服务启停一律用 `scripts/service.sh`（test-env.yaml `server.*` 是唯一配置源），不要硬编码端口/路径/启动命令
 
 ### H2 JSON fixtures
+- `scripts/service.sh` 启动的后端显式使用 H2，不使用开发环境默认的 PostgreSQL。夹具连接 `jdbc:h2:file:<WORK_DIR>/db/dati;QUERY_TIMEOUT=30;MODE=MySQL`，用户名为 `sa`，密码为空。
 - 直接向 H2 文件库的 `json` 列写入对象（例如用 `assistant_message.artifacts` 夹具在无可用 LLM 时走真实「重新运行查询」流程）必须使用 H2 JSON 字面量；普通 SQL 字符串会保存为 JSON 字符串标量，导致 Hibernate 无法反序列化对象：
 
 ```sql

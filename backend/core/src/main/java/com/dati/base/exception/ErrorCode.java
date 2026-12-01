@@ -57,6 +57,14 @@ public enum ErrorCode {
     SM_ASSISTANT_CONFLICT("SM014", 409, "Assistant conversation or proposal has changed"),
     SM_GITOPS_INVALID_DOCUMENT("SM015", 400, "Invalid GitOps YAML document: missing metrics list or metric code"),
     SM_GITOPS_AMBIGUOUS_KEY("SM016", 409, "GitOps import key is ambiguous in this subject: {0}"),
+    SM_FIRST_PASS_DIALECT_UNSUPPORTED("SM017", 400, "First-pass deduplication requires MySQL 8+ or Doris"),
+    SM_CONCEPT_NOT_FOUND("SM018", 404, "Concept not found: {0}"),
+    SM_CONCEPT_CODE_EXISTS("SM019", 409, "Concept code already exists in this subject: {0}"),
+    SM_CONCEPT_COLUMN_INVALID("SM020", 400, "Column does not exist in the concept's mapped table: {0}"),
+    SM_CONCEPT_RELATION_NOT_FOUND("SM021", 404, "Concept relation not found: {0}"),
+    SM_CONCEPT_RELATION_INVALID("SM022", 400, "The table relation must connect the mapped tables of both concepts in this subject"),
+    SM_CONCEPT_TABLE_IN_USE("SM023", 409, "Remove this concept's relations before changing its mapped table"),
+    SM_TABLE_RELATION_IN_USE("SM024", 409, "Remove these concept relations before deleting the table relation: {0}"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

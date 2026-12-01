@@ -6,6 +6,7 @@ import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
 import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
 import com.dati.mcp.domain.model.ToolError;
+import com.dati.semantic.domain.model.FirstPassDedup;
 import org.springframework.stereotype.Component;
 
 import java.sql.SQLException;
@@ -22,6 +23,15 @@ class MetricTrendTime {
     boolean supports(MetricDraft metric) {
         return dataSources.getDataSourceInternal(metric.dataSourceId())
             .filter(source -> source.getType() == DbType.MYSQL).isPresent();
+    }
+
+    void requireFirstPassSupport(MetricDraft metric) {
+        var type = dataSources.getDataSourceInternal(metric.dataSourceId())
+            .orElseThrow(() -> new ToolExecuteException(ToolError.DATA_SOURCE_NOT_FOUND, metric.dataSourceId()))
+            .getType();
+        if (!FirstPassDedup.supports(type)) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, FirstPassDedup.UNSUPPORTED_DIALECT);
+        }
     }
 
     boolean isTimestamp(MetricDraft metric, String zone, Long deadlineNanos) {

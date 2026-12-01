@@ -5,6 +5,12 @@ import workerUrl from "elkjs/lib/elk-worker.min.js?url";
 import type { TableInfoVO } from "~/api/subject";
 import type { GraphEdge } from "./useRelationGraph";
 
+type LayoutNode = Pick<TableInfoVO, "id">;
+type LayoutEdge = Pick<
+  GraphEdge,
+  "key" | "factTableId" | "dimensionTableId" | "factColumn" | "dimensionColumn"
+>;
+
 export const nodeWidth = 240;
 const headerHeight = 32;
 const rowHeight = 26;
@@ -23,7 +29,7 @@ export function useRelationGraphLayout(columnsFor: (tableId: string) => string[]
   let elkInstance: ElkEngine | undefined;
   onScopeDispose(() => elkInstance?.terminateWorker());
 
-  function highestDegreeTable(edges: GraphEdge[]) {
+  function highestDegreeTable(edges: LayoutEdge[]) {
     const degree = new Map<string, number>();
     for (const edge of edges) {
       degree.set(edge.factTableId, (degree.get(edge.factTableId) || 0) + 100);
@@ -31,7 +37,7 @@ export function useRelationGraphLayout(columnsFor: (tableId: string) => string[]
     }
     return [...degree.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
   }
-  function focusedRadialPositions(tables: TableInfoVO[], edges: GraphEdge[], focusId: string) {
+  function focusedRadialPositions(tables: LayoutNode[], edges: LayoutEdge[], focusId: string) {
     const positions = new Map<string, { x: number; y: number }>();
     const focus = tables.find((table) => table.id === focusId);
     if (!focus) return positions;
@@ -75,8 +81,8 @@ export function useRelationGraphLayout(columnsFor: (tableId: string) => string[]
   }
 
   async function positionsFor(
-    tables: TableInfoVO[],
-    edges: GraphEdge[],
+    tables: LayoutNode[],
+    edges: LayoutEdge[],
     focusedId: string,
     hasSearch: boolean,
   ) {
