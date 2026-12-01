@@ -131,6 +131,8 @@ class DbtImportServiceTest {
         assertThat(patch.getValue().getTimeout()).isNull();
         assertThat(patch.getValue().getMaxRows()).isNull();
         assertThat(patch.getValue().getNumeratorExpression()).isEmpty();
+        assertThat(patch.getValue().getFirstPassDedup()).isNotNull();
+        assertThat(patch.getValue().getFirstPassDedup().isEmpty()).isTrue();
         verifyNoInteractions(relationService);
     }
 

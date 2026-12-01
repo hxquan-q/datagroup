@@ -9,6 +9,7 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.TableRelation;
 import com.dati.semantic.repository.dao.MetricDAO;
@@ -80,8 +81,12 @@ public class DbtImportService {
         for (Draft draft : applicable) {
             String existingId = draft.item().existingId();
             if (draft.metric() != null) {
-                if (existingId == null) metricService.createMetric(subjectId, draft.metric());
-                else metricService.updateMetric(existingId, draft.metric());
+                if (existingId == null) {
+                    metricService.createMetric(subjectId, draft.metric());
+                } else {
+                    draft.metric().setFirstPassDedup(new FirstPassDedup(null, null, null));
+                    metricService.updateMetric(existingId, draft.metric());
+                }
             } else if (existingId == null) {
                 relationService.createRelation(subjectId, draft.relation());
             } else {
