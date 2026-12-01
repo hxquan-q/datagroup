@@ -117,6 +117,8 @@ class DbtImportServiceTest {
         existing.setCode("sales_total");
         existing.setName("Sales Total");
         existing.setRevision(2);
+        existing.setFirstPassDedup(new com.dati.semantic.domain.model.FirstPassDedup(
+            List.of("barcode"), List.of("occurred_at", "id"), null));
         when(metrics.findBySubjectId("sub")).thenReturn(List.of(existing));
         var preview = service.preview("sub", YAML);
         assertThat(preview.items()).filteredOn(item -> item.id().equals("metric:sales_total")).singleElement()
@@ -124,6 +126,8 @@ class DbtImportServiceTest {
                 assertThat(item.status()).isEqualTo(DbtImportService.Status.UPDATE);
                 assertThat(item.existingId()).isEqualTo("existing");
                 assertThat(item.existingRevision()).isEqualTo(2);
+                assertThat(item.issues()).extracting(DbtImportService.Issue::code)
+                    .containsExactly("FIRST_PASS_DEDUP_REMOVED");
             });
         service.apply("sub", YAML, preview.token(), List.of("metric:sales_total"));
         var patch = org.mockito.ArgumentCaptor.forClass(Metric.class);

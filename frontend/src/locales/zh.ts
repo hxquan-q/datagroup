@@ -555,6 +555,7 @@ export default {
       UNSUPPORTED_TIME_DIMENSIONS: "只能映射一个时间维度：",
       EXISTING_NAME_CONFLICT: "与现有指标名称或编码冲突：",
       EXISTING_GOVERNED_METRIC: "此指标设置了行权限，请手动更新：",
+      FIRST_PASS_DEDUP_REMOVED: "替换此指标将移除其首过去重规则：",
       UNSUPPORTED_METRIC_TYPE: "仅支持简单指标和可映射的比率指标：",
       UNSUPPORTED_RATIO_INPUT: "比率输入必须引用文件中的简单指标：",
       UNRESOLVED_MEASURE: "无法解析到唯一的度量：",
