@@ -13,14 +13,21 @@ import com.dati.semantic.repository.dao.ConceptRelationDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.po.ConceptPO;
+import com.dati.semantic.repository.po.ConceptRelationPO;
 import com.dati.semantic.repository.po.SubjectTablePO;
 import com.dati.semantic.repository.po.TableRelationPO;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
@@ -51,12 +58,53 @@ class OntologyServiceTest {
 
         Concept created = service.createConcept("subject",
             new Concept(null, null, "work_order", "Work order", "Manufacturing order",
-                List.of("MO"), "work_orders", "id", "label"));
+                List.of("MO"), "work_orders", "id", "label", "author", "author"));
 
         verify(permissions).requireSubject("subject", Permission.EDIT);
         assertThat(created.subjectId()).isEqualTo("subject");
         assertThat(created.tableId()).isEqualTo("work_orders");
         assertThat(created.synonyms()).containsExactly("MO");
+        var saved = ArgumentCaptor.forClass(ConceptPO.class);
+        verify(concepts).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getCreatedBy()).isEqualTo("author");
+        assertThat(saved.getValue().getUpdatedBy()).isEqualTo("author");
+    }
+
+    @Test
+    void updatePreservesConceptCreator() {
+        var existing = concept("work", "work_orders");
+        existing.setCreatedBy("author");
+        when(concepts.findByIdAndSubjectId("work", "subject")).thenReturn(Optional.of(existing));
+        when(subjectTables.findBySubjectIdAndTableId("subject", "work_orders"))
+            .thenReturn(Optional.of(table("work_orders")));
+        when(columns.existsByTableIdAndName("work_orders", "id")).thenReturn(true);
+        when(concepts.saveAndFlush(existing)).thenReturn(existing);
+
+        service.updateConcept("subject", "work",
+            new Concept(null, null, "work_order", "Work order", "Manufacturing order",
+                List.of(), "work_orders", "id", null, null, "editor"));
+
+        assertThat(existing.getCreatedBy()).isEqualTo("author");
+        assertThat(existing.getUpdatedBy()).isEqualTo("editor");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " \t "})
+    void blankDisplayColumnClearsTheExistingMapping(String blank) {
+        var existing = concept("work", "work_orders");
+        existing.setDisplayColumn("label");
+        when(concepts.findByIdAndSubjectId("work", "subject")).thenReturn(Optional.of(existing));
+        when(subjectTables.findBySubjectIdAndTableId("subject", "work_orders"))
+            .thenReturn(Optional.of(table("work_orders")));
+        when(columns.existsByTableIdAndName("work_orders", "id")).thenReturn(true);
+        when(concepts.saveAndFlush(existing)).thenReturn(existing);
+
+        var updated = service.updateConcept("subject", "work",
+            new Concept(null, null, "work_order", "Work order", "Manufacturing order",
+                List.of(), "work_orders", "id", blank, null, "editor"));
+
+        assertThat(updated.displayColumn()).isNull();
+        assertThat(existing.getDisplayColumn()).isNull();
     }
 
     @Test
@@ -65,10 +113,39 @@ class OntologyServiceTest {
             .thenReturn(Optional.of(concept("existing", "work_orders")));
         assertThatThrownBy(() -> service.createConcept("subject",
             new Concept(null, null, "work_order", "Work order", "Manufacturing order",
-                List.of(), "work_orders", "id", null)))
+                List.of(), "work_orders", "id", null, null, null)))
             .isInstanceOfSatisfying(DatiException.class,
                 error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_CONCEPT_CODE_EXISTS));
         verifyNoInteractions(subjectTables, columns);
+    }
+
+    @Test
+    void mapsDuplicateCodeDetectedAtFlushWithoutMaskingOtherConstraints() {
+        when(subjectTables.findBySubjectIdAndTableId("subject", "work_orders"))
+            .thenReturn(Optional.of(table("work_orders")));
+        when(columns.existsByTableIdAndName("work_orders", "id")).thenReturn(true);
+        var input = new Concept(null, null, "work_order", "Work order", "Manufacturing order",
+            List.of(), "work_orders", "id", null, null, null);
+        var foreignKeyError = new DataIntegrityViolationException("foreign key",
+            new ConstraintViolationException("foreign key", new SQLException("foreign key", "23503"),
+                "fk_subject_table"));
+        when(concepts.saveAndFlush(any())).thenThrow(
+            duplicateKey("uk_semantic_concept_subject_code", "23505"),
+            duplicateKey("semantic_concept.uk_semantic_concept_subject_code", "23000"),
+            duplicateKey("PUBLIC.UK_SEMANTIC_CONCEPT_SUBJECT_CODE_INDEX_4", "23505"),
+            foreignKeyError);
+
+        for (int i = 0; i < 3; i++) {
+            assertThatThrownBy(() -> service.createConcept("subject", input))
+                .isInstanceOfSatisfying(DatiException.class,
+                    error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_CONCEPT_CODE_EXISTS));
+        }
+        assertThatThrownBy(() -> service.createConcept("subject", input)).isSameAs(foreignKeyError);
+    }
+
+    private static DataIntegrityViolationException duplicateKey(String constraint, String sqlState) {
+        return new DataIntegrityViolationException("duplicate key",
+            new ConstraintViolationException("duplicate key", new SQLException("duplicate key", sqlState), constraint));
     }
 
     @Test
@@ -83,8 +160,12 @@ class OntologyServiceTest {
         when(relations.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
 
         ConceptRelation relation = new ConceptRelation(null, null, "work", "pass", "Contains",
-            Cardinality.ONE_TO_MANY, "A work order contains passes", "join");
+            Cardinality.ONE_TO_MANY, "A work order contains passes", "join", "author", "author");
         assertThat(service.createRelation("subject", relation).cardinality()).isEqualTo(Cardinality.ONE_TO_MANY);
+        var saved = ArgumentCaptor.forClass(ConceptRelationPO.class);
+        verify(relations).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getCreatedBy()).isEqualTo("author");
+        assertThat(saved.getValue().getUpdatedBy()).isEqualTo("author");
         join.setDimensionTableId("other");
         assertThatThrownBy(() -> service.createRelation("subject", relation))
             .isInstanceOfSatisfying(DatiException.class,

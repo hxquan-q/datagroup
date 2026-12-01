@@ -64,6 +64,7 @@ public enum ErrorCode {
     SM_CONCEPT_RELATION_NOT_FOUND("SM021", 404, "Concept relation not found: {0}"),
     SM_CONCEPT_RELATION_INVALID("SM022", 400, "The table relation must connect the mapped tables of both concepts in this subject"),
     SM_CONCEPT_TABLE_IN_USE("SM023", 409, "Remove this concept's relations before changing its mapped table"),
+    SM_TABLE_RELATION_IN_USE("SM024", 409, "Remove these concept relations before deleting the table relation: {0}"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

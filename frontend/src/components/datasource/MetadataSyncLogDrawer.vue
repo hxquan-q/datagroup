@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
+import { useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import {
   listMetadataSyncLogs,
   triggerMetadataSync,
   type MetadataSyncLogVO,
 } from "~/api/metadata-sync";
+import { relationColumnKeys } from "~/api/query-keys";
 import { formatDateTime } from "~/composables/datetime";
 import { notifyError } from "~/api/http";
 
@@ -19,6 +21,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const queryClient = useQueryClient();
 
 const visible = ref(false);
 const loading = ref(false);
@@ -59,7 +62,10 @@ async function loadLogs() {
 async function handleSyncNow() {
   syncing.value = true;
   try {
-    await triggerMetadataSync(props.datasourceId);
+    const result = await triggerMetadataSync(props.datasourceId);
+    if (result.status !== "FAILED") {
+      void queryClient.invalidateQueries({ queryKey: relationColumnKeys.all });
+    }
     page.value = 1;
     await loadLogs();
   } catch (error) {

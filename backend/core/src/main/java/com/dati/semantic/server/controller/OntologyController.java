@@ -1,5 +1,6 @@
 package com.dati.semantic.server.controller;
 
+import com.dati.base.RequestContext;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
@@ -36,13 +37,13 @@ public class OntologyController {
 
     @PostMapping("/concepts")
     public IdResponse createConcept(@PathVariable String subjectId, @Valid @RequestBody ConceptRequest request) {
-        return new IdResponse(service.createConcept(subjectId, request.toConcept()).id());
+        return new IdResponse(service.createConcept(subjectId, request.toConcept(true)).id());
     }
 
     @PutMapping("/concepts/{id}")
     public IdResponse updateConcept(@PathVariable String subjectId, @PathVariable String id,
                                     @Valid @RequestBody ConceptRequest request) {
-        service.updateConcept(subjectId, id, request.toConcept());
+        service.updateConcept(subjectId, id, request.toConcept(false));
         return new IdResponse(id);
     }
 
@@ -64,13 +65,13 @@ public class OntologyController {
 
     @PostMapping("/concept-relations")
     public IdResponse createConceptRelation(@PathVariable String subjectId, @Valid @RequestBody ConceptRelationRequest request) {
-        return new IdResponse(service.createRelation(subjectId, request.toRelation()).id());
+        return new IdResponse(service.createRelation(subjectId, request.toRelation(true)).id());
     }
 
     @PutMapping("/concept-relations/{id}")
     public IdResponse updateConceptRelation(@PathVariable String subjectId, @PathVariable String id,
                                             @Valid @RequestBody ConceptRelationRequest request) {
-        service.updateRelation(subjectId, id, request.toRelation());
+        service.updateRelation(subjectId, id, request.toRelation(false));
         return new IdResponse(id);
     }
 
@@ -87,8 +88,10 @@ public class OntologyController {
                                  @NotBlank @Size(max = 64) String tableId,
                                  @NotBlank @Size(max = 128) String primaryKeyColumn,
                                  @Size(max = 128) String displayColumn) {
-        private Concept toConcept() {
-            return new Concept(null, null, code, name, definition, synonyms, tableId, primaryKeyColumn, displayColumn);
+        private Concept toConcept(boolean creating) {
+            String actor = RequestContext.currentUserId();
+            return new Concept(null, null, code, name, definition, synonyms, tableId, primaryKeyColumn, displayColumn,
+                creating ? actor : null, actor);
         }
     }
 
@@ -98,8 +101,10 @@ public class OntologyController {
                                          @NotNull Cardinality cardinality,
                                          @NotBlank @Size(max = 1024) String definition,
                                          @NotBlank @Size(max = 36) String tableRelationId) {
-        private ConceptRelation toRelation() {
-            return new ConceptRelation(null, null, fromConceptId, toConceptId, name, cardinality, definition, tableRelationId);
+        private ConceptRelation toRelation(boolean creating) {
+            String actor = RequestContext.currentUserId();
+            return new ConceptRelation(null, null, fromConceptId, toConceptId, name, cardinality, definition, tableRelationId,
+                creating ? actor : null, actor);
         }
     }
 }

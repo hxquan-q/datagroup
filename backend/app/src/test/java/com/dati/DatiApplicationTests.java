@@ -1,5 +1,6 @@
 package com.dati;
 
+import com.dati.datasource.domain.service.TableService;
 import com.dati.semantic.search.SemanticSearchEngine;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -10,6 +11,8 @@ import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import com.dati.semantic.search.EmbeddedSemanticSearchEngine;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,7 +35,7 @@ class DatiApplicationTests {
                 select "version" from "flyway_schema_history"
                 where "success" = true and "version" is not null order by "installed_rank"
                 """, String.class))
-                .containsExactly("1", "2", "3", "4", "5");
+                .containsExactly("1", "2", "3", "4", "5", "6");
         assertThat(jdbc.queryForObject("select count(*) from mcp_audit_log", Long.class)).isNotNegative();
         assertThat(jdbc.queryForObject("select count(transcript) from playground_session", Long.class)).isZero();
     }
@@ -41,6 +44,48 @@ class DatiApplicationTests {
     @Transactional
     void deletingConceptClearsOwnershipAndLogicalRelationsButKeepsPhysicalJoin() {
         JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
+        createOntologyFixture(jdbc);
+
+        assertThat(jdbc.update("delete from semantic_concept where id = 'order'")).isOne();
+
+        assertThat(jdbc.queryForObject("select concept_id from metric where id = 'order-count'",
+            String.class)).isNull();
+        assertThat(jdbc.queryForObject("select count(*) from semantic_concept_relation where id = 'order-item'",
+            Long.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from table_relation where id = 'orders-items'",
+            Long.class)).isOne();
+        assertThat(jdbc.queryForObject("select count(*) from semantic_concept where id = 'item'",
+            Long.class)).isOne();
+    }
+
+    @Test
+    @Transactional
+    void deletingImportedTableCleansUpSubjectLinksAndTheirOntology() {
+        JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
+        createOntologyFixture(jdbc);
+        jdbc.update("""
+            insert into table_info (id, data_source_id, name, created_at, updated_at)
+            values ('orders', 'source', 'orders', current_timestamp, current_timestamp),
+                   ('items', 'source', 'items', current_timestamp, current_timestamp)
+            """);
+
+        context.getBean(TableService.class).deleteTables(List.of("orders"));
+
+        assertThat(jdbc.queryForList("select id from table_info where data_source_id = 'source'",
+            String.class)).containsExactly("items");
+        assertThat(jdbc.queryForList("select id from subject_table where subject_id = 'ontology'",
+            String.class)).containsExactly("items-link");
+        assertThat(jdbc.queryForList("select id from semantic_concept where subject_id = 'ontology'",
+            String.class)).containsExactly("item");
+        assertThat(jdbc.queryForObject("select concept_id from metric where id = 'order-count'",
+            String.class)).isNull();
+        assertThat(jdbc.queryForObject("select count(*) from semantic_concept_relation where id = 'order-item'",
+            Long.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from table_relation where id = 'orders-items'",
+            Long.class)).isZero();
+    }
+
+    private static void createOntologyFixture(JdbcTemplate jdbc) {
         jdbc.update("""
             insert into subject_table (id, subject_id, table_id, created_at, updated_at)
             values ('orders-link', 'ontology', 'orders', current_timestamp, current_timestamp),
@@ -71,16 +116,6 @@ class DatiApplicationTests {
                 current_timestamp, current_timestamp)
             """);
 
-        assertThat(jdbc.update("delete from semantic_concept where id = 'order'")).isOne();
-
-        assertThat(jdbc.queryForObject("select concept_id from metric where id = 'order-count'",
-            String.class)).isNull();
-        assertThat(jdbc.queryForObject("select count(*) from semantic_concept_relation where id = 'order-item'",
-            Long.class)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from table_relation where id = 'orders-items'",
-            Long.class)).isOne();
-        assertThat(jdbc.queryForObject("select count(*) from semantic_concept where id = 'item'",
-            Long.class)).isOne();
     }
 
 }

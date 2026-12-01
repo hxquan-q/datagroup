@@ -1,5 +1,6 @@
 package com.dati.semantic.repository.po;
 
+import com.dati.base.pojo.BaseResourcePO;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -11,23 +12,14 @@ import java.util.List;
 @Setter
 @Entity
 @Table(name = "semantic_concept")
-public class ConceptPO {
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    @Column(length = 36)
-    private String id;
-
+@AttributeOverride(name = "name", column = @Column(name = "name", nullable = false, length = 64))
+@AttributeOverride(name = "description", column = @Column(name = "definition", nullable = false, length = 1024))
+public class ConceptPO extends BaseResourcePO {
     @Column(nullable = false, length = 64)
     private String subjectId;
 
     @Column(nullable = false, length = 128)
     private String code;
-
-    @Column(nullable = false, length = 64)
-    private String name;
-
-    @Column(nullable = false, length = 1024)
-    private String definition;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "json")

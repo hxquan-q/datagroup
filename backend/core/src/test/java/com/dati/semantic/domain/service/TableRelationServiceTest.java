@@ -4,6 +4,7 @@ import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.DataSourceDAO;
 import com.dati.datasource.repository.dao.TableForeignKeyDAO;
@@ -15,10 +16,12 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.TableRelation;
+import com.dati.semantic.repository.dao.ConceptRelationDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.po.SubjectPO;
+import com.dati.semantic.repository.po.ConceptRelationPO;
 import com.dati.semantic.repository.po.SubjectTablePO;
 import com.dati.semantic.repository.po.TableRelationPO;
 import org.junit.jupiter.api.AfterEach;
@@ -38,12 +41,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TableRelationService unit tests")
 class TableRelationServiceTest {
+    @Mock private ConceptRelationDAO conceptRelationDAO;
     @Mock private TableRelationDAO tableRelationDAO;
     @Mock private SubjectDAO subjectDAO;
     @Mock private SubjectTableDAO subjectTableDAO;
@@ -77,6 +82,34 @@ class TableRelationServiceTest {
 
     @AfterEach
     void tearDown() { RequestContext.getContext().clear(); }
+
+    @Test
+    void blocksDeletingTableRelationReferencedByConceptRelations() {
+        var join = new TableRelationPO();
+        join.setSubjectId("subject-1");
+        when(tableRelationDAO.findById("join")).thenReturn(Optional.of(join));
+        var use = new ConceptRelationPO();
+        use.setName("Contains station passes");
+        when(conceptRelationDAO.findByTableRelationIdOrderByNameAscIdAsc("join")).thenReturn(List.of(use));
+
+        assertThatThrownBy(() -> service.deleteRelation("join"))
+            .isInstanceOfSatisfying(DatiException.class, error -> {
+                assertThat(error.getCode()).isEqualTo(ErrorCode.SM_TABLE_RELATION_IN_USE);
+                assertThat(error.getArgs()).containsExactly("Contains station passes");
+            });
+        verify(tableRelationDAO, never()).delete(any());
+    }
+
+    @Test
+    void deletesTableRelationWithNoConceptRelations() {
+        var join = new TableRelationPO();
+        join.setSubjectId("subject-1");
+        when(tableRelationDAO.findById("join")).thenReturn(Optional.of(join));
+
+        service.deleteRelation("join");
+
+        verify(tableRelationDAO).delete(join);
+    }
 
     @Test
     @DisplayName("reading relation columns requires subject view permission")

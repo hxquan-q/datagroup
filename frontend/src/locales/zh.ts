@@ -758,7 +758,7 @@ export default {
     createSuccess: "表关系创建成功",
     updateSuccess: "表关系更新成功",
     deleteSuccess: "表关系删除成功",
-    deleteConfirm: "删除该表关系？引用它的概念关系也将被删除。",
+    deleteConfirm: "确定删除该表关系？",
   },
 
   semantic: {

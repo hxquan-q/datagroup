@@ -1,5 +1,6 @@
 package com.dati.semantic.repository.po;
 
+import com.dati.base.pojo.BaseResourcePO;
 import com.dati.semantic.domain.model.ConceptRelation.Cardinality;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -9,12 +10,9 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "semantic_concept_relation")
-public class ConceptRelationPO {
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    @Column(length = 36)
-    private String id;
-
+@AttributeOverride(name = "name", column = @Column(name = "name", nullable = false, length = 64))
+@AttributeOverride(name = "description", column = @Column(name = "definition", nullable = false, length = 1024))
+public class ConceptRelationPO extends BaseResourcePO {
     @Column(nullable = false, length = 64)
     private String subjectId;
 
@@ -24,15 +22,9 @@ public class ConceptRelationPO {
     @Column(nullable = false, length = 36)
     private String toConceptId;
 
-    @Column(nullable = false, length = 64)
-    private String name;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private Cardinality cardinality;
-
-    @Column(nullable = false, length = 1024)
-    private String definition;
 
     @Column(nullable = false, length = 36)
     private String tableRelationId;
