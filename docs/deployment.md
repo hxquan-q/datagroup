@@ -8,11 +8,11 @@ This document describes the single-node containerized deployment and operational
 
 ## Architecture Overview
 
-XIAOAI runs as two container services via Docker Compose, configured by default for a 2-core 4GB RAM host (peak usage ~2.5GB):
+XIAOAI runs as three container services via Docker Compose, configured by default for a 2-core 4GB RAM host (combined memory limits ~3GB):
 
 1. **`dati-app` (Application Container)**
    - **All-in-One Image**: Prebuilt lightweight image published to GHCR (`ghcr.io/hxquan-q/datagroup`), built from the official multi-stage `Dockerfile`. Packages the frontend (Vue 3 console) and Help Center (VitePress) static assets directly into the backend Spring Boot Fat JAR. Runs as a single container listening on port `8085`.
-   - **Data Persistence**: Uses an embedded H2 database by default, persisted in the `dati_data` volume (can be pointed to external MySQL / PostgreSQL in `.env`).
+   - **Data Persistence**: Uses the PostgreSQL service by default.
    - **Resource Budget**: Memory limit capped at 1.5GB (JVM heap auto-allocates ~75%).
 
 2. **`elasticsearch` (Semantic Search Container)**
@@ -21,11 +21,13 @@ XIAOAI runs as two container services via Docker Compose, configured by default 
    - **Upgrading from the ES 8 image**: Use a fresh ES 9 volume. Follow the recovery instructions below to rebuild subjects, tables, fields, terms, and curated column values and synonyms from the relational database.
    - **Resource Budget**: Memory limit capped at 1GB, JVM heap pinned to `-Xms512m -Xmx512m`.
 
+3. **`postgres` (Metadata Database)**: Uses PostgreSQL 17 and persists data in `postgres_data`. Its host port is bound to loopback for local development. The app waits for PostgreSQL to be healthy before starting.
+
 ---
 
 ### Search Engine Selection
 
-A standalone app defaults to `xiaoai.search.engine=embedded` (`XIAOAI_SEARCH_ENGINE=embedded`). It needs no Elasticsearch service or credentials, and rebuilds its process-local index from the metadata database on startup. It is intended for single-instance deployments. The bundled two-service Compose stack explicitly opts into `elasticsearch` to retain its persistent search index.
+A standalone app defaults to `xiaoai.search.engine=embedded` (`XIAOAI_SEARCH_ENGINE=embedded`). It needs no Elasticsearch service or credentials, and rebuilds its process-local index from the metadata database on startup. It is intended for single-instance deployments. The bundled Compose stack explicitly opts into `elasticsearch` to retain its persistent search index.
 
 ## Quick Start
 
@@ -43,6 +45,7 @@ Edit `.env` and fill in the required secrets:
 - `JWT_SECRET`: Secret key for signing tokens (random string, minimum 32 characters).
 - `ADMIN_PASSWORD`: Initial password for the administrator created on an empty database.
 - `SPRING_ELASTICSEARCH_PASSWORD`: Password for Elasticsearch authentication.
+- `POSTGRES_PASSWORD`: Required for bundled PostgreSQL. The PostgreSQL container refuses to initialize an empty data directory without a password. Leave blank when starting the app without this service.
 
 ### 2. Start Services
 ```bash
@@ -68,29 +71,47 @@ docker compose up -d --build
      Then rebuild the semantic search index as described below.
 
 2. **External Database Configuration**
-   - Uses embedded H2 by default (persisted in `dati_data` volume).
-   - To connect external MySQL / RDS, configure `.env`:
+   - To connect to an external database, set the three `SPRING_DATASOURCE_*` variables in `.env`, for example:
      ```env
      SPRING_DATASOURCE_URL=jdbc:mysql://<host>:3306/xiaoai?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai
      SPRING_DATASOURCE_USERNAME=root
      SPRING_DATASOURCE_PASSWORD=your_password
      ```
-     Flyway migrates the metadata schema on startup; Hibernate validates it. When using cloud RDS, whitelist the host outbound IP.
+     Flyway migrates the metadata schema on startup; Hibernate validates it. When using cloud RDS, whitelist the host outbound IP. To skip the bundled PostgreSQL service, use the startup commands under **Optional embedded H2** below.
 
 3. **Public Access Control**
    - Only sign-in is possible: no self-registration or guest access exists. The initial administrator uses `ADMIN_PASSWORD`; change it if the deployment is reachable beyond your trusted network.
 
 ---
 
+## Optional Embedded H2
+
+For a lightweight single-instance deployment, add these overrides to the configured `.env`:
+
+```dotenv
+SPRING_DATASOURCE_URL=jdbc:h2:file:/app/db/dati;QUERY_TIMEOUT=30;MODE=MySQL
+SPRING_DATASOURCE_USERNAME=sa
+SPRING_DATASOURCE_PASSWORD=
+```
+
+Start Elasticsearch explicitly, then start the app without its Compose dependencies:
+
+```bash
+docker compose up -d --wait elasticsearch
+docker compose up -d --no-deps --build dati-app
+```
+
+H2 data is persisted in the `dati_data` volume. Changing the connection does not copy metadata between databases.
+
 ## Metadata Database Backup and Upgrade
 
-1. Record the current application image version. Stop `dati-app` and pause any other writers during a maintenance window. For the default H2 deployment, back up all of `/app/db` from the `dati_data` volume, including `dati.mv.db`. For external MySQL or PostgreSQL, take a database snapshot or use the engine's native backup tool.
+1. Record the current application image version. Stop `dati-app` and pause any other writers during a maintenance window. For PostgreSQL or MySQL, take a database snapshot or use the engine's native backup tool. For optional H2, back up all of `/app/db` from the `dati_data` volume, including `dati.mv.db`.
 2. Preserve `DATI_ENCRYPTION_KEY` or its fallback, `JWT_SECRET`, using your existing secret backup process. Back up the local key file if your deployment uses one. The restored instance needs the same key to read stored data source credentials.
 3. Restore into an isolated volume or database. Start the target image and check application health, admin login, a saved data source, and a published service. For new installations, start with an empty metadata database; Flyway applies migrations starting at V1. Keep a verified backup before updating the live database and use it with the original image to roll back.
 
 MCP audit entries expire after 30 days by default. Set `MCP_AUDIT_RETENTION_DAYS` to a positive number to change retention. Only administrators and service owners may read a service's audit entries, which can contain SQL text.
 
-On pull requests, CI creates and restores an H2 backup using the same application build. Rehearse separately with the database engine and backup method used by your deployment.
+On pull requests, CI starts the application against an empty PostgreSQL database and checks Flyway and the API. It also creates and restores an H2 backup using the same application build. Rehearse separately with the database engine and backup method used by your deployment.
 
 ## Semantic Search Recovery
 
@@ -117,4 +138,4 @@ Check the five document counts in the response and confirm that semantic search 
 | `must be set in .env` error on startup | Ensure `.env` exists and that required variables (`JWT_SECRET`, `SPRING_ELASTICSEARCH_PASSWORD`) are populated. |
 | App log reports `ES 401 Unauthorized` | Check if ES password was modified after volume creation. Recreate `datagroup_es_data9` volume as described above. |
 | `/actuator/health` reports `DOWN` | Run `docker compose logs dati-app` to check whether the `db` or `elasticsearch` component failed. |
-| Container exits due to OOM | Ensure host has at least 2.5GB available memory. Configure 1–2GB swap on smaller instances. |
+| Container exits due to OOM | The default stack has about 3GB in combined memory limits; leave headroom for the host. |

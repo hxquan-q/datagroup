@@ -15,8 +15,7 @@ pid=
 port=${DATI_SMOKE_PORT:-18085}
 base_url="http://127.0.0.1:$port"
 export SPRING_PROFILES_ACTIVE=prod SERVER_ADDRESS=127.0.0.1 SERVER_PORT="$port"
-export SPRING_DATASOURCE_USERNAME=sa SPRING_DATASOURCE_PASSWORD= SPRING_JPA_DATABASE_PLATFORM=
-export XIAOAI_SEARCH_ENGINE=elasticsearch
+export SPRING_JPA_DATABASE_PLATFORM=
 export SPRING_ELASTICSEARCH_URIS=${DATI_SMOKE_ES_URL:?Set the URL of a dedicated empty Elasticsearch instance}
 export XIAOAI_SEARCH_ENGINE=elasticsearch
 export SPRING_ELASTICSEARCH_PASSWORD=
@@ -44,7 +43,9 @@ trap 'echo "Smoke test failed at line $LINENO" >&2' ERR
 
 start_app() {
   local database=$1 bootstrap_password=$2
-  SPRING_DATASOURCE_URL="jdbc:h2:file:$work_dir/$database;QUERY_TIMEOUT=30;MODE=MySQL;WRITE_DELAY=0" \
+  local url=${3:-"jdbc:h2:file:$work_dir/$database;QUERY_TIMEOUT=30;MODE=MySQL;WRITE_DELAY=0"}
+  SPRING_DATASOURCE_URL="$url" SPRING_DATASOURCE_USERNAME="${4:-sa}" SPRING_DATASOURCE_PASSWORD="${5:-}" \
+    XIAOAI_SEARCH_ENGINE="${6:-elasticsearch}" \
     ADMIN_PASSWORD="$bootstrap_password" \
     java -jar "$app_jar" >>"$work_dir/$database.log" 2>&1 &
   pid=$!
@@ -81,6 +82,16 @@ assert_document() {
 if [[ $(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$index_url") != 404 ]]; then
   echo 'The isolated Elasticsearch instance must start without the semantic_search index.' >&2
   exit 1
+fi
+
+if [[ -n ${DATI_SMOKE_POSTGRES_URL:-} ]]; then
+  start_app postgres 'SmokeOriginal123!' "$DATI_SMOKE_POSTGRES_URL" \
+    "${DATI_SMOKE_POSTGRES_USERNAME:?Set the PostgreSQL smoke username}" \
+    "${DATI_SMOKE_POSTGRES_PASSWORD:?Set the PostgreSQL smoke password}" embedded
+  token=$(admin_token)
+  api /v1/data-sources | jq -e '.total == 0' >/dev/null
+  stop_app
+  echo 'PostgreSQL production startup and authenticated API passed.'
 fi
 
 start_app original 'SmokeOriginal123!'

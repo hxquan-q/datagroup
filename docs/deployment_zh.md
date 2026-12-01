@@ -8,11 +8,11 @@
 
 ## 架构组成
 
-Docker Compose 由两个容器服务组成，默认硬件预算适配 2C4G 规格（峰值约 2.5GB 内存）：
+Docker Compose 由三个容器服务组成，默认硬件预算适配 2C4G 规格（容器内存上限合计约 3GB）：
 
 1. **`dati-app`（业务应用容器）**
    - **前后端一体化镜像**：基于官方多阶段 `Dockerfile` 构建并发布至 GHCR（`ghcr.io/hxquan-q/datagroup`），将前端（Vue 3 控制台）与帮助中心（VitePress）编译后的静态资源直接打入后端 Spring Boot Fat JAR，单容器运行并监听 `8085` 端口。
-   - **数据持久化**：默认使用嵌入式 H2 数据库，数据持久化于 `dati_data` 卷（亦可在 `.env` 中指定外接 MySQL/PostgreSQL）。
+   - **数据持久化**：默认使用 PostgreSQL 服务存储元数据。
    - **资源预算**：内存上限默认 1.5GB（JVM 堆内存自适应约 75%）。
 
 2. **`elasticsearch`（语义检索容器）**
@@ -21,11 +21,13 @@ Docker Compose 由两个容器服务组成，默认硬件预算适配 2C4G 规�
    - **从 ES 8 镜像升级**：使用新的 ES 9 数据卷。应用可从关系库恢复主题、表、字段、术语、人工列值及其同义词，步骤见下文。
    - **资源预算**：内存上限默认 1GB，JVM 堆内存固定 `-Xms512m -Xmx512m`。
 
+3. **`postgres`（元数据库）**：使用 PostgreSQL 17，数据持久化于 `postgres_data` 卷。宿主机端口仅绑定本地回环地址，供开发使用。应用等待 PostgreSQL 健康后再启动。
+
 ---
 
 ### 选择检索引擎
 
-独立运行应用时，`xiaoai.search.engine` 默认为 `embedded`（环境变量 `XIAOAI_SEARCH_ENGINE=embedded`），无需 Elasticsearch 服务或凭据。进程内索引在启动时从元数据库重建，适用于单实例部署。仓库提供的双容器 Compose 编排显式选用 `elasticsearch`，保留持久化检索索引。
+独立运行应用时，`xiaoai.search.engine` 默认为 `embedded`（环境变量 `XIAOAI_SEARCH_ENGINE=embedded`），无需 Elasticsearch 服务或凭据。进程内索引在启动时从元数据库重建，适用于单实例部署。仓库提供的 Compose 部署显式选用 `elasticsearch`，保留持久化检索索引。
 
 ## 快速部署
 
@@ -42,6 +44,7 @@ cp .env.example .env
 - `JWT_SECRET`：Token 签名密钥（不少于 32 字符的随机字符串）。
 - `ADMIN_PASSWORD`：首次启动空库时创建管理员的初始密码。
 - `SPRING_ELASTICSEARCH_PASSWORD`：Elasticsearch 访问密码。
+- `POSTGRES_PASSWORD`：使用内置 PostgreSQL 时必填。未设置密码时，PostgreSQL 容器拒绝初始化空数据目录。不启动该服务时可留空。
 
 ### 2. 启动服务
 ```bash
@@ -67,14 +70,13 @@ docker compose up -d --build
      然后执行下文的语义索引重建。
 
 2. **外接数据库配置**
-   - 默认使用内置 H2 数据库（持久化于 `dati_data` 卷）。
-   - 若连接外部 MySQL / RDS，在 `.env` 中配置：
+   - 若连接外部数据库，在 `.env` 中设置三个 `SPRING_DATASOURCE_*` 变量，例如：
      ```env
      SPRING_DATASOURCE_URL=jdbc:mysql://<host>:3306/xiaoai?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai
      SPRING_DATASOURCE_USERNAME=root
      SPRING_DATASOURCE_PASSWORD=your_password
      ```
-     启动时 Flyway 执行元数据库迁移，Hibernate 验证表结构。若使用云数据库，须将宿主机出口 IP 加入数据库白名单。
+     启动时 Flyway 执行元数据库迁移，Hibernate 验证表结构。若使用云数据库，须将宿主机出口 IP 加入数据库白名单。不启动内置 PostgreSQL 时，可使用下文「可选嵌入式 H2」中的启动命令。
 
 3. **公网访问控制**
    - 系统仅开放登录。若部署于公网，请更换初始管理员密码。
@@ -108,15 +110,34 @@ docker compose up -d --build
 
 ---
 
+## 可选嵌入式 H2
+
+如需轻量单实例部署，在已配置的 `.env` 中加入以下变量：
+
+```dotenv
+SPRING_DATASOURCE_URL=jdbc:h2:file:/app/db/dati;QUERY_TIMEOUT=30;MODE=MySQL
+SPRING_DATASOURCE_USERNAME=sa
+SPRING_DATASOURCE_PASSWORD=
+```
+
+单独启动 Elasticsearch，然后跳过 Compose 依赖启动应用：
+
+```bash
+docker compose up -d --wait elasticsearch
+docker compose up -d --no-deps --build dati-app
+```
+
+H2 数据持久化于 `dati_data` 卷。切换连接不会在数据库之间复制元数据。
+
 ## 元数据库备份与升级
 
-1. 记录当前应用镜像版本。在维护窗口停止 `dati-app` 并禁用其他写入方。默认 H2 部署备份 `dati_data` 卷中的整个 `/app/db`，包括 `dati.mv.db`。外接 MySQL/PostgreSQL 时，使用数据库快照或原生备份工具备份元数据库。
+1. 记录当前应用镜像版本。在维护窗口停止 `dati-app` 并禁用其他写入方。PostgreSQL 或 MySQL 应使用数据库快照或原生备份工具。可选的 H2 部署应备份 `dati_data` 卷中的整个 `/app/db`，包括 `dati.mv.db`。
 2. 通过现有密钥备份流程保留 `DATI_ENCRYPTION_KEY` 或其回退值 `JWT_SECRET`。若使用本地密钥文件，也要备份该文件。恢复后应用需要同一密钥解密已保存的数据源凭据。
 3. 先恢复到隔离卷或独立数据库，用目标版本启动并检查健康状态、管理员登录、已保存数据源及已发布服务。全新部署请使用空元数据库，Flyway 从 V1 开始执行迁移。更新前保留已验证的备份；回滚时搭配使用原镜像与更新前备份。
 
 MCP 审计日志默认保留 30 天，可用正整数 `MCP_AUDIT_RETENTION_DAYS` 调整。日志可能包含 SQL 文本，仅管理员及对应服务的所有者可读。
 
-CI 在 PR 中使用同一应用构建生成并恢复 H2 备份。外接元数据库需要用实际采用的数据库和备份方式演练。
+CI 在 PR 中使用空 PostgreSQL 库检查 Flyway 和 API，并使用同一应用构建生成和恢复 H2 备份。请另外使用实际部署的数据库和备份方式演练。
 
 ## 语义索引恢复
 
@@ -143,4 +164,4 @@ CI 在 PR 中使用同一应用构建生成并恢复 H2 备份。外接元数据
 | 启动报 `must be set in .env` | 检查 `.env` 文件是否存在，且 `JWT_SECRET`、`SPRING_ELASTICSEARCH_PASSWORD` 均已填入有效值。 |
 | 应用日志报 ES 401 | 检查是否曾改动过 ES 密码；若在已有卷上改过密码，需按前文说明重建 `datagroup_es_data9` 卷。 |
 | `/actuator/health` 报 DOWN | 执行 `docker compose logs dati-app` 查看具体是 `db` 还是 `elasticsearch` 组件连接异常。 |
-| 容器发生 OOM 异常退出 | 宿主机可用内存须保持 2.5GB 以上；低配主机建议配置 1~2GB Swap 交换空间。 |
+| 容器发生 OOM 异常退出 | 默认容器内存上限合计约 3GB，请为宿主机预留余量。 |
