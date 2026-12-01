@@ -46,6 +46,7 @@ export function runSubjectValidations(
 export interface ValidationCaseVO extends BaseResourceVO {
   subject_id: string;
   metric_id: string;
+  baseline_metric_id?: string;
   question: string;
   arguments?: Record<string, unknown>;
   dimensions?: string[];
@@ -60,6 +61,7 @@ export interface ValidationCaseVO extends BaseResourceVO {
   last_run_at?: string;
   last_duration_ms?: number;
   last_metric_revision?: number;
+  last_baseline_metric_revision?: number;
   last_evidence?: Record<string, unknown>;
 }
 
@@ -67,6 +69,7 @@ export interface ValidationCasePayload {
   name: string;
   description?: string;
   metric_id?: string;
+  baseline_metric_id?: string;
   question?: string;
   arguments?: Record<string, unknown>;
   dimensions?: string[];

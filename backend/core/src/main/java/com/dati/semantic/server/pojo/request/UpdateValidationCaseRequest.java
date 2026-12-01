@@ -12,6 +12,8 @@ public class UpdateValidationCaseRequest {
     private String name;
     @Size(max = 1024)
     private String description;
+    @Size(max = 64)
+    private String baselineMetricId;
     @Size(max = 1024)
     private String question;
     private Map<String, Object> arguments;

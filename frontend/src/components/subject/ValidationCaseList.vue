@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
+import type { FormInstance, FormRules } from "element-plus";
 import { Plus, RefreshCw as Refresh } from "@lucide/vue";
 import type { MetricVO } from "~/api/metric";
 import { listMetrics } from "~/api/metric";
@@ -48,6 +49,7 @@ const emptyForm = (): ValidationCasePayload & {
   name: "",
   description: "",
   metric_id: "",
+  baseline_metric_id: "",
   question: "",
   argumentsJson: "{}",
   dimensionsText: "",
@@ -61,6 +63,12 @@ const emptyForm = (): ValidationCasePayload & {
 });
 
 const form = ref(emptyForm());
+const validationForm = ref<FormInstance>();
+const reconciliationRules: FormRules<{ baseline_metric_id?: string }> = {
+  baseline_metric_id: [
+    { required: true, message: t("validation.baselineMetricRequired"), trigger: "change" },
+  ],
+};
 const { compactActions, compactColumns } = useTableDensity();
 const enabledCases = computed(() => healthCases.value.filter((item) => item.enabled !== false));
 const passCount = computed(
@@ -82,7 +90,16 @@ const metricOptions = computed(() =>
 const selectedMetric = computed(
   () => metrics.value.find((metric) => metric.id === form.value.metric_id) || null,
 );
-const metricParameters = computed(() => selectedMetric.value?.parameters || []);
+const metricParameters = computed(() => {
+  const baseline =
+    form.value.assertion_type === "METRIC_RECONCILIATION"
+      ? metrics.value.find((metric) => metric.id === form.value.baseline_metric_id)
+      : undefined;
+  const parameters = [...(selectedMetric.value?.parameters || []), ...(baseline?.parameters || [])];
+  return parameters.filter(
+    (parameter, index) => parameters.findIndex((item) => item.name === parameter.name) === index,
+  );
+});
 const dimensionOptions = computed(() => selectedMetric.value?.allowed_dimensions || []);
 const filteredCases = computed(() =>
   healthCases.value.filter((item) => {
@@ -150,6 +167,9 @@ function initializeArguments(existing?: Record<string, unknown>) {
 }
 
 function onMetricChanged() {
+  if (form.value.baseline_metric_id === form.value.metric_id) {
+    form.value.baseline_metric_id = "";
+  }
   const current = { ...structuredArguments.value };
   const allowed = new Set(metricParameters.value.map((parameter) => parameter.name));
   for (const key of Object.keys(current)) {
@@ -185,6 +205,7 @@ function openEdit(item: ValidationCaseVO) {
     name: item.name || "",
     description: item.description || "",
     metric_id: item.metric_id,
+    baseline_metric_id: item.baseline_metric_id || "",
     question: item.question || "",
     argumentsJson: JSON.stringify(item.arguments || {}, null, 2),
     dimensionsText: (item.dimensions || []).join(", "),
@@ -225,6 +246,12 @@ async function saveCase() {
     ElMessage.warning(t("validation.metricValueRequired"));
     return;
   }
+  if (
+    form.value.assertion_type === "METRIC_RECONCILIATION" &&
+    !(await validationForm.value?.validateField("baseline_metric_id").catch(() => false))
+  ) {
+    return;
+  }
   saving.value = true;
   try {
     const payload: ValidationCasePayload = {
@@ -246,7 +273,13 @@ async function saveCase() {
     if (payload.assertion_type === "ROW_COUNT" || payload.assertion_type === "METRIC_VALUE") {
       payload.expected_value = form.value.expected_value || "";
     }
-    if (payload.assertion_type === "METRIC_VALUE") {
+    if (payload.assertion_type === "METRIC_RECONCILIATION") {
+      payload.baseline_metric_id = form.value.baseline_metric_id;
+    }
+    if (
+      payload.assertion_type === "METRIC_VALUE" ||
+      payload.assertion_type === "METRIC_RECONCILIATION"
+    ) {
       payload.absolute_tolerance = form.value.absolute_tolerance?.trim() || "";
       payload.relative_tolerance = form.value.relative_tolerance?.trim() || "";
     }
@@ -270,6 +303,7 @@ async function saveCase() {
 }
 
 function resetAssertionInputs() {
+  if (form.value.assertion_type !== "METRIC_RECONCILIATION") form.value.baseline_metric_id = "";
   form.value.expected_value = "";
   form.value.absolute_tolerance = "";
   form.value.relative_tolerance = "";
@@ -590,7 +624,7 @@ onMounted(() => {
       width="min(680px, calc(100vw - 32px))"
       destroy-on-close
     >
-      <el-form label-position="top">
+      <el-form ref="validationForm" :model="form" :rules="reconciliationRules" label-position="top">
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <el-form-item :label="t('common.name')" required>
             <el-input v-model="form.name" />
@@ -652,9 +686,27 @@ onMounted(() => {
               <el-option label="NON_EMPTY" value="NON_EMPTY" />
               <el-option label="ROW_COUNT" value="ROW_COUNT" />
               <el-option :label="t('validation.metricValueAssertion')" value="METRIC_VALUE" />
+              <el-option
+                :label="t('validation.reconciliationAssertion')"
+                value="METRIC_RECONCILIATION"
+              />
             </el-select>
           </el-form-item>
-          <el-form-item :label="t('validation.expectedValue')">
+          <el-form-item
+            v-if="form.assertion_type === 'METRIC_RECONCILIATION'"
+            :label="t('validation.baselineMetric')"
+            prop="baseline_metric_id"
+          >
+            <el-select v-model="form.baseline_metric_id" class="w-full" filterable>
+              <el-option
+                v-for="option in metricOptions.filter(({ value }) => value !== form.metric_id)"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-else :label="t('validation.expectedValue')">
             <el-input
               v-model.trim="form.expected_value"
               :disabled="!['ROW_COUNT', 'METRIC_VALUE'].includes(form.assertion_type || '')"
@@ -664,7 +716,9 @@ onMounted(() => {
             <el-input v-model="form.owner" />
           </el-form-item>
         </div>
-        <template v-if="form.assertion_type === 'METRIC_VALUE'">
+        <template
+          v-if="['METRIC_VALUE', 'METRIC_RECONCILIATION'].includes(form.assertion_type || '')"
+        >
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <el-form-item :label="t('validation.absoluteTolerance')">
               <el-input v-model="form.absolute_tolerance" maxlength="128" />
@@ -727,11 +781,28 @@ onMounted(() => {
             detailCase.question
           }}</el-descriptions-item>
           <template
-            v-if="detailCase.assertion_type === 'METRIC_VALUE' && !resultRestricted(detailCase)"
+            v-if="
+              ['METRIC_VALUE', 'METRIC_RECONCILIATION'].includes(detailCase.assertion_type || '') &&
+              !resultRestricted(detailCase)
+            "
           >
-            <el-descriptions-item :label="t('validation.expectedValue')" :span="2">{{
-              detailCase.expected_value
-            }}</el-descriptions-item>
+            <el-descriptions-item
+              v-if="detailCase.assertion_type === 'METRIC_VALUE'"
+              :label="t('validation.expectedValue')"
+              :span="2"
+              >{{ detailCase.expected_value }}</el-descriptions-item
+            >
+            <template v-else>
+              <el-descriptions-item :label="t('validation.baselineMetric')" :span="2">{{
+                metricLabel(detailCase.baseline_metric_id)
+              }}</el-descriptions-item>
+              <el-descriptions-item :label="t('validation.metricValueAssertion')">{{
+                detailCase.last_evidence?.metric_value ?? "-"
+              }}</el-descriptions-item>
+              <el-descriptions-item :label="t('validation.baselineValue')">{{
+                detailCase.last_evidence?.baseline_value ?? "-"
+              }}</el-descriptions-item>
+            </template>
             <el-descriptions-item :label="t('validation.absoluteTolerance')">{{
               detailCase.absolute_tolerance || "0"
             }}</el-descriptions-item>

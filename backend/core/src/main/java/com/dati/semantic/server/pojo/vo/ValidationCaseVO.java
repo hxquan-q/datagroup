@@ -15,6 +15,7 @@ import java.util.Map;
 public class ValidationCaseVO extends BaseResourceVO {
     private String subjectId;
     private String metricId;
+    private String baselineMetricId;
     private String question;
     private Map<String, Object> arguments = new HashMap<>();
     private List<String> dimensions = new ArrayList<>();
@@ -29,5 +30,6 @@ public class ValidationCaseVO extends BaseResourceVO {
     private Instant lastRunAt;
     private Long lastDurationMs;
     private Integer lastMetricRevision;
+    private Integer lastBaselineMetricRevision;
     private Map<String, Object> lastEvidence = new HashMap<>();
 }

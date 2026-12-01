@@ -13,6 +13,7 @@ import java.util.Map;
 public class ValidationCase extends BaseResource {
     private String subjectId;
     private String metricId;
+    private String baselineMetricId;
     private String question;
     private Map<String, Object> arguments;
     private List<String> dimensions;
@@ -27,5 +28,6 @@ public class ValidationCase extends BaseResource {
     private Instant lastRunAt;
     private Long lastDurationMs;
     private Integer lastMetricRevision;
+    private Integer lastBaselineMetricRevision;
     private Map<String, Object> lastEvidence;
 }

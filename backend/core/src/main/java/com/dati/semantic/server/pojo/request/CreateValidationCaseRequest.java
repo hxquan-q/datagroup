@@ -15,6 +15,8 @@ public class CreateValidationCaseRequest {
     private String description;
     @NotBlank
     private String metricId;
+    @Size(max = 64)
+    private String baselineMetricId;
     @NotBlank @Size(max = 1024)
     private String question;
     private Map<String, Object> arguments;

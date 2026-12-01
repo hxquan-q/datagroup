@@ -1673,6 +1673,7 @@ export interface components {
         UpdateValidationCaseRequest: {
             name?: string;
             description?: string;
+            baseline_metric_id?: string;
             question?: string;
             arguments?: {
                 [key: string]: unknown;
@@ -1880,6 +1881,7 @@ export interface components {
             updated_user_name?: string;
             subject_id?: string;
             metric_id?: string;
+            baseline_metric_id?: string;
             question?: string;
             arguments?: {
                 [key: string]: unknown;
@@ -1899,6 +1901,8 @@ export interface components {
             last_duration_ms?: number;
             /** Format: int32 */
             last_metric_revision?: number;
+            /** Format: int32 */
+            last_baseline_metric_revision?: number;
             last_evidence?: {
                 [key: string]: unknown;
             };
@@ -1947,6 +1951,7 @@ export interface components {
             name: string;
             description?: string;
             metric_id: string;
+            baseline_metric_id?: string;
             question: string;
             arguments?: {
                 [key: string]: unknown;
