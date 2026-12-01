@@ -328,7 +328,7 @@ async function save() {
             <el-option
               v-for="item in concepts"
               :key="item.id"
-              :label="item.name"
+              :label="`${item.name} (${item.code})`"
               :value="item.id"
             />
           </el-select>
