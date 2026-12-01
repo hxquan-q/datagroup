@@ -2,8 +2,8 @@ export type AssistantReportSegment =
   { type: "markdown"; text: string } | { type: "result"; index: number };
 
 const RESULT_MARKER = /^<!--\s*query_result\s*:\s*(\d+)\s*-->$/;
-const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
-const LINK_DEFINITION = /^\s{0,3}\[[^\]]+\]:\s*\S+.*$/;
+const FENCE = /^\s*(`{3,}|~{3,})([^\r\n]*)\r?$/;
+const LINK_DEFINITION = /^\s{0,3}\[[^\]]+\]:\s*\S+[^\r\n]*\r?$/;
 
 type FenceToken = { marker: string; info: string };
 
@@ -92,6 +92,7 @@ export function splitAssistantReport(reply: string, resultCount: number) {
 export function assistantReportPlainText(reply: string) {
   const lines: string[] = [];
   let fence: FenceToken | undefined;
+  let removed = false;
   for (const line of reply.split("\n")) {
     const token = fenceToken(line);
     if (fence) {
@@ -105,13 +106,11 @@ export function assistantReportPlainText(reply: string) {
       continue;
     }
     if (RESULT_MARKER.test(line.trim())) {
+      removed = true;
       if (lines.at(-1) !== "") lines.push("");
       continue;
     }
     lines.push(line);
   }
-  return lines
-    .join("\n")
-    .trim()
-    .replaceAll(/\n{3,}/g, "\n\n");
+  return removed ? lines.join("\n").trim() : reply;
 }

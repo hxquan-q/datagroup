@@ -366,10 +366,9 @@ public class AssistantConversationService {
 
     private boolean evidenceAccessible(AssistantArtifacts artifacts) {
         var servicesAccessible = !artifacts.queries().isEmpty() && artifacts.queries().stream()
-            .allMatch(query -> query.serviceId() != null && permissions.canMcpService(query.serviceId(), Permission.VIEW));
-        var subjectsAccessible = artifacts.sources().stream()
-            .filter(source -> source.subjectId() != null && !source.subjectId().isBlank())
-            .allMatch(source -> permissions.canSubject(source.subjectId(), Permission.VIEW));
+            .allMatch(query -> query.serviceId() != null && permissions.canMcpService(query.serviceId(), Permission.EDIT));
+        var subjectsAccessible = artifacts.queries().stream()
+            .allMatch(query -> query.subjectId() != null && permissions.canSubject(query.subjectId(), Permission.VIEW));
         return servicesAccessible && subjectsAccessible;
     }
 

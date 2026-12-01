@@ -79,6 +79,31 @@ describe("assistant report segments", () => {
     expect(segments[1]).toEqual({ type: "result", index: 0 });
   });
 
+  it("recognizes fences with CRLF line endings", () => {
+    const segments = splitAssistantReport(
+      "示例：\r\n```markdown\r\n<!-- query_result:1 -->\r\n```\r\n结束\r\n<!-- query_result:1 -->",
+      1,
+    );
+
+    expect(segments.at(-1)).toEqual({ type: "result", index: 0 });
+    expect(segments[0]).toEqual({
+      type: "markdown",
+      text: "示例：\r\n```markdown\r\n<!-- query_result:1 -->\r\n```\r\n结束",
+    });
+  });
+
+  it("copying without markers preserves fenced blank lines exactly", () => {
+    const reply = "前文\n```text\nfirst\n\n\nsecond\n```\n后文";
+
+    expect(assistantReportPlainText(reply)).toBe(reply);
+  });
+
+  it("copying with markers still preserves fenced blank lines", () => {
+    const reply = "前文\n<!-- query_result:1 -->\n```text\nfirst\n\n\nsecond\n```";
+
+    expect(assistantReportPlainText(reply)).toBe("前文\n\n```text\nfirst\n\n\nsecond\n```");
+  });
+
   it("removes evidence markers from plain copied text", () => {
     expect(assistantReportPlainText("结论。\n<!-- query_result:1 -->\n建议。")).toBe(
       "结论。\n\n建议。",

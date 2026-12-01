@@ -32,6 +32,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -658,6 +659,7 @@ public class AssistantChatService {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
         tools.inspected.add(id);
+        tools.metricSubjects.put(id, inspection.metric().subjectId());
         return JsonUtils.toJson(inspection);
     }
 
@@ -668,7 +670,7 @@ public class AssistantChatService {
         tools.queryCount++;
         tools.results.addAll(run.results());
         if (run.replayArguments() != null) {
-            tools.queries.add(new QueryReference(UUID.randomUUID().toString(), tools.scope.serviceId(), run.replayArguments()));
+            tools.queries.add(new QueryReference(UUID.randomUUID().toString(), tools.scope.serviceId(), tools.metricSubjects.get(id), run.replayArguments()));
         }
         return JsonUtils.toJson(Map.of("results", run.results().stream().map(this::modelQueryResult).toList()));
     }
@@ -757,6 +759,7 @@ public class AssistantChatService {
         final Map<String, Source> sources = new LinkedHashMap<>();
         final HashSet<String> discovered = new HashSet<>();
         final HashSet<String> inspected = new HashSet<>();
+        final Map<String, String> metricSubjects = new HashMap<>();
         final List<QueryResult> results = new ArrayList<>();
         final List<QueryReference> queries = new ArrayList<>();
         int queryCount;

@@ -80,10 +80,10 @@ class AssistantConversationServiceTest {
     void conversationIsOwnedAndASecondTurnReceivesPersistedHistory() {
         var conversation = service.create("alice");
         var first = service.start("alice", conversation.id(), "Find yield", false, null, null, TIMEOUT);
-        var query = new QueryReference("query", "service", Map.of("metric", "m1", "arguments", Map.of("line", "L1")));
-        var artifacts = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")),
+        var query = new QueryReference("query", "service", "s1", Map.of("metric", "m1", "arguments", Map.of("line", "L1")));
+        var artifacts = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1"), new Source("metric", "unused", "Unused", "s2")),
             List.of(new QueryResult(List.of("yield"), List.of(List.of(17)), false)), List.of(query));
-        when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(true);
+        when(permissions.canMcpService("service", Permission.EDIT)).thenReturn(true);
         when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(true);
         assertThat(service.finish("alice", first, new ChatReply("Found yield", List.of(), true, artifacts, AssistantTrace.EMPTY)).turn().artifacts())
             .isEqualTo(artifacts.forClient());
@@ -112,11 +112,11 @@ class AssistantConversationServiceTest {
     void revokedEvidenceAccessHidesPersistedRowsButKeepsQueryReferences() {
         var conversation = service.create("alice");
         var turn = service.start("alice", conversation.id(), "Find yield", false, null, null, TIMEOUT);
-        var query = new QueryReference("query", "service", Map.of("metric", "m1"));
+        var query = new QueryReference("query", "service", "s1", Map.of("metric", "m1"));
         var artifacts = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")),
             List.of(new QueryResult(List.of("yield"), List.of(List.of(17)), false)), List.of(query));
         service.finish("alice", turn, new ChatReply("Found yield", List.of(), true, artifacts, AssistantTrace.EMPTY));
-        when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(false);
+        when(permissions.canMcpService("service", Permission.EDIT)).thenReturn(false);
         when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(true);
 
         assertThat(service.read("alice", conversation.id()).turns().getFirst().artifacts())

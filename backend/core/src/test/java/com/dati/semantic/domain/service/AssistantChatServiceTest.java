@@ -285,8 +285,10 @@ class AssistantChatServiceTest {
         verify(queries).search("service", "yield", null);
         verify(queries).inspect("service", "m1");
         verify(queries).run("service", Map.of("metric", "m1"), deadline);
-        assertThat(reply.artifacts().queries()).singleElement().satisfies(query ->
-            assertThat(query.arguments()).isEqualTo(replay));
+        assertThat(reply.artifacts().queries()).singleElement().satisfies(query -> {
+            assertThat(query.arguments()).isEqualTo(replay);
+            assertThat(query.subjectId()).isEqualTo("s1");
+        });
         assertThat(JsonUtils.toJson(reply.trace())).doesNotContain(longValue, "label", "yield");
         assertThat(reply.artifacts().sources()).anyMatch(source -> "Published yield".equals(source.label()));
         assertThat(reply.artifacts().results()).containsExactly(rows);

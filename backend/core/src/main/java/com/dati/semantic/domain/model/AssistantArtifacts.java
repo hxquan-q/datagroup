@@ -40,9 +40,9 @@ public record AssistantArtifacts(List<Source> sources, List<QueryResult> results
 
     public record Source(String kind, String id, String label, String subjectId) {}
     public record QueryResult(List<String> columns, List<List<Object>> rows, boolean truncated) {}
-    public record QueryReference(String id, String serviceId, Map<String, Object> arguments) {
+    public record QueryReference(String id, String serviceId, String subjectId, Map<String, Object> arguments) {
         private QueryReference forClient() {
-            return new QueryReference(id, serviceId, Map.of("metric", arguments.get("metric")));
+            return new QueryReference(id, serviceId, subjectId, Map.of("metric", arguments.get("metric")));
         }
     }
 }
