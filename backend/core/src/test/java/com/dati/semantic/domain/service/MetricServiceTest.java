@@ -68,7 +68,8 @@ class MetricServiceTest {
         metric.setFirstPassDedup(new com.dati.semantic.domain.model.FirstPassDedup(
             java.util.List.of("barcode"), java.util.List.of("occurred_at", "id"), null));
         assertThatThrownBy(() -> metricService.createMetric("subject-1", metric))
-            .isInstanceOf(DatiException.class).hasMessageContaining("MySQL 8+ or Doris");
+            .isInstanceOfSatisfying(DatiException.class, error ->
+                assertThat(error.getCode()).isEqualTo(ErrorCode.SM_FIRST_PASS_DIALECT_UNSUPPORTED));
     }
 
     private SubjectPO subject;

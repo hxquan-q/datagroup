@@ -211,7 +211,7 @@ public class MetricService {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getMessage());
         }
         if (dataSources.getDataSourceInternal(sourceId).filter(source -> FirstPassDedup.supports(source.getType())).isEmpty()) {
-            throw new DatiException(ErrorCode.INVALID_PARAMETER, FirstPassDedup.UNSUPPORTED_DIALECT);
+            throw new DatiException(ErrorCode.SM_FIRST_PASS_DIALECT_UNSUPPORTED);
         }
     }
 
