@@ -35,9 +35,9 @@
 
 前提：目标版本的 Flyway 迁移只做加法（新增表/列/索引），不修改旧数据。`v0.12.x → v0.13.0` 为首个受支持的跨版本路径；更早版本（无 Flyway 历史的 `v0.12.0` 及以前）不在直接升级范围，需另行立项迁移。
 
-1. **停写**：停止所有对该实例的写入流量（管理端登录、MCP 服务调用方、定时任务）。平台本身无内置写任务，停写=停止外部调用与管理员操作。
+1. **停写并停应用**：先停止所有对该实例的写入流量（管理端登录、MCP 服务调用方），然后**停止应用**。平台内置定时任务（元数据同步，默认每晚 02:00，`dati.metadata.sync-cron` 可调）会在应用运行期间写库，"只断外部流量"不足以保证停写；应用停止后再备份，备份才是无写入的最终状态。
 2. **备份元数据库**：`pg_dump -Fc -f dati-pre-upgrade-<timestamp>.dump <db>`，同时记录当前 JAR 的版本、tag 与 commit（manifest）。此备份是回滚点。
-3. **替换 JAR**：停止应用，将新 `dati-app-<version>.jar` 放入应用目录，保留旧 JAR 为 `dati-app-<old>.jar`。
+3. **替换 JAR**：将新 `dati-app-<version>.jar` 放入应用目录，保留旧 JAR 为 `dati-app-<old>.jar`。
 4. **启动候选版本**：使用与升级前完全相同的环境变量（尤其 `JWT_SECRET`/`DATI_ENCRYPTION_KEY`）启动。启动时 Flyway 自动应用新迁移。
 5. **验收（全部通过才算升级成功）**：
    - `flyway_schema_history` 中新版本迁移 `success=true`，启动日志无 Flyway 报错；
