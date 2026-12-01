@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "0.12.0",
+  "version": "0.13.0",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
@@ -16,9 +16,9 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "docs:dev": "cd ../docs/user-guide && vitepress dev . --port 5174",
-    "docs:build": "cd ../docs/user-guide && vitepress build .",
-    "docs:preview": "cd ../docs/user-guide && vitepress preview .",
+    "docs:dev": "cd ../docs/user-guide && node ../../frontend/scripts/docs-link.mjs && vitepress dev . --port 5174",
+    "docs:build": "cd ../docs/user-guide && node ../../frontend/scripts/docs-link.mjs && vitepress build .",
+    "docs:preview": "cd ../docs/user-guide && node ../../frontend/scripts/docs-link.mjs && vitepress preview .",
     "api:types": "openapi-typescript ../docs/api/openapi.json -o src/api/openapi.types.ts"
   },
   "dependencies": {
