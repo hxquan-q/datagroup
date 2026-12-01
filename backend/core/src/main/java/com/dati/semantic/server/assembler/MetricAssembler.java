@@ -45,6 +45,7 @@ public class MetricAssembler extends BaseAssembler {
         vo.setNumeratorExpression(metric.getNumeratorExpression());
         vo.setDenominatorExpression(metric.getDenominatorExpression());
         vo.setFirstPassDedup(metric.getFirstPassDedup());
+        vo.setConceptId(metric.getConceptId());
         vo.setPermissionDimension(metric.getPermissionDimension());
         vo.setFactSchema(metric.getFactSchema());
         vo.setFactTableName(metric.getFactTableName());

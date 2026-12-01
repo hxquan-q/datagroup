@@ -9,6 +9,7 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.repository.dao.ConceptDAO;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.ValidationCaseDAO;
@@ -48,6 +49,9 @@ class MetricServiceTest {
     private ValidationCaseDAO validationCaseDAO;
 
     @Mock
+    private ConceptDAO concepts;
+
+    @Mock
     private PermissionService permissionService;
 
     @InjectMocks
@@ -55,6 +59,18 @@ class MetricServiceTest {
 
     @Mock
     private com.dati.datasource.domain.service.DataSourceService dataSources;
+
+    @Test
+    void owningConceptMustBelongToMetricSubject() {
+        var metric = validMetric();
+        metric.setConceptId("foreign-concept");
+        assertThatThrownBy(() -> metricService.createMetric("subject-1", metric))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_CONCEPT_NOT_FOUND));
+
+        when(concepts.existsByIdAndSubjectId("foreign-concept", "subject-1")).thenReturn(true);
+        assertThat(metricService.createMetric("subject-1", metric).getConceptId()).isEqualTo("foreign-concept");
+    }
 
     @Test
     void rejectsFirstPassOnUnsupportedSubjectSource() {

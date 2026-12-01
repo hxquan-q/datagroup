@@ -1,0 +1,16 @@
+package com.dati.semantic.repository.dao;
+
+import com.dati.semantic.repository.po.ConceptRelationPO;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.Optional;
+
+public interface ConceptRelationDAO extends JpaRepository<ConceptRelationPO, String> {
+    Page<ConceptRelationPO> findBySubjectId(String subjectId, Pageable pageable);
+
+    Optional<ConceptRelationPO> findByIdAndSubjectId(String id, String subjectId);
+
+    boolean existsByFromConceptIdOrToConceptId(String fromConceptId, String toConceptId);
+}

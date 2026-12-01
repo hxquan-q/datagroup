@@ -6,6 +6,7 @@ import type { FormInstance, FormRules } from "element-plus";
 import type { MetricParameter, MetricPayload, MetricVO } from "~/api/metric";
 import { createMetric, updateMetric } from "~/api/metric";
 import { notifyError } from "~/api/http";
+import { allPages, listConcepts, type Concept } from "~/api/ontology";
 
 const props = defineProps<{
   visible: boolean;
@@ -20,6 +21,8 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const activeStep = ref(0);
 const saving = ref(false);
+const concepts = ref<Concept[]>([]);
+const conceptsLoading = ref(false);
 const parametersJson = ref("[]");
 const firstPassForm = ref<FormInstance>();
 const firstPass = ref({ json: "" });
@@ -80,6 +83,27 @@ const dialogVisible = computed({
 });
 
 watch(
+  () => [props.visible, props.subjectId] as const,
+  async ([visible, subjectId], _previous, onCleanup) => {
+    if (!visible) return;
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    concepts.value = [];
+    conceptsLoading.value = true;
+    try {
+      const result = await allPages((page) =>
+        listConcepts(subjectId, page, 100, controller.signal),
+      );
+      if (!controller.signal.aborted) concepts.value = result;
+    } catch (error) {
+      if (!controller.signal.aborted) notifyError(error, t("common.loadFailed"));
+    } finally {
+      if (!controller.signal.aborted) conceptsLoading.value = false;
+    }
+  },
+);
+
+watch(
   () => props.visible,
   (visible) => {
     if (!visible) return;
@@ -92,6 +116,7 @@ watch(
       const metric = props.metric;
       form.value = {
         code: metric.code,
+        concept_id: metric.concept_id || undefined,
         name: metric.name,
         description: metric.description || "",
         aliases: [...(metric.aliases || [])],
@@ -290,6 +315,23 @@ async function save() {
         </el-form-item>
         <el-form-item :label="t('metric.grain')">
           <el-input v-model="form.grain" />
+        </el-form-item>
+        <el-form-item :label="t('ontology.owningConcept')" class="md:col-span-2">
+          <el-select
+            v-model="form.concept_id"
+            :loading="conceptsLoading"
+            :value-on-clear="''"
+            clearable
+            filterable
+            class="w-full"
+          >
+            <el-option
+              v-for="item in concepts"
+              :key="item.id"
+              :label="item.name"
+              :value="item.id"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item :label="t('common.description')" class="md:col-span-2">
           <el-input

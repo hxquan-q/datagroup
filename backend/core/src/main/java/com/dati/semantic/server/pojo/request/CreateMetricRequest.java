@@ -51,6 +51,9 @@ public class CreateMetricRequest {
     private String denominatorExpression;
     private FirstPassDedup firstPassDedup;
 
+    @Size(max = 36)
+    private String conceptId;
+
     /** Dimension name whose values are filtered by the caller's data grants at query time. */
     private String permissionDimension;
 

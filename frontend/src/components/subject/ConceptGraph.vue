@@ -1,0 +1,135 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { Background, Controls, Handle, MarkerType, Position, VueFlow } from "@xyflow/vue";
+import type { Edge, Node } from "@xyflow/vue";
+import "@xyflow/vue/dist/style.css";
+import type { Concept, ConceptRelation } from "~/api/ontology";
+import { conceptNeighborhood } from "./conceptGraphLogic";
+import { nodeWidth, useRelationGraphLayout } from "./relationGraphLayout";
+
+const props = defineProps<{ concepts: Concept[]; relations: ConceptRelation[]; focus: string }>();
+const emit = defineEmits<{ focus: [id: string] }>();
+const { t } = useI18n();
+const symbols = { ONE_TO_ONE: "1:1", ONE_TO_MANY: "1:N", MANY_TO_ONE: "N:1", MANY_TO_MANY: "N:M" };
+const neighborhood = computed(() =>
+  props.focus ? conceptNeighborhood(props.focus, props.relations) : null,
+);
+const visible = computed(() =>
+  props.concepts.filter(({ id }) => !neighborhood.value || neighborhood.value.nodeIds.has(id)),
+);
+const links = computed(() =>
+  props.relations.filter(({ id }) => !neighborhood.value || neighborhood.value.edgeIds.has(id)),
+);
+const fields = new Map<string, string>();
+const { positionsFor } = useRelationGraphLayout((id) => [fields.get(id) ?? ""]);
+const nodes = ref<Node[]>([]);
+const edges = computed<Edge[]>(() =>
+  links.value.map((relation) => ({
+    id: relation.id,
+    source: relation.from_concept_id,
+    target: relation.to_concept_id,
+    label: symbols[relation.cardinality],
+    markerEnd: MarkerType.ArrowClosed,
+    style: { stroke: "var(--brand-primary)" },
+    labelStyle: { fill: "var(--ink-primary)", fontWeight: 600 },
+    labelBgStyle: { fill: "var(--surface-default)" },
+  })),
+);
+let graph: { fitView: (options?: Record<string, unknown>) => unknown } | undefined;
+
+function onInit(instance: typeof graph) {
+  graph = instance;
+}
+
+watch(
+  [visible, links, () => props.focus],
+  async ([items, itemsLinks, focus], _old, onCleanup) => {
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    fields.clear();
+    items.forEach((item) => fields.set(item.id, item.primary_key_column));
+    const layoutEdges = itemsLinks.map((item) => ({
+      factTableId: item.from_concept_id,
+      dimensionTableId: item.to_concept_id,
+      factColumn: fields.get(item.from_concept_id) ?? "",
+      dimensionColumn: fields.get(item.to_concept_id) ?? "",
+      key: item.id,
+    }));
+    let positions: Awaited<ReturnType<typeof positionsFor>>;
+    try {
+      positions = await positionsFor(items, layoutEdges, focus, false);
+    } catch {
+      positions = new Map();
+    }
+    if (!current) return;
+    nodes.value = items.map((item, index) => ({
+      id: item.id,
+      type: "concept",
+      data: { name: item.name, code: item.code },
+      position: positions.get(item.id) ?? { x: (index % 3) * 280, y: Math.floor(index / 3) * 120 },
+      class: item.id === focus ? "concept-focus" : "",
+    }));
+    await nextTick();
+    if (current) await graph?.fitView({ padding: 0.2, maxZoom: 1 });
+  },
+  { immediate: true },
+);
+</script>
+
+<template>
+  <div class="concept-canvas" :aria-label="t('ontology.graph')">
+    <VueFlow
+      id="concept-relations"
+      v-model:nodes="nodes"
+      :edges="edges"
+      :nodes-connectable="false"
+      :delete-key-code="null"
+      :min-zoom="0.15"
+      :max-zoom="2"
+      fit-view-on-init
+      @init="onInit"
+      @node-click="emit('focus', $event.node.id)"
+    >
+      <Background :gap="18" :size="1" color="var(--stroke-strong)" />
+      <Controls position="bottom-right" />
+      <template #node-concept="{ data }">
+        <div class="concept-node" :title="String(data.name)">
+          <Handle type="target" :position="Position.Left" />
+          <span class="truncate font-semibold">{{ data.name }}</span>
+          <code class="truncate text-xs text-[var(--ink-secondary)]">{{ data.code }}</code>
+          <Handle type="source" :position="Position.Right" />
+        </div>
+      </template>
+    </VueFlow>
+  </div>
+</template>
+
+<style scoped>
+.concept-canvas {
+  height: 460px;
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-canvas);
+  color: var(--ink-primary);
+  --xy-background-color: var(--surface-canvas);
+  --xy-controls-button-background-color: var(--surface-default);
+  --xy-controls-button-color: var(--ink-primary);
+  --xy-controls-button-border-color: var(--stroke-default);
+}
+.concept-node {
+  display: grid;
+  width: v-bind("nodeWidth + 'px'");
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-default);
+}
+:deep(.concept-focus .concept-node) {
+  border-color: var(--brand-primary);
+}
+</style>
