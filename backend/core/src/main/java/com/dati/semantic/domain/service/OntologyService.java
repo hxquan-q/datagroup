@@ -15,14 +15,20 @@ import com.dati.semantic.repository.mapper.OntologyMapper;
 import com.dati.semantic.repository.po.ConceptPO;
 import com.dati.semantic.repository.po.ConceptRelationPO;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.regex.Pattern;
+
 @Service
 @RequiredArgsConstructor
 public class OntologyService {
+    private static final Pattern CONCEPT_CODE_CONSTRAINT = Pattern.compile(
+        "(?:[^.]+\\.)*uk_semantic_concept_subject_code(?:_index_\\d+)?", Pattern.CASE_INSENSITIVE);
     private final ConceptDAO concepts;
     private final ConceptRelationDAO relations;
     private final SubjectTableDAO subjectTables;
@@ -111,7 +117,18 @@ public class OntologyService {
             requireColumn(concept.tableId(), concept.displayColumn());
         }
         OntologyMapper.applyConcept(po, concept, subjectTable);
-        return OntologyMapper.toConcept(concepts.saveAndFlush(po));
+        try {
+            return OntologyMapper.toConcept(concepts.saveAndFlush(po));
+        } catch (DataIntegrityViolationException error) {
+            for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
+                if (cause instanceof ConstraintViolationException violation
+                    && violation.getConstraintName() != null
+                    && CONCEPT_CODE_CONSTRAINT.matcher(violation.getConstraintName()).matches()) {
+                    throw new DatiException(ErrorCode.SM_CONCEPT_CODE_EXISTS, concept.code());
+                }
+            }
+            throw error;
+        }
     }
 
     private ConceptRelation saveRelation(ConceptRelationPO po, ConceptRelation relation) {

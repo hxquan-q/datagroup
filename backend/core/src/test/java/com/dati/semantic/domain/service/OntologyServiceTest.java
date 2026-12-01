@@ -16,13 +16,16 @@ import com.dati.semantic.repository.po.ConceptPO;
 import com.dati.semantic.repository.po.ConceptRelationPO;
 import com.dati.semantic.repository.po.SubjectTablePO;
 import com.dati.semantic.repository.po.TableRelationPO;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
@@ -93,6 +96,35 @@ class OntologyServiceTest {
             .isInstanceOfSatisfying(DatiException.class,
                 error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_CONCEPT_CODE_EXISTS));
         verifyNoInteractions(subjectTables, columns);
+    }
+
+    @Test
+    void mapsDuplicateCodeDetectedAtFlushWithoutMaskingOtherConstraints() {
+        when(subjectTables.findBySubjectIdAndTableId("subject", "work_orders"))
+            .thenReturn(Optional.of(table("work_orders")));
+        when(columns.existsByTableIdAndName("work_orders", "id")).thenReturn(true);
+        var input = new Concept(null, null, "work_order", "Work order", "Manufacturing order",
+            List.of(), "work_orders", "id", null, null, null);
+        var foreignKeyError = new DataIntegrityViolationException("foreign key",
+            new ConstraintViolationException("foreign key", new SQLException("foreign key", "23503"),
+                "fk_subject_table"));
+        when(concepts.saveAndFlush(any())).thenThrow(
+            duplicateKey("uk_semantic_concept_subject_code", "23505"),
+            duplicateKey("semantic_concept.uk_semantic_concept_subject_code", "23000"),
+            duplicateKey("PUBLIC.UK_SEMANTIC_CONCEPT_SUBJECT_CODE_INDEX_4", "23505"),
+            foreignKeyError);
+
+        for (int i = 0; i < 3; i++) {
+            assertThatThrownBy(() -> service.createConcept("subject", input))
+                .isInstanceOfSatisfying(DatiException.class,
+                    error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_CONCEPT_CODE_EXISTS));
+        }
+        assertThatThrownBy(() -> service.createConcept("subject", input)).isSameAs(foreignKeyError);
+    }
+
+    private static DataIntegrityViolationException duplicateKey(String constraint, String sqlState) {
+        return new DataIntegrityViolationException("duplicate key",
+            new ConstraintViolationException("duplicate key", new SQLException("duplicate key", sqlState), constraint));
     }
 
     @Test
