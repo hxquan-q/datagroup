@@ -61,24 +61,34 @@ export function listConceptRelations(subject: string, page = 1, size = 100, sign
   );
 }
 
-export function saveConcept(subject: string, value: ConceptInput, id?: string) {
+export function saveConcept(
+  subject: string,
+  value: ConceptInput,
+  id?: string,
+  signal?: AbortSignal,
+) {
   const path = subjectPath(subject, "concepts", id);
   return id
-    ? put<IdResponse, ConceptInput>(path, value)
-    : post<IdResponse, ConceptInput>(path, value);
+    ? put<IdResponse, ConceptInput>(path, value, signal)
+    : post<IdResponse, ConceptInput>(path, value, signal);
 }
 
-export function saveConceptRelation(subject: string, value: ConceptRelationInput, id?: string) {
+export function saveConceptRelation(
+  subject: string,
+  value: ConceptRelationInput,
+  id?: string,
+  signal?: AbortSignal,
+) {
   const path = subjectPath(subject, "concept-relations", id);
   return id
-    ? put<IdResponse, ConceptRelationInput>(path, value)
-    : post<IdResponse, ConceptRelationInput>(path, value);
+    ? put<IdResponse, ConceptRelationInput>(path, value, signal)
+    : post<IdResponse, ConceptRelationInput>(path, value, signal);
 }
 
-export function deleteConcept(subject: string, id: string) {
-  return del<IdResponse>(subjectPath(subject, "concepts", id));
+export function deleteConcept(subject: string, id: string, signal?: AbortSignal) {
+  return del<IdResponse>(subjectPath(subject, "concepts", id), undefined, signal);
 }
 
-export function deleteConceptRelation(subject: string, id: string) {
-  return del<IdResponse>(subjectPath(subject, "concept-relations", id));
+export function deleteConceptRelation(subject: string, id: string, signal?: AbortSignal) {
+  return del<IdResponse>(subjectPath(subject, "concept-relations", id), undefined, signal);
 }
