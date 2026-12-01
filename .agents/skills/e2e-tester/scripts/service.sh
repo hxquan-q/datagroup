@@ -67,7 +67,9 @@ start_service() {
     fi
     echo "[service] 启动后端..." >&2
     cd "$WORK_DIR" || exit 1
-    nohup bash -c "$START_CMD" > "$LOG_FILE" 2>&1 &
+    SPRING_DATASOURCE_URL="jdbc:h2:file:$PWD/db/dati;QUERY_TIMEOUT=30;MODE=MySQL" \
+        SPRING_DATASOURCE_USERNAME=sa SPRING_DATASOURCE_PASSWORD= \
+        nohup bash -c "$START_CMD" > "$LOG_FILE" 2>&1 &
     echo "[service] PID=$!" >&2
     wait_ready
 }
