@@ -2251,6 +2251,17 @@ export interface components {
             column?: string;
             description?: string;
         };
+        Edge: {
+            subject_id?: string;
+            id?: string;
+            from_concept_id?: string;
+            to_concept_id?: string;
+            name?: string;
+            /** @enum {string} */
+            cardinality?: "ONE_TO_ONE" | "ONE_TO_MANY" | "MANY_TO_ONE" | "MANY_TO_MANY";
+            definition?: string;
+            table_relation_id?: string;
+        };
         ExampleCall: {
             tool?: string;
             arguments?: {
@@ -2358,7 +2369,29 @@ export interface components {
             availableGrains?: string[];
             filterableFields?: string[];
             example?: components["schemas"]["ExampleCall"];
+            ontology?: components["schemas"]["OntologyGraph"];
         });
+        MetricTag: {
+            subject_id?: string;
+            metric_id?: string;
+            concept_id?: string;
+        };
+        Node: {
+            subject_id?: string;
+            id?: string;
+            code?: string;
+            name?: string;
+            definition?: string;
+            synonyms?: string[];
+            table_id?: string;
+            primary_key_column?: string;
+            display_column?: string;
+        };
+        OntologyGraph: {
+            concepts?: components["schemas"]["Node"][];
+            relations?: components["schemas"]["Edge"][];
+            metric_tags?: components["schemas"]["MetricTag"][];
+        };
         ParameterDetail: {
             name?: string;
             type?: string;
@@ -2389,6 +2422,7 @@ export interface components {
         } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
             metrics?: components["schemas"]["SemanticMetric"][];
             relations?: components["schemas"]["TableRelationDraft"][];
+            ontology?: components["schemas"]["OntologyGraph"];
         });
         SemanticMetric: {
             metric_id?: string;

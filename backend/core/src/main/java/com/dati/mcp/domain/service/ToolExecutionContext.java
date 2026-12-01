@@ -4,6 +4,7 @@ import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
+import com.dati.semantic.domain.model.OntologyGraph;
 
 import java.util.List;
 import java.util.Map;
@@ -13,7 +14,13 @@ public record ToolExecutionContext(String serviceId, McpToolType toolType,
                                    List<McpServiceDataScope> scopeItems,
                                    List<McpServiceSnapshot.MetricDraft> metrics,
                                    List<McpServiceSnapshot.TableRelationDraft> relations,
-                                   Long deadlineNanos) {
+                                   Long deadlineNanos, OntologyGraph ontology) {
+
+    public ToolExecutionContext(String serviceId, McpToolType toolType, ToolConfig config, Object arguments,
+                                List<McpServiceDataScope> scopeItems, List<McpServiceSnapshot.MetricDraft> metrics,
+                                List<McpServiceSnapshot.TableRelationDraft> relations, Long deadlineNanos) {
+        this(serviceId, toolType, config, arguments, scopeItems, metrics, relations, deadlineNanos, OntologyGraph.EMPTY);
+    }
 
     public ToolExecutionContext(String serviceId, McpToolType toolType,
                                 ToolConfig config, Object arguments,

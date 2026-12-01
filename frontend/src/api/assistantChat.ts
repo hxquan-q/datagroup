@@ -21,7 +21,11 @@ export type AssistantProposal = {
   id: string;
   status: "PENDING" | "APPLIED" | "REJECTED" | "SUPERSEDED";
   change: {
-    kind: "metric" | "term";
+    kind:
+      | "metric"
+      | "term"
+      | `concept_${"create" | "update" | "delete"}`
+      | `concept_relation_${"create" | "update" | "delete"}`;
     target_id?: string;
     target_name: string;
     field: string;

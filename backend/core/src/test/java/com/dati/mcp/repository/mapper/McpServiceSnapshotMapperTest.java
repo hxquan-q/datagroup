@@ -8,6 +8,7 @@ import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.repository.po.McpServiceSnapshotPO;
+import com.dati.semantic.domain.model.OntologyGraph;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @DisplayName("McpServiceSnapshotMapper snapshot content format tests")
 class McpServiceSnapshotMapperTest {
+
+    @Test
+    void freezesConceptsAndMetricTagsInThePublishedJson() {
+        var graph = new OntologyGraph(
+            List.of(new OntologyGraph.Node("subject", "station", "station", "Station", "A production station",
+                List.of(), "table", "id", null)),
+            List.of(), List.of(new OntologyGraph.MetricTag("subject", "yield", "station")));
+        var snapshot = new McpServiceSnapshot();
+        snapshot.setContent(sampleContent());
+        snapshot.getContent().setOntology(graph);
+
+        var stored = McpServiceSnapshotMapper.toPO(snapshot);
+        assertThat(McpServiceSnapshotMapper.toModel(stored).getContent().getOntology()).isEqualTo(graph);
+        assertThat(graph.select(id -> false, 5)).isEqualTo(OntologyGraph.EMPTY);
+    }
 
     private McpServiceSnapshot.SnapshotContent sampleContent() {
         McpServiceSnapshot.SnapshotContent content = new McpServiceSnapshot.SnapshotContent();

@@ -20,6 +20,7 @@ import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
+import com.dati.semantic.domain.model.OntologyGraph;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
@@ -101,6 +102,7 @@ class McpServicePublishServiceTest {
 
     @Mock
     private com.dati.semantic.domain.service.MetricService metricService;
+    @Mock private com.dati.semantic.domain.service.OntologyGraphService ontology;
 
     @Mock
     private McpTableRelationSnapshotService relationSnapshotService;
@@ -171,7 +173,7 @@ class McpServicePublishServiceTest {
         var snapshots = new McpActiveSnapshotCache(snapshotDAO);
         var publisher = new McpServicePublishService(mcpServiceDAO, snapshotDAO, dataScopeService, toolService,
             promptService, permissionService, tableInfoDAO, subjectTableDAO, metricService, relationSnapshotService,
-            publishGate, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event));
+            ontology, publishGate, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event));
         var audit = new com.dati.mcp.audit.McpAuditTrail(null, 30);
         var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService, audit);
         var toolDefinitions = new ToolDefinitionConverter(new McpParameterSchemaGenerator());
@@ -183,8 +185,25 @@ class McpServicePublishServiceTest {
         when(llm.configured()).thenReturn(true);
         var playground = new PlaygroundChatService(llm, null, mcpServiceDAO, snapshots, toolDefinitions, dispatcher,
             permissionService, mock(AssistantConfigService.class), audit, 2);
+        var station = new OntologyGraph.Node(subjectId, "station", "station", "Station",
+            "Production station", List.of(), "stations", "id", null);
+        var graph = new OntologyGraph(List.of(station), List.of(),
+            List.of(new OntologyGraph.MetricTag(subjectId, "fpy", station.id())));
+        when(ontology.buildSnapshot(List.of(subjectId))).thenReturn(graph);
 
         publisher.publish(serviceId, "First release");
+        assertThat(assistant.ontology(serviceId, subjectId::equals)).isEqualTo(graph);
+        assertThat(assistant.inspect(serviceId, "fpy").ontology()).isEqualTo(graph);
+        var catalogResponse = (McpSchema.JSONRPCResponse) endpoint.handle(testServicePO.getCode(), """
+            {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_semantics","arguments":{}}}
+            """, null, "2025-11-25", "127.0.0.1").body();
+        assertThat(catalogResponse.error()).isNull();
+        var catalog = (McpSchema.CallToolResult) catalogResponse.result();
+        assertThat(JsonUtils.parseJson(JsonUtils.toJson(catalog.structuredContent()))
+            .path("ontology").path("concepts").path(0).path("id").asText()).isEqualTo("station");
+        when(ontology.buildSnapshot(List.of(subjectId))).thenReturn(OntologyGraph.EMPTY);
+        assertThat(publisher.getDiff(serviceId).getModifiedComponents()).contains("ONTOLOGY");
+        assertThat(assistant.ontology(serviceId, subjectId::equals)).isEqualTo(graph);
         assertPlaygroundMetricRevision(playground, llm, serviceId, 1);
         setDraftRevision(metric, 2);
         assertMetricRevision(assistant, endpoint, 1);
@@ -212,6 +231,7 @@ class McpServicePublishServiceTest {
         assertPlaygroundMetricRevision(playground, llm, serviceId, 1);
 
         when(permissionService.canSubject(subjectId, Permission.VIEW)).thenReturn(false);
+        assertThat(assistant.ontology(serviceId, subjectId::equals)).isEqualTo(OntologyGraph.EMPTY);
         assertThat(assistant.search(serviceId, "yield", null)).isEmpty();
         assertThatThrownBy(() -> assistant.detail(serviceId, "fpy"))
             .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_METRIC_NOT_FOUND));

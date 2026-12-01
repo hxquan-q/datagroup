@@ -433,6 +433,8 @@ export default {
     timeout: "请求超时（秒）",
   },
   assistantChat: {
+    concept: "概念",
+    conceptRelation: "概念关系",
     artifactPreview: "内容预览",
     hideHistory: "收起会话历史",
     model: "模型",

@@ -2,7 +2,9 @@ import type { AssistantProposal } from "~/api/assistantChat";
 import type { AssistantDraftItem } from "~/api/assistant";
 
 export type ReviewProposal = Omit<AssistantProposal, "change"> & {
-  change: Omit<AssistantProposal["change"], "kind"> & { kind: "metric" | "term" | "column" };
+  change: Omit<AssistantProposal["change"], "kind"> & {
+    kind: AssistantProposal["change"]["kind"] | "column";
+  };
 };
 
 const fieldLabels: Record<string, string> = {
@@ -15,7 +17,52 @@ const fieldLabels: Record<string, string> = {
   first_pass_dedup: "metric.firstPassDedup",
 };
 
+const ontologyFields: Record<string, string> = {
+  code: "ontology.code",
+  name: "common.name",
+  definition: "ontology.definition",
+  synonyms: "ontology.synonyms",
+  table_id: "ontology.mappedTable",
+  primary_key_column: "ontology.primaryKey",
+  display_column: "ontology.displayColumn",
+  from_concept_id: "ontology.from",
+  to_concept_id: "ontology.to",
+  cardinality: "ontology.cardinality",
+  table_relation_id: "ontology.physicalRelation",
+};
+
+function ontologyValues(raw?: string | null): Record<string, unknown> {
+  if (!raw || raw === "DELETE") return {};
+  try {
+    return JSON.parse(raw) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function showValue(value: unknown) {
+  return Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : "";
+}
+
 export function mapAssistantDiff(change: ReviewProposal["change"], current?: string) {
+  if (change.kind.startsWith("concept_")) {
+    const before = ontologyValues(change.current_value);
+    const after = ontologyValues(change.proposed_value);
+    return {
+      kind: change.kind.startsWith("concept_relation_") ? "conceptRelation" : "concept",
+      target: change.target_name,
+      reason: change.reason,
+      action: change.field,
+      fields: Object.entries(ontologyFields)
+        .filter(([field]) => showValue(before[field]) !== showValue(after[field]))
+        .map(([field, label]) => ({
+          field,
+          label,
+          before: change.field === "create" ? undefined : showValue(before[field]),
+          after: showValue(after[field]),
+        })),
+    };
+  }
   return {
     kind: change.kind,
     target: change.target_name,

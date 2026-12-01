@@ -445,6 +445,8 @@ export default {
     timeout: "Timeout (seconds)",
   },
   assistantChat: {
+    concept: "Concept",
+    conceptRelation: "Concept relation",
     artifactPreview: "Content preview",
     hideHistory: "Hide conversation history",
     model: "Model",

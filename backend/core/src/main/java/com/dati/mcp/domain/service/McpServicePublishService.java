@@ -22,6 +22,7 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.service.MetricService;
+import com.dati.semantic.domain.service.OntologyGraphService;
 import com.dati.semantic.domain.service.SubjectPublishGate;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import org.springframework.context.ApplicationEventPublisher;
@@ -49,6 +50,7 @@ public class McpServicePublishService {
     private final SubjectTableDAO subjectTableDAO;
     private final MetricService metricService;
     private final McpTableRelationSnapshotService relationSnapshotService;
+    private final OntologyGraphService ontology;
     private final SubjectPublishGate publishGate;
     private final ApplicationEventPublisher events;
 
@@ -62,6 +64,7 @@ public class McpServicePublishService {
                                      SubjectTableDAO subjectTableDAO,
                                      MetricService metricService,
                                      McpTableRelationSnapshotService relationSnapshotService,
+                                     OntologyGraphService ontology,
                                      SubjectPublishGate publishGate,
                                      ApplicationEventPublisher events) {
         this.mcpServiceDAO = mcpServiceDAO;
@@ -74,6 +77,7 @@ public class McpServicePublishService {
         this.subjectTableDAO = subjectTableDAO;
         this.metricService = metricService;
         this.relationSnapshotService = relationSnapshotService;
+        this.ontology = ontology;
         this.publishGate = publishGate;
         this.events = events;
     }
@@ -306,6 +310,10 @@ public class McpServicePublishService {
         if (relationsChanged) {
             diff.getModifiedComponents().add("TABLE_RELATIONS");
         }
+        boolean ontologyChanged = metricSubjectsVisible && !activeContent.getOntology().equals(currentContent.getOntology());
+        if (ontologyChanged) {
+            diff.getModifiedComponents().add("ONTOLOGY");
+        }
 
         // 5. Prompts Diff
         Map<String, McpServiceSnapshot.PromptDraft> activePrompts = activeContent.getPrompts() != null
@@ -343,7 +351,7 @@ public class McpServicePublishService {
         }
 
         boolean hasChanges = diff.isBasicInfoChanged() || diff.isDataScopeChanged() || diff.isToolsChanged()
-                || diff.isMetricsChanged() || diff.isPromptsChanged() || relationsChanged;
+                || diff.isMetricsChanged() || diff.isPromptsChanged() || relationsChanged || ontologyChanged;
         diff.setHasChanges(hasChanges);
 
         return diff;
@@ -547,6 +555,7 @@ public class McpServicePublishService {
         content.setPrompts(prompts);
         content.setMetrics(metrics);
         content.setRelations(relations);
+        content.setOntology(ontology.buildSnapshot(subjectIds));
         return content;
     }
 

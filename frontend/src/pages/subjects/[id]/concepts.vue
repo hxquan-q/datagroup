@@ -26,6 +26,7 @@ import { useConcepts } from "~/components/subject/useConcepts";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
+const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 const route = useRoute();
 const desktop = useMediaQuery("(min-width: 1024px)");
@@ -122,6 +123,7 @@ watch(
 );
 
 function refresh(subjectId = props.subjectId) {
+  emit("refresh");
   return Promise.all([
     client.invalidateQueries({ queryKey: ontologyKeys.subject(subjectId) }),
     client.invalidateQueries({ queryKey: relationColumnKeys.subject(subjectId) }),

@@ -6,6 +6,7 @@ import com.dati.mcp.domain.model.param.InspectMetricArgs;
 import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.mcp.server.pojo.ToolTestData;
 import com.dati.semantic.domain.model.MetricParameter;
+import com.dati.semantic.domain.model.OntologyGraph;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -64,7 +65,8 @@ public class InspectMetricExecutor implements ToolExecutor {
             metric.parameters().stream().map(MetricParameter::getName).forEach(filters::add);
         }
         return new MetricInspection(detail, dimensions, parameters, joins.joinPaths(), joins.joinRejections(),
-            grains, List.copyOf(filters), example(metric, grains, rejectedDimensions));
+            grains, List.copyOf(filters), example(metric, grains, rejectedDimensions),
+            ctx.ontology().select(metric.subjectId()::equals, OntologyGraph.TOOL_LIMIT));
     }
 
     public static MetricInspection.MetricDetail describe(McpServiceSnapshot.MetricDraft metric) {

@@ -8,6 +8,7 @@ import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.server.pojo.ToolTestData;
 import com.dati.mcp.server.resolver.SnapshotToolResolver;
 import com.dati.mcp.server.resolver.SnapshotToolResolver.ResolvedTool;
+import com.dati.semantic.domain.model.OntologyGraph;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -47,6 +48,8 @@ public class PublishedToolDispatcher {
         List<TableRelationDraft> relations = content.getRelations() == null ? List.of()
             : content.getRelations().stream().filter(relation -> includeSubject.test(relation.subjectId())).toList();
         return executor.execute(new ToolExecutionContext(serviceId, tool.toolType(), tool.config(),
-            binder.bind(tool.toolType().getParameterType(), arguments), scopes, metrics, relations, deadlineNanos));
+            binder.bind(tool.toolType().getParameterType(), arguments), scopes, metrics, relations, deadlineNanos,
+            tool.toolType() == McpToolType.INSPECT_METRIC || tool.toolType() == McpToolType.SEARCH_SEMANTICS
+                ? content.getOntology().select(includeSubject, Integer.MAX_VALUE) : OntologyGraph.EMPTY));
     }
 }

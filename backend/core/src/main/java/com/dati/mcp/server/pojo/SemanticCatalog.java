@@ -2,6 +2,7 @@ package com.dati.mcp.server.pojo;
 
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.semantic.domain.model.MetricParameter;
+import com.dati.semantic.domain.model.OntologyGraph;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
@@ -9,7 +10,12 @@ import java.util.Map;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record SemanticCatalog(List<SemanticMetric> metrics,
-                              List<McpServiceSnapshot.TableRelationDraft> relations) implements ToolTestData {
+                              List<McpServiceSnapshot.TableRelationDraft> relations,
+                              OntologyGraph ontology) implements ToolTestData {
+    public SemanticCatalog(List<SemanticMetric> metrics, List<McpServiceSnapshot.TableRelationDraft> relations) {
+        this(metrics, relations, OntologyGraph.EMPTY);
+    }
+
     public SemanticCatalog(List<SemanticMetric> metrics) {
         this(metrics, List.of());
     }

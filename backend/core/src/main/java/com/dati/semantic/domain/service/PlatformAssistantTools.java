@@ -62,7 +62,7 @@ public class PlatformAssistantTools {
     );
     public static final Set<String> PLATFORM_TOOL_NAMES = Set.of(
         "list_datasources", "list_tables", "inspect_table_schema",
-        "list_table_relations", "list_model_providers", "propose_platform_action"
+        "list_table_relations", "list_ontology", "list_model_providers", "propose_platform_action"
     );
 
     private final DataSourceDAO dataSourceDAO;
@@ -80,6 +80,8 @@ public class PlatformAssistantTools {
     private final TableRelationService tableRelationService;
     private final ColumnService columnService;
     private final PermissionService permissionService;
+    private final OntologyAssistantProposals ontologyProposals;
+    private final OntologyGraphService ontologyGraph;
 
     public PlatformAssistantTools(
             DataSourceDAO dataSourceDAO, TableInfoDAO tableInfoDAO,
@@ -89,7 +91,8 @@ public class PlatformAssistantTools {
             AssistantProviderDAO providerDAO, AssistantModelDAO modelDAO,
             SubjectService subjectService, TermService termService,
             TableRelationService tableRelationService, ColumnService columnService,
-            PermissionService permissionService) {
+            PermissionService permissionService, OntologyAssistantProposals ontologyProposals,
+            OntologyGraphService ontologyGraph) {
         this.dataSourceDAO = dataSourceDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.columnInfoDAO = columnInfoDAO;
@@ -105,10 +108,17 @@ public class PlatformAssistantTools {
         this.tableRelationService = tableRelationService;
         this.columnService = columnService;
         this.permissionService = permissionService;
+        this.ontologyProposals = ontologyProposals;
+        this.ontologyGraph = ontologyGraph;
     }
 
     public boolean handlesProposal(String kind) {
-        return kind != null && PLATFORM_PROPOSAL_KINDS.contains(kind);
+        return kind != null && (PLATFORM_PROPOSAL_KINDS.contains(kind) || OntologyAssistantProposals.KINDS.contains(kind));
+    }
+
+    public String listOntology(String subjectId) {
+        if (subjectId.isBlank()) return "{\"error\":\"subject_id is required\"}";
+        return JsonUtils.toJson(ontologyGraph.readDraft(subjectId));
     }
 
     public String listDatasources() {
@@ -281,7 +291,7 @@ public class PlatformAssistantTools {
         String targetId = args.path("target_id").asText("");
         JsonNode payload = args.path("payload");
         String reason = args.path("reason").asText("");
-        if (!PLATFORM_PROPOSAL_KINDS.contains(kind)) {
+        if (!handlesProposal(kind)) {
             return "{\"error\":\"unsupported platform action kind\"}";
         }
 
@@ -417,7 +427,7 @@ public class PlatformAssistantTools {
                 yield new Proposal(kind, targetId, provider.getName() + " / " + modelName, "create", "",
                     JsonUtils.toJson(spec), reason, "new");
             }
-            default -> null;
+            default -> ontologyProposals.propose(kind, targetId, payload, reason);
         };
 
         if (proposal == null) {
@@ -428,6 +438,9 @@ public class PlatformAssistantTools {
     }
 
     public String applyProposal(Proposal proposal) {
+        if (OntologyAssistantProposals.KINDS.contains(proposal.kind())) {
+            return ontologyProposals.apply(proposal);
+        }
         return switch (proposal.kind()) {
             case "subject_create" -> {
                 JsonNode spec = JsonUtils.parseJson(proposal.proposedValue());
@@ -565,6 +578,9 @@ public class PlatformAssistantTools {
         list.add(tool("list_table_relations", "List configured table join relations in a subject",
             Map.of("type", "object", "properties", Map.of("subject_id", Map.of("type", "string")),
                 "required", List.of("subject_id"))));
+        list.add(tool("list_ontology", "Read draft concepts, typed relations and metric concept tags in a subject",
+            Map.of("type", "object", "properties", Map.of("subject_id", Map.of("type", "string")),
+                "required", List.of("subject_id"))));
         list.add(tool("list_model_providers", "Admin only: list configured AI model providers and their child models",
             Map.of("type", "object", "properties", Map.of())));
         list.add(tool("propose_platform_action",
@@ -575,11 +591,17 @@ public class PlatformAssistantTools {
                 + "term_delete (target_id=term_id), "
                 + "relation_create (target_id=subject_id, payload={fact_table_id,fact_column,dimension_table_id,dimension_column,cardinality,description}), "
                 + "relation_delete (target_id=relation_id), "
+                + "concept_create (target_id=subject_id) and concept_update (target_id=concept_id), "
+                + "payload={code,name,definition,synonyms,table_id,primary_key_column,display_column}; "
+                + "concept_relation_create (target_id=subject_id) and concept_relation_update (target_id=concept_relation_id), "
+                + "payload={from_concept_id,to_concept_id,name,cardinality,definition,table_relation_id}; "
+                + "concept_delete and concept_relation_delete (target_id=object ID), "
                 + "column_update (target_id=column_id, payload={field:description|aliases,value}), "
                 + "provider_create (admin, target_id='providers', payload={name,base_url,description}; never pass API keys), "
                 + "provider_model_create (admin, target_id=provider_id, payload={model_name,is_default}).",
             Map.of("type", "object", "properties", Map.of(
-                "kind", Map.of("type", "string", "enum", List.copyOf(PLATFORM_PROPOSAL_KINDS)),
+                "kind", Map.of("type", "string", "enum", java.util.stream.Stream
+                    .concat(PLATFORM_PROPOSAL_KINDS.stream(), OntologyAssistantProposals.KINDS.stream()).sorted().toList()),
                 "target_id", Map.of("type", "string"),
                 "payload", Map.of("type", "object"),
                 "reason", Map.of("type", "string", "description", "why this change, shown to the user")),
