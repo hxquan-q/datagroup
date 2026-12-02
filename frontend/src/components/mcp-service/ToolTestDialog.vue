@@ -14,6 +14,8 @@ const props = defineProps<{
   visible: boolean;
   serviceId: string;
   tool: McpToolVO;
+  /** Display name for the dialog title; defaults to the tool's own title. */
+  label?: string;
 }>();
 const emit = defineEmits<{ (e: "update:visible", v: boolean): void }>();
 
@@ -88,13 +90,16 @@ const handleTestClick = async () => {
   <el-dialog
     :model-value="visible"
     @update:model-value="emit('update:visible', $event)"
-    :title="t('mcpService.toolTest.title', { name: tool?.title || tool?.name || '' })"
+    :title="t('mcpService.toolTest.title', { name: label || tool?.title || tool?.name || '' })"
     width="960px"
     :close-on-click-modal="false"
     append-to-body
     destroy-on-close
     class="test-dialog"
   >
+    <p class="mb-3 text-xs text-[var(--ep-text-color-regular)]">
+      {{ t("mcpService.toolTest.draftNotice") }}
+    </p>
     <div class="test-layout flex flex-row h-[520px] relative">
       <!-- ====== Left: Parameter Form ====== -->
       <div

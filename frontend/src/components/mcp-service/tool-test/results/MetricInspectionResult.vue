@@ -87,7 +87,7 @@ const grainLabels = computed(() => ({
         <el-table-column prop="name" :label="t('semantic.name')" min-width="110">
           <template #default="{ row }"><ListCellText :value="row.name" /></template>
         </el-table-column>
-        <el-table-column prop="type" label="Type" width="90">
+        <el-table-column prop="type" :label="t('mcpService.toolTest.typeHeader')" width="90">
           <template #default="{ row }"><ListCellText :value="row.type" mono /></template>
         </el-table-column>
         <el-table-column :label="t('mcpService.toolTest.required')" width="90">

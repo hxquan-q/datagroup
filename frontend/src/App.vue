@@ -3,6 +3,8 @@ import { useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
+import elementEn from "element-plus/es/locale/lang/en";
+import elementZhCn from "element-plus/es/locale/lang/zh-cn";
 import AssistantDock from "~/components/assistant/AssistantDock.vue";
 import BaseHeader from "~/components/layouts/BaseHeader.vue";
 import BaseSide from "~/components/layouts/BaseSide.vue";
@@ -15,7 +17,8 @@ import { useAssistantDock } from "~/composables/useAssistantDock";
 const systemStore = useSystemStore();
 const authStore = useAuthStore();
 const route = useRoute();
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const elementLocale = computed(() => (locale.value === "zh" ? elementZhCn : elementEn));
 
 const isAuthPage = computed(() => route.path === "/login");
 const assistantAvailable = computed(
@@ -51,7 +54,7 @@ watch(
 </script>
 
 <template>
-  <el-config-provider namespace="ep">
+  <el-config-provider namespace="ep" :locale="elementLocale">
     <a href="#main-content" class="skip-link">{{ t("common.skipToContent") }}</a>
     <template v-if="isAuthPage">
       <RouterView />
