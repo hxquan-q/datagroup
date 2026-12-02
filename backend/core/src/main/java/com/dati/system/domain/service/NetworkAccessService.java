@@ -21,7 +21,7 @@ import java.util.Locale;
 @Service
 public class NetworkAccessService {
     public enum AccessScope { LOCAL, LAN, PUBLIC }
-    public enum InterfaceKind { LOOPBACK, LAN, CONTAINER }
+    public enum InterfaceKind { LOOPBACK, LAN, PUBLIC, CONTAINER, LINK_LOCAL }
     public record InterfaceAddress(String name, String address, InterfaceKind kind) {}
     public record Settings(String listenAddress, int listenPort, List<InterfaceAddress> interfaces,
                            String publicBaseUrl, AccessScope accessScope) {}
@@ -125,9 +125,29 @@ public class NetworkAccessService {
 
     private static InterfaceAddress describeAddress(NetworkInterface network, InetAddress address) {
         String name = network.getName();
-        InterfaceKind kind = address.isLoopbackAddress() ? InterfaceKind.LOOPBACK
-                : name.matches("(?i)(docker.*|veth.*|br-.*|cni.*|flannel.*|cali.*|podman.*|virbr.*)")
-                        ? InterfaceKind.CONTAINER : InterfaceKind.LAN;
-        return new InterfaceAddress(name, address.getHostAddress(), kind);
+        return new InterfaceAddress(name, address.getHostAddress(), kindOf(name, address));
+    }
+
+    /**
+     * Classifies one interface address. Private, carrier-grade NAT, benchmark (used by TUN proxies)
+     * and IPv6 unique-local ranges count as LAN; any other unicast address is PUBLIC.
+     */
+    static InterfaceKind kindOf(String interfaceName, InetAddress address) {
+        if (address.isLoopbackAddress()) return InterfaceKind.LOOPBACK;
+        if (address.isLinkLocalAddress()) return InterfaceKind.LINK_LOCAL;
+        if (interfaceName.matches("(?i)(docker.*|veth.*|br-.*|cni.*|flannel.*|cali.*|podman.*|virbr.*)")) {
+            return InterfaceKind.CONTAINER;
+        }
+        return isPrivate(address) ? InterfaceKind.LAN : InterfaceKind.PUBLIC;
+    }
+
+    private static boolean isPrivate(InetAddress address) {
+        byte[] bytes = address.getAddress();
+        if (bytes.length == 16) return (bytes[0] & 0xfe) == 0xfc || address.isSiteLocalAddress();
+        int first = bytes[0] & 0xff;
+        int second = bytes[1] & 0xff;
+        return address.isSiteLocalAddress()
+                || first == 100 && second >= 64 && second <= 127
+                || first == 198 && (second == 18 || second == 19);
     }
 }

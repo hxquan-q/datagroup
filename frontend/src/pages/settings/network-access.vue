@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from "element-plus";
-import { Activity, CircleAlert, Globe, Network } from "@lucide/vue";
 import { listMcpServices, type McpServiceVO } from "~/api/mcp-service";
 import {
   checkMcpConnectivity,
@@ -11,10 +10,13 @@ import {
   saveNetworkAccess,
   type AccessScope,
   type ConnectivityResult,
+  type InterfaceKind,
   type NetworkAccessSettings,
 } from "~/api/network-access";
 import { notifyError } from "~/api/http";
 import { groupNetworkInterfaces } from "~/utils/network-interfaces";
+import type { InfoListItem } from "~/components/common/InfoList.vue";
+import type { StatusTone } from "~/components/common/StatusBadge.vue";
 
 const { t } = useI18n();
 const scopes: AccessScope[] = ["LOCAL", "LAN", "PUBLIC"];
@@ -28,8 +30,47 @@ const publicBaseUrl = ref("");
 const accessScope = ref<AccessScope>("LOCAL");
 const serviceCode = ref("");
 const result = ref<ConnectivityResult>();
-const interfaces = computed(() => groupNetworkInterfaces(settings.value?.interfaces ?? []));
-const interfaceTagTones = { LOOPBACK: "neutral", LAN: "success", CONTAINER: "primary" } as const;
+const showLinkLocal = ref(false);
+const linkLocalCount = computed(
+  () => settings.value?.interfaces.filter(({ kind }) => kind === "LINK_LOCAL").length ?? 0,
+);
+const interfaces = computed(() =>
+  groupNetworkInterfaces(
+    (settings.value?.interfaces ?? []).filter(
+      ({ kind }) => showLinkLocal.value || kind !== "LINK_LOCAL",
+    ),
+  ),
+);
+const interfaceRows = computed(() =>
+  interfaces.value.flatMap(({ name, addresses }) =>
+    addresses.map((entry, index) => ({
+      name,
+      ...entry,
+      rowSpan: index === 0 ? addresses.length : 0,
+    })),
+  ),
+);
+const interfaceTones: Record<InterfaceKind, StatusTone> = {
+  LOOPBACK: "neutral",
+  LAN: "success",
+  PUBLIC: "warning",
+  CONTAINER: "primary",
+  LINK_LOCAL: "neutral",
+};
+const listenerFacts = computed<InfoListItem[]>(() => [
+  {
+    key: "address",
+    label: t("networkAccess.listenAddress"),
+    value: settings.value?.listen_address,
+    mono: true,
+  },
+  {
+    key: "port",
+    label: t("networkAccess.listenPort"),
+    value: settings.value?.listen_port,
+    mono: true,
+  },
+]);
 const dirty = computed(
   () =>
     settings.value != null &&
@@ -83,6 +124,18 @@ async function save() {
   }
 }
 
+/** Merges the name cells of one interface into a single row-spanning cell. */
+function interfaceSpan({
+  row,
+  columnIndex,
+}: {
+  row: (typeof interfaceRows.value)[number];
+  columnIndex: number;
+}) {
+  if (columnIndex !== 0) return [1, 1];
+  return [row.rowSpan, row.rowSpan ? 1 : 0];
+}
+
 async function check() {
   if (!serviceCode.value || dirty.value || saving.value || checking.value) return;
   checking.value = true;
@@ -98,24 +151,20 @@ async function check() {
 </script>
 
 <template>
-  <div v-loading="loading" class="list-page detail-page-content network-access-page">
-    <header class="page-heading">
-      <h1>{{ t("networkAccess.title") }}</h1>
-    </header>
+  <div v-loading="loading" class="min-h-[200px]">
     <el-empty v-if="denied" :description="t('common.noPermission')" />
     <template v-else-if="settings">
-      <div class="grid gap-4 lg:grid-cols-2">
-        <section class="console-card detail-page-section" aria-labelledby="external-access-title">
-          <h2 id="external-access-title" class="section-title">
-            <Globe :size="18" aria-hidden="true" />
-            {{ t("networkAccess.advertisedAddress") }}
-          </h2>
-          <el-form
-            class="flex flex-1 flex-col gap-4"
-            label-position="top"
-            :disabled="saving || checking"
-            @submit.prevent="save"
-          >
+      <PageSection
+        :title="t('networkAccess.advertisedAddress')"
+        :description="t('networkAccess.advertisedAddressHint')"
+      >
+        <el-form
+          class="max-w-[760px]"
+          label-position="top"
+          :disabled="saving || checking"
+          @submit.prevent="save"
+        >
+          <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
             <el-form-item class="!mb-0" :label="t('networkAccess.baseUrl')">
               <el-input v-model="publicBaseUrl" maxlength="255" clearable />
             </el-form-item>
@@ -129,238 +178,150 @@ async function check() {
                 />
               </el-select>
             </el-form-item>
-            <div class="settings-actions">
-              <el-button
-                class="cursor-pointer"
-                type="primary"
-                native-type="submit"
-                :disabled="!dirty"
-                :loading="saving"
-              >
-                {{ t("common.save") }}
-              </el-button>
-              <span
-                v-if="dirty"
-                class="flex items-center gap-1 text-xs font-medium text-[var(--ep-color-warning)]"
-              >
-                <CircleAlert :size="14" aria-hidden="true" />
-                {{ t("common.unsavedChanges") }}
-              </span>
-            </div>
-          </el-form>
-        </section>
-        <section class="console-card detail-page-section" aria-labelledby="connectivity-title">
-          <h2 id="connectivity-title" class="section-title">
-            <Activity :size="18" aria-hidden="true" />
-            {{ t("networkAccess.connectivity") }}
-          </h2>
-          <el-form class="flex flex-1 flex-col gap-4" label-position="top" @submit.prevent="check">
-            <el-form-item class="!mb-0" :label="t('networkAccess.service')">
-              <el-select
-                v-model="serviceCode"
-                class="w-full"
-                :disabled="checking"
-                :no-data-text="t('networkAccess.noServices')"
-                @change="result = undefined"
-              >
-                <el-option
-                  v-for="service in services"
-                  :key="service.code"
-                  :label="service.name"
-                  :value="service.code"
-                />
-              </el-select>
-            </el-form-item>
-            <div role="status">
-              <div v-if="result" class="probe-result">
-                <span class="network-tag" :data-tone="result.reachable ? 'success' : 'danger'">
-                  {{
-                    t(result.reachable ? "networkAccess.reachable" : "networkAccess.unreachable")
-                  }}
-                </span>
-                <span v-if="result.status != null" class="font-mono">HTTP {{ result.status }}</span>
-                <span v-if="result.latency_ms != null">{{
-                  t("networkAccess.latency", { ms: result.latency_ms })
-                }}</span>
-                <span v-if="result.failure" class="basis-full">{{
-                  t(`networkAccess.failure.${result.failure}`)
-                }}</span>
-              </div>
-            </div>
-            <div class="settings-actions">
-              <el-button
-                class="cursor-pointer"
-                native-type="submit"
-                :disabled="!serviceCode || dirty || saving"
-                :loading="checking"
-              >
-                {{ t("networkAccess.check") }}
-              </el-button>
-            </div>
-          </el-form>
-        </section>
-      </div>
-      <section class="console-card detail-page-section" aria-labelledby="listener-title">
-        <h2 id="listener-title" class="section-title">
-          <Network :size="18" aria-hidden="true" />
-          {{ t("networkAccess.listen") }}
-        </h2>
-        <dl class="listener-facts">
-          <div class="min-w-0">
-            <dt>{{ t("networkAccess.listenAddress") }}</dt>
-            <dd class="break-all">{{ settings.listen_address }}</dd>
           </div>
-          <div class="min-w-0">
-            <dt>{{ t("networkAccess.listenPort") }}</dt>
-            <dd>{{ settings.listen_port }}</dd>
+          <FormActionBar :dirty="dirty">
+            <el-button type="primary" native-type="submit" :disabled="!dirty" :loading="saving">
+              {{ t("common.save") }}
+            </el-button>
+          </FormActionBar>
+        </el-form>
+      </PageSection>
+
+      <PageSection
+        :title="t('networkAccess.connectivity')"
+        :description="t('networkAccess.connectivityHint')"
+      >
+        <el-form
+          class="flex max-w-[760px] flex-wrap items-end gap-2"
+          label-position="top"
+          @submit.prevent="check"
+        >
+          <el-form-item class="!mb-0 min-w-[240px] flex-1" :label="t('networkAccess.service')">
+            <el-select
+              v-model="serviceCode"
+              class="w-full"
+              :disabled="checking"
+              :no-data-text="t('networkAccess.noServices')"
+              @change="result = undefined"
+            >
+              <el-option
+                v-for="service in services"
+                :key="service.code"
+                :label="service.name"
+                :value="service.code"
+              />
+            </el-select>
+          </el-form-item>
+          <el-button
+            native-type="submit"
+            :disabled="!serviceCode || dirty || saving"
+            :loading="checking"
+          >
+            {{ t("networkAccess.check") }}
+          </el-button>
+        </el-form>
+        <div role="status">
+          <div v-if="result" class="probe-result">
+            <StatusBadge :tone="result.reachable ? 'success' : 'danger'" dot>
+              {{ t(result.reachable ? "networkAccess.reachable" : "networkAccess.unreachable") }}
+            </StatusBadge>
+            <span v-if="result.status != null" class="font-mono">HTTP {{ result.status }}</span>
+            <span v-if="result.latency_ms != null">{{
+              t("networkAccess.latency", { ms: result.latency_ms })
+            }}</span>
+            <span v-if="result.failure">{{ t(`networkAccess.failure.${result.failure}`) }}</span>
           </div>
-        </dl>
-        <div>
-          <h3 id="interfaces-title" class="m-0 mb-3 text-base font-semibold">
-            {{ t("networkAccess.interfaces") }}
-          </h3>
-          <el-table
-            v-if="interfaces.length"
-            :data="interfaces"
-            class="console-list-table max-md:hidden"
-            aria-labelledby="interfaces-title"
-          >
-            <el-table-column prop="name" :label="t('networkAccess.interfaceName')" min-width="106">
-              <template #default="{ row }"><ListCellText :value="row.name" /></template>
-            </el-table-column>
-            <el-table-column :label="t('networkAccess.interfaceAddresses')" min-width="120">
-              <template #default="{ row }">
-                <ListCellText :value="row.addresses.join(', ')" mono />
-              </template>
-            </el-table-column>
-            <el-table-column :label="t('networkAccess.interfaceType')" width="96">
-              <template #default="{ row }">
-                <span
-                  class="network-tag"
-                  :data-tone="interfaceTagTones[row.kind as keyof typeof interfaceTagTones]"
-                >
-                  {{ t(`networkAccess.interfaceKind.${row.kind}`) }}
-                </span>
-              </template>
-            </el-table-column>
-          </el-table>
-          <ul
-            v-if="interfaces.length"
-            class="interface-list m-0 list-none divide-y divide-[var(--ep-border-color-lighter)] p-0 md:hidden"
-            aria-labelledby="interfaces-title"
-          >
-            <li v-for="row in interfaces" :key="`${row.kind}:${row.name}`" class="space-y-2 py-3">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="text-sm font-medium [overflow-wrap:anywhere]">{{ row.name }}</span>
-                <span class="network-tag" :data-tone="interfaceTagTones[row.kind]">
-                  {{ t(`networkAccess.interfaceKind.${row.kind}`) }}
-                </span>
-              </div>
-              <ul class="m-0 list-none space-y-1 p-0 font-mono text-xs">
-                <li
-                  v-for="address in row.addresses"
-                  :key="address"
-                  class="[overflow-wrap:anywhere]"
-                >
-                  {{ address }}
-                </li>
-              </ul>
-            </li>
-          </ul>
-          <el-empty v-else :image-size="48" :description="t('networkAccess.noInterfaces')" />
         </div>
-      </section>
+      </PageSection>
+
+      <PageSection :title="t('networkAccess.listen')">
+        <template v-if="linkLocalCount" #actions>
+          <el-switch
+            v-model="showLinkLocal"
+            size="small"
+            :active-text="t('networkAccess.showLinkLocal')"
+            :aria-label="t('networkAccess.showLinkLocal')"
+          />
+        </template>
+        <InfoList layout="inline" :items="listenerFacts" />
+        <h3 id="interfaces-title" class="interfaces-title">
+          {{ t("networkAccess.interfaces") }}
+        </h3>
+        <el-table
+          v-if="interfaceRows.length"
+          :data="interfaceRows"
+          :span-method="interfaceSpan"
+          class="console-list-table max-md:hidden"
+          aria-labelledby="interfaces-title"
+        >
+          <el-table-column :label="t('networkAccess.interfaceName')" min-width="160">
+            <template #default="{ row }"><ListCellText :value="row.name" /></template>
+          </el-table-column>
+          <el-table-column :label="t('networkAccess.interfaceAddresses')" min-width="240">
+            <template #default="{ row }"><ListCellText :value="row.address" mono /></template>
+          </el-table-column>
+          <el-table-column :label="t('networkAccess.interfaceType')" width="112">
+            <template #default="{ row }">
+              <StatusBadge :tone="interfaceTones[row.kind as InterfaceKind]">
+                {{ t(`networkAccess.interfaceKind.${row.kind}`) }}
+              </StatusBadge>
+            </template>
+          </el-table-column>
+        </el-table>
+        <ul
+          v-if="interfaces.length"
+          class="m-0 list-none divide-y divide-[var(--ep-border-color-lighter)] p-0 md:hidden"
+          aria-labelledby="interfaces-title"
+        >
+          <li v-for="group in interfaces" :key="group.name" class="space-y-2 py-3">
+            <span class="block text-sm font-medium [overflow-wrap:anywhere]">{{ group.name }}</span>
+            <ul class="m-0 list-none space-y-1.5 p-0">
+              <li
+                v-for="entry in group.addresses"
+                :key="entry.address"
+                class="flex items-center justify-between gap-3"
+              >
+                <span class="min-w-0 font-mono text-xs [overflow-wrap:anywhere]">{{
+                  entry.address
+                }}</span>
+                <StatusBadge :tone="interfaceTones[entry.kind]">
+                  {{ t(`networkAccess.interfaceKind.${entry.kind}`) }}
+                </StatusBadge>
+              </li>
+            </ul>
+          </li>
+        </ul>
+        <el-empty v-else :image-size="48" :description="t('networkAccess.noInterfaces')" />
+        <p v-if="linkLocalCount && !showLinkLocal" class="interfaces-note">
+          {{ t("networkAccess.linkLocalHidden", { count: linkLocalCount }) }}
+        </p>
+      </PageSection>
     </template>
     <el-empty v-else-if="!loading" :description="t('common.loadFailed')" />
   </div>
 </template>
 
 <style scoped>
-.network-access-page {
-  max-width: 1200px;
-  gap: 24px;
-}
-
-.section-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.section-title svg {
-  color: var(--ep-text-color-secondary);
-}
-
-.settings-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-top: auto;
-  padding-top: 16px;
-  border-top: 1px solid var(--ep-border-color-lighter);
-}
-
 .probe-result {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 12px;
-  border-radius: 9px;
-  background: var(--ep-fill-color-light);
+  gap: 4px 12px;
+  margin-top: 12px;
   color: var(--ep-text-color-regular);
   font-size: 13px;
 }
 
-.network-tag {
-  display: inline-block;
-  max-width: 100%;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--ep-fill-color);
-  color: var(--ep-text-color-regular);
-  font-size: 12px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.network-tag[data-tone="success"] {
-  background: var(--ep-color-success-light-9);
-  color: var(--ep-color-success-dark-2);
-}
-
-.network-tag[data-tone="primary"] {
-  background: var(--ep-color-primary-light-9);
-  color: var(--ep-color-primary-dark-2);
-}
-
-.network-tag[data-tone="danger"] {
-  background: var(--ep-color-danger-light-9);
-  color: var(--ep-color-danger-dark-2);
-}
-
-.listener-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin: 0;
-  padding: 12px;
-  border-radius: 9px;
-  background: var(--ep-fill-color-light);
-}
-
-.listener-facts dt {
+.interfaces-title {
+  margin: 16px 0 8px;
   color: var(--ep-text-color-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-support);
+  font-weight: 600;
 }
 
-.listener-facts dd {
-  margin: 4px 0 0;
-  font-family: var(--font-mono);
-  font-size: 14px;
+.interfaces-note {
+  margin: 8px 0 0;
+  color: var(--ep-text-color-placeholder);
+  font-size: var(--font-size-support);
 }
 </style>
