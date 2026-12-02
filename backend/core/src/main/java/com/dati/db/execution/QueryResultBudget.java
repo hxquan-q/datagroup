@@ -84,12 +84,20 @@ final class QueryResultBudget {
                     }
                 }
                 default -> {
-                    return result.getObject(column);
+                    return localTemporal(result.getObject(column));
                 }
             }
         } catch (IOException e) {
             throw new SQLException("Could not read query result", e);
         }
+    }
+
+    // java.sql.Date/Timestamp extend java.util.Date, which JSON serializes as a UTC instant and shifts
+    // the wall-clock value by the JVM offset; database DATE/DATETIME values carry no zone.
+    private static Object localTemporal(Object value) {
+        if (value instanceof java.sql.Date date) return date.toLocalDate();
+        if (value instanceof java.sql.Timestamp timestamp) return timestamp.toLocalDateTime();
+        return value;
     }
 
     private static int jsonBytes(Object value) {
