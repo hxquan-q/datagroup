@@ -256,12 +256,7 @@ const handleSave = async () => {
   >
     <div ref="scrollBodyRef" class="dialog-body-scroll flex flex-col overflow-y-auto px-3 py-1">
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
-        <section class="flex flex-col mb-6">
-          <h4
-            class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2"
-          >
-            {{ t("mcpService.tool.basicInfo") }}
-          </h4>
+        <PageSection :level="3" :title="t('mcpService.tool.basicInfo')">
           <div class="grid grid-cols-2 gap-3">
             <el-form-item prop="name">
               <template #label>
@@ -291,14 +286,9 @@ const handleSave = async () => {
               :placeholder="t('mcpService.tool.descPlaceholder')"
             />
           </el-form-item>
-        </section>
+        </PageSection>
 
-        <section class="flex flex-col mb-6">
-          <h4
-            class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2"
-          >
-            {{ t("mcpService.tool.execConfig") }}
-          </h4>
+        <PageSection :level="3" :title="t('mcpService.tool.execConfig')">
           <el-form-item prop="dataSourceId">
             <template #label>
               {{ t("mcpService.tool.dataSourceBinding") }}
@@ -318,14 +308,9 @@ const handleSave = async () => {
               required
             />
           </el-form-item>
-        </section>
+        </PageSection>
 
-        <section class="flex flex-col mb-6">
-          <h4
-            class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2"
-          >
-            {{ t("mcpService.tool.parameters") }}
-          </h4>
+        <PageSection :level="3" :title="t('mcpService.tool.parameters')">
           <div class="flex gap-2 mb-4">
             <el-button size="small" :loading="scanning" @click="scanParams">
               {{ t("mcpService.tool.scanParams") }}
@@ -396,14 +381,9 @@ const handleSave = async () => {
               </div>
             </template>
           </el-table>
-        </section>
+        </PageSection>
 
-        <section class="flex flex-col mb-6">
-          <h4
-            class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2"
-          >
-            {{ t("mcpService.tool.execLimit") }}
-          </h4>
+        <PageSection :level="3" :title="t('mcpService.tool.execLimit')">
           <div class="flex items-start gap-8">
             <div class="w-44">
               <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{
@@ -430,15 +410,10 @@ const handleSave = async () => {
               />
             </div>
           </div>
-        </section>
+        </PageSection>
 
-        <section class="flex flex-col">
-          <div class="flex items-center justify-between mb-4">
-            <h4
-              class="m-0 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2"
-            >
-              {{ t("mcpService.tool.annotationsSection") }}
-            </h4>
+        <PageSection :level="3" :title="t('mcpService.tool.annotationsSection')">
+          <template #actions>
             <el-button
               type="primary"
               link
@@ -449,7 +424,7 @@ const handleSave = async () => {
             >
               {{ t("mcpService.tool.detectAnnotations") }}
             </el-button>
-          </div>
+          </template>
           <div class="flex flex-wrap items-start gap-8">
             <div>
               <div class="flex items-center gap-1 mb-1.5">
@@ -490,7 +465,7 @@ const handleSave = async () => {
               </el-radio-group>
             </div>
           </div>
-        </section>
+        </PageSection>
       </el-form>
     </div>
 
@@ -519,12 +494,5 @@ const handleSave = async () => {
 <style scoped>
 .dialog-body-scroll {
   max-height: calc(85vh - 180px);
-}
-h4::before {
-  content: "";
-  width: 3px;
-  height: 14px;
-  background-color: var(--ep-color-primary);
-  border-radius: 2px;
 }
 </style>

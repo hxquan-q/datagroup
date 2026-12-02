@@ -100,11 +100,9 @@ const handleTestClick = async () => {
       <div
         class="left-panel w-80 shrink-0 flex flex-col pr-5 border-r border-[var(--ep-border-color-lighter)] overflow-y-auto"
       >
-        <h4
-          class="section-title text-[13px] font-semibold text-[var(--ep-text-color-primary)] mb-3"
-        >
+        <h3 class="m-0 mb-3 text-sm font-semibold text-[var(--ep-text-color-primary)]">
           {{ t("mcpService.toolTest.parameters") }}
-        </h4>
+        </h3>
 
         <ExecuteSqlParams
           v-if="tool?.tool_type === 'EXECUTE_SQL'"
@@ -173,18 +171,6 @@ const handleTestClick = async () => {
 </template>
 
 <style scoped>
-.section-title::before {
-  content: "";
-  display: inline-block;
-  width: 3px;
-  height: 13px;
-  background-color: var(--ep-color-primary);
-  border-radius: 2px;
-  margin-right: 8px;
-  vertical-align: middle;
-  margin-top: -1px;
-}
-
 @media (max-width: 768px) {
   .test-layout {
     height: auto !important;

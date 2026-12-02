@@ -17,6 +17,22 @@ const UI_LAYER = {
     "components/ui is the vendored shadcn-vue layer for AI Elements. Use Element Plus or components/common instead.",
 };
 
+// Page content is composed from components/common blocks; see design-system.md §6.6.
+const PAGE_SKELETON_ELEMENTS = [
+  {
+    element: ["el-row", "ElRow", "el-col", "ElCol"],
+    message: "Lay out page content with Tailwind grid or flex utilities.",
+  },
+  {
+    element: ["el-card", "ElCard"],
+    message: "Use PageSection for a titled region; do not wrap content in another frame.",
+  },
+  {
+    element: ["el-descriptions", "ElDescriptions"],
+    message: "Use InfoList for read-only facts.",
+  },
+];
+
 export default defineConfigWithVueTs(
   {
     name: "app/files-to-lint",
@@ -70,6 +86,13 @@ export default defineConfigWithVueTs(
     rules: {
       // A later config replaces the rule options of an earlier one, so the paths repeat here.
       "no-restricted-imports": ["error", { paths: [COMPOSABLES_BY_FILE], patterns: [UI_LAYER] }],
+    },
+  },
+  {
+    name: "app/page-building-blocks",
+    files: ["src/pages/**/*.vue", "src/components/**/*.vue"],
+    rules: {
+      "vue/no-restricted-html-elements": ["error", ...PAGE_SKELETON_ELEMENTS],
     },
   },
   skipFormatting,
