@@ -1,5 +1,6 @@
 package com.dati.db.execution;
 
+import com.dati.common.JsonUtils;
 import com.dati.datasource.domain.model.DataSource;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.TableInfoPO;
@@ -19,6 +20,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -80,6 +83,15 @@ class QueryExecutionPipelineTest {
         var limited = execute("SELECT id FROM observations WHERE id > ? ORDER BY id LIMIT ?", List.of(1, 1), 1);
         assertThat(limited.rows()).containsExactly(List.of(2));
         assertThat(limited.truncated()).isFalse();
+    }
+
+    @Test
+    void returnsDateAndTimestampColumnsAsZoneFreeLocalValues() {
+        var result = execute("SELECT DATE '2026-11-25' AS d, TIMESTAMP '2026-11-25 08:30:00' AS ts", List.of(), 1);
+
+        assertThat(result.rows()).containsExactly(
+            List.of(LocalDate.of(2026, 11, 25), LocalDateTime.of(2026, 11, 25, 8, 30)));
+        assertThat(JsonUtils.toJson(result.rows())).isEqualTo("[[\"2026-11-25\",\"2026-11-25T08:30:00\"]]");
     }
 
     @Test

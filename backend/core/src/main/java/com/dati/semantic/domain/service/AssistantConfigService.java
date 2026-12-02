@@ -73,7 +73,7 @@ public class AssistantConfigService {
 
     public static final String SCOPE_CHAT = "chat";
     public static final String SCOPE_PLATFORM = "platform";
-    private static final int DEFAULT_MAX_ROUNDS = 6;
+    private static final int DEFAULT_MAX_ROUNDS = 10;
     private static final int PLATFORM_DEFAULT_MAX_ROUNDS = 8;
     private static final int DEFAULT_TIMEOUT = 120;
 

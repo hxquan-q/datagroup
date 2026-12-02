@@ -132,7 +132,7 @@ public class AssistantGovernedQuery {
                     id -> readable.computeIfAbsent(id, key -> permissions.canSubject(key, Permission.VIEW)));
             });
         } catch (ToolExecuteException e) {
-            throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getToolError().name());
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getMessage());
         }
     }
 
