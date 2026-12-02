@@ -115,16 +115,28 @@ const getDbTypeLabel = (type?: string) => {
                 :data="tbl.columns"
                 class="console-responsive-table console-list-table"
               >
-                <el-table-column prop="name" label="Column" width="140">
+                <el-table-column
+                  prop="name"
+                  :label="t('mcpService.toolTest.columnHeader')"
+                  min-width="120"
+                >
                   <template #default="{ row }"><ListCellText :value="row.name" /></template>
                 </el-table-column>
-                <el-table-column prop="type" label="Type" width="120">
+                <el-table-column
+                  prop="type"
+                  :label="t('mcpService.toolTest.typeHeader')"
+                  width="100"
+                >
                   <template #default="{ row }"><ListCellText :value="row.type" mono /></template>
                 </el-table-column>
-                <el-table-column prop="comment" label="Comment" min-width="120">
+                <el-table-column
+                  prop="comment"
+                  :label="t('mcpService.toolTest.commentHeader')"
+                  min-width="100"
+                >
                   <template #default="{ row }"><ListCellText :value="row.comment" /></template>
                 </el-table-column>
-                <el-table-column label="Aliases" width="140">
+                <el-table-column :label="t('mcpService.toolTest.aliasesHeader')" min-width="120">
                   <template #default="{ row }">
                     <div class="console-result-tags">
                       <el-tag v-for="value in row.aliases" :key="value" size="small">
@@ -133,7 +145,10 @@ const getDbTypeLabel = (type?: string) => {
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column label="Sample Values" min-width="160">
+                <el-table-column
+                  :label="t('mcpService.toolTest.sampleValuesHeader')"
+                  min-width="120"
+                >
                   <template #default="{ row }">
                     <div class="console-result-tags">
                       <el-tag

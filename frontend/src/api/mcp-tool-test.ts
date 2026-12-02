@@ -38,6 +38,7 @@ export type ToolTestData =
 export interface SemanticCatalog {
   type: "SEMANTIC_CATALOG";
   metrics: SemanticMetric[];
+  relations: TableRelationPath[];
 }
 
 export interface SemanticMetric {

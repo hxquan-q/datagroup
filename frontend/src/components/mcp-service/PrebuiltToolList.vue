@@ -241,6 +241,7 @@ const toolTypeLabel = (status: string) => {
       v-model:visible="testVisible"
       :service-id="props.serviceId"
       :tool="testingTool!"
+      :label="toolTypeLabel(testingTool.tool_type)"
     />
   </div>
 </template>
