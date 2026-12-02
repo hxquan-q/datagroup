@@ -181,6 +181,7 @@ export default {
     delete: "删除",
     detail: "详情",
     copy: "复制",
+    copyNamed: "复制{name}",
     config: "配置",
     test: "测试",
     create: "创建",

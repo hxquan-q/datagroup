@@ -110,6 +110,7 @@ The project follows a compact **enterprise data-console** style: quiet neutral s
 | **Loading** | Tables: `v-loading="loading"`. Card grids: `el-skeleton`. Buttons: `:loading="loading"`. |
 | **Empty states** | Use `el-empty` with contextual `description` via i18n `t('xxx.emptyList')`. |
 | **Dark mode** | `useDark()` switches the shared palette on `html.dark`. Test both modes for contrast and focus visibility. |
+| **Page blocks** | Build page content from `PageSection`, `InfoList`, `FormActionBar`, `StatusBadge`, `ListIdentityCell` and `CopyButton` instead of hand-styled headings, fact grids, button rows and tags. |
 | **Accessibility** | Give icon-only buttons an accessible name. Destructive actions require confirmation. Do not introduce purely explanatory overlays. |
 | **Responsive** | Desktop: 30/26px controls, 36–40px operational rows, 44px single-row filter toolbar where controls fit. Preserve mobile touch targets, wrapping toolbars, and stacked rows below 768px. |
 

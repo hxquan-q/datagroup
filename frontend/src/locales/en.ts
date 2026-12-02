@@ -188,6 +188,7 @@ export default {
     delete: "Delete",
     detail: "Details",
     copy: "Copy",
+    copyNamed: "Copy {name}",
     config: "Configure",
     test: "Test",
     create: "Create",

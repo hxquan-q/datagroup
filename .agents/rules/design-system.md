@@ -155,8 +155,22 @@ Use flat, neutral surfaces without decorative gradients or elevation. Module car
 - Use `SegmentedTabs` for detail-page navigation: a full-width neutral rail, equal visual weight across tabs, rectangular active state, and keyboard navigation.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
 - MCP detail actions are semantically distinct: publish uses `Rocket`, test uses `Play`, enable/disable use `Power`/`PowerOff`.
+- Page-level section navigation (settings, detail pages) is a single `SegmentedTabs` rail under the heading. Do not add a second sidebar column or a second tab rail inside a tab.
 
-### 6.6 Semantic chips and overflow
+### 6.6 Page building blocks
+
+Compose page content from the shared blocks in `components/common` instead of hand-styled headings, fact grids, button rows and tags.
+
+| Block | Use for | Rules |
+|---|---|---|
+| `PageSection` | Every titled region of a page, tab or settings panel | `14px` semibold title, optional `12px` description, actions on the right. Sibling sections in one block container are separated by a single divider; do not wrap a section in `console-card`, add icons to its title, or put a section inside another frame. |
+| `InfoList` | Read-only facts: IDs, codes, paths, addresses, ports | `stack` for a label/value column, `inline` for two to four short facts on one row. Technical values use `mono`; identifiers people paste elsewhere use `copyable`. Never show read-only facts as disabled form fields. |
+| `FormActionBar` | The action row under an editable form | Buttons first, then the unsaved-changes hint; `updated-at` sits at the far end. One bar per form, directly under its fields, never split across columns. |
+| `StatusBadge` | Lifecycle and health states, address kinds, short type labels | One state per badge; use `dot` only for lifecycle status. Tones: `success`, `warning`, `danger`, `primary`, `neutral`. Do not combine two states in one badge or color text without a badge. |
+| `ListIdentityCell` | The name column of a list table | Name on the first line, technical identifier (ID, code, schema via `#meta`) on a copyable second line. Give the column at least `240px`. |
+| `CopyButton` | Any other copy affordance | Icon-only, with an accessible label naming what is copied. |
+
+### 6.7 Semantic chips and overflow
 
 - Alias chips use `.semantic-alias-tag`: neutral gray fill, neutral border, non-monospace text.
 - Linked-entity chips use `.semantic-entity-tag`: pale blue fill, blue text, monospace only for technical entity references.
