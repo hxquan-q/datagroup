@@ -62,6 +62,10 @@ public class AssistantChatService {
     private static final int MAX_TRACE_TOOLS = 24;
     private static final String TOOL_FAILED = "{\"error\":\"tool execution failed\"}";
     private static final String TOOL_UNAVAILABLE = "{\"error\":\"tool unavailable in this scope\"}";
+    private static final String ROUNDS_EXHAUSTED_PROMPT = "The tool-call budget for this turn is used up and no more "
+        + "tools are available. Answer the question now using only the tool results above. If they do not cover "
+        + "the whole question, give what they do support, say which part is missing because the tool-call limit "
+        + "was reached, and do not invent numbers. Reply in the same language as the user's question.";
     private static final int MAX_MODEL_QUERY_ROWS = 20;
     private static final int CATALOG_PAGE_SIZE = 100;
     private static final int MAX_CATALOG_RESULTS = 20;
@@ -187,8 +191,11 @@ public class AssistantChatService {
                 messages.add(toolMessage);
             }
         }
-        return new ChatReply("Reached the maximum number of reasoning rounds; please narrow the request.",
-            proposals, true, tools.artifacts(), trace.snapshot());
+        messages.add(Map.of("role", "user", "content", ROUNDS_EXHAUSTED_PROMPT));
+        AssistantChatLlmClient.ChatResult summary =
+            llmClient.chat(model, messages, List.of(), remaining(deadline), deltas, trace::reasoning);
+        return new ChatReply(summary.content(), proposals, true, tools.artifacts(),
+            trace.snapshot(AssistantTrace.Completion.rounds_exhausted));
     }
 
     private Duration remaining(long deadline) {
@@ -234,7 +241,7 @@ public class AssistantChatService {
                 default -> "{\"error\": \"unknown tool\"}";
             };
         } catch (DatiException e) {
-            return JsonUtils.toJson(Map.of("error", e.getCode().name()));
+            return JsonUtils.toJson(Map.of("error", e.getCode().name(), "message", e.getMessage()));
         } catch (CancellationException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -732,7 +739,11 @@ public class AssistantChatService {
         }
 
         AssistantTrace snapshot() {
-            return new AssistantTrace(reasoning ? REASONING_PROGRESS : null, List.copyOf(completed));
+            return snapshot(null);
+        }
+
+        AssistantTrace snapshot(AssistantTrace.Completion completion) {
+            return new AssistantTrace(reasoning ? REASONING_PROGRESS : null, List.copyOf(completed), completion);
         }
 
         private static String toolName(String name) {
