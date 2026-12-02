@@ -547,7 +547,7 @@ onMounted(() => {
         <el-table-column prop="name" :label="t('common.name')" min-width="110">
           <template #default="{ row }"><ListCellText :value="row.name" /></template>
         </el-table-column>
-        <el-table-column prop="question" :label="t('validation.question')" min-width="160">
+        <el-table-column prop="question" :label="t('validation.question')" min-width="120">
           <template #default="{ row }"><ListCellText :value="row.question" /></template>
         </el-table-column>
         <el-table-column :label="t('validation.metric')" min-width="130">
@@ -579,7 +579,7 @@ onMounted(() => {
         <el-table-column
           v-if="!compactColumns"
           :label="t('validation.lastMessage')"
-          min-width="110"
+          min-width="100"
         >
           <template #default="{ row }"><ListCellText :value="row.last_message || '-'" /></template>
         </el-table-column>
@@ -588,7 +588,7 @@ onMounted(() => {
           class-name="console-action-column"
           fixed="right"
           :label="t('common.actions')"
-          :width="compactActions ? 76 : 140"
+          :width="compactActions ? 76 : 190"
         >
           <template #default="{ row }">
             <ListRowActions

@@ -27,7 +27,7 @@ import { tableRelationLabel } from "./conceptGraphLogic";
 
 const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const route = useRoute();
 const queryClient = useQueryClient();
 const loading = ref(false);
@@ -57,7 +57,8 @@ const tableOptions = computed(() =>
   tables.value.map((table) => ({ label: table.name, value: table.id })),
 );
 const cardinalityOptions = ["MANY_TO_ONE", "ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_MANY"];
-const cardinalityLabel = (value: string) => t(`ontology.cardinalities.${value}`);
+const cardinalityLabel = (value: string) =>
+  te(`ontology.cardinalities.${value}`) ? t(`ontology.cardinalities.${value}`) : value;
 
 function refreshAll() {
   void queryClient.invalidateQueries({ queryKey: relationColumnKeys.subject(props.subjectId) });
