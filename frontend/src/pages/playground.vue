@@ -24,23 +24,24 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="p-5 md:p-6 flex flex-col h-full">
-    <div class="flex flex-wrap items-center justify-between gap-3 pb-4">
+  <div class="list-page h-full">
+    <header class="page-heading">
       <div>
-        <h1 class="text-[24px] font-bold leading-tight">{{ t("playground.pageTitle") }}</h1>
-        <p class="text-[13px] text-[var(--ep-text-color-secondary)] mt-1">
-          {{ t("playground.pageSubtitle") }}
-        </p>
+        <h1>{{ t("playground.pageTitle") }}</h1>
+        <p>{{ t("playground.pageSubtitle") }}</p>
       </div>
-      <el-select
-        v-if="services.length > 0"
-        v-model="selectedServiceId"
-        class="!w-full md:!w-[260px]"
-        :placeholder="t('playground.pickService')"
-      >
-        <el-option v-for="svc in services" :key="svc.id" :value="svc.id" :label="svc.name" />
-      </el-select>
-    </div>
+      <div class="heading-actions">
+        <el-select
+          v-if="services.length > 0"
+          v-model="selectedServiceId"
+          class="!w-full md:!w-[260px]"
+          :aria-label="t('playground.pickService')"
+          :placeholder="t('playground.pickService')"
+        >
+          <el-option v-for="svc in services" :key="svc.id" :value="svc.id" :label="svc.name" />
+        </el-select>
+      </div>
+    </header>
 
     <div
       v-loading="loading"

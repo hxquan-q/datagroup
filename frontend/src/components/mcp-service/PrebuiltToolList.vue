@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Play, Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import type { McpToolVO } from "~/api/mcp-tool";
+import type { McpToolVO, SqlPolicy } from "~/api/mcp-tool";
 import { notifyError } from "~/api/http";
 import { updateTool } from "~/api/mcp-tool";
 
@@ -42,6 +42,13 @@ const writeToolCount = computed(
 
 function isWriteTool(tool: McpToolVO) {
   return WRITE_TOOL_TYPES.has(tool.tool_type);
+}
+
+function allowedSqlOps(tool: McpToolVO): string[] {
+  const policy: Partial<SqlPolicy> = tool.config?.sql_policy || {};
+  return Object.entries(policy)
+    .filter(([, allowed]) => allowed)
+    .map(([op]) => op.toUpperCase().replace("ALLOW_", ""));
 }
 
 const openTest = (tool: McpToolVO) => {
@@ -139,175 +146,90 @@ const toolTypeLabel = (status: string) => {
 
 <template>
   <ConsoleToolbar class="mb-3">
-    <div>
-      <div class="prebuilt-toolbar-title">{{ t("mcpService.tool.prebuiltTitle") }}</div>
-      <div class="prebuilt-toolbar-subtitle">
-        {{ t("mcpService.tool.writeEnabledCount", { count: writeToolCount }) }}
-      </div>
-    </div>
+    <span class="text-xs text-[var(--ep-text-color-secondary)]">
+      {{ t("mcpService.tool.writeEnabledCount", { count: writeToolCount }) }}
+    </span>
     <template #actions>
       <el-button @click="applyReadOnlyPreset">{{ t("mcpService.tool.readOnlyPreset") }}</el-button>
     </template>
   </ConsoleToolbar>
 
-  <div class="flex flex-col gap-5">
-    <section v-for="group in groupedTools" :key="group.key" class="flex flex-col gap-3">
-      <h3 class="console-card-title">{{ t(`mcpService.tool.groups.${group.key}`) }}</h3>
-      <div class="console-card-grid">
-        <div v-for="tool in group.tools" :key="tool.id" class="console-card">
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-2 mb-1">
-              <span class="console-card-title truncate" :title="toolTypeLabel(tool.tool_type)">{{
-                toolTypeLabel(tool.tool_type)
-              }}</span>
-              <ListCellText :value="tool.name" mono />
-              <el-tag
-                v-if="isWriteTool(tool)"
-                type="danger"
-                size="small"
-                effect="dark"
-                class="write-badge"
-                >WRITE</el-tag
-              >
-            </div>
-            <p class="console-card-description" :title="tool.description">{{ tool.description }}</p>
-
-            <div
-              v-if="tool.tool_type === 'EXECUTE_SQL' && tool.config"
-              class="console-cell-scroll mt-2 text-xs"
-              tabindex="0"
-              :aria-label="t('mcpService.tool.allowedOps')"
-            >
-              <span class="meta-text">
-                {{ t("mcpService.tool.allowedOps") }}:
-                <el-tag
-                  v-for="op in Object.entries((tool.config as any).sql_policy || {})"
-                  :key="op[0]"
-                  v-show="op[1]"
-                  size="small"
-                  class="perm-tag"
-                >
-                  {{ op[0].toUpperCase().replace("ALLOW_", "") }}
-                </el-tag>
-              </span>
-              <span class="meta-divider">|</span>
-              <span class="meta-text"
-                >{{ t("mcpService.tool.maxRows") }}:
-                {{ (tool.config as any).max_rows ?? 1000 }}</span
-              >
-              <span class="meta-divider">|</span>
-              <span class="meta-text"
-                >{{ t("mcpService.tool.timeout") }}: {{ (tool.config as any).timeout ?? 30 }}s</span
-              >
-            </div>
+  <PageSection
+    v-for="group in groupedTools"
+    :key="group.key"
+    :title="t(`mcpService.tool.groups.${group.key}`)"
+    :level="3"
+  >
+    <div class="console-card-grid">
+      <div v-for="tool in group.tools" :key="tool.id" class="console-card">
+        <div class="min-w-0 flex-1">
+          <div class="mb-1 flex items-center gap-2">
+            <span class="console-card-title truncate" :title="toolTypeLabel(tool.tool_type)">{{
+              toolTypeLabel(tool.tool_type)
+            }}</span>
+            <ListCellText :value="tool.name" mono />
+            <StatusBadge v-if="isWriteTool(tool)" tone="danger">
+              {{ t("mcpService.tool.writeBadge") }}
+            </StatusBadge>
           </div>
+          <p class="console-card-description" :title="tool.description">{{ tool.description }}</p>
 
-          <div class="console-card-actions">
-            <el-button
-              v-if="tool.tool_type === 'EXECUTE_SQL'"
-              link
-              class="tool-action-button"
-              :aria-label="t('common.config')"
-              @click="sqlConfigVisible = true"
+          <div
+            v-if="tool.tool_type === 'EXECUTE_SQL' && tool.config"
+            class="console-cell-scroll mt-2 text-xs text-[var(--ep-text-color-secondary)]"
+            tabindex="0"
+            :aria-label="t('mcpService.tool.allowedOps')"
+          >
+            <span class="flex items-center gap-1">
+              {{ t("mcpService.tool.allowedOps") }}:
+              <StatusBadge v-for="op in allowedSqlOps(tool)" :key="op">{{ op }}</StatusBadge>
+            </span>
+            <span class="text-[var(--ep-border-color)]">|</span>
+            <span
+              >{{ t("mcpService.tool.maxRows") }}: {{ (tool.config as any).max_rows ?? 1000 }}</span
             >
-              <Settings :size="16" />
-            </el-button>
-            <el-button
-              link
-              class="tool-action-button"
-              :class="{ 'icon-disabled': !tool.enabled }"
-              :disabled="!tool.enabled"
-              :aria-label="t('common.test')"
-              @click="openTest(tool)"
+            <span class="text-[var(--ep-border-color)]">|</span>
+            <span
+              >{{ t("mcpService.tool.timeout") }}: {{ (tool.config as any).timeout ?? 30 }}s</span
             >
-              <Play :size="16" />
-            </el-button>
-            <el-switch :model-value="tool.enabled" @change="handleToggle(tool)" />
           </div>
         </div>
+
+        <div class="console-card-actions">
+          <el-button
+            v-if="tool.tool_type === 'EXECUTE_SQL'"
+            link
+            type="primary"
+            :icon="Settings"
+            :aria-label="t('common.config')"
+            @click="sqlConfigVisible = true"
+          />
+          <el-button
+            link
+            type="primary"
+            :icon="Play"
+            :disabled="!tool.enabled"
+            :aria-label="t('common.test')"
+            @click="openTest(tool)"
+          />
+          <el-switch :model-value="tool.enabled" @change="handleToggle(tool)" />
+        </div>
       </div>
-    </section>
+    </div>
+  </PageSection>
 
-    <ExecuteSqlConfigDialog
-      v-if="sqlConfigVisible"
-      v-model="sqlConfigVisible"
-      :service-id="props.serviceId"
-      :tool="tools.find((item) => item.tool_type === 'EXECUTE_SQL')!"
-      @saved="handleSqlConfigSaved"
-    />
+  <ExecuteSqlConfigDialog
+    v-if="sqlConfigVisible"
+    v-model="sqlConfigVisible"
+    :service-id="props.serviceId"
+    :tool="tools.find((item) => item.tool_type === 'EXECUTE_SQL')!"
+    @saved="handleSqlConfigSaved"
+  />
 
-    <ToolTestDialog
-      v-if="testingTool"
-      v-model:visible="testVisible"
-      :service-id="props.serviceId"
-      :tool="testingTool!"
-    />
-  </div>
+  <ToolTestDialog
+    v-if="testingTool"
+    v-model:visible="testVisible"
+    :service-id="props.serviceId"
+    :tool="testingTool!"
+  />
 </template>
-
-<style scoped>
-.prebuilt-toolbar-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ep-text-color-primary);
-}
-
-.prebuilt-toolbar-subtitle {
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--ep-text-color-secondary);
-}
-
-.write-badge {
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-
-.meta-text {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--ep-text-color-secondary);
-}
-.meta-divider {
-  color: var(--ep-border-color);
-}
-.perm-tag {
-  --ep-tag-bg-color: var(--ep-color-purple-light-9);
-  --ep-tag-text-color: var(--ep-color-purple);
-  --ep-tag-border-color: var(--ep-color-purple-light-7);
-}
-.tool-action-button {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 6px;
-  color: var(--ep-text-color-secondary);
-  transition:
-    color 0.15s,
-    background-color 0.15s;
-}
-
-.tool-action-button :deep(svg) {
-  width: 16px;
-  height: 16px;
-}
-
-.tool-action-button:hover {
-  color: var(--ep-color-primary);
-  background: var(--ep-color-primary-light-9);
-}
-
-.tool-action-button:focus-visible {
-  outline: 2px solid var(--ep-color-primary);
-  outline-offset: 2px;
-}
-
-.tool-action-button.icon-disabled,
-.tool-action-button.icon-disabled:hover {
-  cursor: not-allowed;
-  color: var(--ep-text-color-placeholder);
-  background: transparent;
-  opacity: 0.45;
-}
-</style>

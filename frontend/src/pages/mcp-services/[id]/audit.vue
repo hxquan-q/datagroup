@@ -110,10 +110,15 @@ const { data, isFetching, isError } = useQuery<AuditPage>({
       </el-table-column>
       <el-table-column :label="t('mcpService.audit.status')" min-width="145">
         <template #default="{ row }">
-          <el-tag size="small" :type="row.status === 'SUCCESS' ? 'success' : 'danger'">{{
-            t(`mcpService.audit.${row.status}`)
-          }}</el-tag>
-          <div v-if="row.error_code" class="text-xs">{{ row.error_code }}</div>
+          <StatusBadge :tone="row.status === 'SUCCESS' ? 'success' : 'danger'">
+            {{ t(`mcpService.audit.${row.status}`) }}
+          </StatusBadge>
+          <div
+            v-if="row.error_code"
+            class="mt-1 font-mono text-xs text-[var(--ep-text-color-secondary)]"
+          >
+            {{ row.error_code }}
+          </div>
         </template>
       </el-table-column>
       <el-table-column :label="t('mcpService.audit.duration')" prop="duration_ms" width="105" />

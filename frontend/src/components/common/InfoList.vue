@@ -8,6 +8,8 @@ export interface InfoListItem {
   value?: string | number | null;
   mono?: boolean;
   copyable?: boolean;
+  /** Show the full value over several lines instead of truncating it. */
+  wrap?: boolean;
 }
 
 withDefaults(defineProps<{ items: InfoListItem[]; layout?: "stack" | "inline" }>(), {
@@ -29,7 +31,7 @@ function display(value: InfoListItem["value"]) {
         <slot :name="item.key" :item="item">
           <span
             class="info-list-value"
-            :class="{ 'font-mono text-xs': item.mono }"
+            :class="{ 'font-mono text-xs': item.mono, 'info-list-value-wrap': item.wrap }"
             :title="display(item.value)"
           >
             {{ display(item.value) }}
@@ -94,5 +96,10 @@ function display(value: InfoListItem["value"]) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.info-list-value-wrap {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 </style>

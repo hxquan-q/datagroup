@@ -139,9 +139,9 @@ const handleCancel = () => {
             <span class="truncate text-sm text-[var(--ep-text-color-primary)]">
               {{ item.reference_name || item.reference_id }}
             </span>
-            <el-tag size="small" :type="item.scope_type === 'DATA_SOURCE' ? 'primary' : 'success'">
+            <StatusBadge>
               {{ item.scope_type === "DATA_SOURCE" ? t("common.dataSource") : t("common.subject") }}
-            </el-tag>
+            </StatusBadge>
           </div>
           <el-button link type="danger" :icon="Delete" @click="handleRemoveScope(index)">
             {{ t("common.delete") }}

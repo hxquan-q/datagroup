@@ -1,19 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
-import {
-  Copy as CopyDocument,
-  Trash2 as Delete,
-  SquarePen as Edit,
-  Menu as IconMenu,
-  Plus,
-} from "@lucide/vue";
+import { Trash2 as Delete, SquarePen as Edit, Menu as IconMenu, Plus } from "@lucide/vue";
 import type { DataScopeAccessMode, DataScopeItem } from "~/api/mcp-service";
 import { getDataScope, saveDataScope } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { allowedSchemasOf, isSchemaScopeMode } from "~/utils/data-scope";
-import { copyToClipboard } from "~/utils/clipboard";
 
 const { t } = useI18n();
 
@@ -129,15 +122,6 @@ const scopeTypeLabel = (type: ScopeType) =>
 
 const accessSchemas = (item: DataScopeItem) => allowedSchemasOf(item);
 
-const handleCopyId = async (id: string) => {
-  const success = await copyToClipboard(id);
-  if (success) {
-    ElMessage.success(t("common.copySuccess"));
-  } else {
-    ElMessage.error(t("common.copyFailed"));
-  }
-};
-
 watch(accessDialogVisible, (open) => {
   if (!open) accessDialogIndex.value = null;
 });
@@ -150,7 +134,7 @@ onMounted(() => {
 <template>
   <div v-loading="loading" class="flex flex-col gap-4">
     <div class="console-card-toolbar justify-end">
-      <el-button type="primary" :icon="Plus" :disabled="saving" @click="addDialogVisible = true">
+      <el-button :icon="Plus" :disabled="saving" @click="addDialogVisible = true">
         {{ t("mcpService.dataScope.addScope") }}
       </el-button>
     </div>
@@ -181,27 +165,14 @@ onMounted(() => {
               >
                 {{ item.reference_name }}
               </router-link>
-              <el-tag
-                size="small"
-                class="shrink-0"
-                :type="item.scope_type === 'DATA_SOURCE' ? 'primary' : 'success'"
-              >
-                {{ scopeTypeLabel(item.scope_type) }}
-              </el-tag>
+              <StatusBadge>{{ scopeTypeLabel(item.scope_type) }}</StatusBadge>
             </div>
-            <div
-              class="flex min-w-0 items-center gap-1.5 text-xs text-[var(--ep-text-color-placeholder)]"
-            >
+            <div class="flex min-w-0 items-center gap-1 text-[var(--ep-text-color-placeholder)]">
               <ListCellText :value="item.reference_id" mono />
-              <button
-                type="button"
-                class="inline-flex items-center justify-center p-0.5 text-[var(--ep-text-color-placeholder)] hover:text-[var(--ep-color-primary)] bg-transparent border-0 cursor-pointer rounded transition-colors"
-                :title="t('common.copy')"
-                :aria-label="t('common.copy')"
-                @click="handleCopyId(item.reference_id)"
-              >
-                <el-icon :size="12"><CopyDocument /></el-icon>
-              </button>
+              <CopyButton
+                :text="item.reference_id"
+                :label="t('common.copyNamed', { name: `${scopeTypeLabel(item.scope_type)} ID` })"
+              />
             </div>
             <div
               class="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-[var(--ep-text-color-secondary)]"
@@ -229,11 +200,7 @@ onMounted(() => {
                   <el-icon class="pill-icon"><Edit /></el-icon>
                 </button>
               </template>
-              <template v-else>
-                <span class="scope-access-pill static">
-                  <span class="pill-text">{{ t("mcpService.dataScope.subjectScope") }}</span>
-                </span>
-              </template>
+              <StatusBadge v-else>{{ t("mcpService.dataScope.subjectScope") }}</StatusBadge>
             </div>
           </div>
         </div>
@@ -271,7 +238,7 @@ onMounted(() => {
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: var(--ep-fill-color-lighter);
   color: var(--ep-color-primary);
 }
@@ -284,11 +251,11 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--ep-border-color-light);
   background-color: var(--ep-fill-color-blank);
   color: var(--ep-text-color-regular);
-  font-size: 12px;
+  font-size: var(--font-size-support);
   line-height: 20px;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -311,19 +278,12 @@ onMounted(() => {
   background-color: var(--ep-color-primary-light-8);
 }
 
-.scope-access-pill.static {
-  cursor: default;
-  border-color: var(--ep-border-color-lighter);
-  background-color: var(--ep-fill-color-light);
-  color: var(--ep-text-color-secondary);
-}
-
 .pill-text {
   font-weight: 500;
 }
 
 .pill-icon {
-  font-size: 11px;
+  font-size: var(--font-size-support);
   color: var(--ep-text-color-placeholder);
   transition: color 0.2s;
 }
@@ -334,12 +294,12 @@ onMounted(() => {
 
 .schema-badge {
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background-color: var(--ep-bg-color);
   border: 1px solid var(--ep-color-primary-light-7);
   color: var(--ep-color-primary);
-  font-family: var(--ep-font-family-mono, monospace);
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-support);
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;

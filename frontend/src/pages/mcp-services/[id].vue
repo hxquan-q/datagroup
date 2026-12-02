@@ -404,7 +404,13 @@ const handleSave = async () => {
               </el-form-item>
             </el-form>
             <FormActionBar :dirty="isDirty" :updated-at="service?.updated_at ?? null">
-              <el-button type="primary" :loading="saving" :disabled="!isDirty" @click="handleSave">
+              <el-button
+                type="primary"
+                plain
+                :loading="saving"
+                :disabled="!isDirty"
+                @click="handleSave"
+              >
                 {{ t("common.save") }}
               </el-button>
             </FormActionBar>

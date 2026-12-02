@@ -1185,6 +1185,9 @@ export default {
       totalCalls: "Total Calls",
       todayCalls: "Today's Calls",
       successRate: "Success Rate",
+      rateHealthy: "Healthy",
+      rateDegraded: "Degraded",
+      rateCritical: "Critical",
       avgDuration: "Avg Duration",
       trendTitle: "Last 15 Days Trend",
       toolDistributionTitle: "Tool Distribution",
@@ -1336,6 +1339,7 @@ export default {
       writeRiskTitle: "Enable metadata write tool",
       writeEnableConfirm: "{name} can modify governed metadata. Enable it for this MCP service?",
       writeEnabledCount: "{count} metadata write tools enabled",
+      writeBadge: "Write",
       groups: {
         semantic: "Semantic retrieval",
         metric: "Metric query",
@@ -1360,6 +1364,9 @@ export default {
     },
     health: {
       title: "Pre-publish health check",
+      statusPass: "Pass",
+      statusWarning: "Warning",
+      statusError: "Fail",
       scopeRelations: "Relation check",
       scopeRelationsPass: "No relations block publishing.",
       scopeRelationsBlocked:

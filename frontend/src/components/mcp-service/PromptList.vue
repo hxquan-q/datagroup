@@ -89,12 +89,12 @@ const handleDialogSaved = () => {
           class="search-input"
           :prefix-icon="Search"
         />
-        <span class="text-[13px] text-[var(--ep-text-color-secondary)]">{{
+        <span class="text-xs text-[var(--ep-text-color-secondary)]">{{
           t("mcpService.prompt.totalCount", { count: props.prompts.length })
         }}</span>
       </div>
       <template #actions>
-        <el-button type="primary" :icon="Plus" @click="handleCreate">{{
+        <el-button :icon="Plus" @click="handleCreate">{{
           t("mcpService.prompt.addPrompt")
         }}</el-button>
       </template>
@@ -153,9 +153,6 @@ const handleDialogSaved = () => {
 </template>
 
 <style scoped>
-.action-delete:hover {
-  color: var(--ep-color-danger);
-}
 .search-input {
   flex: 1 1 180px;
   min-width: 0;

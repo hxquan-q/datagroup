@@ -1,20 +1,28 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { AlertTriangle, CheckCircle2, CircleDot } from "@lucide/vue";
 import { getDataScope } from "~/api/mcp-service";
 import { listTools } from "~/api/mcp-tool";
 import { listMetrics } from "~/api/metric";
 import { getSubjectPublishCheck, listValidationCases } from "~/api/validation-case";
 import { notifyError } from "~/api/http";
+import StatusBadge, { type StatusTone } from "~/components/common/StatusBadge.vue";
+
+type HealthStatus = "pass" | "warning" | "error";
 
 interface HealthCheckItem {
   key: string;
-  status: "pass" | "warning" | "error";
+  status: HealthStatus;
   title: string;
   detail: string;
   tab?: string;
 }
+
+const STATUS_META: Record<HealthStatus, { tone: StatusTone; label: string }> = {
+  pass: { tone: "success", label: "mcpService.health.statusPass" },
+  warning: { tone: "warning", label: "mcpService.health.statusWarning" },
+  error: { tone: "danger", label: "mcpService.health.statusError" },
+};
 
 const props = defineProps<{ serviceId: string }>();
 const emit = defineEmits<{ navigate: [tab: string] }>();
@@ -118,19 +126,13 @@ async function loadChecks() {
   }
 }
 
-function iconFor(status: HealthCheckItem["status"]) {
-  if (status === "pass") return CheckCircle2;
-  if (status === "warning") return AlertTriangle;
-  return CircleDot;
-}
-
 onMounted(loadChecks);
 </script>
 
 <template>
   <div
     v-loading="loading"
-    class="rounded-lg border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-lighter)] p-3"
+    class="rounded-[var(--radius-panel)] border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-lighter)] p-3"
   >
     <div
       class="mb-2 border-b border-[var(--ep-border-color-lighter)] pb-1.5 text-xs font-semibold text-[var(--ep-text-color-primary)]"
@@ -138,18 +140,20 @@ onMounted(loadChecks);
       {{ t("mcpService.health.title") }}
     </div>
     <div class="flex flex-col gap-2">
-      <div v-for="check in checks" :key="check.key" class="health-row">
-        <component
-          :is="iconFor(check.status)"
-          :size="15"
-          class="health-icon"
-          :class="`health-${check.status}`"
-        />
-        <div class="min-w-0 flex-1">
-          <div class="text-xs font-semibold text-[var(--ep-text-color-primary)]">
-            {{ check.title }}
+      <div
+        v-for="check in checks"
+        :key="check.key"
+        class="flex items-start gap-2"
+        :data-status="check.status"
+      >
+        <div class="min-w-0 flex-1 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <StatusBadge :tone="STATUS_META[check.status].tone">
+              {{ t(STATUS_META[check.status].label) }}
+            </StatusBadge>
+            <span class="font-semibold text-[var(--ep-text-color-primary)]">{{ check.title }}</span>
           </div>
-          <div class="mt-0.5 text-xs leading-5 text-[var(--ep-text-color-secondary)]">
+          <div class="mt-1 leading-5 text-[var(--ep-text-color-secondary)]">
             {{ check.detail }}
           </div>
         </div>
@@ -165,24 +169,3 @@ onMounted(loadChecks);
     </div>
   </div>
 </template>
-
-<style scoped>
-.health-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-.health-icon {
-  margin-top: 2px;
-  flex: 0 0 auto;
-}
-.health-pass {
-  color: var(--ep-color-success);
-}
-.health-warning {
-  color: var(--ep-color-warning);
-}
-.health-error {
-  color: var(--ep-color-danger);
-}
-</style>

@@ -1139,6 +1139,9 @@ export default {
       totalCalls: "总调用量",
       todayCalls: "今日调用",
       successRate: "成功率",
+      rateHealthy: "正常",
+      rateDegraded: "偏低",
+      rateCritical: "过低",
       avgDuration: "平均耗时",
       trendTitle: "近 15 天调用趋势",
       toolDistributionTitle: "工具调用占比",
@@ -1287,6 +1290,7 @@ export default {
       writeRiskTitle: "启用元数据写入工具",
       writeEnableConfirm: "{name} 可以修改受治理的元数据，确定为当前 MCP 服务启用吗？",
       writeEnabledCount: "已启用 {count} 个元数据写入工具",
+      writeBadge: "写入",
       groups: {
         semantic: "语义检索",
         metric: "指标查询",
@@ -1311,6 +1315,9 @@ export default {
     },
     health: {
       title: "发布前体检清单",
+      statusPass: "通过",
+      statusWarning: "注意",
+      statusError: "未通过",
       scopeRelations: "关系检查",
       scopeRelationsPass: "没有关系阻止发布。",
       scopeRelationsBlocked: "{count} 条关系引用了主题外的表或缺失字段。请在发布前修正。",
