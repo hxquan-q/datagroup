@@ -364,6 +364,9 @@ export default {
     tableManagement: "Linked Tables",
     termManagement: "Business Terms",
     basicInfo: "Basic Info",
+    subjectId: "Subject ID",
+    subjectInfo: "Subject Info",
+    nameAliasesDescription: "Name, Aliases & Description",
 
     // Actions
     addTable: "Add Table",

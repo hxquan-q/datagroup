@@ -6,6 +6,7 @@ import type { FormInstance, FormRules } from "element-plus";
 import type { MetricParameter, MetricPayload, MetricVO } from "~/api/metric";
 import { createMetric, updateMetric } from "~/api/metric";
 import { notifyError } from "~/api/http";
+import type { InfoListItem } from "~/components/common/InfoList.vue";
 import { useConcepts } from "./useConcepts";
 
 const props = defineProps<{
@@ -52,6 +53,19 @@ const firstPassRules: FormRules<{ json: string }> = {
   ],
 };
 const form = ref<MetricPayload & { sql_template: string }>(emptyForm());
+const reviewFacts = computed<InfoListItem[]>(() => [
+  { key: "code", label: t("metric.code"), value: form.value.code, mono: true },
+  { key: "name", label: t("common.name"), value: form.value.name },
+  { key: "owner", label: t("metric.owner"), value: form.value.owner },
+  { key: "grain", label: t("metric.grain"), value: form.value.grain },
+  {
+    key: "allowed-dimensions",
+    label: t("metric.allowedDimensions"),
+    value: form.value.allowed_dimensions?.join(", "),
+    wrap: true,
+  },
+  { key: "parameters", label: t("metric.parameters"), value: form.value.parameters?.length || 0 },
+]);
 
 function emptyForm(): MetricPayload & { sql_template: string } {
   return {
@@ -343,19 +357,12 @@ async function save() {
           </el-form-item>
         </el-form>
       </div>
-      <div
-        class="rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] p-4"
-      >
-        <div class="mb-3 flex items-start justify-between gap-3">
-          <div>
-            <div class="text-sm font-semibold text-[var(--ep-text-color-primary)]">
-              {{ t("metric.structuredTitle") }}
-            </div>
-          </div>
-          <el-button size="small" type="primary" plain @click="addDimensionMapping">{{
+      <PageSection :level="3" :title="t('metric.structuredTitle')">
+        <template #actions>
+          <el-button size="small" @click="addDimensionMapping">{{
             t("metric.addDimensionMapping")
           }}</el-button>
-        </div>
+        </template>
         <div class="grid gap-3 md:grid-cols-3">
           <el-form
             ref="firstPassForm"
@@ -411,7 +418,7 @@ async function save() {
           <div
             v-for="(dimension, index) in form.dimension_mappings"
             :key="index"
-            class="grid items-end gap-2 rounded-lg bg-[var(--ep-bg-color)] p-3 md:grid-cols-[1fr_1fr_1fr_1fr_auto]"
+            class="grid items-end gap-2 rounded-control bg-[var(--ep-fill-color-light)] p-3 md:grid-cols-[1fr_1fr_1fr_1fr_auto]"
           >
             <el-input
               v-model="dimension.name"
@@ -438,7 +445,7 @@ async function save() {
             }}</el-button>
           </div>
         </div>
-      </div>
+      </PageSection>
       <SqlTemplateEditor v-model="form.sql_template" :label="t('metric.sqlTemplate')" />
       <el-form label-position="top">
         <el-form-item :label="t('metric.parametersJson')">
@@ -457,33 +464,12 @@ async function save() {
       </div>
     </div>
 
-    <div
-      v-show="activeStep === 2"
-      class="rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] p-4"
-    >
-      <div class="mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)]">
-        {{ t("metric.reviewTitle") }}
-      </div>
-      <el-descriptions :column="2" border size="small">
-        <el-descriptions-item :label="t('metric.code')">{{ form.code }}</el-descriptions-item>
-        <el-descriptions-item :label="t('common.name')">{{ form.name }}</el-descriptions-item>
-        <el-descriptions-item :label="t('metric.owner')">{{
-          form.owner || "-"
-        }}</el-descriptions-item>
-        <el-descriptions-item :label="t('metric.grain')">{{
-          form.grain || "-"
-        }}</el-descriptions-item>
-        <el-descriptions-item :label="t('metric.allowedDimensions')" :span="2">{{
-          form.allowed_dimensions?.join(", ") || "-"
-        }}</el-descriptions-item>
-        <el-descriptions-item :label="t('metric.parameters')" :span="2">{{
-          form.parameters?.length || 0
-        }}</el-descriptions-item>
-      </el-descriptions>
+    <PageSection v-show="activeStep === 2" :level="3" :title="t('metric.reviewTitle')">
+      <InfoList :items="reviewFacts" />
       <pre
-        class="mt-4 max-h-52 overflow-auto rounded-lg bg-[var(--ep-bg-color)] p-3 text-xs leading-6"
+        class="mt-4 max-h-52 overflow-auto rounded-control bg-[var(--ep-fill-color-light)] p-3 text-xs leading-6"
         >{{ form.sql_template }}</pre>
-    </div>
+    </PageSection>
 
     <template #footer>
       <div class="flex items-center justify-between">

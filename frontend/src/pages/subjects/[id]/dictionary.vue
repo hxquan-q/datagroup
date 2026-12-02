@@ -94,77 +94,76 @@ async function apply(item: AssistantDraftItem) {
 </script>
 
 <template>
-  <section class="p-5 flex flex-col gap-4">
-    <header>
-      <h2 class="text-lg font-bold">{{ t("assistant.dictionary") }}</h2>
-    </header>
-    <form class="flex flex-col gap-4" @submit.prevent="preview">
-      <label class="flex flex-col gap-2 text-sm">
-        {{ t("assistant.uploadDict") }}
-        <input
-          class="max-w-full"
-          type="file"
-          accept=".xlsx"
-          :disabled="loading || !!applying"
-          @change="selectFile"
+  <PageSection :title="t('assistant.dictionary')">
+    <div class="flex flex-col gap-4">
+      <form class="flex flex-col gap-4" @submit.prevent="preview">
+        <label class="flex flex-col gap-2">
+          {{ t("assistant.uploadDict") }}
+          <input
+            class="max-w-full"
+            type="file"
+            accept=".xlsx"
+            :disabled="loading || !!applying"
+            @change="selectFile"
+          />
+        </label>
+        <p v-if="invalidFile" role="alert" class="text-[var(--ep-color-danger)]">
+          {{ t("assistant.invalidDictionary") }}
+        </p>
+        <el-input
+          v-model="instructions"
+          type="textarea"
+          :rows="3"
+          :aria-label="t('assistant.instructions')"
         />
-      </label>
-      <p v-if="invalidFile" role="alert" class="text-sm text-[var(--ep-color-danger)]">
-        {{ t("assistant.invalidDictionary") }}
+        <el-button
+          class="self-start"
+          native-type="submit"
+          :loading="loading"
+          :disabled="!!applying || (!file && !instructions.trim())"
+          >{{ t("assistant.generate") }}</el-button
+        >
+      </form>
+      <p v-if="modelMissing" class="text-[var(--ep-text-color-secondary)]">
+        {{ t("assistant.llmMissing") }}
       </p>
-      <el-input
-        v-model="instructions"
-        type="textarea"
-        :rows="3"
-        :aria-label="t('assistant.instructions')"
-      />
-      <el-button
-        class="self-start"
-        native-type="submit"
-        :loading="loading"
-        :disabled="!!applying || (!file && !instructions.trim())"
-        >{{ t("assistant.generate") }}</el-button
-      >
-    </form>
-    <p v-if="modelMissing" class="text-sm text-[var(--ep-text-color-secondary)]">
-      {{ t("assistant.llmMissing") }}
-    </p>
-    <el-empty v-if="previewed && !items.length" :description="t('assistant.empty')" />
-    <DataTableShell v-if="items.length" compact>
-      <el-table :data="items" class="console-responsive-table console-list-table">
-        <el-table-column prop="target_key" :label="t('common.name')" min-width="160">
-          <template #default="{ row }"><ListCellText :value="row.target_key" /></template>
-        </el-table-column>
-        <el-table-column prop="field" :label="t('assistant.field')" width="120" />
-        <el-table-column prop="current_value" :label="t('assistant.current')" min-width="140">
-          <template #default="{ row }"><ListCellText :value="row.current_value" /></template>
-        </el-table-column>
-        <el-table-column prop="suggested_value" :label="t('assistant.suggested')" min-width="160">
-          <template #default="{ row }"><ListCellText :value="row.suggested_value" /></template>
-        </el-table-column>
-        <el-table-column prop="evidence" :label="t('assistant.evidence')" min-width="140">
-          <template #default="{ row }"><ListCellText :value="row.evidence" /></template>
-        </el-table-column>
-        <!-- @vue-generic {AssistantDraftItem} -->
-        <el-table-column :label="t('assistant.reviewStatus')" min-width="145" align="right">
-          <template #default="{ row }">
-            <el-tag v-if="row.status === 'already_applied'" type="success">{{
-              t("assistant.applied")
-            }}</el-tag>
-            <el-button
-              v-else-if="row.status === 'ready' || row.status === 'needs_confirmation'"
-              plain
-              link
-              :disabled="!!applying || loading"
-              :loading="applying === row"
-              @click="apply(row)"
-            >
-              {{ t("assistant.apply") }}
-            </el-button>
-            <span v-else :title="row.issues?.join('; ')">{{ row.question || "—" }}</span>
-          </template>
-        </el-table-column>
-      </el-table>
-    </DataTableShell>
-  </section>
+      <el-empty v-if="previewed && !items.length" :description="t('assistant.empty')" />
+      <DataTableShell v-if="items.length" compact>
+        <el-table :data="items" class="console-responsive-table console-list-table">
+          <el-table-column prop="target_key" :label="t('common.name')" min-width="160">
+            <template #default="{ row }"><ListCellText :value="row.target_key" /></template>
+          </el-table-column>
+          <el-table-column prop="field" :label="t('assistant.field')" width="120" />
+          <el-table-column prop="current_value" :label="t('assistant.current')" min-width="140">
+            <template #default="{ row }"><ListCellText :value="row.current_value" /></template>
+          </el-table-column>
+          <el-table-column prop="suggested_value" :label="t('assistant.suggested')" min-width="160">
+            <template #default="{ row }"><ListCellText :value="row.suggested_value" /></template>
+          </el-table-column>
+          <el-table-column prop="evidence" :label="t('assistant.evidence')" min-width="140">
+            <template #default="{ row }"><ListCellText :value="row.evidence" /></template>
+          </el-table-column>
+          <!-- @vue-generic {AssistantDraftItem} -->
+          <el-table-column :label="t('assistant.reviewStatus')" min-width="145" align="right">
+            <template #default="{ row }">
+              <StatusBadge v-if="row.status === 'already_applied'" tone="success">{{
+                t("assistant.applied")
+              }}</StatusBadge>
+              <el-button
+                v-else-if="row.status === 'ready' || row.status === 'needs_confirmation'"
+                plain
+                link
+                :disabled="!!applying || loading"
+                :loading="applying === row"
+                @click="apply(row)"
+              >
+                {{ t("assistant.apply") }}
+              </el-button>
+              <span v-else :title="row.issues?.join('; ')">{{ row.question || "—" }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </DataTableShell>
+    </div>
+  </PageSection>
 </template>

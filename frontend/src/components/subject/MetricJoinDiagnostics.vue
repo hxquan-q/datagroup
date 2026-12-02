@@ -25,7 +25,7 @@ function pathLabel(path: MetricJoinPath) {
   <div class="flex flex-col gap-3">
     <p
       v-if="!plan.join_paths.length && !plan.join_rejections.length"
-      class="text-sm text-[var(--ep-text-color-secondary)]"
+      class="text-[var(--ep-text-color-secondary)]"
     >
       {{ t("metric.joinNone") }}
     </p>
@@ -36,11 +36,11 @@ function pathLabel(path: MetricJoinPath) {
         class="flex flex-wrap items-center gap-2"
       >
         <code class="break-all text-xs">{{ pathLabel(path) }}</code>
-        <el-tag v-if="path.cardinality" size="small" type="info">{{ path.cardinality }}</el-tag>
+        <StatusBadge v-if="path.cardinality">{{ path.cardinality }}</StatusBadge>
       </li>
     </ul>
     <div v-for="rejection in plan.join_rejections" :key="rejection.dimension">
-      <p class="text-sm font-medium text-[var(--ep-color-warning)]">
+      <p class="font-medium text-[var(--ep-color-warning)]">
         {{ rejection.dimension }}: {{ reasons[rejection.code] }}
       </p>
       <ul v-if="rejection.candidates.length" class="flex flex-col gap-1">

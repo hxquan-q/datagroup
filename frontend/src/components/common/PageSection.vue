@@ -65,4 +65,8 @@ const headingId = useId();
   gap: 8px;
   font-size: var(--font-size-support);
 }
+
+.page-section-actions :deep(.ep-button + .ep-button) {
+  margin-inline-start: 0;
+}
 </style>

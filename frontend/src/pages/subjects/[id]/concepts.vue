@@ -18,7 +18,7 @@ import {
 import { getSubjectTables } from "~/api/subject";
 import { listRelationColumns, listTableRelations } from "~/api/table-relation";
 import { ontologyKeys, relationColumnKeys } from "~/api/query-keys";
-import SegmentedTabs from "~/components/common/SegmentedTabs.vue";
+import type { InfoListItem } from "~/components/common/InfoList.vue";
 import ConceptGraph from "~/components/subject/ConceptGraph.vue";
 import OntologyEditorDrawer from "~/components/subject/OntologyEditorDrawer.vue";
 import OntologyTemplateDrawer from "~/components/subject/OntologyTemplateDrawer.vue";
@@ -87,6 +87,24 @@ function missingColumn(column: string) {
   const current = columnsQuery.data.value;
   return current !== undefined && !current.some(({ name }) => name === column);
 }
+const conceptFacts = computed<InfoListItem[]>(() => {
+  const item = active.value;
+  if (!item) return [];
+  return [
+    { key: "code", label: t("ontology.code"), value: item.code, mono: true, copyable: true },
+    {
+      key: "mapped-table",
+      label: t("ontology.mappedTable"),
+      value: tableName(item.table_id),
+      mono: true,
+    },
+    { key: "primary-key", label: t("ontology.primaryKey"), value: item.primary_key_column },
+    ...(item.display_column
+      ? [{ key: "display-column", label: t("ontology.displayColumn"), value: item.display_column }]
+      : []),
+    { key: "synonyms", label: t("ontology.synonyms") },
+  ];
+});
 const visible = computed(() => {
   const query = search.value.trim().toLocaleLowerCase();
   return concepts.value.filter((item) =>
@@ -175,225 +193,229 @@ async function remove(kind: "concept" | "relation", id: string) {
 </script>
 
 <template>
-  <section class="ontology-workbench flex min-w-0 flex-col gap-4">
-    <ConsoleToolbar class="ontology-toolbar">
-      <h2 class="text-lg font-semibold">{{ t("ontology.title") }}</h2>
-      <template #actions>
-        <el-button
-          :icon="RefreshCw"
-          :loading="loading"
-          :aria-label="t('common.refresh')"
-          :title="t('common.refresh')"
-          @click="refresh()"
-        />
-        <el-button
-          type="primary"
-          :icon="Plus"
-          :disabled="loading || failed || (createMode === 'relation' && !tableRelations.length)"
-          @click="drawer = { mode: createMode }"
-          >{{ createLabel }}</el-button
-        >
-        <el-button :disabled="loading || failed" @click="templateImportOpen = true">
-          {{ t("ontology.template.title") }}
-        </el-button>
-      </template>
-    </ConsoleToolbar>
-
-    <div v-if="failed" role="status" class="text-sm text-[var(--ink-secondary)]">
-      {{ t("ontology.loadFailed") }}
-    </div>
-    <el-skeleton v-if="loading && !concepts.length" :rows="4" animated />
-    <el-empty v-else-if="!concepts.length" :description="t('ontology.empty')" />
-
-    <template v-else>
-      <SegmentedTabs
-        v-model="view"
-        :tabs="tabs"
-        class="ontology-tabs"
-        :aria-label="t('ontology.title')"
+  <PageSection :title="t('ontology.title')" class="ontology-workbench">
+    <template #actions>
+      <el-button
+        :icon="RefreshCw"
+        :loading="loading"
+        :aria-label="t('common.refresh')"
+        :title="t('common.refresh')"
+        @click="refresh()"
       />
-      <div v-if="view === 'graph' && desktop && focus" class="flex flex-wrap items-center gap-2">
-        <el-button link @click="focus = ''">{{ t("ontology.resetFocus") }}</el-button>
-        <el-button link type="primary" @click="choose(focus)">{{
-          t("ontology.openDetail")
-        }}</el-button>
+      <el-button
+        :icon="Plus"
+        :disabled="loading || failed || (createMode === 'relation' && !tableRelations.length)"
+        @click="drawer = { mode: createMode }"
+        >{{ createLabel }}</el-button
+      >
+      <el-button :disabled="loading || failed" @click="templateImportOpen = true">
+        {{ t("ontology.template.title") }}
+      </el-button>
+    </template>
+
+    <div class="flex min-w-0 flex-col gap-4">
+      <div v-if="failed" role="status" class="text-[var(--ink-secondary)]">
+        {{ t("ontology.loadFailed") }}
       </div>
+      <el-skeleton v-if="loading && !concepts.length" :rows="4" animated />
+      <el-empty v-else-if="!concepts.length" :description="t('ontology.empty')" />
 
-      <ConceptGraph
-        v-if="view === 'graph' && desktop"
-        :concepts="concepts"
-        :relations="relations"
-        :focus="focus"
-        @focus="graphFocus"
-      />
-      <div v-else class="ontology-layout" :class="{ 'ontology-detail': view === 'detail' }">
-        <nav v-if="view === 'detail'" :aria-label="t('ontology.title')" class="min-w-0">
-          <div class="concept-tree">
-            <el-input
-              v-model="search"
-              clearable
-              :placeholder="t('ontology.filter')"
-              :aria-label="t('ontology.filter')"
-            />
-            <ul v-if="visible.length" class="mt-2 max-h-96 overflow-auto">
-              <li v-for="item in visible" :key="item.id">
-                <button
-                  type="button"
-                  class="concept-item"
-                  :aria-current="item.id === selected ? 'true' : undefined"
-                  @click="choose(item.id)"
-                >
-                  <span class="truncate" :title="item.name">{{ item.name }}</span>
-                  <code class="truncate text-xs text-[var(--ink-secondary)]">{{ item.code }}</code>
-                </button>
-              </li>
-            </ul>
-            <p v-else class="mt-3 text-sm text-[var(--ink-secondary)]">
-              {{ t("subjectWorkbench.noMatches") }}
-            </p>
-          </div>
-          <label class="concept-picker gap-2 text-sm">
-            {{ t("ontology.title") }}
-            <select
-              :value="selected"
-              class="concept-select"
-              @change="choose(($event.target as HTMLSelectElement).value)"
+      <template v-else>
+        <el-radio-group
+          v-model="view"
+          size="small"
+          class="self-start"
+          :aria-label="t('ontology.title')"
+        >
+          <el-radio-button v-for="tab in tabs" :key="tab.key" :value="tab.key">
+            {{ tab.label }}
+          </el-radio-button>
+        </el-radio-group>
+        <div v-if="view === 'graph' && desktop && focus" class="flex flex-wrap items-center gap-2">
+          <el-button link @click="focus = ''">{{ t("ontology.resetFocus") }}</el-button>
+          <el-button link type="primary" @click="choose(focus)">{{
+            t("ontology.openDetail")
+          }}</el-button>
+        </div>
+
+        <ConceptGraph
+          v-if="view === 'graph' && desktop"
+          :concepts="concepts"
+          :relations="relations"
+          :focus="focus"
+          @focus="graphFocus"
+        />
+        <div v-else class="ontology-layout" :class="{ 'ontology-detail': view === 'detail' }">
+          <nav v-if="view === 'detail'" :aria-label="t('ontology.title')" class="min-w-0">
+            <div class="concept-tree">
+              <el-input
+                v-model="search"
+                clearable
+                :placeholder="t('ontology.filter')"
+                :aria-label="t('ontology.filter')"
+              />
+              <ul v-if="visible.length" class="mt-2 max-h-96 overflow-auto">
+                <li v-for="item in visible" :key="item.id">
+                  <button
+                    type="button"
+                    class="concept-item"
+                    :aria-current="item.id === selected ? 'true' : undefined"
+                    @click="choose(item.id)"
+                  >
+                    <span class="truncate" :title="item.name">{{ item.name }}</span>
+                    <code class="truncate text-xs text-[var(--ink-secondary)]">{{
+                      item.code
+                    }}</code>
+                  </button>
+                </li>
+              </ul>
+              <p v-else class="mt-3 text-[var(--ink-secondary)]">
+                {{ t("subjectWorkbench.noMatches") }}
+              </p>
+            </div>
+            <label class="concept-picker gap-2">
+              {{ t("ontology.title") }}
+              <select
+                :value="selected"
+                class="concept-select"
+                @change="choose(($event.target as HTMLSelectElement).value)"
+              >
+                <option v-for="item in concepts" :key="item.id" :value="item.id">
+                  {{ item.name }}
+                </option>
+              </select>
+            </label>
+          </nav>
+
+          <div v-if="active || view === 'graph'" class="min-w-0">
+            <PageSection
+              v-if="view === 'detail' && active"
+              :level="3"
+              :title="active.name"
+              class="concept-detail"
             >
-              <option v-for="item in concepts" :key="item.id" :value="item.id">
-                {{ item.name }}
-              </option>
-            </select>
-          </label>
-        </nav>
-
-        <div v-if="active || view === 'graph'" class="min-w-0">
-          <template v-if="view === 'detail' && active">
-            <div class="entity-row">
-              <div class="min-w-0">
-                <h3 class="entity-text text-lg font-semibold">{{ active.name }}</h3>
-                <code class="break-all text-xs text-[var(--ink-secondary)]">{{ active.code }}</code>
-              </div>
-              <div class="entity-actions">
+              <template #actions>
                 <el-button
                   link
                   type="primary"
                   @click="drawer = { mode: 'concept', concept: active }"
-                  >{{ t("common.edit") }}</el-button
                 >
-                <el-button link type="danger" @click="remove('concept', active.id)">{{
-                  t("common.delete")
-                }}</el-button>
-              </div>
-            </div>
-            <p class="mt-3 whitespace-pre-wrap break-words text-sm">{{ active.definition }}</p>
-            <dl
-              class="mt-4 grid gap-3 border-y border-[var(--stroke-default)] py-4 text-sm sm:grid-cols-2"
-            >
-              <div class="min-w-0">
-                <dt>{{ t("ontology.mappedTable") }}</dt>
-                <dd class="mt-1 break-all font-mono text-xs text-[var(--ink-secondary)]">
-                  {{ tableName(active.table_id) }}
-                </dd>
-              </div>
-              <div class="min-w-0">
-                <dt>{{ t("ontology.primaryKey") }}</dt>
-                <dd class="mt-1 break-all font-mono text-xs text-[var(--ink-secondary)]">
-                  {{ active.primary_key_column }}
-                </dd>
-                <dd
-                  v-if="missingColumn(active.primary_key_column)"
-                  class="text-xs text-[var(--ep-color-warning)]"
-                >
-                  {{ t("ontology.missingColumn") }}
-                </dd>
-              </div>
-              <div v-if="active.display_column" class="min-w-0">
-                <dt>{{ t("ontology.displayColumn") }}</dt>
-                <dd class="mt-1 break-all font-mono text-xs text-[var(--ink-secondary)]">
-                  {{ active.display_column }}
-                </dd>
-                <dd
-                  v-if="missingColumn(active.display_column)"
-                  class="text-xs text-[var(--ep-color-warning)]"
-                >
-                  {{ t("ontology.missingColumn") }}
-                </dd>
-              </div>
-              <div class="min-w-0">
-                <dt>{{ t("ontology.synonyms") }}</dt>
-                <dd class="mt-1 flex flex-wrap gap-2">
-                  <el-tag
-                    v-for="synonym in active.synonyms"
-                    :key="synonym"
-                    effect="plain"
-                    class="max-w-full truncate"
-                    >{{ synonym }}</el-tag
-                  >
-                  <span
-                    v-if="!active.synonyms.length"
-                    class="text-xs text-[var(--ink-secondary)]"
-                    >{{ t("ontology.none") }}</span
-                  >
-                </dd>
-              </div>
-            </dl>
-          </template>
+                  {{ t("common.edit") }}
+                </el-button>
+                <el-button link type="danger" @click="remove('concept', active.id)">
+                  {{ t("common.delete") }}
+                </el-button>
+              </template>
+              <p class="mb-4 whitespace-pre-wrap break-words">
+                {{ active.definition }}
+              </p>
+              <InfoList :items="conceptFacts">
+                <template #primary-key="{ item }">
+                  <span class="concept-column">
+                    <code class="break-all text-xs">{{ item.value }}</code>
+                    <span
+                      v-if="missingColumn(active.primary_key_column)"
+                      class="text-xs text-[var(--ep-color-warning)]"
+                    >
+                      {{ t("ontology.missingColumn") }}
+                    </span>
+                  </span>
+                </template>
+                <template #display-column="{ item }">
+                  <span class="concept-column">
+                    <code class="break-all text-xs">{{ item.value }}</code>
+                    <span
+                      v-if="active.display_column && missingColumn(active.display_column)"
+                      class="text-xs text-[var(--ep-color-warning)]"
+                    >
+                      {{ t("ontology.missingColumn") }}
+                    </span>
+                  </span>
+                </template>
+                <template #synonyms>
+                  <span v-if="active.synonyms.length" class="flex min-w-0 flex-wrap gap-2 py-0.5">
+                    <el-tag
+                      v-for="synonym in active.synonyms"
+                      :key="synonym"
+                      class="semantic-alias-tag max-w-full"
+                      :title="synonym"
+                      >{{ synonym }}</el-tag
+                    >
+                  </span>
+                  <span v-else class="text-[var(--ink-secondary)]">{{ t("ontology.none") }}</span>
+                </template>
+              </InfoList>
+            </PageSection>
 
-          <h3 v-if="view === 'detail'" class="mt-4 text-base font-semibold">
-            {{ t("ontology.relations") }}
-          </h3>
-          <p v-if="!shownRelations.length" class="py-4 text-sm text-[var(--ink-secondary)]">
-            {{ t(tableRelations.length ? "ontology.noRelations" : "ontology.noPhysicalRelations") }}
-          </p>
-          <ul v-else class="divide-y divide-[var(--stroke-default)]">
-            <li v-for="item in shownRelations" :key="item.id" class="entity-row py-3">
-              <div class="min-w-0 space-y-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <strong class="entity-text text-sm">{{ item.name }}</strong>
-                  <el-tag size="small" effect="plain">{{
-                    t(`ontology.cardinalities.${item.cardinality}`)
-                  }}</el-tag>
-                </div>
-                <div class="flex flex-wrap items-center gap-2 text-sm">
-                  <button type="button" class="concept-link" @click="choose(item.from_concept_id)">
-                    {{ conceptById.get(item.from_concept_id)?.name }}
-                  </button>
-                  <span aria-hidden="true">→</span>
-                  <button type="button" class="concept-link" @click="choose(item.to_concept_id)">
-                    {{ conceptById.get(item.to_concept_id)?.name }}
-                  </button>
-                </div>
-                <p class="entity-text whitespace-pre-wrap text-sm text-[var(--ink-secondary)]">
-                  {{ item.definition }}
-                </p>
-                <RouterLink
-                  class="concept-link inline-flex min-w-0 items-center gap-1 text-xs"
-                  :to="{
-                    path: `/subjects/${encodeURIComponent(subjectId)}/relations`,
-                    query: { ...route.query, table_relation: item.table_relation_id },
-                  }"
-                >
-                  <ArrowUpRight :size="14" class="shrink-0" /><span class="break-all font-mono">{{
-                    physicalRelationName(item.table_relation_id)
-                  }}</span>
-                </RouterLink>
-              </div>
-              <div class="entity-actions">
-                <el-button
-                  link
-                  type="primary"
-                  @click="drawer = { mode: 'relation', relation: item }"
-                  >{{ t("common.edit") }}</el-button
-                >
-                <el-button link type="danger" @click="remove('relation', item.id)">{{
-                  t("common.delete")
-                }}</el-button>
-              </div>
-            </li>
-          </ul>
+            <PageSection
+              :level="3"
+              :title="view === 'detail' ? t('ontology.relations') : undefined"
+            >
+              <p v-if="!shownRelations.length" class="py-4 text-[var(--ink-secondary)]">
+                {{
+                  t(tableRelations.length ? "ontology.noRelations" : "ontology.noPhysicalRelations")
+                }}
+              </p>
+              <ul v-else class="divide-y divide-[var(--stroke-default)]">
+                <li v-for="item in shownRelations" :key="item.id" class="entity-row py-3">
+                  <div class="min-w-0 space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <strong class="entity-text">{{ item.name }}</strong>
+                      <StatusBadge>{{
+                        t(`ontology.cardinalities.${item.cardinality}`)
+                      }}</StatusBadge>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        class="concept-link"
+                        @click="choose(item.from_concept_id)"
+                      >
+                        {{ conceptById.get(item.from_concept_id)?.name }}
+                      </button>
+                      <span aria-hidden="true">→</span>
+                      <button
+                        type="button"
+                        class="concept-link"
+                        @click="choose(item.to_concept_id)"
+                      >
+                        {{ conceptById.get(item.to_concept_id)?.name }}
+                      </button>
+                    </div>
+                    <p class="entity-text whitespace-pre-wrap text-[var(--ink-secondary)]">
+                      {{ item.definition }}
+                    </p>
+                    <RouterLink
+                      class="concept-link inline-flex min-w-0 items-center gap-1 text-xs"
+                      :to="{
+                        path: `/subjects/${encodeURIComponent(subjectId)}/relations`,
+                        query: { ...route.query, table_relation: item.table_relation_id },
+                      }"
+                    >
+                      <ArrowUpRight :size="14" class="shrink-0" /><span
+                        class="break-all font-mono"
+                        >{{ physicalRelationName(item.table_relation_id) }}</span
+                      >
+                    </RouterLink>
+                  </div>
+                  <div class="entity-actions">
+                    <el-button
+                      link
+                      type="primary"
+                      @click="drawer = { mode: 'relation', relation: item }"
+                      >{{ t("common.edit") }}</el-button
+                    >
+                    <el-button link type="danger" @click="remove('relation', item.id)">{{
+                      t("common.delete")
+                    }}</el-button>
+                  </div>
+                </li>
+              </ul>
+            </PageSection>
+          </div>
         </div>
-      </div>
-    </template>
+      </template>
+    </div>
 
     <OntologyTemplateDrawer
       v-model:open="templateImportOpen"
@@ -414,23 +436,20 @@ async function remove(kind: "concept" | "relation", id: string) {
       @close="drawer = undefined"
       @saved="saved"
     />
-  </section>
+  </PageSection>
 </template>
 
 <style scoped>
 .ontology-workbench {
   container-type: inline-size;
 }
-.ontology-toolbar :deep(.console-toolbar-controls) {
-  flex-basis: auto;
+.concept-detail :deep(.page-section-title) {
   overflow-wrap: anywhere;
 }
-.ontology-toolbar :deep(.console-toolbar-actions) {
-  flex-shrink: 0;
-}
-.ontology-tabs :deep(.segmented-tab) {
-  flex: 1 0 auto;
-  justify-content: center;
+.concept-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
 }
 .ontology-layout {
   display: grid;
@@ -463,7 +482,7 @@ async function remove(kind: "concept" | "relation", id: string) {
   min-width: 0;
 }
 @container (width < 380px) {
-  .ontology-toolbar :deep(.ep-button) {
+  .ontology-workbench :deep(.page-section-actions .ep-button) {
     min-height: 36px;
   }
   .entity-row {
@@ -493,13 +512,16 @@ async function remove(kind: "concept" | "relation", id: string) {
   border-radius: var(--radius-control);
   text-align: start;
 }
-.concept-item:hover,
+.concept-item:hover {
+  background: var(--ep-fill-color-light);
+}
 .concept-item[aria-current="true"] {
-  background: var(--surface-canvas);
+  background: var(--ep-color-primary-light-9);
+  font-weight: 600;
 }
 .concept-item[aria-current="true"],
 .concept-link {
-  color: var(--brand-primary);
+  color: var(--ep-color-primary);
 }
 .concept-link:hover {
   text-decoration: underline;

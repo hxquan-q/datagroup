@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { Rocket, RefreshCw } from "@lucide/vue";
 import {
   DialogClose,
@@ -15,6 +15,8 @@ import { useRouter } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { getSubjectPublishCheck, runSubjectValidations } from "~/api/validation-case";
 import type { PublishCheck, ValidationRunSummary } from "~/api/validation-case";
+import type { StatusTone } from "~/components/common/StatusBadge.vue";
+import { formatDateTime } from "~/composables/datetime";
 import type { summarizeValidations } from "~/composables/useSubjectWorkbench";
 
 const props = defineProps<{
@@ -23,10 +25,16 @@ const props = defineProps<{
   validation?: ReturnType<typeof summarizeValidations>;
   loading: boolean;
   incomplete: boolean;
+  updatedAt?: string | null;
 }>();
 const emit = defineEmits<{ refresh: []; regression: [summary: ValidationRunSummary] }>();
 const { t } = useI18n();
 const router = useRouter();
+const updatedText = computed(() =>
+  t("common.lastModifiedAt", {
+    time: props.updatedAt ? formatDateTime(props.updatedAt) : "-",
+  }),
+);
 const chooserOpen = ref(false);
 const checking = ref(false);
 const running = ref(false);
@@ -34,6 +42,12 @@ const error = ref<"check" | "run">();
 const report = ref<PublishCheck>();
 const runSummary = ref<ValidationRunSummary>();
 let request: AbortController | undefined;
+
+const validationTone = computed<StatusTone>(() => {
+  const rate = props.validation?.rate;
+  if (rate === null || rate === undefined) return "neutral";
+  return rate === 100 ? "success" : "warning";
+});
 
 watch([chooserOpen, () => props.subjectId], ([open, subject], previous, onCleanup) => {
   const initialSubject = previous?.[1];
@@ -96,29 +110,33 @@ async function runRegression() {
 <template>
   <section class="workbench-status" :aria-label="t('subjectWorkbench.publishState')">
     <div class="status-info" aria-live="polite">
-      <span>
-        {{
-          publishing
-            ? t("subjectWorkbench.changes", { count: publishing.changes })
-            : t(loading ? "subjectWorkbench.loading" : "subjectWorkbench.changesUnavailable")
-        }}
+      <StatusBadge v-if="publishing" :tone="publishing.changes ? 'warning' : 'neutral'">
+        {{ t("subjectWorkbench.changes", { count: publishing.changes }) }}
+      </StatusBadge>
+      <span v-else>
+        {{ t(loading ? "subjectWorkbench.loading" : "subjectWorkbench.changesUnavailable") }}
       </span>
-      <span v-if="validation">
-        {{
-          validation.rate === null
-            ? t("subjectWorkbench.noResults")
-            : t("subjectWorkbench.validationRate", validation)
-        }}
-        <template v-if="validation.pending">
-          · {{ t("subjectWorkbench.pending", { count: validation.pending }) }}
-        </template>
-      </span>
+      <template v-if="validation">
+        <StatusBadge :tone="validationTone">
+          {{
+            validation.rate === null
+              ? t("subjectWorkbench.noResults")
+              : t("subjectWorkbench.validationRate", validation)
+          }}
+        </StatusBadge>
+        <StatusBadge v-if="validation.pending">
+          {{ t("subjectWorkbench.pending", { count: validation.pending }) }}
+        </StatusBadge>
+      </template>
       <span v-else-if="!loading">{{ t("subjectWorkbench.validationUnavailable") }}</span>
       <span v-if="!loading && publishing && !publishing.services.length && publishing.changes">
         {{ t("subjectWorkbench.noPublishableService") }}
       </span>
     </div>
     <div class="status-actions">
+      <span v-if="updatedAt !== undefined" class="status-updated" :title="updatedText">
+        {{ updatedText }}
+      </span>
       <el-button
         :icon="RefreshCw"
         :aria-label="t('common.refresh')"
@@ -145,34 +163,46 @@ async function runRegression() {
           {{ t(error === "run" ? "subjectWorkbench.runFailed" : "subjectWorkbench.checkFailed") }}
         </p>
         <template v-if="report && !checking">
-          <section v-if="report.blockers.length" aria-live="polite">
-            <h3 class="font-semibold text-[var(--ep-color-danger)]">
-              {{ t("subjectWorkbench.blockers") }}
-            </h3>
+          <PageSection
+            v-if="report.blockers.length"
+            :level="3"
+            :title="t('subjectWorkbench.blockers')"
+            aria-live="polite"
+          >
+            <template #actions>
+              <StatusBadge tone="danger">{{ report.blockers.length }}</StatusBadge>
+            </template>
             <ul class="list-disc ps-5 break-words">
               <li v-for="(item, index) in report.blockers" :key="index">{{ item.message }}</li>
             </ul>
-          </section>
+          </PageSection>
           <p v-else role="status">{{ t("subjectWorkbench.noBlockers") }}</p>
-          <section v-if="report.warnings.length">
-            <h3 class="font-semibold text-[var(--ep-color-warning)]">
-              {{ t("subjectWorkbench.warnings") }}
-            </h3>
+          <PageSection
+            v-if="report.warnings.length"
+            :level="3"
+            :title="t('subjectWorkbench.warnings')"
+          >
+            <template #actions>
+              <StatusBadge tone="warning">{{ report.warnings.length }}</StatusBadge>
+            </template>
             <ul class="list-disc ps-5 break-words">
               <li v-for="(item, index) in report.warnings" :key="index">{{ item.message }}</li>
             </ul>
-          </section>
+          </PageSection>
           <template v-if="!report.blockers.length && !running">
-            <section v-if="publishing?.services.length">
-              <h3 class="font-semibold">{{ t("subjectWorkbench.chooseService") }}</h3>
-              <ul class="mt-2 space-y-2">
+            <PageSection
+              v-if="publishing?.services.length"
+              :level="3"
+              :title="t('subjectWorkbench.chooseService')"
+            >
+              <ul class="space-y-2">
                 <li v-for="service in publishing.services" :key="service.id">
                   <el-button class="max-w-full" @click="openService(service)">
                     <span class="truncate">{{ service.name }}</span>
                   </el-button>
                 </li>
               </ul>
-            </section>
+            </PageSection>
             <p v-else>{{ t("subjectWorkbench.noPublishableService") }}</p>
           </template>
         </template>
@@ -229,7 +259,26 @@ async function runRegression() {
 }
 
 .status-actions {
+  min-width: 0;
+  gap: 8px;
+}
+
+.status-actions :deep(.ep-button) {
   flex-shrink: 0;
+}
+
+.status-actions :deep(.ep-button + .ep-button) {
+  margin-inline-start: 0;
+}
+
+.status-updated {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ep-text-color-secondary);
+  font-size: var(--font-size-support);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .service-chooser-overlay {

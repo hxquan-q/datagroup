@@ -22,6 +22,7 @@ import {
   type OntologyTemplateRelationItem,
 } from "~/api/ontology";
 import { ontologyKeys } from "~/api/query-keys";
+import type { StatusTone } from "~/components/common/StatusBadge.vue";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string; open: boolean }>();
@@ -45,19 +46,17 @@ function relationKey(item: OntologyTemplateRelationItem) {
   return `${item.from_code}${item.to_code}${item.name}`;
 }
 
-const statusTag = (status: string): "success" | "info" | "warning" | "danger" =>
-  (
-    ({
-      READY: "success",
-      EXISTING: "info",
-      AMBIGUOUS_TABLE: "warning",
-      AMBIGUOUS_TABLE_RELATION: "warning",
-      MISSING_TABLE: "danger",
-      MISSING_TABLE_RELATION: "danger",
-      COLUMN_MISSING: "danger",
-      BLOCKED: "info",
-    }) as const
-  )[status] ?? "info";
+const statusTones: Record<string, StatusTone> = {
+  READY: "success",
+  EXISTING: "neutral",
+  AMBIGUOUS_TABLE: "warning",
+  AMBIGUOUS_TABLE_RELATION: "warning",
+  MISSING_TABLE: "danger",
+  MISSING_TABLE_RELATION: "danger",
+  COLUMN_MISSING: "danger",
+  BLOCKED: "neutral",
+};
+const statusTone = (status: string): StatusTone => statusTones[status] ?? "neutral";
 
 watch(
   () => props.open,
@@ -156,7 +155,7 @@ function close() {
             }}</DialogTitle>
             <el-button text :icon="X" :aria-label="t('common.cancel')" @click="close" />
           </div>
-          <DialogDescription class="mt-1 text-sm text-[var(--ink-secondary)]">
+          <DialogDescription class="mt-1 text-[var(--ink-secondary)]">
             {{ t("ontology.template.hint") }}
           </DialogDescription>
         </header>
@@ -168,17 +167,18 @@ function close() {
                 v-for="item in templates"
                 :key="item.key"
                 type="button"
-                class="cursor-pointer rounded-md border border-[var(--stroke-default)] bg-[var(--surface-default)] p-4 text-left transition-colors hover:border-[var(--ep-color-primary)]"
+                class="template-option cursor-pointer rounded-panel border border-[var(--stroke-default)] bg-[var(--surface-default)] p-4 text-left transition-colors hover:border-[var(--ep-color-primary)]"
+                :aria-pressed="selectedKey === item.key"
                 @click="selectedKey = item.key"
               >
                 <div class="flex items-center justify-between gap-3">
-                  <span class="font-medium">{{ item.name }}</span>
-                  <el-tag size="small" :type="selectedKey === item.key ? 'primary' : 'info'">
-                    {{ item.key }}
-                  </el-tag>
+                  <span class="min-w-0 font-medium">{{ item.name }}</span>
+                  <StatusBadge :tone="selectedKey === item.key ? 'primary' : 'neutral'">
+                    <span class="font-mono">{{ item.key }}</span>
+                  </StatusBadge>
                 </div>
-                <p class="mt-2 text-sm text-[var(--ink-secondary)]">{{ item.description }}</p>
-                <p class="mt-2 text-xs text-[var(--ink-tertiary)]">
+                <p class="mt-2 text-[var(--ink-secondary)]">{{ item.description }}</p>
+                <p class="mt-2 text-xs text-[var(--ep-text-color-secondary)]">
                   {{
                     t("ontology.template.counts", {
                       concepts: item.concept_count,
@@ -196,88 +196,92 @@ function close() {
           </template>
 
           <template v-else-if="step === 'preview' && preview">
-            <p class="mb-3 text-sm text-[var(--ink-secondary)]">{{ preview.description }}</p>
-            <h3 class="mb-2 text-sm font-semibold">{{ t("ontology.template.concepts") }}</h3>
-            <div class="mb-5 grid gap-3">
-              <div
-                v-for="item in preview.concepts"
-                :key="item.code"
-                class="rounded-md border border-[var(--stroke-default)] p-3"
-              >
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="min-w-0">
-                    <span class="font-medium">{{ item.name }}</span>
-                    <span class="ml-2 text-xs text-[var(--ink-tertiary)]">{{ item.code }}</span>
-                  </div>
-                  <el-tag size="small" :type="statusTag(item.status)">
-                    {{ t(`ontology.template.status.${item.status}`) }}
-                  </el-tag>
-                </div>
-                <p class="mt-1 text-xs text-[var(--ink-secondary)]">
-                  {{ item.table_name }} · {{ item.primary_key_column
-                  }}<template v-if="item.display_column"> · {{ item.display_column }}</template>
-                </p>
-                <el-select
-                  v-model="conceptTables[item.code]"
-                  class="mt-2 w-full"
-                  size="small"
-                  clearable
-                  :placeholder="t('ontology.template.selectTable')"
-                  :disabled="item.status === 'EXISTING'"
+            <p class="mb-3 text-[var(--ink-secondary)]">{{ preview.description }}</p>
+            <PageSection :level="3" :title="t('ontology.template.concepts')">
+              <div class="grid gap-3">
+                <div
+                  v-for="item in preview.concepts"
+                  :key="item.code"
+                  class="rounded-panel border border-[var(--stroke-default)] p-3"
                 >
-                  <el-option
-                    v-for="candidate in item.candidates"
-                    :key="candidate.table_id"
-                    :value="candidate.table_id"
-                    :label="
-                      candidate.schema ? `${candidate.schema}.${candidate.name}` : candidate.name
-                    "
-                  />
-                </el-select>
-              </div>
-            </div>
-
-            <h3 class="mb-2 text-sm font-semibold">{{ t("ontology.template.relations") }}</h3>
-            <div class="grid gap-3">
-              <div
-                v-for="item in preview.relations"
-                :key="relationKey(item)"
-                class="rounded-md border border-[var(--stroke-default)] p-3"
-              >
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="min-w-0">
-                    <span class="font-medium">{{ item.name }}</span>
-                    <span class="ml-2 text-xs text-[var(--ink-tertiary)]">
-                      {{ item.from_code }} → {{ item.to_code }} · {{ item.cardinality }}
-                    </span>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <span class="font-medium">{{ item.name }}</span>
+                      <span class="ml-2 font-mono text-xs text-[var(--ep-text-color-secondary)]">{{
+                        item.code
+                      }}</span>
+                    </div>
+                    <StatusBadge :tone="statusTone(item.status)">
+                      {{ t(`ontology.template.status.${item.status}`) }}
+                    </StatusBadge>
                   </div>
-                  <el-tag size="small" :type="statusTag(item.status)">
-                    {{ t(`ontology.template.status.${item.status}`) }}
-                  </el-tag>
-                </div>
-                <el-select
-                  v-model="relationJoins[relationKey(item)]"
-                  class="mt-2 w-full"
-                  size="small"
-                  clearable
-                  :placeholder="t('ontology.template.selectRelation')"
-                  :disabled="item.status === 'EXISTING'"
-                >
-                  <el-option
-                    v-for="candidate in item.candidates"
-                    :key="candidate.id"
-                    :value="candidate.id"
-                    :label="candidate.name"
+                  <p class="mt-1 text-xs text-[var(--ink-secondary)]">
+                    {{ item.table_name }} · {{ item.primary_key_column
+                    }}<template v-if="item.display_column"> · {{ item.display_column }}</template>
+                  </p>
+                  <el-select
+                    v-model="conceptTables[item.code]"
+                    class="mt-2 w-full"
+                    size="small"
+                    clearable
+                    :placeholder="t('ontology.template.selectTable')"
+                    :disabled="item.status === 'EXISTING'"
                   >
-                    <span>{{ candidate.name }}</span>
-                    <span class="ml-2 text-xs text-[var(--ink-tertiary)]">
-                      {{ candidate.fact_table_name }}.{{ candidate.fact_column }} →
-                      {{ candidate.dimension_table_name }}.{{ candidate.dimension_column }}
-                    </span>
-                  </el-option>
-                </el-select>
+                    <el-option
+                      v-for="candidate in item.candidates"
+                      :key="candidate.table_id"
+                      :value="candidate.table_id"
+                      :label="
+                        candidate.schema ? `${candidate.schema}.${candidate.name}` : candidate.name
+                      "
+                    />
+                  </el-select>
+                </div>
               </div>
-            </div>
+            </PageSection>
+
+            <PageSection :level="3" :title="t('ontology.template.relations')">
+              <div class="grid gap-3">
+                <div
+                  v-for="item in preview.relations"
+                  :key="relationKey(item)"
+                  class="rounded-panel border border-[var(--stroke-default)] p-3"
+                >
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <span class="font-medium">{{ item.name }}</span>
+                      <span class="ml-2 text-xs text-[var(--ep-text-color-secondary)]">
+                        {{ item.from_code }} → {{ item.to_code }} · {{ item.cardinality }}
+                      </span>
+                    </div>
+                    <StatusBadge :tone="statusTone(item.status)">
+                      {{ t(`ontology.template.status.${item.status}`) }}
+                    </StatusBadge>
+                  </div>
+                  <el-select
+                    v-model="relationJoins[relationKey(item)]"
+                    class="mt-2 w-full"
+                    size="small"
+                    clearable
+                    :placeholder="t('ontology.template.selectRelation')"
+                    :disabled="item.status === 'EXISTING'"
+                  >
+                    <el-option
+                      v-for="candidate in item.candidates"
+                      :key="candidate.id"
+                      :value="candidate.id"
+                      :label="candidate.name"
+                    >
+                      <span>{{ candidate.name }}</span>
+                      <span class="ml-2 text-xs text-[var(--ep-text-color-secondary)]">
+                        {{ candidate.fact_table_name }}.{{ candidate.fact_column }} →
+                        {{ candidate.dimension_table_name }}.{{ candidate.dimension_column }}
+                      </span>
+                    </el-option>
+                  </el-select>
+                </div>
+              </div>
+            </PageSection>
           </template>
 
           <template v-else-if="step === 'done' && result">
@@ -285,24 +289,26 @@ function close() {
               <div
                 v-for="item in result.items"
                 :key="`${item.kind}-${item.code}`"
-                class="flex items-center justify-between gap-2 rounded-md border border-[var(--stroke-default)] px-3 py-2 text-sm"
+                class="flex items-center justify-between gap-2 rounded-panel border border-[var(--stroke-default)] px-3 py-2"
               >
-                <span class="min-w-0 truncate">
+                <span
+                  class="min-w-0 truncate"
+                  :title="`${item.kind === 'CONCEPT' ? t('ontology.concept') : t('ontology.relation')} · ${item.name}`"
+                >
                   {{ item.kind === "CONCEPT" ? t("ontology.concept") : t("ontology.relation") }} ·
                   {{ item.name }}
                 </span>
-                <el-tag
-                  size="small"
-                  :type="
+                <StatusBadge
+                  :tone="
                     item.status === 'CREATED'
                       ? 'success'
                       : item.status === 'FAILED'
                         ? 'danger'
-                        : 'info'
+                        : 'neutral'
                   "
                 >
                   {{ t(`ontology.template.result.${item.status}`) }}
-                </el-tag>
+                </StatusBadge>
               </div>
             </div>
             <p
@@ -372,6 +378,9 @@ function close() {
   background: var(--surface-default);
   color: var(--ink-primary);
   box-shadow: var(--ep-box-shadow-dark);
+}
+.template-option[aria-pressed="true"] {
+  border-color: var(--ep-color-primary);
 }
 .drawer-footer {
   display: flex;

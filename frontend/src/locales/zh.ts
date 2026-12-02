@@ -356,6 +356,9 @@ export default {
     tableManagement: "表管理",
     termManagement: "术语管理",
     basicInfo: "基本信息",
+    subjectId: "主题 ID",
+    subjectInfo: "主题信息",
+    nameAliasesDescription: "名称、别名与描述",
 
     // 操作
     addTable: "添加表",

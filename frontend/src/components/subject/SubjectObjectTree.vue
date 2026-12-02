@@ -102,6 +102,8 @@ function selectNode(event: Event) {
   min-height: 32px;
   align-items: center;
   justify-content: space-between;
+  color: var(--ep-text-color-primary);
+  font-size: var(--font-size-section);
   font-weight: 600;
 }
 
@@ -116,6 +118,7 @@ function selectNode(event: Event) {
   width: 28px;
   height: 28px;
   place-items: center;
+  color: var(--ep-text-color-secondary);
 }
 
 .tree-nodes {
@@ -130,6 +133,8 @@ function selectNode(event: Event) {
   justify-content: space-between;
   gap: 8px;
   padding: 0 8px;
+  color: var(--ep-text-color-regular);
+  font-size: var(--font-size-body);
   text-align: start;
 }
 
@@ -172,6 +177,7 @@ function selectNode(event: Event) {
     align-items: center;
     gap: 10px;
     padding: 8px 12px;
+    font-size: var(--font-size-body);
   }
 
   .mobile-tree select {
@@ -183,6 +189,7 @@ function selectNode(event: Event) {
     border-radius: var(--radius-control);
     background: var(--ep-bg-color);
     color: var(--ep-text-color-primary);
+    font-size: inherit;
   }
 }
 </style>
