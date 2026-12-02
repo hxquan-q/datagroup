@@ -280,6 +280,9 @@ onMounted(() => {
       width="700px"
       destroy-on-close
     >
+      <p class="mb-4 text-xs leading-5 text-[var(--ep-text-color-secondary)]">
+        {{ t("subject.addTableHint") }}
+      </p>
       <el-form label-width="100px">
         <el-form-item :label="t('common.schema')" required>
           <el-select
@@ -313,7 +316,14 @@ onMounted(() => {
                     {{ option.description }}
                   </div>
                 </template>
-                <span class="truncate block">{{ option.label }}</span>
+                <span class="flex min-w-0 items-center gap-2">
+                  <span class="truncate">{{ option.label }}</span>
+                  <span
+                    v-if="option.disabled"
+                    class="shrink-0 text-xs text-[var(--ep-text-color-placeholder)]"
+                    >{{ t("subject.alreadyInSubject") }}</span
+                  >
+                </span>
               </el-tooltip>
             </template>
             <template #left-empty>
@@ -330,13 +340,12 @@ onMounted(() => {
         <el-button @click="addTableDialogVisible = false">
           {{ t("common.cancel") }}
         </el-button>
-        <el-button
-          type="primary"
-          :loading="addTableLoading"
-          :disabled="selectedTableIds.length === 0"
-          @click="handleBatchAdd"
-        >
-          {{ t("tableInfo.addSelected") }}
+        <el-button type="primary" :loading="addTableLoading" @click="handleBatchAdd">
+          {{
+            selectedTableIds.length
+              ? t("tableInfo.addSelectedCount", { count: selectedTableIds.length })
+              : t("tableInfo.addSelected")
+          }}
         </el-button>
       </template>
     </el-dialog>

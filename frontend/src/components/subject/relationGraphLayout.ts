@@ -6,6 +6,7 @@ import type { TableInfoVO } from "~/api/subject";
 import type { GraphEdge } from "./useRelationGraph";
 
 type LayoutNode = Pick<TableInfoVO, "id">;
+/** A fact-to-dimension edge; an empty column attaches that end to the table header handle. */
 type LayoutEdge = Pick<
   GraphEdge,
   "key" | "factTableId" | "dimensionTableId" | "factColumn" | "dimensionColumn"
@@ -21,10 +22,20 @@ function encoded(value: string) {
 export function portId(type: "source" | "target", tableId: string, column: string) {
   return `${type}-${tableId}-${encoded(column)}`;
 }
+/** Handle id on a table header: the port id of an empty column, which no real column produces. */
+export function tablePortId(type: "source" | "target", tableId: string) {
+  return portId(type, tableId, "");
+}
 
-export function useRelationGraphLayout(columnsFor: (tableId: string) => string[]) {
+/** Collapsed tables (`isExpanded` false) are laid out with the header height only. */
+export function useRelationGraphLayout(
+  columnsFor: (tableId: string) => string[],
+  isExpanded: (tableId: string) => boolean = () => true,
+) {
   const heightFor = (tableId: string) =>
-    headerHeight + Math.max(1, columnsFor(tableId).length) * rowHeight + 2;
+    isExpanded(tableId)
+      ? headerHeight + Math.max(1, columnsFor(tableId).length) * rowHeight + 2
+      : headerHeight + 2;
 
   let elkInstance: ElkEngine | undefined;
   onScopeDispose(() => elkInstance?.terminateWorker());
@@ -105,25 +116,18 @@ export function useRelationGraphLayout(columnsFor: (tableId: string) => string[]
       },
 
       children: tables.map((table) => {
-        const columns = columnsFor(table.id);
-        const sourcePorts = edges
-          .filter((edge) => edge.factTableId === table.id)
-          .map((edge) => edge.factColumn);
-        const targetPorts = edges
-          .filter((edge) => edge.dimensionTableId === table.id)
-          .map((edge) => edge.dimensionColumn);
+        const ports = new Map<string, "EAST" | "WEST">();
+        for (const edge of edges) {
+          if (edge.factTableId === table.id)
+            ports.set(portId("source", table.id, edge.factColumn), "EAST");
+          if (edge.dimensionTableId === table.id)
+            ports.set(portId("target", table.id, edge.dimensionColumn), "WEST");
+        }
         return {
           id: table.id,
           width: nodeWidth,
           height: heightFor(table.id),
-          ports: columns.flatMap((column) => [
-            ...(sourcePorts.includes(column)
-              ? [{ id: portId("source", table.id, column), properties: { side: "EAST" } }]
-              : []),
-            ...(targetPorts.includes(column)
-              ? [{ id: portId("target", table.id, column), properties: { side: "WEST" } }]
-              : []),
-          ]),
+          ports: [...ports].map(([id, side]) => ({ id, properties: { side } })),
         };
       }),
       edges: edges.map((edge) => ({

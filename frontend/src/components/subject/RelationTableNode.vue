@@ -3,7 +3,7 @@ import { Handle, Position } from "@xyflow/vue";
 import { useI18n } from "vue-i18n";
 import type { RelationColumnVO } from "~/api/table-relation";
 import type { TableNodeData } from "./useRelationGraph";
-import { portId } from "./relationGraphLayout";
+import { portId, tablePortId } from "./relationGraphLayout";
 
 defineProps<{
   data: TableNodeData;
@@ -15,8 +15,20 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div class="table-node">
+  <div class="table-node" :class="{ 'table-node-collapsed': !data.expanded }">
     <div class="table-node-header">
+      <Handle
+        :id="tablePortId('target', data.table.id)"
+        type="target"
+        :position="Position.Left"
+        class="table-handle"
+      />
+      <Handle
+        :id="tablePortId('source', data.table.id)"
+        type="source"
+        :position="Position.Right"
+        class="table-handle"
+      />
       <span class="table-name" :title="data.table.name">{{ data.table.name }}</span>
       <span
         class="field-count"
@@ -25,37 +37,39 @@ const { t } = useI18n();
         {{ data.columns.length }}
       </span>
     </div>
-    <div v-if="data.columns.length" class="table-column-list">
-      <div
-        v-for="column in data.columns"
-        :key="column"
-        class="table-column-row"
-        :class="{ 'table-column-active': focusedColumn === column }"
-        @click.stop="$emit('focusColumn', data.table.id, column)"
-      >
-        <Handle
-          v-if="data.targetPorts.includes(column)"
-          :id="portId('target', data.table.id, column)"
-          type="target"
-          :position="Position.Left"
-          class="field-handle field-handle-left"
-        />
-        <Handle
-          v-if="data.sourcePorts.includes(column)"
-          :id="portId('source', data.table.id, column)"
-          type="source"
-          :position="Position.Right"
-          class="field-handle field-handle-right"
-        />
-        <span class="column-name" :title="column">{{ column }}</span>
-        <span v-if="fields?.get(column)?.primary_key" class="key-badge">PK</span>
-        <span v-if="fields?.get(column)?.foreign_key" class="key-badge">FK</span>
-        <span class="column-type" :title="fields?.get(column)?.column_type">{{
-          fields?.get(column)?.column_type
-        }}</span>
+    <template v-if="data.expanded">
+      <div v-if="data.columns.length" class="table-column-list">
+        <div
+          v-for="column in data.columns"
+          :key="column"
+          class="table-column-row"
+          :class="{ 'table-column-active': focusedColumn === column }"
+          @click.stop="$emit('focusColumn', data.table.id, column)"
+        >
+          <Handle
+            v-if="data.targetPorts.includes(column)"
+            :id="portId('target', data.table.id, column)"
+            type="target"
+            :position="Position.Left"
+            class="field-handle field-handle-left"
+          />
+          <Handle
+            v-if="data.sourcePorts.includes(column)"
+            :id="portId('source', data.table.id, column)"
+            type="source"
+            :position="Position.Right"
+            class="field-handle field-handle-right"
+          />
+          <span class="column-name" :title="column">{{ column }}</span>
+          <span v-if="fields?.get(column)?.primary_key" class="key-badge">PK</span>
+          <span v-if="fields?.get(column)?.foreign_key" class="key-badge">FK</span>
+          <span class="column-type" :title="fields?.get(column)?.column_type">{{
+            fields?.get(column)?.column_type
+          }}</span>
+        </div>
       </div>
-    </div>
-    <div v-else class="table-no-columns">{{ t("relation.noJoinColumns") }}</div>
+      <div v-else class="table-no-columns">{{ t("relation.noJoinColumns") }}</div>
+    </template>
   </div>
 </template>
 
@@ -68,6 +82,7 @@ const { t } = useI18n();
   background: var(--surface-default);
 }
 .table-node-header {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -76,6 +91,10 @@ const { t } = useI18n();
   border-bottom: 1px solid var(--stroke-default);
   border-radius: calc(var(--radius-control) - 1px) calc(var(--radius-control) - 1px) 0 0;
   background: var(--surface-canvas);
+}
+.table-node-collapsed .table-node-header {
+  border-bottom: 0;
+  border-radius: calc(var(--radius-control) - 1px);
 }
 .table-name {
   overflow: hidden;
@@ -153,5 +172,8 @@ const { t } = useI18n();
 }
 .field-handle-right {
   right: -4px;
+}
+.table-handle {
+  opacity: 0;
 }
 </style>

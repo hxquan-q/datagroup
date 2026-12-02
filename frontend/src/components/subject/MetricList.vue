@@ -204,7 +204,7 @@ useEventBus(assistantWorkspaceChange).on(loadMetrics);
         <!-- @vue-generic {MetricVO} -->
         <el-table-column
           class-name="console-action-column"
-          :fixed="compactActions ? 'right' : false"
+          fixed="right"
           :label="t('common.actions')"
           :width="compactActions ? 76 : 184"
           align="right"

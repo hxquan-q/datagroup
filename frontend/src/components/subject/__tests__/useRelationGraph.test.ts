@@ -5,6 +5,7 @@ import { useRelationGraph } from "../useRelationGraph";
 vi.mock("../useRelationColumnMetadata", () => ({
   useRelationColumnMetadata: () => computed(() => new Map()),
 }));
+vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("../relationGraphLayout", () => ({
   nodeWidth: 240,
   portId: (...parts: string[]) => parts.join("-"),
@@ -59,6 +60,27 @@ it("unhides other search matches when the query still matches a previously pinne
   await nextTick();
   expect(graph.focusedTableId.value).toBe("");
   expect(graph.flowNodes.value.find((node) => node.id === "archived-orders")?.hidden).toBe(false);
+});
+
+it("draws collapsed table edges until an edge click focuses and expands its fact table", async () => {
+  const graph = await graphFixture();
+  expect(graph.flowNodes.value.some((node) => node.data.expanded)).toBe(false);
+  expect(graph.flowEdges.value.map((edge) => edge.id)).toEqual([
+    "table|orders|customers",
+    "table|orders|stores",
+  ]);
+
+  graph.onEdgeClick({ edge: graph.flowEdges.value[0] });
+  expect(graph.focusedTableId.value).toBe("orders");
+  expect(graph.selectedEdge.value?.dimensionTableId).toBe("customers");
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(graph.flowNodes.value.filter((node) => node.data.expanded).map((node) => node.id)).toEqual(
+    ["orders", "customers", "stores"],
+  );
+  expect(graph.flowEdges.value.map((edge) => edge.id)).toEqual([
+    "orders|customers_id|customers|id",
+    "orders|stores_id|stores|id",
+  ]);
 });
 
 it("dims links to other fields immediately even while the table is hovered", async () => {
