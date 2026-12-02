@@ -1313,9 +1313,9 @@ export default {
     },
     health: {
       title: "发布前体检清单",
-      scopeRelations: "关系范围覆盖",
-      scopeRelationsPass: "已确认关系均覆盖在当前数据范围内。",
-      scopeRelationsWarn: "{count} 条关系引用了导入表白名单之外的表。",
+      scopeRelations: "关系检查",
+      scopeRelationsPass: "没有关系阻止发布。",
+      scopeRelationsBlocked: "{count} 条关系引用了主题外的表或缺失字段。请在发布前修正。",
       timeWindows: "指标时间窗",
       timeWindowsPass: "治理指标已按需声明时间字段。",
       timeWindowsWarn: "{count} 个指标未配置时间字段，大事实表可能扫描过宽范围。",

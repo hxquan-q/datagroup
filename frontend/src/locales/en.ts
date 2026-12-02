@@ -1363,10 +1363,10 @@ export default {
     },
     health: {
       title: "Pre-publish health check",
-      scopeRelations: "Relation scope coverage",
-      scopeRelationsPass: "Confirmed relations are covered by the current data scope.",
-      scopeRelationsWarn:
-        "{count} relations reference tables outside the imported table whitelist.",
+      scopeRelations: "Relation check",
+      scopeRelationsPass: "No relations block publishing.",
+      scopeRelationsBlocked:
+        "{count} relations reference tables outside the subject or missing columns. Fix them before publishing.",
       timeWindows: "Metric time windows",
       timeWindowsPass: "Governed metrics declare time fields where needed.",
       timeWindowsWarn:
