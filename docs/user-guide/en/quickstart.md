@@ -93,7 +93,7 @@ Open **MCP Services** in the left navigation and click **New Service**:
 
 ### 4. Connect from Agent Clients
 
-XIAOAI exposes endpoints using the standard **Model Context Protocol (Streamable HTTP)**. Once published, open the **Service Endpoint** card on the service detail page and click **Copy service endpoint** or **Copy MCP config** to get the endpoint URL and client JSON config. Always use the endpoint copied there.
+XIAOAI exposes endpoints using the standard **Model Context Protocol (Streamable HTTP)**. Once published, open the **Access Config** card on the service detail page: click the copy icon to the right of the **Service Endpoint** address to get the endpoint URL, or the copy icon at the top right of the **JSON Config** code block to get the client JSON config. Always use the endpoint copied there.
 
 #### Client Configuration Example
 
@@ -114,7 +114,7 @@ For **OpenCode**, **Claude Code**, or **Cursor**, add the service to your MCP co
 ```
 
 ::: tip API Key Credential
-Replace `<YOUR_API_KEY>` with your actual token. You can generate one via **Manage API Keys** on the endpoint card, or by clicking **User Avatar → API Keys** in the top right.
+Replace `<YOUR_API_KEY>` with your actual token. You can generate one via **Manage API Keys** on the **Access Config** card, or by clicking **User Avatar → API Keys** in the top right.
 :::
 
 Once configured, the agent will automatically discover tools for schema retrieval and data querying during conversations.

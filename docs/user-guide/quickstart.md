@@ -93,7 +93,7 @@ Agent 将自动查询 OpenAPI 接口契约，自动校验连接、批量同步�
 
 ### 4. 在 Agent 客户端中接入
 
-XIAOAI 采用标准 **Model Context Protocol (Streamable HTTP)** 协议暴露服务端点。服务发布后，在服务详情页的 **「服务访问端点 (Endpoint)」** 卡片中点击 **「复制服务端点」** 或 **「复制 MCP 配置」**，即可得到端点地址和客户端 JSON 配置。端点地址以这里复制出的为准。
+XIAOAI 采用标准 **Model Context Protocol (Streamable HTTP)** 协议暴露服务端点。服务发布后，打开服务详情页的 **「接入配置」** 卡片：点击 **「服务访问端点 (Endpoint)」** 地址右侧的复制图标得到端点地址，点击 **「JSON 配置」** 代码块右上角的复制图标得到客户端 JSON 配置。端点地址以这里复制出的为准。
 
 #### 客户端配置示例
 
@@ -114,7 +114,7 @@ XIAOAI 采用标准 **Model Context Protocol (Streamable HTTP)** 协议暴露服
 ```
 
 ::: tip API Key 凭据获取
-将配置中的 `<YOUR_API_KEY>` 替换为实际凭据。可点击端点卡片上的 **「获取 API Key」** 快捷创建，或通过页面右上角 **用户头像 →「API Key 管理」** 进入。
+将配置中的 `<YOUR_API_KEY>` 替换为实际凭据。可点击 **「接入配置」** 卡片上的 **「获取 API Key」** 快捷创建，或通过页面右上角 **用户头像 →「API Key 管理」** 进入。
 :::
 
 配置完成后，Agent 即可在对话中自动发现并调用该 MCP 服务下的元数据检索与数据查询工具。
