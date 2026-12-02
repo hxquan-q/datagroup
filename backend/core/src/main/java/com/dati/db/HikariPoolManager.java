@@ -94,7 +94,6 @@ public class HikariPoolManager {
                 HikariConfig config = buildConfig(key.connector());
                 config.setReadOnly(true);
                 config.setMaximumPoolSize(8);
-                config.setConnectionTimeout(3_000);
                 config.setInitializationFailTimeout(-1);
                 return new HikariDataSource(config);
             });
