@@ -3528,6 +3528,7 @@ export interface components {
         QueryReference: {
             id?: string;
             service_id?: string;
+            subject_id?: string;
             arguments?: {
                 [key: string]: unknown;
             };
