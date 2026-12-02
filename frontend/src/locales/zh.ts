@@ -1378,6 +1378,7 @@ export default {
     },
     toolTest: {
       title: "测试：{name}",
+      draftNotice: "测试使用当前草稿。MCP 客户端使用已发布版本。",
       parameters: "输入参数",
       runTest: "执行测试",
       noParams: "该工具无需输入参数",

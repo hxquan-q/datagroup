@@ -1432,6 +1432,7 @@ export default {
     },
     toolTest: {
       title: "Test: {name}",
+      draftNotice: "Tests use the current draft. MCP clients use the published version.",
       parameters: "Parameters",
       runTest: "Run Test",
       noParams: "No parameters required",

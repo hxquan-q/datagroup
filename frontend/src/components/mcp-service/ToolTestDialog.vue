@@ -97,6 +97,9 @@ const handleTestClick = async () => {
     destroy-on-close
     class="test-dialog"
   >
+    <p class="mb-3 text-xs text-[var(--ep-text-color-regular)]">
+      {{ t("mcpService.toolTest.draftNotice") }}
+    </p>
     <div class="test-layout flex flex-row h-[520px] relative">
       <!-- ====== Left: Parameter Form ====== -->
       <div
