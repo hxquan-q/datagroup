@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useEventBus } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, Search } from "@lucide/vue";
@@ -18,6 +18,7 @@ const props = defineProps<{ subjectId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 const route = useRoute();
+const router = useRouter();
 const { compactActions, compactColumns } = useTableDensity();
 
 const loading = ref(false);
@@ -56,6 +57,10 @@ async function loadMetrics() {
 function openCreate() {
   editingMetric.value = null;
   wizardVisible.value = true;
+}
+
+function openMetricContext(metric: MetricVO) {
+  router.push({ path: route.path, query: { ...route.query, metric: metric.id } });
 }
 
 function openEdit(metric: MetricVO) {
@@ -151,21 +156,20 @@ useEventBus(assistantWorkspaceChange).on(loadMetrics);
         <el-button @click="dbtImportVisible = true">{{ t("dbtImport.title") }}</el-button>
         <el-button :icon="Plus" @click="openCreate">{{ t("metric.createButton") }}</el-button>
       </template>
-      <el-table :data="metrics" class="console-responsive-table console-list-table w-full">
-        <el-table-column prop="code" :label="t('metric.code')" min-width="115">
+      <el-table
+        :data="metrics"
+        :row-class-name="({ row }) => (route.query.metric === row.id ? 'current-row' : '')"
+        class="console-responsive-table console-list-table w-full"
+      >
+        <!-- @vue-generic {MetricVO} -->
+        <el-table-column prop="name" :label="t('common.name')" min-width="240">
           <template #default="{ row }">
-            <ListCellText :value="row.code" mono />
-          </template>
-        </el-table-column>
-        <el-table-column prop="name" :label="t('common.name')" min-width="120">
-          <template #default="{ row }">
-            <RouterLink
-              :to="{ path: route.path, query: { ...route.query, metric: row.id } }"
+            <ListIdentityCell
+              :label="row.name"
+              :identifier="row.code"
               :aria-current="route.query.metric === row.id ? 'true' : undefined"
-              class="text-[var(--brand-primary)] hover:underline aria-[current=true]:font-semibold"
-            >
-              <ListCellText :value="row.name" />
-            </RouterLink>
+              @open="openMetricContext(row)"
+            />
           </template>
         </el-table-column>
         <el-table-column

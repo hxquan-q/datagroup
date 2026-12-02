@@ -10,9 +10,8 @@ import { useRoute, useRouter } from "vue-router";
 import { workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { InputInstance } from "element-plus";
-import { Plus, RefreshCw as Refresh, Copy as CopyDocument, History } from "@lucide/vue";
+import { Plus, RefreshCw as Refresh, History } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import { copyToClipboard } from "~/utils/clipboard";
 import {
   listTableInfos,
   getAddedTables,
@@ -28,6 +27,7 @@ import { relationColumnKeys } from "~/api/query-keys";
 import { formatDateTime } from "~/composables/datetime";
 import { useTableDensity } from "~/composables/responsiveTable";
 import { notifyError } from "~/api/http";
+import type { InfoListItem } from "~/components/common/InfoList.vue";
 
 const { t } = useI18n();
 const queryClient = useQueryClient();
@@ -55,6 +55,15 @@ const breadcrumbs = computed(() => [
 const metadataDialogVisible = ref(false);
 const syncLogVisible = ref(false);
 const currentTable = ref<TableInfoVO | null>(null);
+const currentTableFacts = computed<InfoListItem[]>(() => [
+  {
+    key: "name",
+    label: t("common.tableName"),
+    value: currentTable.value?.name,
+    mono: true,
+    copyable: true,
+  },
+]);
 
 const addTableDialogVisible = ref(false);
 const schemas = ref<string[]>([]);
@@ -273,15 +282,6 @@ const handleColumnManage = (table: TableInfoVO) => {
   });
 };
 
-const handleCopyTableName = async (name: string) => {
-  const success = await copyToClipboard(name);
-  if (success) {
-    ElMessage.success(t("common.copySuccess"));
-  } else {
-    ElMessage.error(t("common.copyFailed"));
-  }
-};
-
 const handleSaveMetadata = async () => {
   try {
     await updateTable(datasourceId.value, currentTable.value!.id!, currentTable.value!);
@@ -328,7 +328,13 @@ onMounted(async () => {
         :description="datasourceName || datasourceId"
       >
         <template #meta>
-          <span>ID: {{ datasourceId }}</span>
+          <span class="inline-flex min-w-0 items-center gap-1">
+            ID: <span class="truncate font-mono" :title="datasourceId">{{ datasourceId }}</span>
+            <CopyButton
+              :text="datasourceId"
+              :label="t('common.copyNamed', { name: `${t('common.dataSource')} ID` })"
+            />
+          </span>
           <span v-if="defaultSchema">{{ t("common.schema") }}: {{ defaultSchema }}</span>
         </template>
         <template #actions>
@@ -363,31 +369,21 @@ onMounted(async () => {
       </template>
       <el-table :data="tableList" stripe class="console-responsive-table console-list-table w-full">
         <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column prop="name" :label="t('common.tableName')" min-width="150">
+        <el-table-column prop="name" :label="t('common.tableName')" min-width="240">
           <template #default="{ row }">
-            <div class="group inline-flex items-center gap-1.5 max-w-full">
-              <el-button
-                link
-                type="primary"
-                class="!p-0 font-medium truncate min-w-0"
-                @click="handleColumnManage(row)"
-              >
-                <span class="truncate" :title="row.name">{{ row.name }}</span>
-              </el-button>
-              <code
-                v-if="compactColumns && row.schema"
-                class="max-w-[40%] shrink-0 truncate text-xs text-[var(--ep-text-color-secondary)]"
-                :title="row.schema"
-                >{{ row.schema }}</code
-              >
-              <el-button
-                link
-                :icon="CopyDocument"
-                class="opacity-0 group-hover:opacity-100 transition-opacity !p-0.5 text-[var(--ep-text-color-placeholder)] hover:!text-[var(--ep-color-primary)] cursor-pointer shrink-0"
-                :aria-label="t('common.copy')"
-                @click.stop="handleCopyTableName(row.name)"
-              />
-            </div>
+            <ListIdentityCell
+              :label="row.name"
+              :identifier="row.id"
+              copyable-label
+              @open="handleColumnManage(row)"
+            >
+              <template v-if="compactColumns && row.schema" #meta>
+                <span class="max-w-[40%] shrink-0 truncate font-mono" :title="row.schema">
+                  {{ row.schema }}
+                </span>
+                <span aria-hidden="true">·</span>
+              </template>
+            </ListIdentityCell>
           </template>
         </el-table-column>
         <el-table-column :label="t('common.aliases')" min-width="170">
@@ -444,10 +440,8 @@ onMounted(async () => {
     </DataTableShell>
 
     <el-dialog v-model="metadataDialogVisible" :title="t('common.edit')" width="600px">
+      <InfoList v-if="currentTable" layout="inline" class="mb-4" :items="currentTableFacts" />
       <el-form v-if="currentTable" :model="currentTable" label-width="120px">
-        <el-form-item :label="t('common.tableName')">
-          <el-input v-model="currentTable.name" disabled />
-        </el-form-item>
         <el-form-item :label="t('common.aliases')">
           <div class="flex gap-2 flex-wrap">
             <el-tag

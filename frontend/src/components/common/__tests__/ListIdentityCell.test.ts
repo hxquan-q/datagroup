@@ -19,7 +19,7 @@ describe("ListIdentityCell", () => {
   it("puts the identifier on its own copyable line under the name", async () => {
     const html = await render({ label: "MES backup", identifier: "3296f0c2-8a1e" });
     expect(html).toMatch(
-      /<button[^>]*><span class="block truncate">MES backup<\/span><\/button><div class="identity-meta"><span[^>]*title="3296f0c2-8a1e">3296f0c2-8a1e<\/span><button[^>]*class="copy-button"/,
+      /<button[^>]*><span class="block truncate">MES backup<\/span><\/button><\/div><div class="identity-meta"><span[^>]*title="3296f0c2-8a1e">3296f0c2-8a1e<\/span><button[^>]*class="copy-button"/,
     );
   });
 

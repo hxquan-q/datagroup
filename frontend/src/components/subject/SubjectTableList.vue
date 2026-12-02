@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Copy as CopyDocument, Plus } from "@lucide/vue";
+import { Plus } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import { copyToClipboard } from "~/utils/clipboard";
 import type { SubjectAvailableTableVO, TableInfoVO } from "~/api/subject";
 import {
   addTableToSubject,
@@ -15,6 +15,7 @@ import { notifyError } from "~/api/http";
 import { getSchemas } from "~/api/datasource";
 
 const { t } = useI18n();
+const router = useRouter();
 
 interface Props {
   subjectId: string;
@@ -169,13 +170,11 @@ const handleBatchAdd = async () => {
   }
 };
 
-const handleCopyTableName = async (name: string) => {
-  const success = await copyToClipboard(name);
-  if (success) {
-    ElMessage.success(t("common.copySuccess"));
-  } else {
-    ElMessage.error(t("common.copyFailed"));
-  }
+const handleOpenColumns = (table: TableInfoVO) => {
+  router.push({
+    path: `/datasources/${table.datasource_id}/tables/${table.id}/columns`,
+    query: { tableName: table.name },
+  });
 };
 
 const handleRemoveTable = async (table: TableInfoVO) => {
@@ -229,18 +228,15 @@ onMounted(() => {
         </ListToolbar>
       </template>
       <el-table :data="tableList" class="console-responsive-table console-list-table">
-        <el-table-column prop="name" :label="t('common.tableName')" min-width="150">
+        <!-- @vue-generic {TableInfoVO} -->
+        <el-table-column prop="name" :label="t('common.tableName')" min-width="240">
           <template #default="{ row }">
-            <div class="group inline-flex items-center gap-1.5 max-w-full">
-              <span class="font-medium truncate" :title="row.name">{{ row.name }}</span>
-              <el-button
-                link
-                :icon="CopyDocument"
-                class="opacity-0 group-hover:opacity-100 transition-opacity !p-0.5 text-[var(--ep-text-color-placeholder)] hover:!text-[var(--ep-color-primary)] cursor-pointer shrink-0"
-                :aria-label="t('common.copy')"
-                @click.stop="handleCopyTableName(row.name)"
-              />
-            </div>
+            <ListIdentityCell
+              :label="row.name"
+              :identifier="row.id"
+              copyable-label
+              @open="handleOpenColumns(row)"
+            />
           </template>
         </el-table-column>
         <el-table-column prop="schema" :label="t('common.schema')" min-width="120" />

@@ -35,6 +35,7 @@ import { notifyError } from "~/api/http";
 import { getDataSource } from "~/api/datasource";
 import { getTableInfo } from "~/api/tableinfo";
 import { useQueryField, workspaceListLocation } from "~/composables/useWorkspaceRoute";
+import type { InfoListItem } from "~/components/common/InfoList.vue";
 
 const { t } = useI18n();
 const systemStore = useSystemStore();
@@ -82,6 +83,15 @@ const breadcrumbs = computed(() => [
 // 弹窗状态（列元数据配置）
 const metadataDialogVisible = ref(false);
 const currentColumn = ref<TableColumnVO | null>(null);
+const currentColumnFacts = computed<InfoListItem[]>(() => [
+  {
+    key: "name",
+    label: t("column.columnName"),
+    value: currentColumn.value?.name,
+    mono: true,
+    copyable: true,
+  },
+]);
 
 // 值列表弹窗
 type EditableColumnValue = ColumnValueVO & {
@@ -672,9 +682,13 @@ onMounted(async () => {
         class="console-responsive-table console-list-table"
       >
         <!-- @vue-generic {TableColumnVO} -->
-        <el-table-column prop="name" :label="t('column.columnName')" min-width="150">
+        <el-table-column prop="name" :label="t('column.columnName')" min-width="240">
           <template #default="{ row }">
-            <span :title="row.name">{{ row.name }}</span>
+            <ListIdentityCell
+              :label="row.name"
+              :identifier="row.id"
+              @open="handleConfigMetadata(row)"
+            />
           </template>
         </el-table-column>
         <template v-if="section === 'structure'">
@@ -790,11 +804,8 @@ onMounted(async () => {
 
     <!-- 列元数据配置弹窗 -->
     <el-dialog v-model="metadataDialogVisible" :title="t('column.editTitle')" width="600px">
+      <InfoList v-if="currentColumn" layout="inline" class="mb-4" :items="currentColumnFacts" />
       <el-form v-if="currentColumn" :model="currentColumn" label-width="120px">
-        <el-form-item :label="t('column.columnName')">
-          <el-input v-model="currentColumn.name" disabled />
-        </el-form-item>
-
         <el-form-item :label="t('common.aliases')">
           <div class="flex gap-2 flex-wrap">
             <el-tag
@@ -834,7 +845,7 @@ onMounted(async () => {
             v-model="currentColumn.extract_value_enabled"
             :before-change="() => handleBeforeToggle(currentColumn)"
           />
-          <span v-else class="text-[var(--ep-text-color-placeholder)] text-sm">
+          <span v-else class="text-xs text-[var(--ep-text-color-placeholder)]">
             {{ t("column.valueMatchingUnsupported") }}
           </span>
         </el-form-item>
@@ -878,7 +889,6 @@ onMounted(async () => {
 
           <div class="flex items-center gap-2">
             <el-button
-              type="primary"
               :loading="extractingValues"
               :disabled="valuesLoading || savingValues || hasDraftRow"
               @click="handleExtractValues"
@@ -894,7 +904,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div class="mb-3 text-[var(--ep-text-color-secondary)] text-sm">
+        <div class="mb-3 text-xs text-[var(--ep-text-color-secondary)]">
           {{ t("column.sampleLimitHint", { limit: systemStore.columnValueSampleLimit }) }}
         </div>
 
@@ -919,9 +929,9 @@ onMounted(async () => {
             <el-table-column :label="t('column.valueLabel')" min-width="180">
               <template #default="{ row, $index }">
                 <div class="flex items-center gap-2">
-                  <el-tag v-if="row._isDraft" size="small" type="success">
+                  <StatusBadge v-if="row._isDraft" tone="success">
                     {{ t("column.newValueTag") }}
-                  </el-tag>
+                  </StatusBadge>
                   <el-input
                     v-if="row._isDraft"
                     :ref="$index === 0 ? setDraftValueInputRef : undefined"

@@ -332,8 +332,7 @@ const handleFieldsChange = (tableId: string, fields: string[]) => {
   }
 };
 
-const handleFieldConfigTabChange = async (paneName: string | number) => {
-  const tableId = String(paneName);
+const handleFieldConfigTableChange = async (tableId: string) => {
   activeFieldConfigTableId.value = tableId;
   await loadColumnsForTable(tableId);
 };
@@ -622,7 +621,16 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
         </ListToolbar>
       </template>
       <el-table :data="termList" class="console-responsive-table console-list-table">
-        <el-table-column prop="name" :label="t('common.name')" width="170" />
+        <!-- @vue-generic {TermVO} -->
+        <el-table-column prop="name" :label="t('common.name')" min-width="240">
+          <template #default="{ row }">
+            <ListIdentityCell
+              :label="row.name"
+              :identifier="row.id"
+              @open="handleOpenTermDialog(row)"
+            />
+          </template>
+        </el-table-column>
         <!-- @vue-generic {TermVO} -->
         <el-table-column :label="t('common.aliases')" min-width="260">
           <template #default="{ row }">
@@ -688,16 +696,15 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
                           class="flex items-center justify-between gap-2 py-1"
                         >
                           <div class="flex items-center gap-1.5 min-w-0">
-                            <el-tag
-                              :type="rel.entity_type === 'TABLE' ? 'info' : 'warning'"
-                              size="small"
+                            <StatusBadge
+                              :tone="rel.entity_type === 'TABLE' ? 'neutral' : 'primary'"
                             >
                               {{
                                 rel.entity_type === "TABLE"
                                   ? t("subject.tableLevel")
                                   : t("subject.fieldLevel")
                               }}
-                            </el-tag>
+                            </StatusBadge>
                             <span class="text-xs truncate" :title="getRelationDisplayText(rel)">{{
                               getRelationDisplayText(rel)
                             }}</span>
@@ -717,7 +724,7 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
                 </template>
               </div>
             </template>
-            <span v-else class="text-sm text-[var(--ep-text-color-placeholder)]">-</span>
+            <span v-else class="text-[var(--ep-text-color-placeholder)]">-</span>
           </template>
         </el-table-column>
         <!-- @vue-generic {TermVO} -->
@@ -825,25 +832,18 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
       <div v-loading="relationDialogLoading" class="space-y-4">
         <div class="space-y-4">
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <el-card
-              shadow="never"
-              class="border border-[var(--ep-border-color-lighter)] [&_.el-card__body]:!p-0"
-            >
-              <template #header>
-                <div class="flex items-center gap-2">
-                  <div class="w-full">
-                    <el-input
-                      v-model="tableSearchKeyword"
-                      :placeholder="t('subject.searchTable')"
-                      :prefix-icon="Search"
-                      clearable
-                      size="default"
-                      @keyup.enter="handleTableSearch"
-                      @clear="handleTableSearch"
-                    />
-                  </div>
-                </div>
-              </template>
+            <section class="relation-panel">
+              <div class="relation-panel-header">
+                <el-input
+                  v-model="tableSearchKeyword"
+                  :placeholder="t('subject.searchTable')"
+                  :prefix-icon="Search"
+                  clearable
+                  size="default"
+                  @keyup.enter="handleTableSearch"
+                  @clear="handleTableSearch"
+                />
+              </div>
               <div class="max-h-[240px] overflow-y-auto" @scroll.passive="handleTableListScroll">
                 <el-table
                   ref="tableRef"
@@ -871,122 +871,111 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
                   </el-table-column>
                   <el-table-column :label="t('common.schema')" width="125">
                     <template #default="{ row }">
-                      <span
-                        v-if="row.schema"
-                        class="inline-block max-w-full truncate rounded border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] px-1.5 py-0.5 font-mono text-xs text-[var(--ep-text-color-secondary)] align-middle leading-tight"
-                      >
-                        {{ row.schema }}
-                      </span>
-                      <span v-else class="text-[var(--ep-text-color-placeholder)]">-</span>
+                      <ListCellText :value="row.schema" mono />
                     </template>
                   </el-table-column>
                 </el-table>
                 <div
                   v-if="!relationDialogLoading && !tableLoadingMore && availableTables.length === 0"
-                  class="py-6 text-center text-sm text-[var(--ep-text-color-placeholder)]"
+                  class="py-6 text-center text-xs text-[var(--ep-text-color-placeholder)]"
                 >
                   {{ tableSearchKeyword ? t("subject.noSearchResults") : t("subject.noTables") }}
                 </div>
                 <div
                   v-if="tableLoadingMore"
-                  class="py-3 text-center text-sm text-[var(--ep-text-color-placeholder)]"
+                  class="py-3 text-center text-xs text-[var(--ep-text-color-placeholder)]"
                 >
                   {{ t("common.loading") }}...
                 </div>
               </div>
-            </el-card>
+            </section>
 
-            <el-card shadow="never" class="border border-[var(--ep-border-color-lighter)]">
-              <template #header>
-                <div class="flex items-center justify-between">
-                  <span class="text-sm font-semibold text-[var(--ep-text-color-primary)]">{{
-                    t("subject.fieldConfig")
-                  }}</span>
-                  <el-tag type="info" size="small"
-                    >{{ selectedTables.length }} {{ t("common.selectedItems") }}</el-tag
-                  >
-                </div>
-              </template>
+            <section class="relation-panel">
+              <div class="relation-panel-header">
+                <span class="text-sm font-semibold text-[var(--ep-text-color-primary)]">{{
+                  t("subject.fieldConfig")
+                }}</span>
+                <StatusBadge>
+                  {{ selectedTables.length }} {{ t("common.selectedItems") }}
+                </StatusBadge>
+              </div>
               <div
                 v-if="selectedTables.length === 0"
                 class="min-h-[280px] flex items-center justify-center"
               >
                 <el-empty :description="t('subject.selectTable')" :image-size="56" />
               </div>
-              <div v-else class="space-y-3 min-h-[280px]">
-                <el-tabs
+              <div v-else class="flex min-h-[280px] flex-col gap-3 p-3">
+                <el-radio-group
                   v-model="activeFieldConfigTableId"
-                  class="field-config-tabs"
-                  type="card"
-                  @tab-change="handleFieldConfigTabChange"
+                  size="small"
+                  :aria-label="t('subject.fieldConfig')"
+                  @change="(value) => handleFieldConfigTableChange(String(value))"
                 >
-                  <el-tab-pane v-for="table in selectedTables" :key="table.id" :name="table.id">
-                    <template #label>
-                      <div class="flex items-center gap-2">
-                        <span
-                          class="max-w-36 truncate"
-                          :title="table.schema ? `${table.schema}.${table.name}` : table.name"
-                          >{{ table.name }}</span
-                        >
-                        <el-tag size="small" type="warning">{{
-                          getSelectedFieldList(table.id).length
-                        }}</el-tag>
-                      </div>
-                    </template>
+                  <el-radio-button
+                    v-for="table in selectedTables"
+                    :key="table.id"
+                    :value="table.id"
+                  >
+                    <span
+                      class="inline-flex items-center gap-1.5"
+                      :title="table.schema ? `${table.schema}.${table.name}` : table.name"
+                    >
+                      <span class="max-w-36 truncate">{{ table.name }}</span>
+                      <span class="tabular-nums">{{ getSelectedFieldList(table.id).length }}</span>
+                    </span>
+                  </el-radio-button>
+                </el-radio-group>
 
-                    <div class="space-y-3 pb-1">
-                      <div
-                        class="rounded-md border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-lighter)] px-3 py-2"
+                <template v-for="table in selectedTables" :key="table.id">
+                  <div v-if="table.id === activeFieldConfigTableId" class="space-y-3">
+                    <el-switch
+                      :model-value="isTableLevelEnabled(table.id)"
+                      :active-text="t('subject.tableLevelRelation')"
+                      inline-prompt
+                      @change="(value: unknown) => handleToggleTableLevel(table.id, !!value)"
+                    />
+
+                    <el-input
+                      :model-value="getFieldSearch(table.id)"
+                      :placeholder="t('subject.searchField')"
+                      :prefix-icon="Search"
+                      clearable
+                      @update:model-value="
+                        (value: unknown) => setFieldSearch(table.id, String(value ?? ''))
+                      "
+                    />
+
+                    <div
+                      v-loading="isTableColumnsLoading(table.id)"
+                      class="max-h-52 overflow-y-auto"
+                    >
+                      <el-checkbox-group
+                        :model-value="getSelectedFieldList(table.id)"
+                        class="grid grid-cols-1 gap-2 md:grid-cols-2"
+                        @change="(value) => handleFieldsChange(table.id, value as string[])"
                       >
-                        <el-switch
-                          :model-value="isTableLevelEnabled(table.id)"
-                          :active-text="t('subject.tableLevelRelation')"
-                          inline-prompt
-                          @change="(value: unknown) => handleToggleTableLevel(table.id, !!value)"
-                        />
-                      </div>
-
-                      <el-input
-                        :model-value="getFieldSearch(table.id)"
-                        :placeholder="t('subject.searchField')"
-                        :prefix-icon="Search"
-                        clearable
-                        @update:model-value="
-                          (value: unknown) => setFieldSearch(table.id, String(value ?? ''))
-                        "
-                      />
-
+                        <el-checkbox
+                          v-for="column in getFilteredColumnsByTable(table.id)"
+                          :key="column.name"
+                          :value="column.name"
+                          border
+                          class="!mr-0 rounded-control border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] px-3 py-2"
+                        >
+                          {{ column.name }}
+                        </el-checkbox>
+                      </el-checkbox-group>
                       <div
-                        v-loading="isTableColumnsLoading(table.id)"
-                        class="max-h-52 overflow-y-auto rounded-md border border-[var(--ep-border-color-lighter)] p-3"
+                        v-if="getFilteredColumnsByTable(table.id).length === 0"
+                        class="py-6 text-center text-xs text-[var(--ep-text-color-placeholder)]"
                       >
-                        <el-checkbox-group
-                          :model-value="getSelectedFieldList(table.id)"
-                          class="grid grid-cols-1 gap-2 md:grid-cols-2"
-                          @change="(value) => handleFieldsChange(table.id, value as string[])"
-                        >
-                          <el-checkbox
-                            v-for="column in getFilteredColumnsByTable(table.id)"
-                            :key="column.name"
-                            :value="column.name"
-                            border
-                            class="!mr-0 rounded-md border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] px-3 py-2"
-                          >
-                            {{ column.name }}
-                          </el-checkbox>
-                        </el-checkbox-group>
-                        <div
-                          v-if="getFilteredColumnsByTable(table.id).length === 0"
-                          class="py-6 text-center text-sm text-[var(--ep-text-color-placeholder)]"
-                        >
-                          {{ getFieldEmptyTextByTable(table.id) }}
-                        </div>
+                        {{ getFieldEmptyTextByTable(table.id) }}
                       </div>
                     </div>
-                  </el-tab-pane>
-                </el-tabs>
+                  </div>
+                </template>
               </div>
-            </el-card>
+            </section>
           </div>
         </div>
       </div>
@@ -994,7 +983,7 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
       <template #footer>
         <div class="flex items-center justify-end gap-2">
           <el-button @click="relationDialogVisible = false">{{ t("common.cancel") }}</el-button>
-          <p v-if="confirmDisabledReason" class="text-sm text-[var(--ep-text-color-secondary)]">
+          <p v-if="confirmDisabledReason" class="text-xs text-[var(--ep-text-color-secondary)]">
             {{ confirmDisabledReason }}
           </p>
           <el-button
@@ -1010,3 +999,24 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.relation-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ep-border-color-lighter);
+  border-radius: var(--radius-panel);
+}
+
+.relation-panel-header {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ep-border-color-lighter);
+}
+</style>
