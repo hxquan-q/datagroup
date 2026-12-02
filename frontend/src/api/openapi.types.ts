@@ -3521,7 +3521,7 @@ export interface components {
             reasoning?: string | null;
             tools?: components["schemas"]["Tool"][];
             /** @enum {string|null} */
-            completion?: "rounds_exhausted" | null;
+            completion?: "rounds_exhausted" | "timeout" | null;
         };
         ConversationDetail: {
             conversation?: components["schemas"]["Conversation"];

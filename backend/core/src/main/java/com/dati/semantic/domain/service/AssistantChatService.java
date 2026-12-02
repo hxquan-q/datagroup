@@ -66,6 +66,13 @@ public class AssistantChatService {
         + "tools are available. Answer the question now using only the tool results above. If they do not cover "
         + "the whole question, give what they do support, say which part is missing because the tool-call limit "
         + "was reached, and do not invent numbers. Reply in the same language as the user's question.";
+    private static final String TIME_EXHAUSTED_PROMPT = "The time limit for this turn is almost used up and no more "
+        + "tools are available. Answer briefly now using only the tool results above. If they do not cover the "
+        + "whole question, give what they do support, say that the time limit allowed only a partial answer, and "
+        + "do not invent numbers. Reply in the same language as the user's question.";
+    private static final String TOOL_SKIPPED = "{\"error\":\"not executed: turn time limit reached\"}";
+    private static final String TIME_LIMIT_PARTIAL = "\n\n（已达到本轮时限，回答可能不完整。）";
+    private static final String TIME_LIMIT_NO_ANSWER = "已达到本轮时限，模型没能在时限内给出回答。可以缩小问题范围后重试。";
     private static final int MAX_MODEL_QUERY_ROWS = 20;
     private static final int CATALOG_PAGE_SIZE = 100;
     private static final int MAX_CATALOG_RESULTS = 20;
@@ -145,7 +152,10 @@ public class AssistantChatService {
                     && scope.includes(metric.getSubjectId())).isEmpty()) {
             throw new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, context.metricId());
         }
-        var tools = new TurnTools(scope, deadline);
+        // Tools get three quarters of the remaining time; the rest is kept so the model can still answer
+        // from what it has gathered instead of losing the whole turn at the deadline.
+        long toolDeadline = deadline - Math.max(0, deadline - System.nanoTime()) / 4;
+        var tools = new TurnTools(scope, toolDeadline);
         List<Map<String, Object>> messages = new ArrayList<>();
         String system = systemPrompt(behavior, mode) + (context == null ? "" :
             "\nCurrent page scope (server-verified): " + JsonUtils.toJson(context));
@@ -170,40 +180,105 @@ public class AssistantChatService {
         var schemas = toolSchemas(scope.canQuery(), platformMode);
         var trace = new TurnTrace(onReasoning, onTool);
         List<Proposal> proposals = new ArrayList<>();
+        boolean outOfTime = false;
+        StringBuilder interruptedAnswer = new StringBuilder();
+        rounds:
         for (int round = 0; round < behavior.maxRounds(); round++) {
-            AssistantChatLlmClient.ChatResult result =
-                llmClient.chat(model, messages, schemas, remaining(deadline), deltas, trace::reasoning);
-            remaining(deadline);
+            if (expired(toolDeadline)) {
+                outOfTime = true;
+                break;
+            }
+            AssistantChatLlmClient.ChatResult result;
+            try {
+                result = llmClient.chat(model, messages, schemas, remaining(toolDeadline), text -> {
+                    interruptedAnswer.append(text);
+                    deltas.accept(text);
+                }, trace::reasoning);
+            } catch (AssistantModelAdapter.StreamTimeout e) {
+                checkInterrupted();
+                outOfTime = true;
+                break;
+            }
+            interruptedAnswer.setLength(0);
+            checkInterrupted();
             messages.add(result.rawAssistantMessage());
             if (result.toolCalls().isEmpty()) {
                 return new ChatReply(result.content(), proposals, true, tools.artifacts(), trace.snapshot());
             }
-            for (AssistantChatLlmClient.ToolCall call : result.toolCalls()) {
-                remaining(deadline);
+            var calls = result.toolCalls();
+            for (int i = 0; i < calls.size(); i++) {
+                checkInterrupted();
+                if (expired(toolDeadline)) {
+                    // Every tool call needs a tool message before the model may answer.
+                    calls.subList(i, calls.size()).forEach(skipped -> messages.add(toolMessage(skipped.id(), TOOL_SKIPPED)));
+                    outOfTime = true;
+                    break rounds;
+                }
+                var call = calls.get(i);
                 String traceId = trace.start(call.name());
                 long started = System.nanoTime();
                 String toolResult = executeTool(call, proposals, tools, platformMode);
                 trace.end(traceId, call.name(), toolResult, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
-                Map<String, Object> toolMessage = new LinkedHashMap<>();
-                toolMessage.put("role", "tool");
-                toolMessage.put("tool_call_id", call.id());
-                toolMessage.put("content", toolResult);
-                messages.add(toolMessage);
+                messages.add(toolMessage(call.id(), toolResult));
             }
         }
-        messages.add(Map.of("role", "user", "content", ROUNDS_EXHAUSTED_PROMPT));
-        AssistantChatLlmClient.ChatResult summary =
-            llmClient.chat(model, messages, List.of(), remaining(deadline), deltas, trace::reasoning);
-        return new ChatReply(summary.content(), proposals, true, tools.artifacts(),
-            trace.snapshot(AssistantTrace.Completion.rounds_exhausted));
+        return finalAnswer(model, messages, outOfTime, deadline, deltas, trace, proposals, tools, interruptedAnswer.toString());
     }
 
-    private Duration remaining(long deadline) {
-        long remaining = deadline - System.nanoTime();
-        if (Thread.currentThread().isInterrupted() || remaining <= 0) {
+    /**
+     * Asks for an answer without tools once the round budget or the tool time is used up. If the deadline cuts
+     * this answer short, the turn still ends with what was written so far, so its tool results are kept.
+     */
+    private ChatReply finalAnswer(AssistantConfigService.ChatModel model, List<Map<String, Object>> messages,
+                                  boolean outOfTime, long deadline, Consumer<String> deltas, TurnTrace trace,
+                                  List<Proposal> proposals, TurnTools tools, String interruptedAnswer) {
+        messages.add(Map.of("role", "user", "content", outOfTime ? TIME_EXHAUSTED_PROMPT : ROUNDS_EXHAUSTED_PROMPT));
+        StringBuilder written = new StringBuilder();
+        Consumer<String> relay = text -> {
+            written.append(text);
+            deltas.accept(text);
+        };
+        String content = null;
+        if (!expired(deadline)) {
+            try {
+                content = llmClient.chat(model, messages, List.of(), remaining(deadline), relay, trace::reasoning).content();
+            } catch (AssistantModelAdapter.StreamTimeout e) {
+                checkInterrupted();
+            }
+        }
+        checkInterrupted();
+        boolean cut = content == null || (outOfTime && content.isBlank());
+        if (cut) {
+            String closing = written.toString();
+            String partial = interruptedAnswer.isBlank() ? closing
+                : closing.isBlank() ? interruptedAnswer : interruptedAnswer + "\n\n" + closing;
+            content = partial.isBlank() ? TIME_LIMIT_NO_ANSWER : partial + TIME_LIMIT_PARTIAL;
+        }
+        return new ChatReply(content, proposals, true, tools.artifacts(), trace.snapshot(
+            outOfTime || cut ? AssistantTrace.Completion.timeout : AssistantTrace.Completion.rounds_exhausted));
+    }
+
+    private static Map<String, Object> toolMessage(String callId, String content) {
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("role", "tool");
+        message.put("tool_call_id", callId);
+        message.put("content", content);
+        return message;
+    }
+
+    private static boolean expired(long deadline) {
+        return System.nanoTime() - deadline >= 0;
+    }
+
+    private static void checkInterrupted() {
+        if (Thread.currentThread().isInterrupted()) {
             throw new CancellationException("Assistant turn ended");
         }
-        return Duration.ofNanos(remaining);
+    }
+
+    private static Duration remaining(long deadline) {
+        checkInterrupted();
+        return Duration.ofNanos(Math.max(deadline - System.nanoTime(), TimeUnit.MILLISECONDS.toNanos(1)));
     }
 
     private String executeTool(AssistantChatLlmClient.ToolCall call, List<Proposal> proposals,

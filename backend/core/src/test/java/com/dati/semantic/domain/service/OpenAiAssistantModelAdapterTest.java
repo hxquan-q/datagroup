@@ -11,9 +11,12 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -61,6 +64,39 @@ class OpenAiAssistantModelAdapterTest {
             verifyNoInteractions(config);
         } finally {
             server.stop(0);
+        }
+    }
+
+    @Test
+    void closesASilentStreamAtTheDeadlineWithoutDiscardingReceivedEvents() throws Exception {
+        var release = new CountDownLatch(1);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/chat/completions", exchange -> {
+            try (exchange) {
+                exchange.sendResponseHeaders(200, 0);
+                var output = exchange.getResponseBody();
+                output.write("data: {\"text\":\"received\"}\n\n".getBytes(StandardCharsets.UTF_8));
+                output.flush();
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        server.start();
+        var adapter = new OpenAiAssistantModelAdapter(mock(AssistantConfigService.class));
+        try {
+            var selected = new AssistantConfigService.EffectiveConfig(
+                "http://127.0.0.1:" + server.getAddress().getPort(), "test-key", "selected-model", "database");
+            var events = new ArrayList<String>();
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
+                assertThatThrownBy(() -> adapter.stream(new AssistantConfigService.ChatModel(selected, null),
+                    Map.of(), Duration.ofSeconds(1), event -> events.add(event.path("text").asText())))
+                    .isInstanceOf(AssistantModelAdapter.StreamTimeout.class));
+            assertThat(events).containsExactly("received");
+        } finally {
+            release.countDown();
+            server.stop(0);
+            adapter.shutdown();
         }
     }
 }

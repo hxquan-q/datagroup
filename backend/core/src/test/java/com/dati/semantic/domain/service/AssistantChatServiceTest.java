@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.time.Duration;
 import java.util.function.Consumer;
@@ -43,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
@@ -183,6 +185,124 @@ class AssistantChatServiceTest {
     }
 
     @Test
+    @DisplayName("a model call cut off by the turn time limit still ends with an answer from the tool results")
+    void timeLimitDuringToolsEndsWithAnAnswer() {
+        seedCatalog();
+        var toolRounds = new AtomicInteger();
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenAnswer(call -> {
+            List<?> offeredTools = call.getArgument(2);
+            if (offeredTools.isEmpty()) {
+                return finalReply("Partial answer from the gathered results");
+            }
+            if (toolRounds.getAndIncrement() == 0) {
+                return toolCallResult("search_metrics", "{\"keyword\": \"yield\"}");
+            }
+            Duration timeout = call.getArgument(3);
+            Thread.sleep(timeout.toMillis() + 20);
+            throw new AssistantModelAdapter.StreamTimeout();
+        });
+
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
+            new AssistantConfigService.BehaviorSettings(null, 6, 120, true, true),
+            System.nanoTime() + Duration.ofSeconds(1).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
+
+        assertThat(reply.reply()).isEqualTo("Partial answer from the gathered results");
+        assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.timeout);
+        assertThat(reply.trace().tools()).hasSize(1);
+        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.captor();
+        verify(llmClient, times(3)).chat(eq(model), messages.capture(), anyList(), any(), any(), any());
+        assertThat(messages.getValue().getLast()).containsEntry("role", "user");
+        assertThat(messages.getValue().getLast().get("content")).asString().contains("time limit");
+    }
+
+    @Test
+    @DisplayName("both interrupted model streams keep their partial text")
+    void toolRoundTimeoutKeepsItsPartialText() {
+        seedCatalog();
+        var toolRounds = new AtomicInteger();
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenAnswer(call -> {
+            List<?> offeredTools = call.getArgument(2);
+            Consumer<String> deltas = call.getArgument(4);
+            if (offeredTools.isEmpty()) {
+                deltas.accept("Start of the closing answer");
+                throw new AssistantModelAdapter.StreamTimeout();
+            }
+            if (toolRounds.getAndIncrement() == 0) {
+                return toolCallResult("search_metrics", "{\"keyword\": \"yield\"}");
+            }
+            deltas.accept("Partial answer already shown");
+            throw new AssistantModelAdapter.StreamTimeout();
+        });
+
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
+            new AssistantConfigService.BehaviorSettings(null, 6, 120, true, true),
+            System.nanoTime() + Duration.ofSeconds(10).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
+
+        assertThat(reply.reply()).startsWith("Partial answer already shown\n\nStart of the closing answer").contains("本轮时限");
+        assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.timeout);
+        assertThat(reply.trace().tools()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("tool calls left when the turn time limit hits still get a tool message")
+    void toolCallsLeftAtTheTimeLimitAreAnswered() {
+        seedCatalog();
+        when(metricDAO.searchAssistantCatalog(List.of("s1"), "yield", PageRequest.of(0, 100))).thenAnswer(call -> {
+            Thread.sleep(1_600);
+            return List.of();
+        });
+        var calls = List.of(new AssistantChatLlmClient.ToolCall("c1", "search_metrics", "{\"keyword\": \"yield\"}"),
+            new AssistantChatLlmClient.ToolCall("c2", "search_metrics", "{\"keyword\": \"quality\"}"));
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenAnswer(call -> {
+            List<?> offeredTools = call.getArgument(2);
+            return offeredTools.isEmpty() ? finalReply("Answer without the second search")
+                : new AssistantChatLlmClient.ChatResult(null, calls, Map.of("role", "assistant", "content", ""));
+        });
+
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
+            new AssistantConfigService.BehaviorSettings(null, 6, 120, true, true),
+            System.nanoTime() + Duration.ofSeconds(2).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
+
+        assertThat(reply.reply()).isEqualTo("Answer without the second search");
+        assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.timeout);
+        assertThat(reply.trace().tools()).singleElement().satisfies(tool -> assertThat(tool.name()).isEqualTo("search_metrics"));
+        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.captor();
+        verify(llmClient, times(2)).chat(eq(model), messages.capture(), anyList(), any(), any(), any());
+        assertThat(messages.getValue()).anySatisfy(message -> {
+            assertThat(message).containsEntry("role", "tool").containsEntry("tool_call_id", "c2");
+            assertThat(message.get("content")).asString().contains("not executed");
+        });
+        verify(metricDAO, never()).searchAssistantCatalog(List.of("s1"), "quality", PageRequest.of(0, 100));
+    }
+
+    @Test
+    @DisplayName("an answer cut off by the turn time limit keeps what was already written")
+    void timeLimitDuringTheAnswerKeepsTheWrittenPart() {
+        seedCatalog();
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenAnswer(call -> {
+            List<?> offeredTools = call.getArgument(2);
+            if (!offeredTools.isEmpty()) {
+                return toolCallResult("search_metrics", "{\"keyword\": \"yield\"}");
+            }
+            Consumer<String> deltas = call.getArgument(4);
+            deltas.accept("Partial answer");
+            Duration timeout = call.getArgument(3);
+            Thread.sleep(timeout.toMillis() + 20);
+            throw new AssistantModelAdapter.StreamTimeout();
+        });
+        List<String> streamed = new ArrayList<>();
+
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
+            new AssistantConfigService.BehaviorSettings(null, 1, 120, true, true),
+            System.nanoTime() + Duration.ofSeconds(1).toNanos(), streamed::add, ignored -> {}, ignored -> {});
+
+        assertThat(streamed).containsExactly("Partial answer");
+        assertThat(reply.reply()).startsWith("Partial answer").contains("本轮时限");
+        assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.timeout);
+        assertThat(reply.trace().tools()).hasSize(1);
+    }
+
+    @Test
     @DisplayName("a failing tool hands its specific reason to the model")
     void toolFailureReasonReachesTheModel() {
         seedCatalog();
@@ -195,7 +315,7 @@ class AssistantChatServiceTest {
             null, null, null, null, true, null, null, null, null, null, null, 1, null);
         when(queries.inspect("service", "m1")).thenReturn(new MetricInspection(
             detail, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null));
-        when(queries.run("service", Map.of("metric", "m1"), deadline))
+        when(queries.run(eq("service"), eq(Map.of("metric", "m1")), anyLong()))
             .thenThrow(new DatiException(ErrorCode.INVALID_PARAMETER, "Invalid parameter: unknown dimension workshop"));
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
             toolCallResult("search_metrics", "{\"keyword\":\"yield\"}"),
@@ -329,7 +449,7 @@ class AssistantChatServiceTest {
         var rows = new QueryResult(List.of("yield", "label", "missing"), IntStream.range(17, 38)
             .mapToObj(value -> Arrays.<Object>asList(value, longValue, null)).toList(), false);
         var replay = Map.<String, Object>of("metric", "m1", "arguments", Map.of("line", "L1"));
-        when(queries.run("service", Map.of("metric", "m1"), deadline))
+        when(queries.run(eq("service"), eq(Map.of("metric", "m1")), anyLong()))
             .thenReturn(new AssistantGovernedQuery.QueryRun(List.of(rows), replay));
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
             toolCallResult("get_metric_detail", "{\"id\":\"m1\"}"),
@@ -343,7 +463,7 @@ class AssistantChatServiceTest {
 
         verify(queries).search("service", "yield", null);
         verify(queries).inspect("service", "m1");
-        verify(queries).run("service", Map.of("metric", "m1"), deadline);
+        verify(queries).run(eq("service"), eq(Map.of("metric", "m1")), anyLong());
         assertThat(reply.artifacts().queries()).singleElement().satisfies(query -> {
             assertThat(query.arguments()).isEqualTo(replay);
             assertThat(query.subjectId()).isEqualTo("s1");

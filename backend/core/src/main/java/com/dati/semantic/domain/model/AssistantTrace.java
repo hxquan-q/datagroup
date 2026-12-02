@@ -11,8 +11,11 @@ public record AssistantTrace(@Schema(nullable = true) String reasoning, List<Too
 
     public enum Phase { start, end }
     public enum Status { succeeded, failed }
-    /** Set when the turn did not end with the model's own final answer; null for a normal finish. */
-    public enum Completion { rounds_exhausted }
+    /**
+     * Set when the turn did not end with the model's own final answer; null for a normal finish.
+     * {@code timeout} means the turn time limit cut the tools or the answer short.
+     */
+    public enum Completion { rounds_exhausted, timeout }
 
     public record Tool(String id, String name, @Schema(nullable = true) String arguments, Status status, String output,
                        long durationMs) {}

@@ -7,6 +7,7 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.base.exception.ErrorResponse;
 import com.dati.semantic.domain.model.AssistantTrace.ToolEvent;
 import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -25,9 +26,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Consumer;
 
+@Slf4j
 @Component
 public class AssistantTurnStream {
     record Events(Consumer<String> delta, Consumer<String> reasoning, Consumer<ToolEvent> tool) {}
+
+    /** Time after the turn budget for the turn to save its reply before the stream is stopped. */
+    private static final long FINISH_GRACE_MS = 3_000;
 
     private final Map<String, Runnable> attempts = new ConcurrentHashMap<>();
     private final ScheduledExecutorService timer =
@@ -60,6 +65,7 @@ public class AssistantTurnStream {
             } catch (DatiException e) {
                 sendFailure(emitter, e.getCode(), e.getArgs());
             } catch (RuntimeException e) {
+                log.error("Assistant turn {} failed", attemptId, e);
                 sendFailure(emitter, ErrorCode.SM_ASSISTANT_LLM_FAILED);
             } finally {
                 RequestContext.clear();
@@ -90,7 +96,12 @@ public class AssistantTurnStream {
                 stop.run();
             }
         }, 2, 2, TimeUnit.SECONDS);
-        ScheduledFuture<?> deadline = timer.schedule(stop, timeout, TimeUnit.MILLISECONDS);
+        ScheduledFuture<?> deadline = timer.schedule(() -> {
+            if (!settled.get()) {
+                log.warn("Assistant turn {} did not finish within {} ms and was stopped", attemptId, timeout);
+            }
+            stop.run();
+        }, timeout + FINISH_GRACE_MS, TimeUnit.MILLISECONDS);
         Runnable cancel = () -> {
             heartbeat.cancel(false);
             deadline.cancel(false);

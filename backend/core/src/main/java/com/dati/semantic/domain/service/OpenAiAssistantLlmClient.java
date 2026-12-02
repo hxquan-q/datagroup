@@ -2,6 +2,7 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -13,6 +14,7 @@ import java.util.Map;
  * Chat-completions client for any OpenAI-compatible endpoint (OpenAI, DeepSeek,
  * DashScope compatible mode, vLLM, etc.). Wire format: POST {baseUrl}/chat/completions.
  */
+@Slf4j
 @Component
 public class OpenAiAssistantLlmClient implements AssistantLlmClient {
 
@@ -40,6 +42,7 @@ public class OpenAiAssistantLlmClient implements AssistantLlmClient {
         JsonNode root = model.complete(payload, Duration.ofSeconds(config.behavior().timeoutSeconds()));
         JsonNode content = root.path("choices").path(0).path("message").path("content");
         if (!content.isTextual() || content.asText().isBlank()) {
+            log.warn("Assistant model returned no text content");
             throw new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED);
         }
         return content.asText();

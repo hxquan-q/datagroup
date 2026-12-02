@@ -2,6 +2,7 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -12,6 +13,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 
+@Slf4j
 @Component
 public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
 
@@ -32,7 +34,10 @@ public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
         StringBuilder text = new StringBuilder();
         Map<Integer, PendingCall> calls = new TreeMap<>();
         model.stream(selectedModel, payload, timeout, event -> {
-            if (event.has("error")) throw new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED);
+            if (event.has("error")) {
+                log.warn("Assistant model stream returned an error event");
+                throw new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED);
+            }
             JsonNode delta = event.path("choices").path(0).path("delta");
             String thought = delta.path("reasoning_content").asText("");
             if (thought.isEmpty()) {
@@ -84,7 +89,11 @@ public class OpenAiAssistantChatLlmClient implements AssistantChatLlmClient {
         }
 
         ToolCall finish() {
-            if (id.isEmpty() || name.isEmpty()) throw new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED);
+            if (id.isEmpty() || name.isEmpty()) {
+                log.warn("Assistant model returned an incomplete tool call: missingId={}, missingName={}",
+                    id.isEmpty(), name.isEmpty());
+                throw new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED);
+            }
             return new ToolCall(id, name, arguments.isEmpty() ? "{}" : arguments.toString());
         }
     }
