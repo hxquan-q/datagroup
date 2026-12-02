@@ -367,6 +367,9 @@ export default {
 
     // Actions
     addTable: "Add Table",
+    addTableHint:
+      "Pick tables already added to this data source to include in the subject. This only links them to the subject; no data is copied and the source database is not changed. Tables already in the subject cannot be picked again.",
+    alreadyInSubject: "In subject",
     removeTable: "Remove Table",
     addTerm: "Add Term",
     editTerm: "Edit Term",
@@ -801,6 +804,7 @@ export default {
     searchTables: "Search tables or columns",
     noJoinColumns: "No columns participate in relations",
     joinColumnCount: "Join columns: {count}",
+    aggregatedEdgeLabel: "{count} column pairs",
     showAll: "Show all tables",
     focusedOnly: "Focused neighborhood",
     graphPhysical: "Physical FKs",
@@ -892,7 +896,11 @@ export default {
 
   metadataSync: {
     title: "Sync History",
+    description:
+      "A sync refreshes the columns of every added table from the source schema: new columns are added, column types are updated, and columns no longer in the source are removed together with their term links. Descriptions, aliases and value-matching settings of existing columns are kept. Syncs also run on a schedule.",
     syncNow: "Sync Now",
+    syncConfirm:
+      "This reads the source schema and updates the columns of every added table in this data source. Columns dropped in the source are removed from the platform along with their term links; descriptions and aliases of existing columns are kept. Continue?",
     syncFailed: "Sync failed",
     empty: "No sync runs yet",
     table: "Table",
@@ -919,6 +927,9 @@ export default {
 
     // Specific Actions
     addTable: "Add Tables",
+    addTableHint:
+      "Pick source tables to bring under governance and Q&A. Adding only reads table and column structure; the source database is not changed. Tables already added cannot be picked again.",
+    alreadyAdded: "Added",
     syncColumns: "Sync Columns",
     columnSettings: "Columns",
 
@@ -928,6 +939,7 @@ export default {
     selectedTables: "Selected Tables",
     selectAtLeastOne: "Please select at least one table",
     addSelected: "Add Selected Tables",
+    addSelectedCount: "Add Selected Tables ({count})",
     emptyList: "No tables yet",
     emptySelected: "None selected",
     searchPlaceholder: "Search by table name or comment...",
@@ -976,7 +988,10 @@ export default {
     valueMatchingDisabled: "Value matching disabled",
     disableValueMatchingConfirm:
       "Disabling value matching will clear all extracted values for this column. Continue?",
-    valueMatchingUnsupported: "Value matching is not supported for this column type",
+    valueMatchingUnsupported:
+      "Only text columns (char, varchar, text, string, etc.) support value matching",
+    valueMatchingHint:
+      'Value matching maps words in a question to the column\'s real values (for example "finished" to a status code). Once enabled, use Manage Values to extract distinct values from the source (read-only) or maintain synonyms by hand; disabling deletes the extracted values. Text columns only.',
     manageValues: "Manage Values",
     manageValuesTitle: "Manage Values - {columnName}",
     sampleLimitHint: "Sample up to {limit} distinct values",
@@ -1080,8 +1095,9 @@ export default {
     viewToggle: "View switcher",
     viewTable: "Table view",
     viewCards: "Card view",
-    cardTrendCaption: "15d calls",
+    cardTrendCaption: "Daily detail",
     cardTrendCalls: "Calls",
+    cardCallsLabel: "External calls, last 15 days",
     createTitle: "Create MCP Service",
     status: {
       label: "Status",
@@ -1182,10 +1198,21 @@ export default {
       guardrail: "Guardrail",
       empty: "No audit entries match these filters.",
       loadError: "Unable to load audit entries.",
+      channel: "Source",
+      channels: {
+        MCP_HTTP: "External MCP client",
+        WEB_CHAT: "Playground chat",
+        TOOL_TEST: "Tool test",
+        PLATFORM_ASSISTANT: "Platform assistant",
+      },
+      scopeNote:
+        "Audit entries cover tool runs from every source (external MCP clients, playground chat, tool tests, platform assistant). Usage stats count external MCP client calls only, so the totals differ.",
     },
     stats: {
       title: "Usage Stats",
-      totalCalls: "Total Calls",
+      scopeNote:
+        "Usage stats count only calls from external MCP clients to the service endpoint over the last 15 days. Playground chat, tool tests and platform assistant calls appear in the audit log only.",
+      totalCalls: "Calls, last 15 days",
       todayCalls: "Today's Calls",
       successRate: "Success Rate",
       avgDuration: "Avg Duration",
@@ -1363,10 +1390,10 @@ export default {
     },
     health: {
       title: "Pre-publish health check",
-      scopeRelations: "Relation scope coverage",
-      scopeRelationsPass: "Confirmed relations are covered by the current data scope.",
-      scopeRelationsWarn:
-        "{count} relations reference tables outside the imported table whitelist.",
+      scopeRelations: "Relation check",
+      scopeRelationsPass: "No relations block publishing.",
+      scopeRelationsBlocked:
+        "{count} relations reference tables outside the subject or missing columns. Fix them before publishing.",
       timeWindows: "Metric time windows",
       timeWindowsPass: "Governed metrics declare time fields where needed.",
       timeWindowsWarn:

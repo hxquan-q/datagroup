@@ -90,9 +90,12 @@ const emptyDescription = computed(() =>
       </div>
 
       <div class="card-stat-row">
-        <div class="card-count">
-          <span v-if="isStatsPending(index)" class="count-skeleton"></span>
-          <template v-else>{{ statsOf(index)?.total_calls ?? 0 }}</template>
+        <div class="card-count-block" :title="t('mcpService.stats.scopeNote')">
+          <div class="card-count">
+            <span v-if="isStatsPending(index)" class="count-skeleton"></span>
+            <template v-else>{{ statsOf(index)?.total_calls ?? 0 }}</template>
+          </div>
+          <div class="card-count-label">{{ t("mcpService.cardCallsLabel") }}</div>
         </div>
         <div v-if="!isStatsPending(index) && trendPoints(index).length" class="card-sparkline-wrap">
           <div
@@ -290,6 +293,13 @@ const emptyDescription = computed(() =>
   font-weight: 760;
   letter-spacing: -0.04em;
   line-height: 1;
+}
+
+.card-count-label {
+  margin-top: 6px;
+  color: var(--ep-text-color-secondary);
+  font-size: var(--font-size-support);
+  line-height: 1.2;
 }
 
 .count-skeleton {

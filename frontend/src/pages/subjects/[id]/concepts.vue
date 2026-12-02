@@ -244,7 +244,9 @@ async function remove(kind: "concept" | "relation", id: string) {
                   @click="choose(item.id)"
                 >
                   <span class="truncate" :title="item.name">{{ item.name }}</span>
-                  <code class="truncate text-xs text-[var(--ink-secondary)]">{{ item.code }}</code>
+                  <code class="truncate text-xs text-[var(--ink-secondary)]" :title="item.code">{{
+                    item.code
+                  }}</code>
                 </button>
               </li>
             </ul>
@@ -327,6 +329,7 @@ async function remove(kind: "concept" | "relation", id: string) {
                     :key="synonym"
                     effect="plain"
                     class="max-w-full truncate"
+                    :title="synonym"
                     >{{ synonym }}</el-tag
                   >
                   <span

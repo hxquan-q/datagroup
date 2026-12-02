@@ -7,11 +7,13 @@ import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
 import com.dati.mcp.repository.po.McpServiceDataScopePO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.model.AssistantPageContext;
+import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.domain.model.AssistantTrace.Phase;
 import com.dati.semantic.domain.model.AssistantTrace.ToolEvent;
 import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
@@ -146,6 +148,7 @@ class AssistantChatServiceTest {
         ChatReply reply = chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, ignored -> {});
 
         assertThat(reply.reply()).isEqualTo("Found the FPY metric");
+        assertThat(reply.trace().completion()).isNull();
         assertThat(calledTools).containsExactly("search_metrics");
         verify(llmClient, times(2)).chat(eq(model), anyList(), anyList(), any(), any(), any());
         assertThat(reply.llmConfigured()).isTrue();
@@ -153,6 +156,62 @@ class AssistantChatServiceTest {
             assertThat(source.id()).isEqualTo("m1");
             assertThat(source.subjectId()).isEqualTo("s1");
         });
+    }
+
+    @Test
+    @DisplayName("exhausted tool rounds end with a tool-free answer from the gathered results")
+    void exhaustedRoundsEndWithAToolFreeAnswer() {
+        seedCatalog();
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenAnswer(call -> {
+            List<?> offeredTools = call.getArgument(2);
+            return offeredTools.isEmpty() ? finalReply("Partial answer from the gathered results")
+                : toolCallResult("search_metrics", "{\"keyword\": \"yield\"}");
+        });
+
+        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
+            new AssistantConfigService.BehaviorSettings(null, 2, 120, true, true), deadline,
+            ignored -> {}, ignored -> {}, ignored -> {});
+
+        assertThat(reply.reply()).isEqualTo("Partial answer from the gathered results");
+        assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.rounds_exhausted);
+        assertThat(reply.trace().tools()).hasSize(2);
+        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.captor();
+        ArgumentCaptor<List<Map<String, Object>>> offered = ArgumentCaptor.captor();
+        verify(llmClient, times(3)).chat(eq(model), messages.capture(), offered.capture(), any(), any(), any());
+        assertThat(offered.getAllValues()).extracting(List::isEmpty).containsExactly(false, false, true);
+        assertThat(messages.getValue().getLast()).containsEntry("role", "user");
+    }
+
+    @Test
+    @DisplayName("a failing tool hands its specific reason to the model")
+    void toolFailureReasonReachesTheModel() {
+        seedCatalog();
+        var context = new AssistantPageContext(null, "service", null, null, null);
+        when(scopes.resolve(context, true)).thenReturn(new AssistantToolScope.Scope(Set.of(), "service", true));
+        when(queries.search("service", "yield", null)).thenReturn(List.of(
+            new com.dati.mcp.server.pojo.SemanticCatalog.SemanticMetric("m1", "s1", "fpy", "Published yield",
+                null, List.of(), null, null, null, null, List.of(), List.of(), 1)));
+        var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Published yield", null, List.of(),
+            null, null, null, null, true, null, null, null, null, null, null, 1, null);
+        when(queries.inspect("service", "m1")).thenReturn(new MetricInspection(
+            detail, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null));
+        when(queries.run("service", Map.of("metric", "m1"), deadline))
+            .thenThrow(new DatiException(ErrorCode.INVALID_PARAMETER, "Invalid parameter: unknown dimension workshop"));
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
+            toolCallResult("search_metrics", "{\"keyword\":\"yield\"}"),
+            toolCallResult("inspect_metric", "{\"metric\":\"m1\"}"),
+            toolCallResult("query_metric", "{\"metric\":\"m1\"}"),
+            finalReply("The workshop dimension is not available"));
+
+        chat(List.of(Map.of("role", "user", "content", "query yield by workshop")), context, ignored -> {});
+
+        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.captor();
+        verify(llmClient, atLeastOnce()).chat(eq(model), messages.capture(), anyList(), any(), any(), any());
+        var toolContent = messages.getValue().reversed().stream()
+            .filter(message -> "tool".equals(message.get("role"))).findFirst().orElseThrow().get("content").toString();
+        var error = JsonUtils.parseJson(toolContent);
+        assertThat(error.path("error").asText()).isEqualTo("INVALID_PARAMETER");
+        assertThat(error.path("message").asText()).contains("unknown dimension workshop");
     }
 
     @Test

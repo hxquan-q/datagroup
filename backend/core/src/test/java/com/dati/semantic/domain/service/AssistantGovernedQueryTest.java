@@ -6,9 +6,11 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
+import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.mcp.server.pojo.MetricExecution;
@@ -109,6 +111,21 @@ class AssistantGovernedQueryTest {
         assertThatThrownBy(() -> query.query("service", Map.of("metric", "m1")))
             .isInstanceOfSatisfying(DatiException.class,
                 error -> assertThat(error.getCode()).isEqualTo(ErrorCode.MS_TOOL_DISABLED));
+    }
+
+    @Test
+    void aToolErrorKeepsItsSpecificReason() {
+        var content = stubActiveSnapshot();
+        var type = McpToolType.QUERY_METRIC;
+        var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
+        when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
+        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any(), any()))
+            .thenThrow(new ToolExecuteException(ToolError.PARAM_INVALID, "unknown dimension workshop"));
+        assertThatThrownBy(() -> query.query("service", Map.of("metric", "m1")))
+            .isInstanceOfSatisfying(DatiException.class, error -> {
+                assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
+                assertThat(error.getMessage()).contains("Invalid parameter: unknown dimension workshop");
+            });
     }
 
     private SnapshotContent stubActiveSnapshot() {

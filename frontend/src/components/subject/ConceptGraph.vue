@@ -149,7 +149,9 @@ watch(
             @click="emit('focus', id)"
           >
             <span class="truncate font-semibold">{{ data.name }}</span>
-            <code class="truncate text-xs text-[var(--ink-secondary)]">{{ data.code }}</code>
+            <code class="truncate text-xs text-[var(--ink-secondary)]" :title="String(data.code)">{{
+              data.code
+            }}</code>
           </button>
         </div>
       </template>

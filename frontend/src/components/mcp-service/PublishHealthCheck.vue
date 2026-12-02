@@ -5,8 +5,7 @@ import { AlertTriangle, CheckCircle2, CircleDot } from "@lucide/vue";
 import { getDataScope } from "~/api/mcp-service";
 import { listTools } from "~/api/mcp-tool";
 import { listMetrics } from "~/api/metric";
-import { listValidationCases } from "~/api/validation-case";
-import { listTableRelations } from "~/api/table-relation";
+import { getSubjectPublishCheck, listValidationCases } from "~/api/validation-case";
 import { notifyError } from "~/api/http";
 
 interface HealthCheckItem {
@@ -22,26 +21,6 @@ const emit = defineEmits<{ navigate: [tab: string] }>();
 const { t } = useI18n();
 const loading = ref(false);
 const checks = ref<HealthCheckItem[]>([]);
-
-function normalize(value?: string) {
-  return (value || "").trim().toLowerCase();
-}
-
-function scopedNames(item: any) {
-  const names = new Set<string>();
-  for (const value of item.table_names || []) {
-    const name = normalize(value);
-    if (name) {
-      names.add(name);
-      names.add(name.split(".").pop() || name);
-    }
-  }
-  for (const table of item.tables || []) {
-    const name = normalize(table.name || table.table_name);
-    if (name) names.add(name);
-  }
-  return names;
-}
 
 async function loadChecks() {
   loading.value = true;
@@ -61,10 +40,10 @@ async function loadChecks() {
     let metricsWithoutTime = 0;
     let relationScopeIssues = 0;
     for (const subjectId of [...new Set(subjectScopes.map((item) => item.reference_id))]) {
-      const [metricPage, validationPage, relationPage] = await Promise.all([
+      const [metricPage, validationPage, publishCheck] = await Promise.all([
         listMetrics(subjectId, 1, 100),
         listValidationCases(subjectId, 1, 100),
-        listTableRelations(subjectId, 1, 100),
+        getSubjectPublishCheck(subjectId),
       ]);
       const metrics = metricPage.data || [];
       validationIssues += (validationPage.data || []).filter(
@@ -80,23 +59,17 @@ async function loadChecks() {
         );
       }).length;
       metricsWithoutTime += metrics.filter((item) => !item.time_field).length;
-      const scopeItem = subjectScopes.find((item) => item.reference_id === subjectId);
-      if (scopeItem?.access_mode === "IMPORTED_TABLES") {
-        const allowed = scopedNames(scopeItem);
-        relationScopeIssues += (relationPage.data || []).filter((relation) => {
-          const fact = normalize(relation.fact_table_name);
-          const dimension = normalize(relation.dimension_table_name);
-          return (fact && !allowed.has(fact)) || (dimension && !allowed.has(dimension));
-        }).length;
-      }
+      relationScopeIssues += publishCheck.blockers.filter(
+        (issue) => issue.code === "DANGLING_RELATION",
+      ).length;
     }
     checks.value = [
       {
         key: "scope",
-        status: relationScopeIssues ? "warning" : "pass",
+        status: relationScopeIssues ? "error" : "pass",
         title: t("mcpService.health.scopeRelations"),
         detail: relationScopeIssues
-          ? t("mcpService.health.scopeRelationsWarn", { count: relationScopeIssues })
+          ? t("mcpService.health.scopeRelationsBlocked", { count: relationScopeIssues })
           : t("mcpService.health.scopeRelationsPass"),
         tab: "scope",
       },
