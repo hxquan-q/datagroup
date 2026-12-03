@@ -7,12 +7,18 @@ export interface TableInfoVO extends BaseResourceVO {
   aliases?: string[];
 }
 
-export function listTableInfos(datasourceId: string, page: number, size: number, keyword?: string) {
-  return get<PageResponse<TableInfoVO>>("/v1/data-sources/" + datasourceId + "/tables", {
-    page,
-    size,
-    keyword,
-  });
+export function listTableInfos(
+  datasourceId: string,
+  page: number,
+  size: number,
+  keyword?: string,
+  signal?: AbortSignal,
+) {
+  return get<PageResponse<TableInfoVO>>(
+    "/v1/data-sources/" + datasourceId + "/tables",
+    { page, size, keyword },
+    signal,
+  );
 }
 
 export interface AddTableRequest {

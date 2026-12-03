@@ -3,7 +3,7 @@ import type { AssistantContext, AssistantSource } from "~/api/assistantChat";
 export function assistantPage(
   path: string,
   params: Record<string, string | string[]>,
-  metric: unknown = undefined,
+  query: Record<string, unknown> = {},
 ): {
   kind: "subject" | "service" | "datasource" | "table" | "general";
   context?: AssistantContext;
@@ -12,7 +12,9 @@ export function assistantPage(
   if (!id) return { kind: "general" };
   if (path.startsWith("/subjects/")) {
     const metricId =
-      path.split("/")[3] === "metrics" && typeof metric === "string" && metric ? metric : undefined;
+      path.split("/")[3] === "metrics" && typeof query.metric === "string" && query.metric
+        ? query.metric
+        : undefined;
     return {
       kind: "subject",
       context: { subject_id: id, ...(metricId ? { metric_id: metricId } : {}) },
@@ -21,8 +23,9 @@ export function assistantPage(
   if (path.startsWith("/mcp-services/"))
     return { kind: "service", context: { mcp_service_id: id } };
   if (path.startsWith("/datasources/")) {
-    if (typeof params.tableId === "string") {
-      return { kind: "table", context: { datasource_id: id, table_id: params.tableId } };
+    const tableId = path.split("/")[3] === "tables" ? query.table : undefined;
+    if (typeof tableId === "string" && tableId) {
+      return { kind: "table", context: { datasource_id: id, table_id: tableId } };
     }
     return { kind: "datasource", context: { datasource_id: id } };
   }

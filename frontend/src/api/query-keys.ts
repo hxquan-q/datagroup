@@ -6,6 +6,14 @@ export const datasourceKeys = {
   detail: (id: string) => [...datasourceKeys.all, "detail", id] as const,
 };
 
+export const tableInfoKeys = {
+  list: (datasourceId: string) => [...datasourceKeys.detail(datasourceId), "tables"] as const,
+  table: (datasourceId: string, tableId: string) =>
+    [...tableInfoKeys.list(datasourceId), tableId] as const,
+  columns: (datasourceId: string, tableId: string) =>
+    [...tableInfoKeys.table(datasourceId, tableId), "columns"] as const,
+};
+
 export const mcpUsageKeys = {
   all: ["mcp-usage"] as const,
   stats: (serviceId: string, days: number) =>

@@ -8,7 +8,9 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AddTablesDialog: typeof import('./components/datasource/AddTablesDialog.vue')['default']
     AliasOverflowCell: typeof import('./components/common/AliasOverflowCell.vue')['default']
+    AliasTagEditor: typeof import('./components/datasource/AliasTagEditor.vue')['default']
     AssistantDock: typeof import('./components/assistant/AssistantDock.vue')['default']
     AssistantProposalDiff: typeof import('./components/assistant/AssistantProposalDiff.vue')['default']
     AssistantProposalReview: typeof import('./components/assistant/AssistantProposalReview.vue')['default']
@@ -31,6 +33,8 @@ declare module 'vue' {
     ChatTranscript: typeof import('./components/chat/ChatTranscript.vue')['default']
     ChatTurn: typeof import('./components/chat/ChatTurn.vue')['default']
     ChatViewport: typeof import('./components/chat/ChatViewport.vue')['default']
+    ColumnMetadataDialog: typeof import('./components/datasource/ColumnMetadataDialog.vue')['default']
+    ColumnValuesDialog: typeof import('./components/datasource/ColumnValuesDialog.vue')['default']
     ConceptGraph: typeof import('./components/subject/ConceptGraph.vue')['default']
     ConsoleToolbar: typeof import('./components/common/ConsoleToolbar.vue')['default']
     CopyButton: typeof import('./components/common/CopyButton.vue')['default']
@@ -41,6 +45,7 @@ declare module 'vue' {
     DatasourceDialog: typeof import('./components/datasource/DatasourceDialog.vue')['default']
     DatasourceForm: typeof import('./components/datasource/DatasourceForm.vue')['default']
     DatasourceTable: typeof import('./components/datasource/DatasourceTable.vue')['default']
+    DatasourceTableTree: typeof import('./components/datasource/DatasourceTableTree.vue')['default']
     DataTableShell: typeof import('./components/common/DataTableShell.vue')['default']
     DbtImportDialog: typeof import('./components/subject/DbtImportDialog.vue')['default']
     DebugPublishTab: typeof import('./components/mcp-service/DebugPublishTab.vue')['default']
@@ -149,7 +154,11 @@ declare module 'vue' {
     SubjectPublishBar: typeof import('./components/subject/SubjectPublishBar.vue')['default']
     SubjectTable: typeof import('./components/subject/SubjectTable.vue')['default']
     SubjectTableList: typeof import('./components/subject/SubjectTableList.vue')['default']
+    SyncColumnsDialog: typeof import('./components/datasource/SyncColumnsDialog.vue')['default']
+    TableColumnGrid: typeof import('./components/datasource/TableColumnGrid.vue')['default']
+    TableColumnPanel: typeof import('./components/datasource/TableColumnPanel.vue')['default']
     TableListResult: typeof import('./components/mcp-service/tool-test/results/TableListResult.vue')['default']
+    TableMetadataDialog: typeof import('./components/datasource/TableMetadataDialog.vue')['default']
     TableMetadataResult: typeof import('./components/mcp-service/tool-test/results/TableMetadataResult.vue')['default']
     TableRelationGraph: typeof import('./components/subject/TableRelationGraph.vue')['default']
     TableRelationList: typeof import('./components/subject/TableRelationList.vue')['default']

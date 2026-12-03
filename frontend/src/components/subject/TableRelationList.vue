@@ -368,7 +368,10 @@ onMounted(() => {
               <ListIdentityCell
                 :label="row.fact_table_name || row.fact_table_id"
                 :identifier="row.fact_column"
-                :to="`/datasources/${props.datasourceId}/tables/${row.fact_table_id}/columns`"
+                :to="{
+                  path: `/datasources/${props.datasourceId}/tables`,
+                  query: { table: row.fact_table_id },
+                }"
               />
             </template>
           </el-table-column>
@@ -378,7 +381,10 @@ onMounted(() => {
               <ListIdentityCell
                 :label="row.dimension_table_name || row.dimension_table_id"
                 :identifier="row.dimension_column"
-                :to="`/datasources/${props.datasourceId}/tables/${row.dimension_table_id}/columns`"
+                :to="{
+                  path: `/datasources/${props.datasourceId}/tables`,
+                  query: { table: row.dimension_table_id },
+                }"
               />
             </template>
           </el-table-column>

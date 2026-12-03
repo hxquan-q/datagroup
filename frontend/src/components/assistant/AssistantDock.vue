@@ -52,7 +52,7 @@ assistantAccess()
     isAdmin.value = result.admin;
   })
   .catch(() => {});
-const page = computed(() => assistantPage(route.path, route.params, route.query.metric));
+const page = computed(() => assistantPage(route.path, route.params, route.query));
 const context = computed(() => page.value.context);
 const subjectId = computed(() => context.value?.subject_id);
 const metricId = computed(() => context.value?.metric_id);

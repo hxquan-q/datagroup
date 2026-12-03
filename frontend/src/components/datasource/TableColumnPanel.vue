@@ -1,0 +1,391 @@
+<script setup lang="ts">
+import { Search } from "@lucide/vue";
+import { useQueryClient } from "@tanstack/vue-query";
+import { computed, ref, useTemplateRef, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import type { TableColumnVO } from "~/api/column";
+import { tableInfoKeys } from "~/api/query-keys";
+import type { TableInfoVO } from "~/api/tableinfo";
+import { formatDateTime } from "~/composables/datetime";
+import { useTableColumns } from "~/composables/useDatasourceTables";
+import { useQueryField } from "~/composables/useWorkspaceRoute";
+
+const PAGE_SIZE = 20;
+
+const props = defineProps<{ datasourceId: string; table: TableInfoVO }>();
+const emit = defineEmits<{ sync: []; edit: []; remove: [] }>();
+
+const { t } = useI18n();
+const queryClient = useQueryClient();
+const columnsQuery = useTableColumns(
+  () => props.datasourceId,
+  () => props.table.id,
+);
+const metadataDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("metadata");
+const valuesDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("values");
+
+const sectionQuery = useQueryField("section");
+const section = computed({
+  get: () =>
+    ["governance", "values"].includes(sectionQuery.value) ? sectionQuery.value : "structure",
+  set: (value: string) => {
+    sectionQuery.value = value === "structure" ? "" : value;
+  },
+});
+const sections = computed(() => [
+  { key: "structure", label: t("column.sections.structure") },
+  { key: "governance", label: t("column.sections.governance") },
+  { key: "values", label: t("column.valueMatching") },
+]);
+
+const columns = computed(() => columnsQuery.data.value ?? []);
+const primaryKeys = computed(() =>
+  columns.value.filter((column) => column.primary_key).map((column) => column.name),
+);
+const qualifiedName = computed(() =>
+  props.table.schema ? `${props.table.schema}.${props.table.name}` : props.table.name,
+);
+const updatedAt = computed(() => props.table.updated_at ?? props.table.created_at);
+
+const keyword = ref("");
+const page = ref(1);
+const filteredColumns = computed(() => {
+  const query = keyword.value.trim().toLowerCase();
+  if (!query) return columns.value;
+  return columns.value.filter((column) =>
+    [column.name, column.description, ...(column.aliases ?? [])].some((text) =>
+      text?.toLowerCase().includes(query),
+    ),
+  );
+});
+const pagedColumns = computed(() =>
+  filteredColumns.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
+);
+// 加载中不给空状态文案，避免“暂无列”透过 loading 遮罩露出来
+const emptyText = computed(() => {
+  if (columnsQuery.isPending.value) return "";
+  return keyword.value ? t("tableInfo.noMatch") : t("column.emptyList");
+});
+
+watch(keyword, () => (page.value = 1));
+watch(
+  () => props.table.id,
+  () => {
+    keyword.value = "";
+    page.value = 1;
+  },
+);
+// 刷新后字段变少时，停在已不存在的页码上会显示空表
+watch(filteredColumns, (list) => {
+  const lastPage = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  if (page.value > lastPage) page.value = lastPage;
+});
+
+function refreshColumns() {
+  return queryClient.invalidateQueries({
+    queryKey: tableInfoKeys.table(props.datasourceId, props.table.id),
+  });
+}
+
+function openMetadata(column: TableColumnVO) {
+  metadataDialog.value?.open(column);
+}
+
+function openValues(column: TableColumnVO) {
+  valuesDialog.value?.open(column);
+}
+</script>
+
+<template>
+  <section class="column-panel" :aria-label="qualifiedName">
+    <header class="workbench-row panel-head">
+      <h2 class="panel-title">
+        <span class="panel-title-name" :title="qualifiedName">{{ qualifiedName }}</span>
+        <span v-if="table.description" class="panel-title-note" :title="table.description">
+          {{ table.description }}
+        </span>
+      </h2>
+      <div class="panel-actions">
+        <el-button round @click="emit('sync')">{{ t("tableInfo.syncColumns") }}</el-button>
+        <el-button round @click="emit('edit')">{{ t("common.edit") }}</el-button>
+        <el-button round class="panel-remove" @click="emit('remove')">
+          {{ t("common.remove") }}
+        </el-button>
+      </div>
+    </header>
+
+    <dl class="workbench-row panel-facts">
+      <div>
+        <dt>{{ t("tableInfo.columnTotal") }}</dt>
+        <dd class="tabular-nums">{{ columnsQuery.data.value ? columns.length : "—" }}</dd>
+      </div>
+      <div>
+        <dt>{{ t("column.sections.primaryKey") }}</dt>
+        <dd :class="{ 'font-mono': primaryKeys.length }" :title="primaryKeys.join(', ')">
+          {{ primaryKeys.length ? primaryKeys.join(", ") : "—" }}
+        </dd>
+      </div>
+      <div v-if="updatedAt">
+        <dt>{{ t("common.updatedAt") }}</dt>
+        <dd class="tabular-nums">{{ formatDateTime(updatedAt) }}</dd>
+      </div>
+    </dl>
+
+    <div class="workbench-row panel-toolbar">
+      <el-input
+        v-model="keyword"
+        class="panel-search"
+        :placeholder="t('column.searchPlaceholder')"
+        :aria-label="t('column.searchPlaceholder')"
+        clearable
+      >
+        <template #prefix><Search :size="15" :stroke-width="1.75" aria-hidden="true" /></template>
+      </el-input>
+      <SegmentedTabs v-model="section" :tabs="sections" />
+    </div>
+    <p v-if="section === 'values'" class="workbench-row panel-hint">
+      {{ t("column.valueMatchingHint") }}
+    </p>
+
+    <el-empty
+      v-if="columnsQuery.isError.value && !columnsQuery.data.value"
+      class="panel-state"
+      :description="t('common.loadFailed')"
+    >
+      <el-button round @click="columnsQuery.refetch()">{{ t("common.refresh") }}</el-button>
+    </el-empty>
+    <DataTableShell
+      v-else
+      :loading="columnsQuery.isPending.value"
+      :total="filteredColumns.length"
+      :page="page"
+      :page-size="PAGE_SIZE"
+      :page-sizes="[PAGE_SIZE]"
+      @page-change="page = $event"
+    >
+      <TableColumnGrid
+        :datasource-id="datasourceId"
+        :table-id="table.id"
+        :section="section"
+        :rows="pagedColumns"
+        :empty-text="emptyText"
+        @open-metadata="openMetadata"
+        @open-values="openValues"
+      />
+    </DataTableShell>
+
+    <ColumnMetadataDialog
+      ref="metadata"
+      :datasource-id="datasourceId"
+      :table-id="table.id"
+      @saved="refreshColumns"
+    />
+    <ColumnValuesDialog ref="values" :datasource-id="datasourceId" :table-id="table.id" />
+  </section>
+</template>
+
+<style scoped>
+.column-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.workbench-row {
+  padding-inline: var(--workbench-inset);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 18px 6px;
+}
+
+.panel-title {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.panel-title-name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-title-note {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ep-text-color-secondary);
+  font-size: var(--font-size-body);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.panel-actions .ep-button + .ep-button {
+  margin-left: 0;
+}
+
+.panel-remove:hover,
+.panel-remove:focus-visible {
+  border-color: var(--ep-color-danger-light-5);
+  background: var(--ep-color-danger-light-9);
+  color: var(--ep-color-danger);
+}
+
+.panel-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  margin: 0;
+  font-size: var(--font-size-body);
+  line-height: 22px;
+}
+
+.panel-facts > div {
+  display: flex;
+  min-width: 0;
+  gap: 8px;
+}
+
+.panel-facts dt {
+  color: var(--ep-text-color-secondary);
+}
+
+.panel-facts dd {
+  min-width: 0;
+  max-width: 36ch;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ep-text-color-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 16px 12px;
+}
+
+.panel-search {
+  width: 260px;
+  max-width: 100%;
+  --ep-input-border-radius: 999px;
+  --ep-input-height: 32px;
+}
+
+.panel-search :deep(.ep-input__wrapper) {
+  border-radius: 999px;
+  background: var(--ep-fill-color-light);
+  box-shadow: none;
+}
+
+.panel-search :deep(.ep-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px var(--ep-color-primary) inset;
+}
+
+/* 分段控件与搜索框同高 32px，靠右放在同一行 */
+.panel-toolbar .segmented-tabs {
+  width: auto;
+  padding: 2px;
+  border-radius: 999px;
+}
+
+.panel-toolbar :deep(.segmented-tab) {
+  min-height: 28px;
+  border-radius: 999px;
+}
+
+.panel-hint {
+  margin: -4px 0 12px;
+  color: var(--ep-text-color-secondary);
+  font-size: var(--font-size-support);
+  line-height: 18px;
+}
+
+.panel-state {
+  flex: 1;
+}
+
+.column-panel > .data-table-shell {
+  flex: 1 1 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.column-panel :deep(.console-list-table) {
+  --ep-table-header-bg-color: transparent;
+  --list-cell-size: calc(var(--workbench-row-height) - 12px);
+}
+
+.column-panel :deep(.ep-table__header th:first-child .cell),
+.column-panel :deep(.ep-table__body td:first-child .cell) {
+  padding-left: var(--workbench-inset);
+}
+
+.column-panel :deep(.ep-table__header th:last-child .cell),
+.column-panel :deep(.ep-table__body td:last-child .cell) {
+  padding-right: var(--workbench-inset);
+}
+
+/* 链接按钮自带 1px 透明边框，去掉后字段名与表头文字同一条线 */
+.column-panel :deep(.identity-label) {
+  border: 0;
+  color: var(--ep-text-color-primary);
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
+
+.column-panel :deep(.identity-label:hover),
+.column-panel :deep(.identity-label:focus-visible) {
+  color: var(--ep-color-primary);
+}
+
+.column-panel :deep(.column-type) {
+  color: var(--ep-text-color-secondary);
+}
+
+.column-panel :deep(.data-table-footer) {
+  min-height: 44px;
+  padding: 4px var(--workbench-inset);
+  border-top: 1px solid var(--stroke-default);
+}
+
+.column-panel :deep(.total-text) {
+  font-size: var(--font-size-support);
+}
+
+@media (width < 768px) {
+  .panel-head {
+    flex-wrap: wrap;
+  }
+
+  .panel-search {
+    width: 100%;
+  }
+}
+</style>

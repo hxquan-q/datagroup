@@ -60,6 +60,7 @@ Use `frontend/src/styles/tokens.css` as the source of truth for Tailwind, Reka U
 | `--ep-color-success` / `warning` / `danger` / `error` | Semantic states |
 | `--ep-bg-color` | Cards, dialogs, tables, panels |
 | `--ep-fill-color-light` / `lighter` | Subtle fills and hover surfaces |
+| `--ep-fill-color-blank` | Table rows, pagination and input fills; mapped to `--surface-default` so dark mode never falls back to Element's own dark gray |
 | `--ep-text-color-primary` / `regular` / `secondary` | Text hierarchy |
 | `--ep-border-color` / `lighter` | Borders and separators |
 
@@ -76,7 +77,7 @@ Use local fonts only; do not bundle fonts or load from a CDN:
 
 ```css
 Inter, 'PingFang SC', 'Noto Sans SC', system-ui, -apple-system, BlinkMacSystemFont, sans-serif
-'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace
+'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, Menlo, monospace
 ```
 
 Recommended scale:
@@ -178,6 +179,16 @@ Compose page content from the shared blocks in `components/common` instead of ha
 - Show a small representative set (normally three aliases or one linked entity), then collapse count overflow into a keyboard-accessible `+N` control. When there is no count overflow, keep a compact detail control so clipped text remains keyboard/touch accessible.
 - Overflow/detail controls open a detail card that exposes every item and the supported edit/remove/add actions. Never hide information behind a bare count.
 - Prefer the shared `AliasOverflowCell` for alias columns; use feature-specific detail cards only when the cell needs custom entity actions.
+
+### 6.8 Workbench pilot: data source tables
+
+`/datasources/:id/tables` pilots the governance console's object workbench: a schema tree on the left, the selected table's fields on the right. Its exceptions use the `--radius-workbench` and `--workbench-*` tokens and apply to this page only; do not copy them to other pages until the visual system is adopted more widely.
+
+- The tree is an object picker inside the page's single content surface, not a second sidebar (§6.5). It groups tables by schema, filters by name, comment and alias, virtualizes rows, and supports Arrow, Home, End, Enter and Space through `aria-activedescendant`. Below 768px it becomes a native select.
+- The workbench is one surface: `12px` radius, 1px border, no shadow. Tree column `300px`, content inset `24px`.
+- Page title `24px`; right panel title `17px` monospace; field rows `40px`. Search fields and the section switch are pill-shaped, and header buttons use `round`.
+- The section switch (structure, governance, value matching) is a segmented control inside the right panel, not a second tab rail.
+- Columns the API cannot fill yet (nullable, semantic mapping, referenced by) stay hidden rather than showing placeholders.
 
 ## 7. Icons
 

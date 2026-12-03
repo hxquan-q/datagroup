@@ -1,0 +1,82 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { ElMessage } from "element-plus";
+import { useI18n } from "vue-i18n";
+import { saveColumnMetadata, type TableColumnVO } from "~/api/column";
+import { notifyError } from "~/api/http";
+import { confirmValueMatchingToggle, isValueMatchingSupported } from "~/composables/valueMatching";
+import type { InfoListItem } from "~/components/common/InfoList.vue";
+
+const props = defineProps<{ datasourceId: string; tableId: string }>();
+const emit = defineEmits<{ saved: [] }>();
+const { t } = useI18n();
+const visible = ref(false);
+const saving = ref(false);
+const column = ref<(TableColumnVO & { aliases: string[] }) | null>(null);
+const facts = computed<InfoListItem[]>(() => [
+  {
+    key: "name",
+    label: t("column.columnName"),
+    value: column.value?.name,
+    mono: true,
+    copyable: true,
+  },
+]);
+
+function open(target: TableColumnVO) {
+  column.value = { ...target, aliases: [...(target.aliases ?? [])] };
+  visible.value = true;
+}
+
+async function save() {
+  if (!column.value) return;
+  saving.value = true;
+  try {
+    await saveColumnMetadata(props.datasourceId, props.tableId, column.value);
+    ElMessage.success(t("common.saveSuccess"));
+    visible.value = false;
+    emit("saved");
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  } finally {
+    saving.value = false;
+  }
+}
+
+defineExpose({ open });
+</script>
+
+<template>
+  <el-dialog v-model="visible" :title="t('column.editTitle')" width="600px">
+    <template v-if="column">
+      <InfoList layout="inline" class="mb-4" :items="facts" />
+      <el-form :model="column" label-width="120px">
+        <el-form-item :label="t('common.aliases')">
+          <AliasTagEditor v-model="column.aliases" />
+        </el-form-item>
+        <el-form-item :label="t('column.description')">
+          <el-input
+            v-model="column.description"
+            :placeholder="t('column.enterDescription')"
+            type="textarea"
+            :autosize="{ minRows: 3, maxRows: 10 }"
+          />
+        </el-form-item>
+        <el-form-item :label="t('column.valueMatching')">
+          <el-switch
+            v-if="isValueMatchingSupported(column.column_type)"
+            v-model="column.extract_value_enabled"
+            :before-change="() => confirmValueMatchingToggle(column!)"
+          />
+          <span v-else class="text-xs text-[var(--ep-text-color-placeholder)]">
+            {{ t("column.valueMatchingUnsupported") }}
+          </span>
+        </el-form-item>
+      </el-form>
+    </template>
+    <template #footer>
+      <el-button @click="visible = false">{{ t("common.cancel") }}</el-button>
+      <el-button type="primary" :loading="saving" @click="save">{{ t("common.save") }}</el-button>
+    </template>
+  </el-dialog>
+</template>

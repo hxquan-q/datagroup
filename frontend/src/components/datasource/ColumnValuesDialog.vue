@@ -1,0 +1,226 @@
+<script setup lang="ts">
+import { Search } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
+import { useColumnValuesEditor } from "~/composables/useColumnValuesEditor";
+
+const props = defineProps<{ datasourceId: string; tableId: string }>();
+const { t } = useI18n();
+const {
+  currentColumn,
+  valuesDialogVisible,
+  valuesLoading,
+  valueSearchKeyword,
+  valuesPage,
+  valuesPageSize,
+  valuesTotal,
+  valuePageSizes,
+  extractDialogVisible,
+  extractingValues,
+  savingValues,
+  sampleLimit,
+  tableMaxHeight,
+  hasDraftRow,
+  displayedColumnValues,
+  setDraftValueInputRef,
+  open,
+  handleExtractValues,
+  handleConfirmExtract,
+  handleAddDraftValue,
+  handleConfirmDraftValue,
+  handleCancelDraftValue,
+  handleDeleteValue,
+  handleSynonymConfirm,
+  showSynonymInput,
+  removeSynonym,
+  handleSaveValues,
+  handleValuePageChange,
+  handleValuePageSizeChange,
+} = useColumnValuesEditor(
+  () => props.datasourceId,
+  () => props.tableId,
+);
+
+defineExpose({ open });
+</script>
+
+<template>
+  <el-dialog
+    v-model="valuesDialogVisible"
+    :title="
+      currentColumn
+        ? t('column.manageValuesTitle', { columnName: currentColumn.name })
+        : t('column.manageValues')
+    "
+    width="780px"
+    :close-on-click-modal="false"
+    class="values-dialog"
+  >
+    <div class="values-dialog-content">
+      <!-- 操作栏：搜索 + 抽取 + 添加 -->
+      <div class="mb-4 flex items-center justify-between">
+        <el-input
+          v-model="valueSearchKeyword"
+          clearable
+          class="max-w-sm"
+          :placeholder="t('column.valueSearchPlaceholder')"
+        >
+          <template #prefix>
+            <el-icon><Search /></el-icon>
+          </template>
+        </el-input>
+
+        <div class="flex items-center gap-2">
+          <el-button
+            :loading="extractingValues"
+            :disabled="valuesLoading || savingValues || hasDraftRow"
+            @click="handleExtractValues"
+          >
+            {{ t("column.extractButton") }}
+          </el-button>
+          <el-button
+            :disabled="valuesLoading || savingValues || extractingValues"
+            @click="handleAddDraftValue"
+          >
+            {{ t("column.manualAdd") }}
+          </el-button>
+        </div>
+      </div>
+
+      <div class="mb-3 text-xs text-[var(--ep-text-color-secondary)]">
+        {{ t("column.sampleLimitHint", { limit: sampleLimit }) }}
+      </div>
+
+      <!-- 值列表表格 -->
+      <DataTableShell
+        compact
+        :loading="valuesLoading"
+        :total="valuesTotal"
+        :page="valuesPage"
+        :page-size="valuesPageSize"
+        :page-sizes="valuePageSizes"
+        @page-change="handleValuePageChange"
+        @page-size-change="handleValuePageSizeChange"
+      >
+        <el-table
+          :data="displayedColumnValues"
+          stripe
+          class="console-responsive-table console-list-table w-full"
+          :max-height="tableMaxHeight"
+        >
+          <!-- @vue-generic {import("~/composables/useColumnValuesEditor").EditableColumnValue} -->
+          <el-table-column :label="t('column.valueLabel')" min-width="180">
+            <template #default="{ row, $index }">
+              <div class="flex items-center gap-2">
+                <StatusBadge v-if="row._isDraft" tone="success">
+                  {{ t("column.newValueTag") }}
+                </StatusBadge>
+                <el-input
+                  v-if="row._isDraft"
+                  :ref="$index === 0 ? setDraftValueInputRef : undefined"
+                  v-model="row.value"
+                  :placeholder="t('column.enterValue')"
+                  @keyup.enter="handleConfirmDraftValue(row)"
+                  @keyup.esc="handleCancelDraftValue"
+                />
+                <ListCellText v-else :value="row.value" />
+              </div>
+            </template>
+          </el-table-column>
+
+          <!-- 同义词列（行内编辑） -->
+          <!-- @vue-generic {import("~/composables/useColumnValuesEditor").EditableColumnValue} -->
+          <el-table-column :label="t('column.synonyms')" min-width="220">
+            <template #default="{ row }">
+              <div class="console-cell-scroll" tabindex="0" :aria-label="t('column.synonyms')">
+                <el-tag
+                  v-for="syn in row.synonyms"
+                  :key="syn"
+                  size="small"
+                  closable
+                  @close="removeSynonym(row, syn)"
+                >
+                  {{ syn }}
+                </el-tag>
+
+                <!-- 同义词输入框 -->
+                <el-input
+                  v-if="row._editing"
+                  v-model="row._synonymInput"
+                  class="w-24"
+                  size="small"
+                  :placeholder="t('column.synonymPlaceholder')"
+                  @keyup.enter="handleSynonymConfirm(row)"
+                  @blur="handleSynonymConfirm(row)"
+                />
+                <el-button v-else link size="small" @click="showSynonymInput(row)">
+                  + {{ t("common.add") }}
+                </el-button>
+              </div>
+            </template>
+          </el-table-column>
+
+          <!-- @vue-generic {import("~/composables/useColumnValuesEditor").EditableColumnValue} -->
+          <el-table-column
+            class-name="console-action-column"
+            :label="t('common.actions')"
+            min-width="140"
+            fixed="right"
+            align="right"
+          >
+            <template #default="{ row }">
+              <div class="table-actions">
+                <template v-if="row._isDraft">
+                  <el-button link type="primary" size="small" @click="handleConfirmDraftValue(row)">
+                    {{ t("common.confirm") }}
+                  </el-button>
+                  <el-button link size="small" @click="handleCancelDraftValue">
+                    {{ t("common.cancel") }}
+                  </el-button>
+                </template>
+                <el-button v-else link type="danger" size="small" @click="handleDeleteValue(row)">
+                  {{ t("common.delete") }}
+                </el-button>
+              </div>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <el-empty
+              :description="
+                valueSearchKeyword ? t('column.noValueSearchResult') : t('column.noValues')
+              "
+            />
+          </template>
+        </el-table>
+      </DataTableShell>
+    </div>
+
+    <template #footer>
+      <el-button :disabled="savingValues || extractingValues" @click="valuesDialogVisible = false">
+        {{ t("common.cancel") }}
+      </el-button>
+      <el-button type="primary" :loading="savingValues" @click="handleSaveValues">
+        {{ t("common.save") }}
+      </el-button>
+    </template>
+  </el-dialog>
+
+  <!-- 抽取确认弹框 -->
+  <el-dialog
+    v-model="extractDialogVisible"
+    :title="t('column.extractConfirmTitle')"
+    width="35%"
+    :close-on-click-modal="false"
+  >
+    <p class="text-[var(--ep-text-color-regular)] mb-6">
+      {{ t("column.extractConfirmMessage") }}
+    </p>
+    <div class="flex gap-3">
+      <el-button class="flex-1" @click="handleConfirmExtract(true)">
+        {{ t("column.extractOverwrite") }}
+      </el-button>
+      <el-button type="primary" class="flex-1" @click="handleConfirmExtract(false)">
+        {{ t("column.extractAppend") }}
+      </el-button>
+    </div>
+  </el-dialog>
+</template>

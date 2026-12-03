@@ -919,6 +919,16 @@ export default {
       "移除表「{name}」？该表的列、主题关联、映射的概念和受影响的概念关系将被移除，指标上的相关所属概念也将清除。",
     removeSuccess: "移除成功",
     removeFailed: "移除失败",
+
+    // 左树右表
+    treeLabel: "表目录",
+    treeSummary: "{tables} 张表 · {schemas} 个 Schema",
+    treeMatches: "匹配 {count} 张表",
+    noMatch: "没有匹配的结果",
+    selectTable: "选择表",
+    noTableSelected: "从左侧选择一张表查看字段",
+    columnTotal: "字段数",
+    importedTables: "已导入表",
   },
 
   column: {

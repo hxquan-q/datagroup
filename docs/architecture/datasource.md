@@ -191,12 +191,15 @@ frontend/src/
 ├── pages/datasources/
 │   ├── index.vue                    # 数据源列表页
 │   └── [id]/tables/
-│       ├── index.vue                # 表管理页（含批量添加、别名配置、列同步）
-│       └── [tableId]/columns.vue    # 列管理页（含别名、值匹配开关、列值管理）
+│       ├── index.vue                # 表与字段页：左侧表树，右侧当前表的字段（?table= 记录当前表）
+│       └── [tableId]/columns.vue    # 旧地址，重定向到 tables?table={tableId}
 ├── components/datasource/
 │   ├── DatasourceTable.vue          # 数据源表格组件
 │   ├── DatasourceDialog.vue         # 创建/编辑弹窗（含测试连接）
-│   └── DatasourceForm.vue           # 表单组件（校验+数据库类型选择）
+│   ├── DatasourceForm.vue           # 表单组件（校验+数据库类型选择）
+│   ├── DatasourceTableTree.vue      # 按 Schema 分组的表树（搜索、虚拟滚动、键盘操作）
+│   ├── TableColumnPanel.vue         # 当前表的字段表（别名、值匹配开关、列值管理）
+│   └── AddTablesDialog / SyncColumnsDialog / TableMetadataDialog / ColumnMetadataDialog / ColumnValuesDialog
 └── api/
     ├── datasource.ts                # 数据源 API + 元数据查询 API
     ├── tableinfo.ts                 # 表管理 API
@@ -208,8 +211,8 @@ frontend/src/
 | 路由 | 页面 | 功能 |
 |------|------|------|
 | `/datasources` | index.vue | 数据源列表、搜索、创建、编辑、删除、测试连接 |
-| `/datasources/{id}/tables` | tables/index.vue | 表管理：批量添加（Transfer 穿梭框选择）、配置元数据（别名+描述）、同步列、删除表 |
-| `/datasources/{id}/tables/{tableId}/columns` | columns.vue | 列管理：别名配置、描述编辑、值匹配开关（仅字符串类型可用）、列值抽取与管理 |
+| `/datasources/{id}/tables?table={tableId}` | tables/index.vue | 表与字段：左侧表树选表；右侧字段的别名、描述、值匹配开关（仅字符串类型可用）、列值抽取与管理；批量添加表（Transfer 穿梭框）、配置表元数据、同步列、移除表 |
+| `/datasources/{id}/tables/{tableId}/columns` | columns.vue | 旧地址，重定向到上一行并选中该表 |
 
 ### 3.3 API 接口
 
@@ -249,8 +252,8 @@ saveColumnValues(datasourceId, tableId, columnId, values, deletedIds) // PUT ...
 ┌─────────────────────────────────────────────────────────────┐
 │                         Frontend                             │
 │  index.vue → DatasourceDialog → DatasourceForm → API        │
-│  tables/index.vue → el-transfer 穿梭框 → batchAddTables     │
-│  columns.vue → 别名/值匹配开关/列值管理弹窗                   │
+│  tables/index.vue → 表树选表 → 字段表（别名/值匹配/列值）   │
+│  AddTablesDialog → el-transfer 穿梭框 → batchAddTables      │
 └─────────────────────┬───────────────────────────────────────┘
                       │ HTTP /v1/data-sources/*
                       ▼

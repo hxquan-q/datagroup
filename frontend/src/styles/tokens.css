@@ -1,7 +1,9 @@
 @theme static {
   --font-sans:
     Inter, "PingFang SC", "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono:
+    "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, Menlo,
+    monospace;
   --radius-control: 4px;
   --radius-panel: 6px;
 }
@@ -61,6 +63,10 @@ html:root {
   --table-row-min: 36px;
   --toolbar-height: 44px;
   --shadow-overlay: 0 1px 3px rgb(15 23 42 / 8%);
+  --radius-workbench: 12px;
+  --workbench-tree-width: 300px;
+  --workbench-row-height: 40px;
+  --workbench-inset: 24px;
 
   --ep-font-family: var(--font-sans);
   --ep-font-size-base: var(--font-size-body);
@@ -90,6 +96,7 @@ html:root {
   --ep-fill-color: var(--surface-subtle);
   --ep-fill-color-light: var(--surface-subtle);
   --ep-fill-color-lighter: var(--surface-canvas);
+  --ep-fill-color-blank: var(--surface-default);
   --ep-border-color: var(--stroke-default);
   --ep-border-color-light: var(--stroke-default);
   --ep-border-color-lighter: var(--surface-subtle);

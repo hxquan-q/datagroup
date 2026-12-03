@@ -4,228 +4,101 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { nextTick, onMounted, ref, computed } from "vue";
+import { History, Plus, RefreshCw as Refresh } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
-import { useRoute, useRouter } from "vue-router";
-import { workspaceListLocation } from "~/composables/useWorkspaceRoute";
+import { useEventBus } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
-import type { InputInstance } from "element-plus";
-import { Plus, RefreshCw as Refresh, History } from "@lucide/vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import {
-  listTableInfos,
-  getAddedTables,
-  batchAddTables,
-  syncColumns,
-  deleteTable,
-  updateTable,
-  type AddedTable,
-  type TableInfoVO,
-} from "~/api/tableinfo.ts";
-import { getSchemas, getTables, getDataSource, type TableVO } from "~/api/datasource.ts";
-import { relationColumnKeys } from "~/api/query-keys";
-import { formatDateTime } from "~/composables/datetime";
-import { useTableDensity } from "~/composables/responsiveTable";
+import { useRoute } from "vue-router";
 import { notifyError } from "~/api/http";
-import type { InfoListItem } from "~/components/common/InfoList.vue";
+import { datasourceKeys, relationColumnKeys, tableInfoKeys } from "~/api/query-keys";
+import { deleteTable, type TableInfoVO } from "~/api/tableinfo";
+import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
+import { useDatasourceDetail, useDatasourceTables } from "~/composables/useDatasourceTables";
+import { useQueryField, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
 const queryClient = useQueryClient();
-const { compactActions, compactColumns } = useTableDensity();
-
-const router = useRouter();
 const route = useRoute("/datasources/[id]/tables/");
+const datasourceId = computed(() => route.params.id);
+const detailQuery = useDatasourceDetail(() => datasourceId.value);
+const tablesQuery = useDatasourceTables(() => datasourceId.value);
+const datasource = computed(() => detailQuery.data.value);
+const tables = computed(() => tablesQuery.data.value ?? []);
 
-const datasourceId = ref(route.params.id);
-const searchKeyword = ref("");
-
-const loading = ref(false);
-const datasourceName = ref("");
-const tableList = ref<TableInfoVO[]>([]);
-const page = ref(1);
-const pageSize = ref(10);
-const total = ref(0);
+const syncDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("syncDialog");
+const metadataDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("metadataDialog");
+const addDialog = useTemplateRef<{ open: () => Promise<void> }>("addDialog");
+const syncLogVisible = ref(false);
 
 const breadcrumbs = computed(() => [
   { label: t("layout.side.dataSources"), to: workspaceListLocation("/datasources", route.query) },
-  { label: datasourceName.value || datasourceId.value },
-  { label: t("tableInfo.title") },
+  { label: datasource.value?.name || datasourceId.value },
 ]);
 
-const metadataDialogVisible = ref(false);
-const syncLogVisible = ref(false);
-const currentTable = ref<TableInfoVO | null>(null);
-const currentTableFacts = computed<InfoListItem[]>(() => [
-  {
-    key: "name",
-    label: t("common.tableName"),
-    value: currentTable.value?.name,
-    mono: true,
-    copyable: true,
-  },
-]);
-
-const addTableDialogVisible = ref(false);
-const schemas = ref<string[]>([]);
-const selectedSchema = ref("");
-const defaultSchema = ref("");
-const availableTables = ref<TableVO[]>([]);
-const selectedTables = ref<string[]>([]);
-const addedTables = ref<AddedTable[]>([]);
-const schemaLoading = ref(false);
-const tablesLoading = ref(false);
-const addTableLoading = ref(false);
-
-interface TransferItem {
-  key: string;
-  label: string;
-  comment?: string;
-  disabled: boolean;
-}
-
-const transferData = computed<TransferItem[]>(() => {
-  return availableTables.value.map((table) => ({
-    key: table.name,
-    label: table.name,
-    comment: table.comment,
-    disabled: addedTables.value.some(
-      (added) => added.schema === selectedSchema.value && added.name === table.name,
-    ),
-  }));
+// 左树按这个顺序分组显示：默认 Schema 排最前，其余按 Schema 名，组内按表名
+const orderedTables = computed(() => {
+  const defaultSchema = datasource.value?.default_schema;
+  return [...tables.value].sort(
+    (a, b) =>
+      Number(b.schema === defaultSchema) - Number(a.schema === defaultSchema) ||
+      (a.schema || "—").localeCompare(b.schema || "—") ||
+      a.name.localeCompare(b.name),
+  );
 });
 
-const filterTableMethod = (query: string, item: TransferItem) => {
-  if (!query) return true;
-  const q = query.toLowerCase();
-  return (
-    item.label.toLowerCase().includes(q) ||
-    Boolean(item.comment && item.comment.toLowerCase().includes(q))
-  );
-};
+// 当前表记在地址栏里，刷新和分享链接后仍停在同一张表
+const tableQuery = useQueryField("table");
+const activeTable = computed<TableInfoVO | undefined>(() => {
+  const list = orderedTables.value;
+  const current = list.find((table) => table.id === tableQuery.value);
+  if (current) return current;
+  // 默认表取决于数据源的默认 Schema，详情没回来前先不选，避免先落到别的 Schema
+  if (detailQuery.isPending.value) return undefined;
+  const schema = datasource.value?.default_schema;
+  return (schema && list.find((table) => table.schema === schema)) || list[0];
+});
+watch(
+  () => activeTable.value?.id,
+  (id) => {
+    if (id && id !== tableQuery.value) tableQuery.value = id;
+  },
+  { immediate: true },
+);
 
-const loadTables = async () => {
-  try {
-    loading.value = true;
-    const response = await listTableInfos(
-      datasourceId.value,
-      page.value,
-      pageSize.value,
-      searchKeyword.value,
-    );
-    tableList.value = response.data || [];
-    total.value = response.total ?? 0;
-  } catch (error) {
-    console.error("Failed to load table list:", error);
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    loading.value = false;
-  }
-};
+function selectTable(tableId: string) {
+  tableQuery.value = tableId;
+}
 
-const handleSearch = () => {
-  page.value = 1;
-  loadTables();
-};
+function refresh() {
+  return queryClient.invalidateQueries({ queryKey: datasourceKeys.detail(datasourceId.value) });
+}
 
-const handleClearSearch = () => {
-  searchKeyword.value = "";
-  page.value = 1;
-  loadTables();
-};
+function refreshTables() {
+  return queryClient.invalidateQueries({ queryKey: tableInfoKeys.list(datasourceId.value) });
+}
 
-const handleRefresh = () => {
-  searchKeyword.value = "";
-  page.value = 1;
-  loadTables();
-};
+function handleSynced(tableId: string) {
+  void refreshTables();
+  void queryClient.invalidateQueries(relationColumnKeys.forTable(tableId));
+}
 
-const handleOpenAddTableDialog = async () => {
-  addTableDialogVisible.value = true;
-  selectedSchema.value = "";
-  availableTables.value = [];
-  selectedTables.value = [];
+function openSync() {
+  if (activeTable.value) syncDialog.value?.open(activeTable.value);
+}
 
-  try {
-    schemaLoading.value = true;
-    schemas.value = await getSchemas(datasourceId.value);
-    addedTables.value = await getAddedTables(datasourceId.value);
+function openMetadata() {
+  if (activeTable.value) metadataDialog.value?.open(activeTable.value);
+}
 
-    // 自动选中数据源的默认 Schema
-    if (defaultSchema.value && schemas.value.includes(defaultSchema.value)) {
-      selectedSchema.value = defaultSchema.value;
-      await handleSchemaChange(defaultSchema.value);
-    }
-  } catch (error) {
-    console.error("Failed to load schema list:", error);
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    schemaLoading.value = false;
-  }
-};
+function openAdd() {
+  void addDialog.value?.open();
+}
 
-const handleSchemaChange = async (schema: string) => {
-  if (!schema) {
-    availableTables.value = [];
-    return;
-  }
-
-  try {
-    tablesLoading.value = true;
-    availableTables.value = await getTables(datasourceId.value, schema);
-    selectedTables.value = [];
-  } catch (error) {
-    console.error("Failed to load table list:", error);
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    tablesLoading.value = false;
-  }
-};
-
-const handleBatchAdd = async () => {
-  if (selectedTables.value.length === 0) {
-    ElMessage.warning(t("tableInfo.selectAtLeastOne"));
-    return;
-  }
-
-  try {
-    addTableLoading.value = true;
-    const tables = selectedTables.value.map((name) => ({ name, schema: selectedSchema.value }));
-    await batchAddTables(datasourceId.value, tables);
-    ElMessage.success(t("tableInfo.addSuccess"));
-    addTableDialogVisible.value = false;
-    await loadTables();
-  } catch (error) {
-    console.error("Failed to add tables in batch:", error);
-    notifyError(error, t("tableInfo.addFailed"));
-  } finally {
-    addTableLoading.value = false;
-  }
-};
-
-const handleSyncColumns = async (table: TableInfoVO) => {
-  syncDialogVisible.value = true;
-  syncDialogTable.value = table;
-};
-
-const syncDialogVisible = ref(false);
-const syncDialogTable = ref<TableInfoVO | null>(null);
-const syncDialogOverwrite = ref(true);
-
-const confirmSyncColumns = async () => {
-  const table = syncDialogTable.value;
+async function removeTable() {
+  const table = activeTable.value;
   if (!table) return;
-  try {
-    await syncColumns(datasourceId.value, table.id, syncDialogOverwrite.value);
-    void queryClient.invalidateQueries(relationColumnKeys.forTable(table.id));
-    ElMessage.success(t("tableInfo.syncSuccess"));
-    syncDialogVisible.value = false;
-  } catch (error) {
-    console.error("Failed to sync column info:", error);
-    notifyError(error, t("tableInfo.syncFailed"));
-  }
-};
-
-const handleRemoveTable = async (table: TableInfoVO) => {
   const name = table.schema ? `${table.schema}.${table.name}` : table.name;
   try {
     await ElMessageBox.confirm(t("tableInfo.removeConfirm", { name }), t("common.warning"), {
@@ -233,101 +106,36 @@ const handleRemoveTable = async (table: TableInfoVO) => {
       cancelButtonText: t("common.cancel"),
       type: "warning",
     });
+  } catch {
+    return;
+  }
+  try {
     await deleteTable(datasourceId.value, table.id);
     ElMessage.success(t("tableInfo.removeSuccess"));
-    await loadTables();
+    const list = orderedTables.value;
+    const index = list.findIndex((item) => item.id === table.id);
+    selectTable((list[index + 1] ?? list[index - 1])?.id ?? "");
+    await refresh();
   } catch (error) {
-    console.error("Failed to delete table:", error);
     notifyError(error, t("tableInfo.removeFailed"));
   }
-};
+}
 
-const handleConfigMetadata = (table: TableInfoVO) => {
-  currentTable.value = { ...table, aliases: table.aliases || [] };
-  metadataDialogVisible.value = true;
-};
-
-const newAlias = ref("");
-const newAliasInputVisible = ref(false);
-const newAliasInputRef = ref<InputInstance>();
-
-const handleNewAliasConfirm = () => {
-  if (!currentTable.value || !newAlias.value.trim()) return;
-  if (!currentTable.value.aliases) {
-    currentTable.value.aliases = [];
-  }
-  if (!currentTable.value.aliases.includes(newAlias.value.trim())) {
-    currentTable.value.aliases.push(newAlias.value.trim());
-  }
-  newAliasInputVisible.value = false;
-  newAlias.value = "";
-};
-
-const showNewAliasInput = () => {
-  newAliasInputVisible.value = true;
-  nextTick(() => {
-    newAliasInputRef.value?.focus();
-  });
-};
-
-const removeAlias = (alias: string) => {
-  if (!currentTable.value?.aliases) return;
-  currentTable.value.aliases = currentTable.value.aliases.filter((a) => a !== alias);
-};
-
-const handleColumnManage = (table: TableInfoVO) => {
-  router.push({
-    path: `/datasources/${table.datasource_id}/tables/${table.id}/columns`,
-    query: { ...route.query, tableName: table.name },
-  });
-};
-
-const handleSaveMetadata = async () => {
-  try {
-    await updateTable(datasourceId.value, currentTable.value!.id!, currentTable.value!);
-    ElMessage.success(t("common.saveSuccess"));
-    metadataDialogVisible.value = false;
-    await loadTables();
-  } catch (error) {
-    console.error("Failed to save metadata:", error);
-    notifyError(error, t("common.operationFailed"));
-  }
-};
-
-const handlePageChange = (p: number) => {
-  page.value = p;
-  loadTables();
-};
-
-const handlePageSizeChange = (ps: number) => {
-  pageSize.value = ps;
-  page.value = 1;
-  loadTables();
-};
-
-onMounted(async () => {
-  try {
-    const ds = await getDataSource(datasourceId.value);
-    datasourceName.value = ds.name || "";
-    if (ds.default_schema) {
-      defaultSchema.value = ds.default_schema;
-    }
-  } catch {
-    /* ignore */
-  }
-  loadTables();
-});
+useEventBus(assistantWorkspaceChange).on(() => void refresh());
 </script>
 
 <template>
-  <ListPageShell>
+  <ListPageShell class="workbench-page">
     <template #heading>
-      <DetailPageShell
-        :breadcrumbs="breadcrumbs"
-        :title="t('tableInfo.title')"
-        :description="datasourceName || datasourceId"
-      >
+      <DetailPageShell :breadcrumbs="breadcrumbs" :title="datasource?.name || datasourceId">
         <template #meta>
+          <span v-if="datasource?.type">{{ t("common.type") }}: {{ datasource.type }}</span>
+          <span v-if="datasource?.default_schema">
+            {{ t("common.schema") }}: {{ datasource.default_schema }}
+          </span>
+          <span v-if="tablesQuery.data.value">
+            {{ t("tableInfo.importedTables") }}: {{ tables.length }}
+          </span>
           <span class="inline-flex min-w-0 items-center gap-1">
             ID: <span class="truncate font-mono" :title="datasourceId">{{ datasourceId }}</span>
             <CopyButton
@@ -335,248 +143,130 @@ onMounted(async () => {
               :label="t('common.copyNamed', { name: `${t('common.dataSource')} ID` })"
             />
           </span>
-          <span v-if="defaultSchema">{{ t("common.schema") }}: {{ defaultSchema }}</span>
         </template>
         <template #actions>
-          <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
+          <el-button round :icon="Refresh" :loading="tablesQuery.isFetching.value" @click="refresh">
             {{ t("common.refresh") }}
           </el-button>
-          <el-button :icon="History" @click="syncLogVisible = true">
+          <el-button round :icon="History" @click="syncLogVisible = true">
             {{ t("metadataSync.title") }}
           </el-button>
-          <el-button type="primary" :icon="Plus" @click="handleOpenAddTableDialog">
+          <el-button round type="primary" :icon="Plus" @click="openAdd">
             {{ t("tableInfo.addTable") }}
           </el-button>
         </template>
       </DetailPageShell>
     </template>
 
-    <DataTableShell
-      :loading="loading"
-      :total="total"
-      :page="page"
-      :page-size="pageSize"
-      @page-change="handlePageChange"
-      @page-size-change="handlePageSizeChange"
+    <section
+      v-loading="tablesQuery.isPending.value || detailQuery.isPending.value"
+      class="workbench"
     >
-      <template #toolbar>
-        <ListToolbar
-          v-model="searchKeyword"
-          :placeholder="t('datasource.searchPlaceholder')"
-          @search="handleSearch"
-          @clear="handleClearSearch"
+      <el-empty
+        v-if="tablesQuery.isError.value && !tablesQuery.data.value"
+        class="workbench-state"
+        :description="t('common.loadFailed')"
+      >
+        <el-button round @click="tablesQuery.refetch()">{{ t("common.refresh") }}</el-button>
+      </el-empty>
+      <el-empty
+        v-else-if="tablesQuery.data.value && !tables.length"
+        class="workbench-state"
+        :description="t('tableInfo.emptyList')"
+      >
+        <el-button round :icon="Plus" @click="openAdd">{{ t("tableInfo.addTable") }}</el-button>
+      </el-empty>
+      <div v-else-if="tablesQuery.data.value" class="workbench-grid">
+        <DatasourceTableTree
+          :tables="orderedTables"
+          :active="activeTable?.id"
+          @select="selectTable"
         />
-      </template>
-      <el-table :data="tableList" stripe class="console-responsive-table console-list-table w-full">
-        <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column prop="name" :label="t('common.tableName')" min-width="240">
-          <template #default="{ row }">
-            <ListIdentityCell
-              :label="row.name"
-              :identifier="row.id"
-              copyable-label
-              @open="handleColumnManage(row)"
-            >
-              <template v-if="compactColumns && row.schema" #meta>
-                <span class="max-w-[40%] shrink-0 truncate font-mono" :title="row.schema">
-                  {{ row.schema }}
-                </span>
-                <span aria-hidden="true">·</span>
-              </template>
-            </ListIdentityCell>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('common.aliases')" min-width="170">
-          <template #default="{ row }">
-            <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-if="!compactColumns"
-          prop="description"
-          :label="t('common.description')"
-          min-width="120"
-        >
-          <template #default="{ row }"><ListCellText :value="row.description" /></template>
-        </el-table-column>
-        <el-table-column
-          v-if="!compactColumns"
-          prop="schema"
-          :label="t('common.schema')"
-          min-width="110"
+        <div class="workbench-divider" aria-hidden="true" />
+        <TableColumnPanel
+          v-if="activeTable"
+          :datasource-id="datasourceId"
+          :table="activeTable"
+          @sync="openSync"
+          @edit="openMetadata"
+          @remove="removeTable"
         />
-        <el-table-column prop="updated_at" :label="t('common.updatedAt')" width="170">
-          <template #default="{ row }">
-            <ListCellText :value="formatDateTime(row.updated_at)" />
-          </template>
-        </el-table-column>
-        <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column
-          class-name="console-action-column"
-          fixed="right"
-          :label="t('common.actions')"
-          :width="compactActions ? 76 : 203"
-          align="right"
-        >
-          <template #default="{ row }">
-            <ListRowActions
-              :actions="[
-                {
-                  label: t('tableInfo.columnSettings'),
-                  run: () => handleColumnManage(row),
-                  inline: true,
-                },
-                { label: t('common.edit'), run: () => handleConfigMetadata(row), inline: true },
-                { label: t('tableInfo.syncColumns'), run: () => handleSyncColumns(row) },
-                { label: t('common.remove'), run: () => handleRemoveTable(row), danger: true },
-              ]"
-            />
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty :description="t('tableInfo.emptyList')" />
-        </template>
-      </el-table>
-    </DataTableShell>
+        <el-empty
+          v-else
+          class="workbench-state"
+          :description="t('tableInfo.noTableSelected')"
+          :image-size="96"
+        />
+      </div>
+    </section>
 
-    <el-dialog v-model="metadataDialogVisible" :title="t('common.edit')" width="600px">
-      <InfoList v-if="currentTable" layout="inline" class="mb-4" :items="currentTableFacts" />
-      <el-form v-if="currentTable" :model="currentTable" label-width="120px">
-        <el-form-item :label="t('common.aliases')">
-          <div class="flex gap-2 flex-wrap">
-            <el-tag
-              v-for="alias in currentTable.aliases"
-              :key="alias"
-              closable
-              :disable-transitions="false"
-              @close="removeAlias(alias)"
-            >
-              {{ alias }}
-            </el-tag>
-            <el-input
-              v-if="newAliasInputVisible"
-              ref="newAliasInputRef"
-              v-model="newAlias"
-              class="w-20"
-              size="small"
-              @keyup.enter="handleNewAliasConfirm"
-              @blur="handleNewAliasConfirm"
-            />
-            <el-button v-else size="small" @click="showNewAliasInput">
-              + {{ t("common.aliases") }}
-            </el-button>
-          </div>
-        </el-form-item>
-        <el-form-item :label="t('common.description')">
-          <el-input
-            v-model="currentTable.description"
-            :placeholder="t('common.placeholder.description')"
-            type="textarea"
-            :autosize="{ minRows: 3, maxRows: 10 }"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="metadataDialogVisible = false">
-          {{ t("common.cancel") }}
-        </el-button>
-        <el-button type="primary" @click="handleSaveMetadata">
-          {{ t("common.save") }}
-        </el-button>
-      </template>
-    </el-dialog>
-
-    <el-dialog
-      v-model="addTableDialogVisible"
-      :title="t('tableInfo.addTable')"
-      width="700px"
-      destroy-on-close
-    >
-      <p class="mb-4 text-xs leading-5 text-[var(--ep-text-color-secondary)]">
-        {{ t("tableInfo.addTableHint") }}
-      </p>
-      <el-form label-width="100px">
-        <el-form-item :label="t('common.schema')" required>
-          <el-select
-            v-model="selectedSchema"
-            :placeholder="t('tableInfo.selectSchema')"
-            :loading="schemaLoading"
-            @change="handleSchemaChange"
-          >
-            <el-option v-for="schema in schemas" :key="schema" :label="schema" :value="schema" />
-          </el-select>
-        </el-form-item>
-
-        <el-form-item v-if="selectedSchema" v-loading="tablesLoading">
-          <el-transfer
-            v-model="selectedTables"
-            :data="transferData"
-            filterable
-            :filter-method="filterTableMethod"
-            :filter-placeholder="t('tableInfo.searchPlaceholder')"
-            :titles="[t('tableInfo.availableTables'), t('tableInfo.selectedTables')]"
-            :button-texts="['', '']"
-          >
-            <template #default="{ option }">
-              <el-tooltip placement="top" :show-after="200" :enterable="false">
-                <template #content>
-                  <div class="font-mono text-xs">{{ option.label }}</div>
-                  <div
-                    v-if="option.comment"
-                    class="text-xs text-[var(--ep-text-color-secondary)] opacity-85 mt-0.5 max-w-xs break-words"
-                  >
-                    {{ option.comment }}
-                  </div>
-                </template>
-                <span class="flex min-w-0 items-center gap-2">
-                  <span class="truncate">{{ option.label }}</span>
-                  <span
-                    v-if="option.disabled"
-                    class="shrink-0 text-xs text-[var(--ep-text-color-placeholder)]"
-                    >{{ t("tableInfo.alreadyAdded") }}</span
-                  >
-                </span>
-              </el-tooltip>
-            </template>
-            <template #left-empty>
-              <span>{{ t("tableInfo.emptyList") }}</span>
-            </template>
-            <template #right-empty>
-              <span>{{ t("tableInfo.emptySelected") }}</span>
-            </template>
-          </el-transfer>
-        </el-form-item>
-      </el-form>
-
-      <template #footer>
-        <el-button @click="addTableDialogVisible = false">
-          {{ t("common.cancel") }}
-        </el-button>
-        <el-button type="primary" :loading="addTableLoading" @click="handleBatchAdd">
-          {{
-            selectedTables.length
-              ? t("tableInfo.addSelectedCount", { count: selectedTables.length })
-              : t("tableInfo.addSelected")
-          }}
-        </el-button>
-      </template>
-    </el-dialog>
-
-    <el-dialog v-model="syncDialogVisible" :title="t('tableInfo.syncColumns')" width="35%">
-      <p class="mb-4">{{ t("tableInfo.syncColumnsConfirm") }}</p>
-      <el-checkbox v-model="syncDialogOverwrite">
-        {{ t("tableInfo.syncColumnsOverwrite") }}
-      </el-checkbox>
-      <template #footer>
-        <el-button @click="syncDialogVisible = false">
-          {{ t("common.cancel") }}
-        </el-button>
-        <el-button type="primary" @click="confirmSyncColumns">
-          {{ t("common.confirmSync") }}
-        </el-button>
-      </template>
-    </el-dialog>
-
+    <SyncColumnsDialog ref="syncDialog" :datasource-id="datasourceId" @synced="handleSynced" />
+    <TableMetadataDialog
+      ref="metadataDialog"
+      :datasource-id="datasourceId"
+      @saved="refreshTables"
+    />
+    <AddTablesDialog
+      ref="addDialog"
+      :datasource-id="datasourceId"
+      :default-schema="datasource?.default_schema"
+      @added="refresh"
+    />
     <MetadataSyncLogDrawer v-model="syncLogVisible" :datasource-id="datasourceId" />
   </ListPageShell>
 </template>
+
+<style scoped>
+.workbench-page {
+  height: 100%;
+}
+
+.workbench-page :deep(.detail-shell-title-row h1) {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+
+.workbench {
+  display: flex;
+  flex: 1;
+  min-height: 480px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-workbench);
+  background: var(--ep-bg-color);
+}
+
+.workbench-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: var(--workbench-tree-width) 1px minmax(0, 1fr);
+}
+
+.workbench-divider {
+  background: var(--stroke-default);
+}
+
+.workbench-state {
+  flex: 1;
+}
+
+@media (width < 768px) {
+  .workbench-page {
+    height: auto;
+  }
+
+  .workbench {
+    min-height: 0;
+  }
+
+  .workbench-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workbench-divider {
+    height: 1px;
+  }
+}
+</style>

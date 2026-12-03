@@ -956,6 +956,16 @@ export default {
       'Remove table "{name}"? Its columns, subject links, mapped concepts and affected concept relations will be removed. Metrics will lose those owning concepts.',
     removeSuccess: "Removed successfully",
     removeFailed: "Failed to remove",
+
+    // Tree and table workbench
+    treeLabel: "Table directory",
+    treeSummary: "Tables {tables} · Schemas {schemas}",
+    treeMatches: "{count} matching tables",
+    noMatch: "No matches",
+    selectTable: "Select a table",
+    noTableSelected: "Select a table on the left to view its columns",
+    columnTotal: "Columns",
+    importedTables: "Imported tables",
   },
 
   column: {

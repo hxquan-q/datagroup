@@ -1,0 +1,439 @@
+import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import type { InputInstance } from "element-plus";
+import { useI18n } from "vue-i18n";
+import {
+  extractColumnValues,
+  getColumnValues,
+  saveColumnValues,
+  type ColumnValueVO,
+  type TableColumnVO,
+} from "~/api/column";
+import { notifyError } from "~/api/http";
+import { useSystemStore } from "~/stores/system";
+
+export type EditableColumnValue = ColumnValueVO & {
+  _isDraft?: boolean;
+};
+
+/** 字段取值弹窗的编辑状态：分页加载、草稿行、同义词、抽取与保存。 */
+export function useColumnValuesEditor(datasourceId: () => string, tableId: () => string) {
+  const { t } = useI18n();
+  const systemStore = useSystemStore();
+
+  const currentColumn = ref<TableColumnVO | null>(null);
+  const valuesDialogVisible = ref(false);
+  const columnValues = ref<EditableColumnValue[]>([]);
+  const valuesLoading = ref(false);
+  const valueSearchKeyword = ref("");
+  const valuesPage = ref(1);
+  const valuesPageSize = ref(10);
+  const valuesTotal = ref(0);
+  const valuePageSizes = [10, 20, 50, 100];
+  const pendingDeletedIds = ref<Set<string>>(new Set());
+  const dirtyValueMap = ref<Map<string, EditableColumnValue>>(new Map());
+  const createdValues = ref<EditableColumnValue[]>([]);
+
+  // 抽取确认弹框
+  const extractDialogVisible = ref(false);
+  const draftValue = ref<EditableColumnValue | null>(null);
+  const extractingValues = ref(false);
+  const savingValues = ref(false);
+  const valuesQuerySeq = ref(0);
+  const searchDebounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
+  const draftValueInputRef = ref<InputInstance>();
+  const setDraftValueInputRef = (el: Element | ComponentPublicInstance | null) => {
+    draftValueInputRef.value = (el as InputInstance | null) ?? undefined;
+  };
+
+  const maxValueLength = computed(() => systemStore.columnValueLengthLimit ?? 256);
+  const normalizeForCompare = (value: string) => value.trim().toLocaleLowerCase();
+
+  // 动态计算表格最大高度：默认显示10行，超过则滚动
+  const tableMaxHeight = computed(() =>
+    displayedColumnValues.value.length <= 10 ? undefined : 500,
+  );
+  const hasDraftRow = computed(() => !!draftValue.value);
+  const hasUnsavedValueChanges = computed(
+    () =>
+      hasDraftRow.value ||
+      createdValues.value.length > 0 ||
+      dirtyValueMap.value.size > 0 ||
+      pendingDeletedIds.value.size > 0,
+  );
+  const displayedColumnValues = computed(() => {
+    const rows: EditableColumnValue[] = [];
+    if (draftValue.value) {
+      rows.push(draftValue.value);
+    }
+
+    rows.push(...createdValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
+    rows.push(...columnValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
+    return rows;
+  });
+
+  const cloneEditableValue = (item: EditableColumnValue): EditableColumnValue => ({
+    id: item.id,
+    value: item.value,
+    synonyms: [...(item.synonyms || [])],
+    _editing: false,
+    _synonymInput: "",
+    _isDraft: item._isDraft,
+  });
+
+  const isSameValueRow = (left: EditableColumnValue, right?: EditableColumnValue): boolean => {
+    if (!right) return false;
+    if (left === right) return true;
+    if (left.id && right.id) return left.id === right.id;
+    return false;
+  };
+
+  const markDirtyValue = (row: EditableColumnValue) => {
+    if (!row.id || row._isDraft || createdValues.value.includes(row)) return;
+    dirtyValueMap.value.set(row.id, cloneEditableValue(row));
+  };
+
+  const resetValueDialogState = () => {
+    valuesPage.value = 1;
+    valuesPageSize.value = 10;
+    valuesTotal.value = 0;
+    valueSearchKeyword.value = "";
+    columnValues.value = [];
+    draftValue.value = null;
+    pendingDeletedIds.value.clear();
+    dirtyValueMap.value.clear();
+    createdValues.value = [];
+  };
+
+  const loadValues = async () => {
+    if (!currentColumn.value?.id) return;
+
+    const queryId = ++valuesQuerySeq.value;
+    valuesLoading.value = true;
+    try {
+      const resp = await getColumnValues(
+        datasourceId(),
+        tableId(),
+        currentColumn.value.id,
+        valuesPage.value,
+        valuesPageSize.value,
+        valueSearchKeyword.value || undefined,
+      );
+      if (queryId !== valuesQuerySeq.value) return;
+
+      valuesTotal.value = resp.total ?? 0;
+      valuesPage.value = resp.page ?? valuesPage.value;
+      valuesPageSize.value = resp.size ?? valuesPageSize.value;
+
+      columnValues.value = (resp.data || [])
+        .filter((item) => !pendingDeletedIds.value.has(item.id))
+        .map((item) => {
+          const dirty = dirtyValueMap.value.get(item.id);
+          return cloneEditableValue(dirty ?? item);
+        });
+
+      valuesDialogVisible.value = true;
+    } catch (error) {
+      console.error("Failed to load column values:", error);
+      notifyError(error, t("common.loadFailed"));
+    } finally {
+      if (queryId === valuesQuerySeq.value) {
+        valuesLoading.value = false;
+      }
+    }
+  };
+
+  // ========== 值抽取相关 ==========
+
+  const handleExtractValues = async () => {
+    if (!currentColumn.value?.id || extractingValues.value) return;
+    if (hasUnsavedValueChanges.value) {
+      ElMessage.warning(t("column.saveBeforeExtract"));
+      return;
+    }
+
+    extractDialogVisible.value = true;
+  };
+
+  const handleConfirmExtract = async (overwrite: boolean) => {
+    extractDialogVisible.value = false;
+
+    if (!currentColumn.value?.id) return;
+
+    // 覆盖操作需要二次确认
+    if (overwrite) {
+      try {
+        await ElMessageBox.confirm(t("column.extractOverwriteConfirm"), t("common.warning"), {
+          type: "warning",
+        });
+      } catch {
+        return;
+      }
+    }
+
+    try {
+      extractingValues.value = true;
+      await extractColumnValues(datasourceId(), tableId(), currentColumn.value.id, overwrite);
+      ElMessage.success(t("column.extractSuccess"));
+      valuesPage.value = 1;
+      await loadValues();
+    } catch (error) {
+      console.error("Failed to extract column values:", error);
+      notifyError(error, t("column.extractFailed"));
+    } finally {
+      extractingValues.value = false;
+    }
+  };
+
+  const handleOpenValuesDialog = async () => {
+    if (!currentColumn.value?.id) return;
+
+    resetValueDialogState();
+    await loadValues();
+  };
+
+  // ========== 值列表管理 ==========
+
+  const validateColumnValue = (
+    rawValue: string,
+    excludeRow?: EditableColumnValue,
+  ): string | null => {
+    const normalizedInput = rawValue.trim();
+    if (!normalizedInput) {
+      return t("column.valueRequired");
+    }
+    if (normalizedInput.length > maxValueLength.value) {
+      return t("column.valueLengthExceeded", { max: maxValueLength.value });
+    }
+    const candidates: EditableColumnValue[] = [];
+    if (draftValue.value) {
+      candidates.push(draftValue.value);
+    }
+    candidates.push(...createdValues.value, ...columnValues.value, ...dirtyValueMap.value.values());
+    const duplicate = candidates.some(
+      (item) =>
+        !isSameValueRow(item, excludeRow) &&
+        !pendingDeletedIds.value.has(item.id) &&
+        normalizeForCompare(item.value) === normalizeForCompare(normalizedInput),
+    );
+    if (duplicate) {
+      return t("column.valueDuplicate");
+    }
+    return null;
+  };
+
+  const focusDraftValueInput = () => {
+    nextTick(() => {
+      draftValueInputRef.value?.focus();
+    });
+  };
+
+  const handleAddDraftValue = () => {
+    if (draftValue.value) {
+      focusDraftValueInput();
+      return;
+    }
+
+    draftValue.value = {
+      id: "",
+      value: "",
+      synonyms: [],
+      _editing: false,
+      _synonymInput: "",
+      _isDraft: true,
+    };
+    focusDraftValueInput();
+  };
+
+  const handleConfirmDraftValue = (row: EditableColumnValue) => {
+    if (!row._isDraft) return;
+
+    const validationError = validateColumnValue(row.value, row);
+    if (validationError) {
+      ElMessage.warning(validationError);
+      focusDraftValueInput();
+      return;
+    }
+
+    row.value = row.value.trim();
+    createdValues.value.unshift({
+      ...cloneEditableValue(row),
+      _isDraft: false,
+    });
+    draftValue.value = null;
+  };
+
+  const handleCancelDraftValue = () => {
+    draftValue.value = null;
+  };
+
+  const handleDeleteValue = (row: EditableColumnValue) => {
+    if (row._isDraft) {
+      handleCancelDraftValue();
+      return;
+    }
+    const createdIndex = createdValues.value.indexOf(row);
+    if (createdIndex >= 0) {
+      createdValues.value.splice(createdIndex, 1);
+      return;
+    }
+    if (row.id) {
+      pendingDeletedIds.value.add(row.id);
+      dirtyValueMap.value.delete(row.id);
+      columnValues.value = columnValues.value.filter((item) => item.id !== row.id);
+      return;
+    }
+  };
+
+  // 同义词编辑
+  const handleSynonymConfirm = (row: EditableColumnValue) => {
+    const normalizedInput = row._synonymInput?.trim() ?? "";
+    if (!normalizedInput) {
+      row._editing = false;
+      return;
+    }
+    if (normalizedInput.length > maxValueLength.value) {
+      ElMessage.warning(t("column.valueLengthExceeded", { max: maxValueLength.value }));
+      row._editing = false;
+      row._synonymInput = "";
+      return;
+    }
+
+    if (!row.synonyms) {
+      row.synonyms = [];
+    }
+
+    const duplicatedSynonym = row.synonyms.some(
+      (item) => normalizeForCompare(item) === normalizeForCompare(normalizedInput),
+    );
+    if (duplicatedSynonym) {
+      ElMessage.warning(t("column.synonymDuplicate"));
+      row._editing = false;
+      row._synonymInput = "";
+      return;
+    }
+    row.synonyms.push(normalizedInput);
+    markDirtyValue(row);
+
+    row._synonymInput = "";
+    row._editing = false;
+  };
+
+  const showSynonymInput = (row: EditableColumnValue) => {
+    row._editing = true;
+    row._synonymInput = "";
+  };
+
+  const removeSynonym = (row: EditableColumnValue, syn: string) => {
+    if (!row.synonyms) return;
+    row.synonyms = row.synonyms.filter((s) => s !== syn);
+    markDirtyValue(row);
+  };
+
+  const handleSaveValues = async () => {
+    if (!currentColumn.value?.id || savingValues.value) return;
+    if (hasDraftRow.value) {
+      ElMessage.warning(t("column.finishDraftBeforeSave"));
+      focusDraftValueInput();
+      return;
+    }
+
+    try {
+      savingValues.value = true;
+      const changedValues = [...Array.from(dirtyValueMap.value.values()), ...createdValues.value];
+      await saveColumnValues(
+        datasourceId(),
+        tableId(),
+        currentColumn.value.id,
+        changedValues,
+        Array.from(pendingDeletedIds.value),
+      );
+
+      ElMessage.success(t("common.saveSuccess"));
+      valuesDialogVisible.value = false;
+      resetValueDialogState();
+    } catch (error) {
+      console.error("Failed to save column values:", error);
+      notifyError(error, t("common.operationFailed"));
+    } finally {
+      savingValues.value = false;
+    }
+  };
+
+  const handleValuePageChange = async (nextPage: number) => {
+    if (hasDraftRow.value) {
+      ElMessage.warning(t("column.finishDraftBeforeAction"));
+      focusDraftValueInput();
+      return;
+    }
+    valuesPage.value = nextPage;
+    await loadValues();
+  };
+
+  const handleValuePageSizeChange = async (nextSize: number) => {
+    if (hasDraftRow.value) {
+      ElMessage.warning(t("column.finishDraftBeforeAction"));
+      focusDraftValueInput();
+      return;
+    }
+    valuesPage.value = 1;
+    valuesPageSize.value = nextSize;
+    await loadValues();
+  };
+
+  watch(valueSearchKeyword, () => {
+    if (!valuesDialogVisible.value) return;
+    if (searchDebounceTimer.value) {
+      clearTimeout(searchDebounceTimer.value);
+    }
+    searchDebounceTimer.value = setTimeout(() => {
+      if (hasDraftRow.value) return;
+      valuesPage.value = 1;
+      loadValues();
+    }, 300);
+  });
+
+  onBeforeUnmount(() => {
+    if (searchDebounceTimer.value) {
+      clearTimeout(searchDebounceTimer.value);
+      searchDebounceTimer.value = null;
+    }
+  });
+
+  async function open(column: TableColumnVO) {
+    currentColumn.value = { ...column, aliases: column.aliases || [] };
+    await handleOpenValuesDialog();
+  }
+
+  return {
+    currentColumn,
+    valuesDialogVisible,
+    valuesLoading,
+    valueSearchKeyword,
+    valuesPage,
+    valuesPageSize,
+    valuesTotal,
+    valuePageSizes,
+    extractDialogVisible,
+    extractingValues,
+    savingValues,
+    sampleLimit: computed(() => systemStore.columnValueSampleLimit),
+    tableMaxHeight,
+    hasDraftRow,
+    displayedColumnValues,
+    setDraftValueInputRef,
+    open,
+    handleExtractValues,
+    handleConfirmExtract,
+    handleAddDraftValue,
+    handleConfirmDraftValue,
+    handleCancelDraftValue,
+    handleDeleteValue,
+    handleSynonymConfirm,
+    showSynonymInput,
+    removeSynonym,
+    handleSaveValues,
+    handleValuePageChange,
+    handleValuePageSizeChange,
+  };
+}

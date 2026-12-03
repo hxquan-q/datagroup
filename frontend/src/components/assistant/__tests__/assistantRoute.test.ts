@@ -3,8 +3,10 @@ import { assistantPage, assistantSourcePath, subjectTab } from "../assistantRout
 
 it("extracts all supported route contexts from current route parameters", () => {
   expect(assistantPage("/subjects/s/terms", { id: "s" }).context).toEqual({ subject_id: "s" });
-  expect(assistantPage("/subjects/s/terms", { id: "s" }, "m").context).toEqual({ subject_id: "s" });
-  expect(assistantPage("/subjects/s/metrics", { id: "s" }, "m").context).toEqual({
+  expect(assistantPage("/subjects/s/terms", { id: "s" }, { metric: "m" }).context).toEqual({
+    subject_id: "s",
+  });
+  expect(assistantPage("/subjects/s/metrics", { id: "s" }, { metric: "m" }).context).toEqual({
     subject_id: "s",
     metric_id: "m",
   });
@@ -14,9 +16,13 @@ it("extracts all supported route contexts from current route parameters", () => 
   expect(assistantPage("/datasources/d/tables", { id: "d" }).context).toEqual({
     datasource_id: "d",
   });
-  expect(
-    assistantPage("/datasources/d/tables/t/columns", { id: "d", tableId: "t" }).context,
-  ).toEqual({ datasource_id: "d", table_id: "t" });
+  expect(assistantPage("/datasources/d/tables", { id: "d" }, { table: "t" }).context).toEqual({
+    datasource_id: "d",
+    table_id: "t",
+  });
+  expect(assistantPage("/datasources/d", { id: "d" }, { table: "t" }).context).toEqual({
+    datasource_id: "d",
+  });
   expect(assistantPage("/", { id: "ignored" }).context).toBeUndefined();
 });
 

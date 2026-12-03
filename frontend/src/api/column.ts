@@ -11,6 +11,7 @@ export type TableColumnVO = {
   aliases?: string[];
   ordinal_position?: number;
   extract_value_enabled?: boolean;
+  updated_at?: string;
 };
 
 export type ColumnValueVO = {
@@ -27,10 +28,12 @@ export async function listTableColumns(
   page: number,
   size: number,
   keyword?: string,
+  signal?: AbortSignal,
 ) {
   return get<PageResponse<TableColumnVO>>(
     `/v1/data-sources/${datasourceId}/tables/${tableId}/columns`,
     { page, size, keyword },
+    signal,
   );
 }
 
