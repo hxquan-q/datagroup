@@ -74,7 +74,7 @@ watch(
   },
 );
 
-// 回滚后 active_version_number 变化 → 重新加载版本历史
+// Reloads the version history when the active version changes, such as after a rollback.
 watch(
   () => props.service?.active_version_number,
   () => {
@@ -91,17 +91,17 @@ watch(
       class="console-responsive-table console-list-table w-full"
       :empty-text="t('mcpService.emptyVersionHistory')"
     >
-      <el-table-column prop="version_number" :label="t('mcpService.versionNumber')" width="120">
+      <el-table-column prop="version_number" :label="t('mcpService.versionNumber')" width="136">
         <template #default="{ row }">
-          <div class="flex items-center gap-2 font-mono font-semibold text-xs">
-            <span>v{{ row.version_number }}</span>
-            <el-tag
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-xs font-semibold">v{{ row.version_number }}</span>
+            <StatusBadge
               v-if="row.version_number === service?.active_version_number"
-              size="small"
-              type="success"
+              tone="success"
+              dot
             >
               {{ t("mcpService.activeTag") }}
-            </el-tag>
+            </StatusBadge>
           </div>
         </template>
       </el-table-column>
@@ -114,9 +114,7 @@ watch(
 
       <el-table-column prop="created_at" :label="t('common.updatedAt')" width="180">
         <template #default="{ row }">
-          <span class="text-xs text-[var(--ep-text-color-secondary)]">{{
-            row.created_at ? formatDateTime(row.created_at) : "-"
-          }}</span>
+          <ListCellText :value="row.created_at ? formatDateTime(row.created_at) : null" />
         </template>
       </el-table-column>
 

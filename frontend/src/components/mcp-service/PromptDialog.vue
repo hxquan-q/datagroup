@@ -137,12 +137,7 @@ const handleSave = async () => {
   >
     <div ref="scrollBodyRef" class="dialog-body-scroll flex flex-col overflow-y-auto px-3 py-1">
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
-        <section class="flex flex-col mb-6">
-          <h4
-            class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2"
-          >
-            {{ t("mcpService.prompt.basicInfo") }}
-          </h4>
+        <PageSection :level="3" :title="t('mcpService.prompt.basicInfo')">
           <el-form-item prop="name">
             <template #label>{{ t("mcpService.prompt.promptName") }}</template>
             <el-input v-model="form.name" maxlength="128" />
@@ -156,9 +151,9 @@ const handleSave = async () => {
               :placeholder="t('mcpService.prompt.descPlaceholder')"
             />
           </el-form-item>
-        </section>
+        </PageSection>
 
-        <section class="flex flex-col mb-6">
+        <PageSection :level="3">
           <el-form-item prop="content">
             <PromptTemplateEditor
               v-model="form.content"
@@ -166,14 +161,9 @@ const handleSave = async () => {
               required
             />
           </el-form-item>
-        </section>
+        </PageSection>
 
-        <section class="flex flex-col">
-          <h4
-            class="m-0 mb-4 text-sm font-semibold text-[var(--ep-text-color-primary)] flex items-center gap-2"
-          >
-            {{ t("mcpService.prompt.parameters") }}
-          </h4>
+        <PageSection :level="3" :title="t('mcpService.prompt.parameters')">
           <div class="flex gap-2 mb-4">
             <el-button size="small" :loading="scanning" @click="scanParams">{{
               t("mcpService.tool.scanParams")
@@ -237,7 +227,7 @@ const handleSave = async () => {
               </div>
             </template>
           </el-table>
-        </section>
+        </PageSection>
       </el-form>
     </div>
 
@@ -271,12 +261,5 @@ const handleSave = async () => {
 <style scoped>
 .dialog-body-scroll {
   max-height: calc(85vh - 180px);
-}
-h4::before {
-  content: "";
-  width: 3px;
-  height: 14px;
-  background-color: var(--ep-color-primary);
-  border-radius: 2px;
 }
 </style>

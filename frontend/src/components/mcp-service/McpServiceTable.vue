@@ -1,19 +1,16 @@
 <script setup lang="ts">
-import { ElMessage } from "element-plus";
-import { Copy as DocumentCopy } from "@lucide/vue";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { formatDateTime } from "~/composables/datetime";
 import { useTableDensity } from "~/composables/responsiveTable";
-import { copyToClipboard } from "~/utils/clipboard";
 import { useI18n } from "vue-i18n";
-import { useElementSize, useMediaQuery } from "@vueuse/core";
+import { useElementSize } from "@vueuse/core";
 import { computed, ref } from "vue";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
 import ListRowActions from "~/components/common/ListRowActions.vue";
+import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { getMcpListColumns } from "~/utils/mcp-list-columns";
 
 const { t } = useI18n();
-const mobile = useMediaQuery("(max-width: 768px)");
 const { compactActions } = useTableDensity();
 const tableContainer = ref<HTMLElement>();
 const { width: tableWidth } = useElementSize(tableContainer);
@@ -33,15 +30,10 @@ interface Emits {
 const props = defineProps<Props>();
 defineEmits<Emits>();
 
-const statusType = (status: string) => {
-  switch (status) {
-    case "PUBLISHED":
-      return "success";
-    case "DISABLED":
-      return "warning";
-    default:
-      return "info";
-  }
+const statusTone = (status: string): StatusTone => {
+  if (status === "PUBLISHED") return "success";
+  if (status === "DISABLED") return "warning";
+  return "neutral";
 };
 
 const statusLabel = (status: string) => {
@@ -56,55 +48,34 @@ const statusLabel = (status: string) => {
       return status;
   }
 };
-
-const handleCopy = async (endpointPath: string) => {
-  const success = await copyToClipboard(endpointPath);
-  if (success) {
-    ElMessage.success(t("common.copySuccess"));
-  } else {
-    ElMessage.error(t("common.copyFailed"));
-  }
-};
 </script>
 
 <template>
   <div ref="tableContainer" class="min-h-0 min-w-0 flex-1">
     <el-table :data="data" stripe class="console-responsive-table console-list-table w-full">
       <!-- @vue-generic {McpServiceVO} -->
-      <el-table-column
-        prop="name"
-        :label="t('mcpService.serviceName')"
-        :min-width="mobile ? 190 : 250"
-      >
+      <el-table-column prop="name" :label="t('mcpService.serviceName')" min-width="250">
         <template #default="{ row }">
           <ListIdentityCell :label="row.name" :identifier="row.code" @open="$emit('detail', row)" />
         </template>
       </el-table-column>
-      <el-table-column prop="status" :label="t('mcpService.status.label')" width="84">
+      <el-table-column prop="status" :label="t('mcpService.status.label')" width="112">
         <template #default="{ row }">
-          <el-tag :type="statusType(row.status)" size="small">
+          <StatusBadge :tone="statusTone(row.status)" dot>
             {{ statusLabel(row.status) }}
-          </el-tag>
+          </StatusBadge>
         </template>
       </el-table-column>
       <el-table-column prop="endpoint_path" :label="t('mcpService.endpointPath')" min-width="224">
         <template #default="{ row }">
-          <div v-if="row.endpoint_path" class="flex min-w-0 items-center gap-1.5">
-            <code
-              class="block min-w-0 flex-1 truncate font-mono text-xs !bg-transparent !p-0 !text-[var(--ep-text-color-secondary)]"
-              :title="row.endpoint_path"
-              >{{ row.endpoint_path }}</code
-            >
-            <el-button
-              link
-              type="primary"
-              class="shrink-0 cursor-pointer"
-              :icon="DocumentCopy"
-              :aria-label="`${t('mcpService.accessConfig.copyEndpoint')}: ${row.endpoint_path}`"
-              @click="handleCopy(row.endpoint_path)"
+          <div class="flex min-w-0 items-center gap-1">
+            <ListCellText :value="row.endpoint_path || null" mono />
+            <CopyButton
+              v-if="row.endpoint_path"
+              :text="row.endpoint_path"
+              :label="`${t('mcpService.accessConfig.copyEndpoint')}: ${row.endpoint_path}`"
             />
           </div>
-          <span v-else class="text-sm text-[var(--ep-text-color-placeholder)]">-</span>
         </template>
       </el-table-column>
       <el-table-column
@@ -115,7 +86,7 @@ const handleCopy = async (endpointPath: string) => {
         align="right"
       >
         <template #default="{ row }">
-          <span class="font-mono text-sm">{{ row.tool_count ?? 0 }}</span>
+          <span class="font-mono">{{ row.tool_count ?? 0 }}</span>
         </template>
       </el-table-column>
       <el-table-column

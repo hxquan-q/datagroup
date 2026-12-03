@@ -92,7 +92,6 @@ export default {
       title: "Settings",
       networkAccess: "Network",
       apiKeys: "API Keys",
-      assistant: "AI Assistant",
     },
   },
 
@@ -188,6 +187,7 @@ export default {
     delete: "Delete",
     detail: "Details",
     copy: "Copy",
+    copyNamed: "Copy {name}",
     config: "Configure",
     test: "Test",
     create: "Create",
@@ -364,6 +364,9 @@ export default {
     tableManagement: "Linked Tables",
     termManagement: "Business Terms",
     basicInfo: "Basic Info",
+    subjectId: "Subject ID",
+    subjectInfo: "Subject Info",
+    nameAliasesDescription: "Name, Aliases & Description",
 
     // Actions
     addTable: "Add Table",
@@ -441,9 +444,6 @@ export default {
     llmMissing: "Model API key not configured; only direct dictionary matches are shown",
   },
   assistantSettings: {
-    title: "AI Assistant Settings",
-    subtitle:
-      "Manage model providers, the default model, and assistant behavior. Database configuration takes precedence over environment variables.",
     effective: "Effective",
     notConfigured: "Not configured",
     sourceDb: "from database configuration",
@@ -1110,12 +1110,13 @@ export default {
     endpointPath: "Endpoint Path",
     serviceCodeWithFormat: "Service Code",
     serviceId: "Service ID",
+    serviceInfo: "Service Info",
+    nameAndDescription: "Name & Description",
     accessConfig: {
       title: "Access Config",
       endpointTitle: "Service Endpoint",
       manageApiKeys: "Manage API Keys",
       configTitle: "JSON Config",
-      copySuccess: "Access config copied to clipboard",
       copyEndpoint: "Copy service endpoint",
       copyConfig: "Copy MCP config",
       publishBeforeUse:
@@ -1169,7 +1170,6 @@ export default {
     activeTag: "Live",
     activeVersionState: "v{version} live",
     withUnpublishedChanges: "unpublished changes",
-    noUnpublishedChanges: "up to date",
     rollbackConfirmTitle: "Rollback Version",
     rollbackConfirmMsg:
       "Are you sure you want to roll back the service configuration to v{version}? Any unpublished draft changes will be replaced with v{version}, and a new version snapshot will be created.",
@@ -1215,6 +1215,9 @@ export default {
       totalCalls: "Calls, last 15 days",
       todayCalls: "Today's Calls",
       successRate: "Success Rate",
+      rateHealthy: "Healthy",
+      rateDegraded: "Degraded",
+      rateCritical: "Critical",
       avgDuration: "Avg Duration",
       trendTitle: "Last 15 Days Trend",
       toolDistributionTitle: "Tool Distribution",
@@ -1366,6 +1369,7 @@ export default {
       writeRiskTitle: "Enable metadata write tool",
       writeEnableConfirm: "{name} can modify governed metadata. Enable it for this MCP service?",
       writeEnabledCount: "{count} metadata write tools enabled",
+      writeBadge: "Write",
       groups: {
         semantic: "Semantic retrieval",
         metric: "Metric query",
@@ -1390,6 +1394,9 @@ export default {
     },
     health: {
       title: "Pre-publish health check",
+      statusPass: "Pass",
+      statusWarning: "Warning",
+      statusError: "Fail",
       scopeRelations: "Relation check",
       scopeRelationsPass: "No relations block publishing.",
       scopeRelationsBlocked:
@@ -1580,7 +1587,6 @@ export default {
   },
 
   networkAccess: {
-    title: "Network & Access",
     listen: "Listeners & Interfaces",
     listenAddress: "Listen address",
     listenPort: "Listen port",
@@ -1589,13 +1595,24 @@ export default {
     interfaceAddresses: "IP addresses",
     interfaceType: "Type",
     noInterfaces: "No network interfaces detected",
-    interfaceKind: { LOOPBACK: "Loopback", LAN: "LAN", CONTAINER: "Container" },
+    interfaceKind: {
+      LOOPBACK: "Loopback",
+      LAN: "LAN",
+      PUBLIC: "Public",
+      CONTAINER: "Container",
+      LINK_LOCAL: "Link-local",
+    },
+    showLinkLocal: "Show link-local addresses",
+    linkLocalHidden: "Link-local addresses hidden: {count} (fe80::/10, 169.254.0.0/16)",
     advertisedAddress: "External Access",
+    advertisedAddressHint:
+      "The address MCP clients connect to. It is written into each service endpoint and JSON config.",
     baseUrl: "Public base URL",
     scope: "Intended access scope",
     accessScope: { LOCAL: "Local only", LAN: "Local network", PUBLIC: "Public network" },
     saved: "Network settings saved",
     connectivity: "Connectivity Check",
+    connectivityHint: "Pick a published service; the server requests the external address above.",
     service: "Published MCP service",
     noServices: "No published MCP services",
     check: "Check connectivity",
@@ -1615,7 +1632,6 @@ export default {
   apiKeys: {
     searchPlaceholder: "Search API key names",
     title: "API Keys",
-    subtitle: "Create and manage personal API Keys for API and MCP service access",
     create: "Create API Key",
     name: "Key Name",
     key: "API Key",

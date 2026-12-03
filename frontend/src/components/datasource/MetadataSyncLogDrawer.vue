@@ -11,6 +11,7 @@ import {
 import { relationColumnKeys } from "~/api/query-keys";
 import { formatDateTime } from "~/composables/datetime";
 import { notifyError } from "~/api/http";
+import type { StatusTone } from "~/components/common/StatusBadge.vue";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -94,7 +95,7 @@ function handlePageChange(next: number) {
   loadLogs();
 }
 
-function statusType(status: string): "success" | "warning" | "danger" | "info" {
+function statusTone(status: string): StatusTone {
   switch (status) {
     case "CHANGED":
       return "warning";
@@ -105,7 +106,7 @@ function statusType(status: string): "success" | "warning" | "danger" | "info" {
     case "FAILED":
       return "danger";
     default:
-      return "info";
+      return "neutral";
   }
 }
 
@@ -131,9 +132,9 @@ function changeTypeLabel(changeType: string): string {
       <el-empty v-if="!loading && logs.length === 0" :description="t('metadataSync.empty')" />
       <div v-for="log in logs" :key="log.id" class="sync-log-entry">
         <div class="sync-log-header">
-          <el-tag :type="statusType(log.status)" size="small">{{
+          <StatusBadge :tone="statusTone(log.status)">{{
             t(`metadataSync.status.${log.status}`, log.status)
-          }}</el-tag>
+          }}</StatusBadge>
           <span class="sync-log-time">{{ formatDateTime(log.created_at) }}</span>
           <span class="sync-log-meta">{{
             t("metadataSync.duration", { ms: log.duration_ms })
@@ -186,7 +187,7 @@ function changeTypeLabel(changeType: string): string {
 
 .sync-log-entry {
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   padding: 12px 16px;
   display: flex;
   flex-direction: column;

@@ -9,6 +9,7 @@ import com.dati.system.repository.NetworkAccessSettingsPO;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetAddress;
@@ -163,5 +164,24 @@ class NetworkAccessServiceTest {
             probe.stop();
             server.stop(0);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "loopback_0, ::1, LOOPBACK",
+            "loopback_0, 115.159.88.252, PUBLIC",
+            "eth0, 2001:db8::1, PUBLIC",
+            "wireless_32768, 192.168.1.43, LAN",
+            "ethernet_32776, 172.22.32.1, LAN",
+            "iftype53_32769, 198.18.0.1, LAN",
+            "tailscale0, 100.100.1.2, LAN",
+            "eth0, fd12:3456::1, LAN",
+            "ethernet_32774, 169.254.125.137, LINK_LOCAL",
+            "eth0, fe80::1, LINK_LOCAL",
+            "docker0, 172.17.0.1, CONTAINER"
+    })
+    void classifiesEachInterfaceAddressByItsRange(String name, String address,
+                                                  NetworkAccessService.InterfaceKind expected) throws Exception {
+        assertThat(NetworkAccessService.kindOf(name, InetAddress.getByName(address))).isEqualTo(expected);
     }
 }

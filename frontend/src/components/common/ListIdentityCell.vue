@@ -1,42 +1,129 @@
 <script setup lang="ts">
-defineProps<{ label: string; identifier?: string }>();
-defineEmits<{ open: [] }>();
+import { computed } from "vue";
+import { useI18n } from "vue-i18n";
+import type { RouteLocationRaw } from "vue-router";
+import CopyButton from "./CopyButton.vue";
+
+// 名称的三种形态：给了 to 渲染为链接（可 Ctrl/Cmd/中键新标签打开）；
+// 监听了 @open 渲染为按钮；都没有时只显示文字。onOpen 声明为 prop 才能判断调用方是否监听。
+// current 用于只靠 query 区分的链接：RouterLink 自带的 aria-current 不看 query，会把同一页的链接都标成当前项。
+const props = defineProps<{
+  label: string;
+  identifier?: string;
+  copyableLabel?: boolean;
+  to?: RouteLocationRaw;
+  current?: boolean;
+  onOpen?: () => void;
+}>();
+
+const { t } = useI18n();
+const linkAttrs = computed((): { "aria-current"?: "true" } =>
+  props.current === undefined ? {} : { "aria-current": props.current ? "true" : undefined },
+);
 </script>
 
 <template>
-  <div class="flex min-w-0 items-center gap-2" @click.stop>
-    <el-button
-      link
-      type="primary"
-      class="identity-label !justify-start !p-0 cursor-pointer font-medium"
-      :title="label"
-      @click="$emit('open')"
-    >
-      <span class="block truncate">{{ label }}</span>
-    </el-button>
-    <span
-      v-if="identifier"
-      class="min-w-0 truncate font-mono text-xs text-[var(--ep-text-color-placeholder)]"
-      :title="identifier"
-    >
-      {{ identifier }}
-    </span>
+  <div class="identity-cell" @click.stop>
+    <div class="identity-name">
+      <RouterLink
+        v-if="to"
+        :to="to"
+        v-bind="linkAttrs"
+        class="identity-label identity-link block truncate font-medium"
+        :title="label"
+      >
+        {{ label }}
+      </RouterLink>
+      <el-button
+        v-else-if="props.onOpen"
+        link
+        type="primary"
+        class="identity-label !justify-start !p-0 cursor-pointer font-medium"
+        :title="label"
+        @click="props.onOpen?.()"
+      >
+        <span class="block truncate">{{ label }}</span>
+      </el-button>
+      <span v-else class="identity-label block truncate font-medium" :title="label">
+        {{ label }}
+      </span>
+      <CopyButton
+        v-if="copyableLabel"
+        class="identity-name-copy"
+        :text="label"
+        :label="t('common.copyNamed', { name: label })"
+      />
+    </div>
+    <div v-if="identifier || $slots.meta" class="identity-meta">
+      <slot name="meta" />
+      <template v-if="identifier">
+        <span class="min-w-0 truncate font-mono" :title="identifier">{{ identifier }}</span>
+        <CopyButton :text="identifier" />
+      </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.identity-label {
-  flex-shrink: 0;
+.identity-cell {
+  display: flex;
   min-width: 0;
-  max-width: 80%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
 }
 
-.identity-label:only-child {
+.identity-name {
+  display: flex;
   max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.identity-label {
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+}
+
+.identity-link {
+  color: var(--ep-color-primary);
+  text-decoration: none;
+}
+
+.identity-link:hover {
+  text-decoration: underline;
+}
+
+.identity-link[aria-current="true"] {
+  font-weight: 600;
 }
 
 .identity-label > :deep(span) {
   display: block;
   min-width: 0;
+}
+
+.identity-name-copy {
+  opacity: 0;
+  transition: opacity var(--xiaoai-motion);
+}
+
+.identity-cell:hover .identity-name-copy,
+.identity-name-copy:focus-visible,
+.identity-name-copy[data-copied] {
+  opacity: 1;
+}
+
+.identity-meta {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  color: var(--ep-text-color-placeholder);
+  font-size: 12px;
+  line-height: 18px;
 }
 </style>

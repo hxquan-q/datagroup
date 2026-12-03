@@ -46,7 +46,7 @@ describe("MCP publish relation check", () => {
 
     expect(getSubjectPublishCheck).toHaveBeenCalledWith("production");
     expect(html).toContain("没有关系阻止发布。");
-    expect(html).not.toContain("health-error");
+    expect(html).not.toContain('data-status="error"');
   });
 
   it("shows a blocking error for a relation with a missing endpoint", async () => {
@@ -61,6 +61,6 @@ describe("MCP publish relation check", () => {
     const html = await render();
 
     expect(html).toContain("1 条关系引用了主题外的表或缺失字段。");
-    expect(html).toContain("health-error");
+    expect(html).toContain('data-status="error"');
   });
 });

@@ -1,14 +1,21 @@
 import type { InterfaceKind, NetworkAccessSettings } from "~/api/network-access";
 
-export function groupNetworkInterfaces(interfaces: NetworkAccessSettings["interfaces"]) {
-  const groups = new Map<string, { name: string; kind: InterfaceKind; addresses: string[] }>();
+export interface NetworkInterfaceGroup {
+  name: string;
+  addresses: { address: string; kind: InterfaceKind }[];
+}
+
+/** Groups addresses by interface name; interfaces and their addresses keep first-seen order. */
+export function groupNetworkInterfaces(
+  interfaces: NetworkAccessSettings["interfaces"],
+): NetworkInterfaceGroup[] {
+  const groups = new Map<string, NetworkInterfaceGroup>();
   for (const { name, kind, address } of interfaces) {
-    const key = `${kind}:${name}`;
-    const group = groups.get(key);
+    const group = groups.get(name);
     if (group) {
-      group.addresses.push(address);
+      group.addresses.push({ address, kind });
     } else {
-      groups.set(key, { name, kind, addresses: [address] });
+      groups.set(name, { name, addresses: [{ address, kind }] });
     }
   }
   return [...groups.values()];

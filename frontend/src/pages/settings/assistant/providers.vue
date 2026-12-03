@@ -282,14 +282,8 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="min-w-0">
-        <h2 class="m-0 text-lg font-bold">{{ t("assistantSettings.tab_providers") }}</h2>
-        <p class="m-0 mt-0.5 text-[13px] text-[var(--ep-text-color-secondary)]">
-          {{ settingsT("sharedModelsHint") }}
-        </p>
-      </div>
+  <PageSection :description="settingsT('sharedModelsHint')">
+    <template #actions>
       <el-button
         type="primary"
         :icon="Plus"
@@ -298,144 +292,150 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
       >
         {{ t("assistantSettings.addProvider") }}
       </el-button>
-    </div>
+    </template>
+    <div class="flex min-w-0 flex-col gap-3">
+      <el-skeleton v-if="isPending" :rows="3" animated />
+      <el-empty v-else-if="isError" :description="t('common.loadFailed')">
+        <el-button @click="retryLoad()">{{ t("common.refresh") }}</el-button>
+      </el-empty>
+      <el-empty
+        v-else-if="!providers?.length"
+        :description="t('assistantSettings.emptyProviders')"
+      />
 
-    <el-skeleton v-if="isPending" :rows="3" animated />
-    <el-empty v-else-if="isError" :description="t('common.loadFailed')">
-      <el-button @click="retryLoad()">{{ t("common.refresh") }}</el-button>
-    </el-empty>
-    <el-empty v-else-if="!providers?.length" :description="t('assistantSettings.emptyProviders')" />
-
-    <article v-for="provider in providers" v-else :key="provider.id" class="console-card">
-      <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
-        <div class="flex min-w-0 flex-1 items-start gap-3">
-          <button
-            type="button"
-            class="mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-control bg-[var(--surface-subtle)] text-[var(--ink-secondary)] border-0"
-            :aria-label="
-              collapsed[provider.id] ? settingsT('expandModels') : settingsT('collapseModels')
-            "
-            :aria-expanded="!collapsed[provider.id]"
-            @click="toggleExpand(provider.id)"
-          >
-            <Box :size="18" />
-          </button>
-
-          <div class="min-w-0 flex-1">
-            <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <h3 class="console-card-title truncate" :title="provider.name">
-                {{ provider.name }}
-              </h3>
-              <el-tag :type="provider.enabled ? 'success' : 'info'" size="small" effect="plain">
-                {{
-                  provider.enabled
-                    ? t("assistantSettings.enabled")
-                    : t("assistantSettings.disabled")
-                }}
-              </el-tag>
-            </div>
-            <div
-              class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-[var(--ep-text-color-secondary)]"
+      <article v-for="provider in providers" v-else :key="provider.id" class="console-card">
+        <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
+          <div class="flex min-w-0 flex-1 items-start gap-3">
+            <button
+              type="button"
+              class="mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-control bg-[var(--surface-subtle)] text-[var(--ink-secondary)] border-0"
+              :aria-label="
+                collapsed[provider.id] ? settingsT('expandModels') : settingsT('collapseModels')
+              "
+              :aria-expanded="!collapsed[provider.id]"
+              @click="toggleExpand(provider.id)"
             >
-              <span class="min-w-0 break-all font-mono" :title="provider.base_url">
-                {{ formatHost(provider.base_url) }}
-              </span>
-              <span>·</span>
-              <span>
-                {{
-                  settingsT("modelCount", {
-                    count: (modelsByProvider.get(provider.id) ?? []).length,
-                  })
-                }}
-              </span>
-              <span>·</span>
-              <span>
-                {{ provider.api_key_masked ? settingsT("apiKeySaved") : settingsT("noApiKey") }}
-              </span>
+              <Box :size="18" />
+            </button>
+
+            <div class="min-w-0 flex-1">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <h3 class="console-card-title truncate" :title="provider.name">
+                  {{ provider.name }}
+                </h3>
+                <StatusBadge :tone="provider.enabled ? 'success' : 'neutral'" dot>
+                  {{
+                    provider.enabled
+                      ? t("assistantSettings.enabled")
+                      : t("assistantSettings.disabled")
+                  }}
+                </StatusBadge>
+              </div>
+              <div
+                class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-[var(--ep-text-color-secondary)]"
+              >
+                <span class="min-w-0 break-all font-mono" :title="provider.base_url">
+                  {{ formatHost(provider.base_url) }}
+                </span>
+                <span>·</span>
+                <span>
+                  {{
+                    settingsT("modelCount", {
+                      count: (modelsByProvider.get(provider.id) ?? []).length,
+                    })
+                  }}
+                </span>
+                <span>·</span>
+                <span>
+                  {{ provider.api_key_masked ? settingsT("apiKeySaved") : settingsT("noApiKey") }}
+                </span>
+              </div>
+              <p
+                v-if="provider.description"
+                class="console-card-description mt-1"
+                :title="provider.description"
+              >
+                {{ provider.description }}
+              </p>
             </div>
-            <p
-              v-if="provider.description"
-              class="console-card-description mt-1"
-              :title="provider.description"
+          </div>
+
+          <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+            <el-button
+              size="small"
+              type="primary"
+              plain
+              :loading="testingProvider === provider.id"
+              :disabled="!!(busyProvider || testingProvider)"
+              @click="discoverModels(provider)"
             >
-              {{ provider.description }}
-            </p>
+              {{ settingsT("discoverModels") }}
+            </el-button>
+            <el-button
+              size="small"
+              :icon="Plus"
+              :disabled="!!(busyProvider || testingProvider)"
+              @click="openAddModel(provider)"
+            >
+              {{ t("assistantSettings.addModel") }}
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              class="!ml-0"
+              :disabled="!!(busyProvider || testingProvider)"
+              @click="openProvider(provider)"
+            >
+              {{ t("common.edit") }}
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              class="!ml-0"
+              :disabled="!!(busyProvider || testingProvider)"
+              @click="toggleProvider(provider)"
+            >
+              {{
+                provider.enabled ? t("assistantSettings.disable") : t("assistantSettings.enable")
+              }}
+            </el-button>
+            <el-button
+              link
+              type="danger"
+              class="!ml-0"
+              :disabled="!!(busyProvider || testingProvider)"
+              @click="removeProvider(provider)"
+            >
+              {{ t("common.delete") }}
+            </el-button>
+            <el-button
+              link
+              class="!ml-0"
+              :aria-label="
+                collapsed[provider.id] ? settingsT('expandModels') : settingsT('collapseModels')
+              "
+              @click="toggleExpand(provider.id)"
+            >
+              <ChevronRight v-if="collapsed[provider.id]" :size="16" />
+              <ChevronDown v-else :size="16" />
+            </el-button>
           </div>
         </div>
 
-        <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            :loading="testingProvider === provider.id"
-            :disabled="!!(busyProvider || testingProvider)"
-            @click="discoverModels(provider)"
-          >
-            {{ settingsT("discoverModels") }}
-          </el-button>
-          <el-button
-            size="small"
-            :icon="Plus"
-            :disabled="!!(busyProvider || testingProvider)"
-            @click="openAddModel(provider)"
-          >
-            {{ t("assistantSettings.addModel") }}
-          </el-button>
-          <el-button
-            link
-            type="primary"
-            class="!ml-0"
-            :disabled="!!(busyProvider || testingProvider)"
-            @click="openProvider(provider)"
-          >
-            {{ t("common.edit") }}
-          </el-button>
-          <el-button
-            link
-            type="primary"
-            class="!ml-0"
-            :disabled="!!(busyProvider || testingProvider)"
-            @click="toggleProvider(provider)"
-          >
-            {{ provider.enabled ? t("assistantSettings.disable") : t("assistantSettings.enable") }}
-          </el-button>
-          <el-button
-            link
-            type="danger"
-            class="!ml-0"
-            :disabled="!!(busyProvider || testingProvider)"
-            @click="removeProvider(provider)"
-          >
-            {{ t("common.delete") }}
-          </el-button>
-          <el-button
-            link
-            class="!ml-0"
-            :aria-label="
-              collapsed[provider.id] ? settingsT('expandModels') : settingsT('collapseModels')
-            "
-            @click="toggleExpand(provider.id)"
-          >
-            <ChevronRight v-if="collapsed[provider.id]" :size="16" />
-            <ChevronDown v-else :size="16" />
-          </el-button>
-        </div>
-      </div>
-
-      <ProviderModelList
-        v-if="!collapsed[provider.id]"
-        :models="modelsByProvider.get(provider.id) ?? []"
-        :busy-model="busyModel"
-        :disabled="!!(busyProvider || testingProvider)"
-        :provider-enabled="provider.enabled"
-        @edit="openEditModel"
-        @toggle="changeModel($event, 'toggle')"
-        @allow-chat="changeModel($event, 'allowChat')"
-        @set-default="changeModel($event, 'default')"
-        @delete="changeModel($event, 'delete')"
-      />
-    </article>
+        <ProviderModelList
+          v-if="!collapsed[provider.id]"
+          :models="modelsByProvider.get(provider.id) ?? []"
+          :busy-model="busyModel"
+          :disabled="!!(busyProvider || testingProvider)"
+          :provider-enabled="provider.enabled"
+          @edit="openEditModel"
+          @toggle="changeModel($event, 'toggle')"
+          @allow-chat="changeModel($event, 'allowChat')"
+          @set-default="changeModel($event, 'default')"
+          @delete="changeModel($event, 'delete')"
+        />
+      </article>
+    </div>
 
     <el-dialog
       v-model="dialogOpen"
@@ -542,5 +542,5 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
         </el-button>
       </template>
     </el-dialog>
-  </div>
+  </PageSection>
 </template>

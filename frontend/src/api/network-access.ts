@@ -1,7 +1,7 @@
 import { get, post, put } from "./http";
 
 export type AccessScope = "LOCAL" | "LAN" | "PUBLIC";
-export type InterfaceKind = "LOOPBACK" | "LAN" | "CONTAINER";
+export type InterfaceKind = "LOOPBACK" | "LAN" | "PUBLIC" | "CONTAINER" | "LINK_LOCAL";
 
 export interface NetworkAccessPayload {
   /** HTTP(S) origin advertised to MCP clients. Null restores the deployment fallback. */

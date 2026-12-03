@@ -8,7 +8,6 @@ import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { Info as InfoFilled } from "@lucide/vue";
 import { Power, PowerOff, Rocket } from "@lucide/vue";
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
 import {
@@ -24,10 +23,11 @@ import { listPrompts } from "~/api/mcp-prompt";
 import DiffSummaryList from "~/components/mcp-service/DiffSummaryList.vue";
 import PublishHealthCheck from "~/components/mcp-service/PublishHealthCheck.vue";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
-import { formatDateTime } from "~/composables/datetime";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { assistantAccess } from "~/api/assistantChat";
 import { useAuthStore } from "~/stores/auth";
+import type { InfoListItem } from "~/components/common/InfoList.vue";
+import type { StatusTone } from "~/components/common/StatusBadge.vue";
 
 const { t } = useI18n();
 const route = useRoute("/mcp-services/[id]");
@@ -86,6 +86,29 @@ const statusLabel = (status?: string) => {
       return status || "";
   }
 };
+
+const statusTone = (status?: string): StatusTone => {
+  if (status === "PUBLISHED") return "success";
+  if (status === "DISABLED") return "warning";
+  return "neutral";
+};
+
+const serviceFacts = computed<InfoListItem[]>(() => [
+  {
+    key: "code",
+    label: t("mcpService.serviceCodeWithFormat"),
+    value: service.value?.code,
+    mono: true,
+    copyable: true,
+  },
+  {
+    key: "id",
+    label: t("mcpService.serviceId"),
+    value: service.value?.id,
+    mono: true,
+    copyable: true,
+  },
+]);
 
 const isDirty = computed(
   () =>
@@ -280,58 +303,17 @@ const handleSave = async () => {
       :description="service?.description || undefined"
     >
       <template #badges>
-        <span
-          v-if="service"
-          class="status-dot-badge inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium transition-all"
-          :class="{
-            'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50':
-              service.status === 'PUBLISHED',
-            'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50':
-              service.status === 'DISABLED',
-            'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700':
-              service.status === 'DRAFT',
-          }"
-        >
-          <span
-            class="w-1.5 h-1.5 rounded-full"
-            :class="{
-              'bg-emerald-500 animate-pulse': service.status === 'PUBLISHED',
-              'bg-amber-500': service.status === 'DISABLED',
-              'bg-slate-400': service.status === 'DRAFT',
-            }"
-          />
-          {{ statusLabel(service.status) }}
-        </span>
-
-        <span
-          v-if="service?.active_version_number"
-          class="text-xs px-2 py-0.5 rounded-md border inline-flex items-center gap-1.5"
-          :class="
-            diff?.has_changes
-              ? 'font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800/50'
-              : 'font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/50'
-          "
-        >
-          <span class="font-mono">{{
-            t("mcpService.activeVersionState", { version: service.active_version_number })
-          }}</span>
-          <span v-if="diff" class="text-[11px] opacity-90">
-            ·
-            {{
-              diff.has_changes
-                ? t("mcpService.withUnpublishedChanges")
-                : t("mcpService.noUnpublishedChanges")
-            }}
-          </span>
-        </span>
-      </template>
-
-      <template #meta>
-        <span v-if="service?.endpoint_path" class="endpoint-meta">
-          {{ t("mcpService.endpointPath") }}:
-          <code class="font-mono" :title="service.endpoint_path">{{ service.endpoint_path }}</code>
-        </span>
-        <span>ID: {{ serviceId }}</span>
+        <template v-if="service">
+          <StatusBadge :tone="statusTone(service.status)" dot>
+            {{ statusLabel(service.status) }}
+          </StatusBadge>
+          <StatusBadge v-if="service.active_version_number">
+            {{ t("mcpService.activeVersionState", { version: service.active_version_number }) }}
+          </StatusBadge>
+          <StatusBadge v-if="diff?.has_changes" tone="warning">
+            {{ t("mcpService.withUnpublishedChanges") }}
+          </StatusBadge>
+        </template>
       </template>
 
       <template #actions>
@@ -395,61 +377,47 @@ const handleSave = async () => {
     <SegmentedTabs v-model="activeTab" :tabs="tabs" class="shrink-0" />
 
     <div class="detail-page-content min-w-0 flex-1 min-h-0 overflow-y-auto pr-1 pb-2">
-      <div v-if="activeTab === 'basic'" class="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
-        <section class="console-card detail-page-section justify-between">
-          <el-form label-position="top" class="detail-form flex flex-col gap-4">
-            <el-form-item :label="t('mcpService.serviceCodeWithFormat')" class="!mb-0">
-              <ListCellText :value="service?.code" mono class="select-all" />
-            </el-form-item>
-
-            <el-form-item :label="t('mcpService.serviceId')" class="!mb-0">
-              <ListCellText :value="service?.id" mono class="select-all" />
-            </el-form-item>
-
-            <el-form-item :label="t('common.name')" required class="!mb-0">
-              <el-input
-                v-model="formData.name"
-                :placeholder="t('common.placeholder.name')"
-                maxlength="64"
-                show-word-limit
-              />
-            </el-form-item>
-            <el-form-item :label="t('common.description')" class="!mb-0">
-              <el-input
-                v-model="formData.description"
-                type="textarea"
-                :rows="5"
-                maxlength="500"
-                show-word-limit
-                :placeholder="t('common.placeholder.description')"
-              />
-            </el-form-item>
-          </el-form>
-
-          <div
-            class="mt-4 pt-4 border-t border-[var(--ep-border-color-lighter)] flex items-center justify-between"
-          >
-            <el-button type="primary" :loading="saving" :disabled="!isDirty" @click="handleSave">
-              {{ t("common.save") }}
-            </el-button>
-
-            <div class="flex items-center gap-3 text-xs text-[var(--ep-text-color-secondary)]">
-              <span
-                v-if="isDirty"
-                class="text-[var(--ep-color-warning)] font-medium flex items-center gap-1"
+      <div v-if="activeTab === 'basic'" class="grid w-full gap-x-10 gap-y-6 lg:grid-cols-2">
+        <div class="min-w-0">
+          <PageSection :title="t('mcpService.serviceInfo')">
+            <InfoList :items="serviceFacts" />
+          </PageSection>
+          <PageSection :title="t('mcpService.nameAndDescription')">
+            <el-form label-position="top" class="flex flex-col gap-4">
+              <el-form-item :label="t('common.name')" required class="!mb-0">
+                <el-input
+                  v-model="formData.name"
+                  :placeholder="t('common.placeholder.name')"
+                  maxlength="64"
+                  show-word-limit
+                />
+              </el-form-item>
+              <el-form-item :label="t('common.description')" class="!mb-0">
+                <el-input
+                  v-model="formData.description"
+                  type="textarea"
+                  :rows="5"
+                  maxlength="500"
+                  show-word-limit
+                  :placeholder="t('common.placeholder.description')"
+                />
+              </el-form-item>
+            </el-form>
+            <FormActionBar :dirty="isDirty" :updated-at="service?.updated_at ?? null">
+              <el-button
+                type="primary"
+                plain
+                :loading="saving"
+                :disabled="!isDirty"
+                @click="handleSave"
               >
-                <el-icon><InfoFilled /></el-icon> {{ t("common.unsavedChanges") }}
-              </span>
-              <span>{{
-                t("common.lastModifiedAt", {
-                  time: service?.updated_at ? formatDateTime(service.updated_at) : "-",
-                })
-              }}</span>
-            </div>
-          </div>
-        </section>
+                {{ t("common.save") }}
+              </el-button>
+            </FormActionBar>
+          </PageSection>
+        </div>
 
-        <McpAccessConfigCard :service="service" class="detail-page-section" />
+        <McpAccessConfigCard :service="service" class="min-w-0" />
       </div>
 
       <div v-else :class="{ 'scope-panel': activeTab === 'playground' }">
@@ -533,14 +501,6 @@ const handleSave = async () => {
 .mcp-detail-page {
   width: min(var(--xiaoai-page-max), 100%);
   margin: 0 auto;
-}
-
-.endpoint-meta {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @media (width < 768px) {

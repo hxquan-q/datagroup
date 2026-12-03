@@ -1815,7 +1815,7 @@ export interface components {
             name?: string;
             address?: string;
             /** @enum {string} */
-            kind?: "LOOPBACK" | "LAN" | "CONTAINER";
+            kind?: "LOOPBACK" | "LAN" | "PUBLIC" | "CONTAINER" | "LINK_LOCAL";
         };
         Settings: {
             listen_address?: string;

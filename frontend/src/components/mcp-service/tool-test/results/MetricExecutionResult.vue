@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import { CircleCheck as CircleCheckFilled, CircleX as CircleCloseFilled } from "@lucide/vue";
 import type { MetricExecution, SelectResult } from "~/api/mcp-tool-test";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
+import type { InfoListItem } from "~/components/common/InfoList.vue";
 
 const props = defineProps<{ data: MetricExecution }>();
 const { t } = useI18n();
@@ -27,6 +28,47 @@ const totalRows = computed(() =>
   selectResults.value.reduce((sum, result) => sum + result.returned_rows, 0),
 );
 const truncated = computed(() => selectResults.value.some((result) => result.truncated));
+const evidenceFacts = computed<InfoListItem[]>(() => [
+  {
+    key: "metric_id",
+    label: "metric_id",
+    value: props.data.metric.metric_id,
+    mono: true,
+    copyable: true,
+  },
+  {
+    key: "subject_id",
+    label: "subject_id",
+    value: props.data.metric.subject_id,
+    mono: true,
+    copyable: true,
+  },
+  {
+    key: "time_field",
+    label: t("mcpService.toolTest.metricTimeFieldLabel"),
+    value: props.data.metric.time_field,
+    mono: true,
+  },
+  {
+    key: "time_zone",
+    label: t("mcpService.toolTest.metricTimeZoneLabel"),
+    value: props.data.metric.time_zone,
+  },
+  {
+    key: "arguments",
+    label: t("mcpService.toolTest.metricArgumentsLabel"),
+    value: JSON.stringify(props.data.parameters),
+    mono: true,
+    wrap: true,
+  },
+  {
+    key: "dimensions",
+    label: t("mcpService.toolTest.metricDimensionsLabel"),
+    value: props.data.dimensions.join(", "),
+    wrap: true,
+  },
+  ...(errorMessages.value.length ? [{ key: "error", label: "error" }] : []),
+]);
 const statusText = computed(() => {
   if (failedResults.value.length) {
     return t("mcpService.toolTest.metricStatusFailed");
@@ -56,12 +98,12 @@ const statusText = computed(() => {
         <code class="rounded bg-[var(--ep-fill-color)] px-1.5 py-0.5 text-xs">{{
           data.metric.code
         }}</code>
-        <el-tag size="small" effect="plain">{{
+        <StatusBadge>{{
           t("mcpService.toolTest.metricRevision", { revision: data.metric.revision || 1 })
-        }}</el-tag>
-        <el-tag v-if="truncated" size="small" type="warning" effect="light">{{
+        }}</StatusBadge>
+        <StatusBadge v-if="truncated" tone="warning">{{
           t("mcpService.toolTest.truncatedTag")
-        }}</el-tag>
+        }}</StatusBadge>
       </div>
       <div class="mt-1 text-xs text-[var(--ep-text-color-secondary)]">
         {{ statusText }}
@@ -165,33 +207,19 @@ const statusText = computed(() => {
       </el-tab-pane>
 
       <el-tab-pane :label="t('mcpService.toolTest.metricEvidenceTab')" name="evidence">
-        <el-descriptions :column="2" border size="small" class="pb-4 pt-1">
-          <el-descriptions-item label="metric_id">{{ data.metric.metric_id }}</el-descriptions-item>
-          <el-descriptions-item label="subject_id">{{
-            data.metric.subject_id
-          }}</el-descriptions-item>
-          <el-descriptions-item :label="t('mcpService.toolTest.metricTimeFieldLabel')">{{
-            data.metric.time_field || "-"
-          }}</el-descriptions-item>
-          <el-descriptions-item :label="t('mcpService.toolTest.metricTimeZoneLabel')">{{
-            data.metric.time_zone || "-"
-          }}</el-descriptions-item>
-          <el-descriptions-item :label="t('mcpService.toolTest.metricArgumentsLabel')" :span="2">
-            <code>{{ JSON.stringify(data.parameters) }}</code>
-          </el-descriptions-item>
-          <el-descriptions-item :label="t('mcpService.toolTest.metricDimensionsLabel')" :span="2">
-            {{ data.dimensions.join(", ") || "-" }}
-          </el-descriptions-item>
-          <el-descriptions-item v-if="errorMessages.length" label="error" :span="2">
-            <div
-              v-for="message in errorMessages"
-              :key="message"
-              class="font-mono text-[var(--ep-color-danger)]"
-            >
-              {{ message }}
+        <InfoList :items="evidenceFacts" class="pb-4 pt-1">
+          <template #error>
+            <div class="flex min-w-0 flex-col">
+              <span
+                v-for="message in errorMessages"
+                :key="message"
+                class="font-mono text-xs text-[var(--ep-color-danger)] [overflow-wrap:anywhere]"
+              >
+                {{ message }}
+              </span>
             </div>
-          </el-descriptions-item>
-        </el-descriptions>
+          </template>
+        </InfoList>
       </el-tab-pane>
     </el-tabs>
   </div>

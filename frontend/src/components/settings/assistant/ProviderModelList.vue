@@ -43,13 +43,12 @@ const settingsT = useAssistantSettingsMessages();
           >
             {{ model.model_name }}
           </span>
-          <el-tag v-if="model.is_default" type="primary" size="small" effect="plain">
+          <StatusBadge v-if="model.is_default" tone="primary">
             {{ t("assistantSettings.defaultModel") }}
-          </el-tag>
-          <el-tag
-            :type="model.enabled ? (model.chat_capable ? 'success' : 'warning') : 'info'"
-            size="small"
-            effect="plain"
+          </StatusBadge>
+          <StatusBadge
+            :tone="model.enabled ? (model.chat_capable ? 'success' : 'warning') : 'neutral'"
+            dot
           >
             {{
               !model.enabled
@@ -58,18 +57,14 @@ const settingsT = useAssistantSettingsMessages();
                   ? t("assistantSettings.enabled")
                   : settingsT("notAvailableInChat")
             }}
-          </el-tag>
-          <template v-if="model.reasoning_efforts.length">
-            <el-tag
-              v-for="effort in model.reasoning_efforts"
-              :key="effort"
-              size="small"
-              :type="model.default_reasoning_effort === effort ? 'primary' : 'info'"
-              effect="plain"
-            >
-              {{ settingsT(effort) }}
-            </el-tag>
-          </template>
+          </StatusBadge>
+          <StatusBadge
+            v-for="effort in model.reasoning_efforts"
+            :key="effort"
+            :tone="model.default_reasoning_effort === effort ? 'primary' : 'neutral'"
+          >
+            {{ settingsT(effort) }}
+          </StatusBadge>
         </div>
 
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">

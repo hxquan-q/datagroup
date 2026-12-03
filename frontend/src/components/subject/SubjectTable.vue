@@ -33,7 +33,7 @@ defineEmits<Emits>();
     @row-click="(row: SubjectVO) => $emit('detail', row)"
   >
     <!-- @vue-generic {SubjectVO} -->
-    <el-table-column prop="name" :label="t('common.name')" min-width="180">
+    <el-table-column prop="name" :label="t('common.name')" min-width="240">
       <template #default="{ row }">
         <ListIdentityCell :label="row.name" :identifier="row.id" @open="$emit('detail', row)" />
       </template>

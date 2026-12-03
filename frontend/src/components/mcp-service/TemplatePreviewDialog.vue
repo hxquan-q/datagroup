@@ -2,8 +2,6 @@
 import { nextTick, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { Copy as CopyDocument } from "@lucide/vue";
-import { copyToClipboard } from "~/utils/clipboard";
 import { notifyError } from "~/api/http";
 import { previewTemplate } from "~/api/template-preview";
 import ParameterInput from "./ParameterInput.vue";
@@ -71,14 +69,6 @@ const doPreview = async () => {
 };
 
 const resultRef = ref<HTMLElement>();
-const copyResult = async () => {
-  const success = await copyToClipboard(result.value);
-  if (success) {
-    ElMessage.success(t("common.copySuccess"));
-  } else {
-    ElMessage.error(t("common.copyFailed"));
-  }
-};
 </script>
 
 <template>
@@ -118,27 +108,19 @@ const copyResult = async () => {
         </el-form>
 
         <!-- Rendered result -->
-        <div
-          ref="resultRef"
-          v-if="result"
-          class="border border-[var(--ep-border-color-lighter)] rounded-lg overflow-hidden"
-          aria-live="polite"
-        >
-          <div
-            class="flex justify-between items-center px-4 py-2 border-b border-[var(--ep-border-color-lighter)] text-[13px] font-semibold text-[var(--ep-text-color-secondary)]"
-          >
-            <span>{{ t("mcpService.tool.previewTextResult") }}</span>
-            <el-button size="small" text :icon="CopyDocument" @click="copyResult">
-              {{ t("common.copy") }}
-            </el-button>
+        <div ref="resultRef" v-if="result" aria-live="polite">
+          <div class="mb-1.5 flex items-center justify-between gap-3">
+            <span class="text-xs text-[var(--ep-text-color-secondary)]">
+              {{ t("mcpService.tool.previewTextResult") }}
+            </span>
+            <CopyButton
+              :text="result"
+              :label="t('common.copyNamed', { name: t('mcpService.tool.previewTextResult') })"
+            />
           </div>
-          <div
-            class="bg-[var(--ep-fill-color)] border border-[var(--ep-border-color)] rounded-md px-4 py-3 max-h-60 overflow-y-auto"
-          >
-            <pre
-              class="m-0 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-all text-[var(--ep-text-color-regular)]"
-              >{{ result }}</pre>
-          </div>
+          <pre
+            class="m-0 max-h-60 overflow-y-auto whitespace-pre-wrap break-all rounded-[var(--radius-control)] border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-lighter)] px-4 py-3 font-mono text-xs leading-relaxed text-[var(--ep-text-color-regular)]"
+            >{{ result }}</pre>
         </div>
       </div>
     </div>

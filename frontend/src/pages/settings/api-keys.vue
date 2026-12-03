@@ -155,175 +155,170 @@ onMounted(loadKeys);
 </script>
 
 <template>
-  <ListPageShell :title="t('apiKeys.title')" :description="t('apiKeys.subtitle')">
-    <template #actions>
+  <DataTableShell
+    :total="matchedKeys.length"
+    :page="page"
+    :page-size="pageSize"
+    :loading="loading"
+    @page-change="changePage"
+    @page-size-change="changePageSize"
+  >
+    <template #toolbar>
+      <ListToolbar
+        v-model="keyword"
+        :placeholder="t('apiKeys.searchPlaceholder')"
+        @search="searchKeys"
+        @clear="searchKeys"
+      />
+    </template>
+    <template #toolbarActions>
       <el-button type="primary" :icon="Plus" :disabled="!canCreateApiKey" @click="openCreate">
         {{ t("apiKeys.create") }}
       </el-button>
     </template>
+    <el-table :data="visibleKeys" class="console-responsive-table console-list-table w-full">
+      <el-table-column prop="name" :label="t('apiKeys.name')" min-width="160">
+        <template #default="{ row }">
+          <span class="font-medium text-[var(--ep-text-color-primary)]" :title="row.name">{{
+            row.name
+          }}</span>
+        </template>
+      </el-table-column>
 
-    <DataTableShell
-      :total="matchedKeys.length"
-      :page="page"
-      :page-size="pageSize"
-      :loading="loading"
-      @page-change="changePage"
-      @page-size-change="changePageSize"
-    >
-      <template #toolbar>
-        <ListToolbar
-          v-model="keyword"
-          :placeholder="t('apiKeys.searchPlaceholder')"
-          @search="searchKeys"
-          @clear="searchKeys"
-        />
-      </template>
-      <el-table :data="visibleKeys" class="console-responsive-table console-list-table w-full">
-        <el-table-column prop="name" :label="t('apiKeys.name')" min-width="160">
-          <template #default="{ row }">
-            <span class="font-medium text-[var(--ep-text-color-primary)]" :title="row.name">{{
-              row.name
-            }}</span>
+      <el-table-column prop="key_mask" :label="t('apiKeys.key')" min-width="180">
+        <template #default="{ row }">
+          <ListCellText :value="row.key_mask" mono />
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('apiKeys.createdAt')" min-width="160">
+        <template #default="{ row }">
+          {{ formatDateTime(row.created_at) }}
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('apiKeys.lastUsed')" min-width="160">
+        <template #default="{ row }">
+          {{ row.last_used_at ? formatDateTime(row.last_used_at) : "-" }}
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('apiKeys.expiresAt')" min-width="160">
+        <template #default="{ row }">
+          <StatusBadge v-if="row.expires_at === null">{{ t("apiKeys.never") }}</StatusBadge>
+          <StatusBadge v-else-if="isExpired(row.expires_at)" tone="danger">
+            {{ t("apiKeys.expired") }}
+          </StatusBadge>
+          <template v-else>
+            {{ formatDateTime(row.expires_at) }}
           </template>
-        </el-table-column>
+        </template>
+      </el-table-column>
 
-        <el-table-column prop="key_mask" :label="t('apiKeys.key')" min-width="180">
-          <template #default="{ row }">
-            <ListCellText :value="row.key_mask" mono />
-          </template>
-        </el-table-column>
-
-        <el-table-column :label="t('apiKeys.createdAt')" min-width="160">
-          <template #default="{ row }">
-            {{ formatDateTime(row.created_at) }}
-          </template>
-        </el-table-column>
-
-        <el-table-column :label="t('apiKeys.lastUsed')" min-width="160">
-          <template #default="{ row }">
-            {{ row.last_used_at ? formatDateTime(row.last_used_at) : "-" }}
-          </template>
-        </el-table-column>
-
-        <el-table-column :label="t('apiKeys.expiresAt')" min-width="160">
-          <template #default="{ row }">
-            <el-tag v-if="row.expires_at === null" type="info" size="small" effect="plain">
-              {{ t("apiKeys.never") }}
-            </el-tag>
-            <el-tag v-else-if="isExpired(row.expires_at)" type="danger" size="small" effect="light">
-              {{ t("apiKeys.expired") }}
-            </el-tag>
-            <template v-else>
-              {{ formatDateTime(row.expires_at) }}
-            </template>
-          </template>
-        </el-table-column>
-
-        <!-- @vue-generic {ApiKey} -->
-        <el-table-column
-          class-name="console-action-column"
-          fixed="right"
-          :label="t('common.actions')"
-          width="84"
-          align="right"
-        >
-          <template #default="{ row }">
-            <ListRowActions
-              :actions="[
-                {
-                  label: t('common.delete'),
-                  run: () => removeKey(row),
-                  inline: true,
-                  danger: true,
-                },
-              ]"
-            />
-          </template>
-        </el-table-column>
-
-        <template #empty>
-          <el-empty
-            :description="t(appliedKeyword ? 'common.noSearchResults' : 'apiKeys.emptyList')"
+      <!-- @vue-generic {ApiKey} -->
+      <el-table-column
+        class-name="console-action-column"
+        fixed="right"
+        :label="t('common.actions')"
+        width="84"
+        align="right"
+      >
+        <template #default="{ row }">
+          <ListRowActions
+            :actions="[
+              {
+                label: t('common.delete'),
+                run: () => removeKey(row),
+                inline: true,
+                danger: true,
+              },
+            ]"
           />
         </template>
-      </el-table>
-    </DataTableShell>
+      </el-table-column>
 
-    <el-dialog
-      v-model="dialogVisible"
-      :title="t('apiKeys.create')"
-      width="520px"
-      :close-on-click-modal="false"
-      destroy-on-close
-    >
-      <el-form
-        ref="formRef"
-        :model="createForm"
-        :rules="rules"
-        label-position="top"
-        @submit.prevent="submitCreate"
-      >
-        <el-form-item :label="t('apiKeys.name')" prop="name">
-          <el-input
-            v-model="createForm.name"
-            :placeholder="t('common.placeholder.name')"
-            maxlength="64"
-            show-word-limit
-          />
-        </el-form-item>
-
-        <el-form-item :label="t('apiKeys.expiresInDaysLabel')">
-          <el-select v-model="createForm.expiresInDays" class="w-full">
-            <el-option :label="t('apiKeys.never')" :value="NEVER_EXPIRES" />
-            <el-option :label="t('apiKeys.days7')" :value="7" />
-            <el-option :label="t('apiKeys.days30')" :value="30" />
-            <el-option :label="t('apiKeys.days90')" :value="90" />
-            <el-option :label="t('apiKeys.days180')" :value="180" />
-            <el-option :label="t('apiKeys.days365')" :value="365" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button @click="dialogVisible = false">{{ t("common.cancel") }}</el-button>
-          <el-button type="primary" :loading="creating" @click="submitCreate">
-            {{ t("common.confirm") }}
-          </el-button>
-        </div>
+      <template #empty>
+        <el-empty
+          :description="t(appliedKeyword ? 'common.noSearchResults' : 'apiKeys.emptyList')"
+        />
       </template>
-    </el-dialog>
+    </el-table>
+  </DataTableShell>
 
-    <el-dialog
-      v-model="createdKeyDialog"
-      :title="t('apiKeys.createdTitle')"
-      width="560px"
-      :close-on-click-modal="false"
+  <el-dialog
+    v-model="dialogVisible"
+    :title="t('apiKeys.create')"
+    width="520px"
+    :close-on-click-modal="false"
+    destroy-on-close
+  >
+    <el-form
+      ref="formRef"
+      :model="createForm"
+      :rules="rules"
+      label-position="top"
+      @submit.prevent="submitCreate"
     >
-      <p class="mb-4 text-sm text-[var(--ep-color-warning)]">{{ t("apiKeys.showOnceWarning") }}</p>
+      <el-form-item :label="t('apiKeys.name')" prop="name">
+        <el-input
+          v-model="createForm.name"
+          :placeholder="t('common.placeholder.name')"
+          maxlength="64"
+          show-word-limit
+        />
+      </el-form-item>
 
-      <div class="space-y-3">
-        <label class="block text-xs font-medium text-[var(--ep-text-color-secondary)]">
-          {{ t("apiKeys.key") }}
-        </label>
-        <el-input :model-value="createdKey?.key" readonly size="large" class="font-mono">
-          <template #append>
-            <el-button type="primary" :icon="DocumentCopy" @click="copyText(createdKey?.key || '')">
-              {{ t("common.copy") }}
-            </el-button>
-          </template>
-        </el-input>
+      <el-form-item :label="t('apiKeys.expiresInDaysLabel')">
+        <el-select v-model="createForm.expiresInDays" class="w-full">
+          <el-option :label="t('apiKeys.never')" :value="NEVER_EXPIRES" />
+          <el-option :label="t('apiKeys.days7')" :value="7" />
+          <el-option :label="t('apiKeys.days30')" :value="30" />
+          <el-option :label="t('apiKeys.days90')" :value="90" />
+          <el-option :label="t('apiKeys.days180')" :value="180" />
+          <el-option :label="t('apiKeys.days365')" :value="365" />
+        </el-select>
+      </el-form-item>
+    </el-form>
+
+    <template #footer>
+      <div class="dialog-footer">
+        <el-button @click="dialogVisible = false">{{ t("common.cancel") }}</el-button>
+        <el-button type="primary" :loading="creating" @click="submitCreate">
+          {{ t("common.confirm") }}
+        </el-button>
       </div>
+    </template>
+  </el-dialog>
 
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button type="primary" @click="createdKey = null">
-            {{ t("common.confirm") }}
+  <el-dialog
+    v-model="createdKeyDialog"
+    :title="t('apiKeys.createdTitle')"
+    width="560px"
+    :close-on-click-modal="false"
+  >
+    <p class="mb-4 text-sm text-[var(--ep-color-warning)]">{{ t("apiKeys.showOnceWarning") }}</p>
+
+    <div class="space-y-3">
+      <label class="block text-xs font-medium text-[var(--ep-text-color-secondary)]">
+        {{ t("apiKeys.key") }}
+      </label>
+      <el-input :model-value="createdKey?.key" readonly size="large" class="font-mono">
+        <template #append>
+          <el-button type="primary" :icon="DocumentCopy" @click="copyText(createdKey?.key || '')">
+            {{ t("common.copy") }}
           </el-button>
-        </div>
-      </template>
-    </el-dialog>
-  </ListPageShell>
+        </template>
+      </el-input>
+    </div>
+
+    <template #footer>
+      <div class="dialog-footer">
+        <el-button type="primary" @click="createdKey = null">
+          {{ t("common.confirm") }}
+        </el-button>
+      </div>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped>

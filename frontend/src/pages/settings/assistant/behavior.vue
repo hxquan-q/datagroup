@@ -11,7 +11,6 @@ import {
 } from "~/api/assistantChat";
 import { useAssistantSettingsMessages } from "~/components/settings/assistant/assistantSettingsMessages";
 import { useAssistantConfiguration } from "~/components/settings/assistant/useAssistantConfiguration";
-import type { SegmentedTabItem } from "~/components/common/SegmentedTabs.vue";
 
 interface BehaviorForm {
   systemPrompt: string;
@@ -26,10 +25,6 @@ const settingsT = useAssistantSettingsMessages();
 const { useResource, refreshConfiguration, report } = useAssistantConfiguration();
 
 const activeScope = ref<AssistantBehaviorScope>("chat");
-const scopeTabs = computed<SegmentedTabItem[]>(() => [
-  { key: "chat", label: settingsT("scopeChat") },
-  { key: "platform", label: settingsT("scopePlatform") },
-]);
 const scopeModel = computed<string>({
   get: () => activeScope.value,
   set: (value) => {
@@ -163,34 +158,29 @@ async function saveBehavior() {
       <el-button @click="currentQuery.refetch()">{{ t("common.refresh") }}</el-button>
     </el-empty>
 
-    <section
+    <PageSection
       v-else-if="form"
-      class="console-card w-full"
-      aria-labelledby="assistant-behavior-title"
+      :title="activeScope === 'platform' ? settingsT('scopePlatform') : settingsT('scopeChat')"
+      :description="
+        activeScope === 'platform' ? settingsT('scopePlatformHint') : settingsT('scopeChatHint')
+      "
     >
-      <div class="flex flex-wrap items-start justify-between gap-4">
-        <div class="min-w-0">
-          <h2 id="assistant-behavior-title" class="m-0 text-lg font-bold">
-            {{ activeScope === "platform" ? settingsT("scopePlatform") : settingsT("scopeChat") }}
-          </h2>
-          <p class="m-0 mt-1 text-[13px] text-[var(--ep-text-color-secondary)]">
-            {{
-              activeScope === "platform"
-                ? settingsT("scopePlatformHint")
-                : settingsT("scopeChatHint")
-            }}
-          </p>
-        </div>
-        <div class="shrink-0">
-          <SegmentedTabs v-model="scopeModel" :tabs="scopeTabs" />
-        </div>
-      </div>
+      <template #actions>
+        <el-radio-group
+          v-model="scopeModel"
+          size="small"
+          :aria-label="t('assistantSettings.tab_behavior')"
+        >
+          <el-radio-button value="chat">{{ settingsT("scopeChat") }}</el-radio-button>
+          <el-radio-button value="platform">{{ settingsT("scopePlatform") }}</el-radio-button>
+        </el-radio-group>
+      </template>
 
       <el-form
         ref="behavior-form"
         :model="form"
         :rules="rules"
-        class="flex flex-col gap-4"
+        class="flex max-w-[760px] flex-col gap-4"
         label-position="top"
         :disabled="saving"
         @submit.prevent="saveBehavior"
@@ -272,15 +262,12 @@ async function saveBehavior() {
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3">
+        <FormActionBar class="!mt-0" :dirty="dirty">
           <el-button type="primary" native-type="submit" :disabled="!dirty" :loading="saving">{{
             t("common.save")
           }}</el-button>
-          <span v-if="dirty" class="text-[13px] font-medium text-[var(--ep-color-warning)]">{{
-            t("common.unsavedChanges")
-          }}</span>
-        </div>
+        </FormActionBar>
       </el-form>
-    </section>
+    </PageSection>
   </div>
 </template>

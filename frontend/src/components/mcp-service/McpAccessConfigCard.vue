@@ -2,10 +2,7 @@
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { ElMessage } from "element-plus";
-import { Info as InfoFilled } from "@lucide/vue";
-import { ArrowRight, Copy } from "@lucide/vue";
-import { copyToClipboard } from "~/utils/clipboard";
+import { ArrowRight } from "@lucide/vue";
 import type { McpServiceVO } from "~/api/mcp-service";
 
 const props = defineProps<{
@@ -55,113 +52,98 @@ const jsonConfigSnippet = computed(() => {
   return JSON.stringify(configObj, null, 2);
 });
 
-const handleCopy = async (text: string, successMessage?: string) => {
-  if (!text) return;
-  const success = await copyToClipboard(text);
-  if (success) {
-    ElMessage.success(successMessage || t("common.copySuccess"));
-  } else {
-    ElMessage.error(t("common.copyFailed"));
-  }
-};
-
 const goToApiKeys = () => {
   router.push("/settings/api-keys");
 };
 </script>
 
 <template>
-  <aside class="mcp-access-card console-card justify-between">
-    <div class="flex flex-col gap-4">
-      <div class="flex flex-col gap-2">
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <h2 class="console-card-title">
-            {{ t("mcpService.accessConfig.endpointTitle") }}
-          </h2>
-          <div class="flex items-center gap-2 flex-wrap">
-            <span
-              class="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--ep-fill-color-light)] text-[var(--ep-text-color-secondary)] border border-[var(--ep-border-color-lighter)]"
-            >
-              Streamable HTTP
-            </span>
-            <span
-              class="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--ep-fill-color-light)] text-[var(--ep-text-color-secondary)] border border-[var(--ep-border-color-lighter)]"
-            >
-              Version 2025-11-25
-            </span>
-            <span
-              v-if="service?.status === 'DRAFT'"
-              class="text-[11px] text-[var(--ep-color-warning)] flex items-center gap-1 font-medium"
-            >
-              <el-icon><InfoFilled /></el-icon>
-              {{ t("mcpService.notPublished") }}
-            </span>
-          </div>
-        </div>
-
-        <div
-          class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[var(--ep-fill-color-lighter)] border border-[var(--ep-border-color-lighter)] min-w-0"
-        >
-          <span
-            class="font-mono text-xs text-[var(--ep-text-color-primary)] truncate select-text"
-            :title="endpointUrl"
-          >
-            {{ endpointUrl || t("mcpService.notPublished") }}
-          </span>
-          <el-button
-            v-if="endpointUsable"
-            link
-            :icon="Copy"
-            :aria-label="t('mcpService.accessConfig.copyEndpoint')"
-            class="copy-icon-button !p-1 text-[var(--ep-color-primary)] hover:opacity-80 shrink-0"
-            @click="handleCopy(endpointUrl)"
-          />
-        </div>
-      </div>
-
-      <div class="flex flex-col gap-2">
-        <div class="flex items-center gap-1.5">
-          <span class="text-sm text-[var(--ep-text-color-regular)]">
-            {{ t("mcpService.accessConfig.configTitle") }}
-          </span>
-        </div>
-
-        <p v-if="configStateHint" class="text-sm text-[var(--ep-text-color-secondary)]">
-          {{ configStateHint }}
-        </p>
-        <div v-else-if="jsonConfigSnippet" class="relative group">
-          <pre
-            tabindex="0"
-            class="m-0 font-mono text-xs text-[var(--ep-text-color-primary)] whitespace-pre overflow-x-auto leading-relaxed select-text rounded-lg bg-[var(--ep-fill-color-light)] border border-[var(--ep-border-color-lighter)] p-3.5 pr-10"
-            >{{ jsonConfigSnippet }}</pre>
-          <el-button
-            link
-            :icon="Copy"
-            :aria-label="t('mcpService.accessConfig.copyConfig')"
-            class="copy-icon-button !absolute top-2 right-2 !p-1.5 !h-auto text-[var(--ep-text-color-placeholder)] hover:text-[var(--ep-color-primary)] hover:bg-[var(--ep-bg-color)] rounded transition-all"
-            @click="handleCopy(jsonConfigSnippet, t('mcpService.accessConfig.copySuccess'))"
-          />
-        </div>
-      </div>
-    </div>
-
-    <div class="mt-4 pt-4 border-t border-[var(--ep-border-color-lighter)] flex items-center">
-      <el-button
-        type="primary"
-        link
-        :icon="ArrowRight"
-        class="!p-0 !h-auto text-xs"
-        @click="goToApiKeys"
-      >
+  <PageSection :title="t('mcpService.accessConfig.title')">
+    <template #actions>
+      <el-button type="primary" link @click="goToApiKeys">
         {{ t("mcpService.accessConfig.manageApiKeys") }}
+        <ArrowRight :size="14" :stroke-width="1.75" class="ml-1" aria-hidden="true" />
       </el-button>
+    </template>
+
+    <div class="access-label-row">
+      <span class="access-label">{{ t("mcpService.accessConfig.endpointTitle") }}</span>
+      <span class="flex flex-wrap gap-1.5">
+        <StatusBadge>Streamable HTTP</StatusBadge>
+        <StatusBadge>Version 2025-11-25</StatusBadge>
+      </span>
     </div>
-  </aside>
+    <div class="access-endpoint">
+      <span class="min-w-0 truncate font-mono text-xs" :title="endpointUrl">
+        {{ endpointUrl || t("mcpService.notPublished") }}
+      </span>
+      <CopyButton
+        v-if="endpointUsable"
+        :text="endpointUrl"
+        :label="t('mcpService.accessConfig.copyEndpoint')"
+      />
+    </div>
+
+    <div class="access-label-row mt-4">
+      <span class="access-label">{{ t("mcpService.accessConfig.configTitle") }}</span>
+      <CopyButton
+        v-if="!configStateHint && jsonConfigSnippet"
+        :text="jsonConfigSnippet"
+        :label="t('mcpService.accessConfig.copyConfig')"
+      />
+    </div>
+    <p v-if="configStateHint" class="access-hint">{{ configStateHint }}</p>
+    <pre v-else-if="jsonConfigSnippet" tabindex="0" class="access-code">{{
+      jsonConfigSnippet
+    }}</pre>
+  </PageSection>
 </template>
 
 <style scoped>
-.mcp-access-card :deep(.el-button .el-icon svg) {
-  width: 16px;
-  height: 16px;
+.access-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 6px;
+}
+
+.access-label {
+  color: var(--ep-text-color-secondary);
+  font-size: var(--font-size-support);
+}
+
+.access-endpoint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--ep-border-color-lighter);
+  border-radius: var(--radius-control);
+  background: var(--ep-fill-color-lighter);
+  color: var(--ep-text-color-primary);
+}
+
+.access-hint {
+  margin: 0;
+  color: var(--ep-text-color-secondary);
+  font-size: 13px;
+}
+
+.access-code {
+  margin: 0;
+  overflow-x: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--ep-border-color-lighter);
+  border-radius: var(--radius-control);
+  background: var(--ep-fill-color-lighter);
+  color: var(--ep-text-color-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre;
 }
 </style>

@@ -110,7 +110,7 @@ const handleDialogSaved = () => {
           class="search-input"
           :prefix-icon="Search"
         />
-        <span class="total">
+        <span class="text-xs text-[var(--ep-text-color-secondary)]">
           {{ t("mcpService.tool.totalCount", { count: props.tools.length }) }}
           <template v-if="searchQuery"
             >，{{ t("mcpService.tool.matchCount", { count: filteredTools.length }) }}</template
@@ -118,7 +118,7 @@ const handleDialogSaved = () => {
         </span>
       </div>
       <template #actions>
-        <el-button type="primary" :icon="Plus" @click="handleCreate">
+        <el-button :icon="Plus" @click="handleCreate">
           {{ t("mcpService.tool.addCustom") }}
         </el-button>
       </template>
@@ -141,15 +141,13 @@ const handleDialogSaved = () => {
               tool.title || tool.name
             }}</span>
             <ListCellText :value="tool.name" mono />
-            <el-tag size="small" type="info" class="shrink-0">{{
-              t("mcpService.tool.type.PARAMETERIZED_SQL")
-            }}</el-tag>
+            <StatusBadge>{{ t("mcpService.tool.type.PARAMETERIZED_SQL") }}</StatusBadge>
           </div>
           <p class="console-card-description" :title="tool.description">{{ tool.description }}</p>
 
           <div
             v-if="tool.config"
-            class="console-cell-scroll mt-2 text-xs custom-meta-color"
+            class="console-cell-scroll mt-2 text-xs text-[var(--ep-text-color-secondary)]"
             tabindex="0"
             :aria-label="t('common.detail')"
           >
@@ -160,7 +158,7 @@ const handleDialogSaved = () => {
                 (tool.config as any).data_source_id
               }}
             </span>
-            <span class="meta-divider">|</span>
+            <span class="text-[var(--ep-border-color)]">|</span>
             <span class="flex items-center gap-1">
               {{
                 t("mcpService.tool.paramCount", {
@@ -174,30 +172,26 @@ const handleDialogSaved = () => {
         <div class="console-card-actions">
           <el-button
             link
-            class="tool-action-button"
+            type="primary"
+            :icon="Pencil"
             :aria-label="t('common.edit')"
             @click="handleEdit(tool)"
-          >
-            <Pencil :size="16" />
-          </el-button>
+          />
           <el-button
             link
-            class="tool-action-button action-delete"
+            type="danger"
+            :icon="Trash2"
             :aria-label="t('common.delete')"
             @click="handleDelete(tool)"
-          >
-            <Trash2 :size="16" />
-          </el-button>
+          />
           <el-button
             link
-            class="tool-action-button"
-            :class="{ 'icon-disabled': !tool.enabled }"
+            type="primary"
+            :icon="Play"
             :disabled="!tool.enabled"
             :aria-label="t('common.test')"
             @click="openTest(tool)"
-          >
-            <Play :size="16" />
-          </el-button>
+          />
           <el-switch :model-value="tool.enabled" @change="handleToggle(tool)" />
         </div>
       </div>
@@ -224,56 +218,5 @@ const handleDialogSaved = () => {
 .search-input {
   flex: 1 1 180px;
   min-width: 0;
-}
-.total {
-  font-size: 13px;
-  color: var(--ep-text-color-secondary);
-}
-.custom-meta-color {
-  color: var(--ep-text-color-secondary);
-}
-.meta-divider {
-  color: var(--ep-border-color);
-}
-.confirm-badge {
-  color: var(--ep-color-warning);
-}
-.tool-action-button {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 6px;
-  color: var(--ep-text-color-secondary);
-  transition:
-    color 0.15s,
-    background-color 0.15s;
-}
-
-.tool-action-button :deep(svg) {
-  width: 16px;
-  height: 16px;
-}
-
-.tool-action-button:hover {
-  color: var(--ep-color-primary);
-  background: var(--ep-color-primary-light-9);
-}
-
-.tool-action-button:focus-visible {
-  outline: 2px solid var(--ep-color-primary);
-  outline-offset: 2px;
-}
-
-.tool-action-button.icon-disabled,
-.tool-action-button.icon-disabled:hover {
-  cursor: not-allowed;
-  color: var(--ep-text-color-placeholder);
-  background: transparent;
-  opacity: 0.45;
-}
-
-.action-delete:hover {
-  color: var(--ep-color-danger);
-  background: var(--ep-color-danger-light-9);
 }
 </style>

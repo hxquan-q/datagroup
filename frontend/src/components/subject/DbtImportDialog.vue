@@ -164,22 +164,16 @@ async function apply() {
         <el-button :icon="Upload" :disabled="busy" @click="input?.click()">{{
           t("dbtImport.chooseFile")
         }}</el-button>
-        <el-button
-          type="primary"
-          :loading="previewing"
-          :disabled="busy || !yaml.trim()"
-          @click="inspect"
-        >
+        <el-button :loading="previewing" :disabled="busy || !yaml.trim()" @click="inspect">
           {{ t("dbtImport.preview") }}
         </el-button>
       </div>
-      <template v-if="preview">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-base font-semibold">{{ t("dbtImport.preview") }}</h3>
-          <p class="text-xs text-[var(--ep-text-color-secondary)]">
+      <PageSection v-if="preview" :level="3" :title="t('dbtImport.preview')">
+        <template #actions>
+          <span class="text-[var(--ep-text-color-secondary)]">
             {{ t("dbtImport.counts", counts) }}
-          </p>
-        </div>
+          </span>
+        </template>
         <el-table
           :data="preview.items"
           class="console-responsive-table console-list-table"
@@ -212,14 +206,17 @@ async function apply() {
           <!-- @vue-generic {DbtImportItem} -->
           <el-table-column :label="t('dbtImport.status')" min-width="108">
             <template #default="{ row }">
-              <el-tag
-                :type="
-                  row.status === 'NEW' ? 'success' : row.status === 'CONFLICT' ? 'danger' : 'info'
+              <StatusBadge
+                :tone="
+                  row.status === 'NEW'
+                    ? 'success'
+                    : row.status === 'CONFLICT'
+                      ? 'danger'
+                      : 'neutral'
                 "
-                size="small"
               >
                 {{ t(`dbtImport.statuses.${row.status}`) }}
-              </el-tag>
+              </StatusBadge>
             </template>
           </el-table-column>
           <!-- @vue-generic {DbtImportItem} -->
@@ -260,7 +257,7 @@ async function apply() {
             </template>
           </el-table-column>
         </el-table>
-      </template>
+      </PageSection>
     </div>
     <template #footer>
       <el-button :disabled="applying" @click="visible = false">{{ t("common.cancel") }}</el-button>

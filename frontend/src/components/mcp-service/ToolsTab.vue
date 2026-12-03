@@ -36,26 +36,26 @@ onMounted(loadTools);
 </script>
 
 <template>
-  <div v-loading="loading" class="flex flex-col gap-4">
-    <!-- Sub Tabs -->
-    <div class="sub-tabs flex items-center gap-6 w-full">
-      <button
-        class="sub-tab"
-        :class="{ active: activeSubTab === 'prebuilt' }"
-        @click="activeSubTab = 'prebuilt'"
-      >
-        {{ t("mcpService.tool.prebuiltTitle") }}
-        <span class="count">{{ prebuiltTools.length }}</span>
-      </button>
-      <button
-        class="sub-tab"
-        :class="{ active: activeSubTab === 'custom' }"
-        @click="activeSubTab = 'custom'"
-      >
-        {{ t("mcpService.tool.customTitle") }}
-        <span class="count">{{ customTools.length }}</span>
-      </button>
-    </div>
+  <PageSection
+    v-loading="loading"
+    :title="
+      activeSubTab === 'prebuilt'
+        ? t('mcpService.tool.prebuiltTitle')
+        : t('mcpService.tool.customTitle')
+    "
+  >
+    <template #actions>
+      <el-radio-group v-model="activeSubTab" size="small" :aria-label="t('mcpService.tab.tools')">
+        <el-radio-button value="prebuilt">
+          {{ t("mcpService.tool.prebuiltTitle") }}
+          <span class="ml-1 tabular-nums">{{ prebuiltTools.length }}</span>
+        </el-radio-button>
+        <el-radio-button value="custom">
+          {{ t("mcpService.tool.customTitle") }}
+          <span class="ml-1 tabular-nums">{{ customTools.length }}</span>
+        </el-radio-button>
+      </el-radio-group>
+    </template>
 
     <PrebuiltToolList
       v-if="activeSubTab === 'prebuilt'"
@@ -70,59 +70,5 @@ onMounted(loadTools);
       :service-id="props.serviceId"
       @refresh="handleListRefresh"
     />
-  </div>
+  </PageSection>
 </template>
-
-<style scoped>
-.sub-tabs {
-  display: flex;
-  gap: 24px;
-  width: 100%;
-  border-bottom: 1px solid var(--ep-border-color-lighter);
-}
-
-.sub-tab {
-  padding: 0 4px 10px;
-  margin-bottom: -1px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ep-text-color-secondary);
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
-  transition:
-    color 0.2s,
-    border-color 0.2s;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.sub-tab:hover {
-  color: var(--ep-text-color-primary);
-}
-
-.sub-tab.active {
-  color: var(--ep-color-primary);
-  border-bottom-color: var(--ep-color-primary);
-}
-
-.count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 20px;
-  min-width: 20px;
-  padding: 0 6px;
-  border-radius: 10px;
-  font-size: 12px;
-  background: var(--ep-fill-color);
-  color: var(--ep-text-color-secondary);
-}
-
-.sub-tab.active .count {
-  background: var(--ep-color-primary-light-9);
-  color: var(--ep-color-primary);
-}
-</style>

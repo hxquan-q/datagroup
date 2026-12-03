@@ -151,21 +151,20 @@ useEventBus(assistantWorkspaceChange).on(loadMetrics);
         <el-button @click="dbtImportVisible = true">{{ t("dbtImport.title") }}</el-button>
         <el-button :icon="Plus" @click="openCreate">{{ t("metric.createButton") }}</el-button>
       </template>
-      <el-table :data="metrics" class="console-responsive-table console-list-table w-full">
-        <el-table-column prop="code" :label="t('metric.code')" min-width="115">
+      <el-table
+        :data="metrics"
+        :row-class-name="({ row }) => (route.query.metric === row.id ? 'current-row' : '')"
+        class="console-responsive-table console-list-table w-full"
+      >
+        <!-- @vue-generic {MetricVO} -->
+        <el-table-column prop="name" :label="t('common.name')" min-width="240">
           <template #default="{ row }">
-            <ListCellText :value="row.code" mono />
-          </template>
-        </el-table-column>
-        <el-table-column prop="name" :label="t('common.name')" min-width="120">
-          <template #default="{ row }">
-            <RouterLink
+            <ListIdentityCell
+              :label="row.name"
+              :identifier="row.code"
+              :current="route.query.metric === row.id"
               :to="{ path: route.path, query: { ...route.query, metric: row.id } }"
-              :aria-current="route.query.metric === row.id ? 'true' : undefined"
-              class="text-[var(--brand-primary)] hover:underline aria-[current=true]:font-semibold"
-            >
-              <ListCellText :value="row.name" />
-            </RouterLink>
+            />
           </template>
         </el-table-column>
         <el-table-column

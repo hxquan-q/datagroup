@@ -7,6 +7,7 @@ import type { McpServiceVO } from "~/api/mcp-service";
 import { getMcpUsageStats, type McpUsageStatsVO } from "~/api/mcp-usage";
 import { mcpUsageKeys } from "~/api/query-keys";
 import SparklineChart from "~/components/common/SparklineChart.vue";
+import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { toTrendSparkPoints } from "~/utils/usage-stats";
 
 const props = defineProps<{
@@ -49,15 +50,22 @@ function trendColor(index: number): string {
 }
 
 function statusLabel(status: string): string {
-  const key = `mcpService.status.${status.toLowerCase()}`;
-  const label = t(key);
-  return label === key ? status : label;
+  switch (status) {
+    case "DRAFT":
+      return t("mcpService.status.draft");
+    case "PUBLISHED":
+      return t("mcpService.status.published");
+    case "DISABLED":
+      return t("mcpService.status.disabled");
+    default:
+      return status;
+  }
 }
 
-function statusColor(status: string): string {
-  if (status === "PUBLISHED") return "var(--ep-color-success)";
-  if (status === "DISABLED") return "var(--ep-text-color-placeholder)";
-  return "var(--ep-color-warning)";
+function statusTone(status: string): StatusTone {
+  if (status === "PUBLISHED") return "success";
+  if (status === "DISABLED") return "warning";
+  return "neutral";
 }
 
 function endpointText(service: McpServiceVO): string {
@@ -147,13 +155,13 @@ const emptyDescription = computed(() =>
           endpointText(service)
         }}</span>
         <span class="card-meta">
-          <span :style="{ color: statusColor(service.status) }">{{
-            statusLabel(service.status)
-          }}</span>
-          <template v-if="statsOf(index)">
-            · {{ t("mcpService.stats.successRate") }}
+          <StatusBadge :tone="statusTone(service.status)" dot>
+            {{ statusLabel(service.status) }}
+          </StatusBadge>
+          <span v-if="statsOf(index)">
+            {{ t("mcpService.stats.successRate") }}
             {{ Math.round(statsOf(index)?.success_rate ?? 0) }}%
-          </template>
+          </span>
         </span>
       </p>
     </article>
@@ -244,7 +252,7 @@ const emptyDescription = computed(() =>
   background: transparent;
   color: var(--ep-text-color-placeholder);
   cursor: pointer;
-  font-size: 10px;
+  font-size: var(--font-size-support);
   line-height: 1.2;
   text-decoration: underline dotted;
   text-underline-offset: 2px;
@@ -253,7 +261,7 @@ const emptyDescription = computed(() =>
 .card-trend-caption:focus-visible {
   outline: 2px solid var(--ep-color-primary);
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: var(--radius-control);
 }
 
 .card-trend-table-wrap {
@@ -264,7 +272,7 @@ const emptyDescription = computed(() =>
 .card-trend-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--font-size-support);
 }
 
 .card-trend-table th,
@@ -306,7 +314,7 @@ const emptyDescription = computed(() =>
   display: inline-block;
   width: 54px;
   height: 34px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--ep-fill-color);
 }
 
@@ -314,7 +322,7 @@ const emptyDescription = computed(() =>
   margin: 8px 0 0;
   overflow: hidden;
   color: var(--ep-text-color-secondary);
-  font-size: 13px;
+  font-size: var(--font-size-body);
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -323,7 +331,7 @@ const emptyDescription = computed(() =>
 .card-desc {
   margin: 10px 0 12px;
   color: var(--ep-text-color-regular);
-  font-size: 13px;
+  font-size: var(--font-size-body);
   line-height: 1.65;
 }
 
@@ -335,10 +343,13 @@ const emptyDescription = computed(() =>
 }
 
 .card-meta {
-  display: block;
-  margin-top: 2px;
-  color: var(--ep-text-color-placeholder);
-  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+  color: var(--ep-text-color-secondary);
+  font-size: var(--font-size-support);
 }
 
 .card-empty {
