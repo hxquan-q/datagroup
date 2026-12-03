@@ -24,13 +24,10 @@ const activeTab = computed({
 </script>
 
 <template>
-  <div class="list-page table-page">
-    <header class="page-heading">
-      <h1>{{ t("settings.nav.title") }}</h1>
-    </header>
+  <ListPageShell :title="t('settings.nav.title')">
     <nav :aria-label="t('settings.nav.title')">
       <SegmentedTabs v-model="activeTab" :tabs="tabs" variant="page" />
     </nav>
     <RouterView />
-  </div>
+  </ListPageShell>
 </template>
