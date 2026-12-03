@@ -138,6 +138,7 @@ Shape and elevation:
 - Motion uses `--xiaoai-motion` and respects `prefers-reduced-motion`.
 - Tables use flat rows with 1px dividers; ESLint rejects `stripe` on `el-table`.
 - Put static sizes in Tailwind classes; ESLint rejects static `style` attributes. Bound `:style` stays for computed sizes and positions.
+- Element Plus styles sit outside Tailwind's layers and win over plain utilities, so widths on Element Plus controls need the `!` suffix (`w-30!`).
 
 ## 6. Core Component Patterns
 
