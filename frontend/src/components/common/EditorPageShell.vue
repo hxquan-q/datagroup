@@ -78,11 +78,6 @@ const cancel = () => (props.creating ? router.replace(props.back) : router.push(
   height: 100%;
 }
 
-.editor-page :deep(.detail-shell-title-row h1) {
-  font-size: 24px;
-  letter-spacing: -0.02em;
-}
-
 .editor-workbench {
   display: flex;
   flex: 1;
