@@ -432,11 +432,7 @@ watch(
       >
         <template #toolbar>
           <div class="toolbar-fields">
-            <el-select
-              v-model="statusFilter"
-              style="width: 120px"
-              @change="handleStatusFilterChange"
-            >
+            <el-select v-model="statusFilter" class="w-30!" @change="handleStatusFilterChange">
               <el-option :label="t('mcpService.stats.statusAll')" value="all" />
               <el-option :label="t('mcpService.stats.statusSuccess')" value="true" />
               <el-option :label="t('mcpService.stats.statusFailed')" value="false" />
@@ -445,7 +441,7 @@ watch(
             <el-input
               v-model="toolFilter"
               clearable
-              style="width: 180px"
+              class="w-45!"
               :placeholder="t('mcpService.stats.toolFilterPlaceholder')"
               @keyup.enter="handleFilterChange"
               @clear="handleFilterChange"

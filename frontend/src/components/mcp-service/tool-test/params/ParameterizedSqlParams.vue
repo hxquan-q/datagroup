@@ -57,7 +57,7 @@ defineExpose({
     class="ds-readonly flex items-center gap-2 py-2.5 px-3.5 bg-[var(--ep-fill-color-lighter)] border border-[var(--ep-border-color-lighter)] rounded-lg mb-5"
   >
     <span class="text-xs text-[var(--ep-text-color-secondary)]">{{ t("common.dataSource") }}</span>
-    <span class="text-[13px] font-semibold text-[var(--ep-text-color-primary)]">{{
+    <span class="text-body font-semibold text-[var(--ep-text-color-primary)]">{{
       dsNameMap[(tool.config as any).data_source_id] || (tool.config as any).data_source_id
     }}</span>
   </div>

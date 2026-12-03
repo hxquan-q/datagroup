@@ -193,17 +193,16 @@ function confirmBatch() {
       >
         <div class="mb-3 flex items-center justify-between">
           <div class="font-semibold">{{ t("relation.inspector") }}</div>
-          <el-tag
+          <StatusBadge
             v-if="selectedEdge"
-            :type="
+            :tone="
               selectedEdge.kind === 'physical'
                 ? 'success'
                 : selectedEdge.kind === 'confirmed'
                   ? 'primary'
                   : 'warning'
             "
-            size="small"
-            >{{ t(`relation.graphKind.${selectedEdge.kind}`) }}</el-tag
+            >{{ t(`relation.graphKind.${selectedEdge.kind}`) }}</StatusBadge
           >
         </div>
         <template v-if="selectedEdge">

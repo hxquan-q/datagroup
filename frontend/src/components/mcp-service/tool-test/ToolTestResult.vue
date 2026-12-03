@@ -58,7 +58,7 @@ const errorAdvice = computed(() => {
     <!-- Result -->
     <template v-if="response">
       <div
-        class="result-header flex justify-between items-center text-[13px] font-semibold text-[var(--ep-text-color-primary)] mb-3"
+        class="result-header flex justify-between items-center text-body font-semibold text-[var(--ep-text-color-primary)] mb-3"
       >
         <span>{{ t("mcpService.toolTest.result") }}</span>
         <span class="text-xs font-normal text-[var(--ep-text-color-placeholder)]">{{

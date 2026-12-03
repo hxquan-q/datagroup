@@ -85,6 +85,8 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
   max-width: 100%;
   min-width: 0;
   height: auto;
+  /* el-button 的 line-height 是 1，截断时会裁掉下划线等下伸部分 */
+  line-height: 20px;
 }
 
 .identity-link {

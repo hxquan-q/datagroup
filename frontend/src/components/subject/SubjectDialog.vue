@@ -265,7 +265,7 @@ const handleCancel = () => {
           filterable
           remote
           :remote-method="onSearchDatasources"
-          style="width: 100%"
+          class="w-full"
         >
           <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
         </el-select>

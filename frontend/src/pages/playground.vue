@@ -24,24 +24,22 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="list-page h-full">
-    <header class="page-heading">
-      <div>
-        <h1>{{ t("playground.pageTitle") }}</h1>
-        <p>{{ t("playground.pageSubtitle") }}</p>
-      </div>
-      <div class="heading-actions">
-        <el-select
-          v-if="services.length > 0"
-          v-model="selectedServiceId"
-          class="!w-full md:!w-[260px]"
-          :aria-label="t('playground.pickService')"
-          :placeholder="t('playground.pickService')"
-        >
-          <el-option v-for="svc in services" :key="svc.id" :value="svc.id" :label="svc.name" />
-        </el-select>
-      </div>
-    </header>
+  <ListPageShell
+    :title="t('playground.pageTitle')"
+    :description="t('playground.pageSubtitle')"
+    class="h-full"
+  >
+    <template #actions>
+      <el-select
+        v-if="services.length > 0"
+        v-model="selectedServiceId"
+        class="!w-full md:!w-[260px]"
+        :aria-label="t('playground.pickService')"
+        :placeholder="t('playground.pickService')"
+      >
+        <el-option v-for="svc in services" :key="svc.id" :value="svc.id" :label="svc.name" />
+      </el-select>
+    </template>
 
     <div
       v-loading="loading"
@@ -57,5 +55,5 @@ onMounted(async () => {
         :service-id="selectedServiceId"
       />
     </div>
-  </div>
+  </ListPageShell>
 </template>

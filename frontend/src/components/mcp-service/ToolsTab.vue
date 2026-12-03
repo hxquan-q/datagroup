@@ -13,7 +13,6 @@ const emit = defineEmits<{ (e: "refresh"): void }>();
 const loading = ref(false);
 const prebuiltTools = ref<McpToolVO[]>([]);
 const customTools = ref<McpToolVO[]>([]);
-const activeSubTab = ref<"prebuilt" | "custom">("prebuilt");
 
 const loadTools = async () => {
   try {
@@ -36,39 +35,22 @@ onMounted(loadTools);
 </script>
 
 <template>
-  <PageSection
-    v-loading="loading"
-    :title="
-      activeSubTab === 'prebuilt'
-        ? t('mcpService.tool.prebuiltTitle')
-        : t('mcpService.tool.customTitle')
-    "
-  >
-    <template #actions>
-      <el-radio-group v-model="activeSubTab" size="small" :aria-label="t('mcpService.tab.tools')">
-        <el-radio-button value="prebuilt">
-          {{ t("mcpService.tool.prebuiltTitle") }}
-          <span class="ml-1 tabular-nums">{{ prebuiltTools.length }}</span>
-        </el-radio-button>
-        <el-radio-button value="custom">
-          {{ t("mcpService.tool.customTitle") }}
-          <span class="ml-1 tabular-nums">{{ customTools.length }}</span>
-        </el-radio-button>
-      </el-radio-group>
-    </template>
+  <!-- 内置和自定义工具上下排列：标签页里不再套第二层切换 -->
+  <div v-loading="loading">
+    <PageSection :title="t('mcpService.tool.prebuiltTitle')">
+      <PrebuiltToolList
+        :tools="prebuiltTools"
+        :service-id="props.serviceId"
+        @refresh="handleListRefresh"
+      />
+    </PageSection>
 
-    <PrebuiltToolList
-      v-if="activeSubTab === 'prebuilt'"
-      :tools="prebuiltTools"
-      :service-id="props.serviceId"
-      @refresh="handleListRefresh"
-    />
-
-    <CustomToolList
-      v-else
-      :tools="customTools"
-      :service-id="props.serviceId"
-      @refresh="handleListRefresh"
-    />
-  </PageSection>
+    <PageSection :title="t('mcpService.tool.customTitle')">
+      <CustomToolList
+        :tools="customTools"
+        :service-id="props.serviceId"
+        @refresh="handleListRefresh"
+      />
+    </PageSection>
+  </div>
 </template>

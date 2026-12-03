@@ -154,7 +154,6 @@ const statusText = computed(() => {
               :data="firstResult.rows"
               class="console-responsive-table console-list-table"
               max-height="360"
-              stripe
             >
               <el-table-column
                 v-for="(col, ci) in firstResult.columns"

@@ -198,7 +198,7 @@ async function runRegression() {
               <ul class="space-y-2">
                 <li v-for="service in publishing.services" :key="service.id">
                   <el-button class="max-w-full" @click="openService(service)">
-                    <span class="truncate" :title="service.name">{{ service.name }}</span>
+                    <span class="truncate leading-5" :title="service.name">{{ service.name }}</span>
                   </el-button>
                 </li>
               </ul>

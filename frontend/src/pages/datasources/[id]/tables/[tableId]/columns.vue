@@ -645,11 +645,7 @@ onMounted(async () => {
 <template>
   <ListPageShell>
     <template #heading>
-      <DetailPageShell
-        :breadcrumbs="breadcrumbs"
-        :title="t('tableInfo.columnSettings')"
-        :description="tableName"
-      >
+      <DetailPageShell :breadcrumbs="breadcrumbs" :title="tableName">
         <template #meta>
           <span>{{ t("common.dataSource") }}: {{ datasourceName || datasourceId }}</span>
           <span v-if="tableSchema">{{ t("common.schema") }}: {{ tableSchema }}</span>
@@ -928,7 +924,6 @@ onMounted(async () => {
         >
           <el-table
             :data="displayedColumnValues"
-            stripe
             class="console-responsive-table console-list-table w-full"
             :max-height="tableMaxHeight"
           >

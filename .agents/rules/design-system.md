@@ -93,6 +93,8 @@ Rules:
 - Use sentence hierarchy through weight and color, not excessive uppercase text. Uppercase is reserved for small eyebrows/labels.
 - Technical endpoints, IDs, and SQL fragments use monospace.
 - Long text truncates in tables and cards; never overflow the shell.
+- In Tailwind classes use `text-body` for 13px body text and `text-xs` for 12px supporting text. Arbitrary sizes such as `text-[13px]` are rejected by ESLint (`vue/no-restricted-class`).
+- When text truncates with `overflow: hidden`, give it a line-height above the font size (for example 20px for 13–14px text) so descenders such as `_` are not clipped.
 
 ## 5. Spacing, Radius, and Elevation
 
@@ -110,8 +112,11 @@ Spacing uses the Tailwind 4px scale. Typical values:
 Shape and elevation:
 
 - Controls and tags use `4px`; cards, dialogs and panels use `6px`. Use the same tokens on the homepage.
-- Use flat surfaces and 1px dividers; do not nest cards. No `rounded-xl` or `rounded-2xl` on product surfaces.
+- Use flat surfaces and 1px dividers; do not nest cards. No `rounded-xl` or `rounded-2xl` on product surfaces (ESLint rejects `rounded-xl` and larger).
 - Only overlays may use shadows. Do not use `shadow-md` or `shadow-lg` on in-flow surfaces.
+- Tables use flat rows with 1px dividers; ESLint rejects `stripe` on `el-table`.
+- Put static sizes in Tailwind classes; ESLint rejects static `style` attributes. Bound `:style` stays for computed sizes and positions.
+- Element Plus styles sit outside Tailwind's layers and win over plain utilities, so widths on Element Plus controls need the `!` suffix (`w-30!`).
 
 ## 6. Core Component Patterns
 

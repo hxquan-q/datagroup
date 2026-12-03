@@ -52,7 +52,7 @@ const statusLabel = (status: string) => {
 
 <template>
   <div ref="tableContainer" class="min-h-0 min-w-0 flex-1">
-    <el-table :data="data" stripe class="console-responsive-table console-list-table w-full">
+    <el-table :data="data" class="console-responsive-table console-list-table w-full">
       <!-- @vue-generic {McpServiceVO} -->
       <el-table-column prop="name" :label="t('mcpService.serviceName')" min-width="250">
         <template #default="{ row }">

@@ -281,6 +281,8 @@ function goToDocs() {
 .header-crumb {
   display: block;
   max-width: 176px;
+  /* 截断需要 overflow: hidden；行高等于字号时会把下划线等下伸部分裁掉 */
+  line-height: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

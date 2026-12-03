@@ -465,14 +465,14 @@ function openSettings() {
             <el-button v-if="historyFailed" link type="primary" @click="loadHistory">{{
               t("common.refresh")
             }}</el-button>
-            <div v-else-if="!conversations.length" class="p-4 text-[13px] text-muted-foreground">
+            <div v-else-if="!conversations.length" class="p-4 text-body text-muted-foreground">
               {{ t("assistantChat.noSessions") }}
             </div>
             <div v-for="item in conversations" :key="item.id" class="history-row">
               <button
                 type="button"
                 :disabled="busy || loading"
-                class="cursor-pointer flex-1 truncate text-left text-[13px]"
+                class="cursor-pointer flex-1 truncate text-left text-body"
                 :aria-current="current === item.id ? 'true' : undefined"
                 @click="openConversation(item.id)"
               >
@@ -543,7 +543,7 @@ function openSettings() {
                     <Sparkles :size="20" class="text-[var(--ep-color-primary)]" />
                   </div>
                   <p class="text-sm font-semibold">{{ t("assistantChat.platformEmptyTitle") }}</p>
-                  <p class="text-[13px] text-muted-foreground leading-relaxed max-w-[300px]">
+                  <p class="text-body text-muted-foreground leading-relaxed max-w-[300px]">
                     {{ t("assistantChat.platformEmpty") }}
                   </p>
                 </div>
