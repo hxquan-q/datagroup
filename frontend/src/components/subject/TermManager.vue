@@ -658,7 +658,9 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
                   class="semantic-entity-tag"
                 >
                   <Link2 class="semantic-entity-link-icon" :size="11" />
-                  <span class="truncate">{{ getRelationDisplayText(rel) }}</span>
+                  <span class="truncate" :title="getRelationDisplayText(rel)">{{
+                    getRelationDisplayText(rel)
+                  }}</span>
                 </el-tag>
 
                 <template v-if="getTermRelations(row).length > 0">
@@ -730,7 +732,7 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
         <!-- @vue-generic {TermVO} -->
         <el-table-column
           class-name="console-action-column"
-          :fixed="compactActions ? 'right' : false"
+          fixed="right"
           :label="t('common.actions')"
           :width="compactActions ? 76 : 192"
           align="right"

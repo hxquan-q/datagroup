@@ -175,7 +175,7 @@ class AssistantConversationServiceTest {
         var session = service.create("alice").id();
         var otherSession = service.create("alice").id();
         var turn = service.start("alice", session, "Find yield", false, null, null, TIMEOUT);
-        var trace = new AssistantTrace("Checking the catalog", List.of());
+        var trace = new AssistantTrace("Checking the catalog", List.of(), null);
         var result = service.finish("alice", turn, new ChatReply("Found it", List.of(), true, AssistantArtifacts.EMPTY, trace));
         var reply = result.turn().replyId();
         assertThat(result.turn().trace()).isEqualTo(trace);

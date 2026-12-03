@@ -169,7 +169,7 @@ function confirmBatch() {
         >
           <Background :gap="18" :size="1" color="var(--stroke-strong)" />
           <MiniMap pannable zoomable class="relation-minimap" />
-          <Controls position="bottom-right" />
+          <Controls position="bottom-left" />
           <template #node-table="{ data }">
             <RelationTableNode
               :data="nodeData(data)"

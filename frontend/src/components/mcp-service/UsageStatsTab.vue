@@ -333,6 +333,9 @@ watch(
 
 <template>
   <div class="flex flex-col gap-6">
+    <p class="text-xs text-[var(--ep-text-color-secondary)]">
+      {{ t("mcpService.stats.scopeNote") }}
+    </p>
     <!-- Top Row: Metric Overview Cards -->
     <div v-loading="statsLoading" class="console-card-grid [--console-card-column:168px]">
       <div class="console-card">

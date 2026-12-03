@@ -103,7 +103,7 @@ onBeforeRouteLeave((to) => {
 });
 
 function setForm(record: AssistantSettingsVO) {
-  const defaultRounds = activeScope.value === "platform" ? 8 : 6;
+  const defaultRounds = activeScope.value === "platform" ? 8 : 10;
   const next = {
     systemPrompt: record.system_prompt ?? "",
     maxRounds: record.max_rounds ?? defaultRounds,

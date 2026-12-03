@@ -14,10 +14,10 @@ XIAOAI natively provides the official **`dati-ops`** operational skill compliant
 
 Before using `dati-ops`, obtain an API Key and ideally export it as an environment variable:
 
-1. **Generate API Key**: Log in to XIAOAI, click **User Avatar -> API Key Management** in the top right, and click "New API Key";
+1. **Generate API Key**: Log in to XIAOAI, click **User Avatar → API Keys** in the top right, and click **Create API Key**. Administrators can also manage keys in **System Settings → API Keys**. A key is shown only once when it is created, so save it right away;
 2. **Configure Connection (Recommended)**: Export the environment variables in your terminal or shell profile (`~/.zshrc`, `~/.bashrc`, or workspace `.env`):
    ```bash
-   export XIAOAI_BASE_URL="http://localhost:8085"  # XIAOAI backend URL (default: http://localhost:8085)
+   export XIAOAI_BASE_URL="http://localhost:8085"  # XIAOAI URL; default port 8085, use your actual address if the port was changed
    export XIAOAI_API_KEY="sk_your_api_key_here"    # Your generated API Key
    ```
    When environment variables are set, the Agent will automatically read them without needing you to pass credentials in every conversation.
@@ -45,24 +45,25 @@ If you prefer configuring via the graphical interface, follow this standard work
 
 ### 1. Connect Data Source & Metadata Extraction
 
-Go to the **Data Sources** page and click **Create Data Source**:
+Open **Data Sources** in the left navigation and click **New Data Source**:
 
-1. Fill in connection details (MySQL, PostgreSQL, ClickHouse, Doris, etc.) and click **Test Connection**;
-2. Save, then click **Add Tables** in the data source detail page to batch import physical tables;
-3. Click **Sync Columns** on imported tables to fetch the latest table schema.
+1. Choose the database type (MySQL, MariaDB, PostgreSQL, ClickHouse, or Apache Doris), enter the JDBC URL, username, and password, and click **Test Connection**;
+2. Save, then click **Manage Tables** on the data source row and click **Add Tables** to batch import physical tables;
+3. When the database schema changes, click **Sync Columns** to fetch the latest definitions; **Sync History** shows the result of each sync. Click **Columns** on a table to review and govern its fields.
 
-::: tip Core Concept: Why extract enum values?
+::: tip Core Concept: Why extract values from the database?
 LLMs cannot reliably guess business enums from raw column names (like `status`, `pay_type`).
-Clicking **Extract Values** on enum columns enables XIAOAI to inspect distinct values and record business mappings (e.g., `1 -> Pending`, `2 -> Completed`), drastically improving NL2SQL accuracy during semantic retrieval.
+Open a table's **Columns**, switch to the **Value Matching** tab of an enum column, and click **Extract from Database**. XIAOAI inspects distinct values and records business mappings (e.g., `1 -> Pending`, `2 -> Completed`), drastically improving NL2SQL accuracy during semantic retrieval.
 :::
 
 ### 2. Model Business Subjects & Terms
 
-Go to the **Subjects** page and click **Create Subject**:
+Open **Data Subjects** in the left navigation and click **New Subject**:
 
 1. **Create Subject**: Select the associated data source, enter the subject name (e.g., "E-Commerce Analytics", "Financial Reconciliation"), and write a description;
-2. **Add Tables (Narrow Down Scope)**: In the subject detail page under "Tables", click **Add Tables** to select only the core business tables relevant to this subject (e.g., selecting only `orders` and `order_items`);
-3. **Define Terms & Relations**: In the "Terms" tab, click **New Term**, enter business terms or metrics (e.g., `GMV`, `Average Order Value`, `Active Users`), and link them to tables or specific fields (so matching terms return relevant schemas).
+2. **Add Tables (Narrow Down Scope)**: On the subject detail page, open the **Linked Tables** tab and click **Add Table** to select only the core business tables relevant to this subject (e.g., selecting only `orders` and `order_items`);
+3. **Define Terms & Relations**: Open the **Business Terms** tab, click **Add Term**, enter business terms or metrics (e.g., `GMV`, `Average Order Value`, `Active Users`), and link them to tables or specific fields (so matching terms return relevant schemas);
+4. **Define Metrics & Table Relations (as needed)**: Define metric logic under **Metrics** for `query_metric` and `inspect_metric`, declare joins under **Table Relations**, and keep regression cases under **Validation Cases** so they can run before publishing.
 
 ::: tip Core Concept: Why use subjects for "table scoping" and "semantic modeling"?
 - **Precise Table Scoping**: An enterprise data source typically contains dozens or hundreds of tables (logs, system tables, sensitive tables). Exposing the entire database directly to an LLM consumes massive Prompt Tokens and leads to table-selection hallucinations. Subjects narrow down the scope to only the tables needed for a specific analytics domain, saving cost and increasing accuracy;
@@ -71,33 +72,39 @@ Go to the **Subjects** page and click **Create Subject**:
 
 ### 3. Build & Publish MCP Service
 
-Go to the **MCP Services** page and click **New Service**:
+Open **MCP Services** in the left navigation and click **New Service**:
 
-1. **Basic Info**: Enter a service name and unique `service_code` (used as the MCP endpoint URL path);
-2. **Configure Data Scope**: Select the data sources and subjects accessible by this service;
+1. **Basic Info**: Enter a unique service code (used as the MCP endpoint URL path), a name, and a description;
+2. **Configure Data Scope**: Click **Add Data Scope** and choose the data sources or subjects this service may access. At least one is required;
 3. **Configure Tools**:
-   - **Prebuilt Tools**: Enable `inspect_schema` (metadata inspection) and `execute_sql` (safe read-only SQL execution);
+   - **Prebuilt Tools**: These 9 read-only tools are enabled by default and can be turned off:
+     - Semantic retrieval: Metadata Search `search_tables_and_terms`, Table Schema `get_table_schema`, List Tables & Terms `list_tables_and_terms`, Semantic Search `search_semantics`
+     - Metric query: Query Metric `query_metric`, Inspect Metric `inspect_metric`
+     - SQL execution: Execute SQL `execute_sql`, Execute Query Batch `execute_query_batch`, Get Sample Data `get_sample_data`
+   - **Metadata Write Tools**: Update Table Metadata `update_table_metadata`, Update Column Metadata `update_column_metadata`, and Upsert Business Term `upsert_business_term` are off by default. Enable them only when agents should write metadata back;
    - **Custom Parameterized Tools**: Write template-driven parameterized SQL using context variables like `{{user_id}}` to prevent unauthorized cross-tenant data access;
-4. **Publish**: Click **Publish** to deploy the service.
+4. **Publish**: Click **Publish**. After editing a published service, click **Publish Changes**. Click **Disable** to stop serving it.
 
 ::: tip Core Concept: Data Scope Isolation & Version Snapshots
 - **Data Scope Isolation**: An MCP service can strictly access only data sources and subjects explicitly authorized in its scope. Unauthorized tables remain completely invisible to agents.
 - **Drafts & Version Snapshots**: Edits take place in draft mode without affecting production; clicking "Publish Changes" creates an immutable snapshot that takes effect immediately, with one-click rollback support.
+- **Tool tests use the draft**: Tool tests on the service detail page run against the current draft, while external MCP clients use the published snapshot. A metric or term you just added in a subject shows up in tests, but clients see it only after **Publish Changes**.
 :::
 
 ### 4. Connect from Agent Clients
 
-XIAOAI exposes endpoints using the standard **Model Context Protocol (Streamable HTTP)**. Once published, you can copy the client JSON config directly from the **Access Configuration Card** on the service detail page.
+XIAOAI exposes endpoints using the standard **Model Context Protocol (Streamable HTTP)**. Once published, open the **Access Config** card on the service detail page: click the copy icon to the right of the **Service Endpoint** address to get the endpoint URL, or the copy icon at the top right of the **JSON Config** code block to get the client JSON config. Always use the endpoint copied there.
 
 #### Client Configuration Example
 
-For **OpenCode**, **Claude Code**, or **Cursor**, add the service to your MCP config:
+For **OpenCode**, **Claude Code**, or **Cursor**, add the service to your MCP config (service code `order-analysis`, platform at the default `http://localhost:8085`):
 
 ```json
 {
   "mcpServers": {
-    "dati-order-service": {
+    "order-analysis": {
       "url": "http://localhost:8085/order-analysis/mcp",
+      "type": "streamable-http",
       "headers": {
         "Authorization": "Bearer <YOUR_API_KEY>"
       }
@@ -107,7 +114,7 @@ For **OpenCode**, **Claude Code**, or **Cursor**, add the service to your MCP co
 ```
 
 ::: tip API Key Credential
-Replace `<YOUR_API_KEY>` with your actual token. You can generate one via **Manage API Keys** at the bottom of the access card, or by clicking **User Avatar -> API Key Management** in the top right.
+Replace `<YOUR_API_KEY>` with your actual token. You can generate one via **Manage API Keys** on the **Access Config** card, or by clicking **User Avatar → API Keys** in the top right.
 :::
 
 Once configured, the agent will automatically discover tools for schema retrieval and data querying during conversations.

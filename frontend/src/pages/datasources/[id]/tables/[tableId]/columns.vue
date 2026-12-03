@@ -658,6 +658,9 @@ onMounted(async () => {
     </template>
 
     <SegmentedTabs v-model="section" :tabs="sections" />
+    <p v-if="section === 'values'" class="text-xs leading-5 text-[var(--ep-text-color-secondary)]">
+      {{ t("column.valueMatchingHint") }}
+    </p>
 
     <!-- 列表 -->
     <DataTableShell
@@ -747,7 +750,9 @@ onMounted(async () => {
               :before-change="() => handleBeforeToggle(row)"
               @change="(val: string | number | boolean) => handleToggleValueMatching(row, val)"
             />
-            <span v-else class="text-[var(--ep-text-color-placeholder)]">-</span>
+            <el-tooltip v-else :content="t('column.valueMatchingUnsupported')" placement="top">
+              <span class="cursor-help text-[var(--ep-text-color-placeholder)]">-</span>
+            </el-tooltip>
           </template>
         </el-table-column>
 
@@ -836,6 +841,8 @@ onMounted(async () => {
           <el-input
             v-model="currentColumn.description"
             :placeholder="t('column.enterDescription')"
+            type="textarea"
+            :autosize="{ minRows: 3, maxRows: 10 }"
           />
         </el-form-item>
 

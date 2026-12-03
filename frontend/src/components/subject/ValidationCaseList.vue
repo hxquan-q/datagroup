@@ -631,21 +631,21 @@ onMounted(() => {
           class="console-responsive-table console-list-table w-full"
         >
           <!-- @vue-generic {ValidationCaseVO} -->
-          <el-table-column prop="name" :label="t('common.name')" min-width="240">
+          <el-table-column prop="name" :label="t('common.name')" min-width="110">
             <template #default="{ row }">
               <ListIdentityCell :label="row.name" @open="openDetail(row)" />
             </template>
           </el-table-column>
-          <el-table-column prop="question" :label="t('validation.question')" min-width="240">
+          <el-table-column prop="question" :label="t('validation.question')" min-width="120">
             <template #default="{ row }"><ListCellText :value="row.question" /></template>
           </el-table-column>
-          <el-table-column :label="t('validation.metric')" min-width="180">
+          <el-table-column :label="t('validation.metric')" min-width="130">
             <template #default="{ row }"
               ><ListCellText :value="metricLabel(row.metric_id)"
             /></template>
           </el-table-column>
           <!-- @vue-generic {ValidationCaseVO} -->
-          <el-table-column :label="t('validation.status')" width="155" align="center">
+          <el-table-column :label="t('validation.status')" width="145" align="center">
             <template #default="{ row }">
               <div class="flex flex-wrap items-center justify-center gap-1.5">
                 <StatusBadge :tone="statusTone(row.last_status)">{{
@@ -660,7 +660,7 @@ onMounted(() => {
               </div>
             </template>
           </el-table-column>
-          <el-table-column :label="t('validation.lastRunAt')" width="165">
+          <el-table-column :label="t('validation.lastRunAt')" width="150">
             <template #default="{ row }">{{
               row.last_run_at ? formatDateTime(row.last_run_at) : "-"
             }}</template>
@@ -668,7 +668,7 @@ onMounted(() => {
           <el-table-column
             v-if="!compactColumns"
             :label="t('validation.lastMessage')"
-            min-width="210"
+            min-width="100"
           >
             <template #default="{ row }"
               ><ListCellText :value="row.last_message || '-'"
@@ -679,7 +679,7 @@ onMounted(() => {
             class-name="console-action-column"
             fixed="right"
             :label="t('common.actions')"
-            :width="compactActions ? 76 : 230"
+            :width="compactActions ? 76 : 190"
           >
             <template #default="{ row }">
               <ListRowActions
@@ -696,7 +696,6 @@ onMounted(() => {
                     label: t('common.edit'),
                     run: () => openEdit(row),
                     disabled: resultRestricted(row),
-                    inline: true,
                   },
                   { label: t('common.delete'), run: () => removeCase(row), danger: true },
                 ]"

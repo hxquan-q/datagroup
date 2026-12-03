@@ -16,17 +16,17 @@ Expand **Process** on any response to inspect tool calls and status. Query resul
 
 Editing an earlier question or regenerating an answer replaces that turn. If later turns exist, confirmation is requested before removing them. Already-applied business configuration changes remain intact.
 
-## Platform Assistant (Floating Bubble)
+## Platform Assistant (Header Button)
 
-Click the **Platform Assistant** floating bubble in the bottom-right corner (draggable across the viewport with persisted position) to configure the platform from any page:
+Click the ✨ **Platform Assistant** button in the top header, or press `⌘K` (`Ctrl+K` on Windows), to open the assistant panel on the right. Drag the panel's left edge to resize it. The entry is hidden on the Experience Chat page and the login page. The Platform Assistant can help with:
 
 - **Read-only inspection**: List accessible data sources, search tables by data source, subject, or alias, inspect table columns and primary/unique/foreign keys, and list subject table relations. Administrators can also inspect configured model providers and models (API keys are never exposed).
 - **Governed configuration proposals**: Import data dictionaries and draft natural-language proposals to create or update subjects, create or delete business terms and table relations, update column descriptions and aliases, or add model providers and models (admin only).
-- **Explicit confirmation**: Every write is presented as a proposal card and takes effect only after you explicitly confirm it in the UI.
+- **Explicit confirmation**: Every write is presented as a proposal card. It is validated and saved only after you confirm it in the UI; nothing changes before that.
 
 ## Configure Providers & Behavior
 
-Administrators can open **System Settings → AI Assistant**:
+Administrators can open **System Settings → AI Assistant** (page title: **AI Assistant Settings**):
 
-- **Model Providers**: Manage OpenAI-compatible providers and their child models in unified provider cards—test connections, discover or add models, toggle availability, set the system default model, and configure `reasoning_effort` levels. Experience Chat and Platform Assistant share this catalog.
-- **Assistant Behavior**: Use the top-right switcher on the card to configure **Experience Chat** and **Platform Assistant** independently—including system prompts, maximum tool rounds, timeouts, slash commands, and governed MCP query switches.
+- **Providers**: Manage OpenAI-compatible providers and their child models in unified provider cards—test connections, discover or add models, toggle availability, set the system default model, and configure `reasoning_effort` levels. Experience Chat and Platform Assistant share this catalog.
+- **Behavior**: Use the switcher in the top-right corner of the card to configure **Experience Chat** and **Platform Assistant** independently—including the custom system prompt, max tool rounds, timeout (seconds), quick commands, and governed MCP query switches.

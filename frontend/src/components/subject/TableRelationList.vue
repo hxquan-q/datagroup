@@ -28,7 +28,7 @@ import { tableRelationLabel } from "./conceptGraphLogic";
 
 const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -59,6 +59,8 @@ const tableOptions = computed(() =>
   tables.value.map((table) => ({ label: table.name, value: table.id })),
 );
 const cardinalityOptions = ["MANY_TO_ONE", "ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_MANY"];
+const cardinalityLabel = (value: string) =>
+  te(`ontology.cardinalities.${value}`) ? t(`ontology.cardinalities.${value}`) : value;
 
 function refreshAll() {
   void queryClient.invalidateQueries({ queryKey: relationColumnKeys.subject(props.subjectId) });
@@ -366,7 +368,7 @@ onMounted(() => {
           class="console-responsive-table console-list-table w-full"
         >
           <!-- @vue-generic {TableRelationVO} -->
-          <el-table-column :label="t('relation.factTable')" min-width="240">
+          <el-table-column :label="t('relation.factTable')" min-width="190">
             <template #default="{ row }">
               <ListIdentityCell
                 :label="row.fact_table_name || row.fact_table_id"
@@ -376,7 +378,7 @@ onMounted(() => {
             </template>
           </el-table-column>
           <!-- @vue-generic {TableRelationVO} -->
-          <el-table-column :label="t('relation.dimensionTable')" min-width="240">
+          <el-table-column :label="t('relation.dimensionTable')" min-width="190">
             <template #default="{ row }">
               <ListIdentityCell
                 :label="row.dimension_table_name || row.dimension_table_id"
@@ -388,18 +390,18 @@ onMounted(() => {
           <el-table-column
             prop="cardinality"
             :label="t('relation.cardinality')"
-            width="140"
+            width="120"
             align="center"
           >
             <template #default="{ row }">
-              <StatusBadge>{{ row.cardinality }}</StatusBadge>
+              <StatusBadge>{{ cardinalityLabel(row.cardinality) }}</StatusBadge>
             </template>
           </el-table-column>
-          <el-table-column prop="owner" :label="t('relation.owner')" width="110" />
-          <el-table-column :label="t('metric.revision')" width="85" align="center">
+          <el-table-column prop="owner" :label="t('relation.owner')" width="100" />
+          <el-table-column :label="t('metric.revision')" width="70" align="center">
             <template #default="{ row }">v{{ row.revision || 1 }}</template>
           </el-table-column>
-          <el-table-column :label="t('common.updatedAt')" width="170">
+          <el-table-column :label="t('common.updatedAt')" width="155">
             <template #default="{ row }">
               <ListCellText :value="row.updated_at ? formatDateTime(row.updated_at) : '-'" />
             </template>
@@ -432,7 +434,7 @@ onMounted(() => {
       <el-dialog
         v-model="recommendVisible"
         :title="t('relation.recommendTitle')"
-        width="min(920px, calc(100vw - 32px))"
+        width="min(1080px, calc(100vw - 32px))"
         destroy-on-close
       >
         <div class="mb-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -458,7 +460,7 @@ onMounted(() => {
           @selection-change="selectedRecommendations = $event"
         >
           <el-table-column type="selection" width="42" />
-          <el-table-column :label="t('relation.factTable')" min-width="170">
+          <el-table-column :label="t('relation.factTable')" min-width="190">
             <template #default="{ row }">
               <div class="font-medium">{{ row.fact_table_name || row.fact_table_id }}</div>
               <div class="font-mono text-xs text-[var(--ep-text-color-secondary)]">
@@ -476,7 +478,7 @@ onMounted(() => {
               </div>
             </template>
           </el-table-column>
-          <el-table-column :label="t('relation.source')" width="105" align="center">
+          <el-table-column :label="t('relation.source')" width="95" align="center">
             <template #default="{ row }">
               <StatusBadge :tone="row.source === 'FOREIGN_KEY' ? 'success' : 'neutral'">{{
                 row.source === "FOREIGN_KEY"
@@ -485,17 +487,17 @@ onMounted(() => {
               }}</StatusBadge>
             </template>
           </el-table-column>
-          <el-table-column :label="t('relation.confidence')" width="105" align="center">
+          <el-table-column :label="t('relation.confidence')" width="85" align="center">
             <template #default="{ row }">
               <StatusBadge :tone="confidenceTone(row.confidence)">{{
                 row.confidence || "-"
               }}</StatusBadge>
             </template>
           </el-table-column>
-          <el-table-column :label="t('relation.score')" width="80" align="center">
+          <el-table-column :label="t('relation.score')" width="70" align="center">
             <template #default="{ row }">{{ row.score ?? "-" }}</template>
           </el-table-column>
-          <el-table-column :label="t('relation.evidence')" min-width="230">
+          <el-table-column :label="t('relation.evidence')" min-width="150">
             <template #default="{ row }">
               <div class="flex flex-wrap gap-1">
                 <StatusBadge v-for="code in row.evidence || []" :key="code">{{
@@ -504,13 +506,13 @@ onMounted(() => {
               </div>
             </template>
           </el-table-column>
-          <el-table-column :label="t('relation.cardinality')" width="155">
+          <el-table-column :label="t('relation.cardinality')" width="145">
             <template #default="{ row }">
               <el-select v-model="row.cardinality" size="small" class="w-full">
                 <el-option
                   v-for="item in cardinalityOptions"
                   :key="item"
-                  :label="item"
+                  :label="cardinalityLabel(item)"
                   :value="item"
                 />
               </el-select>
@@ -521,7 +523,7 @@ onMounted(() => {
             class-name="console-action-column"
             fixed="right"
             :label="t('common.actions')"
-            width="105"
+            width="96"
             align="center"
           >
             <template #default="{ row }">
@@ -617,7 +619,7 @@ onMounted(() => {
                 <el-option
                   v-for="item in cardinalityOptions"
                   :key="item"
-                  :label="item"
+                  :label="cardinalityLabel(item)"
                   :value="item"
                 />
               </el-select>

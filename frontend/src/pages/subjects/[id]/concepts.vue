@@ -263,7 +263,7 @@ async function remove(kind: "concept" | "relation", id: string) {
                     @click="choose(item.id)"
                   >
                     <span class="truncate" :title="item.name">{{ item.name }}</span>
-                    <code class="truncate text-xs text-[var(--ink-secondary)]">{{
+                    <code class="truncate text-xs text-[var(--ink-secondary)]" :title="item.code">{{
                       item.code
                     }}</code>
                   </button>

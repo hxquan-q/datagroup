@@ -11,7 +11,7 @@ import SqlViewer from "~/components/common/editors/SqlViewer.vue";
 import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
 
 const route = useRoute("/mcp-services/[id]/audit");
-const { t } = useI18n();
+const { t, te } = useI18n();
 const page = ref(1);
 const tool = ref("");
 const status = ref("");
@@ -19,6 +19,11 @@ const time = ref<[Date, Date]>();
 const selectedSql = ref<string>();
 type AuditPage = components["schemas"]["PageResponseMcpAuditEvent"];
 const serviceId = computed(() => route.params.id);
+function channelLabel(channel?: string) {
+  if (!channel) return "—";
+  const key = `mcpService.audit.channels.${channel}`;
+  return te(key) ? t(key) : channel;
+}
 watch([tool, status, time, serviceId], () => {
   page.value = 1;
 });
@@ -80,6 +85,9 @@ const { data, isFetching, isError } = useQuery<AuditPage>({
           :start-placeholder="t('mcpService.audit.from')"
           :end-placeholder="t('mcpService.audit.to')"
         />
+        <p class="basis-full text-xs text-[var(--ep-text-color-secondary)]">
+          {{ t("mcpService.audit.scopeNote") }}
+        </p>
       </div>
     </template>
     <el-alert
@@ -103,6 +111,9 @@ const { data, isFetching, isError } = useQuery<AuditPage>({
         min-width="155"
         show-overflow-tooltip
       />
+      <el-table-column :label="t('mcpService.audit.channel')" min-width="120">
+        <template #default="{ row }">{{ channelLabel(row.channel) }}</template>
+      </el-table-column>
       <el-table-column :label="t('mcpService.audit.caller')" min-width="145" show-overflow-tooltip>
         <template #default="{ row }"
           >{{ row.principal_id || "—" }} · {{ row.principal_type }}</template

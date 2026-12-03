@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { useQueryClient } from "@tanstack/vue-query";
+import { ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import {
   listMetadataSyncLogs,
@@ -61,6 +62,19 @@ async function loadLogs() {
 }
 
 async function handleSyncNow() {
+  const confirmed = await ElMessageBox.confirm(
+    t("metadataSync.syncConfirm"),
+    t("metadataSync.syncNow"),
+    {
+      type: "warning",
+      confirmButtonText: t("metadataSync.syncNow"),
+      cancelButtonText: t("common.cancel"),
+    },
+  ).then(
+    () => true,
+    () => false,
+  );
+  if (!confirmed) return;
   syncing.value = true;
   try {
     const result = await triggerMetadataSync(props.datasourceId);
@@ -112,6 +126,9 @@ function changeTypeLabel(changeType: string): string {
       </div>
     </template>
     <div v-loading="loading" class="flex flex-col gap-4">
+      <p class="text-xs leading-5 text-[var(--ep-text-color-secondary)]">
+        {{ t("metadataSync.description") }}
+      </p>
       <el-empty v-if="!loading && logs.length === 0" :description="t('metadataSync.empty')" />
       <div v-for="log in logs" :key="log.id" class="sync-log-entry">
         <div class="sync-log-header">

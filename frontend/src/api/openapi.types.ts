@@ -3520,6 +3520,8 @@ export interface components {
         AssistantTrace: {
             reasoning?: string | null;
             tools?: components["schemas"]["Tool"][];
+            /** @enum {string|null} */
+            completion?: "rounds_exhausted" | "timeout" | null;
         };
         ConversationDetail: {
             conversation?: components["schemas"]["Conversation"];
@@ -3528,6 +3530,7 @@ export interface components {
         QueryReference: {
             id?: string;
             service_id?: string;
+            subject_id?: string;
             arguments?: {
                 [key: string]: unknown;
             };

@@ -413,7 +413,7 @@ onMounted(async () => {
         <!-- @vue-generic {TableInfoVO} -->
         <el-table-column
           class-name="console-action-column"
-          :fixed="compactActions ? 'right' : false"
+          fixed="right"
           :label="t('common.actions')"
           :width="compactActions ? 76 : 203"
           align="right"
@@ -471,6 +471,8 @@ onMounted(async () => {
           <el-input
             v-model="currentTable.description"
             :placeholder="t('common.placeholder.description')"
+            type="textarea"
+            :autosize="{ minRows: 3, maxRows: 10 }"
           />
         </el-form-item>
       </el-form>
@@ -490,6 +492,9 @@ onMounted(async () => {
       width="700px"
       destroy-on-close
     >
+      <p class="mb-4 text-xs leading-5 text-[var(--ep-text-color-secondary)]">
+        {{ t("tableInfo.addTableHint") }}
+      </p>
       <el-form label-width="100px">
         <el-form-item :label="t('common.schema')" required>
           <el-select
@@ -523,7 +528,14 @@ onMounted(async () => {
                     {{ option.comment }}
                   </div>
                 </template>
-                <span class="truncate block">{{ option.label }}</span>
+                <span class="flex min-w-0 items-center gap-2">
+                  <span class="truncate">{{ option.label }}</span>
+                  <span
+                    v-if="option.disabled"
+                    class="shrink-0 text-xs text-[var(--ep-text-color-placeholder)]"
+                    >{{ t("tableInfo.alreadyAdded") }}</span
+                  >
+                </span>
               </el-tooltip>
             </template>
             <template #left-empty>
@@ -540,13 +552,12 @@ onMounted(async () => {
         <el-button @click="addTableDialogVisible = false">
           {{ t("common.cancel") }}
         </el-button>
-        <el-button
-          type="primary"
-          :loading="addTableLoading"
-          :disabled="selectedTables.length === 0"
-          @click="handleBatchAdd"
-        >
-          {{ t("tableInfo.addSelected") }}
+        <el-button type="primary" :loading="addTableLoading" @click="handleBatchAdd">
+          {{
+            selectedTables.length
+              ? t("tableInfo.addSelectedCount", { count: selectedTables.length })
+              : t("tableInfo.addSelected")
+          }}
         </el-button>
       </template>
     </el-dialog>

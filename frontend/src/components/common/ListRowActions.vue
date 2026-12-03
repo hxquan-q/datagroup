@@ -63,8 +63,9 @@ const { t } = useI18n();
   min-width: 32px;
   min-height: var(--ep-component-size-small);
 }
+/* Dropdown items are teleported to the body, so they never carry this component's scope attribute. */
 @media (min-width: 1280px) {
-  .desktop-hidden-action,
+  :global(.ep-dropdown-menu__item.desktop-hidden-action),
   .mobile-menu {
     display: none;
   }

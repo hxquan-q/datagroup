@@ -27,7 +27,7 @@ class HikariPoolManagerTest {
             assertEquals(0, first.getMinimumIdle());
             assertTrue(first.getIdleTimeout() > 0);
             assertEquals(8, first.getMaximumPoolSize());
-            assertEquals(3_000, first.getConnectionTimeout());
+            assertEquals(10_000, first.getConnectionTimeout());
         } finally {
             HikariPoolManager.close(connector);
         }

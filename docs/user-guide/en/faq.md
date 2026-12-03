@@ -5,19 +5,23 @@
 ### Q: Connection test failed?
 
 1. Check if the JDBC connection string is correct
-2. Verify the database is network accessible (use `host.docker.internal` instead of `localhost` if running in Docker)
+2. Verify the database is network accessible (if the platform runs in Docker and the database runs on the host machine, use `host.docker.internal` instead of `localhost`)
 3. Verify username and password
 4. Ensure remote access is enabled on the database
 
 ### Q: Which databases are supported?
 
-Supports 10 mainstream databases including MySQL, PostgreSQL, ClickHouse, and Oracle. More are being added.
+MySQL, MariaDB, PostgreSQL, ClickHouse, and Apache Doris are currently supported.
 
 ## MCP Services
 
 ### Q: Can I modify a published service?
 
 Modifications to a published service are saved as a draft; the live version keeps running. Click "Publish Changes" to create a new snapshot and apply the changes immediately. You can also disable, enable, or roll back to a previous version at any time.
+
+### Q: Tool testing finds a metric, but the MCP client says it does not exist?
+
+Tool testing on the service detail page reads the current draft configuration, while MCP clients access the published snapshot. After creating or editing a metric in a data subject, click "Publish Changes" on the service detail page so clients can find it. Clients can call `search_semantics` first to see the published metrics; when `query_metric` or `inspect_metric` cannot find a metric, the error lists similar or available metrics.
 
 ### Q: What is the MCP endpoint URL format?
 

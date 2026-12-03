@@ -362,6 +362,9 @@ export default {
 
     // 操作
     addTable: "添加表",
+    addTableHint:
+      "从本数据源已添加的表中选择纳入该主题的表。只建立主题关联，不复制数据、不修改源库；已在主题中的表不可重复选择。",
+    alreadyInSubject: "已在主题中",
     removeTable: "移除表",
     addTerm: "添加术语",
     editTerm: "编辑术语",
@@ -766,6 +769,7 @@ export default {
     searchTables: "搜索表或字段",
     noJoinColumns: "暂无参与关联的字段",
     joinColumnCount: "关联字段：{count}",
+    aggregatedEdgeLabel: "{count} 对关联字段",
     showAll: "显示全部表",
     focusedOnly: "只看聚焦邻域",
     graphPhysical: "物理外键",
@@ -856,7 +860,11 @@ export default {
 
   metadataSync: {
     title: "同步历史",
+    description:
+      "同步会按源库最新结构更新本数据源已添加表的列：补充新增列、更新列类型，并移除源库中已不存在的列及其术语关联。已有列的描述、别名和值匹配设置会保留。系统也会定时自动同步。",
     syncNow: "立即同步",
+    syncConfirm:
+      "将读取源库结构并更新本数据源全部已添加表的列。源库中已删除的列会从平台移除，其术语关联一并清除；已有列的描述和别名保留。是否继续？",
     syncFailed: "同步失败",
     empty: "暂无同步记录",
     table: "表",
@@ -883,6 +891,9 @@ export default {
 
     // 特有操作
     addTable: "添加表",
+    addTableHint:
+      "选择要纳入平台治理和问数的源库表。添加时只读取表和列结构，不会修改源库；已添加的表不可重复选择。",
+    alreadyAdded: "已添加",
     syncColumns: "同步列",
     columnSettings: "列配置",
 
@@ -892,6 +903,7 @@ export default {
     selectedTables: "已选表",
     selectAtLeastOne: "请至少选择一个表",
     addSelected: "添加选中表",
+    addSelectedCount: "添加选中表（{count}）",
     emptyList: "暂无表",
     emptySelected: "未选择",
     searchPlaceholder: "搜索表名或注释",
@@ -938,7 +950,9 @@ export default {
     valueMatchingEnabled: "已启用值匹配",
     valueMatchingDisabled: "已禁用值匹配",
     disableValueMatchingConfirm: "禁用值匹配将清除该列已抽取的所有值数据，是否继续？",
-    valueMatchingUnsupported: "当前列类型不支持值匹配",
+    valueMatchingUnsupported: "仅文本类型（char、varchar、text、string 等）的列支持值匹配",
+    valueMatchingHint:
+      "值匹配用于把提问里的说法对应到列的真实取值（如“已完工”对应状态值）。开启后可在“管理值”中从源库只读抽取去重值或手工维护同义词；关闭会删除该列已抽取的值。仅文本类型列支持。",
     manageValues: "管理值",
     manageValuesTitle: "管理值 - {columnName}",
     sampleLimitHint: "最多抽取 {limit} 个去重值",
@@ -1039,8 +1053,9 @@ export default {
     viewToggle: "视图切换",
     viewTable: "表格视图",
     viewCards: "卡片视图",
-    cardTrendCaption: "15 日调用",
+    cardTrendCaption: "按日明细",
     cardTrendCalls: "调用",
+    cardCallsLabel: "近 15 天外部调用",
     createTitle: "创建 MCP 服务",
     status: {
       label: "状态",
@@ -1136,10 +1151,21 @@ export default {
       guardrail: "查询防护",
       empty: "没有符合筛选条件的审计记录。",
       loadError: "无法加载审计记录。",
+      channel: "来源",
+      channels: {
+        MCP_HTTP: "外部 MCP 客户端",
+        WEB_CHAT: "体验对话",
+        TOOL_TEST: "工具测试",
+        PLATFORM_ASSISTANT: "平台助手",
+      },
+      scopeNote:
+        "审计日志记录所有来源的工具执行（外部 MCP 客户端、体验对话、工具测试、平台助手）；用量统计只计外部 MCP 客户端调用，所以两边条数不同。",
     },
     stats: {
       title: "用量统计",
-      totalCalls: "总调用量",
+      scopeNote:
+        "用量统计只计外部 MCP 客户端通过服务地址发起的调用，统计近 15 天；体验对话、工具测试和平台助手的调用只记入审计日志。",
+      totalCalls: "近 15 天调用量",
       todayCalls: "今日调用",
       successRate: "成功率",
       rateHealthy: "正常",
@@ -1360,6 +1386,7 @@ export default {
     },
     toolTest: {
       title: "测试：{name}",
+      draftNotice: "测试使用当前草稿。MCP 客户端使用已发布版本。",
       parameters: "输入参数",
       runTest: "执行测试",
       noParams: "该工具无需输入参数",
@@ -1409,6 +1436,11 @@ export default {
       joinPaths: "关联路径",
       joinPath: "关联",
       exampleInvocation: "示例调用",
+      columnHeader: "列名",
+      typeHeader: "类型",
+      commentHeader: "注释",
+      aliasesHeader: "别名",
+      sampleValuesHeader: "样例值",
       tableName: "表名",
       sampleColumns: "采样列",
       sampleColumnsPlaceholder: "留空预览全部列",
@@ -1416,6 +1448,7 @@ export default {
       batchStatements: "SQL 语句（空行分隔）",
       batchStatementsPlaceholder: "每条 SELECT 用空行分隔，最多 10 条",
       batchStep: "步骤 {index}",
+      batchSummary: "共 {total} 条：成功 {succeeded} 条，失败 {failed} 条",
       maskedHint: "已脱敏列：{columns}",
       required: "必填",
       dimensions: "分组维度",
@@ -1445,6 +1478,8 @@ export default {
       metricStatusFailed: "指标执行失败，请检查 SQL 证据和执行详情",
       keywords: "关键词",
       matchMetrics: "匹配指标",
+      matchRelations: "匹配表关系",
+      emptySemanticCatalog: "未找到匹配的指标或表关系",
       matchTerms: "匹配术语",
       matchSources: "匹配数据源",
       listTablesTitle: "服务数据范围表清单",
