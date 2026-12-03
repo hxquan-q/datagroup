@@ -59,15 +59,13 @@ const { t } = useI18n();
             })
           }}
         </span>
-        <el-tag
+        <StatusBadge
           v-if="r.success && r.type === 'SELECT' && (r as SelectResult).truncated"
-          size="small"
-          type="warning"
-          effect="light"
+          tone="warning"
           class="ml-1.5"
         >
           {{ t("mcpService.toolTest.truncatedTag") }}
-        </el-tag>
+        </StatusBadge>
         <span v-if="r.success && r.type === 'WRITE'" class="ml-auto font-normal">
           {{
             t("mcpService.toolTest.affectedRows", {
@@ -85,7 +83,6 @@ const { t } = useI18n();
             :data="(r as SelectResult).rows"
             class="console-responsive-table console-list-table"
             max-height="360"
-            stripe
           >
             <el-table-column
               v-for="(col, ci) in (r as SelectResult).columns"
@@ -99,7 +96,7 @@ const { t } = useI18n();
         </template>
         <!-- WRITE success -->
         <template v-else-if="r.success && r.type === 'WRITE'">
-          <div class="write-result flex items-center gap-2.5 py-3.5 px-4 text-[13px]">
+          <div class="write-result flex items-center gap-2.5 py-3.5 px-4 text-body">
             {{
               t("mcpService.toolTest.affectedRows", {
                 count: (r as WriteResult).affected_rows,
@@ -110,7 +107,7 @@ const { t } = useI18n();
         <!-- Failed -->
         <template v-else>
           <div
-            class="result-error py-3 px-4 text-[13px] text-[var(--ep-color-danger)] font-mono bg-[var(--ep-color-danger-light-9)]"
+            class="result-error py-3 px-4 text-body text-[var(--ep-color-danger)] font-mono bg-[var(--ep-color-danger-light-9)]"
           >
             {{ (r as any).error_message }}
           </div>

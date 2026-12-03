@@ -28,7 +28,7 @@ const getDbTypeLabel = (type?: string) => {
     >
       <div class="flex items-center gap-2 flex-wrap">
         <span class="font-semibold text-sm">{{ metric.name }}</span>
-        <el-tag size="small" type="primary">{{ metric.code }}</el-tag>
+        <StatusBadge tone="primary" class="font-mono">{{ metric.code }}</StatusBadge>
         <span v-if="metric.owner" class="text-xs text-[var(--ep-text-color-placeholder)]">{{
           metric.owner
         }}</span>
@@ -76,13 +76,11 @@ const getDbTypeLabel = (type?: string) => {
         >
           <div class="flex items-center gap-2 flex-wrap">
             <span class="font-semibold text-sm">{{ ds.name }}</span>
-            <el-tag v-if="ds.db_type" size="small" type="primary">
+            <StatusBadge v-if="ds.db_type" tone="primary">
               {{ getDbTypeLabel(ds.db_type) }}
-            </el-tag>
+            </StatusBadge>
           </div>
-          <el-tag size="small" round
-            >{{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}</el-tag
-          >
+          <StatusBadge>{{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}</StatusBadge>
         </div>
         <div
           v-if="ds.description"
@@ -201,7 +199,7 @@ const getDbTypeLabel = (type?: string) => {
   border-radius: 6px;
   background: var(--ep-bg-color);
   color: var(--ep-text-color-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-support);
   overflow-x: auto;
 }
 </style>
