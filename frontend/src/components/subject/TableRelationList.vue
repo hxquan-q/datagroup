@@ -357,11 +357,7 @@ onMounted(() => {
           loadRelations();
         "
       >
-        <el-table
-          :data="relations"
-          stripe
-          class="console-responsive-table console-list-table w-full"
-        >
+        <el-table :data="relations" class="console-responsive-table console-list-table w-full">
           <!-- @vue-generic {TableRelationVO} -->
           <el-table-column :label="t('relation.factTable')" min-width="190">
             <template #default="{ row }">
@@ -449,7 +445,6 @@ onMounted(() => {
         <el-table
           v-loading="recommending"
           :data="recommendations"
-          stripe
           max-height="520"
           class="console-responsive-table w-full"
           @selection-change="selectedRecommendations = $event"

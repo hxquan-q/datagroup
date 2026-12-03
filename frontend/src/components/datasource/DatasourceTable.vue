@@ -26,7 +26,7 @@ defineEmits<Emits>();
 </script>
 
 <template>
-  <el-table :data="data" stripe class="console-responsive-table console-list-table w-full">
+  <el-table :data="data" class="console-responsive-table console-list-table w-full">
     <!-- @vue-generic {DatasourceVO} -->
     <el-table-column prop="name" :label="t('common.name')" min-width="240">
       <template #default="{ row }">

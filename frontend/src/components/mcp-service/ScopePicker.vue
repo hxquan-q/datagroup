@@ -288,17 +288,12 @@ const handleConfirm = () => {
           </span>
           <span class="col-desc">{{ opt.description || "" }}</span>
           <span class="col-status">
-            <el-tag v-if="isAlreadyAdded(opt.value)" size="small" type="info">
+            <StatusBadge v-if="isAlreadyAdded(opt.value)">
               {{ t("mcpService.dataScope.alreadyAdded") }}
-            </el-tag>
-            <el-tag
-              v-else-if="currentSelected.includes(opt.value)"
-              size="small"
-              type="primary"
-              effect="plain"
-            >
+            </StatusBadge>
+            <StatusBadge v-else-if="currentSelected.includes(opt.value)" tone="primary">
               {{ t("mcpService.dataScope.selected") }}
-            </el-tag>
+            </StatusBadge>
           </span>
         </div>
       </div>

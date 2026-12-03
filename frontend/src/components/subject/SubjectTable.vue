@@ -28,7 +28,6 @@ defineEmits<Emits>();
 <template>
   <el-table
     :data="data"
-    stripe
     class="console-responsive-table console-list-table w-full"
     @row-click="(row: SubjectVO) => $emit('detail', row)"
   >

@@ -332,7 +332,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
                 </StatusBadge>
               </div>
               <div
-                class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-[var(--ep-text-color-secondary)]"
+                class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-body text-[var(--ep-text-color-secondary)]"
               >
                 <span class="min-w-0 break-all font-mono" :title="provider.base_url">
                   {{ formatHost(provider.base_url) }}
@@ -463,7 +463,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
         </el-form-item>
         <el-form-item :label="settingsT('apiKey')" prop="apiKey">
           <el-input v-model="form.apiKey" type="password" autocomplete="new-password" />
-          <p class="m-0 mt-1 text-[13px] leading-normal text-[var(--ep-text-color-secondary)]">
+          <p class="m-0 mt-1 text-body leading-normal text-[var(--ep-text-color-secondary)]">
             {{
               keyWillBeCleared
                 ? settingsT("apiKeyUrlChanged")
@@ -510,7 +510,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
           </el-form-item>
         </template>
         <template v-else>
-          <p class="m-0 mb-4 font-mono text-[13px] text-[var(--ep-text-color-secondary)]">
+          <p class="m-0 mb-4 font-mono text-body text-[var(--ep-text-color-secondary)]">
             {{ editingModel.model_name }}
           </p>
           <el-form-item :label="settingsT('reasoningEfforts')">

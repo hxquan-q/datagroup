@@ -367,7 +367,7 @@ onMounted(async () => {
           @clear="handleClearSearch"
         />
       </template>
-      <el-table :data="tableList" stripe class="console-responsive-table console-list-table w-full">
+      <el-table :data="tableList" class="console-responsive-table console-list-table w-full">
         <!-- @vue-generic {TableInfoVO} -->
         <el-table-column prop="name" :label="t('common.tableName')" min-width="240">
           <template #default="{ row }">

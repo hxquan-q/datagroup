@@ -206,9 +206,9 @@ function getAvatarChar(name?: string): string {
           >
             {{ t("permission.authorizedUsers") }} ({{ entries.length }})
           </span>
-          <el-tag v-if="isPublic" size="small" type="warning" round class="font-normal">
+          <StatusBadge v-if="isPublic" tone="warning">
             {{ t("permission.publicTag") }}
-          </el-tag>
+          </StatusBadge>
         </div>
 
         <div class="flex items-center gap-1.5">
@@ -249,23 +249,14 @@ function getAvatarChar(name?: string): string {
               {{ entry.principal_name || entry.principal_id }}
             </span>
 
-            <el-tag
-              size="small"
-              round
-              :type="entry.permission === 'EDIT' ? 'primary' : 'success'"
-              class="font-normal flex-shrink-0"
-            >
-              <template #icon>
-                <el-icon class="mr-0.5"
-                  ><EditPen v-if="entry.permission === 'EDIT'" /><View v-else
-                /></el-icon>
-              </template>
+            <StatusBadge :tone="entry.permission === 'EDIT' ? 'primary' : 'neutral'">
+              <el-icon><EditPen v-if="entry.permission === 'EDIT'" /><View v-else /></el-icon>
               {{
                 entry.permission === "EDIT"
                   ? t("permission.roleEditor")
                   : t("permission.roleViewer")
               }}
-            </el-tag>
+            </StatusBadge>
           </div>
 
           <el-button
