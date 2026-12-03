@@ -97,6 +97,10 @@ export function listValidationCases(
   );
 }
 
+export function getValidationCase(id: string, signal?: AbortSignal): Promise<ValidationCaseVO> {
+  return get<ValidationCaseVO>(`/v1/validation-cases/${encodeURIComponent(id)}`, undefined, signal);
+}
+
 export function createValidationCase(
   subjectId: string,
   body: ValidationCasePayload,

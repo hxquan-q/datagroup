@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { computed, ref, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import type { McpToolVO, ToolsResponse } from "~/api/mcp-tool";
 import { listTools } from "~/api/mcp-tool";
+import { useQueryField } from "~/composables/useWorkspaceRoute";
 import PrebuiltToolList from "./PrebuiltToolList.vue";
 import CustomToolList from "./CustomToolList.vue";
 
@@ -13,7 +14,18 @@ const emit = defineEmits<{ (e: "refresh"): void }>();
 const loading = ref(false);
 const prebuiltTools = ref<McpToolVO[]>([]);
 const customTools = ref<McpToolVO[]>([]);
-const activeSubTab = ref<"prebuilt" | "custom">("prebuilt");
+// Kept in the URL so returning from the custom tool editor lands on the custom list.
+const kind = useQueryField("kind");
+const activeSubTab = computed({
+  get: () => (kind.value === "custom" ? "custom" : "prebuilt"),
+  set: (value: string) => {
+    kind.value = value === "custom" ? "custom" : "";
+  },
+});
+const subTabs = computed(() => [
+  { key: "prebuilt", label: t("mcpService.tool.prebuiltTitle"), badge: prebuiltTools.value.length },
+  { key: "custom", label: t("mcpService.tool.customTitle"), badge: customTools.value.length },
+]);
 
 const loadTools = async () => {
   try {
@@ -45,16 +57,12 @@ onMounted(loadTools);
     "
   >
     <template #actions>
-      <el-radio-group v-model="activeSubTab" size="small" :aria-label="t('mcpService.tab.tools')">
-        <el-radio-button value="prebuilt">
-          {{ t("mcpService.tool.prebuiltTitle") }}
-          <span class="ml-1 tabular-nums">{{ prebuiltTools.length }}</span>
-        </el-radio-button>
-        <el-radio-button value="custom">
-          {{ t("mcpService.tool.customTitle") }}
-          <span class="ml-1 tabular-nums">{{ customTools.length }}</span>
-        </el-radio-button>
-      </el-radio-group>
+      <SegmentedTabs
+        v-model="activeSubTab"
+        :tabs="subTabs"
+        class="w-auto"
+        :aria-label="t('mcpService.tab.tools')"
+      />
     </template>
 
     <PrebuiltToolList

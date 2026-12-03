@@ -38,17 +38,6 @@ function subjectPath(subject: string, resource: string, id?: string) {
   return id ? `${path}/${encodeURIComponent(id)}` : path;
 }
 
-export async function allPages<T>(fetchPage: (page: number) => Promise<PageResponse<T>>) {
-  const results: T[] = [];
-  for (let page = 1; ; page += 1) {
-    const response = await fetchPage(page);
-    results.push(...response.data);
-    if (page >= response.total_pages || results.length >= response.total || !response.data.length) {
-      return results;
-    }
-  }
-}
-
 export function listConcepts(subject: string, page = 1, size = 100, signal?: AbortSignal) {
   return get<PageResponse<Concept>>(subjectPath(subject, "concepts"), { page, size }, signal);
 }

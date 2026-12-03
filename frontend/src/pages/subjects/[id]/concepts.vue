@@ -6,9 +6,8 @@ import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { ArrowUpRight, Plus, RefreshCw } from "@lucide/vue";
-import { notifyError } from "~/api/http";
+import { allPages, notifyError } from "~/api/http";
 import {
-  allPages,
   deleteConcept,
   deleteConceptRelation,
   listConceptRelations,

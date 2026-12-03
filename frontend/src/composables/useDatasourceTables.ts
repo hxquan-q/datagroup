@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/vue-query";
 import { computed } from "vue";
 import { listTableColumns } from "~/api/column";
 import { getDataSource } from "~/api/datasource";
-import { allPages } from "~/api/ontology";
+import { allPages } from "~/api/http";
 import { datasourceKeys, tableInfoKeys } from "~/api/query-keys";
 import { listTableInfos } from "~/api/tableinfo";
 

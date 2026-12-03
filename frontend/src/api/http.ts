@@ -11,6 +11,7 @@ import {
 
 export { ApiError, isHandledError, normalizeError, notifyError };
 export type { ApiErrorKind } from "./error";
+import type { PageResponse } from "./types";
 
 // 可从 import.meta.env 加载
 const BASE_URL = import.meta.env.VITE_API_BASE_URL as string | undefined;
@@ -126,4 +127,13 @@ export async function del<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   return http.delete<unknown, T>(url, { params, signal }) as Promise<T>;
+}
+
+/** Load every page of a paged list endpoint: the first page, then the rest in parallel. */
+export async function allPages<T>(fetchPage: (page: number) => Promise<PageResponse<T>>) {
+  const first = await fetchPage(1);
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(first.total_pages - 1, 0) }, (_, index) => fetchPage(index + 2)),
+  );
+  return [first, ...rest].flatMap((response) => response.data);
 }

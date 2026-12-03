@@ -1,22 +1,21 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from "vue";
+import { computed } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
+import { useRoute, useRouter } from "vue-router";
 import { Plus, Search, SquarePen as Edit, Trash2 as Delete } from "@lucide/vue";
 import type { McpPromptVO } from "~/api/mcp-prompt";
 import { notifyError } from "~/api/http";
+import { useQueryState } from "~/composables/useWorkspaceRoute";
 import { updatePrompt, deletePrompt } from "~/api/mcp-prompt";
 
-const PromptDialog = defineAsyncComponent(() => import("./PromptDialog.vue"));
-
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 const props = defineProps<{ prompts: McpPromptVO[]; serviceId: string }>();
 const emit = defineEmits<{ (e: "refresh"): void }>();
 
-const searchQuery = ref("");
-const dialogVisible = ref(false);
-const dialogActivated = ref(false);
-const editingPrompt = ref<McpPromptVO | null>(null);
+const { q: searchQuery } = useQueryState("prompt", { q: "" });
 
 const filteredPrompts = computed(() => {
   const q = searchQuery.value.toLowerCase();
@@ -42,16 +41,11 @@ const handleToggle = async (prompt: McpPromptVO) => {
   }
 };
 
-const handleCreate = () => {
-  editingPrompt.value = null;
-  dialogActivated.value = true;
-  dialogVisible.value = true;
-};
-const handleEdit = (prompt: McpPromptVO) => {
-  editingPrompt.value = { ...prompt };
-  dialogActivated.value = true;
-  dialogVisible.value = true;
-};
+const openEditor = (promptId: string) =>
+  router.push({
+    path: `/mcp-services/${encodeURIComponent(props.serviceId)}/prompts/${encodeURIComponent(promptId)}`,
+    query: route.query,
+  });
 
 const handleDelete = async (prompt: McpPromptVO) => {
   try {
@@ -71,11 +65,6 @@ const handleDelete = async (prompt: McpPromptVO) => {
     notifyError(e, t("common.operationFailed"));
   }
 };
-
-const handleDialogSaved = () => {
-  dialogVisible.value = false;
-  emit("refresh");
-};
 </script>
 
 <template>
@@ -94,7 +83,7 @@ const handleDialogSaved = () => {
         }}</span>
       </div>
       <template #actions>
-        <el-button :icon="Plus" @click="handleCreate">{{
+        <el-button :icon="Plus" @click="openEditor('new')">{{
           t("mcpService.prompt.addPrompt")
         }}</el-button>
       </template>
@@ -128,7 +117,7 @@ const handleDialogSaved = () => {
             type="primary"
             :icon="Edit"
             :aria-label="t('common.edit')"
-            @click="handleEdit(prompt)"
+            @click="openEditor(prompt.id)"
           />
           <el-button
             link
@@ -141,14 +130,6 @@ const handleDialogSaved = () => {
         </div>
       </div>
     </div>
-
-    <PromptDialog
-      v-if="dialogActivated"
-      v-model="dialogVisible"
-      :service-id="props.serviceId"
-      :prompt="editingPrompt"
-      @saved="handleDialogSaved"
-    />
   </div>
 </template>
 

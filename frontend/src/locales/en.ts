@@ -702,9 +702,8 @@ export default {
     createButton: "New Metric",
     searchPlaceholder: "Search metric code or name...",
     emptyList: "No governed metrics yet",
-    stepBasic: "Basic Info",
-    stepDefinition: "Definition & Parameters",
-    stepReview: "Review & Validate",
+    sectionBasic: "Basic Info",
+    sectionExecution: "SQL & Parameters",
     code: "Code",
     owner: "Owner",
     grain: "Grain",
@@ -735,9 +734,6 @@ export default {
     parameters: "Parameters",
     timeout: "Timeout (seconds)",
     maxRows: "Max Rows",
-    previous: "Previous",
-    next: "Next",
-    saveMetric: "Save Metric",
     reviewTitle: "Review metric definition",
     namePlaceholder: "Business metric name",
     aliasesPlaceholder: "Type an alias and press Enter",
@@ -839,11 +835,16 @@ export default {
 
   validation: {
     title: "Validation Cases",
+    sectionQuestion: "Question & Metric",
+    sectionAssertion: "Assertion",
+    editRestricted:
+      "You can't view this metric's data source, so the expected value and tolerances are hidden and this case can't be edited.",
     subtitle:
       "Regression questions, executable assertions, health status, and evidence for governed metrics",
     createButton: "New Case",
     createTitle: "Create Validation Case",
     editTitle: "Edit Validation Case",
+    reviewTitle: "Review validation case",
     emptyList: "No validation cases yet",
     healthScore: "Health Score",
     totalCases: "Enabled Cases",
@@ -1449,6 +1450,8 @@ export default {
     },
     toolTest: {
       title: "Test: {name}",
+      saveFirst: "Save the tool to test it",
+      unsavedNotice: "Tests run the saved configuration; unsaved edits are not included.",
       draftNotice: "Tests use the current draft. MCP clients use the published version.",
       parameters: "Parameters",
       runTest: "Run Test",

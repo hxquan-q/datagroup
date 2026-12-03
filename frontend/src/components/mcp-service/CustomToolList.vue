@@ -2,25 +2,25 @@
 import { computed, defineAsyncComponent, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
+import { useRoute, useRouter } from "vue-router";
 import { Coins as Coin } from "@lucide/vue";
 import { Pencil, Play, Plus, Search, Trash2 } from "@lucide/vue";
 import type { McpToolVO } from "~/api/mcp-tool";
 import { updateTool, deleteCustomTool } from "~/api/mcp-tool";
 import { notifyError } from "~/api/http";
+import { useQueryState } from "~/composables/useWorkspaceRoute";
 import { getDataScope } from "~/api/mcp-service";
 
-const CustomToolDialog = defineAsyncComponent(() => import("./CustomToolDialog.vue"));
 const ToolTestDialog = defineAsyncComponent(() => import("./ToolTestDialog.vue"));
 
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 
 const props = defineProps<{ tools: McpToolVO[]; serviceId: string }>();
 const emit = defineEmits<{ (e: "refresh"): void }>();
 
-const searchQuery = ref("");
-const dialogVisible = ref(false);
-const dialogActivated = ref(false);
-const editingTool = ref<McpToolVO | null>(null);
+const { q: searchQuery } = useQueryState("tool", { q: "" });
 const dsNameMap = ref<Record<string, string>>({});
 const testVisible = ref(false);
 const testingTool = ref<McpToolVO | null>(null);
@@ -66,17 +66,11 @@ const handleToggle = async (tool: McpToolVO) => {
   }
 };
 
-const handleCreate = () => {
-  editingTool.value = null;
-  dialogActivated.value = true;
-  dialogVisible.value = true;
-};
-
-const handleEdit = (tool: McpToolVO) => {
-  editingTool.value = { ...tool };
-  dialogActivated.value = true;
-  dialogVisible.value = true;
-};
+const openEditor = (toolId: string) =>
+  router.push({
+    path: `/mcp-services/${encodeURIComponent(props.serviceId)}/tools/${encodeURIComponent(toolId)}`,
+    query: route.query,
+  });
 
 const handleDelete = async (tool: McpToolVO) => {
   try {
@@ -91,11 +85,6 @@ const handleDelete = async (tool: McpToolVO) => {
   } catch (e: any) {
     notifyError(e, t("common.operationFailed"));
   }
-};
-
-const handleDialogSaved = () => {
-  dialogVisible.value = false;
-  emit("refresh");
 };
 </script>
 
@@ -118,7 +107,7 @@ const handleDialogSaved = () => {
         </span>
       </div>
       <template #actions>
-        <el-button :icon="Plus" @click="handleCreate">
+        <el-button :icon="Plus" @click="openEditor('new')">
           {{ t("mcpService.tool.addCustom") }}
         </el-button>
       </template>
@@ -175,7 +164,7 @@ const handleDialogSaved = () => {
             type="primary"
             :icon="Pencil"
             :aria-label="t('common.edit')"
-            @click="handleEdit(tool)"
+            @click="openEditor(tool.id)"
           />
           <el-button
             link
@@ -196,14 +185,6 @@ const handleDialogSaved = () => {
         </div>
       </div>
     </div>
-
-    <CustomToolDialog
-      v-if="dialogActivated"
-      v-model="dialogVisible"
-      :service-id="props.serviceId"
-      :tool="editingTool"
-      @saved="handleDialogSaved"
-    />
 
     <ToolTestDialog
       v-if="testingTool"
