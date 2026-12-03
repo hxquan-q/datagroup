@@ -44,12 +44,12 @@ const isItemUnchanged = (r: ResultItem) => {
       <span class="font-semibold text-[var(--ep-text-color-primary)]">
         {{ t("mcpService.toolTest.summaryTotal", { total: data.results.length }) }}
       </span>
-      <el-tag v-if="successCount > 0" size="small" type="success" effect="light">
+      <StatusBadge v-if="successCount > 0" tone="success">
         {{ t("mcpService.toolTest.summarySuccess", { count: successCount }) }}
-      </el-tag>
-      <el-tag v-if="failedCount > 0" size="small" type="danger" effect="light">
+      </StatusBadge>
+      <StatusBadge v-if="failedCount > 0" tone="danger">
         {{ t("mcpService.toolTest.summaryFailed", { count: failedCount }) }}
-      </el-tag>
+      </StatusBadge>
     </div>
 
     <!-- Result cards -->
@@ -70,9 +70,9 @@ const isItemUnchanged = (r: ResultItem) => {
             <CircleCloseFilled />
           </el-icon>
 
-          <el-tag size="small" type="info" effect="plain" class="font-semibold shrink-0">
+          <StatusBadge>
             {{ t(`mcpService.toolTest.entityType.${r.entity_type}`) }}
-          </el-tag>
+          </StatusBadge>
 
           <code
             class="entity-name font-mono font-semibold text-[var(--ep-text-color-primary)] truncate"
@@ -81,25 +81,25 @@ const isItemUnchanged = (r: ResultItem) => {
           </code>
 
           <div class="ml-auto flex items-center gap-1.5 shrink-0">
-            <el-tag v-if="!r.success" size="small" type="danger">
+            <StatusBadge v-if="!r.success" tone="danger">
               {{ t("mcpService.toolTest.failed") }}
-            </el-tag>
-            <el-tag v-else-if="r.change_type === 'CREATE'" size="small" type="success">
+            </StatusBadge>
+            <StatusBadge v-else-if="r.change_type === 'CREATE'" tone="success">
               {{ t("mcpService.toolTest.changeCreate") }}
-            </el-tag>
-            <el-tag v-else-if="isItemUnchanged(r)" size="small" type="info">
+            </StatusBadge>
+            <StatusBadge v-else-if="isItemUnchanged(r)">
               {{ t("mcpService.toolTest.unchanged") }}
-            </el-tag>
-            <el-tag v-else size="small" type="primary">
+            </StatusBadge>
+            <StatusBadge v-else tone="primary">
               {{ t("mcpService.toolTest.changeUpdate") }}
-            </el-tag>
+            </StatusBadge>
           </div>
         </div>
 
         <!-- Failure body -->
         <div v-if="!r.success" class="p-3 bg-[var(--ep-color-danger-light-9)]">
           <div v-if="r.error?.error_category" class="flex items-center gap-1.5 mb-1.5">
-            <el-tag size="small" type="danger" effect="dark">{{ r.error.error_category }}</el-tag>
+            <StatusBadge tone="danger">{{ r.error.error_category }}</StatusBadge>
           </div>
           <pre
             class="text-xs font-mono text-[var(--ep-color-danger)] m-0 whitespace-pre-wrap break-words bg-[var(--ep-bg-color)] p-2.5 rounded border border-[var(--ep-color-danger-light-7)]"
@@ -109,7 +109,7 @@ const isItemUnchanged = (r: ResultItem) => {
         <!-- CREATE body -->
         <div
           v-else-if="r.change_type === 'CREATE'"
-          class="p-3 flex flex-col gap-2.5 text-sm bg-[var(--ep-bg-color)]"
+          class="p-3 flex flex-col gap-2.5 text-body bg-[var(--ep-bg-color)]"
         >
           <div class="flex items-start gap-3">
             <span
@@ -140,7 +140,7 @@ const isItemUnchanged = (r: ResultItem) => {
         </div>
 
         <!-- UPDATE body (Diff comparison) -->
-        <div v-else class="p-3 flex flex-col gap-3 text-sm bg-[var(--ep-bg-color)]">
+        <div v-else class="p-3 flex flex-col gap-3 text-body bg-[var(--ep-bg-color)]">
           <!-- Description diff -->
           <div
             class="diff-section border border-[var(--ep-border-color-lighter)] rounded p-2.5 bg-[var(--ep-fill-color-lighter)]"
@@ -149,17 +149,17 @@ const isItemUnchanged = (r: ResultItem) => {
               <span class="text-xs font-semibold text-[var(--ep-text-color-secondary)]">
                 {{ t("mcpService.toolTest.fieldDescription") }}
               </span>
-              <el-tag
-                size="small"
-                :type="isDescModified(r.old?.description, r.new?.description) ? 'warning' : 'info'"
-                effect="plain"
+              <StatusBadge
+                :tone="
+                  isDescModified(r.old?.description, r.new?.description) ? 'warning' : 'neutral'
+                "
               >
                 {{
                   isDescModified(r.old?.description, r.new?.description)
                     ? t("mcpService.toolTest.fieldModified")
                     : t("mcpService.toolTest.fieldUnchanged")
                 }}
-              </el-tag>
+              </StatusBadge>
             </div>
 
             <div
@@ -215,17 +215,13 @@ const isItemUnchanged = (r: ResultItem) => {
               <span class="text-xs font-semibold text-[var(--ep-text-color-secondary)]">
                 {{ t("mcpService.toolTest.fieldAliases") }}
               </span>
-              <el-tag
-                size="small"
-                :type="aliasesDiff(r).isModified ? 'warning' : 'info'"
-                effect="plain"
-              >
+              <StatusBadge :tone="aliasesDiff(r).isModified ? 'warning' : 'neutral'">
                 {{
                   aliasesDiff(r).isModified
                     ? t("mcpService.toolTest.fieldModified")
                     : t("mcpService.toolTest.fieldUnchanged")
                 }}
-              </el-tag>
+              </StatusBadge>
             </div>
 
             <div

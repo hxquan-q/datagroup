@@ -22,7 +22,6 @@ const cardinalityLabel = (value: string) => {
       <el-table
         :data="data.metrics"
         class="console-responsive-table console-list-table"
-        stripe
         max-height="430"
       >
         <el-table-column :label="t('mcpService.toolTest.metric')" min-width="170">
@@ -65,7 +64,6 @@ const cardinalityLabel = (value: string) => {
       <el-table
         :data="data.relations"
         class="console-responsive-table console-list-table"
-        stripe
         max-height="430"
       >
         <el-table-column :label="t('relation.factColumn')" min-width="200">

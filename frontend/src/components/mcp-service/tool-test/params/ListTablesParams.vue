@@ -9,7 +9,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="text-sm leading-5 text-[var(--ep-text-color-secondary)]">
+  <div class="text-body leading-5 text-[var(--ep-text-color-secondary)]">
     {{ t("mcpService.toolTest.noParams") }}
   </div>
 </template>

@@ -29,8 +29,8 @@ const getDbTypeLabel = (type?: string) => {
       <div class="result-section-header mb-3">
         <el-icon class="text-[var(--ep-color-primary)]"><IconMenu /></el-icon>
         <span>{{ t("mcpService.toolTest.listTermsTitle") }}</span>
-        <el-tag size="small" round class="ml-1"
-          >{{ totalTerms }} {{ t("mcpService.toolTest.terms") }}</el-tag
+        <StatusBadge class="ml-1"
+          >{{ totalTerms }} {{ t("mcpService.toolTest.terms") }}</StatusBadge
         >
       </div>
       <div
@@ -55,8 +55,8 @@ const getDbTypeLabel = (type?: string) => {
       <div class="result-section-header mb-3">
         <el-icon class="text-[var(--ep-color-primary)]"><Coin /></el-icon>
         <span>{{ t("mcpService.toolTest.listTablesTitle") }}</span>
-        <el-tag size="small" round class="ml-1"
-          >{{ totalTables }} {{ t("mcpService.toolTest.tables") }}</el-tag
+        <StatusBadge class="ml-1"
+          >{{ totalTables }} {{ t("mcpService.toolTest.tables") }}</StatusBadge
         >
       </div>
 
@@ -69,13 +69,11 @@ const getDbTypeLabel = (type?: string) => {
           >
             <div class="flex items-center gap-2 flex-wrap">
               <span class="font-semibold text-sm">{{ ds.name }}</span>
-              <el-tag v-if="ds.db_type" size="small" type="primary">
+              <StatusBadge v-if="ds.db_type" tone="primary">
                 {{ getDbTypeLabel(ds.db_type) }}
-              </el-tag>
+              </StatusBadge>
             </div>
-            <el-tag size="small" round
-              >{{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}</el-tag
-            >
+            <StatusBadge>{{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}</StatusBadge>
           </div>
           <div
             v-if="ds.description"

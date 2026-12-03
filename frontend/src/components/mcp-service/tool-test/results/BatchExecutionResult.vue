@@ -30,9 +30,9 @@ const summaryType = computed(() => {
     />
     <div v-for="(step, i) in data.steps" :key="i" class="batch-step">
       <div class="step-header">
-        <el-tag :type="step.success ? 'success' : 'danger'" size="small" effect="plain">
+        <StatusBadge :tone="step.success ? 'success' : 'danger'">
           {{ t("mcpService.toolTest.batchStep", { index: i + 1 }) }}
-        </el-tag>
+        </StatusBadge>
         <span class="step-sql font-mono">{{ step.sql.slice(0, 120) }}</span>
       </div>
       <pre v-if="step.error" class="step-error">{{ step.error }}</pre>
