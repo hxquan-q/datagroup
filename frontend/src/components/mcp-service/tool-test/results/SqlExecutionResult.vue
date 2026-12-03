@@ -99,7 +99,7 @@ const { t } = useI18n();
         </template>
         <!-- WRITE success -->
         <template v-else-if="r.success && r.type === 'WRITE'">
-          <div class="write-result flex items-center gap-2.5 py-3.5 px-4 text-[13px]">
+          <div class="write-result flex items-center gap-2.5 py-3.5 px-4 text-sm">
             {{
               t("mcpService.toolTest.affectedRows", {
                 count: (r as WriteResult).affected_rows,
@@ -110,7 +110,7 @@ const { t } = useI18n();
         <!-- Failed -->
         <template v-else>
           <div
-            class="result-error py-3 px-4 text-[13px] text-[var(--ep-color-danger)] font-mono bg-[var(--ep-color-danger-light-9)]"
+            class="result-error py-3 px-4 text-sm text-[var(--ep-color-danger)] font-mono bg-[var(--ep-color-danger-light-9)]"
           >
             {{ (r as any).error_message }}
           </div>
@@ -131,7 +131,7 @@ const { t } = useI18n();
 .output-block {
   margin-bottom: 12px;
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   overflow: hidden;
 }
 .output-block-title {

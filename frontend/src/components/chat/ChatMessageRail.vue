@@ -222,7 +222,7 @@ onUnmounted(() => {
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: transparent;
   cursor: pointer;
 }
@@ -236,7 +236,7 @@ onUnmounted(() => {
   display: block;
   width: 10px;
   height: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ep-border-color);
   transition:
     transform 140ms ease,
@@ -259,7 +259,7 @@ onUnmounted(() => {
   max-width: calc(100vw - 3rem);
   padding: 8px 10px;
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--ep-bg-color-overlay);
   box-shadow: var(--ep-box-shadow-light);
   color: var(--ep-text-color-primary);

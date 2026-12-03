@@ -25,9 +25,7 @@ const { t } = useI18n();
         <slot />
       </div>
       <template #actions>
-        <el-button type="primary" plain native-type="submit" :icon="Search">{{
-          t("common.search")
-        }}</el-button>
+        <el-button native-type="submit" :icon="Search">{{ t("common.search") }}</el-button>
         <slot name="actions" />
       </template>
     </ConsoleToolbar>

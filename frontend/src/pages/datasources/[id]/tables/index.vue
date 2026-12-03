@@ -222,7 +222,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
 }
 
 .workbench-page :deep(.detail-shell-title-row h1) {
-  font-size: 24px;
+  font-size: var(--font-size-page);
   letter-spacing: -0.02em;
 }
 

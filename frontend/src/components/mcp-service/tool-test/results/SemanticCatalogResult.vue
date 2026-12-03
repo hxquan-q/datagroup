@@ -98,7 +98,7 @@ const cardinalityLabel = (value: string) => {
   align-items: center;
   gap: 6px;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ep-text-color-primary);
   margin-bottom: 12px;
 }

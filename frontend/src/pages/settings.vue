@@ -29,7 +29,7 @@ const activeTab = computed({
       <h1>{{ t("settings.nav.title") }}</h1>
     </header>
     <nav :aria-label="t('settings.nav.title')">
-      <SegmentedTabs v-model="activeTab" :tabs="tabs" />
+      <SegmentedTabs v-model="activeTab" :tabs="tabs" variant="page" />
     </nav>
     <RouterView />
   </div>

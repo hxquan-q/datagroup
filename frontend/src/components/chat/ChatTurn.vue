@@ -186,9 +186,9 @@ const { t } = useI18n();
   align-items: center;
   gap: 4px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-pill);
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--font-size-support);
 }
 
 .source-chip:hover {

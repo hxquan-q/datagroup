@@ -9,10 +9,11 @@ import type { McpServiceVO } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { deleteMcpService, listMcpServices } from "~/api/mcp-service";
 import { mcpUsageKeys } from "~/api/query-keys";
-import { LayoutGrid, Plus, RefreshCw as Refresh, Table2 } from "@lucide/vue";
+import { Plus, RefreshCw as Refresh } from "@lucide/vue";
 import AuthDialog from "~/components/common/AuthDialog.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
+import ViewModeToggle from "~/components/common/ViewModeToggle.vue";
 import McpServiceCardGrid from "~/components/mcp-service/McpServiceCardGrid.vue";
 import McpServiceTable from "~/components/mcp-service/McpServiceTable.vue";
 import { useListRoute } from "~/composables/useWorkspaceRoute";
@@ -161,30 +162,7 @@ onMounted(() => {
 <template>
   <ListPageShell :title="t('mcpService.title')" :description="t('mcpService.listSubtitle')">
     <template #actions>
-      <div class="view-toggle" role="group" :aria-label="t('mcpService.viewToggle')">
-        <button
-          type="button"
-          class="view-toggle-btn"
-          :class="{ active: viewMode === 'table' }"
-          :aria-label="t('mcpService.viewTable')"
-          :aria-pressed="viewMode === 'table'"
-          :title="t('mcpService.viewTable')"
-          @click="viewMode = 'table'"
-        >
-          <Table2 :size="16" />
-        </button>
-        <button
-          type="button"
-          class="view-toggle-btn"
-          :class="{ active: viewMode === 'cards' }"
-          :aria-label="t('mcpService.viewCards')"
-          :aria-pressed="viewMode === 'cards'"
-          :title="t('mcpService.viewCards')"
-          @click="viewMode = 'cards'"
-        >
-          <LayoutGrid :size="16" />
-        </button>
-      </div>
+      <ViewModeToggle v-model="viewMode" />
       <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
         {{ t("common.refresh") }}
       </el-button>
@@ -257,38 +235,5 @@ onMounted(() => {
 <style scoped>
 .toolbar-status {
   flex: 0 1 160px;
-}
-
-.view-toggle {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 8px;
-}
-
-.view-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 28px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ep-text-color-secondary);
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease;
-}
-
-.view-toggle-btn:hover {
-  color: var(--ep-color-primary);
-}
-
-.view-toggle-btn.active {
-  background: var(--ep-color-primary-light-9);
-  color: var(--ep-color-primary);
 }
 </style>

@@ -74,7 +74,7 @@ const highlights = [
   margin-bottom: 56px;
   color: var(--ink-primary);
   font-size: 17px;
-  font-weight: 760;
+  font-weight: 600;
   letter-spacing: 0.02em;
   text-decoration: none;
 }
@@ -91,18 +91,19 @@ const highlights = [
 .auth-brand h1 {
   max-width: 470px;
   margin: 0;
-  font-size: clamp(34px, 4.4vw, 48px);
-  font-weight: 780;
-  letter-spacing: -0.045em;
-  line-height: 1.04;
+  color: var(--ink-primary);
+  font-size: var(--font-size-page);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
 .auth-brand p {
   max-width: 440px;
-  margin: 20px 0 0;
+  margin: 16px 0 0;
   color: var(--ink-secondary);
-  font-size: 14px;
-  line-height: 1.75;
+  font-size: var(--font-size-body);
+  line-height: 1.6;
 }
 
 .auth-highlights {
@@ -122,7 +123,7 @@ const highlights = [
   border-radius: var(--radius-control);
   color: var(--ink-secondary);
   font-size: 12px;
-  font-weight: 620;
+  font-weight: 500;
 }
 
 .auth-highlight svg {

@@ -121,7 +121,7 @@ const grainLabels = computed(() => ({
   color: var(--ep-text-color-secondary);
 }
 .inspection-list dd {
-  font-size: 13px;
+  font-size: var(--font-size-body);
   margin: 0;
   color: var(--ep-text-color-primary);
 }
@@ -129,7 +129,7 @@ const grainLabels = computed(() => ({
   font-family: monospace;
   font-size: 12px;
   background: var(--ep-fill-color-light);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   padding: 10px 12px;
   margin: 0;
   white-space: pre-wrap;

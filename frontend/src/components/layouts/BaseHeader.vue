@@ -192,13 +192,13 @@ function goToDocs() {
 }
 
 .brand-mark {
+  display: grid;
   width: 38px;
   height: 38px;
-  display: grid;
   place-items: center;
+  border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);
   background: var(--surface-subtle);
-  border: 1px solid var(--stroke-default);
 }
 
 .brand-copy {
@@ -209,31 +209,31 @@ function goToDocs() {
 }
 
 .brand-name {
-  font-size: 15px;
-  font-weight: 760;
-  letter-spacing: 0.02em;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .brand-tagline {
   margin-top: 3px;
-  max-width: 160px;
+  max-width: 168px;
   overflow: hidden;
-  color: var(--ep-text-color-secondary);
-  font-size: 11px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .version-badge {
   margin-left: 2px;
-  padding: 3px 6px;
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: var(--radius-control);
-  background: var(--ep-fill-color-light);
-  color: var(--ep-text-color-secondary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
-  line-height: 1;
+  padding: 2px 6px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-support);
+  line-height: 16px;
 }
 
 .header-actions {
@@ -253,11 +253,11 @@ function goToDocs() {
 }
 
 .header-icon-button {
+  display: grid;
   width: 34px;
   height: 34px;
-  display: grid;
   place-items: center;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
 }
 
 .header-breadcrumbs {
@@ -294,9 +294,9 @@ function goToDocs() {
 .header-text-button {
   height: 34px;
   padding: 0 10px;
-  border-radius: var(--radius-control);
-  font-size: 13px;
-  font-weight: 600;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-body);
+  font-weight: 500;
 }
 
 .header-icon-button:hover,
@@ -316,27 +316,27 @@ function goToDocs() {
 }
 
 .user-trigger {
-  height: 38px;
   display: flex;
+  height: 34px;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 4px 5px;
-  border-radius: var(--radius-control);
+  padding: 3px 8px 3px 4px;
+  border-radius: var(--radius-pill);
 }
 
 .user-avatar {
+  border-radius: var(--radius-pill);
   background: var(--surface-subtle);
   color: var(--ink-primary);
-  border-radius: var(--radius-control);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-size-support);
+  font-weight: 600;
 }
 
 .user-name {
   max-width: 120px;
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

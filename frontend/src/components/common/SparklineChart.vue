@@ -147,11 +147,11 @@ function onMove(event: MouseEvent) {
   transform: translateX(-50%);
   padding: 3px 8px;
   border: 1px solid var(--stroke-default);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--surface-default);
   color: var(--ink-primary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--font-size-support);
   white-space: nowrap;
   box-shadow: var(--ep-box-shadow-light, 0 2px 8px rgba(0, 0, 0, 0.08));
   pointer-events: none;

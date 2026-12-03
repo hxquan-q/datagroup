@@ -44,33 +44,47 @@ const { t } = useI18n();
 .view-toggle {
   display: inline-flex;
   gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 8px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
 }
 
 .view-toggle-btn {
   display: inline-flex;
+  width: 30px;
+  height: 26px;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 28px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--ep-text-color-secondary);
+  color: var(--ink-secondary);
   cursor: pointer;
   transition:
-    background 0.15s ease,
-    color 0.15s ease;
+    background var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion),
+    color var(--xiaoai-motion);
 }
 
 .view-toggle-btn:hover {
-  color: var(--ep-color-primary);
+  color: var(--ink-primary);
 }
 
 .view-toggle-btn.active {
-  background: var(--ep-color-primary-light-9);
-  color: var(--ep-color-primary);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-segment);
+  color: var(--ink-primary);
+}
+
+.view-toggle-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (width < 768px) {
+  .view-toggle-btn {
+    width: 34px;
+    height: 32px;
+  }
 }
 </style>

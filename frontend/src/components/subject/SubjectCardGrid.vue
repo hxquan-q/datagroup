@@ -68,29 +68,32 @@ function primaryDesc(subject: SubjectVO): string {
 .resource-card-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: 24px;
 }
 
 .resource-card {
   position: relative;
-  min-height: 188px;
-  padding: 20px;
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: var(--radius-panel);
+  min-height: 196px;
+  padding: 24px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-card);
   background: var(--surface-default);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
   transition:
     transform var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion),
     border-color var(--xiaoai-motion);
 }
 
 .resource-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-4px);
   border-color: var(--stroke-strong);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .resource-card:focus-visible {
-  outline: 2px solid var(--ep-color-primary);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -102,25 +105,25 @@ function primaryDesc(subject: SubjectVO): string {
 
 .card-icon {
   display: grid;
+  width: 40px;
+  height: 40px;
   place-items: center;
-  width: 42px;
-  height: 42px;
   color: var(--ink-secondary);
 }
 
 .card-arrow {
   display: grid;
-  place-items: center;
   padding: 4px;
-  border-radius: var(--radius-control);
-  color: var(--ep-text-color-placeholder);
+  place-items: center;
+  border-radius: var(--radius-pill);
+  color: var(--ink-muted);
   transition:
     transform var(--xiaoai-motion),
     color var(--xiaoai-motion);
 }
 
 .resource-card:hover .card-arrow {
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
   transform: translate(2px, -2px);
 }
 
@@ -132,33 +135,34 @@ function primaryDesc(subject: SubjectVO): string {
 }
 
 .card-count {
-  color: var(--ep-text-color-primary);
-  font-size: 32px;
-  font-weight: 760;
-  letter-spacing: -0.04em;
+  color: var(--ink-primary);
+  font-size: var(--font-size-page);
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 
 .card-unit {
-  color: var(--ep-text-color-placeholder);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--font-size-support);
 }
 
 .card-name {
-  margin: 8px 0 0;
+  margin: 10px 0 0;
   overflow: hidden;
-  color: var(--ep-text-color-secondary);
-  font-size: 13px;
-  font-weight: 650;
+  color: var(--ink-primary);
+  font-size: var(--font-size-section);
+  font-weight: 600;
+  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .card-desc {
-  margin: 10px 0 12px;
-  color: var(--ep-text-color-regular);
-  font-size: 13px;
-  line-height: 1.65;
+  margin: 10px 0 0;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-body);
+  line-height: 1.55;
 }
 
 .card-summary {
@@ -170,16 +174,16 @@ function primaryDesc(subject: SubjectVO): string {
 
 .card-meta {
   display: block;
-  margin-top: 2px;
+  margin-top: 4px;
   overflow: hidden;
-  color: var(--ep-text-color-placeholder);
-  font-size: 12px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .card-empty {
-  padding: 32px 0;
+  padding: 40px 0;
 }
 
 @media (width < 1100px) {
@@ -190,7 +194,8 @@ function primaryDesc(subject: SubjectVO): string {
 
 @media (width < 768px) {
   .resource-card-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
   }
 }
 </style>

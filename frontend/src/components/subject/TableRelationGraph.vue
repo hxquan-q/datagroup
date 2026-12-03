@@ -309,7 +309,7 @@ function confirmBatch() {
 }
 .relation-minimap {
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   overflow: hidden;
 }
 </style>

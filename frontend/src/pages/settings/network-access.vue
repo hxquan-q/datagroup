@@ -309,7 +309,7 @@ async function check() {
   gap: 4px 12px;
   margin-top: 12px;
   color: var(--ep-text-color-regular);
-  font-size: 13px;
+  font-size: var(--font-size-body);
 }
 
 .interfaces-title {

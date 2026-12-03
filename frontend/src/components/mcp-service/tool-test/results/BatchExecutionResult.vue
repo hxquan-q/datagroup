@@ -60,7 +60,7 @@ const summaryType = computed(() => {
   font-size: 12px;
   color: var(--ep-color-danger);
   background: var(--ep-color-danger-light-9);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   padding: 8px 10px;
   white-space: pre-wrap;
 }

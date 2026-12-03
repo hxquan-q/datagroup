@@ -69,7 +69,7 @@ function formatArguments(value: string) {
     @update:model-value="onToggle"
   >
     <ChainOfThoughtHeader
-      class="min-h-8 gap-3 rounded-sm text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-ring"
+      class="min-h-8 gap-3 rounded-sm text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring"
     >
       {{ active ? t("assistantChat.thinking") : t("assistantChat.process") }}
       <span v-if="seconds" class="ms-2 font-normal tabular-nums">
@@ -77,7 +77,7 @@ function formatArguments(value: string) {
       </span>
     </ChainOfThoughtHeader>
     <ChainOfThoughtContent class="my-1 space-y-3 border-s border-border ps-3">
-      <p v-if="reasoning" class="break-words text-[13px] text-muted-foreground">
+      <p v-if="reasoning" class="break-words text-sm text-muted-foreground">
         {{ active ? t("assistantChat.reasoningProgress") : t("assistantChat.reasoningComplete") }}
       </p>
       <ChainOfThoughtStep
@@ -120,7 +120,7 @@ function formatArguments(value: string) {
       </ChainOfThoughtStep>
     </ChainOfThoughtContent>
   </ChainOfThought>
-  <p v-else-if="active" class="min-h-8 py-1.5 text-[13px] text-muted-foreground" role="status">
+  <p v-else-if="active" class="min-h-8 py-1.5 text-sm text-muted-foreground" role="status">
     {{ t("assistantChat.thinking") }}
   </p>
 </template>

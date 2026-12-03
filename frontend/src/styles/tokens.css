@@ -1,11 +1,22 @@
 @theme static {
+  /*
+   * System fonts only. SF Pro is resolved through -apple-system on macOS and
+   * is never bundled; Windows falls through Segoe UI Variable Text -> Segoe UI
+   * and Microsoft YaHei UI for CJK.
+   */
   --font-sans:
-    Inter, "PingFang SC", "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", system-ui,
+    sans-serif;
   --font-mono:
-    "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, Menlo,
+    "SFMono-Regular", "Cascadia Mono", "Cascadia Code", Consolas, "Liberation Mono", Menlo,
     monospace;
-  --radius-control: 4px;
-  --radius-panel: 6px;
+
+  /* Three radii only: pill for actions/chips, 24 for object cards, 12 for work surfaces. */
+  --radius-control: 12px;
+  --radius-panel: 12px;
+  --radius-card: 24px;
+  --radius-pill: 999px;
 }
 
 @theme inline {
@@ -19,6 +30,7 @@
   --color-text-muted: var(--ink-muted);
   --color-brand-primary: var(--brand-primary);
   --color-brand-hover: var(--brand-hover);
+  --color-brand-link: var(--brand-link);
   --color-brand-soft: var(--brand-soft);
   --color-status-success: var(--status-success);
   --color-status-warning: var(--status-warning);
@@ -26,25 +38,39 @@
 }
 
 html:root {
-  --surface-canvas: #f8fafc;
+  /* Surfaces — cool neutral canvas, white cards, no pure black in light mode. */
+  --surface-canvas: #f5f5f7;
   --surface-default: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --stroke-default: #e2e8f0;
-  --stroke-strong: #cbd5e1;
-  --ink-primary: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #94a3b8;
-  --brand-primary: #2563eb;
-  --brand-hover: #1d4ed8;
-  --brand-soft: #eff6ff;
+  --surface-subtle: #efeff2;
+  --stroke-default: #e8e8ed;
+  --stroke-strong: #d2d2d7;
+
+  /* Text — #86868b is 3.62:1 on white, so it is restricted to non-essential text. */
+  --ink-primary: #1d1d1f;
+  --ink-secondary: #6e6e73;
+  --ink-muted: #86868b;
+
+  /* One blue. Fill uses #0071e3 (4.70:1 with white), links use #0066cc. */
+  --brand-primary: #0071e3;
+  --brand-hover: #0077ed;
+  --brand-link: #0066cc;
+  --brand-soft: color-mix(in srgb, var(--brand-primary) 8%, var(--surface-default));
   --brand-on-primary: #ffffff;
-  --brand-light-3: #60a5fa;
-  --brand-light-5: #93c5fd;
-  --brand-light-7: #bfdbfe;
-  --brand-light-8: #dbeafe;
+  --brand-light-3: color-mix(in srgb, var(--brand-primary) 60%, var(--surface-default));
+  --brand-light-5: color-mix(in srgb, var(--brand-primary) 42%, var(--surface-default));
+  --brand-light-7: color-mix(in srgb, var(--brand-primary) 26%, var(--surface-default));
+  --brand-light-8: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-default));
+  --focus-ring: var(--brand-primary);
+
+  /* Semantic text colors stay AA on white; dots carry the vivid system colors. */
   --status-success: #15803d;
   --status-warning: #b45309;
   --status-danger: #dc2626;
+  --status-success-dot: #34c759;
+  --status-warning-dot: #ff9500;
+  --status-danger-dot: #ff3b30;
+  --status-on-solid: #ffffff;
+
   --code-keyword: #6945a0;
   --code-operator: #166374;
   --code-variable: #9a4355;
@@ -56,17 +82,25 @@ html:root {
   --chart-slate: #64748b;
   --chart-red: #ad636b;
 
-  --font-size-body: 13px;
+  /* Type scale: 24 / 17 / 14 / 12. */
+  --font-size-page: 24px;
+  --font-size-section: 17px;
+  --font-size-body: 14px;
   --font-size-support: 12px;
-  --font-size-section: 14px;
-  --font-size-page: 18px;
-  --table-row-min: 36px;
+
+  /* Rows: 40px data/field rows, 44px clickable list rows and toolbar rows. */
+  --table-row-min: 40px;
+  --list-row-height: 44px;
   --toolbar-height: 44px;
-  --shadow-overlay: 0 1px 3px rgb(15 23 42 / 8%);
-  --radius-workbench: 12px;
   --workbench-tree-width: 300px;
   --workbench-row-height: 40px;
   --workbench-inset: 24px;
+
+  --shadow-card: 0 4px 12px rgb(0 0 0 / 4%);
+  --shadow-segment: 0 1px 3px rgb(0 0 0 / 8%);
+  --shadow-card-hover: 0 20px 40px rgb(0 0 0 / 8%);
+  --shadow-overlay: 0 20px 40px rgb(15 23 42 / 12%);
+  --radius-workbench: 12px;
 
   --ep-font-family: var(--font-sans);
   --ep-font-size-base: var(--font-size-body);
@@ -82,14 +116,15 @@ html:root {
   --ep-color-warning: var(--status-warning);
   --ep-color-danger: var(--status-danger);
   --ep-color-error: var(--status-danger);
-  --ep-color-success-light-9: color-mix(in srgb, var(--status-success) 12%, var(--surface-default));
-  --ep-color-warning-light-9: color-mix(in srgb, var(--status-warning) 12%, var(--surface-default));
-  --ep-color-danger-light-9: color-mix(in srgb, var(--status-danger) 12%, var(--surface-default));
+  --ep-color-success-light-9: color-mix(in srgb, var(--status-success) 10%, var(--surface-default));
+  --ep-color-warning-light-9: color-mix(in srgb, var(--status-warning) 10%, var(--surface-default));
+  --ep-color-danger-light-9: color-mix(in srgb, var(--status-danger) 10%, var(--surface-default));
   --ep-color-error-light-9: var(--ep-color-danger-light-9);
   --ep-text-color-primary: var(--ink-primary);
   --ep-text-color-regular: var(--ink-secondary);
   --ep-text-color-secondary: var(--ink-secondary);
   --ep-text-color-placeholder: var(--ink-muted);
+  --ep-text-color-disabled: var(--ink-muted);
   --ep-bg-color: var(--surface-default);
   --ep-bg-color-page: var(--surface-canvas);
   --ep-bg-color-overlay: var(--surface-default);
@@ -99,10 +134,14 @@ html:root {
   --ep-fill-color-blank: var(--surface-default);
   --ep-border-color: var(--stroke-default);
   --ep-border-color-light: var(--stroke-default);
-  --ep-border-color-lighter: var(--surface-subtle);
+  --ep-border-color-lighter: var(--stroke-default);
+  --ep-border-color-darker: var(--stroke-strong);
   --ep-border-radius-base: var(--radius-control);
   --ep-border-radius-small: var(--radius-control);
-  --ep-box-shadow-light: var(--shadow-overlay);
+  --ep-border-radius-round: var(--radius-pill);
+  --ep-box-shadow-light: var(--shadow-card);
+  --ep-box-shadow: var(--shadow-overlay);
+  --ep-box-shadow-dark: var(--shadow-overlay);
 
   --xiaoai-canvas: var(--surface-canvas);
   --xiaoai-side-bg: var(--surface-canvas);
@@ -114,28 +153,26 @@ html:root {
   --xiaoai-surface-radius: var(--radius-panel);
   --xiaoai-surface-border: var(--stroke-default);
   --xiaoai-surface-shadow: none;
+  --xiaoai-motion: 220ms cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 html:root.dark {
-  --surface-canvas: #0b1224;
-  --surface-default: #0f172a;
-  --surface-subtle: #1e293b;
-  --stroke-default: #334155;
-  --stroke-strong: #64748b;
-  --ink-primary: #f8fafc;
-  --ink-secondary: #cbd5e1;
-  --ink-muted: #94a3b8;
-  --brand-primary: #60a5fa;
-  --brand-hover: #93c5fd;
-  --brand-soft: #172b4d;
-  --brand-on-primary: #0b1224;
-  --brand-light-3: #3b82f6;
-  --brand-light-5: #315e9b;
-  --brand-light-7: #254570;
-  --brand-light-8: #1d365d;
+  --surface-canvas: #0e0e10;
+  --surface-default: #1a1a1c;
+  --surface-subtle: #242427;
+  --stroke-default: #2e2e31;
+  --stroke-strong: #4a4a4f;
+  --ink-primary: #f5f5f7;
+  --ink-secondary: #b9b9be;
+  --ink-muted: #8e8e93;
+  --brand-primary: #0071e3;
+  --brand-hover: #1a8cff;
+  --brand-link: #4ca6ff;
+  --brand-on-primary: #ffffff;
   --status-success: #86efac;
   --status-warning: #fcd34d;
   --status-danger: #fca5a5;
+  --status-on-solid: #0e0e10;
   --code-keyword: #c9adf0;
   --code-operator: #8dcbd3;
   --code-variable: #f0a8b9;
@@ -146,8 +183,10 @@ html:root.dark {
   --chart-amber: #c7a570;
   --chart-slate: #a0aec0;
   --chart-red: #d998a0;
-  --status-on-solid: var(--surface-canvas);
-  --shadow-overlay: 0 1px 3px rgb(0 0 0 / 45%);
+  --shadow-card: 0 4px 12px rgb(0 0 0 / 28%);
+  --shadow-segment: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-card-hover: 0 20px 40px rgb(0 0 0 / 42%);
+  --shadow-overlay: 0 20px 40px rgb(0 0 0 / 55%);
 }
 
 html.dark :is(.ep-button--success, .ep-button--warning):not(.is-link, .is-text, .is-dashed) {

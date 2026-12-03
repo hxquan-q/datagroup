@@ -210,9 +210,9 @@ function openValues(column: TableColumnVO) {
   align-items: baseline;
   gap: 12px;
   margin: 0;
-  font-size: 17px;
+  font-size: var(--font-size-section);
   font-weight: 600;
-  line-height: 28px;
+  line-height: 1.35;
 }
 
 .panel-title-name {
@@ -292,12 +292,12 @@ function openValues(column: TableColumnVO) {
 .panel-search {
   width: 260px;
   max-width: 100%;
-  --ep-input-border-radius: 999px;
+  --ep-input-border-radius: var(--radius-pill);
   --ep-input-height: 32px;
 }
 
 .panel-search :deep(.ep-input__wrapper) {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ep-fill-color-light);
   box-shadow: none;
 }
@@ -310,12 +310,12 @@ function openValues(column: TableColumnVO) {
 .panel-toolbar .segmented-tabs {
   width: auto;
   padding: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .panel-toolbar :deep(.segmented-tab) {
   min-height: 28px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .panel-hint {
@@ -362,7 +362,7 @@ function openValues(column: TableColumnVO) {
 
 .column-panel :deep(.identity-label:hover),
 .column-panel :deep(.identity-label:focus-visible) {
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
 }
 
 .column-panel :deep(.column-type) {

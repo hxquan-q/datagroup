@@ -100,7 +100,7 @@ const { t } = useI18n();
   overflow: hidden;
   color: var(--ink-primary);
   font-size: var(--font-size-body);
-  font-weight: 700;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -153,7 +153,7 @@ const { t } = useI18n();
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);
   color: var(--ink-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-support);
 }
 .table-no-columns {
   padding: 4px 8px;

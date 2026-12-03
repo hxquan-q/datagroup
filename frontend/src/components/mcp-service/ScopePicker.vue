@@ -334,10 +334,10 @@ const handleConfirm = () => {
   gap: 6px;
   padding: 6px 16px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ep-text-color-secondary);
-  font-size: 13px;
+  font-size: var(--font-size-body);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -406,7 +406,7 @@ const handleConfirm = () => {
 
 .row-title {
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -415,7 +415,7 @@ const handleConfirm = () => {
 .row-id {
   overflow: hidden;
   font-family: "SF Mono", "Cascadia Code", monospace;
-  font-size: 11px;
+  font-size: var(--font-size-support);
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ep-text-color-placeholder);
@@ -423,7 +423,7 @@ const handleConfirm = () => {
 .col-desc {
   overflow: hidden;
   padding-right: 8px;
-  font-size: 13px;
+  font-size: var(--font-size-body);
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ep-text-color-secondary);

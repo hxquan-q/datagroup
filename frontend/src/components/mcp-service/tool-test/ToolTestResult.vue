@@ -58,7 +58,7 @@ const errorAdvice = computed(() => {
     <!-- Result -->
     <template v-if="response">
       <div
-        class="result-header flex justify-between items-center text-[13px] font-semibold text-[var(--ep-text-color-primary)] mb-3"
+        class="result-header flex justify-between items-center text-sm font-semibold text-[var(--ep-text-color-primary)] mb-3"
       >
         <span>{{ t("mcpService.toolTest.result") }}</span>
         <span class="text-xs font-normal text-[var(--ep-text-color-placeholder)]">{{
@@ -126,7 +126,7 @@ const errorAdvice = computed(() => {
 .error-card {
   border: 1px solid var(--ep-color-danger-light-7);
   border-left: 4px solid var(--ep-color-danger);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
   padding: 16px;
   background: var(--ep-color-danger-light-9);
 }
@@ -134,8 +134,8 @@ const errorAdvice = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-size-body);
+  font-weight: 600;
   color: var(--ep-color-danger);
   margin-bottom: 10px;
 }
@@ -149,13 +149,13 @@ const errorAdvice = computed(() => {
   color: var(--ep-color-danger);
   background: var(--ep-bg-color);
   padding: 8px 12px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   margin: 0 0 10px;
   white-space: pre-wrap;
   word-break: break-word;
 }
 .error-advice {
-  font-size: 13px;
+  font-size: var(--font-size-body);
   color: var(--ep-text-color-secondary);
 }
 </style>

@@ -45,10 +45,6 @@ function trendPoints(index: number) {
   return toTrendSparkPoints(statsOf(index), TREND_DAYS);
 }
 
-function trendColor(index: number): string {
-  return ["var(--chart-blue)", "var(--chart-green)", "var(--chart-amber)"][index % 3];
-}
-
 function statusLabel(status: string): string {
   switch (status) {
     case "DRAFT":
@@ -111,7 +107,11 @@ const emptyDescription = computed(() =>
             role="img"
             :aria-label="`${service.name}: ${t('mcpService.stats.trendTitle')}`"
           >
-            <SparklineChart :points="trendPoints(index)" :color="trendColor(index)" :height="42" />
+            <SparklineChart
+              :points="trendPoints(index)"
+              :color="'var(--brand-primary)'"
+              :height="42"
+            />
           </div>
           <div @click.stop @keydown.enter.stop @keydown.space.stop>
             <el-popover placement="bottom-end" :width="230" trigger="click">
@@ -172,29 +172,32 @@ const emptyDescription = computed(() =>
 .service-card-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: 24px;
 }
 
 .service-card {
   position: relative;
-  min-height: 188px;
-  padding: 20px;
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: var(--radius-panel);
+  min-height: 196px;
+  padding: 24px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-card);
   background: var(--surface-default);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
   transition:
     transform var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion),
     border-color var(--xiaoai-motion);
 }
 
 .service-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-4px);
   border-color: var(--stroke-strong);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .service-card:focus-visible {
-  outline: 2px solid var(--ep-color-primary);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -206,34 +209,95 @@ const emptyDescription = computed(() =>
 
 .card-icon {
   display: grid;
+  width: 40px;
+  height: 40px;
   place-items: center;
-  width: 42px;
-  height: 42px;
   color: var(--ink-secondary);
 }
 
 .card-arrow {
   display: grid;
-  place-items: center;
   padding: 4px;
-  border-radius: var(--radius-control);
-  color: var(--ep-text-color-placeholder);
+  place-items: center;
+  border-radius: var(--radius-pill);
+  color: var(--ink-muted);
   transition:
     transform var(--xiaoai-motion),
     color var(--xiaoai-motion);
 }
 
 .service-card:hover .card-arrow {
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
   transform: translate(2px, -2px);
 }
 
 .card-stat-row {
   display: flex;
-  align-items: end;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 14px;
   margin-top: 16px;
+}
+
+.card-count {
+  color: var(--ink-primary);
+  font-size: var(--font-size-page);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.card-name {
+  margin: 10px 0 0;
+  overflow: hidden;
+  color: var(--ink-primary);
+  font-size: var(--font-size-section);
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-desc {
+  margin: 10px 0 0;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-body);
+  line-height: 1.55;
+}
+
+.card-endpoint {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 8px;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  white-space: nowrap;
+}
+
+.card-empty {
+  padding: 40px 0;
+}
+
+@media (width < 1100px) {
+  .service-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width < 768px) {
+  .service-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
 }
 
 .card-sparkline-wrap {
@@ -250,7 +314,7 @@ const emptyDescription = computed(() =>
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ep-text-color-placeholder);
+  color: var(--ink-muted);
   cursor: pointer;
   font-size: var(--font-size-support);
   line-height: 1.2;
@@ -258,10 +322,14 @@ const emptyDescription = computed(() =>
   text-underline-offset: 2px;
 }
 
+.card-trend-caption:hover {
+  color: var(--brand-link);
+}
+
 .card-trend-caption:focus-visible {
-  outline: 2px solid var(--ep-color-primary);
+  border-radius: var(--radius-pill);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: var(--radius-control);
 }
 
 .card-trend-table-wrap {
@@ -282,12 +350,12 @@ const emptyDescription = computed(() =>
 }
 
 .card-trend-table th {
-  color: var(--ep-text-color-secondary);
-  font-weight: 650;
+  color: var(--ink-secondary);
+  font-weight: 600;
 }
 
 .card-trend-table td {
-  color: var(--ep-text-color-regular);
+  color: var(--ink-secondary);
 }
 
 .card-trend-table th:last-child,
@@ -295,17 +363,9 @@ const emptyDescription = computed(() =>
   text-align: right;
 }
 
-.card-count {
-  color: var(--ep-text-color-primary);
-  font-size: 32px;
-  font-weight: 760;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-
 .card-count-label {
   margin-top: 6px;
-  color: var(--ep-text-color-secondary);
+  color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 1.2;
 }
@@ -313,58 +373,8 @@ const emptyDescription = computed(() =>
 .count-skeleton {
   display: inline-block;
   width: 54px;
-  height: 34px;
+  height: 28px;
   border-radius: var(--radius-control);
-  background: var(--ep-fill-color);
-}
-
-.card-name {
-  margin: 8px 0 0;
-  overflow: hidden;
-  color: var(--ep-text-color-secondary);
-  font-size: var(--font-size-body);
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card-desc {
-  margin: 10px 0 12px;
-  color: var(--ep-text-color-regular);
-  font-size: var(--font-size-body);
-  line-height: 1.65;
-}
-
-.card-endpoint {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin-top: 6px;
-  color: var(--ep-text-color-secondary);
-  font-size: var(--font-size-support);
-}
-
-.card-empty {
-  padding: 32px 0;
-}
-
-@media (width < 1100px) {
-  .service-card-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (width < 768px) {
-  .service-card-grid {
-    grid-template-columns: 1fr;
-  }
+  background: var(--surface-subtle);
 }
 </style>

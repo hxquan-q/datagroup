@@ -202,7 +202,7 @@ function changeTypeLabel(changeType: string): string {
 }
 
 .sync-log-time {
-  font-size: 13px;
+  font-size: var(--font-size-body);
   color: var(--ep-text-color-primary);
 }
 

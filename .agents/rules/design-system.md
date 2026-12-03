@@ -2,9 +2,9 @@
 
 > **Project**: XIAOAI — Intelligent Data Q&A Platform
 > **Stack**: Vue 3 + TypeScript + Element Plus + TailwindCSS 4
-> **Visual direction**: enterprise data console — dense, calm, and precise
+> **Visual direction**: enterprise data console — Apple-style surfaces on an SAP-style object skeleton
 
-XIAOAI is a professional data product, not a marketing site. Use quiet neutral surfaces, visible hierarchy, and one blue brand color.
+XIAOAI is a professional data product, not a marketing site. Use a cool gray canvas, white surfaces, visible hierarchy, and one blue brand color. Light mode has no black blocks.
 
 ## 1. Design Principles
 
@@ -50,7 +50,21 @@ Use `frontend/src/styles/tokens.css` as the source of truth for Tailwind, Reka U
 | `--brand-primary` / `--brand-hover` / `--brand-soft` | Blue action, hover and subtle selection colors |
 | `--surface-canvas` / `--surface-default` / `--surface-subtle` | Neutral page, panel and secondary surfaces |
 | `--ink-primary` / `--ink-secondary` / `--ink-muted` | Text and metadata hierarchy |
+| `--brand-link` | Text links and link-style actions |
+| `--status-success-dot` / `warning-dot` / `danger-dot` | Small status dots only |
+| `--focus-ring` | Keyboard focus outlines |
+| `--shadow-card` / `--shadow-card-hover` / `--shadow-segment` / `--shadow-overlay` | Object cards, card hover, segmented active thumb, overlays |
 | `--xiaoai-header-bg` / `--xiaoai-header-border` | Header surface and border |
+
+Light-mode values:
+
+| Role | Value |
+|---|---|
+| Canvas / card | `#f5f5f7` / `#ffffff` |
+| Text primary / secondary / muted | `#1d1d1f` / `#6e6e73` / `#86868b` |
+| Hairline / strong stroke | `#e8e8ed` / `#d2d2d7` |
+| Blue fill / link | `#0071e3` / `#0066cc` |
+| Status dots | `#34c759` / `#ff9500` / `#ff3b30` |
 
 ### 3.2 Element Plus tokens
 
@@ -66,30 +80,35 @@ Use `frontend/src/styles/tokens.css` as the source of truth for Tailwind, Reka U
 
 Rules:
 
-- Primary actions use `--ep-color-primary`; never introduce page-specific primary colors.
+- Primary actions use `--ep-color-primary`; never introduce page-specific primary colors. One filled pill primary button per screen.
+- Links use `--brand-link`: `#0071e3` text on the `#f5f5f7` canvas is only 4.31:1.
+- `--ink-muted` is 3.62:1 on white; use it only for non-essential text such as placeholders and timestamps. Required secondary text uses `--ink-secondary`.
+- Vivid status colors appear only as small dots; status text uses the AA `--status-*` / `--ep-color-*` tokens.
 - Destructive actions use `--ep-color-danger` and require confirmation.
 - Status must not depend on color alone; pair color with a label or icon.
 - No decorative gradients or colorful backplates on ordinary icons, stats or non-status labels. Red, amber and green indicate semantic states only.
 
 ## 4. Typography
 
-Use local fonts only; do not bundle fonts or load from a CDN:
+Use system fonts only; do not bundle fonts or load from a CDN. SF Pro is reached through `-apple-system` on macOS and is never shipped:
 
 ```css
-Inter, 'PingFang SC', 'Noto Sans SC', system-ui, -apple-system, BlinkMacSystemFont, sans-serif
-'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, Menlo, monospace
+-apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif
+'SFMono-Regular', 'Cascadia Mono', 'Cascadia Code', Consolas, 'Liberation Mono', Menlo, monospace
 ```
 
-Recommended scale:
+Scale (`--font-size-page` / `section` / `body` / `support`):
 
 | Level | Size | Weight | Usage |
 |---|---:|---:|---|
-| Page title | 16–18px | 600 | Page headings |
-| Section and card title | 14px | 600 | Section, card and panel headings |
-| Body | 13px | 400–500 | Form controls, navigation and table content |
-| Supporting text | 12px | 400–500 | Captions, labels and endpoints |
+| Page title | 24px | 600 | Page headings |
+| Section and panel title | 17px | 600 | Section, card and panel headings |
+| Body | 14px | 400 | Form controls, navigation and table content |
+| Supporting text | 12px | 400 | Captions, labels and endpoints |
 
 Rules:
+
+- Use only 400 and 600. Microsoft YaHei has no 500 weight: on Windows 500 renders as regular and 600 as bold, so emphasis must survive that mapping.
 
 - Use sentence hierarchy through weight and color, not excessive uppercase text. Uppercase is reserved for small eyebrows/labels.
 - Technical endpoints, IDs, and SQL fragments use monospace.
@@ -104,15 +123,17 @@ Spacing uses the Tailwind 4px scale. Typical values:
 | Icon-to-text | 6–10px |
 | Dense control groups | 8–12px |
 | Form rows and actions | 12–16px |
-| Card internal padding | 20–28px |
+| Card internal padding | 24–32px |
 | Dashboard section gaps | 20–24px |
 | Major Hero padding | 32–40px |
 
 Shape and elevation:
 
-- Controls and tags use `4px`; cards, dialogs and panels use `6px`. Use the same tokens on the homepage.
-- Use flat surfaces and 1px dividers; do not nest cards. No `rounded-xl` or `rounded-2xl` on product surfaces.
-- Only overlays may use shadows. Do not use `shadow-md` or `shadow-lg` on in-flow surfaces.
+- Three radii only: `--radius-pill` (999px) for buttons, chips and search fields; `--radius-card` (24px) for object cards; `--radius-control` / `--radius-panel` (12px) for work surfaces, inputs, tables and dialogs.
+- Collection pages (home, service cards, subject and data source cards) use object cards: white, 24px radius, `--shadow-card`, `--shadow-card-hover` on hover.
+- Work pages (detail, editor, tree-and-table) use one work surface: 12px radius, 1px hairline, no shadow. Do not nest cards inside it.
+- Overlays use `--shadow-overlay`. Do not use Tailwind `shadow-*` utilities or literal shadows.
+- Motion uses `--xiaoai-motion` and respects `prefers-reduced-motion`.
 
 ## 6. Core Component Patterns
 
@@ -145,18 +166,19 @@ Use flat, neutral surfaces without decorative gradients or elevation. Module car
 
 - List pages use a flat page heading, not an elevated or gradient header card.
 - Toolbar controls belong in `DataTableShell`'s `toolbar` slot so search/filter, table, and pagination read as one workbench surface.
-- Table surfaces are flat neutral panels with a 1px border and `6px` radius. Do not box a table inside another card.
+- Table surfaces are flat neutral panels with a 1px border and `12px` radius. Do not box a table inside another card.
 - Tables use quiet light-gray headers, horizontal row separators, compact action links, and no zebra striping.
-- Desktop: `13px` table body, operational rows `36–40px`, controls `30px / 26px`, single-row toolbar `44px` where space allows. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
+- Desktop: `14px` table body, data and field rows `40px` (`--table-row-min`), clickable list rows and single-row toolbars `44px` (`--list-row-height`), controls `30px / 26px`. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
 - Loading uses `v-loading`; empty states use `el-empty` with contextual copy.
 
 ### 6.5 Detail pages
 
 - Start with a flat breadcrumb/title/action header directly on the canvas. Do not wrap it in a card.
-- Use `SegmentedTabs` for detail-page navigation: a full-width neutral rail, equal visual weight across tabs, rectangular active state, and keyboard navigation.
+- `SegmentedTabs` has two variants. `variant="page"` is page-level navigation: text tabs on a hairline with a 2px blue underline on the active tab. `variant="pill"` (default) is an in-panel switch: a gray pill track with a white active thumb (`--shadow-segment`). Both support arrow-key navigation.
+- Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
 - MCP detail actions are semantically distinct: publish uses `Rocket`, test uses `Play`, enable/disable use `Power`/`PowerOff`.
-- Page-level section navigation (settings, detail pages) is a single `SegmentedTabs` rail under the heading. Do not add a second sidebar column or a second tab rail inside a tab.
+- Page-level section navigation (settings, detail pages) is a single `SegmentedTabs variant="page"` rail under the heading. Do not add a second sidebar column or a second page rail inside a tab.
 
 ### 6.6 Page building blocks
 
@@ -164,7 +186,7 @@ Compose page content from the shared blocks in `components/common` instead of ha
 
 | Block | Use for | Rules |
 |---|---|---|
-| `PageSection` | Every titled region of a page, tab or settings panel | `14px` semibold title, optional `12px` description, actions on the right. Sibling sections in one block container are separated by a single divider; do not wrap a section in `console-card`, add icons to its title, or put a section inside another frame. |
+| `PageSection` | Every titled region of a page, tab or settings panel | `17px` semibold title, optional `12px` description, actions on the right. Sibling sections in one block container are separated by a single divider; do not wrap a section in `console-card`, add icons to its title, or put a section inside another frame. |
 | `InfoList` | Read-only facts: IDs, codes, paths, addresses, ports | `stack` for a label/value column, `inline` for two to four short facts on one row. Technical values use `mono`; identifiers people paste elsewhere use `copyable`; long values such as lists or JSON use `wrap` instead of truncating. Never show read-only facts as disabled form fields. |
 | `FormActionBar` | The action row under an editable form | Buttons first, then the unsaved-changes hint; `updated-at` sits at the far end. One bar per form, directly under its fields, never split across columns. |
 | `StatusBadge` | Lifecycle and health states, address kinds, short type labels | One state per badge; use `dot` only for lifecycle status. Tones: `success`, `warning`, `danger`, `primary`, `neutral`. Do not combine two states in one badge or color text without a badge. |
@@ -180,13 +202,14 @@ Compose page content from the shared blocks in `components/common` instead of ha
 - Overflow/detail controls open a detail card that exposes every item and the supported edit/remove/add actions. Never hide information behind a bare count.
 - Prefer the shared `AliasOverflowCell` for alias columns; use feature-specific detail cards only when the cell needs custom entity actions.
 
-### 6.8 Workbench pilot: data source tables
+### 6.8 Tree-and-table workbench
 
-`/datasources/:id/tables` pilots the governance console's object workbench: a schema tree on the left, the selected table's fields on the right. Its exceptions use the `--radius-workbench` and `--workbench-*` tokens and apply to this page only; do not copy them to other pages until the visual system is adopted more widely.
+Use this layout where users pick one object from a large hierarchy and work on its children, as in `/datasources/:id/tables`: a tree on the left, the selected object's rows on the right. Size it with the `--workbench-*` tokens.
 
 - The tree is an object picker inside the page's single content surface, not a second sidebar (§6.5). It groups tables by schema, filters by name, comment and alias, virtualizes rows, and supports Arrow, Home, End, Enter and Space through `aria-activedescendant`. Below 768px it becomes a native select.
 - The workbench is one surface: `12px` radius, 1px border, no shadow. Tree column `300px`, content inset `24px`.
-- Page title `24px`; right panel title `17px` monospace; field rows `40px`. Search fields and the section switch are pill-shaped, and header buttons use `round`.
+- Right panel title `17px` monospace; field rows `40px`. The right panel's title, search field, table header and first column share one left edge. Search fields and the section switch are pill-shaped, and header buttons use `round`.
+- Reuse `DatasourceTableTree` for a two-level picker loaded at once. Use `el-tree` for lazy loading, checkboxes or drag; `el-tree-v2` for thousands of nodes loaded at once.
 - The section switch (structure, governance, value matching) is a segmented control inside the right panel, not a second tab rail.
 - Columns the API cannot fill yet (nullable, semantic mapping, referenced by) stay hidden rather than showing placeholders.
 
@@ -200,7 +223,7 @@ Compose page content from the shared blocks in `components/common` instead of ha
 ## 8. Dark Mode
 
 - Test every page in light and dark mode.
-- Dark mode uses a near-black blue canvas and brighter blue primary tokens.
+- Dark mode uses a near-black neutral canvas (`#0e0e10`), `#1a1a1c` surfaces, the same `#0071e3` fill and a brighter `#4ca6ff` link color.
 - Avoid pure black cards and overly bright saturated backgrounds.
 - Verify foreground contrast on primary actions. Use elevation only for overlays in both themes.
 
@@ -224,4 +247,5 @@ Avoid:
 - Different primary colors or unrelated accent colors per page.
 - Emoji, inconsistent icon families, or unclear repeated icons for different actions.
 - Full-page spinners for small sections.
-- Text below 11px except micro-labels.
+- Text below 12px.
+- Font weights other than 400 and 600.

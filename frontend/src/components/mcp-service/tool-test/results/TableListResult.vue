@@ -122,6 +122,6 @@ const getDbTypeLabel = (type?: string) => {
   color: var(--ep-text-color-primary);
   background: var(--ep-fill-color);
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
 }
 </style>

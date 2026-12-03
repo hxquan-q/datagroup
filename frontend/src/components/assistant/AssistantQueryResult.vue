@@ -195,7 +195,7 @@ const option = computed<EChartsOption>(() => {
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--ep-border-color-light);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
 }
 .query-result h3 {
   font-size: 14px;

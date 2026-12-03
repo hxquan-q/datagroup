@@ -5,7 +5,7 @@ withDefaults(defineProps<{ tone?: StatusTone; dot?: boolean }>(), { tone: "neutr
 </script>
 
 <template>
-  <span class="status-badge" :data-tone="tone">
+  <span class="status-badge" :class="{ 'has-dot': dot }" :data-tone="tone">
     <span v-if="dot" class="status-badge-dot" aria-hidden="true" />
     <slot />
   </span>
@@ -13,19 +13,20 @@ withDefaults(defineProps<{ tone?: StatusTone; dot?: boolean }>(), { tone: "neutr
 
 <style scoped>
 .status-badge {
-  --badge-tone: var(--ep-text-color-secondary);
+  --badge-tone: var(--ink-secondary);
+  --badge-dot: var(--ink-muted);
 
   display: inline-flex;
   max-width: 100%;
-  height: 20px;
+  height: 22px;
   flex: none;
   align-items: center;
-  gap: 5px;
-  padding: 0 7px;
+  gap: 6px;
+  padding: 0 9px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--badge-tone) 28%, transparent);
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--badge-tone) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--badge-tone) 22%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--badge-tone) 8%, transparent);
   color: var(--badge-tone);
   font-size: var(--font-size-support);
   font-weight: 500;
@@ -33,31 +34,41 @@ withDefaults(defineProps<{ tone?: StatusTone; dot?: boolean }>(), { tone: "neutr
   white-space: nowrap;
 }
 
-.status-badge[data-tone="neutral"] {
-  color: var(--ep-text-color-regular);
-}
-
 .status-badge[data-tone="success"] {
-  --badge-tone: var(--ep-color-success);
+  --badge-tone: var(--status-success);
+  --badge-dot: var(--status-success-dot);
 }
 
 .status-badge[data-tone="warning"] {
-  --badge-tone: var(--ep-color-warning);
+  --badge-tone: var(--status-warning);
+  --badge-dot: var(--status-warning-dot);
 }
 
 .status-badge[data-tone="danger"] {
-  --badge-tone: var(--ep-color-danger);
+  --badge-tone: var(--status-danger);
+  --badge-dot: var(--status-danger-dot);
 }
 
 .status-badge[data-tone="primary"] {
-  --badge-tone: var(--ep-color-primary);
+  --badge-tone: var(--brand-link);
+  --badge-dot: var(--brand-primary);
+}
+
+.status-badge.has-dot {
+  height: auto;
+  gap: 6px;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: var(--ink-primary);
 }
 
 .status-badge-dot {
   width: 6px;
   height: 6px;
   flex: none;
-  border-radius: 50%;
-  background: var(--badge-tone);
+  border-radius: var(--radius-pill);
+  background: var(--badge-dot);
 }
 </style>

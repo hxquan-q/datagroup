@@ -173,7 +173,7 @@ const annotations = computed(() => {
 .perm-pill {
   padding: 4px 12px;
   border: 1.5px solid var(--ep-border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   font-size: 12px;
   cursor: pointer;
   background: var(--ep-bg-color);

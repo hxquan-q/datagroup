@@ -9,9 +9,14 @@ export interface SegmentedTabItem {
   badge?: number | string;
 }
 
-const props = defineProps<{
-  tabs: SegmentedTabItem[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    tabs: SegmentedTabItem[];
+    /** pill for toolbars and in-panel switches; page for the tab rail under a page title. */
+    variant?: "pill" | "page";
+  }>(),
+  { variant: "pill" },
+);
 
 const activeKey = defineModel<string>({ required: true });
 const tablist = ref<HTMLElement>();
@@ -70,7 +75,7 @@ function handleKeydown(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <div ref="tablist" class="segmented-tabs" role="tablist">
+  <div ref="tablist" class="segmented-tabs" :class="`segmented-tabs--${variant}`" role="tablist">
     <button
       v-for="(tab, index) in tabs"
       :key="tab.key"
@@ -96,11 +101,7 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   max-width: 100%;
   min-width: 0;
   flex-wrap: nowrap;
-  gap: 2px;
   overflow-x: auto;
-  padding: 4px;
-  border-radius: var(--radius-panel);
-  background: var(--ep-fill-color);
   scrollbar-width: none;
 }
 
@@ -108,70 +109,125 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   display: none;
 }
 
+.segmented-tabs--pill {
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+}
+
+.segmented-tabs--page {
+  gap: 24px;
+  padding: 0;
+  border-bottom: 1px solid var(--stroke-default);
+  border-radius: 0;
+  background: transparent;
+}
+
 .segmented-tab {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 8px;
-  flex: 0 0 auto;
-  min-height: 32px;
-  padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--ep-text-color-secondary);
+  color: var(--ink-secondary);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--font-size-body);
   font-weight: 500;
-  transition:
-    color var(--xiaoai-motion),
-    background-color var(--xiaoai-motion);
   white-space: nowrap;
 }
 
-.segmented-tab:hover {
-  color: var(--ep-text-color-primary);
+.segmented-tabs--pill .segmented-tab {
+  min-height: 30px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  transition:
+    color var(--xiaoai-motion),
+    background-color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
 }
 
-.segmented-tab.is-active {
-  background: var(--ep-bg-color);
-  color: var(--ep-color-primary);
-  font-weight: 650;
+.segmented-tabs--page .segmented-tab {
+  min-height: var(--list-row-height);
+  padding: 0 1px;
+  border-radius: 0;
+  transition:
+    color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
+}
+
+.segmented-tab:hover {
+  color: var(--ink-primary);
+}
+
+.segmented-tabs--pill .segmented-tab.is-active {
+  background: var(--surface-default);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-segment);
+}
+
+.segmented-tabs--page .segmented-tab.is-active {
+  color: var(--ink-primary);
+  box-shadow: inset 0 -2px 0 var(--brand-primary);
 }
 
 .segmented-tab:focus-visible {
-  outline: 2px solid var(--ep-color-primary-light-5);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .segmented-tab-badge {
   min-width: 18px;
   padding: 1px 6px;
-  border-radius: var(--radius-control);
-  background: var(--ep-fill-color);
-  color: var(--ep-text-color-secondary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
-  font-weight: 650;
+  border-radius: var(--radius-pill);
+  background: var(--surface-default);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-support);
+  font-weight: 500;
   line-height: 16px;
   text-align: center;
 }
 
-.segmented-tab.is-active .segmented-tab-badge {
-  background: var(--ep-color-primary-light-9);
-  color: var(--ep-color-primary);
+.segmented-tabs--page .segmented-tab-badge {
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  font-weight: 400;
+}
+
+.segmented-tabs--pill .segmented-tab.is-active .segmented-tab-badge {
+  background: var(--brand-soft);
+  color: var(--brand-link);
 }
 
 @media (width < 768px) {
-  .segmented-tabs {
+  .segmented-tabs--pill {
     gap: 4px;
-    padding-inline-end: calc(4px + var(--tabs-end-space, 0px));
-    scroll-padding-inline: 4px;
+    padding-inline-end: calc(3px + var(--tabs-end-space, 0px));
+    scroll-padding-inline: 3px;
     scroll-snap-type: x mandatory;
   }
 
-  .segmented-tab {
+  .segmented-tabs--page {
+    gap: 20px;
+    padding-inline-end: var(--tabs-end-space, 0px);
+    scroll-padding-inline: 0;
+    scroll-snap-type: x mandatory;
+  }
+
+  .segmented-tabs--pill .segmented-tab {
     min-height: 40px;
-    padding-inline: 10px;
+    padding-inline: 12px;
+    scroll-snap-align: start;
+  }
+
+  .segmented-tabs--page .segmented-tab {
+    min-height: 44px;
     scroll-snap-align: start;
   }
 }

@@ -130,7 +130,7 @@ const goToApiKeys = () => {
 .access-hint {
   margin: 0;
   color: var(--ep-text-color-secondary);
-  font-size: 13px;
+  font-size: var(--font-size-body);
 }
 
 .access-code {

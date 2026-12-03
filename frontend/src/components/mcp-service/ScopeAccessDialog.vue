@@ -211,7 +211,7 @@ const handleConfirm = async () => {
 <style scoped>
 .mode-card {
   border: 1px solid var(--ep-border-color-lighter);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 12px 14px;
   cursor: pointer;
   background-color: var(--ep-bg-color);

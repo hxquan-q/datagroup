@@ -63,15 +63,15 @@ onBeforeUnmount(() => {
 }
 
 .detail-shell-main {
-  min-width: 0;
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 9px;
+  gap: 10px;
 }
 
 .detail-shell-breadcrumb {
   max-width: 100%;
-  font-size: 12px;
+  font-size: var(--font-size-support);
 }
 
 @media (width >= 768px) {
@@ -98,42 +98,42 @@ onBeforeUnmount(() => {
 
 .detail-shell-title-row h1 {
   margin: 0;
-  color: var(--ep-text-color-primary);
+  color: var(--ink-primary);
   font-size: var(--font-size-page);
   font-weight: 600;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
 .detail-shell-description {
   margin: 0;
-  color: var(--ep-text-color-secondary);
-  font-size: 13px;
-  line-height: 1.5;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-body);
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 .detail-shell-meta {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
   min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px 14px;
-  color: var(--ep-text-color-secondary);
-  font-size: 12px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
 }
 
 .detail-shell-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  flex-wrap: wrap;
   gap: 8px;
+}
 
-  :deep(.ep-button + .ep-button) {
-    margin-inline-start: 0;
-  }
+.detail-shell-actions :deep(.ep-button + .ep-button) {
+  margin-inline-start: 0;
 }
 
 @media (max-width: 768px) {

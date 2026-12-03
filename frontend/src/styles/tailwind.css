@@ -6,7 +6,7 @@
 
 @layer base {
   [data-slot="card"] {
-    --radius-xl: var(--radius-panel);
+    --radius-xl: var(--radius-card);
   }
 }
 
@@ -71,4 +71,5 @@
   --radius-sm: var(--radius-control);
   --radius-md: var(--radius-panel);
   --radius-lg: var(--radius-panel);
+  --radius-xl: var(--radius-card);
 }

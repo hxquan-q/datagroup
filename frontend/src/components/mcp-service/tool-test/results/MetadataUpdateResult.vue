@@ -109,7 +109,7 @@ const isItemUnchanged = (r: ResultItem) => {
         <!-- CREATE body -->
         <div
           v-else-if="r.change_type === 'CREATE'"
-          class="p-3 flex flex-col gap-2.5 text-[13px] bg-[var(--ep-bg-color)]"
+          class="p-3 flex flex-col gap-2.5 text-sm bg-[var(--ep-bg-color)]"
         >
           <div class="flex items-start gap-3">
             <span
@@ -140,7 +140,7 @@ const isItemUnchanged = (r: ResultItem) => {
         </div>
 
         <!-- UPDATE body (Diff comparison) -->
-        <div v-else class="p-3 flex flex-col gap-3 text-[13px] bg-[var(--ep-bg-color)]">
+        <div v-else class="p-3 flex flex-col gap-3 text-sm bg-[var(--ep-bg-color)]">
           <!-- Description diff -->
           <div
             class="diff-section border border-[var(--ep-border-color-lighter)] rounded p-2.5 bg-[var(--ep-fill-color-lighter)]"
@@ -169,7 +169,7 @@ const isItemUnchanged = (r: ResultItem) => {
               <div
                 class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-border-color-lighter)]"
               >
-                <div class="text-[11px] font-medium text-[var(--ep-text-color-placeholder)] mb-1">
+                <div class="text-xs font-medium text-[var(--ep-text-color-placeholder)] mb-1">
                   {{ t("mcpService.toolTest.oldValue") }}
                 </div>
                 <p
@@ -185,7 +185,7 @@ const isItemUnchanged = (r: ResultItem) => {
               <div
                 class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-color-primary-light-8)]"
               >
-                <div class="text-[11px] font-medium text-[var(--ep-color-primary)] mb-1">
+                <div class="text-xs font-medium text-[var(--ep-color-primary)] mb-1">
                   {{ t("mcpService.toolTest.newValue") }}
                 </div>
                 <p
@@ -235,7 +235,7 @@ const isItemUnchanged = (r: ResultItem) => {
               <div
                 class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-border-color-lighter)]"
               >
-                <div class="text-[11px] font-medium text-[var(--ep-text-color-placeholder)] mb-1">
+                <div class="text-xs font-medium text-[var(--ep-text-color-placeholder)] mb-1">
                   {{ t("mcpService.toolTest.oldValue") }}
                 </div>
                 <div v-if="r.old?.aliases?.length" class="flex flex-wrap gap-1">
@@ -250,7 +250,7 @@ const isItemUnchanged = (r: ResultItem) => {
               <div
                 class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-color-primary-light-8)]"
               >
-                <div class="text-[11px] font-medium text-[var(--ep-color-primary)] mb-1">
+                <div class="text-xs font-medium text-[var(--ep-color-primary)] mb-1">
                   {{ t("mcpService.toolTest.newValue") }}
                 </div>
                 <div v-if="r.new?.aliases?.length" class="flex flex-wrap gap-1">
@@ -300,7 +300,7 @@ const isItemUnchanged = (r: ResultItem) => {
 .entity-name {
   background: var(--ep-fill-color-darker);
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   font-size: 12px;
 }
 </style>

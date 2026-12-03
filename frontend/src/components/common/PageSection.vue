@@ -29,9 +29,9 @@ const headingId = useId();
 }
 
 .page-section + .page-section {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid var(--ep-border-color-lighter);
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--stroke-default);
 }
 
 .page-section-header {
@@ -44,15 +44,15 @@ const headingId = useId();
 
 .page-section-title {
   margin: 0;
-  color: var(--ep-text-color-primary);
+  color: var(--ink-primary);
   font-size: var(--font-size-section);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
 .page-section-description {
-  margin: 2px 0 0;
-  color: var(--ep-text-color-secondary);
+  margin: 4px 0 0;
+  color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 1.5;
 }

@@ -1102,9 +1102,6 @@ export default {
     codeFormatError:
       "Invalid code format: lowercase letters, digits, hyphens and underscores only, 1-64 chars",
     listSubtitle: "Manage and publish MCP services",
-    viewToggle: "View switcher",
-    viewTable: "Table view",
-    viewCards: "Card view",
     cardTrendCaption: "Daily detail",
     cardTrendCalls: "Calls",
     cardCallsLabel: "External calls, last 15 days",

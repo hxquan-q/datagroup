@@ -185,8 +185,8 @@ const emit = defineEmits<{
 }
 
 .total-text {
-  color: var(--ep-text-color-secondary);
-  font-size: 14px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
 }
 
 @media (width >= 768px) {

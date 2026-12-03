@@ -80,22 +80,22 @@ async function handleLogin() {
 
 .auth-form-header h2 {
   margin: 0;
-  color: var(--ep-text-color-primary);
-  font-size: 28px;
-  font-weight: 740;
-  letter-spacing: -0.03em;
+  color: var(--ink-primary);
+  font-size: var(--font-size-page);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .auth-form-header p {
   margin: 8px 0 0;
-  color: var(--ep-text-color-secondary);
-  font-size: 13px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-body);
 }
 
 .auth-submit {
   width: 100%;
   height: 44px;
   margin-top: 4px;
-  font-weight: 650;
+  font-weight: 600;
 }
 </style>

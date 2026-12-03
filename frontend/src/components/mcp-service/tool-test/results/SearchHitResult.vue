@@ -182,7 +182,7 @@ const getDbTypeLabel = (type?: string) => {
   align-items: center;
   gap: 6px;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ep-text-color-primary);
   margin-bottom: 12px;
 }
@@ -198,10 +198,10 @@ const getDbTypeLabel = (type?: string) => {
 .metric-example {
   margin-top: 8px;
   padding: 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--ep-bg-color);
   color: var(--ep-text-color-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-support);
   overflow-x: auto;
 }
 </style>

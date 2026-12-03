@@ -25,7 +25,7 @@
   background: var(--ep-color-primary);
   color: var(--brand-on-primary);
   text-decoration: none;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   outline: none;
 
   &:focus {
@@ -35,7 +35,6 @@
 
 :root {
   --xiaoai-blue: var(--brand-primary);
-  --xiaoai-motion: 160ms ease-out;
   --xiaoai-page-max: 100%;
 }
 
@@ -44,13 +43,13 @@ body {
 }
 
 ::selection {
-  background: rgba(37, 99, 235, 0.18);
+  background: color-mix(in srgb, var(--brand-primary) 18%, transparent);
 }
 
 .ep-button,
 .el-button {
-  border-radius: var(--radius-control);
-  font-weight: 580;
+  border-radius: var(--radius-pill);
+  font-weight: 500;
   transition: all var(--xiaoai-motion);
 }
 
@@ -74,12 +73,28 @@ body {
   box-shadow: none;
 }
 
+.ep-button--primary.is-disabled,
+.ep-button--primary.is-disabled:hover,
+.el-button--primary.is-disabled,
+.el-button--primary.is-disabled:hover {
+  border-color: var(--stroke-default);
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+}
+
 .ep-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
   --ep-button-text-color: var(--brand-on-primary);
   --ep-button-hover-text-color: var(--brand-on-primary);
   --ep-button-active-text-color: var(--brand-on-primary);
   --ep-button-hover-bg-color: var(--brand-hover);
   --ep-button-hover-border-color: var(--brand-hover);
+}
+
+.ep-button.is-link:not(.is-disabled),
+.el-button.is-link:not(.is-disabled) {
+  --ep-button-text-color: var(--brand-link);
+  --ep-button-hover-link-text-color: var(--brand-hover);
+  --ep-button-active-color: var(--brand-hover);
 }
 
 .ep-input__wrapper,
@@ -91,7 +106,9 @@ body {
 
 .ep-input__wrapper.is-focus,
 .ep-textarea__inner:focus {
-  box-shadow: 0 0 0 1px var(--ep-color-primary) inset;
+  box-shadow:
+    0 0 0 1px var(--ep-color-primary) inset,
+    0 0 0 3px color-mix(in srgb, var(--ep-color-primary) 20%, transparent);
 }
 
 .ep-dialog,
@@ -101,23 +118,27 @@ body {
 }
 
 body {
+  margin: 0;
+  background: var(--surface-canvas);
+  color: var(--ink-primary);
   font-family: var(--font-sans);
   font-size: var(--font-size-body);
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  margin: 0;
 }
 
 a {
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
 }
 
 code {
+  padding: 2px 5px;
   border-radius: var(--radius-control);
+  background: var(--brand-soft);
+  color: var(--brand-link);
   font-family: var(--font-mono);
-  padding: 2px 4px;
-  background-color: var(--ep-color-primary-light-9);
-  color: var(--ep-color-primary);
+  font-size: 0.92em;
 }
 
 // Shared base table styles
@@ -127,7 +148,7 @@ code {
 
   .ep-table__cell,
   .el-table__cell {
-    padding: 8px 0;
+    padding-block: 6px;
   }
 
   .ep-table__row,
@@ -148,8 +169,8 @@ code {
 /* Reference-style data surfaces: compact, quiet, no boxed-in-table look. */
 :root .ep-table,
 :root .el-table {
-  --el-table-header-bg-color: var(--surface-canvas);
-  --ep-table-header-bg-color: var(--surface-canvas);
+  --el-table-header-bg-color: var(--surface-default);
+  --ep-table-header-bg-color: var(--surface-default);
 }
 
 .ep-table,
@@ -171,7 +192,7 @@ code {
 .ep-tag,
 .el-tag {
   border-color: transparent;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   background: var(--ep-fill-color-light);
   color: var(--ep-text-color-regular);
   font-weight: 500;
@@ -190,7 +211,7 @@ code {
   background: var(--ep-color-primary-light-9);
   color: var(--ep-color-primary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--font-size-support);
 }
 
 .semantic-chip-row {
@@ -220,10 +241,10 @@ code {
 .semantic-overflow-button {
   height: 22px;
   padding: 0 7px;
-  border-radius: 6px;
+  border-radius: var(--radius-pill);
   background: var(--ep-fill-color-light);
   color: var(--ep-text-color-regular);
-  font-size: 12px;
+  font-size: var(--font-size-support);
   font-weight: 500;
 }
 
@@ -249,14 +270,14 @@ code {
 
 .chip-detail-title {
   color: var(--ep-text-color-primary);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-size-body);
+  font-weight: 600;
 }
 
 .chip-detail-meta {
   margin-top: 2px;
   color: var(--ep-text-color-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-support);
 }
 
 .semantic-entity-link-icon {
@@ -317,7 +338,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   min-height: 100%;
   margin: 0 auto;
   flex-direction: column;
-  gap: 18px;
+  gap: 24px;
   padding: 24px 24px 24px;
 }
 
@@ -369,14 +390,14 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   color: var(--ep-text-color-primary);
   font-size: var(--font-size-page);
   font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .page-heading p {
   margin: 4px 0 0;
   color: var(--ep-text-color-secondary);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   line-height: 1.55;
 }
 
@@ -449,7 +470,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 .ep-table th.ep-table__cell,
 .el-table th.el-table__cell {
   color: var(--ep-text-color-secondary);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .ep-table .ep-table__cell,
@@ -486,7 +507,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 
 @media (width >= 768px) {
   .console-list-table {
-    --list-cell-size: calc(var(--table-row-min) - 12px);
+    --list-cell-size: calc(var(--table-row-min) - 13px);
 
     .ep-table__header th.ep-table__cell {
       padding-block: 7px;
@@ -495,8 +516,14 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     }
 
     .ep-table__body td.ep-table__cell {
+      height: var(--table-row-min);
       padding-block: 6px;
     }
+  }
+
+  /* Clickable list rows carry a two-line identity cell, so pin the row to 44px. */
+  .data-table-shell .console-list-table :is(.ep-table__body, .el-table__body) > tbody > tr {
+    height: var(--list-row-height);
   }
 }
 
@@ -643,9 +670,9 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   gap: 12px;
   padding: 20px;
   border: 1px solid var(--xiaoai-surface-border);
-  border-radius: var(--xiaoai-surface-radius);
+  border-radius: var(--radius-panel);
   background: var(--ep-bg-color);
-  box-shadow: var(--xiaoai-surface-shadow);
+  box-shadow: none;
 }
 
 .console-card-title {
@@ -654,7 +681,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   color: var(--ep-text-color-primary);
   font-size: var(--font-size-section);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
 .console-card-description {
@@ -662,8 +689,8 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   margin: 0;
   overflow: hidden;
   color: var(--ep-text-color-secondary);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--font-size-body);
+  line-height: 1.55;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

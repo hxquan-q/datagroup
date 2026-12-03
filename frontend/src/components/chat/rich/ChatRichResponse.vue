@@ -134,7 +134,7 @@ useMutationObserver(body, readHeadings, { childList: true, subtree: true, charac
 .answer-outline {
   margin-block-start: 0.75rem;
   color: var(--muted-foreground);
-  font-size: 13px;
+  font-size: var(--font-size-body);
 }
 
 .answer-outline summary {

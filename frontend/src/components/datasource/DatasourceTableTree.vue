@@ -24,7 +24,8 @@ type TreeRow =
       setsize: number;
     };
 
-const ROW_HEIGHT = 36;
+const ROW_HEIGHT = 40;
+const rowHeightCss = `${ROW_HEIGHT}px`;
 
 const props = defineProps<{ tables: TableInfoVO[]; active?: string }>();
 const emit = defineEmits<{ select: [tableId: string] }>();
@@ -339,7 +340,7 @@ function selectFromMobile(event: Event) {
 }
 
 .tree-search :deep(.ep-input__wrapper) {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ep-fill-color-light);
   box-shadow: none;
 }
@@ -370,7 +371,7 @@ function selectFromMobile(event: Event) {
 
 .tree-row {
   display: flex;
-  height: 36px;
+  height: v-bind(rowHeightCss);
   align-items: center;
   gap: 6px;
   padding: 0 10px;
@@ -386,7 +387,7 @@ function selectFromMobile(event: Event) {
 }
 
 .tree-scroll:focus-visible .tree-row.is-focused {
-  outline: 2px solid var(--ep-color-primary-light-5);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -395,8 +396,8 @@ function selectFromMobile(event: Event) {
 }
 
 .tree-row.is-active {
-  background: var(--ep-color-primary-light-9);
-  color: var(--ep-color-primary);
+  background: var(--surface-subtle);
+  color: var(--ink-primary);
   font-weight: 600;
 }
 
@@ -448,7 +449,7 @@ function selectFromMobile(event: Event) {
 }
 
 .tree-row.is-active .tree-note {
-  color: var(--ep-color-primary);
+  color: var(--ink-secondary);
 }
 
 .mobile-tree {
@@ -474,7 +475,7 @@ function selectFromMobile(event: Event) {
   .mobile-tree select {
     flex: 1;
     min-width: 0;
-    min-height: 36px;
+    min-height: 40px;
     padding: 0 8px;
     border: 1px solid var(--stroke-default);
     border-radius: var(--radius-control);
