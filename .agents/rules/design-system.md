@@ -108,7 +108,7 @@ Scale (`--font-size-page` / `section` / `body` / `support`):
 
 Rules:
 
-- Use only 400 and 600. Microsoft YaHei has no 500 weight: on Windows 500 renders as regular and 600 as bold, so emphasis must survive that mapping.
+- Headings use 600, body text 400. Microsoft YaHei has no 500 weight: on Windows 500 renders as regular and 600 as bold. 500 may stay as a secondary emphasis for labels, but never as the only signal; pair it with color or size so the hierarchy survives on Windows.
 
 - Use sentence hierarchy through weight and color, not excessive uppercase text. Uppercase is reserved for small eyebrows/labels.
 - Technical endpoints, IDs, and SQL fragments use monospace.
@@ -248,4 +248,4 @@ Avoid:
 - Emoji, inconsistent icon families, or unclear repeated icons for different actions.
 - Full-page spinners for small sections.
 - Text below 12px.
-- Font weights other than 400 and 600.
+- Relying on 500 alone to mark emphasis, or weights other than 400, 500 and 600.
