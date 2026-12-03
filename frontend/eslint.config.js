@@ -37,9 +37,9 @@ const PAGE_SKELETON_ELEMENTS = [
 // Shadows are not listed: overlays such as menus and popovers may use them.
 const OFF_SCALE_CLASSES = [
   // Use text-body (13px), text-xs (12px) or another Tailwind font size.
-  "/(^|:|!)text-\\[\\d+(\\.\\d+)?(px|rem)\\]$/",
+  "/(^|:)!?text-\\[\\d+(\\.\\d+)?(px|rem)\\]!?$/",
   // Product surfaces use the control (4px) or panel (6px) radius.
-  "/(^|:)rounded(-[a-z]{1,2})?-(xl|2xl|3xl)$/",
+  "/(^|:)!?rounded(-[a-z]{1,2})?-([2-4]?xl|\\[\\d+(\\.\\d+)?(px|rem)\\])!?$/",
 ];
 const STRIPED_TABLE = {
   key: "stripe",

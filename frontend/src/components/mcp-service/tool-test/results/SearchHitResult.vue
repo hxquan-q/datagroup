@@ -28,7 +28,7 @@ const getDbTypeLabel = (type?: string) => {
     >
       <div class="flex items-center gap-2 flex-wrap">
         <span class="font-semibold text-sm">{{ metric.name }}</span>
-        <StatusBadge tone="primary" class="font-mono">{{ metric.code }}</StatusBadge>
+        <el-tag size="small" type="primary">{{ metric.code }}</el-tag>
         <span v-if="metric.owner" class="text-xs text-[var(--ep-text-color-placeholder)]">{{
           metric.owner
         }}</span>

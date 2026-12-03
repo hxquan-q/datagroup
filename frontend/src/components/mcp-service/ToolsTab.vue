@@ -36,7 +36,7 @@ onMounted(loadTools);
 
 <template>
   <!-- 内置和自定义工具上下排列：标签页里不再套第二层切换 -->
-  <div v-loading="loading" class="flex flex-col gap-6">
+  <div v-loading="loading">
     <PageSection :title="t('mcpService.tool.prebuiltTitle')">
       <PrebuiltToolList
         :tools="prebuiltTools"
