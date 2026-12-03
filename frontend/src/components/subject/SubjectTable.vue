@@ -35,7 +35,6 @@ defineEmits<Emits>();
   <div ref="tableContainer" class="min-h-0 min-w-0 flex-1">
     <el-table
       :data="data"
-      stripe
       class="console-responsive-table console-list-table w-full"
       @row-click="(row: SubjectVO) => $emit('detail', row)"
     >

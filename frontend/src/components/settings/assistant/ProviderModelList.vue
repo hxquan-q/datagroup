@@ -24,7 +24,7 @@ const settingsT = useAssistantSettingsMessages();
 
 <template>
   <div class="border-t border-[var(--ep-border-color-lighter)] pt-3">
-    <p v-if="!models.length" class="m-0 py-1 text-sm text-[var(--ep-text-color-secondary)]">
+    <p v-if="!models.length" class="m-0 py-1 text-body text-[var(--ep-text-color-secondary)]">
       {{ t("assistantSettings.noModels") }}
     </p>
 
@@ -38,7 +38,9 @@ const settingsT = useAssistantSettingsMessages();
         class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 first:pt-0 last:pb-0"
       >
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <span class="break-all font-mono text-sm font-medium text-[var(--ep-text-color-primary)]">
+          <span
+            class="break-all font-mono text-body font-medium text-[var(--ep-text-color-primary)]"
+          >
             {{ model.model_name }}
           </span>
           <StatusBadge v-if="model.is_default" tone="primary">

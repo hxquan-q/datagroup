@@ -315,7 +315,7 @@ function handleRetry(turnIdx: number) {
             class="flex items-center gap-1 rounded-md px-2 py-1.5 cursor-pointer hover:bg-[var(--ep-fill-color-light)]"
             @click="handleRestore(session.id)"
           >
-            <span class="flex-1 min-w-0 truncate text-sm">{{ session.title }}</span>
+            <span class="flex-1 min-w-0 truncate text-body">{{ session.title }}</span>
             <button
               type="button"
               class="p-0.5 text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-color-danger)] cursor-pointer"
@@ -342,7 +342,7 @@ function handleRetry(turnIdx: number) {
               <FlaskConical :size="20" class="text-[var(--ep-color-primary)]" />
             </div>
             <p class="text-sm font-semibold">{{ t("playground.emptyTitle") }}</p>
-            <p class="text-sm text-muted-foreground leading-relaxed max-w-[340px]">
+            <p class="text-body text-muted-foreground leading-relaxed max-w-[340px]">
               {{ t("playground.empty") }}
             </p>
           </div>

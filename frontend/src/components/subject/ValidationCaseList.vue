@@ -415,11 +415,7 @@ onMounted(() => {
           page = 1;
         "
       >
-        <el-table
-          :data="pagedCases"
-          stripe
-          class="console-responsive-table console-list-table w-full"
-        >
+        <el-table :data="pagedCases" class="console-responsive-table console-list-table w-full">
           <!-- @vue-generic {ValidationCaseVO} -->
           <el-table-column prop="name" :label="t('common.name')" min-width="110">
             <template #default="{ row }">

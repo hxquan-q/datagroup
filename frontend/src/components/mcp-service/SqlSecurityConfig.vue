@@ -159,9 +159,7 @@ const annotations = computed(() => {
             <span class="text-xs font-mono text-[var(--ep-text-color-secondary)] shrink-0"
               >{{ key }}:</span
             >
-            <el-tag :type="val ? 'success' : 'info'" size="small" effect="plain">
-              {{ val }}
-            </el-tag>
+            <StatusBadge :tone="val ? 'success' : 'neutral'">{{ val }}</StatusBadge>
           </div>
         </div>
       </div>

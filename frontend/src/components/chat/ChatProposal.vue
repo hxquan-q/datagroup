@@ -57,10 +57,10 @@ const { t } = useI18n();
       </ConfirmationActions>
     </ConfirmationRequest>
     <ConfirmationAccepted>
-      <el-tag size="small" type="success">{{ t("assistantChat.status.APPLIED") }}</el-tag>
+      <StatusBadge tone="success">{{ t("assistantChat.status.APPLIED") }}</StatusBadge>
     </ConfirmationAccepted>
     <ConfirmationRejected>
-      <el-tag size="small" type="info">{{ t(`assistantChat.status.${proposal.status}`) }}</el-tag>
+      <StatusBadge>{{ t(`assistantChat.status.${proposal.status}`) }}</StatusBadge>
     </ConfirmationRejected>
   </Confirmation>
 </template>

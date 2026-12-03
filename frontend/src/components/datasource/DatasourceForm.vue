@@ -124,7 +124,7 @@ defineExpose({
       <el-select
         v-model="modelValue.type"
         :placeholder="t('common.placeholder.type')"
-        style="width: 100%"
+        class="w-full"
       >
         <el-option
           v-for="item in supportedTypes"

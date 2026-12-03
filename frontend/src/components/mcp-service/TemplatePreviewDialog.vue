@@ -85,7 +85,7 @@ const resultRef = ref<HTMLElement>();
       <div class="flex flex-col gap-5">
         <!-- Template preview -->
         <div
-          class="p-3 px-4 bg-[var(--ep-fill-color-light)] rounded-md font-mono text-sm leading-relaxed whitespace-pre-wrap break-all text-[var(--ep-text-color-regular)] max-h-40 overflow-y-auto"
+          class="p-3 px-4 bg-[var(--ep-fill-color-light)] rounded-md font-mono text-body leading-relaxed whitespace-pre-wrap break-all text-[var(--ep-text-color-regular)] max-h-40 overflow-y-auto"
         >
           {{ template }}
         </div>
