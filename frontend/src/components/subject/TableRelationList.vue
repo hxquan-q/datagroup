@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useQueryClient } from "@tanstack/vue-query";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -30,7 +30,6 @@ const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t, te } = useI18n();
 const route = useRoute();
-const router = useRouter();
 const queryClient = useQueryClient();
 const loading = ref(false);
 const saving = ref(false);
@@ -196,10 +195,6 @@ function confidenceTone(confidence?: string): StatusTone {
   if (confidence === "HIGH") return "success";
   if (confidence === "MEDIUM") return "warning";
   return "neutral";
-}
-
-function openTable(tableId: string) {
-  void router.push(`/datasources/${props.datasourceId}/tables/${tableId}/columns`);
 }
 
 function evidenceLabel(code: string) {
@@ -373,7 +368,7 @@ onMounted(() => {
               <ListIdentityCell
                 :label="row.fact_table_name || row.fact_table_id"
                 :identifier="row.fact_column"
-                @open="openTable(row.fact_table_id)"
+                :to="`/datasources/${props.datasourceId}/tables/${row.fact_table_id}/columns`"
               />
             </template>
           </el-table-column>
@@ -383,7 +378,7 @@ onMounted(() => {
               <ListIdentityCell
                 :label="row.dimension_table_name || row.dimension_table_id"
                 :identifier="row.dimension_column"
-                @open="openTable(row.dimension_table_id)"
+                :to="`/datasources/${props.datasourceId}/tables/${row.dimension_table_id}/columns`"
               />
             </template>
           </el-table-column>

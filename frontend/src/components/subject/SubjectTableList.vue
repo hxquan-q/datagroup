@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
@@ -15,7 +14,6 @@ import { notifyError } from "~/api/http";
 import { getSchemas } from "~/api/datasource";
 
 const { t } = useI18n();
-const router = useRouter();
 
 interface Props {
   subjectId: string;
@@ -170,13 +168,6 @@ const handleBatchAdd = async () => {
   }
 };
 
-const handleOpenColumns = (table: TableInfoVO) => {
-  router.push({
-    path: `/datasources/${table.datasource_id}/tables/${table.id}/columns`,
-    query: { tableName: table.name },
-  });
-};
-
 const handleRemoveTable = async (table: TableInfoVO) => {
   try {
     await ElMessageBox.confirm(
@@ -231,12 +222,7 @@ onMounted(() => {
         <!-- @vue-generic {TableInfoVO} -->
         <el-table-column prop="name" :label="t('common.tableName')" min-width="240">
           <template #default="{ row }">
-            <ListIdentityCell
-              :label="row.name"
-              :identifier="row.id"
-              copyable-label
-              @open="handleOpenColumns(row)"
-            />
+            <ListIdentityCell :label="row.name" :identifier="row.id" copyable-label />
           </template>
         </el-table-column>
         <el-table-column prop="schema" :label="t('common.schema')" min-width="120" />

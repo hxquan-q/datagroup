@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
+import type { RouteLocationRaw } from "vue-router";
 import CopyButton from "./CopyButton.vue";
 
-defineProps<{ label: string; identifier?: string; copyableLabel?: boolean }>();
-defineEmits<{ open: [] }>();
+// 名称的三种形态：给了 to 渲染为链接（可 Ctrl/Cmd/中键新标签打开）；
+// 监听了 @open 渲染为按钮；都没有时只显示文字。onOpen 声明为 prop 才能判断调用方是否监听。
+const props = defineProps<{
+  label: string;
+  identifier?: string;
+  copyableLabel?: boolean;
+  to?: RouteLocationRaw;
+  onOpen?: () => void;
+}>();
 
 const { t } = useI18n();
 </script>
@@ -11,15 +19,27 @@ const { t } = useI18n();
 <template>
   <div class="identity-cell" @click.stop>
     <div class="identity-name">
+      <RouterLink
+        v-if="to"
+        :to="to"
+        class="identity-label identity-link block truncate font-medium"
+        :title="label"
+      >
+        {{ label }}
+      </RouterLink>
       <el-button
+        v-else-if="props.onOpen"
         link
         type="primary"
         class="identity-label !justify-start !p-0 cursor-pointer font-medium"
         :title="label"
-        @click="$emit('open')"
+        @click="props.onOpen?.()"
       >
         <span class="block truncate">{{ label }}</span>
       </el-button>
+      <span v-else class="identity-label block truncate font-medium" :title="label">
+        {{ label }}
+      </span>
       <CopyButton
         v-if="copyableLabel"
         class="identity-name-copy"
@@ -58,6 +78,15 @@ const { t } = useI18n();
   max-width: 100%;
   min-width: 0;
   height: auto;
+}
+
+.identity-link {
+  color: var(--ep-color-primary);
+  text-decoration: none;
+}
+
+.identity-link:hover {
+  text-decoration: underline;
 }
 
 .identity-label > :deep(span) {

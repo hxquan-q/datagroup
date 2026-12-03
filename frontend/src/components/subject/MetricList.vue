@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { useEventBus } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, Search } from "@lucide/vue";
@@ -18,7 +18,6 @@ const props = defineProps<{ subjectId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 const route = useRoute();
-const router = useRouter();
 const { compactActions, compactColumns } = useTableDensity();
 
 const loading = ref(false);
@@ -57,10 +56,6 @@ async function loadMetrics() {
 function openCreate() {
   editingMetric.value = null;
   wizardVisible.value = true;
-}
-
-function openMetricContext(metric: MetricVO) {
-  router.push({ path: route.path, query: { ...route.query, metric: metric.id } });
 }
 
 function openEdit(metric: MetricVO) {
@@ -168,7 +163,7 @@ useEventBus(assistantWorkspaceChange).on(loadMetrics);
               :label="row.name"
               :identifier="row.code"
               :aria-current="route.query.metric === row.id ? 'true' : undefined"
-              @open="openMetricContext(row)"
+              :to="{ path: route.path, query: { ...route.query, metric: row.id } }"
             />
           </template>
         </el-table-column>
