@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/vue-query";
-import { allPages, listConcepts } from "~/api/ontology";
+import { allPages } from "~/api/http";
+import { listConcepts } from "~/api/ontology";
 import { ontologyKeys } from "~/api/query-keys";
 
 export function useConcepts(subjectId: () => string, enabled: () => boolean = () => true) {

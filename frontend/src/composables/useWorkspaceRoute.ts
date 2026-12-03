@@ -1,6 +1,11 @@
-import { computed, onMounted, onUnmounted, watch, type Ref } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref, toRefs, watch, type Ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
-import type { LocationQuery, RouteLocationNormalized, RouteLocationRaw } from "vue-router";
+import type {
+  LocationQuery,
+  LocationQueryRaw,
+  RouteLocationNormalized,
+  RouteLocationRaw,
+} from "vue-router";
 import { ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 
@@ -20,25 +25,12 @@ export function guardDetailNavigation(
   return !dirty || to.path === from.path ? true : confirmDiscard();
 }
 
-export function useDetailTabs(
-  collection: string,
-  dirty: Readonly<Ref<boolean>>,
-  discard: () => void,
-) {
-  const route = useRoute();
-  const router = useRouter();
+/**
+ * Asks before leaving a page with unsaved edits: in-app navigation shows a confirm
+ * dialog, closing or reloading the tab shows the browser prompt.
+ */
+export function useLeaveGuard(dirty: Readonly<Ref<boolean>>) {
   const { t } = useI18n();
-  const base = computed(() => {
-    const id = "id" in route.params ? route.params.id : undefined;
-    return `${collection}/${encodeURIComponent(typeof id === "string" ? id : "")}`;
-  });
-  const tab = computed({
-    get: () => route.path.split("/").filter(Boolean)[2] ?? "basic",
-    set: (value: string) => {
-      const path = detailTabPath(base.value, value);
-      if (path !== route.path) void router.push({ path, query: route.query });
-    },
-  });
   const guard = (to: RouteLocationNormalized, from: RouteLocationNormalized) =>
     guardDetailNavigation(to, from, dirty.value, () =>
       ElMessageBox.confirm(t("common.discardChanges"), t("common.unsavedChanges"), {
@@ -52,12 +44,6 @@ export function useDetailTabs(
     );
   onBeforeRouteUpdate(guard);
   onBeforeRouteLeave(guard);
-  watch(
-    () => route.path,
-    () => {
-      if (dirty.value) discard();
-    },
-  );
 
   function onUnload(event: BeforeUnloadEvent) {
     if (!dirty.value) return;
@@ -66,6 +52,45 @@ export function useDetailTabs(
   }
   onMounted(() => window.addEventListener("beforeunload", onUnload));
   onUnmounted(() => window.removeEventListener("beforeunload", onUnload));
+}
+
+/** Dirty flag for a form: compares the current value with the snapshot taken by markClean. */
+export function useDirtySnapshot(source: () => unknown) {
+  const baseline = ref<string | null>(null);
+  const dirty = computed(
+    () => baseline.value !== null && JSON.stringify(source()) !== baseline.value,
+  );
+  function markClean() {
+    baseline.value = JSON.stringify(source());
+  }
+  return { dirty, markClean };
+}
+
+export function useDetailTabs(
+  collection: string,
+  dirty: Readonly<Ref<boolean>>,
+  discard: () => void,
+) {
+  const route = useRoute();
+  const router = useRouter();
+  const base = computed(() => {
+    const id = "id" in route.params ? route.params.id : undefined;
+    return `${collection}/${encodeURIComponent(typeof id === "string" ? id : "")}`;
+  });
+  const tab = computed({
+    get: () => route.path.split("/").filter(Boolean)[2] ?? "basic",
+    set: (value: string) => {
+      const path = detailTabPath(base.value, value);
+      if (path !== route.path) void router.push({ path, query: route.query });
+    },
+  });
+  useLeaveGuard(dirty);
+  watch(
+    () => route.path,
+    () => {
+      if (dirty.value) discard();
+    },
+  );
 
   return tab;
 }
@@ -87,6 +112,51 @@ export function useQueryField(key: string) {
       });
     },
   });
+}
+
+type QueryStateValues<T> = { [K in keyof T]: T[K] extends number ? number : string };
+
+/**
+ * List state (search, filter, page) kept in query keys named `${prefix}_${field}`, so
+ * leaving for an editor page and coming back restores the list. Number fields accept
+ * positive integers only; values equal to their default stay out of the URL. Changes
+ * made in the same tick are written with one router.replace.
+ */
+export function useQueryState<T extends Record<string, string | number>>(
+  prefix: string,
+  defaults: T,
+) {
+  const route = useRoute();
+  const router = useRouter();
+  const keyOf = (field: string) => `${prefix}_${field}`;
+  const read = (field: string, fallback: string | number) => {
+    const raw = route.query[keyOf(field)];
+    if (typeof raw !== "string") return fallback;
+    if (typeof fallback === "string") return raw;
+    const value = Number(raw);
+    return Number.isSafeInteger(value) && value > 0 ? value : fallback;
+  };
+  const state = reactive(
+    Object.fromEntries(
+      Object.entries(defaults).map(([field, value]) => [field, read(field, value)]),
+    ),
+  ) as QueryStateValues<T>;
+  watch(
+    () => ({ ...state }),
+    (values) => {
+      const query: LocationQueryRaw = { ...route.query };
+      let changed = false;
+      for (const [field, fallback] of Object.entries(defaults)) {
+        const value = values[field as keyof T];
+        const next = value === fallback ? undefined : String(value);
+        if (route.query[keyOf(field)] !== next) changed = true;
+        query[keyOf(field)] = next;
+      }
+      // An unchanged query would still start a navigation and could cancel a pending push.
+      if (changed) void router.replace({ query });
+    },
+  );
+  return toRefs(state);
 }
 
 export function useListRoute() {

@@ -142,6 +142,20 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<false> },
       | never
     >,
+    '/mcp-services/[id].prompts.[promptId]': RouteRecordInfo<
+      '/mcp-services/[id].prompts.[promptId]',
+      '/mcp-services/:id/prompts/:promptId',
+      { id: ParamValue<true>, promptId: ParamValue<true> },
+      { id: ParamValue<false>, promptId: ParamValue<false> },
+      | never
+    >,
+    '/mcp-services/[id].tools.[toolId]': RouteRecordInfo<
+      '/mcp-services/[id].tools.[toolId]',
+      '/mcp-services/:id/tools/:toolId',
+      { id: ParamValue<true>, toolId: ParamValue<true> },
+      { id: ParamValue<false>, toolId: ParamValue<false> },
+      | never
+    >,
     '/playground': RouteRecordInfo<
       '/playground',
       '/playground',
@@ -272,6 +286,20 @@ declare module 'vue-router/auto-routes' {
       '/subjects/:id/validation',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
+      | never
+    >,
+    '/subjects/[id].metrics.[metricId]': RouteRecordInfo<
+      '/subjects/[id].metrics.[metricId]',
+      '/subjects/:id/metrics/:metricId',
+      { id: ParamValue<true>, metricId: ParamValue<true> },
+      { id: ParamValue<false>, metricId: ParamValue<false> },
+      | never
+    >,
+    '/subjects/[id].validation.[caseId]': RouteRecordInfo<
+      '/subjects/[id].validation.[caseId]',
+      '/subjects/:id/validation/:caseId',
+      { caseId: ParamValue<true>, id: ParamValue<true> },
+      { caseId: ParamValue<false>, id: ParamValue<false> },
       | never
     >,
   }
@@ -413,6 +441,24 @@ declare module 'vue-router/auto-routes' {
         | never
       pathParamNames:
         | never
+    }
+    'src/pages/mcp-services/[id].prompts.[promptId].vue': {
+      routes:
+        | '/mcp-services/[id].prompts.[promptId]'
+      views:
+        | never
+      pathParamNames:
+        | 'id'
+        | 'promptId'
+    }
+    'src/pages/mcp-services/[id].tools.[toolId].vue': {
+      routes:
+        | '/mcp-services/[id].tools.[toolId]'
+      views:
+        | never
+      pathParamNames:
+        | 'id'
+        | 'toolId'
     }
     'src/pages/playground.vue': {
       routes:
@@ -565,6 +611,24 @@ declare module 'vue-router/auto-routes' {
         | never
       pathParamNames:
         | never
+    }
+    'src/pages/subjects/[id].metrics.[metricId].vue': {
+      routes:
+        | '/subjects/[id].metrics.[metricId]'
+      views:
+        | never
+      pathParamNames:
+        | 'id'
+        | 'metricId'
+    }
+    'src/pages/subjects/[id].validation.[caseId].vue': {
+      routes:
+        | '/subjects/[id].validation.[caseId]'
+      views:
+        | never
+      pathParamNames:
+        | 'caseId'
+        | 'id'
     }
   }
 

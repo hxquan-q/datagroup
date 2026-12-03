@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useEventBus } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, Search } from "@lucide/vue";
@@ -11,6 +11,7 @@ import { notifyError } from "~/api/http";
 import { formatDateTime } from "~/composables/datetime";
 import { useTableDensity } from "~/composables/responsiveTable";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
+import { useQueryState } from "~/composables/useWorkspaceRoute";
 import MetricJoinDiagnostics from "./MetricJoinDiagnostics.vue";
 import DbtImportDialog from "./DbtImportDialog.vue";
 
@@ -18,17 +19,14 @@ const props = defineProps<{ subjectId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 const route = useRoute();
+const router = useRouter();
 const { compactActions, compactColumns } = useTableDensity();
 
 const loading = ref(false);
 const metrics = ref<MetricVO[]>([]);
 const total = ref(0);
-const page = ref(1);
-const size = ref(20);
-const keyword = ref("");
-const wizardVisible = ref(false);
+const { q: keyword, page, size } = useQueryState("metric", { q: "", page: 1, size: 20 });
 const dbtImportVisible = ref(false);
-const editingMetric = ref<MetricVO | null>(null);
 const joinPlan = ref<MetricJoinPlan | null>(null);
 const joinMetric = ref<MetricVO | null>(null);
 const joinVisible = ref(false);
@@ -53,14 +51,11 @@ async function loadMetrics() {
   }
 }
 
-function openCreate() {
-  editingMetric.value = null;
-  wizardVisible.value = true;
-}
-
-function openEdit(metric: MetricVO) {
-  editingMetric.value = metric;
-  wizardVisible.value = true;
+function openEditor(metricId: string) {
+  router.push({
+    path: `/subjects/${encodeURIComponent(props.subjectId)}/metrics/${encodeURIComponent(metricId)}`,
+    query: route.query,
+  });
 }
 
 async function openJoinPlan(metric: MetricVO) {
@@ -149,7 +144,9 @@ useEventBus(assistantWorkspaceChange).on(loadMetrics);
       </template>
       <template #toolbarActions>
         <el-button @click="dbtImportVisible = true">{{ t("dbtImport.title") }}</el-button>
-        <el-button :icon="Plus" @click="openCreate">{{ t("metric.createButton") }}</el-button>
+        <el-button :icon="Plus" @click="openEditor('new')">{{
+          t("metric.createButton")
+        }}</el-button>
       </template>
       <el-table
         :data="metrics"
@@ -212,7 +209,7 @@ useEventBus(assistantWorkspaceChange).on(loadMetrics);
             <ListRowActions
               :actions="[
                 { label: t('metric.joinPlan'), run: () => openJoinPlan(row), inline: true },
-                { label: t('common.edit'), run: () => openEdit(row), inline: true },
+                { label: t('common.edit'), run: () => openEditor(row.id), inline: true },
                 { label: t('common.delete'), run: () => removeMetric(row), danger: true },
               ]"
             />
@@ -224,12 +221,6 @@ useEventBus(assistantWorkspaceChange).on(loadMetrics);
       </el-table>
     </DataTableShell>
 
-    <MetricWizard
-      v-model:visible="wizardVisible"
-      :subject-id="subjectId"
-      :metric="editingMetric"
-      @saved="handleSaved"
-    />
     <DbtImportDialog
       v-model:visible="dbtImportVisible"
       :subject-id="subjectId"
