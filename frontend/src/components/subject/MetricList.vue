@@ -162,7 +162,7 @@ useEventBus(assistantWorkspaceChange).on(loadMetrics);
             <ListIdentityCell
               :label="row.name"
               :identifier="row.code"
-              :aria-current="route.query.metric === row.id ? 'true' : undefined"
+              :current="route.query.metric === row.id"
               :to="{ path: route.path, query: { ...route.query, metric: row.id } }"
             />
           </template>

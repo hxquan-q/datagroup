@@ -1,19 +1,25 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
 import CopyButton from "./CopyButton.vue";
 
 // 名称的三种形态：给了 to 渲染为链接（可 Ctrl/Cmd/中键新标签打开）；
 // 监听了 @open 渲染为按钮；都没有时只显示文字。onOpen 声明为 prop 才能判断调用方是否监听。
+// current 用于只靠 query 区分的链接：RouterLink 自带的 aria-current 不看 query，会把同一页的链接都标成当前项。
 const props = defineProps<{
   label: string;
   identifier?: string;
   copyableLabel?: boolean;
   to?: RouteLocationRaw;
+  current?: boolean;
   onOpen?: () => void;
 }>();
 
 const { t } = useI18n();
+const linkAttrs = computed((): { "aria-current"?: "true" } =>
+  props.current === undefined ? {} : { "aria-current": props.current ? "true" : undefined },
+);
 </script>
 
 <template>
@@ -22,6 +28,7 @@ const { t } = useI18n();
       <RouterLink
         v-if="to"
         :to="to"
+        v-bind="linkAttrs"
         class="identity-label identity-link block truncate font-medium"
         :title="label"
       >
@@ -87,6 +94,10 @@ const { t } = useI18n();
 
 .identity-link:hover {
   text-decoration: underline;
+}
+
+.identity-link[aria-current="true"] {
+  font-weight: 600;
 }
 
 .identity-label > :deep(span) {

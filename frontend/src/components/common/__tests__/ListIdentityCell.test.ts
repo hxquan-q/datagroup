@@ -2,21 +2,35 @@ import { describe, expect, it } from "vitest";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createI18n } from "vue-i18n";
+import { createMemoryHistory, createRouter } from "vue-router";
 import en from "~/locales/en";
 import ListIdentityCell from "../ListIdentityCell.vue";
 
-function render(
-  props: { label: string; identifier?: string; to?: string; onOpen?: () => void },
-  slots: Record<string, () => unknown> = {},
-) {
-  const app = createSSRApp(() => h(ListIdentityCell, props, slots));
+type CellProps = {
+  label: string;
+  identifier?: string;
+  to?: string | { path: string; query: Record<string, string> };
+  current?: boolean;
+  onOpen?: () => void;
+};
+
+async function renderCells(cells: CellProps[], slots: Record<string, () => unknown> = {}) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/:pathMatch(.*)*", component: { render: () => null } }],
+  });
+  await router.push("/subjects/s1?tab=metrics&metric=m1");
+  await router.isReady();
+  const app = createSSRApp(() => cells.map((props) => h(ListIdentityCell, props, slots)));
+  app.use(router);
   app.use(createI18n({ legacy: false, locale: "en", messages: { en } }));
   app.component("ElButton", (_, { slots: buttonSlots }) => h("button", buttonSlots.default?.()));
-  app.component("RouterLink", (linkProps: { to: string }, { slots: linkSlots }) =>
-    h("a", { href: linkProps.to }, linkSlots.default?.()),
-  );
-  return renderToString(app).then((html) => html.replaceAll(/<!--.*?-->| data-v-[0-9a-f]+/g, ""));
+  const html = await renderToString(app);
+  return html.replaceAll(/<!--.*?-->| data-v-[0-9a-f]+/g, "");
 }
+
+const render = (props: CellProps, slots?: Record<string, () => unknown>) =>
+  renderCells([props], slots);
 
 describe("ListIdentityCell", () => {
   it("puts the identifier on its own copyable line under the name", async () => {
@@ -39,6 +53,18 @@ describe("ListIdentityCell", () => {
       /<span class="identity-label[^"]*"[^>]*title="orders">\s*orders\s*<\/span>/,
     );
     expect(plain).not.toContain("<button");
+  });
+
+  it("marks only the current link when links differ by query alone", async () => {
+    const query = (metric: string) => ({ path: "/subjects/s1", query: { tab: "metrics", metric } });
+    const html = await renderCells([
+      { label: "Revenue", to: query("m1"), current: true },
+      { label: "Orders", to: query("m2"), current: false },
+    ]);
+    const anchors = html.match(/<a [^>]*>/g) ?? [];
+    expect(anchors).toHaveLength(2);
+    expect(anchors[0]).toContain('aria-current="true"');
+    expect(anchors[1]).not.toContain("aria-current");
   });
 
   it("renders meta content before the identifier and nothing below a bare name", async () => {
