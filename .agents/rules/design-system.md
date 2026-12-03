@@ -113,6 +113,8 @@ Rules:
 - Use sentence hierarchy through weight and color, not excessive uppercase text. Uppercase is reserved for small eyebrows/labels.
 - Technical endpoints, IDs, and SQL fragments use monospace.
 - Long text truncates in tables and cards; never overflow the shell.
+- In Tailwind classes use `text-body` for 14px body text and `text-xs` for 12px supporting text. Arbitrary sizes such as `text-[13px]` are rejected by ESLint (`vue/no-restricted-class`).
+- When text truncates with `overflow: hidden`, give it a line-height above the font size (for example 20px for 13–14px text) so descenders such as `_` are not clipped.
 
 ## 5. Spacing, Radius, and Elevation
 
@@ -129,11 +131,13 @@ Spacing uses the Tailwind 4px scale. Typical values:
 
 Shape and elevation:
 
-- Three radii only: `--radius-pill` (999px) for buttons, chips and search fields; `--radius-card` (24px) for object cards; `--radius-control` / `--radius-panel` (12px) for work surfaces, inputs, tables and dialogs.
+- Three radii only: `--radius-pill` (999px) for buttons, chips and search fields; `--radius-card` (24px) for object cards; `--radius-control` / `--radius-panel` (12px) for work surfaces, inputs, tables and dialogs. In Tailwind `rounded-xl` maps to `--radius-card`; ESLint rejects `rounded-2xl` and larger, which fall outside the scale.
 - Collection pages (home, service cards, subject and data source cards) use object cards: white, 24px radius, `--shadow-card`, `--shadow-card-hover` on hover.
 - Work pages (detail, editor, tree-and-table) use one work surface: 12px radius, 1px hairline, no shadow. Do not nest cards inside it.
 - Overlays use `--shadow-overlay`. Do not use Tailwind `shadow-*` utilities or literal shadows.
 - Motion uses `--xiaoai-motion` and respects `prefers-reduced-motion`.
+- Tables use flat rows with 1px dividers; ESLint rejects `stripe` on `el-table`.
+- Put static sizes in Tailwind classes; ESLint rejects static `style` attributes. Bound `:style` stays for computed sizes and positions.
 
 ## 6. Core Component Patterns
 

@@ -33,6 +33,20 @@ const PAGE_SKELETON_ELEMENTS = [
   },
 ];
 
+// Type, radius and table rules from design-system.md §4–5.
+// Shadows are not listed: overlays such as menus and popovers may use them.
+const OFF_SCALE_CLASSES = [
+  // Use text-body (14px), text-xs (12px) or another Tailwind font size.
+  "/(^|:|!)text-\\[\\d+(\\.\\d+)?(px|rem)\\]$/",
+  // rounded-xl maps to --radius-card (24px); anything larger is off the pill/card/panel scale.
+  "/(^|:)rounded(-[a-z]{1,2})?-(2xl|3xl)$/",
+];
+const STRIPED_TABLE = {
+  key: "stripe",
+  element: "/^(el-table|ElTable)$/",
+  message: "Tables use flat rows with 1px dividers; do not stripe them.",
+};
+
 export default defineConfigWithVueTs(
   {
     name: "app/files-to-lint",
@@ -93,6 +107,10 @@ export default defineConfigWithVueTs(
     files: ["src/pages/**/*.vue", "src/components/**/*.vue"],
     rules: {
       "vue/no-restricted-html-elements": ["error", ...PAGE_SKELETON_ELEMENTS],
+      "vue/no-restricted-class": ["error", ...OFF_SCALE_CLASSES],
+      "vue/no-restricted-static-attribute": ["error", STRIPED_TABLE],
+      // Static styles belong in Tailwind classes; bound :style stays for computed sizes and positions.
+      "vue/no-static-inline-styles": ["error", { allowBinding: true }],
     },
   },
   skipFormatting,

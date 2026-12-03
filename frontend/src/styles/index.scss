@@ -773,13 +773,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   border-bottom-color: var(--stroke-default);
 }
 
-.ep-table .ep-table__row--striped .ep-table__cell,
-.ep-table .el-table__row--striped .el-table__cell,
-.el-table .ep-table__row--striped .ep-table__cell,
-.el-table .el-table__row--striped .el-table__cell {
-  background: var(--ep-bg-color);
-}
-
 .ep-table .ep-table__cell,
 .el-table .el-table__cell {
   font-size: var(--font-size-body);
