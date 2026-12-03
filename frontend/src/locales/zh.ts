@@ -271,9 +271,9 @@ export default {
       brand: "XIAOAI",
       theme: "主题",
       help: "帮助",
+      askData: "业务问数",
     },
     side: {
-      playground: "体验对话",
       overview: "概览",
       workspace: "工作区",
       openNavigation: "打开导航",

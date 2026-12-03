@@ -5,7 +5,6 @@ import {
   Database,
   Layers,
   LayoutDashboard,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   PlugZap,
@@ -50,11 +49,6 @@ const navItems = computed(() => [
     path: "/mcp-services",
     label: t("layout.side.mcpServices"),
     icon: PlugZap,
-  },
-  {
-    path: "/chat",
-    label: t("layout.side.playground"),
-    icon: MessageSquare,
   },
   {
     path: "/subjects",

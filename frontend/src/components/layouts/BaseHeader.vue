@@ -1,9 +1,18 @@
 <script lang="ts" setup>
 import { isDark, toggleDark } from "~/composables/dark";
-import { BookOpen, KeyRound, LogOut, Menu, Moon, Sparkles, Sun } from "@lucide/vue";
+import {
+  BookOpen,
+  KeyRound,
+  LogOut,
+  Menu,
+  MessageSquareText,
+  Moon,
+  Sparkles,
+  Sun,
+} from "@lucide/vue";
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { type AppLang, setI18nLanguage } from "~/plugins/i18n";
 import { useAuthStore } from "~/stores/auth";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
@@ -11,11 +20,13 @@ import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
 const { t, locale } = useI18n();
 const authStore = useAuthStore();
 const router = useRouter();
+const route = useRoute();
 const breadcrumbs = inject(workspaceBreadcrumbs);
 
 const localeLabel = computed(() => (locale.value === "zh" ? "中文" : "EN"));
 const userDisplayName = computed(() => authStore.user?.display_name || authStore.user?.name || "");
 const appVersion = __APP_VERSION__;
+const askDataActive = computed(() => route.path === "/chat");
 interface Props {
   mobileNavigation: boolean;
   navigationOpen: boolean;
@@ -89,6 +100,18 @@ function goToDocs() {
     </nav>
 
     <div class="header-actions">
+      <RouterLink
+        v-if="authStore.isLoggedIn"
+        to="/chat"
+        class="ask-data-link"
+        :class="{ 'is-active': askDataActive }"
+        :aria-current="askDataActive ? 'page' : undefined"
+        :aria-label="t('layout.header.askData')"
+        :title="t('layout.header.askData')"
+      >
+        <MessageSquareText :size="16" aria-hidden="true" />
+        <span class="ask-data-label">{{ t("layout.header.askData") }}</span>
+      </RouterLink>
       <button
         v-if="assistantAvailable"
         id="assistant-dock-trigger"
@@ -252,6 +275,45 @@ function goToDocs() {
   transition: all 160ms ease;
 }
 
+.ask-data-link {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  gap: 6px;
+  margin-inline-end: 4px;
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--radius-pill);
+  color: var(--ink-primary);
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.ask-data-link svg {
+  color: var(--brand-link);
+}
+
+.ask-data-link:hover {
+  background: var(--surface-subtle);
+}
+
+.ask-data-link.is-active {
+  border-color: var(--brand-light-7);
+  background: var(--brand-soft);
+  color: var(--brand-link);
+}
+
+.ask-data-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .header-icon-button {
   display: grid;
   width: 34px;
@@ -381,8 +443,18 @@ function goToDocs() {
   .brand-tagline,
   .version-badge,
   .user-name,
-  .header-help {
+  .header-help,
+  .ask-data-label {
     display: none;
+  }
+
+  .ask-data-link {
+    width: 34px;
+    height: 34px;
+    justify-content: center;
+    margin-inline-end: 0;
+    padding: 0;
+    border-color: transparent;
   }
 }
 </style>

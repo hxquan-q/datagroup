@@ -278,9 +278,9 @@ export default {
       brand: "XIAOAI",
       theme: "Theme",
       help: "Help",
+      askData: "Ask Data",
     },
     side: {
-      playground: "Experience Chat",
       overview: "Overview",
       workspace: "Workspace",
       openNavigation: "Open navigation",
