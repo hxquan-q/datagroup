@@ -44,7 +44,7 @@ const cm = useCodeMirror({
 <template>
   <div class="w-full" :class="{ 'cm-editor-fullscreen': isFullscreen }">
     <div class="flex items-center justify-between mb-1">
-      <span v-if="label" class="text-sm text-[var(--ep-text-color-primary)]">
+      <span v-if="label" class="text-sm text-[var(--ep-text-color-regular)]">
         <span v-if="required" class="text-[var(--ep-color-danger)] mr-0.5">*</span>{{ label }}
       </span>
       <span v-else />
