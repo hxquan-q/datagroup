@@ -103,7 +103,6 @@ defineExpose({ open });
       >
         <el-table
           :data="displayedColumnValues"
-          stripe
           class="console-responsive-table console-list-table w-full"
           :max-height="tableMaxHeight"
         >

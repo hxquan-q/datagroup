@@ -72,6 +72,6 @@
   --radius-md: var(--radius-panel);
   --radius-lg: var(--radius-panel);
   --radius-xl: var(--radius-card);
-  /* 13px 正文字号，Tailwind 默认字号表里没有；12px 辅助文字直接用 text-xs */
+  /* 正文字号跟随 --font-size-body（v4 为 14px）；12px 辅助文字直接用 text-xs */
   --text-body: var(--font-size-body);
 }

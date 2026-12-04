@@ -102,10 +102,10 @@ const draftText = (entry: SubjectService) => {
         <table v-else-if="services.data.value?.length" class="summary-table">
           <colgroup>
             <col />
-            <col style="width: 18%" />
-            <col style="width: 14%" />
-            <col style="width: 20%" />
-            <col style="width: 16%" />
+            <col class="w-[18%]" />
+            <col class="w-[14%]" />
+            <col class="w-[20%]" />
+            <col class="w-[16%]" />
           </colgroup>
           <thead>
             <tr>

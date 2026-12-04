@@ -161,8 +161,8 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
         <table v-else class="summary-table">
           <colgroup>
             <col />
-            <col style="width: 22%" />
-            <col style="width: 34%" />
+            <col class="w-[22%]" />
+            <col class="w-[34%]" />
           </colgroup>
           <thead>
             <tr>
@@ -197,10 +197,10 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
         <table v-else class="summary-table">
           <colgroup>
             <col />
-            <col style="width: 18%" />
-            <col style="width: 16%" />
-            <col style="width: 12%" />
-            <col style="width: 20%" />
+            <col class="w-[18%]" />
+            <col class="w-[16%]" />
+            <col class="w-[12%]" />
+            <col class="w-[20%]" />
           </colgroup>
           <thead>
             <tr>
@@ -243,8 +243,8 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
         <table v-else class="summary-table">
           <colgroup>
             <col />
-            <col style="width: 28%" />
-            <col style="width: 32%" />
+            <col class="w-[28%]" />
+            <col class="w-[32%]" />
           </colgroup>
           <thead>
             <tr>

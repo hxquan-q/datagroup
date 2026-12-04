@@ -260,9 +260,9 @@ const statusTone = computed<StatusTone>(() =>
         <div v-else-if="!diff" v-loading="true" class="surface-placeholder" />
         <table v-else-if="changes.length" class="summary-table">
           <colgroup>
-            <col style="width: 24%" />
+            <col class="w-[24%]" />
             <col />
-            <col style="width: 16%" />
+            <col class="w-[16%]" />
           </colgroup>
           <thead>
             <tr>
@@ -338,10 +338,10 @@ const statusTone = computed<StatusTone>(() =>
         <template v-else>
           <table class="summary-table">
             <colgroup>
-              <col style="width: 26%" />
+              <col class="w-[26%]" />
               <col />
-              <col style="width: 20%" />
-              <col style="width: 14%" />
+              <col class="w-[20%]" />
+              <col class="w-[14%]" />
             </colgroup>
             <thead>
               <tr>
