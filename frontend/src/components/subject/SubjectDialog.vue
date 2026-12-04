@@ -273,12 +273,10 @@ const handleCancel = () => {
     </el-form>
 
     <template #footer>
-      <div class="flex items-center justify-end gap-2">
-        <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleSubmit">
-          {{ isEdit ? t("common.update") : t("common.create") }}
-        </el-button>
-      </div>
+      <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
+      <el-button type="primary" :loading="submitting" @click="handleSubmit">
+        {{ isEdit ? t("common.update") : t("common.create") }}
+      </el-button>
     </template>
   </el-dialog>
 </template>

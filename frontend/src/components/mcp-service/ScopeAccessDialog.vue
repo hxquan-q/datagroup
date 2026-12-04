@@ -196,14 +196,12 @@ const handleConfirm = async () => {
     </el-form>
 
     <template #footer>
-      <div class="flex justify-end gap-3">
-        <el-button :disabled="saving" @click="handleCancel">
-          {{ t("common.cancel") }}
-        </el-button>
-        <el-button type="primary" :loading="saving" @click="handleConfirm">
-          {{ t("common.confirm") }}
-        </el-button>
-      </div>
+      <el-button :disabled="saving" @click="handleCancel">
+        {{ t("common.cancel") }}
+      </el-button>
+      <el-button type="primary" :loading="saving" @click="handleConfirm">
+        {{ t("common.confirm") }}
+      </el-button>
     </template>
   </el-dialog>
 </template>

@@ -180,23 +180,13 @@ const handleCancel = () => {
     <DatasourceForm ref="formRef" v-model="formData" :is-edit="isEdit" />
 
     <template #footer>
-      <div class="dialog-footer">
-        <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
-        <el-button type="primary" :loading="testing" @click="handleTestConnection">
-          {{ t("common.testConnection") }}
-        </el-button>
-        <el-button type="primary" :loading="submitting" @click="handleSubmit">
-          {{ isEdit ? t("common.update") : t("common.create") }}
-        </el-button>
-      </div>
+      <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
+      <el-button :loading="testing" @click="handleTestConnection">
+        {{ t("common.testConnection") }}
+      </el-button>
+      <el-button type="primary" :loading="submitting" @click="handleSubmit">
+        {{ isEdit ? t("common.update") : t("common.create") }}
+      </el-button>
     </template>
   </el-dialog>
 </template>
-
-<style scoped>
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-</style>

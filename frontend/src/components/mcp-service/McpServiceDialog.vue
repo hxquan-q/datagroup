@@ -161,23 +161,15 @@ const handleCancel = () => {
     />
 
     <template #footer>
-      <div class="dialog-footer">
-        <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleSubmit">
-          {{ t("common.create") }}
-        </el-button>
-      </div>
+      <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
+      <el-button type="primary" :loading="submitting" @click="handleSubmit">
+        {{ t("common.create") }}
+      </el-button>
     </template>
   </el-dialog>
 </template>
 
 <style scoped>
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
 .required-mark {
   margin-right: 4px;
   color: var(--ep-color-danger);

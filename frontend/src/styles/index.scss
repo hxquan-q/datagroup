@@ -161,10 +161,32 @@ body {
     0 0 0 3px color-mix(in srgb, var(--ep-color-primary) 20%, transparent);
 }
 
-.ep-dialog,
-.ep-message-box {
+/* Element Plus redeclares these vars on the component class after this sheet loads, so :root raises specificity. */
+:root .ep-dialog,
+:root .ep-message-box {
   --ep-dialog-border-radius: var(--radius-panel);
+  --ep-dialog-title-font-size: var(--font-size-section);
   --ep-messagebox-border-radius: var(--radius-panel);
+  --ep-messagebox-font-size: var(--font-size-section);
+  --ep-messagebox-padding-primary: 16px;
+}
+
+.ep-dialog__title,
+.ep-message-box__title {
+  font-weight: 600;
+}
+
+/* One footer rhythm: buttons sit 12px apart whether or not a wrapper element is used. */
+.ep-dialog__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+
+  .ep-button + .ep-button {
+    margin-left: 0;
+  }
 }
 
 body {
@@ -846,20 +868,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   .ep-form-item__content,
   .el-form-item__content {
     margin-left: 0 !important;
-  }
-
-  .ep-dialog .dialog-footer,
-  .ep-dialog__footer,
-  .el-dialog .dialog-footer,
-  .el-dialog__footer {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 8px;
-
-    > :is(.ep-button, .el-button) {
-      margin-inline: 0;
-    }
   }
 
   .ep-message-box,

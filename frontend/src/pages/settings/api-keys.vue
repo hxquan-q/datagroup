@@ -281,12 +281,10 @@ onMounted(loadKeys);
     </el-form>
 
     <template #footer>
-      <div class="dialog-footer">
-        <el-button @click="dialogVisible = false">{{ t("common.cancel") }}</el-button>
-        <el-button type="primary" :loading="creating" @click="submitCreate">
-          {{ t("common.confirm") }}
-        </el-button>
-      </div>
+      <el-button @click="dialogVisible = false">{{ t("common.cancel") }}</el-button>
+      <el-button type="primary" :loading="creating" @click="submitCreate">
+        {{ t("common.confirm") }}
+      </el-button>
     </template>
   </el-dialog>
 
@@ -312,19 +310,9 @@ onMounted(loadKeys);
     </div>
 
     <template #footer>
-      <div class="dialog-footer">
-        <el-button type="primary" @click="createdKey = null">
-          {{ t("common.confirm") }}
-        </el-button>
-      </div>
+      <el-button type="primary" @click="createdKey = null">
+        {{ t("common.confirm") }}
+      </el-button>
     </template>
   </el-dialog>
 </template>
-
-<style scoped>
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-</style>

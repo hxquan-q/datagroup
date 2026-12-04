@@ -816,12 +816,10 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
         </el-form-item>
       </el-form>
       <template #footer>
-        <div class="flex items-center justify-end gap-2">
-          <el-button @click="handleCloseTermDialog">{{ t("common.cancel") }}</el-button>
-          <el-button type="primary" :loading="termDialogLoading" @click="handleSubmitTerm">
-            {{ editingTerm ? t("common.update") : t("common.create") }}
-          </el-button>
-        </div>
+        <el-button @click="handleCloseTermDialog">{{ t("common.cancel") }}</el-button>
+        <el-button type="primary" :loading="termDialogLoading" @click="handleSubmitTerm">
+          {{ editingTerm ? t("common.update") : t("common.create") }}
+        </el-button>
       </template>
     </el-dialog>
 
@@ -984,20 +982,18 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
       </div>
 
       <template #footer>
-        <div class="flex items-center justify-end gap-2">
-          <el-button @click="relationDialogVisible = false">{{ t("common.cancel") }}</el-button>
-          <p v-if="confirmDisabledReason" class="text-xs text-[var(--ep-text-color-secondary)]">
-            {{ confirmDisabledReason }}
-          </p>
-          <el-button
-            type="primary"
-            :disabled="!!confirmDisabledReason"
-            :loading="relationDialogLoading"
-            @click="handleSubmitRelation"
-          >
-            {{ t("common.confirm") }}
-          </el-button>
-        </div>
+        <el-button @click="relationDialogVisible = false">{{ t("common.cancel") }}</el-button>
+        <p v-if="confirmDisabledReason" class="text-xs text-[var(--ep-text-color-secondary)]">
+          {{ confirmDisabledReason }}
+        </p>
+        <el-button
+          type="primary"
+          :disabled="!!confirmDisabledReason"
+          :loading="relationDialogLoading"
+          @click="handleSubmitRelation"
+        >
+          {{ t("common.confirm") }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

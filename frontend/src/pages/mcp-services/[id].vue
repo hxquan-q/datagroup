@@ -486,12 +486,10 @@ const handleSave = async () => {
       </div>
 
       <template #footer>
-        <div class="dialog-footer flex justify-end gap-3">
-          <el-button @click="publishDialogVisible = false">{{ t("common.cancel") }}</el-button>
-          <el-button type="primary" :loading="publishing" @click="confirmPublish">
-            {{ t("mcpService.confirmPublish") }}
-          </el-button>
-        </div>
+        <el-button @click="publishDialogVisible = false">{{ t("common.cancel") }}</el-button>
+        <el-button type="primary" :loading="publishing" @click="confirmPublish">
+          {{ t("mcpService.confirmPublish") }}
+        </el-button>
       </template>
     </el-dialog>
   </div>
