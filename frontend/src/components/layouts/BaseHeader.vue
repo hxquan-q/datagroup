@@ -3,6 +3,7 @@ import { isDark, toggleDark } from "~/composables/dark";
 import {
   BookOpen,
   KeyRound,
+  LayoutDashboard,
   LogOut,
   Menu,
   MessageSquareText,
@@ -26,7 +27,7 @@ const breadcrumbs = inject(workspaceBreadcrumbs);
 const localeLabel = computed(() => (locale.value === "zh" ? "中文" : "EN"));
 const userDisplayName = computed(() => authStore.user?.display_name || authStore.user?.name || "");
 const appVersion = __APP_VERSION__;
-const askDataActive = computed(() => route.path === "/chat");
+const onAskData = computed(() => route.path === "/chat");
 interface Props {
   mobileNavigation: boolean;
   navigationOpen: boolean;
@@ -102,15 +103,16 @@ function goToDocs() {
     <div class="header-actions">
       <RouterLink
         v-if="authStore.isLoggedIn"
-        to="/chat"
-        class="ask-data-link"
-        :class="{ 'is-active': askDataActive }"
-        :aria-current="askDataActive ? 'page' : undefined"
-        :aria-label="t('layout.header.askData')"
-        :title="t('layout.header.askData')"
+        :to="onAskData ? '/' : '/chat'"
+        class="space-switch"
+        :aria-label="t(onAskData ? 'layout.header.console' : 'layout.header.askData')"
+        :title="t(onAskData ? 'layout.header.console' : 'layout.header.askData')"
       >
-        <MessageSquareText :size="16" aria-hidden="true" />
-        <span class="ask-data-label">{{ t("layout.header.askData") }}</span>
+        <LayoutDashboard v-if="onAskData" :size="16" aria-hidden="true" />
+        <MessageSquareText v-else :size="16" aria-hidden="true" />
+        <span class="space-switch-label">{{
+          t(onAskData ? "layout.header.console" : "layout.header.askData")
+        }}</span>
       </RouterLink>
       <button
         v-if="assistantAvailable"
@@ -275,7 +277,7 @@ function goToDocs() {
   transition: all 160ms ease;
 }
 
-.ask-data-link {
+.space-switch {
   display: inline-flex;
   height: 30px;
   align-items: center;
@@ -295,21 +297,15 @@ function goToDocs() {
     color 160ms ease;
 }
 
-.ask-data-link svg {
+.space-switch svg {
   color: var(--brand-link);
 }
 
-.ask-data-link:hover {
+.space-switch:hover {
   background: var(--surface-subtle);
 }
 
-.ask-data-link.is-active {
-  border-color: var(--brand-light-7);
-  background: var(--brand-soft);
-  color: var(--brand-link);
-}
-
-.ask-data-link:focus-visible {
+.space-switch:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -444,11 +440,11 @@ function goToDocs() {
   .version-badge,
   .user-name,
   .header-help,
-  .ask-data-label {
+  .space-switch-label {
     display: none;
   }
 
-  .ask-data-link {
+  .space-switch {
     width: 34px;
     height: 34px;
     justify-content: center;

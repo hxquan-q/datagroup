@@ -279,6 +279,7 @@ export default {
       theme: "Theme",
       help: "Help",
       askData: "Ask Data",
+      console: "Console",
     },
     side: {
       overview: "Overview",
@@ -497,7 +498,7 @@ export default {
     reasoningComplete: "Request analyzed",
     welcomeDetailWithoutMcp: "Explore metric definitions and business terms.",
     emptyTitle: "Your semantic configuration assistant",
-    title: "AI Semantic Assistant",
+    title: "Ask Data",
     platformTitle: "Platform Assistant",
     platformEmptyTitle: "Your platform assistant",
     platformEmpty:

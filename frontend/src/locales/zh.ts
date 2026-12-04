@@ -272,6 +272,7 @@ export default {
       theme: "主题",
       help: "帮助",
       askData: "业务问数",
+      console: "治理控制台",
     },
     side: {
       overview: "概览",
@@ -486,7 +487,7 @@ export default {
     reasoningComplete: "已分析请求",
     welcomeDetailWithoutMcp: "了解指标口径和业务术语。",
     emptyTitle: "我是你的语义配置助手",
-    title: "AI 语义助手",
+    title: "业务问数",
     platformTitle: "平台助手",
     platformEmptyTitle: "我是你的平台助手",
     platformEmpty:

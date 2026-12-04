@@ -75,7 +75,7 @@ watch(
     v-bind="
       fullPage
         ? { busy, loading, empty, turns: displayedTurns }
-        : { ariaLabel: t('assistantChat.title') }
+        : { ariaLabel: t('assistantChat.platformTitle') }
     "
   >
     <ConversationContent :class="contentClass">
