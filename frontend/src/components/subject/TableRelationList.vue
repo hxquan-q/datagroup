@@ -60,6 +60,10 @@ const tableOptions = computed(() =>
 const cardinalityOptions = ["MANY_TO_ONE", "ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_MANY"];
 const cardinalityLabel = (value: string) =>
   te(`ontology.cardinalities.${value}`) ? t(`ontology.cardinalities.${value}`) : value;
+const confidenceLabel = (value?: string) =>
+  value && te(`relation.confidenceLevels.${value}`)
+    ? t(`relation.confidenceLevels.${value}`)
+    : value || "-";
 
 function refreshAll() {
   void queryClient.invalidateQueries({ queryKey: relationColumnKeys.subject(props.subjectId) });
@@ -486,7 +490,7 @@ onMounted(() => {
           <el-table-column :label="t('relation.confidence')" width="85" align="center">
             <template #default="{ row }">
               <StatusBadge :tone="confidenceTone(row.confidence)">{{
-                row.confidence || "-"
+                confidenceLabel(row.confidence)
               }}</StatusBadge>
             </template>
           </el-table-column>

@@ -734,6 +734,7 @@ export default {
     sourcePhysical: "物理外键",
     sourceInferred: "智能推断",
     confidence: "置信度",
+    confidenceLevels: { HIGH: "高", MEDIUM: "中", LOW: "低" },
     score: "评分",
     evidence: "推荐依据",
     confirm: "确认入库",

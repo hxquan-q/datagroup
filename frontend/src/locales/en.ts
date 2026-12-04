@@ -767,6 +767,7 @@ export default {
     sourcePhysical: "Foreign key",
     sourceInferred: "Inferred",
     confidence: "Confidence",
+    confidenceLevels: { HIGH: "High", MEDIUM: "Medium", LOW: "Low" },
     score: "Score",
     evidence: "Evidence",
     confirm: "Confirm",

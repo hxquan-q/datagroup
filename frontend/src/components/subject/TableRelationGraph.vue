@@ -17,7 +17,7 @@ const emit = defineEmits<{
   confirm: [item: TableRelationRecommendationVO];
   batchConfirm: [items: TableRelationRecommendationVO[]];
 }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 
 const {
   columnMetadata,
@@ -237,7 +237,13 @@ function confirmBatch() {
               <el-tag v-else size="small" class="mt-1">{{ selectedEdge.cardinality }}</el-tag>
             </div>
             <div v-if="selectedEdge.confidence" class="flex gap-4 text-xs">
-              <span>{{ t("relation.confidence") }}: {{ selectedEdge.confidence }}</span
+              <span
+                >{{ t("relation.confidence") }}:
+                {{
+                  te(`relation.confidenceLevels.${selectedEdge.confidence}`)
+                    ? t(`relation.confidenceLevels.${selectedEdge.confidence}`)
+                    : selectedEdge.confidence
+                }}</span
               ><span>{{ t("relation.score") }}: {{ selectedEdge.score }}</span>
             </div>
             <div v-if="selectedEdge.evidence?.length" class="flex flex-wrap gap-1">
