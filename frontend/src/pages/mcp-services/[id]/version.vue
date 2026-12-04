@@ -13,7 +13,7 @@ import {
   type McpServiceSnapshotVO,
   type McpServiceVO,
 } from "~/api/mcp-service";
-import { mcpReleaseKeys, workbenchKeys } from "~/api/query-keys";
+import { mcpReleaseKeys } from "~/api/query-keys";
 import { runSubjectValidations, type ValidationRunSummary } from "~/api/validation-case";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { useRelativeDay } from "~/composables/datetime";
@@ -31,6 +31,7 @@ const props = defineProps<{
   serviceId: string;
   service: McpServiceVO | null;
   diff: McpServiceDiffVO | null;
+  diffFailed: boolean;
 }>();
 const emit = defineEmits<{ refresh: [] }>();
 
@@ -61,12 +62,14 @@ const changes = computed(() => buildDraftChanges(props.diff));
 const blockers = computed(() => check.data.value?.blockers ?? 0);
 const blocked = computed(() => blockers.value > 0);
 const subjectIds = computed(() => check.data.value?.subjectIds ?? []);
+// A diff kept from before a failed reload may be stale, so it cannot be published.
 const canPublish = computed(
-  () => !!props.diff?.has_changes && !check.isPending.value && !blocked.value,
+  () => !!props.diff?.has_changes && !props.diffFailed && !check.isPending.value && !blocked.value,
 );
 
 const hint = computed<{ tone: StatusTone; text: string }>(() => {
   if (blocked.value) return { tone: "warning", text: t("mcpService.release.hintBlocked") };
+  if (props.diffFailed) return { tone: "neutral", text: t("mcpService.release.hintDiffFailed") };
   if (props.diff && !props.diff.has_changes) {
     return { tone: "neutral", text: t("mcpService.release.hintUnchanged") };
   }
@@ -88,12 +91,10 @@ const releaseNote = ref("");
 const publishing = ref(false);
 const rollingBack = ref<number | null>(null);
 
+// The parent's refresh also reloads the workbench and subject impact tabs.
 async function afterRelease() {
   emit("refresh");
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: mcpReleaseKeys.all }),
-    queryClient.invalidateQueries({ queryKey: workbenchKeys.all }),
-  ]);
+  await queryClient.invalidateQueries({ queryKey: mcpReleaseKeys.all });
 }
 
 async function publish() {
@@ -250,7 +251,13 @@ const statusTone = computed<StatusTone>(() =>
           </span>
         </div>
 
-        <div v-if="!diff" v-loading="true" class="surface-placeholder" />
+        <div v-if="diffFailed" class="diff-failed">
+          <p class="surface-empty">{{ t("common.loadFailed") }}</p>
+          <el-button round :icon="RotateCw" @click="emit('refresh')">
+            {{ t("common.refresh") }}
+          </el-button>
+        </div>
+        <div v-else-if="!diff" v-loading="true" class="surface-placeholder" />
         <table v-else-if="changes.length" class="summary-table">
           <colgroup>
             <col style="width: 24%" />
@@ -519,6 +526,7 @@ const statusTone = computed<StatusTone>(() =>
   font-size: var(--font-size-support);
 }
 
+.diff-failed,
 .release-footer,
 .check-footer {
   display: flex;

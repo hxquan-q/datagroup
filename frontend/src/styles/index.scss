@@ -646,8 +646,9 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     line-height: 1.5;
   }
 
+  /* The row badge carries the danger color; blocking lines only read darker than warnings. */
   .is-blocking {
-    color: var(--status-danger);
+    color: var(--ink-primary);
   }
 }
 

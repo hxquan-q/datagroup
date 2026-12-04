@@ -1328,6 +1328,7 @@ export default {
       publishNew: "Publish new version",
       hintBlocked: "Fix the blockers and revalidate before publishing",
       hintUnchanged: "Nothing to publish",
+      hintDiffFailed: "Pending changes failed to load; refresh before publishing",
       hintNext: "Publishing makes this live v{version}",
       hintNextDisabled: "Publishes v{version}; the service stays disabled until enabled",
       historyTitle: "Version history",

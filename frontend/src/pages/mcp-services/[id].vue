@@ -19,7 +19,7 @@ import {
 } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { listPrompts } from "~/api/mcp-prompt";
-import { subjectKeys } from "~/api/query-keys";
+import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { useRecordVisit } from "~/composables/useRecentVisits";
@@ -49,6 +49,8 @@ const loading = ref(false);
 const service = ref<McpServiceVO | null>(null);
 useRecordVisit("mcp-service", serviceId, () => service.value?.name);
 const diff = ref<McpServiceDiffVO | null>(null);
+/** The last diff request failed; the release tab shows that instead of waiting. */
+const diffFailed = ref(false);
 const statusChanging = ref(false);
 const promptCount = ref(0);
 
@@ -166,9 +168,11 @@ const loadService = async () => {
 };
 
 const loadDiff = async () => {
+  diffFailed.value = false;
   try {
     diff.value = await getMcpServiceDiff(serviceId);
   } catch (error) {
+    diffFailed.value = true;
     notifyError(error, t("common.loadFailed"));
   }
 };
@@ -186,10 +190,11 @@ const refreshAll = async () => {
 };
 
 const queryClient = useQueryClient();
-// Edits, releases, rollbacks and status changes alter what subject release-impact tabs
-// list for this service: its status, live version and draft.
+// Edits, releases, rollbacks and status changes alter what the workbench and subject
+// release-impact tabs list for this service: its status, live version and draft.
 const afterChange = () => {
   void queryClient.invalidateQueries({ queryKey: subjectKeys.all });
+  void queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
   return refreshAll();
 };
 
@@ -317,6 +322,7 @@ onMounted(refreshAll);
               :service-id="serviceId"
               :service="service"
               :diff="diff"
+              :diff-failed="diffFailed"
               @refresh="afterChange"
             />
           </RouterView>

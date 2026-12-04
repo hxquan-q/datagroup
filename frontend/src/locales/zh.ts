@@ -1283,6 +1283,7 @@ export default {
       publishNew: "发布新版本",
       hintBlocked: "修复阻断项后重新校验，通过后可发布",
       hintUnchanged: "没有待发布变更",
+      hintDiffFailed: "待发布变更未能加载，刷新后再发布",
       hintNext: "发布后成为线上 v{version}",
       hintNextDisabled: "发布为 v{version}，服务保持停用，启用后才对外服务",
       historyTitle: "版本记录",

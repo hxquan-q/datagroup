@@ -938,12 +938,11 @@ src/
 │   │       ├── SqlExecutionResult.vue / TableMetadataResult.vue / SearchHitResult.vue
 │   │       ├── TableListResult.vue
 │   │       └── MetadataUpdateResult.vue
-│   ├── DebugPublishTab.vue         # 版本管理 Tab（原「调试发布」）：版本历史 + 回滚 + Endpoint
-│   ├── DiffSummaryList.vue         # 变更摘要组件（popover 与发布弹窗共用，支持截断）
 │   ├── ParameterInput.vue          # 共享参数输入组件（按类型渲染不同控件）
 │   └── SqlSecurityConfig.vue       # SQL 安全配置组件（权限 pill + 限流）
 ├── composables/
-│   └── useTablePicker.ts           # 工具测试表/列选择器：模块级缓存 + 选中回显当前值
+│   ├── useTablePicker.ts           # 工具测试表/列选择器：模块级缓存 + 选中回显当前值
+│   └── useServiceRelease.ts        # 发布与版本：草稿变更清单、发布检查（阻断项）、主题问题修复链接
 ├── components/common/editors/
 │   ├── PromptTemplateEditor.vue    # CodeMirror 编辑器（模板语法高亮 + 智能补全）
 │   ├── SqlTemplateEditor.vue       # CodeMirror 编辑器（SQL 语法高亮 + 模板补全）
@@ -960,7 +959,8 @@ src/
 ├── utils/
 │   └── stripEmpty.ts               # 去除空值字段（null/undefined/""/[]），写工具提交前使用
 └── pages/mcp-services/
-    └── [id]/index.vue              # 详情页（左侧菜单：Basic / Data Scope / Tools / Prompts / Usage Stats / Versions）
+    ├── [id].vue                    # 详情页外壳：持有 service + diff，顶部 Tab（概览 / 服务配置 / 验证调试 / 发布与版本 / 运行观测 / 调用审计，调用审计仅管理员或创建者可见），右上角只有停用/启用
+    └── [id]/                       # Tab 子路由：basic / scope / tools / prompts（「服务配置」下的二级切换）、playground、version、stats、audit
 ```
 
 ### 3.2 组件职责
@@ -980,8 +980,9 @@ src/
 | `TemplatePreviewDialog` | 通用模板预览弹窗。显示原始模板 → 参数输入 → 渲染结果。支持 TEXT 和 SQL 双模式；SQL 模式结果为展示用 SQL（值已内联，不执行）。Copy 按钮复制结果。 |
 | `ToolTestDialog` | **工具测试弹窗薄壳**（左右分栏布局）：左侧参数表单、右侧结果区，按工具类型/结果类型动态加载 `tool-test/params/*` 与 `tool-test/results/*` 子组件。打开时 `resetTablePickerCache()` 清空表/列缓存；提交前 `stripEmpty()` 剔除空字段（写工具未填字段保持原值）。 |
 | `ParameterInput` | **共享参数输入组件**。按 `ToolParameter.type` 渲染：String → el-input，Number → el-input type="number"，Boolean → el-switch，DateTime → el-date-picker type="datetime"，Array → el-input-tag，default → el-input。被 ToolTestDialog 和 TemplatePreviewDialog 共用。 |
-| `DebugPublishTab` | **版本管理 Tab**（原「调试发布」）。展示当前版本 Tag + MCP Endpoint 复制 + 版本历史表格（Live Tag / Release Note / 回滚按钮）。纯展示 + 回滚：发布/停用/启用已移至详情页右上角。回滚确认弹窗明示「未发布的草稿修改将被覆盖」。 |
-| `DiffSummaryList` | **变更摘要组件**。props：`items`（label/detail/added/modified/deleted）+ `limit?`（截断数）+ `title?`。内置 max-height 滚动。popover（hover 感知，截断 5 项）与发布弹窗（完整展示）共用。 |
+| `[id]/version.vue` | **发布与版本 Tab**。左栏：待发布变更表（`buildDraftChanges` 由 diff 生成，类型 / 对象 / 变更，对象可跳到对应配置 Tab）+ 发布说明（≤500 字）+「发布新版本」按钮（无变更或发布检查有阻断项时禁用）；版本历史表（当前版本标记、发布说明、发布时间、回滚）。右栏：发布检查（数据范围 / 指标 / 本体 / 验证 / 工具 / 其他，逐行列出问题与「去修复」链接，可「重新校验」）；访问状态（服务状态 + Endpoint）。 |
+| `useServiceRelease` | 发布检查数据源：并发读取数据范围与工具，再对范围内每个主题读取 `GET /v1/subjects/{id}/publish-check`，按问题码归入检查行并统计阻断项；空数据范围与启用写工具是服务级检查。`subjectIssuePath` 把问题码映射到主题的修复 Tab。 |
+| `McpAccessConfigCard` | 概览 Tab 的客户端接入卡片：Endpoint、客户端配置、API Key 管理入口；未发布或停用时提示先发布/启用。 |
 | `SqlSecurityConfig` | 可复用的 SQL 安全配置组件。权限 pill（SELECT/INSERT/UPDATE/DELETE/DDL/MULTI）+ maxRows + timeout。 |
 | `ExecuteSqlParams` / `GetTableInfoParams` / `SearchMetadataParams` / `ParameterizedSqlParams` | 读工具参数表单：SQL 编辑器（CodeMirror）、表/列下拉（useTablePicker）、关键词 `el-input-tag`、`ParameterInput` 动态表单等，按工具类型切换。 |
 | `ListTablesParams` | LIST_TABLES 参数表单：无参数，仅提示文案（`getArgs` 返回空对象）。 |
@@ -995,9 +996,10 @@ src/
 
 ### 3.3 交互细节
 
-- **详情页右上角（服务级状态操作区）**：DRAFT → [发布]；PUBLISHED → [发布变更]（仅 has_changes，hover 弹出变更摘要 popover）+ [停用]；DISABLED → [启用] + [发布变更]。删除入口统一在列表页
-- **变更感知三级递进**：① hover「发布变更」→ popover 摘要（截断 5 项）② 发布弹窗 → 完整变更摘要 + release note + 确认 ③ 版本管理 Tab → 版本历史/回滚
-- **草稿修改联动**：Tools / Prompts / DataScope / 基础信息保存后 emit refresh → 父页刷新 service + diff →「发布变更」按钮实时出现
+- **详情页右上角（服务级状态操作区）**：只有 PUBLISHED → [停用]、DISABLED → [启用]。发布统一在「发布与版本」Tab，删除入口统一在列表页
+- **变更感知**：头部「草稿」事实与概览「草稿变更」显示待发布变更数，点概览的「草稿变更」进入「发布与版本」Tab；该 Tab 列出完整变更表，填写发布说明后发布
+- **发布检查**：每次进入「发布与版本」Tab 都重新检查（不复用上次结果）；有阻断项时发布按钮禁用，提示先修复后重新校验，并说明不影响线上当前版本；「重新校验」先运行范围内主题的验证用例（`POST /v1/subjects/{id}/validation-cases/run`），再刷新检查
+- **草稿修改联动**：Tools / Prompts / DataScope / 基础信息保存、发布、回滚、停用/启用后 emit refresh → 父页刷新 service + diff，并让工作台与主题「发布影响」的缓存失效
 - **发布弹窗文案按状态区分**：DRAFT 首次发布 / PUBLISHED 覆盖线上 / DISABLED 提示「发布后仍保持停用，需启用才对外」
 - **回滚确认弹窗**：明示「将回滚至 vN，当前未发布的草稿修改将被 vN 内容覆盖」
 - **预置工具区**：开关 + EXECUTE_SQL 的 Setting 图标 + 「测试」按钮。无删除、无编辑名称。
@@ -1014,7 +1016,7 @@ src/
 ### 3.4 数据流
 
 ```
-详情页（侧边导航） → Tool / Data Scope / Prompts 各 Tab
+详情页「服务配置」Tab → Tools / 数据范围 / Prompts 子页
 
 ToolsTab
     ├─ GET /tools → { prebuilt, custom }
@@ -1062,22 +1064,25 @@ UsageStatsTab（用量统计与调用明细）
 
 详情页（发布与版本管理）
     ├─ 右上角按钮区（页面级）:
-    │    ├─ 发布 → POST /publish { release_note }（弹窗内嵌变更摘要）
     │    ├─ 停用 → POST /disable（确认弹窗）
-    │    ├─ 启用 → POST /enable
-    │    └─ 变更摘要 popover ← GET /diff（页面级 diff 状态）
+    │    └─ 启用 → POST /enable
     │
-    └─ 版本管理 Tab（DebugPublishTab）:
-         ├─ GET /snapshots → 版本历史表格（Live Tag / 回滚）
+    └─ 发布与版本 Tab（[id]/version.vue）:
+         ├─ 待发布变更表 ← 父页 diff（GET /diff）；diff 加载失败时显示加载失败
+         ├─ 发布检查 ← useServiceRelease：GET /data-scope + GET /tools → 每个主题 GET /v1/subjects/{id}/publish-check
+         ├─ 重新校验 → 每个主题 POST /v1/subjects/{id}/validation-cases/run → 重新检查
+         ├─ 发布 → POST /publish { release_note }（确认弹窗，有阻断项时禁用）
+         ├─ GET /snapshots → 版本历史表格（当前版本 / 回滚）
          ├─ 回滚 → POST /rollback { target_version_number }（确认弹窗）
-         └─ 回滚成功 → emit refresh → 父页刷新 service + diff → Tab 重载版本历史
+         └─ 发布 / 回滚成功 → emit refresh → 父页刷新 service + diff，Tab 重载检查与版本历史
 
 数据流（状态提升）:
-    index.vue 持有 service + diff（真相源）
-    ├─ 右上角操作 → refreshAll() = loadService() + loadDiff()
-    ├─ ToolsTab / PromptsTab / DataScopeTab 保存后 emit refresh → refreshAll
-    ├─ UsageStatsTab（props: service）挂载即并发加载 stats + invocation-logs，支持条件过滤与手动刷新
-    └─ DebugPublishTab（props: service）内部加载 snapshots，回滚后 emit refresh
+    [id].vue 持有 service + diff（真相源）
+    ├─ 停用 / 启用 → afterChange()
+    ├─ 各子路由（配置四页、发布与版本）保存后 emit refresh → afterChange()
+    │    afterChange() = refreshAll()（loadService + loadDiff + loadPrompts）+ 工作台、主题缓存失效
+    ├─ 运行观测（props: serviceId）挂载即并发加载 stats + invocation-logs，支持条件过滤与手动刷新
+    └─ 发布与版本（props: service、diff、diffFailed）内部加载发布检查与 snapshots
 ```
 
 ---
@@ -1113,7 +1118,7 @@ UsageStatsTab（用量统计与调用明细）
 | US-09 | 查看服务用量与调用日志 | ✅ 已实现 | 提供无锁内存微批收集器、15 天日度统计与调用日志明细，详情页提供「用量统计」Tab 集中展示 KPI 指标、趋势分析、工具分布与日志明细分页表格，支持多维过滤与凌晨自动清理过期数据 |
 | US-10 | 删除 MCP 服务 | ✅ 已实现 | 事务级联删除（快照/数据范围/预置工具/自定义工具/Prompt），已发布服务可直接删除；前端与全站删除操作一致（`ElMessageBox.confirm` 简单确认）。**遗留**：「仅管理员可删除」待角色体系统一实现 |
 
-> **说明**：详情页侧边导航已实现 Tab：基础信息 / 数据范围 / Tools / Prompts / 用量统计 / 版本管理。`security`（US-06 暂缓，统一在应用层认证）未在侧边栏暴露。发布/停用/启用操作位于详情页右上角，删除仅在列表页行尾。
+> **说明**：详情页顶部 Tab：概览 / 服务配置（基本信息 / 数据范围 / Tools / Prompts）/ 验证调试 / 发布与版本 / 运行观测 / 调用审计（仅管理员或创建者可见）。`security`（US-06 暂缓，统一在应用层认证）未单独暴露。发布与回滚在「发布与版本」Tab，停用/启用位于详情页右上角，删除仅在列表页行尾。
 
 ---
 
