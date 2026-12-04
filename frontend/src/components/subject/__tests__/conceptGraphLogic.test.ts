@@ -31,6 +31,29 @@ describe("ontology graph", () => {
     });
   });
 
+  it("uses top and bottom between rows, and the sides in focus columns", () => {
+    const box = { width: 240, height: 64 };
+    const parent = { x: 791, y: 324 };
+    const child = { x: 651, y: 488 };
+    const farChild = { x: 931, y: 652 };
+    expect(conceptEdgeHandles(parent, child, box)).toEqual({
+      sourceHandle: "bottom",
+      targetHandle: "top",
+    });
+    expect(conceptEdgeHandles(child, parent, box)).toEqual({
+      sourceHandle: "top",
+      targetHandle: "bottom",
+    });
+    expect(conceptEdgeHandles(child, farChild, box)).toEqual({
+      sourceHandle: "bottom",
+      targetHandle: "top",
+    });
+    expect(conceptEdgeHandles(parent, child, box, true)).toEqual({
+      sourceHandle: "left",
+      targetHandle: "right",
+    });
+  });
+
   it("allocates separate lanes to parallel and reverse links", () => {
     const relations = [
       { id: "first", from_concept_id: "a", to_concept_id: "b" },

@@ -1,10 +1,10 @@
-import { computed, nextTick, onScopeDispose, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Node, Edge } from "@xyflow/vue";
 import type { TableInfoVO } from "~/api/subject";
 import type { TableRelationRecommendationVO, TableRelationVO } from "~/api/table-relation";
 import { oneHopFocus } from "./relationGraphFocus";
-import { nodeWidth, portId, useRelationGraphLayout } from "./relationGraphLayout";
+import { nodeWidth, portId, useRelationGraphLayout, type RoutePass } from "./relationGraphLayout";
 import { useRelationColumnMetadata } from "./useRelationColumnMetadata";
 
 type EdgeKind = "confirmed" | "physical" | "inferred";
@@ -33,7 +33,14 @@ export interface TableNodeData extends Record<string, unknown> {
 }
 type RelationNode = Node<TableNodeData, "table">;
 /** Relations drawn by one edge: one column pair, or every pair of a table pair when aggregated. */
-type RelationEdgeData = { relations: GraphEdge[]; aggregated: boolean };
+type RelationEdgeData = {
+  relations: GraphEdge[];
+  aggregated: boolean;
+  /** Rows the edge runs straight down through. */
+  route?: RoutePass[];
+  /** Where the label sits on the last curve; edges without room for a label have none. */
+  labelAt?: number;
+};
 type RelationFlowEdge = Edge<RelationEdgeData>;
 /** An edge to draw; aggregated edges have empty columns and attach to the table header handles. */
 type DrawnEdge = Pick<
@@ -63,13 +70,8 @@ export function useRelationGraph(props: RelationGraphProps) {
   const batchKeys = ref<Set<string>>(new Set());
   const flowNodes = ref<RelationNode[]>([]);
   const flowEdges = ref<RelationFlowEdge[]>([]);
-  const layoutLoading = ref(false);
   const layoutNonce = ref(0);
   const instance = ref<{ fitView: (options?: Record<string, unknown>) => unknown } | null>(null);
-  let layoutRun = 0;
-  onScopeDispose(() => {
-    layoutRun += 1;
-  });
 
   function keyOf(x: {
     factTableId: string;
@@ -199,6 +201,34 @@ export function useRelationGraph(props: RelationGraphProps) {
     }
     return result;
   });
+  /**
+   * Columns of each table joining the focused table, in the order of the focused table's
+   * rows, so a neighbor lists only what lines up with the focused table.
+   */
+  const focusJoinColumns = computed(() => {
+    const focusId = pinnedNeighborhood.value ? focusedTableId.value : "";
+    const result = new Map<string, string[]>();
+    if (!focusId) return result;
+    const order = tableColumns.value.get(focusId) || [];
+    const rank = new Map<string, number>();
+    for (const edge of displayEdges.value) {
+      if (edge.factTableId === edge.dimensionTableId) continue;
+      const outgoing = edge.factTableId === focusId;
+      if (!outgoing && edge.dimensionTableId !== focusId) continue;
+      const tableId = outgoing ? edge.dimensionTableId : edge.factTableId;
+      const column = outgoing ? edge.dimensionColumn : edge.factColumn;
+      const at = order.indexOf(outgoing ? edge.factColumn : edge.dimensionColumn);
+      const key = `${tableId}|${column}`;
+      rank.set(key, Math.min(rank.get(key) ?? at, at));
+      const list = result.get(tableId) || [];
+      if (!list.includes(column)) list.push(column);
+      result.set(tableId, list);
+    }
+    result.forEach((list, tableId) =>
+      list.sort((a, b) => (rank.get(`${tableId}|${a}`) ?? 0) - (rank.get(`${tableId}|${b}`) ?? 0)),
+    );
+    return result;
+  });
   const columnMetadata = useRelationColumnMetadata(
     () => props.subjectId,
     () => [...tableColumns.value.keys()],
@@ -233,12 +263,12 @@ export function useRelationGraph(props: RelationGraphProps) {
     );
   }
   function columnsFor(tableId: string) {
-    return tableColumns.value.get(tableId) || [];
+    return focusJoinColumns.value.get(tableId) || tableColumns.value.get(tableId) || [];
   }
   function isExpanded(tableId: string) {
     return expandedTableIds.value.has(tableId);
   }
-  const { heightFor, positionsFor } = useRelationGraphLayout(columnsFor, isExpanded);
+  const { heightFor, layoutFor } = useRelationGraphLayout(columnsFor, isExpanded);
   /** The strongest kind among the relations: confirmed, then physical, then inferred. */
   function edgeKind(relations: GraphEdge[]): EdgeKind {
     if (relations.some((relation) => relation.kind === "confirmed")) return "confirmed";
@@ -257,16 +287,24 @@ export function useRelationGraph(props: RelationGraphProps) {
       ? t("relation.aggregatedEdgeLabel", { count: relations.length })
       : `${first.factColumn} → ${first.dimensionColumn}`;
   }
+  /** Rendered label width: 12px per CJK character, 7.3px per monospace character, plus padding. */
+  function labelWidth(text: string) {
+    let width = 12;
+    for (const char of text) width += /[\u2e80-\uffff]/.test(char) ? 12 : 7.3;
+    return width;
+  }
   /**
-   * One edge per column pair when both tables are expanded, otherwise one edge per
-   * (fact table, dimension table) pair attached to the table headers.
+   * With a table focused, one edge per column pair of its relations; relations between its
+   * neighbors, or from a neighbor to the rest, are left out. Every other table pair gets one
+   * edge attached to the table headers.
    */
   function drawnEdges(edges: GraphEdge[]) {
+    const focusId = pinnedNeighborhood.value ? focusedTableId.value : "";
     const drawn: DrawnEdge[] = [];
     const tablePairs = new Map<string, DrawnEdge>();
     for (const edge of edges) {
       const { key, factTableId, factColumn, dimensionTableId, dimensionColumn } = edge;
-      if (isExpanded(factTableId) && isExpanded(dimensionTableId)) {
+      if (focusId && (factTableId === focusId || dimensionTableId === focusId)) {
         drawn.push({
           key,
           factTableId,
@@ -278,6 +316,7 @@ export function useRelationGraph(props: RelationGraphProps) {
         });
         continue;
       }
+      if (focusId && (isExpanded(factTableId) || isExpanded(dimensionTableId))) continue;
       const pairKey = `table|${factTableId}|${dimensionTableId}`;
       const pair = tablePairs.get(pairKey);
       if (pair) {
@@ -298,58 +337,52 @@ export function useRelationGraph(props: RelationGraphProps) {
     }
     return drawn;
   }
-  async function rebuildLayout() {
-    const run = ++layoutRun;
+  function rebuildLayout() {
     const tables = visibleTables.value;
-    const edges = drawnEdges(displayEdges.value);
-    const columnEdges = edges.filter((edge) => !edge.aggregated);
     if (!tables.length) {
       flowNodes.value = [];
       flowEdges.value = [];
-      layoutLoading.value = false;
       return;
     }
-    layoutLoading.value = true;
-    try {
-      const positions = await positionsFor(
-        tables,
-        edges,
-        focusedTableId.value,
-        !!searchQuery.value.trim(),
-      ).catch(() => new Map<string, { x: number; y: number }>());
-      if (run !== layoutRun) return;
-      flowNodes.value = tables.map((table, index) => ({
-        id: table.id,
-        type: "table",
-        position: positions.get(table.id) ?? {
-          x: (index % 5) * 290,
-          y: Math.floor(index / 5) * 220,
-        },
-        width: nodeWidth,
-        height: heightFor(table.id),
-        draggable: true,
-        selectable: true,
-        data: {
-          table,
-          columns: columnsFor(table.id),
-          expanded: isExpanded(table.id),
-          sourcePorts: columnEdges
-            .filter((edge) => edge.factTableId === table.id)
-            .map((edge) => edge.factColumn),
-          targetPorts: columnEdges
-            .filter((edge) => edge.dimensionTableId === table.id)
-            .map((edge) => edge.dimensionColumn),
-        },
-      }));
-      flowEdges.value = edges.map(makeFlowEdge);
-      applyVisualState();
-      await nextTick();
-      if (run === layoutRun) centerGraph();
-    } finally {
-      if (run === layoutRun) layoutLoading.value = false;
-    }
+    const edges = drawnEdges(displayEdges.value);
+    const columnEdges = edges.filter((edge) => !edge.aggregated);
+    const widths = new Map(edges.map((edge) => [edge.key, labelWidth(edgeLabel(edge))]));
+    const { positions, routes, labelAt } = layoutFor(
+      tables,
+      edges,
+      focusedTableId.value,
+      (key) => widths.get(key) ?? 0,
+    );
+    flowNodes.value = tables.map((table, index) => ({
+      id: table.id,
+      type: "table",
+      position: positions.get(table.id) ?? {
+        x: (index % 5) * 290,
+        y: Math.floor(index / 5) * 220,
+      },
+      width: nodeWidth,
+      height: heightFor(table.id),
+      draggable: true,
+      selectable: true,
+      data: {
+        table,
+        columns: columnsFor(table.id),
+        expanded: isExpanded(table.id),
+        sourcePorts: columnEdges
+          .filter((edge) => edge.factTableId === table.id)
+          .map((edge) => edge.factColumn),
+        targetPorts: columnEdges
+          .filter((edge) => edge.dimensionTableId === table.id)
+          .map((edge) => edge.dimensionColumn),
+      },
+    }));
+    flowEdges.value = edges.map((edge) =>
+      makeFlowEdge(edge, routes.get(edge.key), labelAt.get(edge.key)),
+    );
+    applyVisualState();
+    nextTick(centerGraph);
   }
-  function makeFlowEdge(edge: DrawnEdge): RelationFlowEdge {
+  function makeFlowEdge(edge: DrawnEdge, route?: RoutePass[], labelAt?: number): RelationFlowEdge {
     const kind = edgeKind(edge.relations);
     return {
       id: edge.key,
@@ -357,8 +390,8 @@ export function useRelationGraph(props: RelationGraphProps) {
       target: edge.dimensionTableId,
       sourceHandle: portId("source", edge.factTableId, edge.factColumn),
       targetHandle: portId("target", edge.dimensionTableId, edge.dimensionColumn),
-      type: "default",
-      data: { relations: edge.relations, aggregated: edge.aggregated },
+      type: "routed",
+      data: { relations: edge.relations, aggregated: edge.aggregated, route, labelAt },
       labelShowBg: true,
       labelBgPadding: [6, 3],
       labelBgStyle: { fill: "var(--surface-default)", fillOpacity: 0.92 },
@@ -408,7 +441,7 @@ export function useRelationGraph(props: RelationGraphProps) {
       const active = focusedHit && columnHit;
       return {
         ...edge,
-        label: selected || labelAll ? edgeLabel(data) : undefined,
+        label: selected || (labelAll && data.labelAt !== undefined) ? edgeLabel(data) : undefined,
         class: active ? "relation-edge" : "relation-edge relation-edge-dimmed",
         hidden: Boolean(
           pinned &&
@@ -425,6 +458,7 @@ export function useRelationGraph(props: RelationGraphProps) {
   }
   function onInit(flow: { fitView: (options?: Record<string, unknown>) => unknown }) {
     instance.value = flow;
+    nextTick(centerGraph);
   }
   function onNodeClick(payload: { node?: Node }) {
     if (payload.node) pinTable(payload.node.id);
@@ -495,7 +529,7 @@ export function useRelationGraph(props: RelationGraphProps) {
     instance.value?.fitView({
       nodes: pinned ? [...pinned.tables].map((id) => ({ id })) : undefined,
       padding: "32px",
-      minZoom: 0.7,
+      minZoom: 0.5,
       maxZoom: 1,
       duration: 300,
     });
@@ -536,7 +570,6 @@ export function useRelationGraph(props: RelationGraphProps) {
     hoveredTableId,
     stats,
     visibleNodeCount,
-    layoutLoading,
     flowNodes,
     flowEdges,
     visibleTables,

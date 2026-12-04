@@ -8,6 +8,9 @@ import type { Concept, ConceptRelation } from "~/api/ontology";
 import { conceptEdgeHandles, conceptEdgeLanes, conceptNeighborhood } from "./conceptGraphLogic";
 import { nodeWidth, useRelationGraphLayout } from "./relationGraphLayout";
 
+/** Rendered height of a concept node: name and code lines plus padding. */
+const nodeHeight = 64;
+
 const props = defineProps<{ concepts: Concept[]; relations: ConceptRelation[]; focus: string }>();
 const emit = defineEmits<{ focus: [id: string] }>();
 const { t } = useI18n();
@@ -22,7 +25,7 @@ const links = computed(() =>
   props.relations.filter(({ id }) => !neighborhood.value || neighborhood.value.edgeIds.has(id)),
 );
 const fields = new Map<string, string>();
-const { positionsFor } = useRelationGraphLayout((id) => [fields.get(id) ?? ""]);
+const { layoutFor } = useRelationGraphLayout((id) => [fields.get(id) ?? ""]);
 const nodes = ref<Node[]>([]);
 const nodePositions = computed(
   () => new Map(nodes.value.map(({ id, position }) => [id, position])),
@@ -36,6 +39,8 @@ const edges = computed<Edge[]>(() =>
     ...conceptEdgeHandles(
       nodePositions.value.get(relation.from_concept_id),
       nodePositions.value.get(relation.to_concept_id),
+      { width: nodeWidth, height: nodeHeight },
+      Boolean(props.focus),
     ),
     type: lanes.value.get(relation.id) ? "parallel" : "default",
     label: symbols[relation.cardinality],
@@ -87,13 +92,7 @@ watch(
       dimensionColumn: fields.get(item.to_concept_id) ?? "",
       key: item.id,
     }));
-    let positions: Awaited<ReturnType<typeof positionsFor>>;
-    try {
-      positions = await positionsFor(items, layoutEdges, focus, false);
-    } catch {
-      positions = new Map();
-    }
-    if (!current) return;
+    const positions = layoutFor(items, layoutEdges, focus).positions;
     nodes.value = items.map((item, index) => ({
       id: item.id,
       type: "concept",
@@ -102,7 +101,7 @@ watch(
       class: item.id === focus ? "concept-focus" : "",
     }));
     await nextTick();
-    if (current) await graph?.fitView({ padding: 0.2, maxZoom: 1 });
+    if (current) await graph?.fitView({ padding: "32px", maxZoom: 1 });
   },
   { immediate: true },
 );
@@ -116,6 +115,7 @@ watch(
       :edges="edges"
       :nodes-connectable="false"
       :nodes-focusable="false"
+      :elements-selectable="false"
       :delete-key-code="null"
       :min-zoom="0.15"
       :max-zoom="2"

@@ -11,7 +11,7 @@ vi.mock("../relationGraphLayout", () => ({
   portId: (...parts: string[]) => parts.join("-"),
   useRelationGraphLayout: () => ({
     heightFor: () => 60,
-    positionsFor: async () => new Map(),
+    layoutFor: () => ({ positions: new Map(), routes: new Map(), labelAt: new Map() }),
   }),
 }));
 

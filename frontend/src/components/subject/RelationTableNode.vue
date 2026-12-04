@@ -20,13 +20,13 @@ const { t } = useI18n();
       <Handle
         :id="tablePortId('target', data.table.id)"
         type="target"
-        :position="Position.Left"
+        :position="data.expanded ? Position.Left : Position.Top"
         class="table-handle"
       />
       <Handle
         :id="tablePortId('source', data.table.id)"
         type="source"
-        :position="Position.Right"
+        :position="data.expanded ? Position.Right : Position.Bottom"
         class="table-handle"
       />
       <span class="table-name" :title="data.table.name">{{ data.table.name }}</span>

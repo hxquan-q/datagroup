@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { useElementSize } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import { RotateCcw, Search, Sparkles } from "@lucide/vue";
-import { Background, Controls, MiniMap, VueFlow } from "@xyflow/vue";
+import { Background, BaseEdge, Controls, MiniMap, VueFlow } from "@xyflow/vue";
 import "@xyflow/vue/dist/style.css";
 import type { TableRelationRecommendationVO } from "~/api/table-relation";
 import RelationTableNode from "./RelationTableNode.vue";
+import { routedEdgePath } from "./relationGraphLayout";
 import {
   useRelationGraph,
   type GraphEdge,
@@ -19,6 +21,10 @@ const emit = defineEmits<{
 }>();
 const { t, te } = useI18n();
 
+/** The 200px minimap would cover the graph that `fitView` spreads across a narrow canvas. */
+const canvas = ref<HTMLElement | null>(null);
+const { width: canvasWidth } = useElementSize(canvas);
+
 const {
   columnMetadata,
   searchQuery,
@@ -29,7 +35,6 @@ const {
   hoveredTableId,
   stats,
   visibleNodeCount,
-  layoutLoading,
   flowNodes,
   flowEdges,
   visibleTables,
@@ -111,22 +116,16 @@ function confirmBatch() {
         <el-button size="small" :icon="RotateCcw" @click="resetView">{{
           t("relation.resetView")
         }}</el-button>
-        <el-button
-          size="small"
-          type="primary"
-          plain
-          :icon="Sparkles"
-          :loading="layoutLoading"
-          @click="relayout"
-          >{{ t("relation.relayout") }}</el-button
-        >
+        <el-button size="small" type="primary" plain :icon="Sparkles" @click="relayout">{{
+          t("relation.relayout")
+        }}</el-button>
       </div>
     </div>
 
     <div class="flex flex-col gap-4 xl:flex-row">
       <div
+        ref="canvas"
         class="relation-canvas relative min-h-[620px] flex-1 overflow-hidden rounded-panel border border-[var(--ep-border-color-lighter)]"
-        v-loading="layoutLoading"
         @click.capture="onCanvasClick"
         @keydown.capture="onCanvasKeydown"
       >
@@ -165,8 +164,32 @@ function confirmBatch() {
           @edge-click="onEdgeClick"
         >
           <Background :gap="18" :size="1" color="var(--stroke-strong)" />
-          <MiniMap pannable zoomable class="relation-minimap" />
+          <MiniMap v-if="canvasWidth >= 720" pannable zoomable class="relation-minimap" />
           <Controls position="bottom-left" />
+          <template #edge-routed="edge">
+            <BaseEdge
+              :id="edge.id"
+              v-bind="
+                routedEdgePath(
+                  edge.sourceX,
+                  edge.sourceY,
+                  edge.sourcePosition,
+                  edge.targetX,
+                  edge.targetY,
+                  edge.targetPosition,
+                  edge.data?.route,
+                  edge.data?.labelAt,
+                )
+              "
+              :label="edge.label"
+              :label-style="edge.labelStyle"
+              :label-show-bg="edge.labelShowBg"
+              :label-bg-style="edge.labelBgStyle"
+              :label-bg-padding="edge.labelBgPadding"
+              :marker-end="edge.markerEnd"
+              :style="edge.style"
+            />
+          </template>
           <template #node-table="{ data }">
             <RelationTableNode
               :data="nodeData(data)"

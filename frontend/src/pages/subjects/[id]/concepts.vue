@@ -220,21 +220,18 @@ async function remove(kind: "concept" | "relation", id: string) {
       <el-empty v-else-if="!concepts.length" :description="t('ontology.empty')" />
 
       <template v-else>
-        <el-radio-group
-          v-model="view"
-          size="small"
-          class="self-start"
-          :aria-label="t('ontology.title')"
-        >
-          <el-radio-button v-for="tab in tabs" :key="tab.key" :value="tab.key">
-            {{ tab.label }}
-          </el-radio-button>
-        </el-radio-group>
-        <div v-if="view === 'graph' && desktop && focus" class="flex flex-wrap items-center gap-2">
-          <el-button link @click="focus = ''">{{ t("ontology.resetFocus") }}</el-button>
-          <el-button link type="primary" @click="choose(focus)">{{
-            t("ontology.openDetail")
-          }}</el-button>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <el-radio-group v-model="view" size="small" :aria-label="t('ontology.title')">
+            <el-radio-button v-for="tab in tabs" :key="tab.key" :value="tab.key">
+              {{ tab.label }}
+            </el-radio-button>
+          </el-radio-group>
+          <div v-if="view === 'graph' && desktop && focus" class="flex items-center gap-2">
+            <el-button link @click="focus = ''">{{ t("ontology.resetFocus") }}</el-button>
+            <el-button link type="primary" @click="choose(focus)">{{
+              t("ontology.openDetail")
+            }}</el-button>
+          </div>
         </div>
 
         <ConceptGraph

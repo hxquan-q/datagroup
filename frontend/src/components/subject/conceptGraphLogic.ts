@@ -35,15 +35,27 @@ export function tableRelationLabel(relation: TableRelationVO) {
 }
 
 type Point = { x: number; y: number };
+type Box = { width: number; height: number };
 
-export function conceptEdgeHandles(source?: Point, target?: Point) {
+/**
+ * Attaches an edge to the sides of the two nodes that face each other: top and bottom when the
+ * nodes sit in different rows, left and right when they sit side by side or `sidesOnly` is set.
+ */
+export function conceptEdgeHandles(
+  source?: Point,
+  target?: Point,
+  box: Box = { width: 0, height: 0 },
+  sidesOnly = false,
+) {
   if (source && target) {
-    if (source.x > target.x) return { sourceHandle: "left", targetHandle: "right" };
-    if (source.x === target.x && source.y !== target.y) {
+    const gapX = Math.abs(target.x - source.x) - box.width;
+    const gapY = Math.abs(target.y - source.y) - box.height;
+    if (!sidesOnly && source.y !== target.y && gapY >= gapX) {
       return source.y < target.y
         ? { sourceHandle: "bottom", targetHandle: "top" }
         : { sourceHandle: "top", targetHandle: "bottom" };
     }
+    if (source.x > target.x) return { sourceHandle: "left", targetHandle: "right" };
   }
   return { sourceHandle: "right", targetHandle: "left" };
 }
