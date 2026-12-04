@@ -363,7 +363,7 @@ onMounted(() => {
           class="console-responsive-table console-list-table w-full"
         >
           <!-- @vue-generic {TableRelationVO} -->
-          <el-table-column :label="t('relation.factTable')" min-width="190">
+          <el-table-column :label="t('relation.factTable')" min-width="170">
             <template #default="{ row }">
               <ListIdentityCell
                 :label="row.fact_table_name || row.fact_table_id"
@@ -376,7 +376,7 @@ onMounted(() => {
             </template>
           </el-table-column>
           <!-- @vue-generic {TableRelationVO} -->
-          <el-table-column :label="t('relation.dimensionTable')" min-width="190">
+          <el-table-column :label="t('relation.dimensionTable')" min-width="170">
             <template #default="{ row }">
               <ListIdentityCell
                 :label="row.dimension_table_name || row.dimension_table_id"
@@ -398,7 +398,7 @@ onMounted(() => {
               <StatusBadge>{{ cardinalityLabel(row.cardinality) }}</StatusBadge>
             </template>
           </el-table-column>
-          <el-table-column prop="owner" :label="t('relation.owner')" width="100" />
+          <el-table-column prop="owner" :label="t('relation.owner')" width="88" />
           <el-table-column :label="t('metric.revision')" width="70" align="center">
             <template #default="{ row }">v{{ row.revision || 1 }}</template>
           </el-table-column>
@@ -412,7 +412,7 @@ onMounted(() => {
             class-name="console-action-column"
             fixed="right"
             :label="t('common.actions')"
-            width="110"
+            width="104"
             align="right"
           >
             <template #default="{ row }">

@@ -154,7 +154,7 @@ useEventBus(assistantWorkspaceChange).on(loadMetrics);
         class="console-responsive-table console-list-table w-full"
       >
         <!-- @vue-generic {MetricVO} -->
-        <el-table-column prop="name" :label="t('common.name')" min-width="240">
+        <el-table-column prop="name" :label="t('common.name')" min-width="220">
           <template #default="{ row }">
             <ListIdentityCell
               :label="row.name"
@@ -189,7 +189,7 @@ useEventBus(assistantWorkspaceChange).on(loadMetrics);
             ><ListCellText :value="row.allowed_dimensions?.join(', ') || '-'"
           /></template>
         </el-table-column>
-        <el-table-column :label="t('metric.revision')" width="84" align="center">
+        <el-table-column :label="t('metric.revision')" width="72" align="center">
           <template #default="{ row }">v{{ row.revision || 1 }}</template>
         </el-table-column>
         <el-table-column :label="t('common.updatedAt')" width="170">
@@ -202,7 +202,7 @@ useEventBus(assistantWorkspaceChange).on(loadMetrics);
           class-name="console-action-column"
           fixed="right"
           :label="t('common.actions')"
-          :width="compactActions ? 76 : 184"
+          :width="compactActions ? 76 : 168"
           align="right"
         >
           <template #default="{ row }">

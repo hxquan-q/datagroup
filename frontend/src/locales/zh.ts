@@ -1121,7 +1121,7 @@ export default {
       "服务当前处于停用状态，发布后将更新线上快照，但服务仍保持停用，需手动启用才对外服务。",
     publishChangesConfirmDesc:
       "发布变更后，系统将打包最新的草稿配置覆盖线上快照并生成新的版本号，外部 MCP Client 会立刻访问到最新能力。",
-    releaseNote: "发布说明 / Release Notes",
+    releaseNote: "发布说明",
     releaseNotePlaceholder: "请输入本次发布的变更说明（如：更新 SQL 工具限制及 Prompt）",
     confirmPublish: "确认发布",
     hasUnpublishedChanges: "检测到有未发布的草稿变更",

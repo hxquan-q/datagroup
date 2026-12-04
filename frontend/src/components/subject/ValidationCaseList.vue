@@ -435,7 +435,7 @@ onMounted(() => {
             /></template>
           </el-table-column>
           <!-- @vue-generic {ValidationCaseVO} -->
-          <el-table-column :label="t('validation.status')" width="145" align="center">
+          <el-table-column :label="t('validation.status')" width="112" align="center">
             <template #default="{ row }">
               <div class="flex flex-wrap items-center justify-center gap-1.5">
                 <StatusBadge :tone="statusTone(row.last_status)">{{
@@ -469,7 +469,8 @@ onMounted(() => {
             class-name="console-action-column"
             fixed="right"
             :label="t('common.actions')"
-            :width="compactActions ? 76 : 190"
+            :width="compactActions ? 76 : 148"
+            align="right"
           >
             <template #default="{ row }">
               <ListRowActions

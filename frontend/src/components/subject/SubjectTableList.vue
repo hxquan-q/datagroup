@@ -226,7 +226,7 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="schema" :label="t('common.schema')" min-width="120" />
-        <el-table-column :label="t('common.aliases')" min-width="280">
+        <el-table-column :label="t('common.aliases')" min-width="240">
           <template #default="{ row }">
             <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
           </template>
@@ -238,7 +238,7 @@ onMounted(() => {
         <el-table-column
           class-name="console-action-column"
           :label="t('common.actions')"
-          min-width="100"
+          width="88"
           fixed="right"
           align="right"
         >

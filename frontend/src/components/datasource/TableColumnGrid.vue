@@ -61,7 +61,7 @@ async function toggleValueMatching(column: TableColumnVO, enabled: boolean) {
 <template>
   <el-table :key="section" :data="rows" class="console-responsive-table console-list-table">
     <!-- @vue-generic {TableColumnVO} -->
-    <el-table-column prop="name" :label="t('column.columnName')" min-width="200">
+    <el-table-column prop="name" :label="t('column.columnName')" min-width="180">
       <template #default="{ row }">
         <ListIdentityCell :label="row.name" @open="emit('openMetadata', row)" />
       </template>
@@ -96,7 +96,7 @@ async function toggleValueMatching(column: TableColumnVO, enabled: boolean) {
     </template>
     <template v-else-if="section === 'governance'">
       <!-- @vue-generic {TableColumnVO} -->
-      <el-table-column :label="t('common.aliases')" min-width="220">
+      <el-table-column :label="t('common.aliases')" min-width="170">
         <template #default="{ row }">
           <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
         </template>
@@ -138,7 +138,7 @@ async function toggleValueMatching(column: TableColumnVO, enabled: boolean) {
       v-if="section !== 'structure'"
       class-name="console-action-column"
       :label="t('common.actions')"
-      min-width="130"
+      width="104"
       fixed="right"
       align="right"
     >

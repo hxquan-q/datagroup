@@ -54,19 +54,19 @@ const statusLabel = (status: string) => {
   <div ref="tableContainer" class="min-h-0 min-w-0 flex-1">
     <el-table :data="data" stripe class="console-responsive-table console-list-table w-full">
       <!-- @vue-generic {McpServiceVO} -->
-      <el-table-column prop="name" :label="t('mcpService.serviceName')" min-width="250">
+      <el-table-column prop="name" :label="t('mcpService.serviceName')" min-width="230">
         <template #default="{ row }">
           <ListIdentityCell :label="row.name" :identifier="row.code" @open="$emit('detail', row)" />
         </template>
       </el-table-column>
-      <el-table-column prop="status" :label="t('mcpService.status.label')" width="112">
+      <el-table-column prop="status" :label="t('mcpService.status.label')" width="108">
         <template #default="{ row }">
           <StatusBadge :tone="statusTone(row.status)" dot>
             {{ statusLabel(row.status) }}
           </StatusBadge>
         </template>
       </el-table-column>
-      <el-table-column prop="endpoint_path" :label="t('mcpService.endpointPath')" min-width="224">
+      <el-table-column prop="endpoint_path" :label="t('mcpService.endpointPath')" min-width="196">
         <template #default="{ row }">
           <div class="flex min-w-0 items-center gap-1">
             <ListCellText :value="row.endpoint_path || null" mono />

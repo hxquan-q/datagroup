@@ -81,6 +81,7 @@ const { data, isFetching, isError } = useQuery<AuditPage>({
         </el-select>
         <el-date-picker
           v-model="time"
+          class="!flex-none"
           type="datetimerange"
           :start-placeholder="t('mcpService.audit.from')"
           :end-placeholder="t('mcpService.audit.to')"
@@ -102,24 +103,24 @@ const { data, isFetching, isError } = useQuery<AuditPage>({
       :data="data?.data ?? []"
       :empty-text="t('mcpService.audit.empty')"
     >
-      <el-table-column :label="t('mcpService.audit.time')" min-width="165">
+      <el-table-column :label="t('mcpService.audit.time')" min-width="160">
         <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
       </el-table-column>
       <el-table-column
         prop="tool_name"
         :label="t('mcpService.audit.tool')"
-        min-width="155"
+        min-width="150"
         show-overflow-tooltip
       />
       <el-table-column :label="t('mcpService.audit.channel')" min-width="120">
         <template #default="{ row }">{{ channelLabel(row.channel) }}</template>
       </el-table-column>
-      <el-table-column :label="t('mcpService.audit.caller')" min-width="145" show-overflow-tooltip>
+      <el-table-column :label="t('mcpService.audit.caller')" min-width="130" show-overflow-tooltip>
         <template #default="{ row }"
           >{{ row.principal_id || "—" }} · {{ row.principal_type }}</template
         >
       </el-table-column>
-      <el-table-column :label="t('mcpService.audit.status')" min-width="145">
+      <el-table-column :label="t('mcpService.audit.status')" min-width="110">
         <template #default="{ row }">
           <StatusBadge :tone="row.status === 'SUCCESS' ? 'success' : 'danger'">
             {{ t(`mcpService.audit.${row.status}`) }}
@@ -136,12 +137,12 @@ const { data, isFetching, isError } = useQuery<AuditPage>({
       <el-table-column :label="t('mcpService.audit.cache')" prop="cache_level" width="90" />
       <el-table-column
         :label="t('mcpService.audit.guardrail')"
-        min-width="145"
+        min-width="130"
         show-overflow-tooltip
       >
         <template #default="{ row }">{{ row.guardrail_reason || row.guardrail_status }}</template>
       </el-table-column>
-      <el-table-column label="SQL" width="75">
+      <el-table-column label="SQL" width="72">
         <template #default="{ row }">
           <el-button
             v-if="row.generated_sql"

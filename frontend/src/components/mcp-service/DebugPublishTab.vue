@@ -106,7 +106,7 @@ watch(
         </template>
       </el-table-column>
 
-      <el-table-column prop="release_note" :label="t('mcpService.releaseNote')">
+      <el-table-column prop="release_note" :label="t('mcpService.releaseNote')" min-width="240">
         <template #default="{ row }">
           <ListCellText :value="row.release_note" />
         </template>
@@ -123,7 +123,7 @@ watch(
         class-name="console-action-column"
         fixed="right"
         :label="t('common.actions')"
-        min-width="120"
+        width="104"
         align="right"
       >
         <template #default="{ row }">
