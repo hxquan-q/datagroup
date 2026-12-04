@@ -56,7 +56,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 2px 2px 0;
+  padding: 2px 0 0;
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -139,7 +139,7 @@ onBeforeUnmount(() => {
 @media (max-width: 768px) {
   .detail-shell {
     flex-direction: column;
-    padding: 2px 2px 0;
+    padding: 2px 0 0;
   }
 
   .detail-shell-main {

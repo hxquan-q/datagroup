@@ -207,6 +207,7 @@ function openValues(column: TableColumnVO) {
 .panel-title {
   display: flex;
   min-width: 0;
+  overflow: hidden;
   align-items: baseline;
   gap: 12px;
   margin: 0;
@@ -215,8 +216,10 @@ function openValues(column: TableColumnVO) {
   line-height: 1.35;
 }
 
+/* Keep the table name whole; the description truncates first. */
 .panel-title-name {
-  min-width: 0;
+  flex-shrink: 0;
+  max-width: 100%;
   overflow: hidden;
   font-family: var(--font-mono);
   text-overflow: ellipsis;

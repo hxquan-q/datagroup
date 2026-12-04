@@ -176,6 +176,8 @@ const emit = defineEmits<{
 }
 
 .data-table-pagination {
+  --ep-pagination-hover-color: var(--brand-link);
+
   flex-wrap: wrap;
   max-width: 100%;
 }
@@ -218,7 +220,7 @@ const emit = defineEmits<{
     .data-table-footer {
       min-height: 36px;
       padding-block: 2px 1px;
-      padding-inline-start: 0;
+      padding-inline: 0;
       border-block-start: 1px solid var(--stroke-default);
       border-block-end: 0;
       background: var(--surface-canvas);
@@ -226,6 +228,11 @@ const emit = defineEmits<{
 
     .total-text {
       font-size: var(--font-size-support);
+    }
+
+    .data-table-pagination {
+      --ep-pagination-bg-color: transparent;
+      --ep-pagination-button-disabled-bg-color: transparent;
     }
 
     &:not(.data-table-shell--frameless, :has(> .data-table-toolbar)) .data-table-body {

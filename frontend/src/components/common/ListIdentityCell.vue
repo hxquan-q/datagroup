@@ -85,6 +85,7 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
   max-width: 100%;
   min-width: 0;
   height: auto;
+  border: 0;
 }
 
 .identity-link {

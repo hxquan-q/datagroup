@@ -412,7 +412,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 2px 2px 0;
+  padding: 2px 0 0;
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -451,6 +451,12 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   .ep-button,
   .el-button {
     flex-shrink: 0;
+  }
+
+  /* Link buttons drop their 2px padding and 1px border so the label meets the column edge. */
+  :is(.ep-button, .el-button).is-link {
+    padding-inline: 0;
+    border-inline-width: 0;
   }
 }
 
