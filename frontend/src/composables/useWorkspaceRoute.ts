@@ -31,17 +31,26 @@ export function guardDetailNavigation(
  */
 export function useLeaveGuard(dirty: Readonly<Ref<boolean>>) {
   const { t } = useI18n();
-  const guard = (to: RouteLocationNormalized, from: RouteLocationNormalized) =>
-    guardDetailNavigation(to, from, dirty.value, () =>
-      ElMessageBox.confirm(t("common.discardChanges"), t("common.unsavedChanges"), {
-        type: "warning",
-        confirmButtonText: t("common.discard"),
-        cancelButtonText: t("common.cancel"),
-      }).then(
+  // A navigation started while the dialog is open (a second click, a superseding push)
+  // waits on the same answer instead of stacking another dialog.
+  let pending: Promise<boolean> | null = null;
+  function confirmDiscard() {
+    pending ??= ElMessageBox.confirm(t("common.discardChanges"), t("common.unsavedChanges"), {
+      type: "warning",
+      confirmButtonText: t("common.discard"),
+      cancelButtonText: t("common.cancel"),
+    })
+      .then(
         () => true,
         () => false,
-      ),
-    );
+      )
+      .finally(() => {
+        pending = null;
+      });
+    return pending;
+  }
+  const guard = (to: RouteLocationNormalized, from: RouteLocationNormalized) =>
+    guardDetailNavigation(to, from, dirty.value, confirmDiscard);
   onBeforeRouteUpdate(guard);
   onBeforeRouteLeave(guard);
 
