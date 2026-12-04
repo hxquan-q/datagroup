@@ -120,6 +120,13 @@ html:root {
   --ep-color-warning-light-9: color-mix(in srgb, var(--status-warning) 10%, var(--surface-default));
   --ep-color-danger-light-9: color-mix(in srgb, var(--status-danger) 10%, var(--surface-default));
   --ep-color-error-light-9: var(--ep-color-danger-light-9);
+  --ep-color-success-light-8: color-mix(in srgb, var(--status-success) 20%, var(--surface-default));
+  --ep-color-warning-light-8: color-mix(in srgb, var(--status-warning) 20%, var(--surface-default));
+  --ep-color-danger-light-8: color-mix(in srgb, var(--status-danger) 20%, var(--surface-default));
+  --ep-color-error-light-8: var(--ep-color-danger-light-8);
+  --ep-color-info: var(--ink-secondary);
+  --ep-color-info-light-8: var(--stroke-default);
+  --ep-color-info-light-9: var(--surface-subtle);
   --ep-text-color-primary: var(--ink-primary);
   --ep-text-color-regular: var(--ink-secondary);
   --ep-text-color-secondary: var(--ink-secondary);
