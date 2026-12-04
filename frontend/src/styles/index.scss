@@ -42,6 +42,39 @@ body {
   background: var(--xiaoai-canvas);
 }
 
+// Slim rounded scrollbars instead of the classic Windows gutter with arrow buttons.
+// Chromium ignores ::-webkit-scrollbar once scrollbar-width/color is set, so the
+// standard properties are only applied where the pseudo-elements are unsupported.
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+  }
+
+  html {
+    scrollbar-color: var(--stroke-strong) transparent;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--stroke-strong) padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ink-muted);
+}
+
 ::selection {
   background: color-mix(in srgb, var(--brand-primary) 18%, transparent);
 }
