@@ -7,6 +7,7 @@ meta:
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
+import { useQueryClient } from "@tanstack/vue-query";
 import { ElMessage } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
 import type { MetricVO } from "~/api/metric";
@@ -19,6 +20,7 @@ import {
   updateValidationCase,
 } from "~/api/validation-case";
 import { allPages, notifyError } from "~/api/http";
+import { subjectKeys } from "~/api/query-keys";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import ParameterInput from "~/components/mcp-service/ParameterInput.vue";
 import { useDirtySnapshot, workspaceListLocation } from "~/composables/useWorkspaceRoute";
@@ -28,6 +30,7 @@ type CaseForm = ValidationCasePayload & { argumentsJson: string; dimensions: str
 const { t } = useI18n();
 const route = useRoute("/subjects/[id].validation.[caseId]");
 const router = useRouter();
+const queryClient = useQueryClient();
 const subjectId = computed(() => route.params.id);
 const caseId = computed(() => route.params.caseId);
 const isEdit = computed(() => caseId.value !== "new");
@@ -299,6 +302,8 @@ async function save() {
       ElMessage.success(t("validation.createSuccess"));
     }
     markClean();
+    // The workspace may still cache this subject's cases and publish check.
+    void queryClient.invalidateQueries({ queryKey: subjectKeys.subject(subjectId.value) });
     await nextTick();
     // A created case replaces the blank /new entry so Back does not reopen an empty form.
     await (editingCase.value ? router.push(backTo.value) : router.replace(backTo.value));

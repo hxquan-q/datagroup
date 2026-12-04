@@ -239,13 +239,23 @@ declare module 'vue-router/auto-routes' {
       '/subjects/:id',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
+      | '/subjects/[id]/'
       | '/subjects/[id]/concepts'
       | '/subjects/[id]/dictionary'
+      | '/subjects/[id]/impact'
       | '/subjects/[id]/metrics'
       | '/subjects/[id]/relations'
+      | '/subjects/[id]/settings'
       | '/subjects/[id]/tables'
       | '/subjects/[id]/terms'
       | '/subjects/[id]/validation'
+    >,
+    '/subjects/[id]/': RouteRecordInfo<
+      '/subjects/[id]/',
+      '/subjects/:id',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
     >,
     '/subjects/[id]/concepts': RouteRecordInfo<
       '/subjects/[id]/concepts',
@@ -261,6 +271,13 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<false> },
       | never
     >,
+    '/subjects/[id]/impact': RouteRecordInfo<
+      '/subjects/[id]/impact',
+      '/subjects/:id/impact',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
     '/subjects/[id]/metrics': RouteRecordInfo<
       '/subjects/[id]/metrics',
       '/subjects/:id/metrics',
@@ -271,6 +288,13 @@ declare module 'vue-router/auto-routes' {
     '/subjects/[id]/relations': RouteRecordInfo<
       '/subjects/[id]/relations',
       '/subjects/:id/relations',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/subjects/[id]/settings': RouteRecordInfo<
+      '/subjects/[id]/settings',
+      '/subjects/:id/settings',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
       | never
@@ -561,10 +585,13 @@ declare module 'vue-router/auto-routes' {
     'src/pages/subjects/[id].vue': {
       routes:
         | '/subjects/[id]'
+        | '/subjects/[id]/'
         | '/subjects/[id]/concepts'
         | '/subjects/[id]/dictionary'
+        | '/subjects/[id]/impact'
         | '/subjects/[id]/metrics'
         | '/subjects/[id]/relations'
+        | '/subjects/[id]/settings'
         | '/subjects/[id]/tables'
         | '/subjects/[id]/terms'
         | '/subjects/[id]/validation'
@@ -572,6 +599,14 @@ declare module 'vue-router/auto-routes' {
         | 'default'
       pathParamNames:
         | 'id'
+    }
+    'src/pages/subjects/[id]/index.vue': {
+      routes:
+        | '/subjects/[id]/'
+      views:
+        | never
+      pathParamNames:
+        | never
     }
     'src/pages/subjects/[id]/concepts.vue': {
       routes:
@@ -589,6 +624,14 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | never
     }
+    'src/pages/subjects/[id]/impact.vue': {
+      routes:
+        | '/subjects/[id]/impact'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
     'src/pages/subjects/[id]/metrics.vue': {
       routes:
         | '/subjects/[id]/metrics'
@@ -600,6 +643,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/subjects/[id]/relations.vue': {
       routes:
         | '/subjects/[id]/relations'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/subjects/[id]/settings.vue': {
+      routes:
+        | '/subjects/[id]/settings'
       views:
         | never
       pathParamNames:

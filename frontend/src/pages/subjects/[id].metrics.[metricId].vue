@@ -7,10 +7,12 @@ meta:
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
+import { useQueryClient } from "@tanstack/vue-query";
 import { ElMessage } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
 import type { MetricParameter, MetricPayload, MetricVO } from "~/api/metric";
 import { createMetric, getMetric, updateMetric } from "~/api/metric";
+import { subjectKeys } from "~/api/query-keys";
 import { getSubject } from "~/api/subject";
 import { notifyError } from "~/api/http";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
@@ -22,6 +24,7 @@ type MetricForm = MetricPayload & { sql_template: string };
 const { t } = useI18n();
 const route = useRoute("/subjects/[id].metrics.[metricId]");
 const router = useRouter();
+const queryClient = useQueryClient();
 const subjectId = computed(() => route.params.id);
 const metricId = computed(() => route.params.metricId);
 const isEdit = computed(() => metricId.value !== "new");
@@ -285,18 +288,23 @@ async function save() {
     } else if (metric.value?.first_pass_dedup) {
       payload.first_pass_dedup = {};
     }
+    let savedId: string;
     if (metric.value) {
       const updatePayload = { ...payload };
       delete updatePayload.code;
-      await updateMetric(metric.value.id, updatePayload);
+      savedId = (await updateMetric(metric.value.id, updatePayload)).id;
     } else {
-      await createMetric(subjectId.value, payload);
+      savedId = (await createMetric(subjectId.value, payload)).id;
     }
     ElMessage.success(t(metric.value ? "metric.updateSuccess" : "metric.createSuccess"));
     markClean();
+    // The workspace may still cache this subject's metrics, counts and publish check.
+    void queryClient.invalidateQueries({ queryKey: subjectKeys.subject(subjectId.value) });
     await nextTick();
-    // A created metric replaces the blank /new entry so Back does not reopen an empty form.
-    await (metric.value ? router.push(backTo.value) : router.replace(backTo.value));
+    // The workspace opens on the saved metric. A created metric replaces the blank /new entry
+    // so Back does not reopen an empty form.
+    const saved = { ...backTo.value, query: { ...route.query, metric: savedId } };
+    await (metric.value ? router.push(saved) : router.replace(saved));
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {

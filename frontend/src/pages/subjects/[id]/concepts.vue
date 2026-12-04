@@ -266,7 +266,7 @@ async function remove(kind: "concept" | "relation", id: string) {
                 </li>
               </ul>
               <p v-else class="mt-3 text-[var(--ink-secondary)]">
-                {{ t("subjectWorkbench.noMatches") }}
+                {{ t("subjectWorkspace.noMatches") }}
               </p>
             </div>
             <label class="concept-picker gap-2">

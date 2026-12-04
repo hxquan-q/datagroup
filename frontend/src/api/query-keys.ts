@@ -34,6 +34,22 @@ export const mcpReleaseKeys = {
   snapshots: (serviceId: string) => [...mcpReleaseKeys.all, "snapshots", serviceId] as const,
 };
 
+/** Reads shared by the subject workspace tabs; edits and validation runs invalidate one subject. */
+export const subjectKeys = {
+  all: ["subject"] as const,
+  subject: (subjectId: string) => [...subjectKeys.all, subjectId] as const,
+  detail: (subjectId: string) => [...subjectKeys.subject(subjectId), "detail"] as const,
+  counts: (subjectId: string) => [...subjectKeys.subject(subjectId), "counts"] as const,
+  validations: (subjectId: string) => [...subjectKeys.subject(subjectId), "validations"] as const,
+  check: (subjectId: string) => [...subjectKeys.subject(subjectId), "check"] as const,
+  services: (subjectId: string) => [...subjectKeys.subject(subjectId), "services"] as const,
+  metricLists: (subjectId: string) => [...subjectKeys.subject(subjectId), "metrics"] as const,
+  metrics: (subjectId: string, params: { q: string; page: number; size: number }) =>
+    [...subjectKeys.metricLists(subjectId), params] as const,
+  metric: (subjectId: string, metricId: string) =>
+    [...subjectKeys.subject(subjectId), "metric", metricId] as const,
+};
+
 export const relationColumnKeys = {
   all: ["relation-columns"] as const,
   subject: (subjectId: string) => [...relationColumnKeys.all, subjectId] as const,

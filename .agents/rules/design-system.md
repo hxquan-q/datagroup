@@ -177,6 +177,8 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
 - MCP service detail tabs: 概览, 服务配置 (a pill switch over basic info, data scope, tools and prompts), 验证调试, 发布与版本, 运行观测, 调用审计. Publishing, release check and rollback live only on 发布与版本, which also owns the page's single primary button; the header carries only enable/disable (`Power`/`PowerOff`). Tool tests use `Play`.
+- Semantic subject workspace tabs: 语义资产, 关系建模, 质量校验, 发布影响, 主题设置; `/subjects/:id` opens 语义资产. Metrics use three columns (object list | definition | release check and services using the metric) with the selection in `?metric=`; edits open the nested metric route. 发布影响 lists each referencing service's live version and draft changes and links to its 发布与版本 tab; publishing itself stays on the service. The header's 运行校验 is the page's single primary button.
+- Release-check lists (MCP 发布与版本, subject 发布影响, metric evidence) share the global `.check-list` / `.check-row` / `.check-lines` / `.check-fix` classes; placeholder and empty states use `.surface-placeholder` / `.surface-empty`.
 - Page-level section navigation (settings, detail pages) is a single `SegmentedTabs variant="page"` rail under the heading. Do not add a second sidebar column or a second page rail inside a tab.
 
 ### 6.6 Page building blocks

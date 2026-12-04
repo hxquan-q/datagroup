@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { McpServiceDiffVO } from "~/api/mcp-service";
+import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
 import {
   countDraftChanges,
-  filterWorkbenchNodes,
-  summarizeValidationRun,
+  metricReleaseState,
   summarizeValidations,
 } from "../useSubjectWorkbench";
 
@@ -23,19 +22,6 @@ const unchanged: McpServiceDiffVO = {
 };
 
 describe("subject workbench summary", () => {
-  it("refreshes the pass rate directly from batch regression counts", () => {
-    expect(
-      summarizeValidationRun({
-        total: 4,
-        pass: 2,
-        fail: 1,
-        error: 1,
-        total_duration_ms: 10,
-        failures: [],
-      }),
-    ).toEqual({ passed: 2, checked: 4, pending: 0, rate: 50 });
-  });
-
   it("counts each detailed edit once and falls back to component-level changes", () => {
     expect(
       countDraftChanges({
@@ -75,8 +61,9 @@ describe("subject workbench summary", () => {
         { enabled: false, last_status: "PASS" },
         { enabled: true },
       ]),
-    ).toEqual({ passed: 1, checked: 3, pending: 1, rate: 33 });
+    ).toEqual({ enabled: 4, passed: 1, checked: 3, pending: 1, rate: 33 });
     expect(summarizeValidations([{ enabled: true }])).toEqual({
+      enabled: 1,
       passed: 0,
       checked: 0,
       pending: 1,
@@ -84,14 +71,22 @@ describe("subject workbench summary", () => {
     });
   });
 
-  it("filters translated node labels without changing the count or route key", () => {
-    const nodes = [
-      { key: "tables", label: "Tables", count: 0 },
-      { key: "metrics", label: "指标", count: 5 },
-    ];
-    expect(filterWorkbenchNodes(nodes, "  TABLE ")).toEqual([nodes[0]]);
-    expect(filterWorkbenchNodes(nodes, "指标")).toEqual([nodes[1]]);
-    expect(filterWorkbenchNodes(nodes, "")).toEqual(nodes);
-    expect(filterWorkbenchNodes(nodes, "group")).toEqual([]);
+  it("tells whether the live version of a referencing service has a metric", () => {
+    const service = { id: "s1", active_version_number: 3 } as McpServiceVO;
+    const diff = {
+      ...unchanged,
+      has_changes: true,
+      added_metrics: ["fpy"],
+      modified_metrics: ["wo"],
+    };
+    expect(metricReleaseState("fpy", { service, diff })).toEqual({ kind: "added" });
+    expect(metricReleaseState("wo", { service, diff })).toEqual({ kind: "modified" });
+    expect(metricReleaseState("oee", { service, diff })).toEqual({ kind: "live", version: 3 });
+    expect(
+      metricReleaseState("oee", {
+        service: { ...service, active_version_number: undefined },
+        diff: unchanged,
+      }),
+    ).toEqual({ kind: "unpublished" });
   });
 });

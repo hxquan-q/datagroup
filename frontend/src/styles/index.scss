@@ -572,6 +572,95 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   }
 }
 
+.surface-aside {
+  flex: none;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+
+.surface-placeholder {
+  min-height: 96px;
+}
+
+.surface-empty {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-body);
+  line-height: 1.5;
+}
+
+.surface-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--brand-link);
+  font-size: var(--font-size-body);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+/* Gate results: one row per check with a status badge, issue lines indented under it. */
+.check-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-row {
+  padding: 10px 0;
+
+  & + & {
+    border-top: 1px solid var(--stroke-default);
+  }
+}
+
+.check-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink-primary);
+  font-size: var(--font-size-body);
+}
+
+.check-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0 0 0 12px;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--ink-secondary);
+    font-size: var(--font-size-support);
+    line-height: 1.5;
+  }
+
+  .is-blocking {
+    color: var(--status-danger);
+  }
+}
+
+.check-fix {
+  flex: none;
+  color: var(--brand-link);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
 /* ============ Page Heading ============ */
 .page-heading {
   display: flex;

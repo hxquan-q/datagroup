@@ -116,6 +116,25 @@ const ROW_BY_CODE: Record<string, ReleaseCheckKey> = {
 const rowOf = (code: string): ReleaseCheckKey =>
   ROW_BY_CODE[code] ?? (code.startsWith("ONTOLOGY_") ? "ontology" : "other");
 
+const SUBJECT_TAB_BY_CODE: Record<string, string> = {
+  MISSING_TABLE: "tables",
+  TIME_WINDOW_MISSING: "tables",
+  DANGLING_RELATION: "relations",
+  METRIC_TABLE_OUT_OF_SCOPE: "metrics",
+  INVALID_METRIC_SQL: "metrics",
+  FIRST_PASS_DIALECT_UNSUPPORTED: "metrics",
+  METRIC_DESCRIPTION_MISSING: "metrics",
+  VALIDATION_FAILED: "validation",
+  VALIDATION_STALE: "validation",
+  VALIDATION_ACCESS_REQUIRED: "validation",
+};
+
+/** The subject tab where a publish gate issue is fixed; unknown codes open the subject's full check. */
+export function subjectIssuePath(subjectId: string, code: string) {
+  const tab = SUBJECT_TAB_BY_CODE[code] ?? (code.startsWith("ONTOLOGY_") ? "concepts" : "impact");
+  return `/subjects/${encodeURIComponent(subjectId)}/${tab}`;
+}
+
 const WRITE_TOOL_TYPES = new Set(["UPDATE_TABLE_INFO", "UPDATE_COLUMN_INFO", "UPSERT_TERM"]);
 
 /**

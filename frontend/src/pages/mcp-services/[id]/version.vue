@@ -20,6 +20,7 @@ import { useRelativeDay } from "~/composables/datetime";
 import {
   buildDraftChanges,
   loadServiceReleaseCheck,
+  subjectIssuePath,
   type DraftChange,
   type ReleaseCheckRow,
   type ReleaseIssueLine,
@@ -205,33 +206,14 @@ const rowBadge = (row: ReleaseCheckRow): { tone: StatusTone; text: string } => {
 const lineText = (line: ReleaseIssueLine) =>
   line.message ?? t(`mcpService.release.codes.${line.code}`, { count: line.count });
 
-const subjectPath = (subjectId: string, tab: string) =>
-  `/subjects/${encodeURIComponent(subjectId)}/${tab}`;
-
-const SUBJECT_TAB_BY_CODE: Record<string, string> = {
-  MISSING_TABLE: "tables",
-  TIME_WINDOW_MISSING: "tables",
-  DANGLING_RELATION: "relations",
-  METRIC_TABLE_OUT_OF_SCOPE: "metrics",
-  INVALID_METRIC_SQL: "metrics",
-  FIRST_PASS_DIALECT_UNSUPPORTED: "metrics",
-  METRIC_DESCRIPTION_MISSING: "metrics",
-  VALIDATION_FAILED: "validation",
-  VALIDATION_STALE: "validation",
-  VALIDATION_ACCESS_REQUIRED: "validation",
-};
-
 const lineLink = (line: ReleaseIssueLine) => {
   if (line.code === "SCOPE_EMPTY") return `${servicePath.value}/scope`;
   if (line.code === "WRITE_TOOLS_ENABLED") return `${servicePath.value}/tools`;
-  if (!line.subjectId) return undefined;
-  const tab =
-    SUBJECT_TAB_BY_CODE[line.code] ?? (line.code.startsWith("ONTOLOGY_") ? "concepts" : "");
-  return tab ? subjectPath(line.subjectId, tab) : `/subjects/${encodeURIComponent(line.subjectId)}`;
+  return line.subjectId ? subjectIssuePath(line.subjectId, line.code) : undefined;
 };
 
 const validationLink = computed(() =>
-  subjectIds.value.length ? subjectPath(subjectIds.value[0], "validation") : undefined,
+  subjectIds.value.length ? subjectIssuePath(subjectIds.value[0], "VALIDATION_FAILED") : undefined,
 );
 
 const statusLabel = computed(() => {
@@ -526,23 +508,6 @@ const statusTone = computed<StatusTone>(() =>
   gap: 24px;
 }
 
-.surface-aside {
-  flex: none;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-}
-
-.surface-placeholder {
-  min-height: 96px;
-}
-
-.surface-empty {
-  margin: 0;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-body);
-  line-height: 1.5;
-}
-
 .release-note {
   display: flex;
   flex-direction: column;
@@ -598,59 +563,6 @@ const statusTone = computed<StatusTone>(() =>
   align-items: flex-start;
 }
 
-.check-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.check-row {
-  padding: 10px 0;
-}
-
-.check-row + .check-row {
-  border-top: 1px solid var(--stroke-default);
-}
-
-.check-row-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--ink-primary);
-  font-size: var(--font-size-body);
-}
-
-.check-lines {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 8px 0 0;
-  padding: 0 0 0 12px;
-  list-style: none;
-}
-
-.check-lines li {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  line-height: 1.5;
-}
-
-.check-lines .is-blocking {
-  color: var(--status-danger);
-}
-
-.check-fix {
-  flex: none;
-  color: var(--brand-link);
-}
-
 .run-summary {
   display: flex;
   flex-direction: column;
@@ -668,20 +580,6 @@ const statusTone = computed<StatusTone>(() =>
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.surface-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--brand-link);
-  font-size: var(--font-size-body);
-  text-decoration: none;
-}
-
-.surface-link:hover,
-.check-fix:hover {
-  text-decoration: underline;
 }
 
 .access-list {

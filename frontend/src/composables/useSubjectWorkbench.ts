@@ -1,26 +1,17 @@
-import { ref, watch, type Ref } from "vue";
+import { computed, toValue, type MaybeRefOrGetter } from "vue";
+import { useQuery } from "@tanstack/vue-query";
+import { allPages } from "~/api/http";
 import { getDataScope, getMcpServiceDiff, listMcpServices } from "~/api/mcp-service";
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
-import { listMetrics } from "~/api/metric";
-import { getSubjectTables, getTermsBySubject } from "~/api/subject";
-import { listTableRelations } from "~/api/table-relation";
+import { getMetric, listMetrics } from "~/api/metric";
+import { subjectKeys } from "~/api/query-keys";
+import { getSubject, getSubjectTables, getTermsBySubject } from "~/api/subject";
 import type { PageResponse } from "~/api/types";
 import {
+  getSubjectPublishCheck,
   listValidationCases,
   type ValidationCaseVO,
-  type ValidationRunSummary,
 } from "~/api/validation-case";
-
-export interface WorkbenchNode {
-  key: string;
-  label: string;
-  count?: number;
-}
-
-export function filterWorkbenchNodes(nodes: WorkbenchNode[], search: string) {
-  const normalized = search.trim().toLocaleLowerCase();
-  return nodes.filter((node) => node.label.toLocaleLowerCase().includes(normalized));
-}
 
 export function countDraftChanges(diff: McpServiceDiffVO) {
   if (!diff.has_changes) return 0;
@@ -62,6 +53,7 @@ export function summarizeValidations(cases: Pick<ValidationCaseVO, "enabled" | "
     ["PASS", "FAIL", "ERROR"].includes(item.last_status ?? ""),
   ).length;
   return {
+    enabled: enabled.length,
     passed,
     checked,
     pending: enabled.length - checked,
@@ -69,14 +61,13 @@ export function summarizeValidations(cases: Pick<ValidationCaseVO, "enabled" | "
   };
 }
 
-export function summarizeValidationRun({ total, pass, fail, error }: ValidationRunSummary) {
-  const checked = pass + fail + error;
-  return {
-    passed: pass,
-    checked,
-    pending: total - checked,
-    rate: checked ? Math.round((pass * 100) / checked) : null,
-  };
+/** One MCP service whose data scope includes the subject, with its draft compared to the live version. */
+export interface SubjectService {
+  service: McpServiceVO;
+  diff: McpServiceDiffVO;
+  changes: number;
+  /** The current user may publish this service. */
+  editable: boolean;
 }
 
 async function* pages<T>(fetchPage: (page: number) => Promise<PageResponse<T>>) {
@@ -89,130 +80,121 @@ async function* pages<T>(fetchPage: (page: number) => Promise<PageResponse<T>>) 
   }
 }
 
-async function loadPublishing(subjectId: string, signal: AbortSignal) {
-  const candidates: McpServiceVO[] = [];
-  let changes = 0;
+export async function loadSubjectServices(
+  subjectId: string,
+  signal?: AbortSignal,
+): Promise<SubjectService[]> {
+  const found: Omit<SubjectService, "editable">[] = [];
   for await (const services of pages((page) =>
     listMcpServices(page, 20, undefined, undefined, signal),
   )) {
-    const drafts = await Promise.all(
+    const matches = await Promise.all(
       services.map(async (service) => {
         const scope = await getDataScope(service.id, signal);
-        if (
-          !scope.items.some(
-            (item) => item.scope_type === "SUBJECT" && item.reference_id === subjectId,
-          )
-        )
-          return;
+        const included = scope.items.some(
+          (item) => item.scope_type === "SUBJECT" && item.reference_id === subjectId,
+        );
+        if (!included) return;
         const diff = await getMcpServiceDiff(service.id, signal);
-        return { service, diff };
+        return { service, diff, changes: countDraftChanges(diff) };
       }),
     );
-    for (const draft of drafts) {
-      if (!draft) continue;
-      changes += countDraftChanges(draft.diff);
-      if (draft.service.status === "DRAFT" || draft.diff.has_changes)
-        candidates.push(draft.service);
-    }
+    for (const match of matches) if (match) found.push(match);
   }
-  if (!candidates.length) return { changes, services: candidates };
-  const editableIds = new Set<string>();
-  for await (const services of pages((page) =>
-    listMcpServices(page, 50, undefined, undefined, signal, true),
-  )) {
-    services.forEach((service) => editableIds.add(service.id));
-    if (candidates.every((service) => editableIds.has(service.id))) break;
-  }
-  return { changes, services: candidates.filter((service) => editableIds.has(service.id)) };
+  if (!found.length) return [];
+  const editable = new Set(
+    (await allPages((page) => listMcpServices(page, 100, undefined, undefined, signal, true))).map(
+      (service) => service.id,
+    ),
+  );
+  return found.map((entry) => ({ ...entry, editable: editable.has(entry.service.id) }));
 }
 
-type ObjectKey = "tables" | "terms" | "metrics" | "relations" | "validation";
+export type MetricReleaseState =
+  | { kind: "added" }
+  | { kind: "modified" }
+  | { kind: "live"; version: number }
+  | { kind: "unpublished" };
 
-export function useSubjectWorkbench(subjectId: Readonly<Ref<string>>) {
-  const counts = ref<Partial<Record<ObjectKey, number>>>({});
-  const validation = ref<ReturnType<typeof summarizeValidations>>();
-  const publishing = ref<Awaited<ReturnType<typeof loadPublishing>>>();
-  const loading = ref(true);
-  const incomplete = ref(false);
-  const revision = ref(0);
+/**
+ * A service snapshot carries every metric of the subjects in its scope, so each metric of the
+ * subject is in the service's draft; the diff (by metric code) tells whether the live version has it.
+ */
+export function metricReleaseState(
+  code: string,
+  { service, diff }: Pick<SubjectService, "service" | "diff">,
+): MetricReleaseState {
+  if (diff.added_metrics?.includes(code)) return { kind: "added" };
+  if (diff.modified_metrics?.includes(code)) return { kind: "modified" };
+  const version = diff.active_version_number ?? service.active_version_number;
+  return version ? { kind: "live", version } : { kind: "unpublished" };
+}
 
-  watch(
-    [subjectId, revision],
-    async ([id], previous, onCleanup) => {
-      const controller = new AbortController();
-      const { signal } = controller;
-      onCleanup(() => controller.abort());
-      if (id !== previous?.[0]) {
-        counts.value = {};
-        validation.value = undefined;
-        publishing.value = undefined;
-      }
-      loading.value = true;
-      incomplete.value = false;
+const subjectIdOf = (subjectId: MaybeRefOrGetter<string>) => computed(() => toValue(subjectId));
 
-      async function loadCount(key: ObjectKey, result: Promise<{ total: number }>) {
-        try {
-          const { total } = await result;
-          if (!signal.aborted) counts.value[key] = total;
-        } catch (error) {
-          if (!signal.aborted) delete counts.value[key];
-          throw error;
-        }
-      }
+export function useSubjectDetail(subjectId: MaybeRefOrGetter<string>) {
+  const id = subjectIdOf(subjectId);
+  return useQuery({
+    queryKey: computed(() => subjectKeys.detail(id.value)),
+    queryFn: ({ signal }) => getSubject(id.value, signal),
+  });
+}
 
-      async function loadValidation() {
-        const all: ValidationCaseVO[] = [];
-        try {
-          for await (const batch of pages((page) => listValidationCases(id, page, 100, signal)))
-            all.push(...batch);
-          if (!signal.aborted) {
-            counts.value.validation = all.length;
-            validation.value = summarizeValidations(all);
-          }
-        } catch (error) {
-          if (!signal.aborted) {
-            delete counts.value.validation;
-            validation.value = undefined;
-          }
-          throw error;
-        }
-      }
-
-      const results = await Promise.allSettled([
-        loadCount("tables", getSubjectTables(id, 1, 1, undefined, signal)),
-        loadCount("terms", getTermsBySubject(id, 1, 1, undefined, signal)),
-        loadCount("metrics", listMetrics(id, 1, 1, undefined, signal)),
-        loadCount("relations", listTableRelations(id, 1, 1, signal)),
-        loadValidation(),
-        loadPublishing(id, signal).then(
-          (summary) => {
-            if (!signal.aborted) publishing.value = summary;
-          },
-          (error: unknown) => {
-            if (!signal.aborted) publishing.value = undefined;
-            throw error;
-          },
-        ),
+export function useSubjectCounts(subjectId: MaybeRefOrGetter<string>) {
+  const id = subjectIdOf(subjectId);
+  return useQuery({
+    queryKey: computed(() => subjectKeys.counts(id.value)),
+    queryFn: async ({ signal }) => {
+      const [tables, metrics, terms] = await Promise.all([
+        getSubjectTables(id.value, 1, 1, undefined, signal),
+        listMetrics(id.value, 1, 1, undefined, signal),
+        getTermsBySubject(id.value, 1, 1, undefined, signal),
       ]);
-      if (!signal.aborted) {
-        incomplete.value = results.some((result) => result.status === "rejected");
-        loading.value = false;
-      }
+      return { tables: tables.total, metrics: metrics.total, terms: terms.total };
     },
-    { immediate: true },
-  );
+  });
+}
 
-  return {
-    counts,
-    validation,
-    publishing,
-    loading,
-    incomplete,
-    applyValidationRun: (summary: ValidationRunSummary) => {
-      validation.value = summarizeValidationRun(summary);
-    },
-    refresh: () => {
-      revision.value += 1;
-    },
-  };
+export function useSubjectValidations(subjectId: MaybeRefOrGetter<string>) {
+  const id = subjectIdOf(subjectId);
+  return useQuery({
+    queryKey: computed(() => subjectKeys.validations(id.value)),
+    queryFn: ({ signal }) => allPages((page) => listValidationCases(id.value, page, 100, signal)),
+  });
+}
+
+/** The gate reads the saved drafts, so each mount re-checks instead of reusing an earlier result. */
+export function useSubjectCheck(subjectId: MaybeRefOrGetter<string>) {
+  const id = subjectIdOf(subjectId);
+  return useQuery({
+    queryKey: computed(() => subjectKeys.check(id.value)),
+    queryFn: ({ signal }) => getSubjectPublishCheck(id.value, signal),
+    staleTime: 0,
+  });
+}
+
+/**
+ * Loads the selected metric; nothing is fetched while no metric is selected. Switching metrics
+ * keeps the previous one of the same subject on screen until the next one loads.
+ */
+export function useSubjectMetric(
+  subjectId: MaybeRefOrGetter<string>,
+  metricId: MaybeRefOrGetter<string | undefined>,
+) {
+  const id = subjectIdOf(subjectId);
+  const metric = computed(() => toValue(metricId) ?? "");
+  return useQuery({
+    queryKey: computed(() => subjectKeys.metric(id.value, metric.value)),
+    queryFn: ({ signal }) => getMetric(metric.value, signal),
+    enabled: computed(() => Boolean(metric.value)),
+    placeholderData: (previous) => (previous?.subject_id === id.value ? previous : undefined),
+  });
+}
+
+export function useSubjectServices(subjectId: MaybeRefOrGetter<string>) {
+  const id = subjectIdOf(subjectId);
+  return useQuery({
+    queryKey: computed(() => subjectKeys.services(id.value)),
+    queryFn: ({ signal }) => loadSubjectServices(id.value, signal),
+  });
 }

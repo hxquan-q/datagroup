@@ -136,7 +136,7 @@ export function buildAttentionItems(input: {
         key: `blocked-${subject.id}`,
         kind: "publishBlocked",
         count: other,
-        to: subjectPath(subject.id),
+        to: subjectPath(subject.id, "impact"),
       });
     }
   }

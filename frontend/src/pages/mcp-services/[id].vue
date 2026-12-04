@@ -9,6 +9,7 @@ import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { ChevronRight, Power, PowerOff } from "@lucide/vue";
+import { useQueryClient } from "@tanstack/vue-query";
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
 import {
   disableMcpService,
@@ -18,6 +19,7 @@ import {
 } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { listPrompts } from "~/api/mcp-prompt";
+import { subjectKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { useRecordVisit } from "~/composables/useRecentVisits";
@@ -183,6 +185,14 @@ const refreshAll = async () => {
   await Promise.all([loadService(), loadDiff(), loadPrompts()]);
 };
 
+const queryClient = useQueryClient();
+// Edits, releases, rollbacks and status changes alter what subject release-impact tabs
+// list for this service: its status, live version and draft.
+const afterChange = () => {
+  void queryClient.invalidateQueries({ queryKey: subjectKeys.all });
+  return refreshAll();
+};
+
 const handleDisable = async () => {
   try {
     await ElMessageBox.confirm(
@@ -201,7 +211,7 @@ const handleDisable = async () => {
   try {
     await disableMcpService(serviceId);
     ElMessage.success(t("mcpService.disableSuccess"));
-    await refreshAll();
+    await afterChange();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
@@ -214,7 +224,7 @@ const handleEnable = async () => {
   try {
     await enableMcpService(serviceId);
     ElMessage.success(t("mcpService.enableSuccess"));
-    await refreshAll();
+    await afterChange();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
@@ -307,7 +317,7 @@ onMounted(refreshAll);
               :service-id="serviceId"
               :service="service"
               :diff="diff"
-              @refresh="refreshAll"
+              @refresh="afterChange"
             />
           </RouterView>
         </div>
