@@ -1,911 +1,455 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRouter } from "vue-router";
-import { useQuery } from "@tanstack/vue-query";
-import {
-  ArrowUpRight,
-  BookOpen,
-  Cable,
-  Database,
-  Layers,
-  ShieldCheck,
-  Sparkles,
-  SquareTerminal,
-  Zap,
-} from "@lucide/vue";
-import { getDashboardOverview, type DashboardDailyCount } from "~/api/dashboard";
-import { listMcpServices } from "~/api/mcp-service";
-import { dashboardKeys, mcpServiceKeys } from "~/api/query-keys";
+import { ChevronRight, RotateCw } from "@lucide/vue";
+import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
+import { useRelativeDay } from "~/composables/datetime";
+import { recentVisitPath, useRecentVisits } from "~/composables/useRecentVisits";
+import { useWorkbench, WORKBENCH_LIMIT, type AttentionItem } from "~/composables/useWorkbench";
+import { useAuthStore } from "~/stores/auth";
+
+const ATTENTION_VISIBLE = 6;
 
 const { t, locale } = useI18n();
-const router = useRouter();
+const auth = useAuthStore();
+const relativeDay = useRelativeDay();
+const {
+  counts,
+  publishedTotal,
+  attention,
+  attentionLoading,
+  attentionFailed,
+  truncated,
+  releases,
+  runtimeRows,
+  servicesLoading,
+  servicesFailed,
+  updatedAt,
+  refreshing,
+  failed,
+  refresh,
+} = useWorkbench();
+const recentVisits = useRecentVisits();
 
-const docLink = computed(() => (locale.value === "en" ? "/docs/en/" : "/docs/"));
-const { data: overview, isPending: overviewPending } = useQuery({
-  queryKey: dashboardKeys.overview(15),
-  queryFn: ({ signal }) => getDashboardOverview(15, signal),
-  staleTime: 0,
-});
-const { data: featuredPage, isPending: featuredPending } = useQuery({
-  queryKey: mcpServiceKeys.featured(),
-  queryFn: ({ signal }) => listMcpServices(1, 1, undefined, undefined, signal),
-  staleTime: 0,
-});
-
-const loadingStats = computed(() => overviewPending.value);
-const loadingFeatured = computed(() => featuredPending.value);
-const datasourceCount = computed(() => overview.value?.data_sources?.total ?? 0);
-const subjectCount = computed(() => overview.value?.subjects?.total ?? 0);
-const mcpServiceCount = computed(() => overview.value?.mcp_services?.total ?? 0);
-const featuredService = computed(() => featuredPage.value?.data?.[0] || null);
-
-function sparkPoints(points: DashboardDailyCount[]) {
-  return points.map((item) => ({ label: item.date ?? "", value: item.count ?? 0 }));
-}
-
-const onboardingSteps = computed(() => [
-  {
-    id: "datasource",
-    icon: Database,
-    title: t("home.onboarding.step1"),
-    desc: t("home.onboarding.step1Desc"),
-    path: "/datasources",
-    done: datasourceCount.value > 0,
-  },
-  {
-    id: "subject",
-    icon: Layers,
-    title: t("home.onboarding.step2"),
-    desc: t("home.onboarding.step2Desc"),
-    path: "/subjects",
-    done: subjectCount.value > 0,
-  },
-  {
-    id: "metrics",
-    icon: ShieldCheck,
-    title: t("home.onboarding.step3"),
-    desc: t("home.onboarding.step3Desc"),
-    path: "/subjects",
-    done: subjectCount.value > 0,
-  },
-  {
-    id: "publish",
-    icon: Cable,
-    title: t("home.onboarding.step4"),
-    desc: t("home.onboarding.step4Desc"),
-    path: featuredService.value ? `/mcp-services/${featuredService.value.id}` : "/mcp-services",
-    done: mcpServiceCount.value > 0,
-  },
+const facts = computed<HeaderFact[]>(() => [
+  { key: "ds", label: t("workbench.facts.datasources"), value: counts.value?.datasources ?? "–" },
+  { key: "subjects", label: t("workbench.facts.subjects"), value: counts.value?.subjects ?? "–" },
+  { key: "published", label: t("workbench.facts.published"), value: publishedTotal.value ?? "–" },
 ]);
 
-const modules = computed(() => {
-  return [
-    {
-      id: "datasource",
-      icon: Database,
-      title: t("home.workflow.step1Title"),
-      desc: t("home.workflow.step1Desc"),
-      statLabel: t("home.stats.dataSources"),
-      count: datasourceCount.value,
-      trend: overview.value?.data_sources?.daily_created || [],
-      color: "var(--brand-primary)",
-      path: "/datasources",
-    },
-    {
-      id: "subject",
-      icon: Layers,
-      title: t("home.workflow.step2Title"),
-      desc: t("home.workflow.step2Desc"),
-      statLabel: t("home.stats.subjects"),
-      count: subjectCount.value,
-      trend: overview.value?.subjects?.daily_created || [],
-      color: "var(--brand-primary)",
-      path: "/subjects",
-    },
-    {
-      id: "mcp",
-      icon: SquareTerminal,
-      title: t("home.workflow.step3Title"),
-      desc: t("home.workflow.step3Desc"),
-      statLabel: t("home.stats.mcpServices"),
-      count: mcpServiceCount.value,
-      trend: overview.value?.mcp_services?.daily_created || [],
-      color: "var(--brand-primary)",
-      path: "/mcp-services",
-    },
-  ];
+const updatedTime = computed(() =>
+  updatedAt.value
+    ? new Date(updatedAt.value).toLocaleTimeString(locale.value, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      })
+    : "",
+);
+
+const scope = ref<"all" | "mine">("all");
+const mine = computed(() =>
+  attention.value.filter((item) => !!auth.user?.id && item.createdBy === auth.user.id),
+);
+const scopeTabs = computed(() => [
+  { key: "all", label: t("workbench.attention.all"), badge: attention.value.length },
+  { key: "mine", label: t("workbench.attention.mine"), badge: mine.value.length },
+]);
+const scopedItems = computed(() => (scope.value === "mine" ? mine.value : attention.value));
+const expanded = ref(false);
+const visibleItems = computed(() =>
+  expanded.value ? scopedItems.value : scopedItems.value.slice(0, ATTENTION_VISIBLE),
+);
+const hiddenCount = computed(() => scopedItems.value.length - visibleItems.value.length);
+
+const attentionText = (item: AttentionItem) => ({
+  title: t(`workbench.attention.kinds.${item.kind}.title`),
+  detail: t(`workbench.attention.kinds.${item.kind}.detail`, {
+    name: item.name ?? "",
+    count: item.count ?? 0,
+    version: item.version ?? "",
+  }),
+  action: t(`workbench.attention.kinds.${item.kind}.action`),
 });
 
-const features = computed(() => [
-  {
-    icon: ShieldCheck,
-    title: t("home.features.security"),
-    desc: t("home.features.securityDesc"),
-  },
-  {
-    icon: Sparkles,
-    title: t("home.features.semanticPrecision"),
-    desc: t("home.features.semanticPrecisionDesc"),
-  },
-  {
-    icon: Cable,
-    title: t("home.features.flexibleIntegration"),
-    desc: t("home.features.flexibleIntegrationDesc"),
-  },
-]);
-
-function go(path: string) {
-  router.push(path);
-}
+const visitTypeLabel = (type: string) => t(`workbench.recent.types.${type}`);
+const formatCount = (value: number) => value.toLocaleString(locale.value);
 </script>
 
 <template>
-  <div class="home-page">
-    <section class="hero-panel">
-      <div class="hero-copy">
-        <div class="eyebrow">
-          <span class="eyebrow-dot"></span>
-          {{ t("home.consoleLabel") }}
-        </div>
-        <h1>{{ t("home.heroTitle") }}</h1>
-        <p>{{ t("home.heroDesc") }}</p>
-        <div class="hero-actions">
-          <el-button type="primary" size="large" @click="go('/datasources')">
-            {{ t("home.primaryAction") }}
-          </el-button>
-          <el-button
-            size="large"
-            plain
-            :icon="BookOpen"
-            tag="a"
-            :href="docLink"
-            target="_blank"
-            rel="noopener"
-          >
-            {{ t("home.docLink") }}
-          </el-button>
-        </div>
+  <div class="workbench-page">
+    <header class="workbench-heading">
+      <div class="workbench-heading-main">
+        <h1>{{ t("workbench.title") }}</h1>
+        <HeaderFacts :items="facts" size="large" />
       </div>
-
-      <div class="hero-visual">
-        <div class="signal-card">
-          <div class="signal-card-header"><span></span><span></span><span></span></div>
-          <div v-if="loadingFeatured" class="signal-service signal-empty">
-            <div class="service-icon"><Zap :size="17" /></div>
-            <div class="signal-service-copy">
-              <span class="text-skeleton text-skeleton-title"></span>
-              <span class="text-skeleton text-skeleton-endpoint"></span>
-            </div>
-          </div>
-          <div v-else-if="featuredService" class="signal-service">
-            <div class="service-icon"><Zap :size="17" /></div>
-            <div class="signal-service-copy">
-              <strong>{{ featuredService.name }}</strong>
-              <small :title="featuredService.endpoint_path">{{
-                featuredService.endpoint_path
-              }}</small>
-            </div>
-            <em :data-status="featuredService.status">{{ featuredService.status }}</em>
-          </div>
-          <div v-else class="signal-service signal-empty">
-            <div class="service-icon"><Zap :size="17" /></div>
-            <div class="signal-service-copy">
-              <strong>{{ t("home.noServiceTitle") }}</strong>
-              <small>{{ t("home.noServiceHint") }}</small>
-            </div>
-          </div>
-          <div class="signal-grid">
-            <div>
-              <b>{{ datasourceCount }}</b><span>{{ t("home.stats.dataSources") }}</span>
-            </div>
-            <div>
-              <b>{{ subjectCount }}</b><span>{{ t("home.stats.subjects") }}</span>
-            </div>
-            <div>
-              <b>{{ mcpServiceCount }}</b><span>{{ t("home.stats.mcpServices") }}</span>
-            </div>
-          </div>
-        </div>
+      <div class="workbench-heading-actions">
+        <span v-if="updatedTime" class="workbench-updated">
+          {{ t("workbench.updatedAt", { time: updatedTime }) }}
+        </span>
+        <el-button round :icon="RotateCw" :loading="refreshing" @click="refresh">
+          {{ t("common.refresh") }}
+        </el-button>
       </div>
-    </section>
+    </header>
 
-    <section class="module-grid" :aria-label="t('home.modulesLabel')">
-      <article
-        v-for="module in modules"
-        :key="module.id"
-        class="module-card"
-        @click="go(module.path)"
-      >
-        <div class="module-topline">
-          <span class="module-icon"><component :is="module.icon" :size="20" /></span>
-          <router-link
-            class="module-arrow"
-            :to="module.path"
-            :aria-label="`${t('home.openModule')}: ${module.statLabel}`"
-            @click.stop
-          >
-            <ArrowUpRight :size="17" />
-          </router-link>
-        </div>
-        <div class="module-stat-row">
-          <div class="module-count">
-            <span v-if="loadingStats" class="count-skeleton"></span>
-            <template v-else>{{ module.count }}</template>
-          </div>
-          <div v-if="!loadingStats && module.trend.length" class="module-sparkline-wrap">
-            <div
-              class="module-sparkline"
-              role="img"
-              :aria-label="`${module.statLabel}: ${t('home.stats.creationTrend')}`"
-            >
-              <SparklineChart
-                :points="sparkPoints(module.trend)"
-                :color="module.color"
-                :height="42"
-              />
-            </div>
-            <div @click.stop @keydown.enter.stop @keydown.space.stop>
-              <el-popover placement="bottom-end" :width="230" trigger="click">
-                <template #reference>
-                  <button
-                    type="button"
-                    class="module-trend-caption"
-                    :aria-label="`${module.statLabel}: ${t('home.stats.creationTrend')}`"
-                  >
-                    {{ t("home.stats.trendCaption") }}
-                  </button>
-                </template>
-                <div
-                  class="module-trend-table-wrap"
-                  tabindex="0"
-                  :aria-label="`${module.statLabel}: ${t('home.stats.creationTrend')}`"
-                >
-                  <table class="module-trend-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">{{ t("home.stats.trendDate") }}</th>
-                        <th scope="col">{{ t("home.stats.trendCount") }}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="point in module.trend" :key="point.date">
-                        <td>{{ point.date }}</td>
-                        <td>{{ point.count }}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </el-popover>
-            </div>
-          </div>
-        </div>
-        <h2>{{ module.statLabel }}</h2>
-        <p>{{ module.desc }}</p>
-      </article>
-    </section>
+    <p v-if="failed" class="workbench-alert" role="alert">{{ t("workbench.loadFailed") }}</p>
 
-    <section class="workflow-panel">
-      <div class="section-heading">
-        <div>
-          <span class="section-kicker">{{ t("home.workflowKicker") }}</span>
-          <h2>{{ t("home.workflow.title") }}</h2>
-          <p>{{ t("home.workflowSubtitle") }}</p>
+    <div class="workbench-grid">
+      <section class="object-card" aria-labelledby="workbench-attention">
+        <div class="surface-header">
+          <h2 id="workbench-attention">{{ t("workbench.attention.title") }}</h2>
+          <SegmentedTabs v-model="scope" :tabs="scopeTabs" class="scope-switch" />
         </div>
-      </div>
-      <div class="workflow-steps">
+        <div v-if="attentionLoading" v-loading="true" class="card-placeholder" />
+        <p v-else-if="!scopedItems.length && attentionFailed" class="card-empty">
+          {{ t("workbench.cardFailed") }}
+        </p>
+        <p v-else-if="!scopedItems.length" class="card-empty">
+          {{
+            scope === "mine" ? t("workbench.attention.emptyMine") : t("workbench.attention.empty")
+          }}
+        </p>
+        <ul v-else class="attention-list">
+          <li v-for="item in visibleItems" :key="item.key">
+            <RouterLink :to="item.to" class="attention-row">
+              <span class="attention-dot" :data-tone="item.tone" aria-hidden="true" />
+              <span class="attention-copy">
+                <strong>{{ attentionText(item).title }}</strong>
+                <span>{{ attentionText(item).detail }}</span>
+              </span>
+              <span class="attention-action">
+                {{ attentionText(item).action }}
+                <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+              </span>
+            </RouterLink>
+          </li>
+        </ul>
         <button
-          v-for="(module, index) in onboardingSteps"
-          :key="module.id"
+          v-if="!attentionLoading && hiddenCount > 0"
           type="button"
-          class="workflow-step"
-          @click="go(module.path)"
+          class="attention-more"
+          @click="expanded = true"
         >
-          <span class="step-index">0{{ index + 1 }}</span>
-          <span class="step-icon"><component :is="module.icon" :size="18" /></span>
-          <span class="step-copy">
-            <strong>{{ module.title }}</strong>
-            <small>{{ module.desc }}</small>
-          </span>
-          <span class="step-status" :class="{ done: module.done }">{{
-            module.done ? t("home.onboarding.done") : t("home.onboarding.pending")
-          }}</span>
+          {{ t("workbench.attention.more", { count: hiddenCount }) }}
         </button>
-      </div>
-    </section>
+        <p v-if="!attentionLoading && scopedItems.length && attentionFailed" class="surface-note">
+          {{ t("workbench.attention.partial") }}
+        </p>
+        <p v-if="!attentionLoading && truncated" class="surface-note">
+          {{ t("workbench.attention.truncated", { limit: WORKBENCH_LIMIT }) }}
+        </p>
+      </section>
 
-    <section class="feature-grid">
-      <article v-for="feature in features" :key="feature.title" class="feature-card">
-        <span class="feature-icon"><component :is="feature.icon" :size="17" /></span>
-        <div>
-          <h3>{{ feature.title }}</h3>
-          <p>{{ feature.desc }}</p>
+      <section class="object-card" aria-labelledby="workbench-releases">
+        <div class="surface-header">
+          <h2 id="workbench-releases">{{ t("workbench.releases.title") }}</h2>
         </div>
-      </article>
-    </section>
+        <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
+        <p v-else-if="servicesFailed" class="card-empty">{{ t("workbench.cardFailed") }}</p>
+        <p v-else-if="!releases.length" class="card-empty">{{ t("workbench.releases.empty") }}</p>
+        <table v-else class="summary-table">
+          <colgroup>
+            <col />
+            <col style="width: 22%" />
+            <col style="width: 34%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">{{ t("workbench.releases.service") }}</th>
+              <th scope="col">{{ t("workbench.releases.version") }}</th>
+              <th scope="col" class="is-num">{{ t("workbench.releases.publishedAt") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in releases" :key="row.service.id">
+              <td :title="row.service.name">
+                <RouterLink :to="`/mcp-services/${encodeURIComponent(row.service.id)}/version`">
+                  {{ row.service.name }}
+                </RouterLink>
+              </td>
+              <td>v{{ row.latest.version_number }}</td>
+              <td class="is-num">{{ relativeDay(row.latest.created_at) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="object-card" aria-labelledby="workbench-runtime">
+        <div class="surface-header">
+          <h2 id="workbench-runtime">{{ t("workbench.runtime.title") }}</h2>
+        </div>
+        <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
+        <p v-else-if="servicesFailed" class="card-empty">{{ t("workbench.cardFailed") }}</p>
+        <p v-else-if="!runtimeRows.length" class="card-empty">{{ t("workbench.runtime.empty") }}</p>
+        <table v-else class="summary-table">
+          <colgroup>
+            <col />
+            <col style="width: 18%" />
+            <col style="width: 16%" />
+            <col style="width: 12%" />
+            <col style="width: 20%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">{{ t("workbench.runtime.service") }}</th>
+              <th scope="col">{{ t("workbench.runtime.status") }}</th>
+              <th scope="col" class="is-num">{{ t("workbench.runtime.calls") }}</th>
+              <th scope="col" class="is-num">{{ t("workbench.runtime.failures") }}</th>
+              <th scope="col" class="is-num">{{ t("workbench.runtime.lastCall") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in runtimeRows" :key="row.service.id">
+              <td :title="row.service.name">
+                <RouterLink :to="`/mcp-services/${encodeURIComponent(row.service.id)}/stats`">
+                  {{ row.service.name }}
+                </RouterLink>
+              </td>
+              <td>
+                <StatusBadge dot :tone="row.service.status === 'PUBLISHED' ? 'success' : 'neutral'">
+                  {{
+                    row.service.status === "PUBLISHED"
+                      ? t("workbench.runtime.running")
+                      : t("workbench.runtime.stopped")
+                  }}
+                </StatusBadge>
+              </td>
+              <td class="is-num">{{ formatCount(row.todayCalls) }}</td>
+              <td class="is-num">{{ formatCount(row.todayFailures) }}</td>
+              <td class="is-num">{{ row.lastCallAt ? relativeDay(row.lastCallAt) : "—" }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="object-card" aria-labelledby="workbench-recent">
+        <div class="surface-header">
+          <h2 id="workbench-recent">{{ t("workbench.recent.title") }}</h2>
+        </div>
+        <p v-if="!recentVisits.length" class="card-empty">{{ t("workbench.recent.empty") }}</p>
+        <table v-else class="summary-table">
+          <colgroup>
+            <col />
+            <col style="width: 28%" />
+            <col style="width: 32%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">{{ t("workbench.recent.object") }}</th>
+              <th scope="col">{{ t("workbench.recent.type") }}</th>
+              <th scope="col" class="is-num">{{ t("workbench.recent.visitedAt") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="visit in recentVisits.slice(0, 5)" :key="`${visit.type}-${visit.id}`">
+              <td :title="visit.name">
+                <RouterLink :to="recentVisitPath(visit)">{{ visit.name }}</RouterLink>
+              </td>
+              <td class="is-muted">{{ visitTypeLabel(visit.type) }}</td>
+              <td class="is-num">{{ relativeDay(visit.visitedAt) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.home-page {
-  width: min(1180px, 100%);
-  margin: 0 auto;
-  padding: 24px 28px 40px;
+.workbench-page {
   display: flex;
+  width: min(var(--xiaoai-page-max), 100%);
+  min-height: 100%;
   flex-direction: column;
   gap: 24px;
+  margin: 0 auto;
+  padding: 24px;
 }
 
-.hero-panel {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(360px, 0.95fr);
-  gap: 28px;
-  overflow: hidden;
-  padding: 32px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-card);
-  background: var(--surface-default);
-  box-shadow: var(--shadow-card);
+.workbench-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
 }
 
-.hero-copy {
-  align-self: center;
-  max-width: 590px;
+.workbench-heading-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-.eyebrow-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-pill);
-  background: var(--ink-muted);
-}
-
-.hero-copy h1 {
-  margin: 16px 0 12px;
-  color: var(--ep-text-color-primary);
+.workbench-heading h1 {
+  margin: 0;
+  color: var(--ink-primary);
   font-size: var(--font-size-page);
   font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.25;
 }
 
-.hero-copy p {
-  margin: 0;
-  max-width: 560px;
-  color: var(--ep-text-color-regular);
-  font-size: var(--font-size-body);
-  line-height: 1.75;
-}
-
-.hero-actions {
+.workbench-heading-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 22px;
-}
-
-.hero-actions :deep(.el-button),
-.hero-actions :deep(.ep-button) {
-  height: 42px;
-  padding-inline: 20px;
-  border-radius: var(--radius-pill);
-  font-weight: 500;
-}
-
-.hero-visual {
-  position: relative;
-  min-height: 216px;
-  display: grid;
-  place-items: center;
-}
-
-.signal-card {
-  position: relative;
-  width: min(390px, 100%);
-  padding: 18px;
-  border-inline-start: 1px solid var(--stroke-default);
-  color: var(--ink-primary);
-}
-
-.signal-card-header {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 18px;
-}
-
-.signal-card-header span {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-pill);
-  background: var(--stroke-strong);
-}
-
-.signal-card-header span:first-child {
-  background: var(--ink-secondary);
-}
-
-.signal-service {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  flex: none;
   align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border-block-end: 1px solid var(--stroke-default);
+  gap: 16px;
 }
 
-.service-icon {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  color: var(--ink-secondary);
-}
-
-.signal-service-copy {
-  min-width: 0;
-}
-
-.signal-service strong,
-.signal-service small {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.signal-service strong {
-  font-size: var(--font-size-body);
-}
-.signal-service small {
-  margin-top: 3px;
-  color: var(--ink-secondary);
-  font-family: var(--font-mono);
+.workbench-updated {
+  color: var(--ink-muted);
   font-size: var(--font-size-support);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.signal-service em {
-  padding: 3px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  font-style: normal;
-  font-weight: 600;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-.signal-service em[data-status="PUBLISHED"] {
-  background: var(--ep-color-success-light-9);
-  color: var(--status-success);
-}
-
-.signal-service em[data-status="DISABLED"] {
-  background: var(--ep-color-warning-light-9);
-  color: var(--status-warning);
-}
-
-.signal-empty {
-  grid-template-columns: auto minmax(0, 1fr);
-}
-
-.text-skeleton {
-  display: block;
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
-}
-
-.text-skeleton-title {
-  width: 132px;
-  height: 14px;
-}
-
-.text-skeleton-endpoint {
-  width: 176px;
-  max-width: 100%;
-  height: 11px;
-  margin-top: 7px;
-}
-
-.signal-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin-top: 12px;
-}
-
-.signal-grid div {
-  padding: 12px;
-  border-inline-start: 1px solid var(--stroke-default);
-}
-
-.signal-grid b,
-.signal-grid span {
-  display: block;
-}
-
-.signal-grid b {
-  color: var(--ink-primary);
-  font-size: var(--font-size-page);
-  font-weight: 600;
-}
-.signal-grid span {
-  margin-top: 3px;
-  color: var(--ink-secondary);
+.workbench-alert {
+  margin: 0;
+  color: var(--status-danger);
   font-size: var(--font-size-support);
 }
 
-.module-grid {
+.workbench-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 24px;
 }
 
-.module-card {
-  position: relative;
-  min-height: 196px;
-  padding: 24px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-card);
-  background: var(--surface-default);
-  box-shadow: var(--shadow-card);
-  cursor: pointer;
-  transition:
-    transform var(--xiaoai-motion),
-    border-color var(--xiaoai-motion),
-    box-shadow var(--xiaoai-motion);
+.scope-switch {
+  width: auto;
 }
 
-.module-card:hover {
-  transform: translateY(-4px);
-  border-color: var(--stroke-strong);
-  box-shadow: var(--shadow-card-hover);
+.card-placeholder {
+  min-height: 132px;
 }
 
-.module-card:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 3px;
-}
-
-.module-topline {
+.card-empty {
   display: flex;
+  min-height: 88px;
   align-items: center;
-  justify-content: space-between;
-}
-
-.module-icon,
-.feature-icon,
-.step-icon {
-  display: grid;
-  place-items: center;
+  margin: 0;
   color: var(--ink-secondary);
+  font-size: var(--font-size-body);
 }
 
-.module-icon {
-  width: 42px;
-  height: 42px;
-}
-
-.module-arrow {
-  display: grid;
-  place-items: center;
-  padding: 4px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ep-text-color-placeholder);
-  cursor: pointer;
-  transition:
-    transform var(--xiaoai-motion),
-    color var(--xiaoai-motion);
-}
-
-.module-arrow:focus-visible {
-  outline: 2px solid var(--ep-color-primary);
-  outline-offset: 2px;
-}
-
-.module-card:hover .module-arrow {
-  color: var(--brand-link);
-  transform: translate(2px, -2px);
-}
-
-.module-stat-row {
+.attention-list {
   display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 14px;
-  margin-top: 16px;
-}
-
-.module-sparkline-wrap {
-  width: 112px;
-  flex: 0 0 112px;
-  text-align: right;
-}
-
-.module-sparkline {
-  height: 42px;
-}
-
-.module-trend-caption {
+  flex-direction: column;
+  margin: 0;
   padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink-muted);
-  cursor: pointer;
-  font-size: var(--font-size-support);
-  line-height: 1.2;
-  text-decoration: underline dotted;
-  text-underline-offset: 2px;
+  list-style: none;
 }
 
-.module-trend-caption:hover {
-  color: var(--brand-link);
+.attention-list li + li {
+  border-top: 1px solid var(--stroke-default);
 }
 
-.module-trend-caption:focus-visible {
-  border-radius: var(--radius-pill);
+.attention-row {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.attention-row:focus-visible {
+  border-radius: var(--radius-control);
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-.module-trend-table-wrap {
-  max-height: 190px;
-  overflow-y: auto;
+.attention-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ink-muted);
 }
 
-.module-trend-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--font-size-support);
+.attention-dot[data-tone="danger"] {
+  background: var(--status-danger-dot);
 }
 
-.module-trend-table th,
-.module-trend-table td {
-  padding: 5px 6px;
-  text-align: left;
+.attention-dot[data-tone="warning"] {
+  background: var(--status-warning-dot);
 }
 
-.module-trend-table th {
-  color: var(--ink-secondary);
-  font-weight: 600;
-}
-
-.module-trend-table td {
-  color: var(--ep-text-color-regular);
-}
-
-.module-trend-table th:last-child,
-.module-trend-table td:last-child {
-  text-align: right;
-}
-
-.module-count {
-  color: var(--ink-primary);
-  font-size: var(--font-size-page);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-
-.count-skeleton {
-  display: inline-block;
-  width: 54px;
-  height: 34px;
-  border-radius: var(--radius-control);
-  background: var(--ep-fill-color);
-}
-
-.module-card h2 {
-  margin: 10px 0 0;
-  color: var(--ink-primary);
-  font-size: var(--font-size-section);
-  font-weight: 600;
-}
-
-.module-card p {
-  margin: 10px 0 0;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-body);
-  line-height: 1.55;
-}
-
-.workflow-panel {
-  padding: 24px;
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: var(--radius-panel);
-  background: var(--surface-default);
-}
-
-.section-heading {
+.attention-copy {
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 20px;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
 }
 
-.section-kicker {
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.section-heading h2 {
-  margin: 5px 0 0;
-  color: var(--ep-text-color-primary);
-  font-size: var(--font-size-section);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.section-heading p {
-  margin: 6px 0 0;
-  color: var(--ink-secondary);
+.attention-copy strong {
+  color: var(--ink-primary);
   font-size: var(--font-size-body);
+  font-weight: 600;
 }
 
-.step-status {
-  margin-left: auto;
-  padding: 3px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
+.attention-copy span {
+  overflow: hidden;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
-  font-weight: 600;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.step-status.done {
-  background: var(--ep-color-success-light-9);
-  color: var(--ep-color-success);
-}
-
-/* Four steps always balance: 4-wide, 2x2 mid, stacked narrow — never an orphaned row. */
-.workflow-steps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-/* Content width is viewport minus the fixed sidebar, so the 2x2 fallback
-   must trigger well before the cards would squeeze below ~280px each. */
-@media (max-width: 1400px) {
-  .workflow-steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.workflow-step {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+.attention-action {
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 12px;
-  padding: 14px;
+  gap: 2px;
+  color: var(--brand-link);
+  font-size: var(--font-size-body);
+}
+
+.attention-row:hover .attention-action {
+  text-decoration: underline;
+}
+
+.attention-more {
+  align-self: flex-start;
+  margin-top: 8px;
+  padding: 0;
   border: 0;
-  border-block-start: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: inherit;
+  background: none;
+  color: var(--brand-link);
   cursor: pointer;
-  text-align: left;
-  transition: all var(--xiaoai-motion);
-}
-
-.workflow-step:hover {
-  border-color: var(--stroke-strong);
-  background: var(--surface-subtle);
-}
-
-.step-index {
-  color: var(--ink-muted);
-  font-family: var(--font-mono);
   font-size: var(--font-size-support);
-  font-weight: 600;
 }
 
-.step-icon {
-  width: 34px;
-  height: 34px;
+.attention-more:hover {
+  text-decoration: underline;
 }
 
-.step-copy strong,
-.step-copy small {
-  display: block;
+.attention-more:focus-visible {
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
-.step-copy strong {
-  color: var(--ink-primary);
-  font-size: var(--font-size-body);
-  font-weight: 600;
-}
-
-.step-copy small {
-  margin-top: 3px;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  line-height: 1.45;
-}
-
-.feature-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.feature-card {
-  display: flex;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-panel);
-  background: var(--surface-default);
-}
-
-.feature-icon {
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-}
-
-.feature-card h3 {
-  margin: 1px 0 5px;
-  color: var(--ink-primary);
-  font-size: var(--font-size-body);
-  font-weight: 600;
-}
-
-.feature-card p {
-  margin: 0;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  line-height: 1.55;
-}
-
-@media (max-width: 1180px) {
-  .hero-panel {
-    padding: 24px;
+@media (width < 1024px) {
+  .workbench-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 980px) {
-  .hero-panel {
-    grid-template-columns: 1fr;
+@media (width < 768px) {
+  .workbench-page {
+    padding: 20px;
   }
 
-  .hero-visual {
-    min-height: 210px;
+  .workbench-heading {
+    flex-direction: column;
   }
 
-  .module-grid,
-  .workflow-steps,
-  .feature-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 640px) {
-  .home-page {
-    padding: 20px 14px 32px;
-  }
-
-  .hero-panel {
-    padding: 28px 20px;
+  .workbench-heading-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 </style>

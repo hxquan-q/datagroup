@@ -150,17 +150,16 @@ Shape and elevation:
 - Collapse control sits at the bottom and has an accessible label.
 - Icons should remain legible in both expanded and collapsed states.
 
-### 6.3 Home dashboard
+### 6.3 Workbench (home)
 
-The home page is a data console, not a static landing page:
+The home page is a governance workbench that answers "what needs me now" from live APIs. It is not a landing page and shows no product pitch or capability cards.
 
-1. Hero panel with product proposition and primary action.
-2. Flat signal area showing real MCP service and live counts.
-3. Three module cards for Data Sources, Data Subjects, and MCP Services.
-4. Workflow path connecting the same three modules.
-5. Small capability cards for security, semantics, and integration.
+1. Heading: `工作台` title, `HeaderFacts size="large"` with data source, subject and published service counts, and the last update time with a round refresh button on the right. No primary button.
+2. Four object cards in a `2fr / 1fr` grid (one column below 1024px): **Needs attention** (metadata sync failures, failing or stale validations, other publish blockers, unpublished services and draft changes; a pill switch filters to objects the user created), **Recent releases**, **Service runtime · today** and **Recent visits** (per user, in `localStorage`).
+3. Attention rows are links: status dot, title, one-line detail with the object name, and a blue action with a chevron that opens the tab where the problem is fixed. Danger sorts before warning before setup hints.
+4. Card tables use `.summary-table`: `12px` headers on a hairline, `44px` rows, numbers right-aligned in tabular figures.
 
-Use flat, neutral surfaces without decorative gradients or elevation. Module cards are clickable, keyboard-focusable, and navigate on Enter.
+Only show what the API can back. Stats are per natural day, so the runtime card says "today", not "24h". Each card loads its list and per-object details in one query and shows its own loading and failure state; a failed check never reads as an empty "all clear". When a collection has more objects than the workbench reads, the attention card says which objects were checked.
 
 ### 6.4 Tables and list pages
 

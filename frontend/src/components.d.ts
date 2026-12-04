@@ -95,6 +95,7 @@ declare module 'vue' {
     FormActionBar: typeof import('./components/common/FormActionBar.vue')['default']
     GetSampleDataParams: typeof import('./components/mcp-service/tool-test/params/GetSampleDataParams.vue')['default']
     GetTableInfoParams: typeof import('./components/mcp-service/tool-test/params/GetTableInfoParams.vue')['default']
+    HeaderFacts: typeof import('./components/common/HeaderFacts.vue')['default']
     InfoList: typeof import('./components/common/InfoList.vue')['default']
     InspectMetricParams: typeof import('./components/mcp-service/tool-test/params/InspectMetricParams.vue')['default']
     ListCellText: typeof import('./components/common/ListCellText.vue')['default']

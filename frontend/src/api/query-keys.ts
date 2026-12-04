@@ -47,14 +47,14 @@ export const ontologyKeys = {
   joins: (subjectId: string) => [...ontologyKeys.subject(subjectId), "joins"] as const,
 };
 
-export const dashboardKeys = {
-  all: ["dashboard"] as const,
-  overview: (days: number) => [...dashboardKeys.all, "overview", days] as const,
-};
-
-export const mcpServiceKeys = {
-  all: ["mcp-services"] as const,
-  featured: () => [...mcpServiceKeys.all, "featured"] as const,
+/** The governance workbench reads every list under one prefix so a refresh reloads them together. */
+export const workbenchKeys = {
+  all: ["workbench"] as const,
+  overview: () => [...workbenchKeys.all, "overview"] as const,
+  publishedTotal: () => [...workbenchKeys.all, "published-total"] as const,
+  services: () => [...workbenchKeys.all, "services"] as const,
+  datasources: () => [...workbenchKeys.all, "datasources"] as const,
+  subjects: () => [...workbenchKeys.all, "subjects"] as const,
 };
 
 export const assistantChatKeys = {

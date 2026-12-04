@@ -19,6 +19,7 @@ import SubjectPublishBar from "~/components/subject/SubjectPublishBar.vue";
 import { useSubjectWorkbench } from "~/composables/useSubjectWorkbench";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
+import { useRecordVisit } from "~/composables/useRecentVisits";
 
 const { t } = useI18n();
 const route = useRoute("/subjects/[id]");
@@ -29,6 +30,7 @@ const loading = ref(false);
 const saving = ref(false);
 const authDialogVisible = ref(false);
 const subject = ref<SubjectVO | null>(null);
+useRecordVisit("subject", subjectId, () => subject.value?.name);
 
 const formData = ref<UpdateSubjectRequest>({});
 const newAlias = ref("");

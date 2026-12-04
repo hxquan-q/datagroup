@@ -1,7 +1,6 @@
 import type { components } from "./openapi.types";
 import { get } from "./http";
 
-export type DashboardDailyCount = components["schemas"]["DailyCountVO"];
 export type DashboardResourceOverview = components["schemas"]["ResourceOverviewVO"];
 export type DashboardOverviewVO = components["schemas"]["DashboardOverviewVO"];
 

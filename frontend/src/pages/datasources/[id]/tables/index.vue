@@ -17,6 +17,7 @@ import { deleteTable, type TableInfoVO } from "~/api/tableinfo";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useDatasourceDetail, useDatasourceTables } from "~/composables/useDatasourceTables";
 import { useQueryField, workspaceListLocation } from "~/composables/useWorkspaceRoute";
+import { useRecordVisit } from "~/composables/useRecentVisits";
 
 const { t } = useI18n();
 const queryClient = useQueryClient();
@@ -25,6 +26,7 @@ const datasourceId = computed(() => route.params.id);
 const detailQuery = useDatasourceDetail(() => datasourceId.value);
 const tablesQuery = useDatasourceTables(() => datasourceId.value);
 const datasource = computed(() => detailQuery.data.value);
+useRecordVisit("datasource", datasourceId, () => datasource.value?.name);
 const tables = computed(() => tablesQuery.data.value ?? []);
 
 const syncDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("syncDialog");

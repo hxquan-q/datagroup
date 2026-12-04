@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dashboardKeys, datasourceKeys, mcpServiceKeys, mcpUsageKeys } from "../query-keys";
+import { datasourceKeys, mcpUsageKeys, workbenchKeys } from "../query-keys";
 
 describe("datasource query keys", () => {
   it("creates stable list keys from pagination and keyword state", () => {
@@ -28,12 +28,9 @@ describe("mcp usage query keys", () => {
   });
 });
 
-describe("dashboard query keys", () => {
-  it("scopes overview by day window", () => {
-    expect(dashboardKeys.overview(15)).toEqual(["dashboard", "overview", 15]);
-  });
-
-  it("uses a stable featured service key", () => {
-    expect(mcpServiceKeys.featured()).toEqual(["mcp-services", "featured"]);
+describe("workbench query keys", () => {
+  it("keeps every workbench read under one refresh prefix", () => {
+    expect(workbenchKeys.overview().slice(0, 1)).toEqual(workbenchKeys.all);
+    expect(workbenchKeys.services()).toEqual(["workbench", "services"]);
   });
 });
