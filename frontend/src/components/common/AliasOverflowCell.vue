@@ -29,7 +29,10 @@ const anyTruncated = ref(false);
 async function measureTruncation() {
   await nextTick();
   const tags = rowRef.value?.querySelectorAll(".semantic-alias-tag") ?? [];
-  anyTruncated.value = [...tags].some((el) => el.scrollWidth > el.clientWidth + 1);
+  anyTruncated.value = [...tags].some((tag) => {
+    const content = tag.querySelector(".ep-tag__content") ?? tag;
+    return content.scrollWidth > content.clientWidth + 1;
+  });
 }
 
 onMounted(measureTruncation);

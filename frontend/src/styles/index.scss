@@ -262,6 +262,7 @@ code {
   max-width: 112px;
   min-width: 0;
   flex: 0 1 auto;
+  justify-content: flex-start;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -269,6 +270,19 @@ code {
 
 .semantic-chip-row .semantic-entity-tag {
   max-width: 224px;
+}
+
+.semantic-chip-row .el-tag__content,
+.semantic-chip-row .ep-tag__content {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.semantic-entity-tag .el-tag__content,
+.semantic-entity-tag .ep-tag__content {
+  display: flex;
+  align-items: center;
 }
 
 .semantic-overflow-button {
