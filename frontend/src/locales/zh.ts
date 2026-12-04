@@ -1383,7 +1383,7 @@ export default {
       promptName: "名称",
       descPlaceholder: "描述此 Prompt 的用途",
       content: "模板内容",
-      contentPlaceholder: "请分析 {{table}} 表的数据，关注以下字段：...",
+      contentPlaceholder: "请分析 {'{{table}}'} 表的数据，关注以下字段：...",
       contentRequired: "请输入模板内容",
       nameRequired: "请输入名称",
       parameters: "参数列表",

@@ -1437,7 +1437,7 @@ export default {
       promptName: "Name",
       descPlaceholder: "Describe the purpose of this prompt",
       content: "Template",
-      contentPlaceholder: "Analyze the {{table}} table, focusing on: ...",
+      contentPlaceholder: "Analyze the {'{{table}}'} table, focusing on: ...",
       contentRequired: "Template content is required",
       nameRequired: "Name is required",
       parameters: "Parameters",
