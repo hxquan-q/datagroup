@@ -144,6 +144,9 @@ export default {
       title: "Settings",
       networkAccess: "Network",
       apiKeys: "API Keys",
+      account: "Account",
+      assistant: "Assistant",
+      system: "System",
     },
   },
 
@@ -332,10 +335,9 @@ export default {
       brand: "XIAOAI",
       theme: "Theme",
       help: "Help",
-      askData: "Ask Data",
-      console: "Console",
     },
     side: {
+      askData: "Ask Data",
       overview: "Workbench",
       workspace: "Workspace",
       openNavigation: "Open navigation",
@@ -344,7 +346,7 @@ export default {
       mcpServices: "MCP Services",
       subjects: "Data Subjects",
       dataSources: "Data Sources",
-      systemSettings: "System Settings",
+      settings: "Settings",
     },
   },
 
@@ -1204,11 +1206,6 @@ export default {
     toolFailed: "Call failed",
     ioDetails: "Input/output details",
     statsLine: "{tools} tool calls · {seconds}s",
-    pageTitle: "Experience Chat",
-    pageSubtitle:
-      "Simulate how an external agent really calls it — acceptance-test the semantic Q&A of a published MCP service",
-    pickService: "Select service",
-    noPublishedService: "No published MCP service yet — publish one on the MCP Services page first",
     emptyTitle: "Experience Chat",
     suggestion1: "What tables are there?",
     suggestion2: "What is the first pass yield?",

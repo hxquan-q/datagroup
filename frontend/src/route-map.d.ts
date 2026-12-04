@@ -164,13 +164,6 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<false>, toolId: ParamValue<false> },
       | never
     >,
-    '/playground': RouteRecordInfo<
-      '/playground',
-      '/playground',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/settings': RouteRecordInfo<
       '/settings',
       '/settings',
@@ -500,14 +493,6 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | 'id'
         | 'toolId'
-    }
-    'src/pages/playground.vue': {
-      routes:
-        | '/playground'
-      views:
-        | never
-      pathParamNames:
-        | never
     }
     'src/pages/settings.vue': {
       routes:

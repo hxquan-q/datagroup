@@ -33,7 +33,8 @@ const messages = {
     sharedModelsHint:
       "Shared by Ask Data and Platform Assistant. Database configuration takes precedence over environment variables.",
     scopeChat: "Ask Data",
-    scopeChatHint: "Ask Data in the top bar (/chat): governed MCP data Q&A and metric analysis.",
+    scopeChatHint:
+      "Ask Data in the left navigation (/chat): governed MCP data Q&A and metric analysis.",
     scopePlatform: "Platform Assistant",
     scopePlatformHint:
       "Floating Platform Assistant: platform configuration, data dictionary import, schemas, relations, and semantic governance.",
@@ -72,7 +73,7 @@ const messages = {
     modelCount: "{count} 个模型",
     sharedModelsHint: "供业务问数与平台助手共用。配置保存在数据库，优先于环境变量。",
     scopeChat: "业务问数",
-    scopeChatHint: "顶栏「业务问数」（/chat）：面向 MCP 服务的受控问数与指标分析。",
+    scopeChatHint: "左侧导航「问数」（/chat）：面向 MCP 服务的受控问数与指标分析。",
     scopePlatform: "平台助手",
     scopePlatformHint:
       "右下角悬浮「平台助手」：面向平台配置、数据字典导入、表结构/表关系与语义治理。",

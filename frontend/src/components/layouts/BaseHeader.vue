@@ -1,19 +1,9 @@
 <script lang="ts" setup>
 import { isDark, toggleDark } from "~/composables/dark";
-import {
-  BookOpen,
-  KeyRound,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  MessageSquareText,
-  Moon,
-  Sparkles,
-  Sun,
-} from "@lucide/vue";
+import { BookOpen, KeyRound, LogOut, Menu, Moon, Sparkles, Sun } from "@lucide/vue";
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import { type AppLang, setI18nLanguage } from "~/plugins/i18n";
 import { useAuthStore } from "~/stores/auth";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
@@ -21,13 +11,11 @@ import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
 const { t, locale } = useI18n();
 const authStore = useAuthStore();
 const router = useRouter();
-const route = useRoute();
 const breadcrumbs = inject(workspaceBreadcrumbs);
 
 const localeLabel = computed(() => (locale.value === "zh" ? "中文" : "EN"));
 const userDisplayName = computed(() => authStore.user?.display_name || authStore.user?.name || "");
 const appVersion = __APP_VERSION__;
-const onAskData = computed(() => route.path === "/chat");
 interface Props {
   mobileNavigation: boolean;
   navigationOpen: boolean;
@@ -88,32 +76,13 @@ function goToDocs() {
       <span class="version-badge">v{{ appVersion }}</span>
     </RouterLink>
 
-    <nav
+    <WorkspaceBreadcrumbs
       v-if="breadcrumbs?.length"
       class="header-breadcrumbs"
-      :aria-label="t('common.breadcrumbs')"
-    >
-      <el-breadcrumb separator="/">
-        <el-breadcrumb-item v-for="(item, index) in breadcrumbs" :key="index" :to="item.to">
-          <span class="header-crumb" :title="item.label">{{ item.label }}</span>
-        </el-breadcrumb-item>
-      </el-breadcrumb>
-    </nav>
+      :items="breadcrumbs"
+    />
 
     <div class="header-actions">
-      <RouterLink
-        v-if="authStore.isLoggedIn"
-        :to="onAskData ? '/' : '/chat'"
-        class="space-switch"
-        :aria-label="t(onAskData ? 'layout.header.console' : 'layout.header.askData')"
-        :title="t(onAskData ? 'layout.header.console' : 'layout.header.askData')"
-      >
-        <LayoutDashboard v-if="onAskData" :size="16" aria-hidden="true" />
-        <MessageSquareText v-else :size="16" aria-hidden="true" />
-        <span class="space-switch-label">{{
-          t(onAskData ? "layout.header.console" : "layout.header.askData")
-        }}</span>
-      </RouterLink>
       <button
         v-if="assistantAvailable"
         id="assistant-dock-trigger"
@@ -277,39 +246,6 @@ function goToDocs() {
   transition: all 160ms ease;
 }
 
-.space-switch {
-  display: inline-flex;
-  height: 30px;
-  align-items: center;
-  gap: 6px;
-  margin-inline-end: 4px;
-  padding: 0 14px 0 12px;
-  border: 1px solid var(--stroke-strong);
-  border-radius: var(--radius-pill);
-  color: var(--ink-primary);
-  font-size: var(--font-size-body);
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease;
-}
-
-.space-switch svg {
-  color: var(--brand-link);
-}
-
-.space-switch:hover {
-  background: var(--surface-subtle);
-}
-
-.space-switch:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .header-icon-button {
   display: grid;
   width: 34px;
@@ -322,28 +258,6 @@ function goToDocs() {
   flex: 1;
   min-width: 0;
   margin: 0 16px;
-}
-.header-breadcrumbs :deep(.ep-breadcrumb) {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow: hidden;
-}
-.header-breadcrumbs :deep(.ep-breadcrumb__item) {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-.header-breadcrumbs :deep(.ep-breadcrumb__inner) {
-  min-width: 0;
-}
-.header-crumb {
-  display: block;
-  max-width: 176px;
-  /* 截断需要 overflow: hidden；行高等于字号时会把下划线等下伸部分裁掉 */
-  line-height: 20px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 @media (width < 768px) {
   .header-breadcrumbs {
@@ -441,18 +355,8 @@ function goToDocs() {
   .brand-tagline,
   .version-badge,
   .user-name,
-  .header-help,
-  .space-switch-label {
+  .header-help {
     display: none;
-  }
-
-  .space-switch {
-    width: 34px;
-    height: 34px;
-    justify-content: center;
-    margin-inline-end: 0;
-    padding: 0;
-    border-color: transparent;
   }
 }
 </style>
