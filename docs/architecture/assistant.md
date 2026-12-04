@@ -23,14 +23,14 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 
 ### 2.1 供应商 → 多模型统一管理
 
-管理员在 **系统设置 → AI 助手设置 → 模型提供商**（`/settings/assistant/providers`）统一管理 OpenAI 兼容接口的提供商及其下挂模型：
+管理员在 **设置 → 助手 → 模型提供商**（`/settings/assistant/providers`）统一管理 OpenAI 兼容接口的提供商及其下挂模型：
 
 - **提供商（`AssistantProviderPO`）**：保存名称、OpenAI 兼容 `base_url`、加密存储的 `api_key`（接口返回与工具输出均不暴露明文，仅返回 `has_api_key`）、启用状态与描述。
 - **模型（`AssistantModelPO`）**：归属到具体提供商，支持连通测试与 `/models` 自动发现、手动添加、启用/停用、设为系统默认模型，以及配置支持的思考强度（`reasoning_effort`）档位与默认值。
 
 ### 2.2 分场景行为配置
 
-管理员在 **系统设置 → AI 助手设置 → 助手行为**（`/settings/assistant/behavior`）通过右上角切换器分别维护 **体验对话** 与 **平台助手** 两套独立配置（`AssistantConfigService`）：
+管理员在 **设置 → 助手 → 助手行为**（`/settings/assistant/behavior`）通过右上角切换器分别维护 **体验对话** 与 **平台助手** 两套独立配置（`AssistantConfigService`）：
 
 - 系统提示词（`system_prompt`）
 - 最大工具调用轮次（`max_tool_rounds`）

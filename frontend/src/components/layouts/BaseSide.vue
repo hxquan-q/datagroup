@@ -1,18 +1,16 @@
 <script lang="ts" setup>
-import { useQuery } from "@tanstack/vue-query";
 import { useLocalStorage, useMediaQuery } from "@vueuse/core";
 import {
   Database,
   Layers,
   LayoutDashboard,
+  MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
   PlugZap,
   Settings,
 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import { networkAdminAccess } from "~/api/network-access";
-import { useAuthStore } from "~/stores/auth";
 
 const { t } = useI18n();
 
@@ -26,19 +24,24 @@ interface Emits {
 
 const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
+const route = useRoute();
 const collapsed = useLocalStorage("xiaoai.sidebar.collapsed", false);
 const tablet = useMediaQuery("(width < 1280px)");
-const iconRail = computed(() => !props.drawer && (tablet.value || collapsed.value));
-const route = useRoute();
-const authStore = useAuthStore();
-const { data: networkAccess } = useQuery({
-  queryKey: computed(() => ["network-admin-access", authStore.user?.id]),
-  queryFn: networkAdminAccess,
-  enabled: computed(() => !!authStore.user),
-  retry: false,
-});
+// Ask Data keeps the rail so its conversation history gets the room.
+const askData = computed(() => route.path === "/chat");
+const iconRail = computed(
+  () => !props.drawer && (tablet.value || collapsed.value || askData.value),
+);
 
 const navItems = computed(() => [
+  {
+    path: "/chat",
+    // On Ask Data the link stays on the open conversation, so its unsent draft survives;
+    // the New chat button is what starts a fresh one.
+    to: askData.value ? route.fullPath : "/chat",
+    label: t("layout.side.askData"),
+    icon: MessageSquareText,
+  },
   {
     path: "/",
     label: t("layout.side.overview"),
@@ -46,9 +49,9 @@ const navItems = computed(() => [
     exact: true,
   },
   {
-    path: "/mcp-services",
-    label: t("layout.side.mcpServices"),
-    icon: PlugZap,
+    path: "/datasources",
+    label: t("layout.side.dataSources"),
+    icon: Database,
   },
   {
     path: "/subjects",
@@ -56,20 +59,17 @@ const navItems = computed(() => [
     icon: Layers,
   },
   {
-    path: "/datasources",
-    label: t("layout.side.dataSources"),
-    icon: Database,
+    path: "/mcp-services",
+    label: t("layout.side.mcpServices"),
+    icon: PlugZap,
   },
-  ...(networkAccess.value?.admin
-    ? [
-        {
-          path: "/settings/network-access",
-          label: t("layout.side.systemSettings"),
-          icon: Settings,
-        },
-      ]
-    : []),
 ]);
+
+const settingsItem = computed(() => ({
+  path: "/settings",
+  label: t("layout.side.settings"),
+  icon: Settings,
+}));
 
 function isActive(path: string, exact = false) {
   return exact ? route.path === path : route.path.startsWith(path);
@@ -87,7 +87,7 @@ function isActive(path: string, exact = false) {
         <RouterLink
           v-for="item in navItems"
           :key="item.path"
-          :to="item.path"
+          :to="item.to ?? item.path"
           class="sidebar-link"
           :class="{ 'is-active': isActive(item.path, item.exact) }"
           :title="iconRail ? item.label : undefined"
@@ -101,18 +101,34 @@ function isActive(path: string, exact = false) {
         </RouterLink>
       </nav>
 
-      <button
-        v-if="!drawer && !tablet"
-        type="button"
-        class="sidebar-collapse"
-        :aria-label="collapsed ? t('layout.side.expand') : t('layout.side.collapse')"
-        :title="collapsed ? t('layout.side.expand') : t('layout.side.collapse')"
-        @click="collapsed = !collapsed"
-      >
-        <PanelLeftOpen v-if="collapsed" :size="17" />
-        <PanelLeftClose v-else :size="17" />
-        <span v-if="!collapsed">{{ t("layout.side.collapse") }}</span>
-      </button>
+      <div class="sidebar-footer">
+        <RouterLink
+          :to="settingsItem.path"
+          class="sidebar-link"
+          :class="{ 'is-active': isActive(settingsItem.path) }"
+          :title="iconRail ? settingsItem.label : undefined"
+          :aria-label="settingsItem.label"
+          @click="emit('navigate')"
+        >
+          <span class="sidebar-icon">
+            <component :is="settingsItem.icon" :size="18" />
+          </span>
+          <span class="sidebar-label">{{ settingsItem.label }}</span>
+        </RouterLink>
+
+        <button
+          v-if="!drawer && !tablet && !askData"
+          type="button"
+          class="sidebar-collapse"
+          :aria-label="collapsed ? t('layout.side.expand') : t('layout.side.collapse')"
+          :title="collapsed ? t('layout.side.expand') : t('layout.side.collapse')"
+          @click="collapsed = !collapsed"
+        >
+          <PanelLeftOpen v-if="collapsed" :size="17" />
+          <PanelLeftClose v-else :size="17" />
+          <span v-if="!collapsed">{{ t("layout.side.collapse") }}</span>
+        </button>
+      </div>
     </div>
   </aside>
 </template>
@@ -222,13 +238,20 @@ function isActive(path: string, exact = false) {
   display: none;
 }
 
+.sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
 .sidebar-collapse {
   display: flex;
   min-height: 38px;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin-top: auto;
   padding: 0 10px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);

@@ -29,9 +29,8 @@ import { assistantAccess } from "~/api/assistantChat";
 import { useAuthStore } from "~/stores/auth";
 import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
+import type { SectionNavGroup } from "~/components/common/SectionNav.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
-
-const CONFIG_TABS = ["basic", "scope", "tools", "prompts"];
 
 const { t } = useI18n();
 const route = useRoute("/mcp-services/[id]");
@@ -54,28 +53,30 @@ const diffFailed = ref(false);
 const statusChanging = ref(false);
 const promptCount = ref(0);
 
-const segment = useDetailTabs("/mcp-services", { indexTab: "overview" });
-const activeTab = computed({
-  get: () => (CONFIG_TABS.includes(segment.value) ? "config" : segment.value),
-  set: (value: string) => {
-    segment.value = value === "config" ? "basic" : value;
+const { tab: segment, section } = useDetailTabs("/mcp-services", { indexTab: "overview" });
+
+const sections = computed<SectionNavGroup[]>(() => [
+  { key: "overview", items: [section("overview", t("mcpService.tab.overview"))] },
+  {
+    key: "config",
+    label: t("mcpService.tab.config"),
+    items: [
+      section("basic", t("mcpService.tab.basic")),
+      section("scope", t("mcpService.tab.dataScope")),
+      section("tools", t("mcpService.tab.tools"), service.value?.tool_count ?? 0),
+      section("prompts", t("mcpService.tab.prompts"), promptCount.value),
+    ],
   },
-});
-
-const tabs = computed(() => [
-  { key: "overview", label: t("mcpService.tab.overview") },
-  { key: "config", label: t("mcpService.tab.config") },
-  { key: "playground", label: t("mcpService.tab.playground") },
-  { key: "version", label: t("mcpService.tab.version") },
-  { key: "stats", label: t("mcpService.tab.usageStats") },
-  ...(canReadAudit.value ? [{ key: "audit", label: t("mcpService.tab.audit") }] : []),
-]);
-
-const configTabs = computed(() => [
-  { key: "basic", label: t("mcpService.tab.basic") },
-  { key: "scope", label: t("mcpService.tab.dataScope") },
-  { key: "tools", label: t("mcpService.tab.tools"), badge: service.value?.tool_count ?? 0 },
-  { key: "prompts", label: t("mcpService.tab.prompts"), badge: promptCount.value },
+  {
+    key: "release",
+    label: t("mcpService.groups.release"),
+    items: [
+      section("playground", t("mcpService.tab.playground")),
+      section("version", t("mcpService.tab.version")),
+      section("stats", t("mcpService.tab.usageStats")),
+      ...(canReadAudit.value ? [section("audit", t("mcpService.tab.audit"))] : []),
+    ],
+  },
 ]);
 
 const breadcrumbs = computed(() => [
@@ -282,40 +283,33 @@ onMounted(refreshAll);
       </template>
     </DetailPageShell>
 
-    <SegmentedTabs v-model="activeTab" :tabs="tabs" variant="page" class="shrink-0" />
+    <div class="section-layout">
+      <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
+      <div class="detail-page-content min-h-0 min-w-0 overflow-y-auto pb-2">
+        <div v-if="segment === 'overview'" class="overview-grid">
+          <section class="work-surface">
+            <PageSection :title="t('mcpService.serviceInfo')">
+              <InfoList :items="overviewFacts">
+                <template #status>
+                  <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
+                    {{ statusLabel(service.status) }}
+                  </StatusBadge>
+                </template>
+                <template #draft>
+                  <RouterLink :to="versionPath" class="overview-link">
+                    {{ draftText }}
+                    <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+                  </RouterLink>
+                </template>
+              </InfoList>
+            </PageSection>
+          </section>
+          <section class="work-surface">
+            <McpAccessConfigCard :service="service" />
+          </section>
+        </div>
 
-    <div class="detail-page-content min-w-0 flex-1 min-h-0 overflow-y-auto pb-2">
-      <div v-if="activeTab === 'overview'" class="overview-grid">
-        <section class="work-surface">
-          <PageSection :title="t('mcpService.serviceInfo')">
-            <InfoList :items="overviewFacts">
-              <template #status>
-                <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
-                  {{ statusLabel(service.status) }}
-                </StatusBadge>
-              </template>
-              <template #draft>
-                <RouterLink :to="versionPath" class="overview-link">
-                  {{ draftText }}
-                  <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
-                </RouterLink>
-              </template>
-            </InfoList>
-          </PageSection>
-        </section>
-        <section class="work-surface">
-          <McpAccessConfigCard :service="service" />
-        </section>
-      </div>
-
-      <div v-else class="flex flex-col gap-4">
-        <SegmentedTabs
-          v-if="activeTab === 'config'"
-          v-model="segment"
-          :tabs="configTabs"
-          class="config-switch"
-        />
-        <div :class="{ 'scope-panel': activeTab === 'playground' }">
+        <div v-else :class="{ 'scope-panel': segment === 'playground' }">
           <RouterView v-slot="{ Component }">
             <component
               :is="Component"
@@ -355,11 +349,6 @@ onMounted(refreshAll);
 
 .overview-link:hover {
   text-decoration: underline;
-}
-
-.config-switch {
-  align-self: flex-start;
-  width: auto;
 }
 
 @media (width < 1024px) {

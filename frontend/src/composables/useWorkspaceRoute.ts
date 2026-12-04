@@ -8,6 +8,7 @@ import type {
 } from "vue-router";
 import { ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
+import type { SectionNavItem } from "~/components/common/SectionNav.vue";
 
 /** The index tab lives at the detail path itself; every other tab is a child segment. */
 export const detailTabPath = (base: string, tab: string, indexTab = "basic") =>
@@ -79,25 +80,25 @@ export function useDirtySnapshot(source: () => unknown) {
 export function useDetailTabs(
   collection: string,
   options: {
-    indexTab?: string;
+    indexTab: string;
     /** Unsaved edits owned by the detail page itself; child tabs guard their own forms. */
     dirty?: Readonly<Ref<boolean>>;
     discard?: () => void;
-  } = {},
+  },
 ) {
-  const { indexTab = "basic", dirty, discard } = options;
+  const { indexTab, dirty, discard } = options;
   const route = useRoute();
-  const router = useRouter();
   const base = computed(() => {
     const id = "id" in route.params ? route.params.id : undefined;
     return `${collection}/${encodeURIComponent(typeof id === "string" ? id : "")}`;
   });
-  const tab = computed({
-    get: () => route.path.split("/").filter(Boolean)[2] ?? indexTab,
-    set: (value: string) => {
-      const path = detailTabPath(base.value, value, indexTab);
-      if (path !== route.path) void router.push({ path, query: route.query });
-    },
+  const tab = computed(() => route.path.split("/").filter(Boolean)[2] ?? indexTab);
+  /** A SectionNav link to a tab; the list query rides along so the breadcrumb still returns to the same list page. */
+  const section = (key: string, label: string, badge?: number): SectionNavItem => ({
+    key,
+    label,
+    badge,
+    to: { path: detailTabPath(base.value, key, indexTab), query: route.query },
   });
   if (dirty) {
     useLeaveGuard(dirty);
@@ -109,7 +110,7 @@ export function useDetailTabs(
     );
   }
 
-  return tab;
+  return { tab, section };
 }
 
 export function useQueryField(key: string) {

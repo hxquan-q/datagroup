@@ -140,9 +140,12 @@ export default {
 
   settings: {
     nav: {
-      title: "系统设置",
+      title: "设置",
       networkAccess: "网络访问",
       apiKeys: "API 密钥",
+      account: "账户",
+      assistant: "助手",
+      system: "系统",
     },
   },
 
@@ -329,10 +332,9 @@ export default {
       brand: "XIAOAI",
       theme: "主题",
       help: "帮助",
-      askData: "业务问数",
-      console: "治理控制台",
     },
     side: {
+      askData: "问数",
       overview: "工作台",
       workspace: "工作区",
       openNavigation: "打开导航",
@@ -341,7 +343,7 @@ export default {
       mcpServices: "MCP 服务",
       subjects: "业务主题",
       dataSources: "数据源",
-      systemSettings: "系统设置",
+      settings: "设置",
     },
   },
 
@@ -377,11 +379,24 @@ export default {
   subjectWorkspace: {
     noMatches: "没有匹配的对象",
     tabs: {
+      overview: "概览",
       assets: "语义资产",
       relations: "关系建模",
       validation: "质量校验",
       impact: "发布影响",
       settings: "主题设置",
+    },
+    groups: {
+      modeling: "建模与校验",
+      release: "发布与设置",
+    },
+    sectionsLabel: "主题导航",
+    overview: {
+      viewAll: "查看全部",
+      validationEnabled: "启用样例",
+      validationChecked: "已运行",
+      validationPassed: "通过",
+      validationPending: "待运行",
     },
     assets: {
       tables: "表",
@@ -1154,10 +1169,6 @@ export default {
     toolFailed: "调用失败",
     ioDetails: "输入/输出详情",
     statsLine: "调用 {tools} 个工具 · 耗时 {seconds}s",
-    pageTitle: "体验对话",
-    pageSubtitle: "模拟外部 Agent 真实调用，验收已发布 MCP 服务的语义问答效果",
-    pickService: "选择服务",
-    noPublishedService: "暂无已发布的 MCP 服务，请先在 MCP 服务页发布",
     emptyTitle: "体验对话",
     suggestion1: "有哪些表？",
     suggestion2: "一次通过率是多少？",
@@ -1347,6 +1358,10 @@ export default {
       audit: "调用审计",
       playground: "验证调试",
     },
+    groups: {
+      release: "发布与运行",
+    },
+    sectionsLabel: "服务导航",
     audit: {
       tool: "工具",
       status: "状态",

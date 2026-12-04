@@ -4,7 +4,7 @@ XIAOAI provides two AI experiences that share the same model provider catalog wh
 
 ## Experience Chat (`/chat`)
 
-Open **Experience Chat** in the left navigation to explore metric definitions and business terms, or query published MCP services you have access to.
+Click **Ask Data**, the first item in the left navigation, to open Experience Chat (the navigation collapses to icons to make room for the conversation history) and explore metric definitions and business terms, or query published MCP services you have access to.
 
 - **Model picker**: Choose a model under the message box (defaults to the administrator's system default). Models that support reasoning effort show an effort selector; leave it blank to use the model's default.
 - **Slash commands & MCP services**: Type `/` to insert a prompt for explaining a metric, looking up a term, or querying data. Type `@` or use the service picker under the message box to target a published MCP service—for example, select your quality metrics service and ask for last week's first-pass yield by production line.
@@ -26,7 +26,7 @@ Click the ✨ **Platform Assistant** button in the top header, or press `⌘K` (
 
 ## Configure Providers & Behavior
 
-Administrators can open **System Settings → AI Assistant** (page title: **AI Assistant Settings**):
+Administrators open **Settings** at the bottom of the left navigation and pick **Providers** or **Behavior** under **Assistant**:
 
 - **Providers**: Manage OpenAI-compatible providers and their child models in unified provider cards—test connections, discover or add models, toggle availability, set the system default model, and configure `reasoning_effort` levels. Experience Chat and Platform Assistant share this catalog.
 - **Behavior**: Use the switcher in the top-right corner of the card to configure **Experience Chat** and **Platform Assistant** independently—including the custom system prompt, max tool rounds, timeout (seconds), quick commands, and governed MCP query switches.

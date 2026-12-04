@@ -9,14 +9,8 @@ export interface SegmentedTabItem {
   badge?: number | string;
 }
 
-const props = withDefaults(
-  defineProps<{
-    tabs: SegmentedTabItem[];
-    /** pill for toolbars and in-panel switches; page for the tab rail under a page title. */
-    variant?: "pill" | "page";
-  }>(),
-  { variant: "pill" },
-);
+/** A pill switch for toolbars and in-panel views; page sections use SectionNav. */
+const props = defineProps<{ tabs: SegmentedTabItem[] }>();
 
 const activeKey = defineModel<string>({ required: true });
 const tablist = ref<HTMLElement>();
@@ -75,7 +69,7 @@ function handleKeydown(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <div ref="tablist" class="segmented-tabs" :class="`segmented-tabs--${variant}`" role="tablist">
+  <div ref="tablist" class="segmented-tabs" role="tablist">
     <button
       v-for="(tab, index) in tabs"
       :key="tab.key"
@@ -101,27 +95,16 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   max-width: 100%;
   min-width: 0;
   flex-wrap: nowrap;
+  gap: 2px;
+  padding: 3px;
   overflow-x: auto;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
   scrollbar-width: none;
 }
 
 .segmented-tabs::-webkit-scrollbar {
   display: none;
-}
-
-.segmented-tabs--pill {
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
-}
-
-.segmented-tabs--page {
-  gap: 24px;
-  padding: 0;
-  border-bottom: 1px solid var(--stroke-default);
-  border-radius: 0;
-  background: transparent;
 }
 
 .segmented-tab {
@@ -136,9 +119,6 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   font-size: var(--font-size-body);
   font-weight: 500;
   white-space: nowrap;
-}
-
-.segmented-tabs--pill .segmented-tab {
   min-height: 30px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
@@ -148,28 +128,14 @@ function handleKeydown(event: KeyboardEvent, index: number) {
     box-shadow var(--xiaoai-motion);
 }
 
-.segmented-tabs--page .segmented-tab {
-  min-height: var(--list-row-height);
-  padding: 0 1px;
-  border-radius: 0;
-  transition:
-    color var(--xiaoai-motion),
-    box-shadow var(--xiaoai-motion);
-}
-
 .segmented-tab:hover {
   color: var(--ink-primary);
 }
 
-.segmented-tabs--pill .segmented-tab.is-active {
+.segmented-tab.is-active {
   background: var(--surface-default);
   color: var(--ink-primary);
   box-shadow: var(--shadow-segment);
-}
-
-.segmented-tabs--page .segmented-tab.is-active {
-  color: var(--ink-primary);
-  box-shadow: inset 0 -2px 0 var(--brand-primary);
 }
 
 .segmented-tab:focus-visible {
@@ -190,44 +156,22 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   text-align: center;
 }
 
-.segmented-tabs--page .segmented-tab-badge {
-  min-width: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--ink-muted);
-  font-family: inherit;
-  font-size: var(--font-size-body);
-  font-weight: 400;
-}
-
-.segmented-tabs--pill .segmented-tab.is-active .segmented-tab-badge {
+.segmented-tab.is-active .segmented-tab-badge {
   background: var(--brand-soft);
   color: var(--brand-link);
 }
 
 @media (width < 768px) {
-  .segmented-tabs--pill {
+  .segmented-tabs {
     gap: 4px;
     padding-inline-end: calc(3px + var(--tabs-end-space, 0px));
     scroll-padding-inline: 3px;
     scroll-snap-type: x mandatory;
   }
 
-  .segmented-tabs--page {
-    gap: 20px;
-    padding-inline-end: var(--tabs-end-space, 0px);
-    scroll-padding-inline: 0;
-    scroll-snap-type: x mandatory;
-  }
-
-  .segmented-tabs--pill .segmented-tab {
+  .segmented-tab {
     min-height: 40px;
     padding-inline: 12px;
-    scroll-snap-align: start;
-  }
-
-  .segmented-tabs--page .segmented-tab {
-    min-height: 44px;
     scroll-snap-align: start;
   }
 }

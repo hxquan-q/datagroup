@@ -24,7 +24,7 @@ const { t, locale } = useI18n();
 const elementLocale = computed(() => (locale.value === "zh" ? elementZhCn : elementEn));
 
 const isAuthPage = computed(() => route.path === "/login");
-// Ask Data is a standalone workspace: no console navigation and no platform assistant dock.
+// Ask Data has its own conversation, so the platform assistant dock stays closed there.
 const isAskDataPage = computed(() => route.path === "/chat");
 const assistantAvailable = computed(
   () => authStore.isLoggedIn && !isAuthPage.value && !isAskDataPage.value,
@@ -67,7 +67,7 @@ watch(
     <template v-else>
       <div v-responsive-table class="app-shell">
         <BaseHeader
-          :mobile-navigation="isPhone && !isAskDataPage"
+          :mobile-navigation="isPhone"
           :navigation-open="navigationOpen"
           :assistant-available="assistantAvailable"
           :assistant-open="dock.open.value"
@@ -76,7 +76,7 @@ watch(
         />
         <div class="app-body">
           <el-drawer
-            v-if="isPhone && !isAskDataPage"
+            v-if="isPhone"
             v-model="navigationOpen"
             class="mobile-navigation"
             :title="t('layout.side.workspace')"
@@ -86,7 +86,7 @@ watch(
           >
             <BaseSide drawer @navigate="navigationOpen = false" />
           </el-drawer>
-          <BaseSide v-else-if="!isAskDataPage" />
+          <BaseSide v-else />
           <main id="main-content" ref="mainRef" tabindex="-1" class="app-main">
             <RouterView :key="'id' in route.params ? route.params.id : ''" />
           </main>

@@ -36,6 +36,7 @@ declare module 'vue' {
     ColumnMetadataDialog: typeof import('./components/datasource/ColumnMetadataDialog.vue')['default']
     ColumnValuesDialog: typeof import('./components/datasource/ColumnValuesDialog.vue')['default']
     ConceptGraph: typeof import('./components/subject/ConceptGraph.vue')['default']
+    ConfirmDialogHost: typeof import('./components/common/ConfirmDialogHost.vue')['default']
     ConsoleToolbar: typeof import('./components/common/ConsoleToolbar.vue')['default']
     CopyButton: typeof import('./components/common/CopyButton.vue')['default']
     CustomToolList: typeof import('./components/mcp-service/CustomToolList.vue')['default']
@@ -52,8 +53,6 @@ declare module 'vue' {
     EditorPageShell: typeof import('./components/common/EditorPageShell.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
     ElAvatar: typeof import('element-plus/es')['ElAvatar']
-    ElBreadcrumb: typeof import('element-plus/es')['ElBreadcrumb']
-    ElBreadcrumbItem: typeof import('element-plus/es')['ElBreadcrumbItem']
     ElButton: typeof import('element-plus/es')['ElButton']
     ElCheckbox: typeof import('element-plus/es')['ElCheckbox']
     ElCheckboxGroup: typeof import('element-plus/es')['ElCheckboxGroup']
@@ -134,6 +133,7 @@ declare module 'vue' {
     ScopePicker: typeof import('./components/mcp-service/ScopePicker.vue')['default']
     SearchHitResult: typeof import('./components/mcp-service/tool-test/results/SearchHitResult.vue')['default']
     SearchMetadataParams: typeof import('./components/mcp-service/tool-test/params/SearchMetadataParams.vue')['default']
+    SectionNav: typeof import('./components/common/SectionNav.vue')['default']
     SegmentedTabs: typeof import('./components/common/SegmentedTabs.vue')['default']
     SemanticCatalogResult: typeof import('./components/mcp-service/tool-test/results/SemanticCatalogResult.vue')['default']
     SparklineChart: typeof import('./components/common/SparklineChart.vue')['default']
@@ -167,6 +167,7 @@ declare module 'vue' {
     UsageStatsTab: typeof import('./components/mcp-service/UsageStatsTab.vue')['default']
     ValidationCaseList: typeof import('./components/subject/ValidationCaseList.vue')['default']
     ViewModeToggle: typeof import('./components/common/ViewModeToggle.vue')['default']
+    WorkspaceBreadcrumbs: typeof import('./components/common/WorkspaceBreadcrumbs.vue')['default']
   }
   export interface GlobalDirectives {
     vLoading: typeof import('element-plus/es')['ElLoadingDirective']

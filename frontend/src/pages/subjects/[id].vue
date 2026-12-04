@@ -14,6 +14,7 @@ import { notifyError } from "~/api/http";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import { runSubjectValidations } from "~/api/validation-case";
 import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
+import type { SectionNavGroup } from "~/components/common/SectionNav.vue";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useRecordVisit } from "~/composables/useRecentVisits";
 import {
@@ -25,8 +26,7 @@ import {
 } from "~/composables/useSubjectWorkbench";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
-const ASSET_TABS = ["tables", "metrics", "terms", "concepts", "dictionary"];
-const SURFACE_TABS = ["metrics", "impact", "settings"];
+const SURFACE_TABS = ["overview", "metrics", "impact", "settings"];
 
 const { t } = useI18n();
 const route = useRoute("/subjects/[id]");
@@ -44,33 +44,38 @@ const refresh = () =>
   queryClient.invalidateQueries({ queryKey: subjectKeys.subject(subjectId.value) });
 useEventBus(assistantWorkspaceChange).on(refresh);
 
-// /subjects/:id redirects to the metrics tab, so every tab here maps to its own path segment.
-const segment = useDetailTabs("/subjects");
-const activeTab = computed({
-  get: () => (ASSET_TABS.includes(segment.value) ? "assets" : segment.value),
-  set: (value: string) => {
-    segment.value = value === "assets" ? "metrics" : value;
-  },
-});
+// /subjects/:id is the overview; every other section is its own path segment.
+const { tab: segment, section } = useDetailTabs("/subjects", { indexTab: "overview" });
 
-const tabs = computed(() => [
-  { key: "assets", label: t("subjectWorkspace.tabs.assets") },
-  { key: "relations", label: t("subjectWorkspace.tabs.relations") },
-  { key: "validation", label: t("subjectWorkspace.tabs.validation") },
-  { key: "impact", label: t("subjectWorkspace.tabs.impact") },
-  { key: "settings", label: t("subjectWorkspace.tabs.settings") },
-]);
-
-const assetTabs = computed(() => [
-  { key: "tables", label: t("subjectWorkspace.assets.tables"), badge: counts.data.value?.tables },
+const sections = computed<SectionNavGroup[]>(() => [
+  { key: "overview", items: [section("overview", t("subjectWorkspace.tabs.overview"))] },
   {
-    key: "metrics",
-    label: t("subjectWorkspace.assets.metrics"),
-    badge: counts.data.value?.metrics,
+    key: "assets",
+    label: t("subjectWorkspace.tabs.assets"),
+    items: [
+      section("tables", t("subjectWorkspace.assets.tables"), counts.data.value?.tables),
+      section("metrics", t("subjectWorkspace.assets.metrics"), counts.data.value?.metrics),
+      section("terms", t("subjectWorkspace.assets.terms"), counts.data.value?.terms),
+      section("concepts", t("subjectWorkspace.assets.concepts")),
+      section("dictionary", t("subjectWorkspace.assets.dictionary")),
+    ],
   },
-  { key: "terms", label: t("subjectWorkspace.assets.terms"), badge: counts.data.value?.terms },
-  { key: "concepts", label: t("subjectWorkspace.assets.concepts") },
-  { key: "dictionary", label: t("subjectWorkspace.assets.dictionary") },
+  {
+    key: "modeling",
+    label: t("subjectWorkspace.groups.modeling"),
+    items: [
+      section("relations", t("subjectWorkspace.tabs.relations")),
+      section("validation", t("subjectWorkspace.tabs.validation")),
+    ],
+  },
+  {
+    key: "release",
+    label: t("subjectWorkspace.groups.release"),
+    items: [
+      section("impact", t("subjectWorkspace.tabs.impact")),
+      section("settings", t("subjectWorkspace.tabs.settings")),
+    ],
+  },
 ]);
 
 const breadcrumbs = computed(() => [
@@ -176,17 +181,14 @@ async function runValidations() {
       </template>
     </DetailPageShell>
 
-    <SegmentedTabs v-model="activeTab" :tabs="tabs" variant="page" class="shrink-0" />
-
-    <div class="detail-page-content min-h-0 min-w-0 flex-1 overflow-y-auto pb-2">
-      <div class="flex flex-col gap-4">
-        <SegmentedTabs
-          v-if="activeTab === 'assets'"
-          v-model="segment"
-          :tabs="assetTabs"
-          class="asset-switch"
-        />
-        <!-- List tabs sit in a panel on phones; the workspace tabs bring their own surfaces. -->
+    <div class="section-layout">
+      <SectionNav
+        :groups="sections"
+        :active="segment"
+        :label="t('subjectWorkspace.sectionsLabel')"
+      />
+      <div class="detail-page-content min-h-0 min-w-0 overflow-y-auto pb-2">
+        <!-- List sections sit in a panel on phones; the others bring their own surfaces. -->
         <div :class="{ 'scope-panel': !SURFACE_TABS.includes(segment) }">
           <RouterView v-slot="{ Component }">
             <component
@@ -207,11 +209,6 @@ async function runValidations() {
 .subject-workspace {
   width: min(var(--xiaoai-page-max), 100%);
   margin: 0 auto;
-}
-
-.asset-switch {
-  align-self: flex-start;
-  width: auto;
 }
 
 @media (width < 768px) {

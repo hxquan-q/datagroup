@@ -33,7 +33,7 @@ src/
 |---|---|---|
 | UI | `components/ui/` | shadcn-vue components on Reka UI, restyled to the console tokens: the control and overlay layer for every page. Add new ones through the CLI (`components.json`), then align them with the existing ones (pill buttons, 30/26px desktop controls, `--shadow-overlay`, `useOverlayZIndex`). Not auto-registered: import explicitly. |
 | Vendored | `components/ai-elements/` | AI Elements sources for the chat UI. Update them through the CLI; do not hand-edit. Not auto-registered: import explicitly. |
-| Common | `components/common/`, `components/layouts/` | Cross-feature shells and widgets built on Element Plus (`DataTableShell`, `DetailPageShell`, `SegmentedTabs`, `AuthDialog`, charts, editors) and the app layout. |
+| Common | `components/common/`, `components/layouts/` | Cross-feature shells and widgets built on Element Plus (`DataTableShell`, `DetailPageShell`, `SectionNav`, `SegmentedTabs`, `AuthDialog`, charts, editors) and the app layout. |
 | Feature | `components/<feature>/` | Business components for one domain (`datasource`, `mcp-service`, `subject`, `assistant`). |
 | Page | `pages/` | Route params, data fetching, and page layout. Compose feature and common components. |
 

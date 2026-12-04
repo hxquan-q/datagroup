@@ -22,15 +22,8 @@ onBeforeUnmount(() => {
 <template>
   <header class="detail-shell">
     <div class="detail-shell-main">
-      <el-breadcrumb separator="/" class="detail-shell-breadcrumb">
-        <el-breadcrumb-item
-          v-for="(item, index) in breadcrumbs"
-          :key="`${item.label}-${index}`"
-          :to="item.to"
-        >
-          {{ item.label }}
-        </el-breadcrumb-item>
-      </el-breadcrumb>
+      <!-- The header shows the breadcrumbs on wider screens. -->
+      <WorkspaceBreadcrumbs class="detail-shell-breadcrumb" :items="breadcrumbs" />
 
       <div v-if="title || $slots.badges" class="detail-shell-title-row">
         <h1 v-if="title">{{ title }}</h1>
@@ -70,25 +63,13 @@ onBeforeUnmount(() => {
 }
 
 .detail-shell-breadcrumb {
-  max-width: 100%;
-  font-size: var(--font-size-support);
+  min-width: 0;
 }
 
 @media (width >= 768px) {
   .detail-shell-breadcrumb {
     display: none;
   }
-}
-
-.detail-shell-breadcrumb :deep(.ep-breadcrumb__inner) {
-  display: inline-block;
-  /* el-breadcrumb 的 line-height 是 1，截断时会裁掉下划线等下伸部分 */
-  line-height: 20px;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: bottom;
-  white-space: nowrap;
 }
 
 .detail-shell-title-row {

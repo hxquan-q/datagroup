@@ -104,7 +104,7 @@ The project follows an **enterprise data-console** style with Apple-style surfac
 | **Colors** | Use the light/dark semantic tokens in `frontend/src/styles/tokens.css`. Gray neutrals, one blue (`--brand-primary` fill, `--brand-link` text links), and red/amber/green only for semantic states, vivid only as small dots. `--ink-muted` is for non-essential text only. No raw hex in component styles or templates. |
 | **Typography** | Page title `24px`, section title `17px`, body `14px`, supporting text `12px` (`--font-size-*`). Headings 600, body 400; Microsoft YaHei has no 500, so 500 never carries emphasis alone. System font stacks only; no CDN or bundled fonts. |
 | **Spacing** | Tailwind 4px base unit: `gap-1`=`4px`, `gap-2`=`8px`, `gap-4`=`16px`. |
-| **Page layout** | Fixed header + light collapsible sidebar; only main content scrolls. List/detail pages use flat headings. Toolbar controls belong in `DataTableShell`'s toolbar slot; page-level tabs use `SegmentedTabs variant="page"`, in-panel switches the default pill variant; complex child-object edits open as nested routes with a breadcrumb, not dialogs; avoid nested page frames. |
+| **Page layout** | Fixed header + light collapsible sidebar (问数 first, 设置 at the bottom); only main content scrolls. List/detail pages use flat headings. Toolbar controls belong in `DataTableShell`'s toolbar slot; detail and settings pages list their sections in a grouped `SectionNav` beside the content, in-panel switches use `SegmentedTabs`; complex child-object edits open as nested routes with a breadcrumb, not dialogs; avoid nested page frames. |
 | **Buttons** | At most one filled pill primary action per visible viewport; use outlines, text, or icon buttons for supporting actions. Use compact links for table actions. |
 | **Icons** | Lucide Vue, 15–16px and 1.75 stroke for new or restyled icons. No colored backplates on ordinary icons or non-status labels; no structural emoji. |
 | **Loading** | Tables: `v-loading="loading"`. Cards and panels: `Skeleton` from `components/ui`. Buttons: `el-button` takes `:loading`; a `components/ui` Button is disabled and shows a spinning `LoaderCircle` before its label. |
@@ -122,7 +122,6 @@ The project follows an **enterprise data-console** style with Apple-style surfac
 **Page templates available for copy-paste:**
 - List page (table) — MCP Services / Data Sources pattern
 - List page (card grid) — Subjects pattern
-- Detail page (flat tabs) — Subject detail pattern
-- Detail page (side nav) — MCP Service detail pattern
+- Detail page (section nav) — Subject / MCP Service detail pattern
 
 → Full design system details (colors, typography scale, spacing, component patterns, anti-patterns): [.agents/rules/design-system.md](.agents/rules/design-system.md)
