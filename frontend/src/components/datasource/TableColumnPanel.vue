@@ -340,45 +340,43 @@ function openValues(column: TableColumnVO) {
   box-shadow: none;
 }
 
-.column-panel :deep(.console-list-table) {
+.column-panel > .data-table-shell :deep(.console-list-table) {
   --ep-table-header-bg-color: transparent;
   --list-cell-size: calc(var(--workbench-row-height) - 12px);
 }
 
-.column-panel :deep(.ep-table__header th:first-child .cell),
-.column-panel :deep(.ep-table__body td:first-child .cell) {
+.column-panel > .data-table-shell :deep(.ep-table__header th:first-child .cell),
+.column-panel > .data-table-shell :deep(.ep-table__body td:first-child .cell) {
   padding-left: var(--workbench-inset);
 }
 
-.column-panel :deep(.ep-table__header th:last-child .cell),
-.column-panel :deep(.ep-table__body td:last-child .cell) {
+.column-panel > .data-table-shell :deep(.ep-table__header th:last-child .cell),
+.column-panel > .data-table-shell :deep(.ep-table__body td:last-child .cell) {
   padding-right: var(--workbench-inset);
 }
 
-/* 链接按钮自带 1px 透明边框，去掉后字段名与表头文字同一条线 */
-.column-panel :deep(.identity-label) {
-  border: 0;
+.column-panel > .data-table-shell :deep(.identity-label) {
   color: var(--ep-text-color-primary);
   font-family: var(--font-mono);
   font-weight: 400;
 }
 
-.column-panel :deep(.identity-label:hover),
-.column-panel :deep(.identity-label:focus-visible) {
+.column-panel > .data-table-shell :deep(.identity-label:hover),
+.column-panel > .data-table-shell :deep(.identity-label:focus-visible) {
   color: var(--brand-link);
 }
 
-.column-panel :deep(.column-type) {
+.column-panel > .data-table-shell :deep(.column-type) {
   color: var(--ep-text-color-secondary);
 }
 
-.column-panel :deep(.data-table-footer) {
+.column-panel > .data-table-shell :deep(.data-table-footer) {
   min-height: 44px;
   padding: 4px var(--workbench-inset);
   border-top: 1px solid var(--stroke-default);
 }
 
-.column-panel :deep(.total-text) {
+.column-panel > .data-table-shell :deep(.total-text) {
   font-size: var(--font-size-support);
 }
 

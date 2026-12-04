@@ -146,7 +146,7 @@ defineExpose({ open });
                 <el-input
                   v-if="row._editing"
                   v-model="row._synonymInput"
-                  class="w-24"
+                  class="!w-24"
                   size="small"
                   :placeholder="t('column.synonymPlaceholder')"
                   @keyup.enter="handleSynonymConfirm(row)"
@@ -163,21 +163,21 @@ defineExpose({ open });
           <el-table-column
             class-name="console-action-column"
             :label="t('common.actions')"
-            min-width="140"
+            width="104"
             fixed="right"
             align="right"
           >
             <template #default="{ row }">
               <div class="table-actions">
                 <template v-if="row._isDraft">
-                  <el-button link type="primary" size="small" @click="handleConfirmDraftValue(row)">
+                  <el-button link type="primary" @click="handleConfirmDraftValue(row)">
                     {{ t("common.confirm") }}
                   </el-button>
-                  <el-button link size="small" @click="handleCancelDraftValue">
+                  <el-button link @click="handleCancelDraftValue">
                     {{ t("common.cancel") }}
                   </el-button>
                 </template>
-                <el-button v-else link type="danger" size="small" @click="handleDeleteValue(row)">
+                <el-button v-else link type="danger" @click="handleDeleteValue(row)">
                   {{ t("common.delete") }}
                 </el-button>
               </div>
