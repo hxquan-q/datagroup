@@ -107,8 +107,9 @@ The project follows an **enterprise data-console** style with Apple-style surfac
 | **Page layout** | Fixed header + light collapsible sidebar; only main content scrolls. List/detail pages use flat headings. Toolbar controls belong in `DataTableShell`'s toolbar slot; page-level tabs use `SegmentedTabs variant="page"`, in-panel switches the default pill variant; complex child-object edits open as nested routes with a breadcrumb, not dialogs; avoid nested page frames. |
 | **Buttons** | At most one filled pill primary action per visible viewport; use outlines, text, or icon buttons for supporting actions. Use compact links for table actions. |
 | **Icons** | Lucide Vue, 15–16px and 1.75 stroke for new or restyled icons. No colored backplates on ordinary icons or non-status labels; no structural emoji. |
-| **Loading** | Tables: `v-loading="loading"`. Card grids: `el-skeleton`. Buttons: `:loading="loading"`. |
-| **Empty states** | Use `el-empty` with contextual `description` via i18n `t('xxx.emptyList')`. |
+| **Loading** | Tables: `v-loading="loading"`. Cards and panels: `Skeleton` from `components/ui`. Buttons: `el-button` takes `:loading`; a `components/ui` Button is disabled and shows a spinning `LoaderCircle` before its label. |
+| **Empty states** | Use `Empty` from `components/ui/empty` with contextual copy via i18n `t('xxx.emptyList')`. |
+| **Components** | Controls and overlays come from `components/ui` (shadcn-vue on Reka UI); Element Plus stays for tables, date pickers, trees, pagination and cascaders. Toasts use `vue-sonner`, confirmations `confirm()` from `~/composables/confirm`, forms vee-validate with zod. |
 | **Dark mode** | `useDark()` switches the shared palette on `html.dark`. Test both modes for contrast and focus visibility. |
 | **Page blocks** | Build page content from `PageSection`, `InfoList`, `FormActionBar`, `StatusBadge`, `ListIdentityCell` and `CopyButton` instead of hand-styled headings, fact grids, button rows and tags. |
 | **Accessibility** | Give icon-only buttons an accessible name. Destructive actions require confirmation. Do not introduce purely explanatory overlays. |
