@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance } from "axios";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { i18n } from "~/plugins/i18n";
 import {
   ApiError,
@@ -56,13 +56,8 @@ function handleUnauthorized(apiError: ApiError): void {
   }
   if (!redirectingToLogin) {
     redirectingToLogin = true;
-    ElMessage({
-      type: "error",
-      message: resolveErrorMessage(apiError, i18n.global.t("error.http401")),
-      grouping: true,
-      showClose: true,
-      duration: 4500,
-    });
+    const message = resolveErrorMessage(apiError, i18n.global.t("error.http401"));
+    toast.error(message, { id: message, duration: 4500 });
     window.setTimeout(() => {
       window.location.href = "/login";
     }, 1200);

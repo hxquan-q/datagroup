@@ -1,16 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("element-plus", () => {
-  const message = vi.fn();
-  return {
-    ElMessage: Object.assign(message, {
-      error: vi.fn(),
-      success: vi.fn(),
-      info: vi.fn(),
-      warning: vi.fn(),
-    }),
-  };
-});
+vi.mock("vue-sonner", () => ({ toast: { error: vi.fn() } }));
 
 import { i18n } from "~/plugins/i18n";
 import en from "~/locales/en";
