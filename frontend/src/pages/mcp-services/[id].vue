@@ -376,7 +376,7 @@ const handleSave = async () => {
 
     <SegmentedTabs v-model="activeTab" :tabs="tabs" variant="page" class="shrink-0" />
 
-    <div class="detail-page-content min-w-0 flex-1 min-h-0 overflow-y-auto pr-1 pb-2">
+    <div class="detail-page-content min-w-0 flex-1 min-h-0 overflow-y-auto pb-2">
       <div v-if="activeTab === 'basic'" class="grid w-full gap-x-10 gap-y-6 lg:grid-cols-2">
         <div class="min-w-0">
           <PageSection :title="t('mcpService.serviceInfo')">

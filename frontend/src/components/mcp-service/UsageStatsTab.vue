@@ -337,7 +337,10 @@ watch(
       {{ t("mcpService.stats.scopeNote") }}
     </p>
     <!-- Top Row: Metric Overview Cards -->
-    <div v-loading="statsLoading" class="console-card-grid [--console-card-column:168px]">
+    <div
+      v-loading="statsLoading"
+      class="console-card-grid console-card-grid--stretch [--console-card-column:168px]"
+    >
       <div class="console-card">
         <div class="metric-label">{{ t("mcpService.stats.totalCalls") }}</div>
         <div class="metric-value font-semibold">
@@ -376,7 +379,7 @@ watch(
     </div>
 
     <!-- Middle Row: 15-day trend & Tool distribution -->
-    <div class="console-card-grid [--console-card-column:420px]">
+    <div class="console-card-grid console-card-grid--stretch [--console-card-column:420px]">
       <!-- 15-Day Trend -->
       <div class="console-card">
         <h3 class="console-card-title">{{ t("mcpService.stats.trendTitle") }}</h3>
@@ -555,9 +558,11 @@ watch(
             align="right"
           >
             <template #default="{ row }">
-              <el-button type="primary" link size="small" @click.stop="openLogDetail(row)">
-                {{ t("common.detail") }}
-              </el-button>
+              <div class="table-actions">
+                <el-button type="primary" link @click.stop="openLogDetail(row)">
+                  {{ t("common.detail") }}
+                </el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
