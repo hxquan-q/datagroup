@@ -23,12 +23,3 @@ export function useOverlayZIndex(open: Ref<boolean>): Ref<number | undefined> {
   );
   return zIndex;
 }
-
-/**
- * `@interact-outside` handler for modal Reka dialogs and sheets: clicking a toast (its close
- * button, say) must not dismiss the dialog underneath.
- */
-export function keepOpenOnToast(event: CustomEvent<{ originalEvent: Event }>) {
-  const target = event.detail.originalEvent.target;
-  if (target instanceof Element && target.closest("[data-sonner-toaster]")) event.preventDefault();
-}

@@ -13,7 +13,7 @@ import {
   useForwardPropsEmits,
 } from "reka-ui"
 import { useI18n } from "vue-i18n"
-import { keepOpenOnToast, useOverlayZIndex } from "~/lib/overlay"
+import { useOverlayZIndex } from "~/lib/overlay"
 import { cn } from "~/lib/utils"
 import { sheetVariants } from "."
 
@@ -43,7 +43,6 @@ const { t } = useI18n()
       v-bind="{ ...forwarded, ...$attrs }"
       :style="{ zIndex }"
       :class="cn(sheetVariants({ side }), props.class)"
-      @interact-outside="keepOpenOnToast"
     >
       <slot />
 

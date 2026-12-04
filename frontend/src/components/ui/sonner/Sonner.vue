@@ -38,32 +38,37 @@ const toastStyle: CSSProperties = {
 </script>
 
 <template>
-  <Sonner
-    v-bind="props"
-    :class="cn('toaster group', props.class)"
-    :style="{ ...tokens, ...(props.style as CSSProperties) }"
-    :close-button-position="props.closeButtonPosition ?? 'top-right'"
-    :toast-options="{ ...props.toastOptions, style: { ...toastStyle, ...props.toastOptions?.style } }"
-  >
-    <template #success-icon>
-      <CircleCheck class="size-4" />
-    </template>
-    <template #info-icon>
-      <Info class="size-4" />
-    </template>
-    <template #warning-icon>
-      <TriangleAlert class="size-4" />
-    </template>
-    <template #error-icon>
-      <OctagonX class="size-4" />
-    </template>
-    <template #loading-icon>
-      <div>
-        <LoaderCircle class="size-4 animate-spin" />
-      </div>
-    </template>
-    <template #close-icon>
-      <X class="size-3" />
-    </template>
-  </Sonner>
+  <!-- Reka dialogs and sheets treat a pointerdown (on touch, the click after it) that bubbles to
+       document as an outside press. Stopping both here keeps a press on a toast, such as its close
+       button, from dismissing a modal underneath, including raw reka-ui ones outside components/ui. -->
+  <div class="contents" @pointerdown.stop @click.stop>
+    <Sonner
+      v-bind="props"
+      :class="cn('toaster group', props.class)"
+      :style="{ ...tokens, ...(props.style as CSSProperties) }"
+      :close-button-position="props.closeButtonPosition ?? 'top-right'"
+      :toast-options="{ ...props.toastOptions, style: { ...toastStyle, ...props.toastOptions?.style } }"
+    >
+      <template #success-icon>
+        <CircleCheck class="size-4" />
+      </template>
+      <template #info-icon>
+        <Info class="size-4" />
+      </template>
+      <template #warning-icon>
+        <TriangleAlert class="size-4" />
+      </template>
+      <template #error-icon>
+        <OctagonX class="size-4" />
+      </template>
+      <template #loading-icon>
+        <div>
+          <LoaderCircle class="size-4 animate-spin" />
+        </div>
+      </template>
+      <template #close-icon>
+        <X class="size-3" />
+      </template>
+    </Sonner>
+  </div>
 </template>
