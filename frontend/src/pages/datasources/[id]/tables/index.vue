@@ -8,7 +8,7 @@ import { History, Plus, RefreshCw as Refresh } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useEventBus } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { computed, ref, useTemplateRef, watch } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { notifyError } from "~/api/http";
@@ -32,7 +32,12 @@ const tables = computed(() => tablesQuery.data.value ?? []);
 const syncDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("syncDialog");
 const metadataDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("metadataDialog");
 const addDialog = useTemplateRef<{ open: () => Promise<void> }>("addDialog");
-const syncLogVisible = ref(false);
+// 同步记录抽屉的开关记在地址栏里，工作台的“查看同步”带 ?syncLog=1 进来时直接打开
+const syncLogQuery = useQueryField("syncLog");
+const syncLogVisible = computed({
+  get: () => syncLogQuery.value === "1",
+  set: (visible: boolean) => (syncLogQuery.value = visible ? "1" : ""),
+});
 
 const breadcrumbs = computed(() => [
   { label: t("layout.side.dataSources"), to: workspaceListLocation("/datasources", route.query) },

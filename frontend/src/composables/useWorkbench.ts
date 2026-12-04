@@ -19,6 +19,8 @@ import { countDraftChanges } from "~/composables/useSubjectWorkbench";
 
 /** Objects read per collection; the backend caps a page at 100. */
 export const WORKBENCH_LIMIT = 20;
+/** Rows of the service runtime card. */
+const RUNTIME_ROWS = 5;
 
 export type AttentionTone = "danger" | "warning" | "neutral";
 
@@ -100,7 +102,8 @@ export function buildAttentionItems(input: {
       kind: log.status === "FAILED" ? "syncFailed" : "syncPartial",
       tone: log.status === "FAILED" ? "danger" : "warning",
       name: datasource.name,
-      to: `/datasources/${encodeURIComponent(datasource.id)}/tables`,
+      // Opens the table page with its sync log drawer showing.
+      to: `/datasources/${encodeURIComponent(datasource.id)}/tables?syncLog=1`,
       createdBy: datasource.created_by,
     });
   }
@@ -165,7 +168,18 @@ export function buildAttentionItems(input: {
   return items.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
 }
 
-async function loadServiceState(service: McpServiceVO, signal: AbortSignal) {
+/**
+ * Waits for one request per object. Objects whose request failed are left out and counted, so
+ * one broken object (such as a subject whose metric points at a deleted datasource) cannot
+ * empty a whole card.
+ */
+async function settle<T>(requests: Promise<T>[]) {
+  const results = await Promise.allSettled(requests);
+  const values = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+  return { values, failed: results.length - values.length };
+}
+
+async function loadServiceState(service: McpServiceVO, signal: AbortSignal): Promise<ServiceState> {
   if (!service.active_version_number) return { service, diff: null, latest: null };
   const [diff, snapshots] = await Promise.all([
     getMcpServiceDiff(service.id, signal),
@@ -178,53 +192,78 @@ async function loadServiceState(service: McpServiceVO, signal: AbortSignal) {
   return { service, diff, latest };
 }
 
-async function loadServiceRuntime(service: McpServiceVO, signal: AbortSignal) {
-  const [stats, logs] = await Promise.all([
-    getMcpUsageStats(service.id, 1, signal),
-    listMcpInvocationLogs(service.id, 1, 1, undefined, undefined, signal),
-  ]);
-  return {
-    service,
-    todayCalls: stats.today_calls,
-    todayFailures: stats.daily_trend.reduce((sum, day) => sum + day.failed_calls, 0),
-    lastCallAt: logs.data[0]?.created_at ?? null,
-  };
+/** Today's calls of the released services, busiest first, limited to the rows the card shows. */
+async function loadServiceRuntime(services: McpServiceVO[], signal: AbortSignal) {
+  const stats = await settle(
+    services.map(async (service) => {
+      const usage = await getMcpUsageStats(service.id, 1, signal);
+      return {
+        service,
+        todayCalls: usage.today_calls,
+        todayFailures: usage.daily_trend.reduce((sum, day) => sum + day.failed_calls, 0),
+      };
+    }),
+  );
+  // Only the shown rows need their last call time.
+  const busiest = stats.values.sort((a, b) => b.todayCalls - a.todayCalls).slice(0, RUNTIME_ROWS);
+  // A failed log request keeps the row, whose calls are known; only its last call time is unknown.
+  let logFailures = 0;
+  const rows = await Promise.all(
+    busiest.map(async (row): Promise<ServiceRuntime> => {
+      const logs = await listMcpInvocationLogs(
+        row.service.id,
+        1,
+        1,
+        undefined,
+        undefined,
+        signal,
+      ).catch(() => {
+        logFailures += 1;
+        return null;
+      });
+      return { ...row, lastCallAt: logs?.data[0]?.created_at ?? null };
+    }),
+  );
+  return { values: rows, failed: stats.failed + logFailures };
 }
 
 // Each loader reads its list and the per-object details in one query, so a refresh never
 // pairs a new list with details fetched for the previous one.
 async function loadServices(signal: AbortSignal) {
   const page = await listMcpServices(1, WORKBENCH_LIMIT, undefined, undefined, signal);
-  const published = page.data.filter((service) => service.active_version_number);
+  const released = page.data.filter((service) => service.active_version_number);
   const [states, runtime] = await Promise.all([
-    Promise.all(
-      page.data.map((service): Promise<ServiceState> => loadServiceState(service, signal)),
-    ),
-    Promise.all(
-      published.map((service): Promise<ServiceRuntime> => loadServiceRuntime(service, signal)),
-    ),
+    settle(page.data.map((service) => loadServiceState(service, signal))),
+    loadServiceRuntime(released, signal),
   ]);
-  return { states, runtime };
+  return {
+    states: states.values,
+    runtime: runtime.values,
+    failedStates: states.failed,
+    failedRuntime: runtime.failed,
+  };
 }
 
 async function loadSyncStates(signal: AbortSignal) {
   const page = await listDataSources(1, WORKBENCH_LIMIT, undefined, signal);
-  return Promise.all(
+  const states = await settle(
     page.data.map(async (datasource): Promise<SyncState> => {
       const logs = await listMetadataSyncLogs(datasource.id, 1, 1, signal);
       return { datasource, log: logs.data[0] ?? null };
     }),
   );
+  return { states: states.values, failed: states.failed };
 }
 
 async function loadSubjectChecks(signal: AbortSignal) {
   const page = await listSubjects(1, WORKBENCH_LIMIT, undefined, signal);
-  return Promise.all(
+  const checks = await settle(
     page.data.map(async (subject): Promise<SubjectCheck> => ({
       subject,
       check: await getSubjectPublishCheck(subject.id, signal),
     })),
   );
+  return { checks: checks.values, failed: checks.failed };
 }
 
 export function useWorkbench() {
@@ -265,14 +304,22 @@ export function useWorkbench() {
   const attention = computed(() =>
     buildAttentionItems({
       counts: counts.value,
-      syncStates: syncStates.data.value ?? [],
-      subjectChecks: subjectChecks.data.value ?? [],
+      syncStates: syncStates.data.value?.states ?? [],
+      subjectChecks: subjectChecks.data.value?.checks ?? [],
       serviceStates: services.data.value?.states ?? [],
     }),
   );
   const attentionQueries = [overview, syncStates, subjectChecks, services];
   const attentionLoading = computed(() => attentionQueries.some((q) => q.isPending.value));
   const attentionFailed = computed(() => attentionQueries.some((q) => q.isError.value));
+  /** Objects left out of the attention list because their details failed to load. */
+  const attentionSkipped = computed(
+    () =>
+      (syncStates.data.value?.failed ?? 0) +
+      (subjectChecks.data.value?.failed ?? 0) +
+      (services.data.value?.failedStates ?? 0),
+  );
+  const attentionIncomplete = computed(() => attentionFailed.value || attentionSkipped.value > 0);
   /** True when a collection has more objects than the workbench reads, so the checks are partial. */
   const truncated = computed(
     () =>
@@ -288,16 +335,18 @@ export function useWorkbench() {
       .slice(0, 5),
   );
 
-  const runtimeRows = computed(() =>
-    [...(services.data.value?.runtime ?? [])]
-      .sort((a, b) => b.todayCalls - a.todayCalls)
-      .slice(0, 5),
-  );
+  const runtimeRows = computed(() => services.data.value?.runtime ?? []);
+  // Only released services send detail requests, so any failure means released services exist
+  // and an empty card must say it failed rather than that nothing was released.
+  const releasesSkipped = computed(() => services.data.value?.failedStates ?? 0);
+  const runtimeSkipped = computed(() => services.data.value?.failedRuntime ?? 0);
 
   const queries = [overview, publishedTotal, services, syncStates, subjectChecks];
   const updatedAt = computed(() => Math.max(0, ...queries.map((q) => q.dataUpdatedAt.value)));
   const refreshing = computed(() => queries.some((q) => q.isFetching.value));
-  const failed = computed(() => queries.some((q) => q.isError.value));
+  const failed = computed(
+    () => queries.some((q) => q.isError.value) || attentionSkipped.value + runtimeSkipped.value > 0,
+  );
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
 
@@ -307,9 +356,12 @@ export function useWorkbench() {
     attention,
     attentionLoading,
     attentionFailed,
+    attentionIncomplete,
     truncated,
     releases,
+    releasesSkipped,
     runtimeRows,
+    runtimeSkipped,
     servicesLoading: services.isPending,
     servicesFailed: services.isError,
     updatedAt,

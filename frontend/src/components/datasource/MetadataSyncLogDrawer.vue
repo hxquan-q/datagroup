@@ -42,6 +42,8 @@ watch(
       loadLogs();
     }
   },
+  // The table page can open with the drawer showing, from a ?syncLog=1 link.
+  { immediate: true },
 );
 
 function handleClose() {

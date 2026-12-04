@@ -19,9 +19,12 @@ const {
   attention,
   attentionLoading,
   attentionFailed,
+  attentionIncomplete,
   truncated,
   releases,
+  releasesSkipped,
   runtimeRows,
+  runtimeSkipped,
   servicesLoading,
   servicesFailed,
   updatedAt,
@@ -133,7 +136,12 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
         >
           {{ t("workbench.attention.more", { count: hiddenCount }) }}
         </button>
-        <p v-if="!attentionLoading && scopedItems.length && attentionFailed" class="surface-note">
+        <p
+          v-if="
+            !attentionLoading && attentionIncomplete && !(attentionFailed && !scopedItems.length)
+          "
+          class="surface-note"
+        >
           {{ t("workbench.attention.partial") }}
         </p>
         <p v-if="!attentionLoading && truncated" class="surface-note">
@@ -146,7 +154,9 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
           <h2 id="workbench-releases">{{ t("workbench.releases.title") }}</h2>
         </div>
         <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
-        <p v-else-if="servicesFailed" class="card-empty">{{ t("workbench.cardFailed") }}</p>
+        <p v-else-if="servicesFailed || (!releases.length && releasesSkipped)" class="card-empty">
+          {{ t("workbench.cardFailed") }}
+        </p>
         <p v-else-if="!releases.length" class="card-empty">{{ t("workbench.releases.empty") }}</p>
         <table v-else class="summary-table">
           <colgroup>
@@ -180,7 +190,9 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
           <h2 id="workbench-runtime">{{ t("workbench.runtime.title") }}</h2>
         </div>
         <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
-        <p v-else-if="servicesFailed" class="card-empty">{{ t("workbench.cardFailed") }}</p>
+        <p v-else-if="servicesFailed || (!runtimeRows.length && runtimeSkipped)" class="card-empty">
+          {{ t("workbench.cardFailed") }}
+        </p>
         <p v-else-if="!runtimeRows.length" class="card-empty">{{ t("workbench.runtime.empty") }}</p>
         <table v-else class="summary-table">
           <colgroup>
