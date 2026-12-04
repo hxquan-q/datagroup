@@ -36,6 +36,9 @@ const iconRail = computed(
 const navItems = computed(() => [
   {
     path: "/chat",
+    // On Ask Data the link stays on the open conversation, so its unsent draft survives;
+    // the New chat button is what starts a fresh one.
+    to: askData.value ? route.fullPath : "/chat",
     label: t("layout.side.askData"),
     icon: MessageSquareText,
   },
@@ -84,7 +87,7 @@ function isActive(path: string, exact = false) {
         <RouterLink
           v-for="item in navItems"
           :key="item.path"
-          :to="item.path"
+          :to="item.to ?? item.path"
           class="sidebar-link"
           :class="{ 'is-active': isActive(item.path, item.exact) }"
           :title="iconRail ? item.label : undefined"
