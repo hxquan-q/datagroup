@@ -41,7 +41,8 @@
   --accent: var(--ep-fill-color-light);
   --accent-foreground: var(--ep-text-color-primary);
   --destructive: var(--ep-color-danger);
-  --destructive-foreground: var(--ep-color-white);
+  /* Dark mode lightens the danger fill, so text on it turns dark as on other solid status fills. */
+  --destructive-foreground: var(--status-on-solid);
   --border: var(--ep-border-color);
   --input: var(--ep-border-color);
   --ring: var(--ep-color-primary);
@@ -74,4 +75,6 @@
   --radius-xl: var(--radius-card);
   /* 正文字号跟随 --font-size-body（v4 为 14px）；12px 辅助文字直接用 text-xs */
   --text-body: var(--font-size-body);
+  --text-section: var(--font-size-section);
+  --text-page: var(--font-size-page);
 }

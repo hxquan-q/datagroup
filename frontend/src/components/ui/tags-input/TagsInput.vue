@@ -1,0 +1,28 @@
+<script setup lang="ts">
+import type { TagsInputRootEmits, TagsInputRootProps } from "reka-ui"
+import type { HTMLAttributes } from "vue"
+import { reactiveOmit } from "@vueuse/core"
+import { TagsInputRoot, useForwardPropsEmits } from "reka-ui"
+import { cn } from "~/lib/utils"
+
+const props = defineProps<TagsInputRootProps & { class?: HTMLAttributes["class"] }>()
+const emits = defineEmits<TagsInputRootEmits>()
+
+const delegatedProps = reactiveOmit(props, "class")
+
+const forwarded = useForwardPropsEmits(delegatedProps, emits)
+</script>
+
+<template>
+  <TagsInputRoot
+    v-slot="slotProps"
+    data-slot="tags-input"
+    v-bind="forwarded"
+    :class="cn(
+      'flex min-h-8 w-full flex-wrap items-center gap-1.5 rounded-sm border border-input bg-background px-2 py-1 text-body text-foreground transition-[color,border-color,box-shadow] duration-200 hover:border-border-strong focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/20 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[disabled]:cursor-not-allowed data-[disabled]:bg-secondary data-[disabled]:opacity-60 md:min-h-7.5',
+      props.class,
+    )"
+  >
+    <slot v-bind="slotProps" />
+  </TagsInputRoot>
+</template>
