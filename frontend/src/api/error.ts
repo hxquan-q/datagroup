@@ -1,5 +1,5 @@
 import axios from "axios";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { i18n } from "~/plugins/i18n";
 
 export type ApiErrorKind = "http" | "network" | "timeout" | "canceled" | "unknown";
@@ -149,12 +149,7 @@ export function notifyError(err: unknown, fallback: string): void {
     return;
   }
 
-  ElMessage({
-    type: "error",
-    message,
-    grouping: true,
-    showClose: true,
-    duration: 4500,
-  });
+  // The message doubles as the toast id, so a repeated failure updates the open toast instead of stacking.
+  toast.error(message, { id: message, duration: 4500 });
   apiError.handled = true;
 }

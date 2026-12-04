@@ -11,9 +11,11 @@ const props = withDefaults(defineProps<InputGroupButtonProps>(), {
 </script>
 
 <template>
+  <!-- size null: the group sizes come from inputGroupButtonVariants, not Button's md: heights. -->
   <Button
     :data-size="props.size"
     :variant="props.variant"
+    :size="null"
     :class="cn(inputGroupButtonVariants({ size: props.size }), props.class)"
   >
     <slot />

@@ -240,7 +240,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-workbench);
+  border-radius: var(--radius-panel);
   background: var(--ep-bg-color);
 }
 

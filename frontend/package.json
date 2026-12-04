@@ -49,13 +49,16 @@
     "reka-ui": "^2.12.0",
     "shiki": "4.6.0",
     "tailwind-merge": "^3.7.1",
+    "vee-validate": "^4.15.1",
     "vue": "^3.5.46",
     "vue-codemirror": "^6.1.1",
     "vue-echarts": "^8.3.2",
     "vue-i18n": "^11.4.24",
     "vue-router": "^5.5.3",
+    "vue-sonner": "^2.0.9",
     "vue-stick-to-bottom": "^1.0.1",
-    "vue-stream-markdown": "^2.2.0"
+    "vue-stream-markdown": "^2.2.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.20",

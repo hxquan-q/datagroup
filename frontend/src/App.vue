@@ -8,6 +8,9 @@ import elementZhCn from "element-plus/es/locale/lang/zh-cn";
 import AssistantDock from "~/components/assistant/AssistantDock.vue";
 import BaseHeader from "~/components/layouts/BaseHeader.vue";
 import BaseSide from "~/components/layouts/BaseSide.vue";
+import ConfirmDialogHost from "~/components/common/ConfirmDialogHost.vue";
+import { Toaster } from "~/components/ui/sonner";
+import { isDark } from "~/composables/dark";
 import { useSystemStore } from "~/stores/system";
 import { useAuthStore } from "~/stores/auth";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
@@ -98,6 +101,8 @@ watch(
         </div>
       </div>
     </template>
+    <Toaster :theme="isDark ? 'dark' : 'light'" position="top-center" close-button rich-colors />
+    <ConfirmDialogHost />
   </el-config-provider>
 </template>
 

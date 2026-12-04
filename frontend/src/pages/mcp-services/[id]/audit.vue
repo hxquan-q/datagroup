@@ -7,7 +7,6 @@ import { get } from "~/api/http";
 import type { components } from "~/api/openapi.types";
 import { formatDateTime } from "~/composables/datetime";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
-// eslint-disable-next-line no-restricted-imports -- Audit SQL uses the shared Reka dialog.
 import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
 
 // The detail page passes service props to every tab; this tab reads the route instead.

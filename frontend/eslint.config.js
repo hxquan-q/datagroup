@@ -3,18 +3,12 @@ import { defineConfigWithVueTs, vueTsConfigs } from "@vue/eslint-config-typescri
 import skipFormatting from "@vue/eslint-config-prettier/skip-formatting";
 import autoImport from "./.eslintrc-auto-import.json" with { type: "json" };
 
-// Vendored shadcn-vue / AI Elements sources and generated files are not linted.
+// shadcn-vue / AI Elements sources keep the CLI's code style; they and generated files are not linted.
 const VENDORED = ["src/components/ui/**", "src/components/ai-elements/**"];
 
 const COMPOSABLES_BY_FILE = {
   name: "~/composables",
   message: "Import composables from their own file, e.g. ~/composables/datetime.",
-};
-
-const UI_LAYER = {
-  regex: "(^~/components/ui|/components/ui|^(\\.\\.?/)+ui)(/|$)",
-  message:
-    "components/ui is the vendored shadcn-vue layer for AI Elements. Use Element Plus or components/common instead.",
 };
 
 // Page content is composed from components/common blocks; see design-system.md §6.6.
@@ -92,14 +86,6 @@ export default defineConfigWithVueTs(
     files: ["src/**/*.{ts,tsx,vue}"],
     rules: {
       "no-restricted-imports": ["error", { paths: [COMPOSABLES_BY_FILE] }],
-    },
-  },
-  {
-    name: "app/component-layers",
-    files: ["src/pages/**/*.{ts,tsx,vue}", "src/components/**/*.{ts,tsx,vue}"],
-    rules: {
-      // A later config replaces the rule options of an earlier one, so the paths repeat here.
-      "no-restricted-imports": ["error", { paths: [COMPOSABLES_BY_FILE], patterns: [UI_LAYER] }],
     },
   },
   {

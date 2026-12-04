@@ -31,14 +31,15 @@ src/
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| Vendored | `components/ui/`, `components/ai-elements/` | shadcn-vue and AI Elements sources, used only for the AI chat UI. Update them through the CLI (`components.json`); do not hand-edit. Not auto-registered: import explicitly. |
+| UI | `components/ui/` | shadcn-vue components on Reka UI, restyled to the console tokens: the control and overlay layer for every page. Add new ones through the CLI (`components.json`), then align them with the existing ones (pill buttons, 30/26px desktop controls, `--shadow-overlay`, `useOverlayZIndex`). Not auto-registered: import explicitly. |
+| Vendored | `components/ai-elements/` | AI Elements sources for the chat UI. Update them through the CLI; do not hand-edit. Not auto-registered: import explicitly. |
 | Common | `components/common/`, `components/layouts/` | Cross-feature shells and widgets built on Element Plus (`DataTableShell`, `DetailPageShell`, `SegmentedTabs`, `AuthDialog`, charts, editors) and the app layout. |
 | Feature | `components/<feature>/` | Business components for one domain (`datasource`, `mcp-service`, `subject`, `assistant`). |
 | Page | `pages/` | Route params, data fetching, and page layout. Compose feature and common components. |
 
 Rules:
 
-- Pages and business components use Element Plus or `components/common/` for controls. Importing `components/ui/` is an ESLint error (`no-restricted-imports`); chat views import `components/ai-elements/` explicitly.
+- Pages and business components take controls and overlays from `components/ui/` and page blocks from `components/common/`. Element Plus stays for tables, date pickers, trees, pagination and cascaders; existing Element Plus controls move to `components/ui/` when their page is redesigned. Chat views import `components/ai-elements/` explicitly.
 - The shared console palette and Element Plus `--ep-*` aliases are defined in `styles/tokens.css`. shadcn theme tokens in `styles/tailwind.css` consume those aliases so `ui/` and `ai-elements/` follow the same light and dark palette.
 
 ## Code Organization
@@ -51,7 +52,7 @@ Rules:
 
 - `pnpm lint` runs ESLint (Vue recommended + TypeScript recommended). `pnpm lint:fix` applies autofixes.
 - `pnpm format` / `pnpm format:check` run Prettier: double quotes, semicolons, `printWidth` 100.
-- Vendored components and generated files (`*.d.ts`, `openapi.types.ts`, `.eslintrc-auto-import.json`) are excluded from both.
+- `components/ui/` and `components/ai-elements/` (shadcn style: no semicolons) and generated files (`*.d.ts`, `openapi.types.ts`, `.eslintrc-auto-import.json`) are excluded from both.
 - CI runs `lint` and `format:check` before tests and build.
 
 ## API Layer
@@ -77,9 +78,9 @@ import { get, post, put, del } from './http'
 - Every API call must be wrapped in `try/catch`; in `catch`, call `notifyError(error, t('...'))`
 - Never call `ElMessage.error(t('...'))` for an API failure; it discards the backend code/message
 - Never display `err.message` directly — use `notifyError`, which localizes network/timeout/status fallbacks
-- `notifyError` prefers the backend `message`, appends the backend `code` only for 5xx, and groups identical toasts
+- `notifyError` prefers the backend `message`, appends the backend `code` only for 5xx, and shows it with `toast.error` from `vue-sonner`; identical messages update one toast instead of stacking
 - Silent catches are allowed only for non-critical background/type-ahead loads; state the reason in a comment
-- `ElMessage.error` remains appropriate for non-API failures such as clipboard errors
+- For non-API feedback such as clipboard errors or a saved notice, call `toast` from `vue-sonner` directly (`toast.error`, `toast.success`). Existing `ElMessage` calls move to `toast` when their page is redesigned
 - Non-query async flows such as dialog submissions must still reset loading in `finally` and keep dialogs open on submit failure
 
 **OpenAPI type generation**:
@@ -138,7 +139,7 @@ const visible = computed({
 })
 ```
 
-**Form validation** — always use Element Plus `FormRules`, never write custom validation logic. Form ref typed as `FormInstance`, expose `validate()` / `resetValidation()` via `defineExpose`.
+**Form validation** — new and redesigned forms use vee-validate with a zod schema: `useForm({ validationSchema: toTypedSchema(schema) })` with `toTypedSchema` from `~/lib/form-schema` (`@vee-validate/zod` only supports zod 3), and the `FormField` / `FormItem` / `FormLabel` / `FormControl` / `FormMessage` blocks from `components/ui/form`. Messages come from i18n. Forms still on `el-form` keep Element Plus `FormRules` until their page is redesigned; never write custom validation logic.
 
 **Edit mode** — watch the item prop to populate/reset form:
 ```ts
@@ -186,7 +187,13 @@ const handleDialogSuccess = () => {
 
 ### Delete Confirmation
 
-Always use `ElMessageBox.confirm` with `type: 'warning'`. Check `error !== 'cancel'` before showing error messages.
+Use `confirm()` from `~/composables/confirm`; it resolves `false` on cancel or Escape, so there is no cancel error to filter:
+
+```ts
+if (!(await confirm({ title: t("common.confirmDelete", { name }), tone: "danger" }))) return;
+```
+
+Code still on `ElMessageBox.confirm` keeps its `error !== 'cancel'` guard until its page is redesigned.
 
 ### File-based Routing
 
@@ -247,7 +254,7 @@ export const useXxxStore = defineStore('xxx', () => {
 
 ## Error Handling
 
-Every async operation: try/catch with `console.error` + `ElMessage.error`. Always `finally { loading.value = false }`.
+Every async operation: try/catch with `notifyError` for API failures (see API Layer) or `toast.error` for other failures. Always `finally { loading.value = false }`.
 
 ## Console Logging
 
@@ -267,8 +274,8 @@ Every async operation: try/catch with `console.error` + `ElMessage.error`. Alway
 | I18n | `t('key')` for all user-facing text |
 | Props/Emits | TypeScript interfaces, not runtime option objects |
 | Dialogs | `v-model` with computed get/set |
-| Form validation | Element Plus `FormRules`, no custom validation |
-| Deletion | `ElMessageBox.confirm` + `error !== 'cancel'` guard |
+| Form validation | vee-validate + zod via `toTypedSchema`, no custom validation |
+| Deletion | `confirm({ tone: "danger" })` from `~/composables/confirm` |
 | Pagination | Search resets page to 1 |
 | Composables | Import from the file, never the `~/composables` barrel |
 | Tests | `__tests__/*.test.ts` next to the source |

@@ -1,4 +1,4 @@
-# Vendored component sources, updated through the shadcn-vue / AI Elements CLI
+# shadcn-vue / AI Elements component sources keep the CLI's code style (no semicolons)
 src/components/ui/
 src/components/ai-elements/
 

@@ -1,18 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("element-plus", () => {
-  const message = vi.fn();
-  return {
-    ElMessage: Object.assign(message, {
-      error: vi.fn(),
-      success: vi.fn(),
-      info: vi.fn(),
-      warning: vi.fn(),
-    }),
-  };
-});
+vi.mock("vue-sonner", () => ({ toast: { error: vi.fn() } }));
 
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import en from "~/locales/en";
 import { i18n } from "~/plugins/i18n";
 import {
@@ -23,7 +13,7 @@ import {
   resolveErrorMessage,
 } from "../error";
 
-const messageSpy = vi.mocked(ElMessage);
+const toastError = vi.mocked(toast.error);
 
 function axiosError(overrides: Record<string, any>): Record<string, any> {
   return {
@@ -35,7 +25,7 @@ function axiosError(overrides: Record<string, any>): Record<string, any> {
 }
 
 beforeEach(() => {
-  messageSpy.mockClear();
+  toastError.mockClear();
   i18n.global.setLocaleMessage("en", en);
   i18n.global.locale.value = "en";
 });
@@ -152,12 +142,12 @@ describe("notifyError", () => {
   it("ignores MessageBox cancel/close signals", () => {
     notifyError("cancel", "fallback");
     notifyError("close", "fallback");
-    expect(messageSpy).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
   });
 
   it("ignores cancelled requests", () => {
     notifyError(new ApiError("canceled", 0, "canceled"), "fallback");
-    expect(messageSpy).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
   });
 
   it("ignores errors already shown to the user", () => {
@@ -165,7 +155,7 @@ describe("notifyError", () => {
     error.handled = true;
     notifyError(error, "fallback");
     notifyError({ status: 403, message: "No permission", handled: true }, "fallback");
-    expect(messageSpy).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
   });
 
   it("shows one grouped toast and marks the error handled", () => {
@@ -177,12 +167,9 @@ describe("notifyError", () => {
     notifyError(error, "fallback");
     notifyError(error, "fallback");
 
-    expect(messageSpy).toHaveBeenCalledTimes(1);
-    expect(messageSpy).toHaveBeenCalledWith({
-      type: "error",
-      message: "Service code already exists: demo",
-      grouping: true,
-      showClose: true,
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith("Service code already exists: demo", {
+      id: "Service code already exists: demo",
       duration: 4500,
     });
     expect(isHandledError(error)).toBe(true);
@@ -190,6 +177,6 @@ describe("notifyError", () => {
 
   it("uses the fallback when the error has no message", () => {
     notifyError(null, "fallback");
-    expect(messageSpy).toHaveBeenCalledWith(expect.objectContaining({ message: "fallback" }));
+    expect(toastError).toHaveBeenCalledWith("fallback", expect.anything());
   });
 });

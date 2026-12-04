@@ -14,7 +14,7 @@ XIAOAI is a professional data product, not a marketing site. Use a cool gray can
 4. **Density is contextual**: overview surfaces are spacious; operational tables remain compact but breathable.
 5. **Use the same palette in both themes**: use dark-specific neutral surfaces and accessible blue contrast rather than simple inversion.
 
-Tailwind owns layout, spacing and type; do not build page skeletons with `el-row`, `el-col` or `el-card`, and show read-only facts with `InfoList` instead of `el-descriptions`. ESLint (`vue/no-restricted-html-elements`) rejects all four in `src/pages` and `src/components`. Use Reka UI for new or rebuilt Dialog, Drawer, Popover, Dropdown, Tabs, Tooltip and Command primitives, and Element Plus for heavy data controls (tables, date pickers, trees, pagination and cascaders). CodeMirror, Vue Flow and ECharts should consume shared visual tokens rather than independently introducing a product palette.
+Tailwind owns layout, spacing and type; do not build page skeletons with `el-row`, `el-col` or `el-card`, and show read-only facts with `InfoList` instead of `el-descriptions`. ESLint (`vue/no-restricted-html-elements`) rejects all four in `src/pages` and `src/components`. Build controls and overlays from `components/ui` (shadcn-vue on Reka UI): buttons, inputs, selects, checkboxes, radios, switches, tag and number inputs, forms, dialogs, confirmations, sheets (drawers), popovers, menus, tooltips, empty states and skeletons. Element Plus stays for heavy data controls (tables, date pickers, trees, pagination and cascaders). Tabs use `SegmentedTabs` (§6.5). Pages still on Element Plus controls move over when they are redesigned. CodeMirror, Vue Flow and ECharts should consume shared visual tokens rather than independently introducing a product palette.
 
 ## 2. Application Shell
 
@@ -131,10 +131,11 @@ Spacing uses the Tailwind 4px scale. Typical values:
 
 Shape and elevation:
 
-- Three radii only: `--radius-pill` (999px) for buttons, chips and search fields; `--radius-card` (24px) for object cards; `--radius-control` / `--radius-panel` (12px) for work surfaces, inputs, tables and dialogs. In Tailwind `rounded-xl` maps to `--radius-card`; ESLint rejects `rounded-2xl` and larger, which fall outside the scale.
+- Three radii only: `--radius-pill` (999px) for buttons, chips and search fields; `--radius-card` (24px) for object cards; `--radius-control` / `--radius-panel` (12px) for work surfaces, inputs, tables and dialogs. In Tailwind `rounded-sm` maps to `--radius-control`, `rounded-md` / `rounded-lg` to `--radius-panel` and `rounded-xl` to `--radius-card`; ESLint rejects `rounded-2xl` and larger, which fall outside the scale.
 - Collection pages (home, service cards, subject and data source cards) use object cards: white, 24px radius, `--shadow-card`, `--shadow-card-hover` on hover.
 - Work pages (detail, editor, tree-and-table) use one work surface: 12px radius, 1px hairline, no shadow. Do not nest cards inside it.
 - Overlays use `--shadow-overlay`. Do not use Tailwind `shadow-*` utilities or literal shadows.
+- `components/ui` overlays take their z-index from Element Plus's counter when they open (`useOverlayZIndex` in `lib/overlay.ts`), so mixed Reka and Element Plus stacks layer in opening order. Do not give them `z-*` classes. Inside a Reka dialog, sheet or popover, Element Plus popper controls (date picker, cascader, tree select) need `:teleported="false"`: a teleported panel lands outside the Reka focus trap and, under a modal, cannot take clicks. Keep such controls out of scrolling containers there, which would clip the panel.
 - Motion uses `--xiaoai-motion` and respects `prefers-reduced-motion`.
 - Tables use flat rows with 1px dividers; ESLint rejects `stripe` on `el-table`.
 - Put static sizes in Tailwind classes; ESLint rejects static `style` attributes. Bound `:style` stays for computed sizes and positions.
@@ -173,7 +174,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 - Table surfaces are flat neutral panels with a 1px border and `12px` radius. Do not box a table inside another card.
 - Tables use quiet light-gray headers, horizontal row separators, compact action links, and no zebra striping.
 - Desktop: `14px` table body, data and field rows `40px` (`--table-row-min`), clickable list rows and single-row toolbars `44px` (`--list-row-height`), controls `30px / 26px`. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
-- Loading uses `v-loading`; empty states use `el-empty` with contextual copy.
+- Tables load with `v-loading`; cards and panels with `Skeleton`. Empty states use `Empty` (`components/ui/empty`) with contextual copy and at most one action that fixes the state.
 
 ### 6.5 Detail pages
 
@@ -239,7 +240,7 @@ Use this layout where users pick one object from a large hierarchy and work on i
 - All interactive elements must be reachable and operable by keyboard.
 - Focus rings must remain visible in both themes.
 - Icon-only buttons need `aria-label` or equivalent accessible text.
-- Destructive actions require `ElMessageBox.confirm`.
+- Destructive actions require `confirm({ ..., tone: "danger" })` from `~/composables/confirm`. The dialog focuses Cancel first.
 - Do not communicate status by color alone.
 
 ## 10. Anti-patterns
