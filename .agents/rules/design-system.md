@@ -14,7 +14,7 @@ XIAOAI is a professional data product, not a marketing site. Use a cool gray can
 4. **Density is contextual**: overview surfaces are spacious; operational tables remain compact but breathable.
 5. **Use the same palette in both themes**: use dark-specific neutral surfaces and accessible blue contrast rather than simple inversion.
 
-Tailwind owns layout, spacing and type; do not build page skeletons with `el-row`, `el-col` or `el-card`, and show read-only facts with `InfoList` instead of `el-descriptions`. ESLint (`vue/no-restricted-html-elements`) rejects all four in `src/pages` and `src/components`. Build controls and overlays from `components/ui` (shadcn-vue on Reka UI): buttons, inputs, selects, checkboxes, radios, switches, tag and number inputs, forms, dialogs, confirmations, sheets (drawers), popovers, menus, tooltips, empty states and skeletons. Element Plus stays for heavy data controls (tables, date pickers, trees, pagination and cascaders). Tabs use `SegmentedTabs` (§6.5). Pages still on Element Plus controls move over when they are redesigned. CodeMirror, Vue Flow and ECharts should consume shared visual tokens rather than independently introducing a product palette.
+Tailwind owns layout, spacing and type; do not build page skeletons with `el-row`, `el-col` or `el-card`, and show read-only facts with `InfoList` instead of `el-descriptions`. ESLint (`vue/no-restricted-html-elements`) rejects all four in `src/pages` and `src/components`. Build controls and overlays from `components/ui` (shadcn-vue on Reka UI): buttons, inputs, selects, checkboxes, radios, switches, tag and number inputs, forms, dialogs, confirmations, sheets (drawers), popovers, menus, tooltips, empty states and skeletons. Element Plus stays for heavy data controls (tables, date pickers, trees, pagination and cascaders). Detail and settings pages list their sections in a grouped `SectionNav`; in-panel switches use `SegmentedTabs` (§6.5). Pages still on Element Plus controls move over when they are redesigned. CodeMirror, Vue Flow and ECharts should consume shared visual tokens rather than independently introducing a product palette.
 
 ## 2. Application Shell
 
@@ -34,6 +34,7 @@ Rules:
 - Keep the header and sidebar fixed in the application frame; only `.app-main` scrolls.
 - Sidebar width is `216px` expanded and `72px` collapsed. Persist the collapsed state.
 - Sidebar navigation uses Lucide icons. Labels are hidden when collapsed; every item keeps a `title`.
+- Sidebar order: 问数, 工作台, 数据源, 业务主题, MCP 服务; 设置 (API 密钥, 助手, 网络访问) sits at the bottom with the collapse control. 问数 (`/chat`) always shows the icon rail so the conversation history gets the room.
 - Use the shared focus and selection tokens for active navigation, not gradients.
 - Do not place page content inside extra nested white frames. Pages should sit directly on the canvas.
 - Compose dedicated table pages with `ListPageShell`, `DataTableShell` and the shared toolbar slot. Desktop filters and pagination sit against single dividers, not separate cards; keep mobile wrapping and touch sizing.
@@ -146,14 +147,15 @@ Shape and elevation:
 ### 6.1 Header
 
 - Brand lockup on the left: logo, product name, tagline, and version badge.
-- Actions on the right: theme, locale, help/docs, user menu.
+- Breadcrumbs (`WorkspaceBreadcrumbs`) after the brand on detail pages; below 768px the detail header shows them instead.
+- Actions on the right: platform assistant, theme, locale, help/docs, user menu.
 - Use quiet ghost buttons for icon actions with `aria-label` and `title`.
 
 ### 6.2 Sidebar
 
 - The sidebar is a light neutral navigation rail in light mode and a deep navy rail in dark mode.
 - Hide the workspace caption when the sidebar is an icon rail.
-- Collapse control sits at the bottom and has an accessible label.
+- 设置 and the collapse control sit at the bottom; the control has an accessible label.
 - Icons should remain legible in both expanded and collapsed states.
 
 ### 6.3 Workbench (home)
@@ -179,13 +181,14 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 ### 6.5 Detail pages
 
 - Start with a flat breadcrumb/title/action header directly on the canvas. Do not wrap it in a card.
-- `SegmentedTabs` has two variants. `variant="page"` is page-level navigation: text tabs on a hairline with a 2px blue underline on the active tab. `variant="pill"` (default) is an in-panel switch: a gray pill track with a white active thumb (`--shadow-segment`). Both support arrow-key navigation.
+- Sections are links in a grouped `SectionNav` (11rem column) beside the content inside `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. Below 768px the nav becomes one horizontally scrolling row above the content.
+- `SegmentedTabs` is for in-panel switches: a gray pill track with a white active thumb (`--shadow-segment`); it supports arrow-key navigation.
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
-- MCP service detail tabs: 概览, 服务配置 (a pill switch over basic info, data scope, tools and prompts), 验证调试, 发布与版本, 运行观测, 调用审计. Publishing, release check and rollback live only on 发布与版本, which also owns the page's single primary button; the header carries only enable/disable (`Power`/`PowerOff`). Tool tests use `Play`.
-- Semantic subject workspace tabs: 语义资产, 关系建模, 质量校验, 发布影响, 主题设置; `/subjects/:id` opens 语义资产. Metrics use three columns (object list | definition | release check and services using the metric) with the selection in `?metric=`; edits open the nested metric route. 发布影响 lists each referencing service's live version and draft changes and links to its 发布与版本 tab; publishing itself stays on the service. The header's 运行校验 is the page's single primary button.
+- MCP service detail sections: 概览; 服务配置 (基本信息, 数据范围, Tools, Prompts); 发布与运行 (验证调试, 发布与版本, 运行观测, 调用审计). `/mcp-services/:id` opens 概览. Publishing, release check and rollback live only on 发布与版本, which also owns the page's single primary button; the header carries only enable/disable (`Power`/`PowerOff`). Tool tests use `Play`.
+- Semantic subject workspace sections: 概览; 语义资产 (表, 指标, 术语, 概念, 字典导入); 建模与校验 (关系建模, 质量校验); 发布与设置 (发布影响, 主题设置). `/subjects/:id` opens 概览: asset counts, the validation summary and the services using the subject. Metrics use three columns (object list | definition | release check and services using the metric) with the selection in `?metric=`; edits open the nested metric route. 发布影响 lists each referencing service's live version and draft changes and links to its 发布与版本 tab; publishing itself stays on the service. The header's 运行校验 is the page's single primary button.
 - Release-check lists (MCP 发布与版本, subject 发布影响, metric evidence) share the global `.check-list` / `.check-row` / `.check-lines` / `.check-fix` classes; placeholder and empty states use `.surface-placeholder` / `.surface-empty`.
-- Page-level section navigation (settings, detail pages) is a single `SegmentedTabs variant="page"` rail under the heading. Do not add a second sidebar column or a second page rail inside a tab.
+- Page-level section navigation (settings, detail pages) is one `SectionNav`. Do not add a second section nav or a page-level tab rail inside a section.
 
 ### 6.6 Page building blocks
 

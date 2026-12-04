@@ -112,7 +112,8 @@ backend/src/main/java/com/dati/semantic/
 ```
 frontend/src/pages/subjects/
 ├── index.vue         # 主题列表页（搜索、创建、分页）
-└── [id].vue          # 主题详情页（基本信息/表管理/术语管理 三标签页）
+├── [id].vue          # 主题详情页外壳（标题、左侧分组导航）
+└── [id]/            # 各分区子路由（index.vue 为默认概览）
 ```
 
 ### 核心组件

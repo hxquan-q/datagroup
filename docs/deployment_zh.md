@@ -83,7 +83,7 @@ docker compose up -d --build
 
 4. **MCP 公网入口（nginx HTTPS）**
 
-   在 `.env` 设置 `MCP_ENDPOINT_BASE_URL=https://mcp.example.com`。如果 MCP 客户端会发送 `Origin`，在 `MCP_ALLOWED_ORIGINS` 中填入实际可信来源（完整 origin，逗号分隔）。管理员在「系统设置 → 网络与访问」保存的对外基础地址优先；预期访问范围不更改监听、端口或防火墙。
+   在 `.env` 设置 `MCP_ENDPOINT_BASE_URL=https://mcp.example.com`。如果 MCP 客户端会发送 `Origin`，在 `MCP_ALLOWED_ORIGINS` 中填入实际可信来源（完整 origin，逗号分隔）。管理员在「设置 → 网络访问」保存的对外基础地址优先；预期访问范围不更改监听、端口或防火墙。
 
    下例假定 nginx 与 Docker 宿主机在同一台机器。用防火墙或端口绑定限制 `8085` 和 Elasticsearch 端口，不直接暴露到公网。配置 DNS 和有效证书后，仅代理 MCP 路由：
 

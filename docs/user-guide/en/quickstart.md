@@ -14,7 +14,7 @@ XIAOAI natively provides the official **`dati-ops`** operational skill compliant
 
 Before using `dati-ops`, obtain an API Key and ideally export it as an environment variable:
 
-1. **Generate API Key**: Log in to XIAOAI, click **User Avatar → API Keys** in the top right, and click **Create API Key**. Administrators can also manage keys in **System Settings → API Keys**. A key is shown only once when it is created, so save it right away;
+1. **Generate API Key**: Log in to XIAOAI, click **User Avatar → API Keys** in the top right, and click **Create API Key**. You can also manage keys under **Settings → API Keys** at the bottom of the left navigation. A key is shown only once when it is created, so save it right away;
 2. **Configure Connection (Recommended)**: Export the environment variables in your terminal or shell profile (`~/.zshrc`, `~/.bashrc`, or workspace `.env`):
    ```bash
    export XIAOAI_BASE_URL="http://localhost:8085"  # XIAOAI URL; default port 8085, use your actual address if the port was changed
@@ -61,9 +61,9 @@ Open a table's **Columns**, switch to the **Value Matching** tab of an enum colu
 Open **Data Subjects** in the left navigation and click **New Subject**:
 
 1. **Create Subject**: Select the associated data source, enter the subject name (e.g., "E-Commerce Analytics", "Financial Reconciliation"), and write a description;
-2. **Add Tables (Narrow Down Scope)**: On the subject detail page, open the **Linked Tables** tab and click **Add Table** to select only the core business tables relevant to this subject (e.g., selecting only `orders` and `order_items`);
-3. **Define Terms & Relations**: Open the **Business Terms** tab, click **Add Term**, enter business terms or metrics (e.g., `GMV`, `Average Order Value`, `Active Users`), and link them to tables or specific fields (so matching terms return relevant schemas);
-4. **Define Metrics & Table Relations (as needed)**: Define metric logic under **Metrics** for `query_metric` and `inspect_metric`, declare joins under **Table Relations**, and keep regression cases under **Validation Cases** so they can run before publishing.
+2. **Add Tables (Narrow Down Scope)**: On the subject detail page, open **Tables** under **Semantic assets** in the left navigation and click **Add Table** to select only the core business tables relevant to this subject (e.g., selecting only `orders` and `order_items`);
+3. **Define Terms & Relations**: Open **Terms**, click **Add Term**, enter business terms or metrics (e.g., `GMV`, `Average Order Value`, `Active Users`), and link them to tables or specific fields (so matching terms return relevant schemas);
+4. **Define Metrics & Table Relations (as needed)**: Define metric logic under **Metrics** for `query_metric` and `inspect_metric`; under **Modeling & checks**, declare joins in **Relationships** and keep regression cases in **Quality checks** so they can run before publishing.
 
 ::: tip Core Concept: Why use subjects for "table scoping" and "semantic modeling"?
 - **Precise Table Scoping**: An enterprise data source typically contains dozens or hundreds of tables (logs, system tables, sensitive tables). Exposing the entire database directly to an LLM consumes massive Prompt Tokens and leads to table-selection hallucinations. Subjects narrow down the scope to only the tables needed for a specific analytics domain, saving cost and increasing accuracy;
