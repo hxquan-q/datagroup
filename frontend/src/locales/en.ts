@@ -791,7 +791,6 @@ export default {
     graphView: "Graph",
     tableView: "Table",
     confirmedOnly: "Confirmed only",
-    graphLegend: "Legend",
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
     resetView: "Reset view",

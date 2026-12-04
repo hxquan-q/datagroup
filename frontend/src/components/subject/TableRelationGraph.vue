@@ -73,12 +73,9 @@ function confirmBatch() {
 <template>
   <div class="flex flex-col gap-4" v-loading="loading ?? false">
     <div
-      class="flex flex-col gap-3 rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] px-4 py-3 xl:flex-row xl:items-center xl:justify-between"
+      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] px-4 py-3"
     >
       <div class="flex flex-wrap items-center gap-4 text-xs text-[var(--ep-text-color-secondary)]">
-        <span class="font-medium text-[var(--ep-text-color-primary)]">{{
-          t("relation.graphLegend")
-        }}</span>
         <span class="inline-flex items-center gap-1.5"
           ><i class="h-2.5 w-2.5 rounded-full bg-[var(--chart-teal)]"></i
           >{{ t("relation.graphKind.physical") }} {{ stats.physical }}</span
@@ -92,14 +89,14 @@ function confirmBatch() {
           >{{ t("relation.graphKind.confirmed") }} {{ stats.confirmed }}</span
         >
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="relation-toolbar-actions flex flex-wrap items-center gap-2">
         <el-input
           v-model="searchQuery"
           size="small"
           clearable
           :prefix-icon="Search"
           :placeholder="t('relation.searchTables')"
-          class="w-56"
+          class="!w-48"
         />
         <el-button
           size="small"
@@ -284,6 +281,10 @@ function confirmBatch() {
 <style scoped>
 .relation-canvas {
   background: var(--surface-canvas);
+}
+
+.relation-toolbar-actions :deep(.ep-button + .ep-button) {
+  margin-left: 0;
 }
 .relation-flow {
   min-height: 620px;
