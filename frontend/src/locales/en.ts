@@ -380,11 +380,24 @@ export default {
   subjectWorkspace: {
     noMatches: "No matching objects",
     tabs: {
+      overview: "Overview",
       assets: "Semantic assets",
       relations: "Relationships",
       validation: "Quality checks",
       impact: "Release impact",
       settings: "Settings",
+    },
+    groups: {
+      modeling: "Modeling & checks",
+      release: "Release & settings",
+    },
+    sectionsLabel: "Subject sections",
+    overview: {
+      viewAll: "View all",
+      validationEnabled: "Enabled cases",
+      validationChecked: "Run",
+      validationPassed: "Passed",
+      validationPending: "Not run",
     },
     assets: {
       tables: "Tables",
@@ -1395,6 +1408,10 @@ export default {
       audit: "Call audit",
       playground: "Debug",
     },
+    groups: {
+      release: "Release & operations",
+    },
+    sectionsLabel: "Service sections",
     audit: {
       tool: "Tool",
       status: "Status",

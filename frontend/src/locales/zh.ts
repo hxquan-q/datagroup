@@ -377,11 +377,24 @@ export default {
   subjectWorkspace: {
     noMatches: "没有匹配的对象",
     tabs: {
+      overview: "概览",
       assets: "语义资产",
       relations: "关系建模",
       validation: "质量校验",
       impact: "发布影响",
       settings: "主题设置",
+    },
+    groups: {
+      modeling: "建模与校验",
+      release: "发布与设置",
+    },
+    sectionsLabel: "主题导航",
+    overview: {
+      viewAll: "查看全部",
+      validationEnabled: "启用样例",
+      validationChecked: "已运行",
+      validationPassed: "通过",
+      validationPending: "待运行",
     },
     assets: {
       tables: "表",
@@ -1347,6 +1360,10 @@ export default {
       audit: "调用审计",
       playground: "验证调试",
     },
+    groups: {
+      release: "发布与运行",
+    },
+    sectionsLabel: "服务导航",
     audit: {
       tool: "工具",
       status: "状态",
