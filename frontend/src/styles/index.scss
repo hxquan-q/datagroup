@@ -418,6 +418,26 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 }
 
 /* ============ Page Layout ============ */
+/* Detail and settings pages: grouped section links (SectionNav) beside the content. */
+.section-layout {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 24px;
+
+  > .section-nav {
+    overflow-y: auto;
+  }
+
+  @media (width < 768px) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
 .list-page {
   display: flex;
   width: min(var(--xiaoai-page-max), 100%);
