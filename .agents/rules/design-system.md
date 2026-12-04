@@ -176,7 +176,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 - `SegmentedTabs` has two variants. `variant="page"` is page-level navigation: text tabs on a hairline with a 2px blue underline on the active tab. `variant="pill"` (default) is an in-panel switch: a gray pill track with a white active thumb (`--shadow-segment`). Both support arrow-key navigation.
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
-- MCP detail actions are semantically distinct: publish uses `Rocket`, test uses `Play`, enable/disable use `Power`/`PowerOff`.
+- MCP service detail tabs: 概览, 服务配置 (a pill switch over basic info, data scope, tools and prompts), 验证调试, 发布与版本, 运行观测, 调用审计. Publishing, release check and rollback live only on 发布与版本, which also owns the page's single primary button; the header carries only enable/disable (`Power`/`PowerOff`). Tool tests use `Play`.
 - Page-level section navigation (settings, detail pages) is a single `SegmentedTabs variant="page"` rail under the heading. Do not add a second sidebar column or a second page rail inside a tab.
 
 ### 6.6 Page building blocks

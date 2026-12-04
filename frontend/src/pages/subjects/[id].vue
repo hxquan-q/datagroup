@@ -94,8 +94,11 @@ function resetForm(s: SubjectVO) {
   newAlias.value = "";
 }
 
-const activeTab = useDetailTabs("/subjects", isDirty, () => {
-  if (subject.value) resetForm(subject.value);
+const activeTab = useDetailTabs("/subjects", {
+  dirty: isDirty,
+  discard: () => {
+    if (subject.value) resetForm(subject.value);
+  },
 });
 
 let subjectRequest = 0;

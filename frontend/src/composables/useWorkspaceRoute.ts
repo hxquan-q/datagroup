@@ -9,8 +9,9 @@ import type {
 import { ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 
-export const detailTabPath = (base: string, tab: string) =>
-  tab === "basic" ? base : `${base}/${tab}`;
+/** The index tab lives at the detail path itself; every other tab is a child segment. */
+export const detailTabPath = (base: string, tab: string, indexTab = "basic") =>
+  tab === indexTab ? base : `${base}/${tab}`;
 
 export function workspaceListLocation(path: string, query: LocationQuery): RouteLocationRaw {
   return { path, query: { q: query.q, status: query.status, page: query.page, size: query.size } };
@@ -77,9 +78,14 @@ export function useDirtySnapshot(source: () => unknown) {
 
 export function useDetailTabs(
   collection: string,
-  dirty: Readonly<Ref<boolean>>,
-  discard: () => void,
+  options: {
+    indexTab?: string;
+    /** Unsaved edits owned by the detail page itself; child tabs guard their own forms. */
+    dirty?: Readonly<Ref<boolean>>;
+    discard?: () => void;
+  } = {},
 ) {
+  const { indexTab = "basic", dirty, discard } = options;
   const route = useRoute();
   const router = useRouter();
   const base = computed(() => {
@@ -87,19 +93,21 @@ export function useDetailTabs(
     return `${collection}/${encodeURIComponent(typeof id === "string" ? id : "")}`;
   });
   const tab = computed({
-    get: () => route.path.split("/").filter(Boolean)[2] ?? "basic",
+    get: () => route.path.split("/").filter(Boolean)[2] ?? indexTab,
     set: (value: string) => {
-      const path = detailTabPath(base.value, value);
+      const path = detailTabPath(base.value, value, indexTab);
       if (path !== route.path) void router.push({ path, query: route.query });
     },
   });
-  useLeaveGuard(dirty);
-  watch(
-    () => route.path,
-    () => {
-      if (dirty.value) discard();
-    },
-  );
+  if (dirty) {
+    useLeaveGuard(dirty);
+    watch(
+      () => route.path,
+      () => {
+        if (dirty.value) discard?.();
+      },
+    );
+  }
 
   return tab;
 }

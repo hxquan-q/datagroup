@@ -27,6 +27,13 @@ export const mcpUsageKeys = {
   ) => [...mcpUsageKeys.all, "logs", serviceId, { page, size, toolName, success }] as const,
 };
 
+/** Reads of the release tab; publish and rollback invalidate the whole prefix. */
+export const mcpReleaseKeys = {
+  all: ["mcp-release"] as const,
+  check: (serviceId: string) => [...mcpReleaseKeys.all, "check", serviceId] as const,
+  snapshots: (serviceId: string) => [...mcpReleaseKeys.all, "snapshots", serviceId] as const,
+};
+
 export const relationColumnKeys = {
   all: ["relation-columns"] as const,
   subject: (subjectId: string) => [...relationColumnKeys.all, subjectId] as const,

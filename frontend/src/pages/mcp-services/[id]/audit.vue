@@ -10,6 +10,8 @@ import SqlViewer from "~/components/common/editors/SqlViewer.vue";
 // eslint-disable-next-line no-restricted-imports -- Audit SQL uses the shared Reka dialog.
 import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
 
+// The detail page passes service props to every tab; this tab reads the route instead.
+defineOptions({ inheritAttrs: false });
 const route = useRoute("/mcp-services/[id]/audit");
 const { t, te } = useI18n();
 const page = ref(1);

@@ -66,8 +66,7 @@ watch([chooserOpen, () => props.subjectId], ([open, subject], previous, onCleanu
 
 async function openService(service: McpServiceVO) {
   const failure = await router.push({
-    path: `/mcp-services/${encodeURIComponent(service.id)}`,
-    query: { publish: "1" },
+    path: `/mcp-services/${encodeURIComponent(service.id)}/version`,
   });
   if (!failure) chooserOpen.value = false;
 }

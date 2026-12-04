@@ -86,6 +86,7 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<true> },
       { id: ParamValue<false> },
       | '/mcp-services/[id]/audit'
+      | '/mcp-services/[id]/basic'
       | '/mcp-services/[id]/playground'
       | '/mcp-services/[id]/prompts'
       | '/mcp-services/[id]/scope'
@@ -96,6 +97,13 @@ declare module 'vue-router/auto-routes' {
     '/mcp-services/[id]/audit': RouteRecordInfo<
       '/mcp-services/[id]/audit',
       '/mcp-services/:id/audit',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/mcp-services/[id]/basic': RouteRecordInfo<
+      '/mcp-services/[id]/basic',
+      '/mcp-services/:id/basic',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
       | never
@@ -375,6 +383,7 @@ declare module 'vue-router/auto-routes' {
       routes:
         | '/mcp-services/[id]'
         | '/mcp-services/[id]/audit'
+        | '/mcp-services/[id]/basic'
         | '/mcp-services/[id]/playground'
         | '/mcp-services/[id]/prompts'
         | '/mcp-services/[id]/scope'
@@ -389,6 +398,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/mcp-services/[id]/audit.vue': {
       routes:
         | '/mcp-services/[id]/audit'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/mcp-services/[id]/basic.vue': {
+      routes:
+        | '/mcp-services/[id]/basic'
       views:
         | never
       pathParamNames:

@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+import type { McpServiceDiffVO } from "~/api/mcp-service";
+import { buildDraftChanges, buildReleaseChecks } from "../useServiceRelease";
+
+const unchanged: McpServiceDiffVO = {
+  has_changes: false,
+  modified_components: [],
+  basic_info_changed: false,
+  data_scope_changed: false,
+  tools_changed: false,
+  prompts_changed: false,
+  added_tools: [],
+  modified_tools: [],
+  deleted_tools: [],
+  added_prompts: [],
+  modified_prompts: [],
+  deleted_prompts: [],
+};
+
+describe("buildDraftChanges", () => {
+  it("lists named edits per object and other components as one row", () => {
+    const rows = buildDraftChanges({
+      ...unchanged,
+      has_changes: true,
+      modified_components: ["TOOLS", "TABLE_RELATIONS"],
+      basic_info_changed: true,
+      tools_changed: true,
+      added_tools: ["query_sales"],
+      deleted_tools: ["old_tool"],
+    });
+    expect(rows.map(({ component, name, kind, tab }) => ({ component, name, kind, tab }))).toEqual([
+      { component: "TOOLS", name: "query_sales", kind: "added", tab: "tools" },
+      { component: "TOOLS", name: "old_tool", kind: "deleted", tab: "tools" },
+      { component: "TABLE_RELATIONS", name: undefined, kind: "modified", tab: undefined },
+      { component: "BASIC_INFO", name: undefined, kind: "modified", tab: "basic" },
+    ]);
+  });
+
+  it("drops the initial-release marker and returns nothing without changes", () => {
+    expect(
+      buildDraftChanges({
+        ...unchanged,
+        has_changes: true,
+        modified_components: ["INITIAL_RELEASE"],
+      }),
+    ).toEqual([]);
+    expect(buildDraftChanges(unchanged)).toEqual([]);
+    expect(buildDraftChanges(null)).toEqual([]);
+  });
+});
+
+describe("buildReleaseChecks", () => {
+  it("counts stale validations once and keeps warnings from blocking", () => {
+    const rows = buildReleaseChecks({
+      scopeEmpty: false,
+      writeTools: 1,
+      subjects: [
+        {
+          subjectId: "s1",
+          check: {
+            blockers: [
+              { code: "VALIDATION_FAILED", message: "a: failed" },
+              { code: "VALIDATION_FAILED", message: "b: stale" },
+              { code: "DANGLING_RELATION", message: "r1" },
+            ],
+            warnings: [
+              { code: "VALIDATION_STALE", message: "b" },
+              { code: "TIME_WINDOW_MISSING", message: "t1" },
+              { code: "ONTOLOGY_NEW_RULE", message: "server text" },
+            ],
+          },
+        },
+        {
+          subjectId: "s2",
+          check: { blockers: [{ code: "DANGLING_RELATION", message: "r2" }], warnings: [] },
+        },
+      ],
+    });
+    const byKey = Object.fromEntries(rows.map((row) => [row.key, row]));
+
+    expect(rows.map((row) => row.key)).toEqual([
+      "scope",
+      "metrics",
+      "ontology",
+      "validation",
+      "tools",
+    ]);
+    expect(byKey.scope).toMatchObject({
+      blockers: 2,
+      warnings: 0,
+      lines: [{ code: "DANGLING_RELATION", count: 2, blocking: true, subjectId: "s1" }],
+    });
+    expect(byKey.validation).toMatchObject({
+      blockers: 2,
+      lines: [
+        { code: "VALIDATION_FAILED", count: 1, blocking: true },
+        { code: "VALIDATION_STALE", count: 1, blocking: true },
+      ],
+    });
+    expect(byKey.metrics).toMatchObject({ blockers: 0, warnings: 1 });
+    expect(byKey.ontology.lines).toEqual([
+      {
+        code: "ONTOLOGY_NEW_RULE",
+        count: 1,
+        blocking: false,
+        message: "server text",
+        subjectId: "s1",
+      },
+    ]);
+    expect(byKey.tools).toMatchObject({ blockers: 0, warnings: 1 });
+  });
+
+  it("blocks an empty scope and reports unknown codes under other", () => {
+    const rows = buildReleaseChecks({
+      scopeEmpty: true,
+      writeTools: 0,
+      subjects: [
+        {
+          subjectId: "s1",
+          check: { blockers: [{ code: "NEW_GATE", message: "server text" }], warnings: [] },
+        },
+      ],
+    });
+    expect(rows.find((row) => row.key === "scope")?.blockers).toBe(1);
+    expect(rows.find((row) => row.key === "tools")).toMatchObject({ blockers: 0, warnings: 0 });
+    expect(rows.find((row) => row.key === "other")?.lines).toEqual([
+      { code: "NEW_GATE", count: 1, blocking: true, message: "server text", subjectId: "s1" },
+    ]);
+  });
+});

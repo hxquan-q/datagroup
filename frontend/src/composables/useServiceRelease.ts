@@ -1,0 +1,211 @@
+import { getDataScope, type McpServiceDiffVO } from "~/api/mcp-service";
+import { listTools } from "~/api/mcp-tool";
+import { getSubjectPublishCheck, type PublishCheck } from "~/api/validation-case";
+
+export type DraftChangeKind = "added" | "modified" | "deleted";
+
+/** One row of the pending-changes table; `tab` is the config tab where the object is edited. */
+export interface DraftChange {
+  key: string;
+  component: string;
+  name?: string;
+  kind: DraftChangeKind;
+  tab?: "basic" | "scope" | "tools" | "prompts";
+}
+
+const COMPONENT_TABS: Partial<Record<string, DraftChange["tab"]>> = {
+  BASIC_INFO: "basic",
+  DATA_SCOPE: "scope",
+  TOOLS: "tools",
+  PROMPTS: "prompts",
+};
+
+/** Lists draft changes the way countDraftChanges counts them: one row per named object, else one per component. */
+export function buildDraftChanges(diff: McpServiceDiffVO | null): DraftChange[] {
+  if (!diff?.has_changes) return [];
+  const rows: DraftChange[] = [];
+  const named = (component: string, lists: Record<DraftChangeKind, string[] | undefined>) => {
+    for (const kind of ["added", "modified", "deleted"] as const) {
+      for (const name of lists[kind] ?? []) {
+        rows.push({
+          key: `${component}-${kind}-${name}`,
+          component,
+          name,
+          kind,
+          tab: COMPONENT_TABS[component],
+        });
+      }
+    }
+  };
+  const listed: Record<string, Record<DraftChangeKind, string[] | undefined>> = {
+    TOOLS: { added: diff.added_tools, modified: diff.modified_tools, deleted: diff.deleted_tools },
+    METRICS: {
+      added: diff.added_metrics,
+      modified: diff.modified_metrics,
+      deleted: diff.deleted_metrics,
+    },
+    PROMPTS: {
+      added: diff.added_prompts,
+      modified: diff.modified_prompts,
+      deleted: diff.deleted_prompts,
+    },
+  };
+  const components = new Set(diff.modified_components);
+  if (diff.basic_info_changed) components.add("BASIC_INFO");
+  if (diff.data_scope_changed) components.add("DATA_SCOPE");
+  if (diff.tools_changed) components.add("TOOLS");
+  if (diff.metrics_changed) components.add("METRICS");
+  if (diff.prompts_changed) components.add("PROMPTS");
+  components.delete("INITIAL_RELEASE");
+  for (const component of components) {
+    const before = rows.length;
+    if (listed[component]) named(component, listed[component]);
+    if (rows.length === before) {
+      rows.push({ key: component, component, kind: "modified", tab: COMPONENT_TABS[component] });
+    }
+  }
+  return rows;
+}
+
+export type ReleaseCheckKey = "scope" | "metrics" | "ontology" | "validation" | "tools" | "other";
+
+export interface ReleaseIssueLine {
+  code: string;
+  count: number;
+  blocking: boolean;
+  /** Server text, kept only for codes the console has no label for. */
+  message?: string;
+  /** First subject reporting this issue, for the fix link. */
+  subjectId?: string;
+}
+
+export interface ReleaseCheckRow {
+  key: ReleaseCheckKey;
+  blockers: number;
+  warnings: number;
+  lines: ReleaseIssueLine[];
+}
+
+export interface SubjectReleaseCheck {
+  subjectId: string;
+  check: PublishCheck;
+}
+
+/** Issue codes of SubjectPublishGate plus the two service-level checks, by check row. */
+const ROW_BY_CODE: Record<string, ReleaseCheckKey> = {
+  SCOPE_EMPTY: "scope",
+  MISSING_TABLE: "scope",
+  DANGLING_RELATION: "scope",
+  METRIC_TABLE_OUT_OF_SCOPE: "metrics",
+  INVALID_METRIC_SQL: "metrics",
+  FIRST_PASS_DIALECT_UNSUPPORTED: "metrics",
+  METRIC_DESCRIPTION_MISSING: "metrics",
+  TIME_WINDOW_MISSING: "metrics",
+  ONTOLOGY_MAPPING_INVALID: "ontology",
+  ONTOLOGY_RELATION_INVALID: "ontology",
+  ONTOLOGY_CARDINALITY_UNKNOWN: "ontology",
+  ONTOLOGY_CARDINALITY_CONFLICT: "ontology",
+  ONTOLOGY_METRIC_FACT_MISMATCH: "ontology",
+  ONTOLOGY_DIMENSION_UNMAPPED: "ontology",
+  VALIDATION_FAILED: "validation",
+  VALIDATION_STALE: "validation",
+  VALIDATION_ACCESS_REQUIRED: "validation",
+  WRITE_TOOLS_ENABLED: "tools",
+};
+
+const rowOf = (code: string): ReleaseCheckKey =>
+  ROW_BY_CODE[code] ?? (code.startsWith("ONTOLOGY_") ? "ontology" : "other");
+
+const WRITE_TOOL_TYPES = new Set(["UPDATE_TABLE_INFO", "UPDATE_COLUMN_INFO", "UPSERT_TERM"]);
+
+/**
+ * Groups the server publish gate of every subject in scope into the rows of the release check.
+ * Blockers are exactly what POST /publish rejects; warnings never block.
+ */
+export function buildReleaseChecks(input: {
+  scopeEmpty: boolean;
+  writeTools: number;
+  subjects: SubjectReleaseCheck[];
+}): ReleaseCheckRow[] {
+  const order: ReleaseCheckKey[] = ["scope", "metrics", "ontology", "validation", "tools", "other"];
+  const rows = new Map(
+    order.map((key) => [key, { key, blockers: 0, warnings: 0, lines: [] } as ReleaseCheckRow]),
+  );
+  const add = (line: ReleaseIssueLine) => {
+    if (line.count <= 0) return;
+    const row = rows.get(rowOf(line.code))!;
+    if (line.blocking) row.blockers += line.count;
+    else row.warnings += line.count;
+    const same = row.lines.find(
+      (item) =>
+        item.code === line.code && item.blocking === line.blocking && item.message === line.message,
+    );
+    if (same) same.count += line.count;
+    else row.lines.push({ ...line });
+  };
+
+  if (input.scopeEmpty) add({ code: "SCOPE_EMPTY", count: 1, blocking: true });
+  add({ code: "WRITE_TOOLS_ENABLED", count: input.writeTools, blocking: false });
+
+  for (const { subjectId, check } of input.subjects) {
+    // A stale validation appears as a VALIDATION_FAILED blocker and again as a VALIDATION_STALE warning.
+    const stale = check.warnings.filter((issue) => issue.code === "VALIDATION_STALE").length;
+    const failed = check.blockers.filter((issue) => issue.code === "VALIDATION_FAILED").length;
+    add({ code: "VALIDATION_FAILED", count: failed - stale, blocking: true, subjectId });
+    add({ code: "VALIDATION_STALE", count: stale, blocking: true, subjectId });
+    for (const [issues, blocking] of [
+      [check.blockers, true],
+      [check.warnings, false],
+    ] as const) {
+      for (const issue of issues) {
+        if (issue.code === "VALIDATION_FAILED" || issue.code === "VALIDATION_STALE") continue;
+        add({
+          code: issue.code,
+          count: 1,
+          blocking,
+          message: issue.code in ROW_BY_CODE ? undefined : issue.message,
+          subjectId,
+        });
+      }
+    }
+  }
+  return order
+    .map((key) => rows.get(key)!)
+    .filter((row) => row.key !== "other" || row.lines.length);
+}
+
+export interface ServiceReleaseCheck {
+  subjectIds: string[];
+  rows: ReleaseCheckRow[];
+  blockers: number;
+}
+
+export async function loadServiceReleaseCheck(
+  serviceId: string,
+  signal?: AbortSignal,
+): Promise<ServiceReleaseCheck> {
+  const [scope, tools] = await Promise.all([
+    getDataScope(serviceId, signal),
+    listTools(serviceId, signal),
+  ]);
+  const items = scope.items ?? [];
+  const subjectIds = [
+    ...new Set(
+      items.filter((item) => item.scope_type === "SUBJECT").map((item) => item.reference_id),
+    ),
+  ];
+  const subjects = await Promise.all(
+    subjectIds.map(async (subjectId) => ({
+      subjectId,
+      check: await getSubjectPublishCheck(subjectId, signal),
+    })),
+  );
+  const rows = buildReleaseChecks({
+    scopeEmpty: items.length === 0,
+    writeTools: tools.prebuilt.filter(
+      (tool) => tool.enabled && WRITE_TOOL_TYPES.has(tool.tool_type),
+    ).length,
+    subjects,
+  });
+  return { subjectIds, rows, blockers: rows.reduce((sum, row) => sum + row.blockers, 0) };
+}

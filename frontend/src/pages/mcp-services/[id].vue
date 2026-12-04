@@ -5,34 +5,34 @@ meta:
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { Power, PowerOff, Rocket } from "@lucide/vue";
+import { ChevronRight, Power, PowerOff } from "@lucide/vue";
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
 import {
   disableMcpService,
   enableMcpService,
   getMcpService,
   getMcpServiceDiff,
-  publishMcpService,
-  updateMcpService,
 } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { listPrompts } from "~/api/mcp-prompt";
-import DiffSummaryList from "~/components/mcp-service/DiffSummaryList.vue";
-import PublishHealthCheck from "~/components/mcp-service/PublishHealthCheck.vue";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { useRecordVisit } from "~/composables/useRecentVisits";
+import { countDraftChanges } from "~/composables/useSubjectWorkbench";
+import { formatDateTime } from "~/composables/datetime";
 import { assistantAccess } from "~/api/assistantChat";
 import { useAuthStore } from "~/stores/auth";
+import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 
+const CONFIG_TABS = ["basic", "scope", "tools", "prompts"];
+
 const { t } = useI18n();
 const route = useRoute("/mcp-services/[id]");
-const router = useRouter();
 const auth = useAuthStore();
 const admin = ref(false);
 void assistantAccess()
@@ -44,31 +44,34 @@ const canReadAudit = computed(
 
 const serviceId = route.params.id;
 const loading = ref(false);
-const saving = ref(false);
 const service = ref<McpServiceVO | null>(null);
 useRecordVisit("mcp-service", serviceId, () => service.value?.name);
 const diff = ref<McpServiceDiffVO | null>(null);
-const publishing = ref(false);
 const statusChanging = ref(false);
-const publishDialogVisible = ref(false);
-const releaseNote = ref("");
-
-const formData = ref({
-  name: "",
-  description: "",
-});
-
 const promptCount = ref(0);
 
+const segment = useDetailTabs("/mcp-services", { indexTab: "overview" });
+const activeTab = computed({
+  get: () => (CONFIG_TABS.includes(segment.value) ? "config" : segment.value),
+  set: (value: string) => {
+    segment.value = value === "config" ? "basic" : value;
+  },
+});
+
 const tabs = computed(() => [
+  { key: "overview", label: t("mcpService.tab.overview") },
+  { key: "config", label: t("mcpService.tab.config") },
+  { key: "playground", label: t("mcpService.tab.playground") },
+  { key: "version", label: t("mcpService.tab.version") },
+  { key: "stats", label: t("mcpService.tab.usageStats") },
+  ...(canReadAudit.value ? [{ key: "audit", label: t("mcpService.tab.audit") }] : []),
+]);
+
+const configTabs = computed(() => [
   { key: "basic", label: t("mcpService.tab.basic") },
   { key: "scope", label: t("mcpService.tab.dataScope") },
   { key: "tools", label: t("mcpService.tab.tools"), badge: service.value?.tool_count ?? 0 },
   { key: "prompts", label: t("mcpService.tab.prompts"), badge: promptCount.value },
-  { key: "version", label: t("mcpService.tab.version") },
-  { key: "stats", label: t("mcpService.tab.usageStats") },
-  ...(canReadAudit.value ? [{ key: "audit", label: t("mcpService.tab.audit") }] : []),
-  { key: "playground", label: t("mcpService.tab.playground") },
 ]);
 
 const breadcrumbs = computed(() => [
@@ -95,7 +98,32 @@ const statusTone = (status?: string): StatusTone => {
   return "neutral";
 };
 
-const serviceFacts = computed<InfoListItem[]>(() => [
+const versionText = computed(() =>
+  service.value?.active_version_number
+    ? `v${service.value.active_version_number}`
+    : t("mcpService.notPublished"),
+);
+
+const draftText = computed(() => {
+  if (!diff.value) return "–";
+  if (!service.value?.active_version_number) return t("mcpService.release.firstRelease");
+  return diff.value.has_changes
+    ? t("mcpService.draftCount", { count: countDraftChanges(diff.value) })
+    : t("mcpService.noDraftChanges");
+});
+
+const headerFacts = computed<HeaderFact[]>(() => [
+  { key: "version", label: t("mcpService.facts.activeVersion"), value: versionText.value },
+  { key: "draft", label: t("mcpService.facts.draft"), value: draftText.value },
+  {
+    key: "endpoint",
+    label: t("mcpService.facts.endpoint"),
+    value: service.value?.endpoint_path ? `POST ${service.value.endpoint_path}` : "–",
+    mono: true,
+  },
+]);
+
+const overviewFacts = computed<InfoListItem[]>(() => [
   {
     key: "code",
     label: t("mcpService.serviceCodeWithFormat"),
@@ -110,66 +138,25 @@ const serviceFacts = computed<InfoListItem[]>(() => [
     mono: true,
     copyable: true,
   },
+  { key: "status", label: t("mcpService.status.label") },
+  { key: "version", label: t("mcpService.facts.activeVersion"), value: versionText.value },
+  { key: "draft", label: t("mcpService.overview.draftChanges") },
+  { key: "tools", label: t("mcpService.toolCount"), value: service.value?.tool_count ?? 0 },
+  { key: "prompts", label: t("mcpService.overview.promptCount"), value: promptCount.value },
+  {
+    key: "updated",
+    label: t("mcpService.overview.updatedAt"),
+    value: service.value?.updated_at ? formatDateTime(service.value.updated_at) : null,
+  },
 ]);
 
-const isDirty = computed(
-  () =>
-    !!service.value &&
-    (formData.value.name !== service.value.name ||
-      formData.value.description.trim() !== (service.value.description || "")),
-);
-
-const activeTab = useDetailTabs("/mcp-services", isDirty, () => {
-  if (service.value) {
-    formData.value = { name: service.value.name, description: service.value.description || "" };
-  }
-});
-
-const diffSummary = computed(() => {
-  const d = diff.value;
-  if (!d) return [];
-  const items: {
-    label: string;
-    added?: string[];
-    modified?: string[];
-    deleted?: string[];
-    detail?: string;
-  }[] = [];
-
-  if (d.basic_info_changed) {
-    items.push({ label: t("mcpService.tab.basic"), detail: t("common.modified") });
-  }
-  if (d.data_scope_changed) {
-    items.push({ label: t("mcpService.tab.dataScope"), detail: t("common.modified") });
-  }
-  if (d.tools_changed) {
-    items.push({
-      label: t("mcpService.tab.tools"),
-      added: d.added_tools || [],
-      modified: d.modified_tools || [],
-      deleted: d.deleted_tools || [],
-    });
-  }
-  if (d.prompts_changed) {
-    items.push({
-      label: t("mcpService.tab.prompts"),
-      added: d.added_prompts || [],
-      modified: d.modified_prompts || [],
-      deleted: d.deleted_prompts || [],
-    });
-  }
-  return items;
-});
+const versionPath = computed(() => `/mcp-services/${encodeURIComponent(serviceId)}/version`);
 
 const loadService = async () => {
   try {
     loading.value = true;
-    const data = await getMcpService(serviceId);
-    service.value = data;
-    formData.value.name = data.name;
-    formData.value.description = data.description || "";
+    service.value = await getMcpService(serviceId);
   } catch (error) {
-    console.error("Failed to load service detail:", error);
     notifyError(error, t("common.loadFailed"));
   } finally {
     loading.value = false;
@@ -180,52 +167,20 @@ const loadDiff = async () => {
   try {
     diff.value = await getMcpServiceDiff(serviceId);
   } catch (error) {
-    console.error("Failed to load service diff:", error);
     notifyError(error, t("common.loadFailed"));
   }
 };
 
 const loadPrompts = async () => {
   try {
-    const list = await listPrompts(serviceId);
-    promptCount.value = list.length;
+    promptCount.value = (await listPrompts(serviceId)).length;
   } catch (error) {
-    console.error("Failed to load prompts count:", error);
     notifyError(error, t("common.loadFailed"));
   }
 };
 
 const refreshAll = async () => {
   await Promise.all([loadService(), loadDiff(), loadPrompts()]);
-};
-
-const openPublishDialog = () => {
-  releaseNote.value = "";
-  publishDialogVisible.value = true;
-};
-
-const handleHealthNavigate = (tab: string) => {
-  publishDialogVisible.value = false;
-  activeTab.value = tab;
-};
-
-const confirmPublish = async () => {
-  try {
-    publishing.value = true;
-    await publishMcpService(serviceId, { release_note: releaseNote.value.trim() });
-    ElMessage.success(
-      service.value?.status === "DISABLED"
-        ? t("mcpService.publishSuccessDisabled")
-        : t("mcpService.publishSuccess"),
-    );
-    publishDialogVisible.value = false;
-    await refreshAll();
-  } catch (error: any) {
-    console.error("Failed to publish:", error);
-    notifyError(error, t("common.operationFailed"));
-  } finally {
-    publishing.value = false;
-  }
 };
 
 const handleDisable = async () => {
@@ -239,12 +194,15 @@ const handleDisable = async () => {
         type: "warning",
       },
     );
-    statusChanging.value = true;
+  } catch {
+    return;
+  }
+  statusChanging.value = true;
+  try {
     await disableMcpService(serviceId);
     ElMessage.success(t("mcpService.disableSuccess"));
     await refreshAll();
-  } catch (error: any) {
-    console.error("Failed to disable:", error);
+  } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
     statusChanging.value = false;
@@ -252,51 +210,24 @@ const handleDisable = async () => {
 };
 
 const handleEnable = async () => {
+  statusChanging.value = true;
   try {
-    statusChanging.value = true;
     await enableMcpService(serviceId);
     ElMessage.success(t("mcpService.enableSuccess"));
     await refreshAll();
-  } catch (error: any) {
-    console.error("Failed to enable:", error);
+  } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
     statusChanging.value = false;
   }
 };
 
-onMounted(async () => {
-  await refreshAll();
-  if (route.params.id !== serviceId || route.query.publish !== "1") return;
-  if (service.value?.status === "DRAFT" || diff.value?.has_changes) openPublishDialog();
-  await router.replace({ query: { ...route.query, publish: undefined } });
-});
-
-const handleSave = async () => {
-  if (!formData.value.name.trim()) {
-    ElMessage.warning(t("common.required", { name: t("common.name") }));
-    return;
-  }
-  try {
-    saving.value = true;
-    await updateMcpService(serviceId, {
-      name: formData.value.name.trim(),
-      description: formData.value.description.trim() || undefined,
-    });
-    ElMessage.success(t("common.saveSuccess"));
-    await refreshAll();
-  } catch (error: any) {
-    console.error("Failed to save:", error);
-    notifyError(error, t("common.operationFailed"));
-  } finally {
-    saving.value = false;
-  }
-};
+onMounted(refreshAll);
 </script>
 
 <template>
   <div
-    v-loading="loading"
+    v-loading="loading && !service"
     class="mcp-detail-page flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-5 md:gap-6 md:p-6"
   >
     <DetailPageShell
@@ -305,195 +236,83 @@ const handleSave = async () => {
       :description="service?.description || undefined"
     >
       <template #badges>
-        <template v-if="service">
-          <StatusBadge :tone="statusTone(service.status)" dot>
-            {{ statusLabel(service.status) }}
-          </StatusBadge>
-          <StatusBadge v-if="service.active_version_number">
-            {{ t("mcpService.activeVersionState", { version: service.active_version_number }) }}
-          </StatusBadge>
-          <StatusBadge v-if="diff?.has_changes" tone="warning">
-            {{ t("mcpService.withUnpublishedChanges") }}
-          </StatusBadge>
-        </template>
+        <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
+          {{ statusLabel(service.status) }}
+        </StatusBadge>
+      </template>
+
+      <template v-if="service" #meta>
+        <HeaderFacts :items="headerFacts" />
       </template>
 
       <template #actions>
         <el-button
-          v-if="service?.status === 'DRAFT'"
-          type="primary"
-          :icon="Rocket"
-          :loading="publishing"
-          @click="openPublishDialog"
+          v-if="service?.status === 'PUBLISHED'"
+          round
+          :icon="PowerOff"
+          :loading="statusChanging"
+          @click="handleDisable"
         >
-          {{ t("mcpService.publish") }}
+          {{ t("mcpService.disable") }}
         </el-button>
-
-        <template v-if="service?.status === 'PUBLISHED'">
-          <el-popover v-if="diff?.has_changes" placement="bottom-end" :width="300" trigger="hover">
-            <template #reference>
-              <el-button
-                type="primary"
-                :icon="Rocket"
-                :loading="publishing"
-                @click="openPublishDialog"
-              >
-                {{ t("mcpService.publishChanges") }}
-              </el-button>
-            </template>
-            <DiffSummaryList
-              :items="diffSummary"
-              :limit="5"
-              :title="t('mcpService.hasUnpublishedChanges')"
-            />
-          </el-popover>
-          <el-button
-            type="warning"
-            plain
-            :icon="PowerOff"
-            :loading="statusChanging"
-            @click="handleDisable"
-          >
-            {{ t("mcpService.disable") }}
-          </el-button>
-        </template>
-
-        <template v-if="service?.status === 'DISABLED'">
-          <el-button type="success" :icon="Power" :loading="statusChanging" @click="handleEnable">
-            {{ t("mcpService.enable") }}
-          </el-button>
-          <el-button
-            v-if="diff?.has_changes"
-            type="primary"
-            plain
-            :icon="Rocket"
-            :loading="publishing"
-            @click="openPublishDialog"
-          >
-            {{ t("mcpService.publishChanges") }}
-          </el-button>
-        </template>
+        <el-button
+          v-else-if="service?.status === 'DISABLED'"
+          round
+          :icon="Power"
+          :loading="statusChanging"
+          @click="handleEnable"
+        >
+          {{ t("mcpService.enable") }}
+        </el-button>
       </template>
     </DetailPageShell>
 
     <SegmentedTabs v-model="activeTab" :tabs="tabs" variant="page" class="shrink-0" />
 
     <div class="detail-page-content min-w-0 flex-1 min-h-0 overflow-y-auto pb-2">
-      <div v-if="activeTab === 'basic'" class="grid w-full gap-x-10 gap-y-6 lg:grid-cols-2">
-        <div class="min-w-0">
+      <div v-if="activeTab === 'overview'" class="overview-grid">
+        <section class="work-surface">
           <PageSection :title="t('mcpService.serviceInfo')">
-            <InfoList :items="serviceFacts" />
+            <InfoList :items="overviewFacts">
+              <template #status>
+                <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
+                  {{ statusLabel(service.status) }}
+                </StatusBadge>
+              </template>
+              <template #draft>
+                <RouterLink :to="versionPath" class="overview-link">
+                  {{ draftText }}
+                  <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+                </RouterLink>
+              </template>
+            </InfoList>
           </PageSection>
-          <PageSection :title="t('mcpService.nameAndDescription')">
-            <el-form label-position="top" class="flex flex-col gap-4">
-              <el-form-item :label="t('common.name')" required class="!mb-0">
-                <el-input
-                  v-model="formData.name"
-                  :placeholder="t('common.placeholder.name')"
-                  maxlength="64"
-                  show-word-limit
-                />
-              </el-form-item>
-              <el-form-item :label="t('common.description')" class="!mb-0">
-                <el-input
-                  v-model="formData.description"
-                  type="textarea"
-                  :rows="5"
-                  maxlength="500"
-                  show-word-limit
-                  :placeholder="t('common.placeholder.description')"
-                />
-              </el-form-item>
-            </el-form>
-            <FormActionBar :dirty="isDirty" :updated-at="service?.updated_at ?? null">
-              <el-button
-                type="primary"
-                plain
-                :loading="saving"
-                :disabled="!isDirty"
-                @click="handleSave"
-              >
-                {{ t("common.save") }}
-              </el-button>
-            </FormActionBar>
-          </PageSection>
-        </div>
-
-        <McpAccessConfigCard :service="service" class="min-w-0" />
+        </section>
+        <section class="work-surface">
+          <McpAccessConfigCard :service="service" />
+        </section>
       </div>
 
-      <div v-else :class="{ 'scope-panel': activeTab === 'playground' }">
-        <RouterView v-slot="{ Component }">
-          <component
-            :is="Component"
-            :service-id="serviceId"
-            :service="service"
-            @refresh="refreshAll"
-          />
-        </RouterView>
+      <div v-else class="flex flex-col gap-4">
+        <SegmentedTabs
+          v-if="activeTab === 'config'"
+          v-model="segment"
+          :tabs="configTabs"
+          class="config-switch"
+        />
+        <div :class="{ 'scope-panel': activeTab === 'playground' }">
+          <RouterView v-slot="{ Component }">
+            <component
+              :is="Component"
+              :service-id="serviceId"
+              :service="service"
+              :diff="diff"
+              @refresh="refreshAll"
+            />
+          </RouterView>
+        </div>
       </div>
     </div>
-
-    <el-dialog
-      v-model="publishDialogVisible"
-      :title="
-        service?.status === 'PUBLISHED'
-          ? t('mcpService.publishChangesConfirmTitle')
-          : t('mcpService.publishConfirmTitle')
-      "
-      width="520px"
-      append-to-body
-    >
-      <div class="flex flex-col gap-4">
-        <p class="text-sm text-[var(--ep-text-color-regular)] m-0">
-          {{
-            service?.status === "PUBLISHED"
-              ? t("mcpService.publishChangesConfirmDesc")
-              : service?.status === "DISABLED"
-                ? t("mcpService.publishDisabledConfirmDesc")
-                : t("mcpService.publishConfirmDesc")
-          }}
-        </p>
-
-        <PublishHealthCheck
-          v-if="publishDialogVisible"
-          :service-id="serviceId"
-          @navigate="handleHealthNavigate"
-        />
-
-        <div
-          v-if="diffSummary.length"
-          class="rounded-lg p-3 bg-[var(--ep-fill-color-lighter)] border border-[var(--ep-border-color-lighter)] flex flex-col gap-2"
-        >
-          <div
-            class="text-xs font-semibold text-[var(--ep-text-color-primary)] mb-0.5 border-b border-[var(--ep-border-color-lighter)] pb-1.5"
-          >
-            {{ t("mcpService.publishSummaryTitle") }}
-          </div>
-          <DiffSummaryList :items="diffSummary" />
-        </div>
-
-        <el-form label-position="top">
-          <el-form-item :label="t('mcpService.releaseNote')">
-            <el-input
-              v-model="releaseNote"
-              type="textarea"
-              :rows="3"
-              maxlength="200"
-              show-word-limit
-              :placeholder="t('mcpService.releaseNotePlaceholder')"
-            />
-          </el-form-item>
-        </el-form>
-      </div>
-
-      <template #footer>
-        <el-button @click="publishDialogVisible = false">{{ t("common.cancel") }}</el-button>
-        <el-button type="primary" :loading="publishing" @click="confirmPublish">
-          {{ t("mcpService.confirmPublish") }}
-        </el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -503,6 +322,36 @@ const handleSave = async () => {
   margin: 0 auto;
 }
 
+.overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.overview-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--brand-link);
+  text-decoration: none;
+}
+
+.overview-link:hover {
+  text-decoration: underline;
+}
+
+.config-switch {
+  align-self: flex-start;
+  width: auto;
+}
+
+@media (width < 1024px) {
+  .overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (width < 768px) {
   .scope-panel {
     padding: 20px;
@@ -510,22 +359,5 @@ const handleSave = async () => {
     border-radius: var(--xiaoai-surface-radius);
     background: var(--ep-bg-color);
   }
-}
-
-.panel-heading h2 {
-  margin: 0;
-  color: var(--ep-text-color-primary);
-  font-size: 16px;
-  font-weight: 650;
-}
-
-.panel-heading span {
-  color: var(--ep-text-color-secondary);
-  font-size: 12px;
-}
-
-.detail-actions :deep(.el-button .el-icon svg) {
-  width: 16px;
-  height: 16px;
 }
 </style>
