@@ -403,7 +403,7 @@ async function save() {
             {{ t("mcpService.tool.detectAnnotations") }}
           </el-button>
         </template>
-        <div class="grid grid-cols-1 gap-x-4 lg:grid-cols-3">
+        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
           <el-form-item v-for="item in annotations" :key="item.key" :label="item.label">
             <el-radio-group v-model="form[item.key]">
               <el-radio-button

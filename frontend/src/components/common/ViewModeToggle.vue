@@ -44,7 +44,7 @@ const { t } = useI18n();
 .view-toggle {
   display: inline-flex;
   gap: 2px;
-  padding: 3px;
+  padding: 2px;
   border-radius: var(--radius-pill);
   background: var(--surface-subtle);
 }

@@ -324,12 +324,7 @@ onMounted(() => {
         </p>
       </div>
 
-      <el-radio-group
-        v-model="viewMode"
-        size="small"
-        class="self-start"
-        :aria-label="t('relation.title')"
-      >
+      <el-radio-group v-model="viewMode" class="self-start" :aria-label="t('relation.title')">
         <el-radio-button value="graph">{{ t("relation.graphView") }}</el-radio-button>
         <el-radio-button value="table">{{ t("relation.tableView") }}</el-radio-button>
       </el-radio-group>
