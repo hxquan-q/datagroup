@@ -174,13 +174,11 @@ const releaseText = (entry: SubjectService) => {
 <template>
   <div class="evidence-column">
     <section class="work-surface" aria-labelledby="metric-check-title">
-      <div class="surface-header check-header">
-        <div>
-          <h2 id="metric-check-title">{{ t("subjectWorkspace.metrics.checkTitle") }}</h2>
-          <p>{{ t("subjectWorkspace.metrics.checkSubtitle") }}</p>
-        </div>
+      <div class="surface-header">
+        <h2 id="metric-check-title">{{ t("subjectWorkspace.metrics.checkTitle") }}</h2>
         <StatusBadge v-if="loaded" :tone="totalBadge.tone">{{ totalBadge.text }}</StatusBadge>
       </div>
+      <p class="surface-subtitle">{{ t("subjectWorkspace.metrics.checkSubtitle") }}</p>
 
       <p v-if="check.isError.value || validations.isError.value" class="surface-empty">
         {{ t("mcpService.release.checkFailed") }}
@@ -267,8 +265,10 @@ const releaseText = (entry: SubjectService) => {
   gap: 16px;
 }
 
-.check-header {
-  align-items: flex-start;
+/* When the column stretches beside a taller definition, the last card takes the rest, so the
+   column ends where the definition ends. Of-type, because the loading mask is appended after it. */
+.evidence-column > section:last-of-type {
+  flex: 1;
 }
 
 .case-line {

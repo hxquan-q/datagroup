@@ -184,20 +184,26 @@ async function onDeleted(metricId: string) {
   container-type: inline-size;
 }
 
+/* Cards in a row stretch to the same height. */
 .metric-grid {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr) minmax(0, 320px);
-  align-items: start;
   gap: 16px;
 }
 
+/* The list takes the height of the cards beside it and scrolls inside, so a long list neither
+   stretches the definition nor pushes the evidence down. */
 .metric-list {
+  contain: size;
+  min-height: 360px;
   gap: 12px;
   padding: 16px;
 }
 
 .metric-items {
   min-height: 96px;
+  flex: 1;
+  overflow-y: auto;
 }
 
 .metric-items nav {
@@ -223,6 +229,11 @@ async function onDeleted(metricId: string) {
 
 .metric-item.is-active {
   background: var(--brand-soft);
+}
+
+/* Drawn inside the item, so the scrolling list does not clip the focus ring. */
+.metric-item:focus-visible {
+  outline-offset: -2px;
 }
 
 .metric-item-name {
@@ -265,14 +276,11 @@ async function onDeleted(metricId: string) {
   grid-column: 2 / -1;
 }
 
-/* Narrow containers move the evidence under the definition, then stack every column. */
+/* Narrow containers move the evidence under the definition, then stack every column. The list
+   stays in the first row so it ends with the definition and its create button stays in reach. */
 @container (width < 1040px) {
   .metric-grid {
     grid-template-columns: 220px minmax(0, 1fr);
-  }
-
-  .metric-list {
-    grid-row: span 2;
   }
 
   .metric-evidence {
@@ -285,8 +293,10 @@ async function onDeleted(metricId: string) {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Stacked, the list has its own row and shows in full. */
   .metric-list {
-    grid-row: auto;
+    contain: none;
+    min-height: 0;
   }
 
   .metric-evidence,

@@ -179,12 +179,10 @@ const authVisible = ref(false);
 
     <section class="work-surface" aria-labelledby="subject-access">
       <div class="surface-header">
-        <div>
-          <h2 id="subject-access">{{ t("permission.title") }}</h2>
-          <p>{{ t("subjectWorkspace.settings.accessSubtitle") }}</p>
-        </div>
+        <h2 id="subject-access">{{ t("permission.title") }}</h2>
         <el-button round @click="authVisible = true">{{ t("permission.button") }}</el-button>
       </div>
+      <p class="surface-subtitle">{{ t("subjectWorkspace.settings.accessSubtitle") }}</p>
     </section>
 
     <AuthDialog v-model:visible="authVisible" resource-type="SUBJECT" :resource-id="subjectId" />

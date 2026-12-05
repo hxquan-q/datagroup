@@ -112,7 +112,6 @@ export default {
       title: "Recently visited",
       empty: "Data sources, subjects and MCP services you open appear here.",
       object: "Object",
-      type: "Type",
       visitedAt: "Visited",
       types: {
         subject: "Subject",

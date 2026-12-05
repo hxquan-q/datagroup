@@ -511,19 +511,24 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   justify-content: space-between;
   gap: 12px;
 
+  /* The margins make one title line exactly 32px, so a title that wraps keeps its first line
+     level with the titles beside it. */
   h2 {
-    margin: 0;
+    margin: calc((32px - 1.3em) / 2) 0;
     color: var(--ink-primary);
     font-size: var(--font-size-section);
     font-weight: 600;
     line-height: 1.3;
   }
+}
 
-  p {
-    margin: 2px 0 0;
-    color: var(--ink-secondary);
-    font-size: var(--font-size-support);
-  }
+/* A line under a section title. Every title sits at the same height in its header; this pulls
+   the line up from the 16px surface gap to 2px under the title text. */
+.surface-subtitle {
+  margin: -18px 0 0;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 1.5;
 }
 
 .surface-note {
@@ -589,6 +594,12 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     &:hover {
       text-decoration: underline;
     }
+  }
+
+  /* Link buttons drop their 2px padding and 1px border so the label meets the column edge. */
+  :is(.ep-button, .el-button).is-link {
+    padding-inline: 0;
+    border-inline-width: 0;
   }
 }
 
