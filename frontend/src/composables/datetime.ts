@@ -1,9 +1,11 @@
 import { useI18n } from "vue-i18n";
+import { i18n } from "~/plugins/i18n";
 
+/** Formats in the console language, which can differ from the browser language. */
 export function formatDateTime(rawDate: string, fallback = rawDate) {
   const date = new Date(rawDate);
   if (Number.isNaN(date.getTime())) return fallback;
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString(i18n.global.locale.value, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
