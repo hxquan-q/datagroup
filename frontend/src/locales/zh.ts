@@ -111,7 +111,6 @@ export default {
       title: "最近访问",
       empty: "打开数据源、语义主题或 MCP 服务后，会显示在这里。",
       object: "对象",
-      type: "类型",
       visitedAt: "访问时间",
       types: {
         subject: "语义主题",
