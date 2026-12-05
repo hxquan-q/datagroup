@@ -91,11 +91,9 @@ const draftText = (entry: SubjectService) => {
     <div class="impact-grid">
       <section class="work-surface" aria-labelledby="impact-services">
         <div class="surface-header">
-          <div>
-            <h2 id="impact-services">{{ t("subjectWorkspace.impact.servicesTitle") }}</h2>
-            <p>{{ t("subjectWorkspace.impact.servicesSubtitle") }}</p>
-          </div>
+          <h2 id="impact-services">{{ t("subjectWorkspace.impact.servicesTitle") }}</h2>
         </div>
+        <p class="surface-subtitle">{{ t("subjectWorkspace.impact.servicesSubtitle") }}</p>
 
         <div v-if="services.isPending.value" v-loading="true" class="surface-placeholder" />
         <p v-else-if="services.isError.value" class="surface-empty">{{ t("common.loadFailed") }}</p>
@@ -146,11 +144,8 @@ const draftText = (entry: SubjectService) => {
       </section>
 
       <section class="work-surface" aria-labelledby="impact-check">
-        <div class="surface-header check-header">
-          <div>
-            <h2 id="impact-check">{{ t("subjectWorkspace.impact.checkTitle") }}</h2>
-            <p>{{ t("subjectWorkspace.impact.checkSubtitle") }}</p>
-          </div>
+        <div class="surface-header">
+          <h2 id="impact-check">{{ t("subjectWorkspace.impact.checkTitle") }}</h2>
           <StatusBadge v-if="check.data.value && blockers" tone="danger">
             {{ t("mcpService.release.blockers", { count: blockers }) }}
           </StatusBadge>
@@ -158,6 +153,7 @@ const draftText = (entry: SubjectService) => {
             {{ t("mcpService.release.pass") }}
           </StatusBadge>
         </div>
+        <p class="surface-subtitle">{{ t("subjectWorkspace.impact.checkSubtitle") }}</p>
 
         <div v-if="check.isPending.value" v-loading="true" class="surface-placeholder" />
         <p v-else-if="check.isError.value" class="surface-empty">
@@ -189,15 +185,11 @@ const draftText = (entry: SubjectService) => {
   container-type: inline-size;
 }
 
+/* Cards in a row stretch to the same height. */
 .impact-grid {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  align-items: start;
   gap: 24px;
-}
-
-.check-header {
-  align-items: flex-start;
 }
 
 /* The assistant panel narrows the content area, so the layout follows the container. */

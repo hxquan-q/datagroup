@@ -54,8 +54,12 @@ withDefaults(defineProps<{ tone?: StatusTone; dot?: boolean }>(), { tone: "neutr
   --badge-dot: var(--brand-primary);
 }
 
+/* Dot badges sit in running text and table rows. Aligning on the text makes the badge's
+   baseline the text baseline; with the dot as first item it would be the dot's bottom edge,
+   which drops the text below its neighbours. */
 .status-badge.has-dot {
   height: auto;
+  align-items: baseline;
   gap: 6px;
   padding: 0;
   overflow: visible;
@@ -68,6 +72,7 @@ withDefaults(defineProps<{ tone?: StatusTone; dot?: boolean }>(), { tone: "neutr
   width: 6px;
   height: 6px;
   flex: none;
+  align-self: center;
   border-radius: var(--radius-pill);
   background: var(--badge-dot);
 }

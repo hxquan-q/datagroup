@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { ArrowRight } from "@lucide/vue";
+import { ChevronRight } from "@lucide/vue";
 import type { McpServiceVO } from "~/api/mcp-service";
 
 const props = defineProps<{
@@ -10,7 +9,6 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-const router = useRouter();
 
 const endpointUrl = computed(() => {
   if (!props.service?.endpoint_path) return "";
@@ -51,52 +49,52 @@ const jsonConfigSnippet = computed(() => {
 
   return JSON.stringify(configObj, null, 2);
 });
-
-const goToApiKeys = () => {
-  router.push("/settings/api-keys");
-};
 </script>
 
 <template>
-  <PageSection :title="t('mcpService.accessConfig.title')">
-    <template #actions>
-      <el-button type="primary" link @click="goToApiKeys">
+  <section class="work-surface" aria-labelledby="access-config-title">
+    <div class="surface-header">
+      <h2 id="access-config-title">{{ t("mcpService.accessConfig.title") }}</h2>
+      <RouterLink to="/settings/api-keys" class="surface-link">
         {{ t("mcpService.accessConfig.manageApiKeys") }}
-        <ArrowRight :size="14" :stroke-width="1.75" class="ml-1" aria-hidden="true" />
-      </el-button>
-    </template>
-
-    <div class="access-label-row">
-      <span class="access-label">{{ t("mcpService.accessConfig.endpointTitle") }}</span>
-      <span class="flex flex-wrap gap-1.5">
-        <StatusBadge>Streamable HTTP</StatusBadge>
-        <StatusBadge>Version 2025-11-25</StatusBadge>
-      </span>
-    </div>
-    <div class="access-endpoint">
-      <span class="min-w-0 truncate font-mono text-xs" :title="endpointUrl">
-        {{ endpointUrl || t("mcpService.notPublished") }}
-      </span>
-      <CopyButton
-        v-if="endpointUsable"
-        :text="endpointUrl"
-        :label="t('mcpService.accessConfig.copyEndpoint')"
-      />
+        <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+      </RouterLink>
     </div>
 
-    <div class="access-label-row mt-4">
-      <span class="access-label">{{ t("mcpService.accessConfig.configTitle") }}</span>
-      <CopyButton
-        v-if="!configStateHint && jsonConfigSnippet"
-        :text="jsonConfigSnippet"
-        :label="t('mcpService.accessConfig.copyConfig')"
-      />
+    <div>
+      <div class="access-label-row">
+        <span class="access-label">{{ t("mcpService.accessConfig.endpointTitle") }}</span>
+        <span class="flex flex-wrap gap-1.5">
+          <StatusBadge>Streamable HTTP</StatusBadge>
+          <StatusBadge>Version 2025-11-25</StatusBadge>
+        </span>
+      </div>
+      <div class="access-endpoint">
+        <span class="min-w-0 truncate font-mono text-xs" :title="endpointUrl">
+          {{ endpointUrl || t("mcpService.notPublished") }}
+        </span>
+        <CopyButton
+          v-if="endpointUsable"
+          :text="endpointUrl"
+          :label="t('mcpService.accessConfig.copyEndpoint')"
+        />
+      </div>
+
+      <div class="access-label-row mt-4">
+        <span class="access-label">{{ t("mcpService.accessConfig.configTitle") }}</span>
+        <CopyButton
+          v-if="!configStateHint && jsonConfigSnippet"
+          class="config-copy"
+          :text="jsonConfigSnippet"
+          :label="t('mcpService.accessConfig.copyConfig')"
+        />
+      </div>
+      <p v-if="configStateHint" class="access-hint">{{ configStateHint }}</p>
+      <pre v-else-if="jsonConfigSnippet" tabindex="0" class="access-code">{{
+        jsonConfigSnippet
+      }}</pre>
     </div>
-    <p v-if="configStateHint" class="access-hint">{{ configStateHint }}</p>
-    <pre v-else-if="jsonConfigSnippet" tabindex="0" class="access-code">{{
-      jsonConfigSnippet
-    }}</pre>
-  </PageSection>
+  </section>
 </template>
 
 <style scoped>
@@ -112,6 +110,12 @@ const goToApiKeys = () => {
 .access-label {
   color: var(--ep-text-color-secondary);
   font-size: var(--font-size-support);
+}
+
+/* Lines up with the endpoint's copy button, which sits inside a box with 1px border and 6px
+   padding. */
+.config-copy {
+  margin-right: 7px;
 }
 
 .access-endpoint {

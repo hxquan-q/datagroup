@@ -288,26 +288,25 @@ onMounted(refreshAll);
       <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
       <div class="detail-page-content min-h-0 min-w-0 overflow-y-auto pb-2">
         <div v-if="segment === 'overview'" class="overview-grid">
-          <section class="work-surface">
-            <PageSection :title="t('mcpService.serviceInfo')">
-              <InfoList :items="overviewFacts">
-                <template #status>
-                  <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
-                    {{ statusLabel(service.status) }}
-                  </StatusBadge>
-                </template>
-                <template #draft>
-                  <RouterLink :to="versionPath" class="overview-link">
-                    {{ draftText }}
-                    <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
-                  </RouterLink>
-                </template>
-              </InfoList>
-            </PageSection>
+          <section class="work-surface" aria-labelledby="overview-info">
+            <div class="surface-header">
+              <h2 id="overview-info">{{ t("mcpService.serviceInfo") }}</h2>
+            </div>
+            <InfoList :items="overviewFacts">
+              <template #status>
+                <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
+                  {{ statusLabel(service.status) }}
+                </StatusBadge>
+              </template>
+              <template #draft>
+                <RouterLink :to="versionPath" class="overview-link">
+                  {{ draftText }}
+                  <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+                </RouterLink>
+              </template>
+            </InfoList>
           </section>
-          <section class="work-surface">
-            <McpAccessConfigCard :service="service" />
-          </section>
+          <McpAccessConfigCard :service="service" />
         </div>
 
         <div v-else :class="{ 'scope-panel': segment === 'playground' }">
@@ -333,10 +332,10 @@ onMounted(refreshAll);
   margin: 0 auto;
 }
 
+/* Cards in a row stretch to the same height. */
 .overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
   gap: 24px;
 }
 

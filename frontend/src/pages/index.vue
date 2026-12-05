@@ -340,8 +340,11 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   gap: 24px;
 }
 
+/* The switch is 36px tall; it overhangs the 32px header instead of growing it, so this title
+   sits at the same height as the one in the card beside it. */
 .scope-switch {
   width: auto;
+  margin-block: -2px;
 }
 
 .card-placeholder {
@@ -412,10 +415,13 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   outline-offset: 2px;
 }
 
+/* Centred on the 20px title line rather than on the two-line block. */
 .attention-dot {
   width: 8px;
   height: 8px;
   flex: none;
+  align-self: flex-start;
+  margin-top: 6px;
   border-radius: 50%;
   background: var(--ink-muted);
 }
@@ -440,6 +446,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   color: var(--ink-primary);
   font-size: var(--font-size-body);
   font-weight: 600;
+  line-height: 20px;
 }
 
 .attention-copy span {
