@@ -110,6 +110,7 @@ const versionText = computed(() =>
 );
 
 const draftText = computed(() => {
+  if (diffFailed.value) return t("common.loadFailed");
   if (!diff.value) return "–";
   if (!service.value?.active_version_number) return t("mcpService.release.firstRelease");
   return diff.value.has_changes
@@ -172,9 +173,9 @@ const loadDiff = async () => {
   diffFailed.value = false;
   try {
     diff.value = await getMcpServiceDiff(serviceId);
-  } catch (error) {
+  } catch {
+    // The header's draft fact and the release tab show the failure, so no toast is added.
     diffFailed.value = true;
-    notifyError(error, t("common.loadFailed"));
   }
 };
 
