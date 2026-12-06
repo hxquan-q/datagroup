@@ -2,6 +2,7 @@ package com.dati.mcp.audit;
 
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
+import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.server.pojo.BatchExecution;
 import com.dati.mcp.server.pojo.MetadataUpdateData;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Semaphore;
@@ -30,6 +32,8 @@ import java.util.function.Supplier;
 @Component
 public class McpAuditTrail {
     private static final int SQL_LIMIT = 8192;
+    private static final int ARGUMENTS_LIMIT = 8192;
+    private static final int MESSAGE_LIMIT = 1024;
     private static final ThreadLocal<Call> CURRENT = new ThreadLocal<>();
     private static final int CAPACITY = 4096;
     private static final int BATCH_SIZE = 256;
@@ -55,8 +59,9 @@ public class McpAuditTrail {
     }
 
     public ToolTestData record(String serviceId, Integer version, String channel, String toolName,
-                               Supplier<ToolTestData> work) {
+                               Map<String, ?> arguments, Supplier<ToolTestData> work) {
         try (var call = begin(serviceId, version, channel, null, toolName)) {
+            call.arguments(arguments);
             try {
                 ToolTestData data = work.get();
                 call.success(data);
@@ -171,7 +176,9 @@ public class McpAuditTrail {
         private String cache = "NONE";
         private String guardrail = "NOT_APPLICABLE";
         private String reason;
+        private String arguments;
         private String error = "INTERNAL_ERROR";
+        private String message;
         private String batchGuardrailError;
         private Long returned;
         private boolean truncated;
@@ -191,8 +198,13 @@ public class McpAuditTrail {
             this.name = McpAuditStore.toolName(name);
         }
 
-        public void failure(String error) {
+        public void arguments(Map<String, ?> values) {
+            arguments = values == null ? null : limit(JsonUtils.toJson(values), ARGUMENTS_LIMIT);
+        }
+
+        public void failure(String error, String message) {
             this.error = error;
+            message(message);
         }
 
         public void failure(RuntimeException failure) {
@@ -201,6 +213,14 @@ public class McpAuditTrail {
                 captureGuardrail(e);
             } else if (failure instanceof DatiException e) {
                 error = e.getCode().getCode();
+            }
+            message(failure.getMessage());
+        }
+
+        /** Keeps the first failure message: later ones describe consequences of it. */
+        private void message(String text) {
+            if (message == null && text != null && !text.isBlank()) {
+                message = limit(text, MESSAGE_LIMIT);
             }
         }
 
@@ -227,6 +247,7 @@ public class McpAuditTrail {
                     for (var result : execution.results() == null ? java.util.List.<StatementResult>of() : execution.results()) {
                         if (!result.success()) {
                             error = "SQL_EXECUTION_ERROR";
+                            message(result.errorMessage());
                         } else if (result instanceof StatementResult.SelectResult select) {
                             returned = (returned == null ? 0L : returned) + select.returnedRows();
                             truncated |= select.truncated();
@@ -243,6 +264,7 @@ public class McpAuditTrail {
                     for (var step : batch.steps()) {
                         if (!step.success()) {
                             error = "SQL_EXECUTION_ERROR";
+                            message(step.error());
                         }
                         summarize(step.execution(), includeSql);
                     }
@@ -257,8 +279,11 @@ public class McpAuditTrail {
                 case MetadataUpdateData update -> update.results().stream()
                     .filter(result -> !result.success())
                     .findFirst()
-                    .ifPresent(result -> error = result.error() == null || result.error().errorCategory() == null
-                        ? "METADATA_UPDATE_FAILED" : result.error().errorCategory());
+                    .ifPresent(result -> {
+                        error = result.error() == null || result.error().errorCategory() == null
+                            ? "METADATA_UPDATE_FAILED" : result.error().errorCategory();
+                        message(result.error() == null ? null : result.error().message());
+                    });
                 case null, default -> { }
             }
         }
@@ -284,8 +309,8 @@ public class McpAuditTrail {
             }
             String id = UUID.randomUUID().toString();
             queue.add(new McpAuditEvent(id, id, serviceId, subjectId, principalType, principalId, channel, version,
-                name, sql, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), null, returned, truncated,
-                cache, guardrail, reason, error == null ? "SUCCESS" : "ERROR", error, startedAt));
+                name, arguments, sql, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), null, returned,
+                truncated, cache, guardrail, reason, error == null ? "SUCCESS" : "ERROR", error, message, startedAt));
         }
     }
 }

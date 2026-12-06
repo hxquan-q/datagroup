@@ -1,5 +1,7 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.common.JsonUtils;
+import com.dati.common.template.HandlebarsStyleParser;
 import com.dati.common.template.PreparedSql.ParameterUse;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
@@ -20,13 +22,17 @@ import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Component
 public class QueryMetricExecutor implements ToolExecutor {
 
+    private final HandlebarsStyleParser templates = new HandlebarsStyleParser();
     private final ParameterizedSqlExecutor parameterizedSqlExecutor;
     private final UserDataGrantDAO userDataGrantDAO;
     private final PermissionService permissionService;
@@ -58,6 +64,12 @@ public class QueryMetricExecutor implements ToolExecutor {
         }
         String sqlTemplate = metric.sqlTemplate();
         boolean structured = StructuredMetricSqlBuilder.isStructured(metric);
+        Map<String, String> accepted = acceptedArguments(metric, structured);
+        List<String> unknown = args.arguments().keySet().stream().filter(name -> !accepted.containsKey(name)).sorted().toList();
+        if (!unknown.isEmpty()) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, "Unknown arguments for metric " + metric.code()
+                + ": " + String.join(", ", unknown) + ". " + describeArguments(metric, accepted));
+        }
         boolean trend = args.timeGrain() != null;
         if (!structured && (trend || args.orderBy() != null || args.limit() != null)) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID, "time_grain, order_by, and limit require a structured metric");
@@ -130,7 +142,17 @@ public class QueryMetricExecutor implements ToolExecutor {
         ToolExecutionContext delegated = new ToolExecutionContext(
             ctx.serviceId(), McpToolType.PARAMETERIZED_SQL, config, parameters, ctx.scopeItems(),
             List.of(), List.of(), ctx.deadlineNanos());
-        SqlExecution execution = (SqlExecution) parameterizedSqlExecutor.execute(delegated);
+        SqlExecution execution;
+        try {
+            execution = (SqlExecution) parameterizedSqlExecutor.execute(delegated);
+        } catch (ToolExecuteException e) {
+            throw switch (e.getToolError()) {
+                case PARAM_MISSING, PARAM_INVALID -> e.withDetail(". " + describeArguments(metric, accepted));
+                case SQL_EXECUTION_ERROR -> e.withDetail(" (metric " + metric.code() + ", arguments "
+                    + JsonUtils.toJson(args.arguments()) + "; check argument names and formats with inspect_metric)");
+                default -> e;
+            };
+        }
 
         MetricExecution.MetricInfo info = new MetricExecution.MetricInfo(
             metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.owner(),
@@ -225,8 +247,47 @@ public class QueryMetricExecutor implements ToolExecutor {
         List<String> invalid = dimensions.stream().filter(dimension -> !allowed.contains(dimension)).toList();
         if (!invalid.isEmpty()) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID,
-                "Dimensions are not allowed for metric " + metric.code() + ": " + String.join(", ", invalid));
+                "Dimensions are not allowed for metric " + metric.code() + ": " + String.join(", ", invalid)
+                    + (metric.allowedDimensions().isEmpty() ? "; this metric has no dimensions"
+                    : "; allowed dimensions: " + String.join(", ", metric.allowedDimensions())));
         }
+    }
+
+    /**
+     * Argument names a caller may pass for this metric, each with a short description: structured metrics take
+     * dimension filters and the time window, template metrics take their template variables; declared
+     * parameters are accepted for both. System variables are resolved server-side and never accepted.
+     */
+    private Map<String, String> acceptedArguments(McpServiceSnapshot.MetricDraft metric, boolean structured) {
+        Map<String, String> accepted = new LinkedHashMap<>();
+        if (structured) {
+            StructuredMetricSqlBuilder.dimensionMappings(metric).keySet()
+                .forEach(name -> accepted.put(name, "dimension filter"));
+            if (metric.timeField() != null && !metric.timeField().isBlank()) {
+                accepted.put(StructuredMetricSqlBuilder.START_TIME, "window start, inclusive");
+                accepted.put(StructuredMetricSqlBuilder.END_TIME, "window end, exclusive");
+            }
+        } else if (metric.sqlTemplate() != null) {
+            templates.parse(metric.sqlTemplate()).getVariables().forEach(name -> accepted.put(name, ""));
+        }
+        for (MetricParameter parameter : metric.parameters()) {
+            if (parameter.getName() == null) continue;
+            String description = parameter.getDescription() == null || parameter.getDescription().isBlank()
+                ? "" : ": " + parameter.getDescription();
+            accepted.put(parameter.getName(), Objects.toString(parameter.getType(), "String")
+                + (parameter.isRequired() ? ", required" : "") + description);
+        }
+        accepted.keySet().removeIf(name -> name.equals("dimensions") || SystemVariableResolver.isSystemVariable(name));
+        return accepted;
+    }
+
+    private static String describeArguments(McpServiceSnapshot.MetricDraft metric, Map<String, String> accepted) {
+        if (accepted.isEmpty()) {
+            return "Metric " + metric.code() + " accepts no arguments";
+        }
+        return "Accepted arguments for metric " + metric.code() + ": " + accepted.entrySet().stream()
+            .map(entry -> entry.getValue().isEmpty() ? entry.getKey() : entry.getKey() + " (" + entry.getValue() + ")")
+            .collect(Collectors.joining("; "));
     }
 
     private void addImplicitTimeParameter(List<ToolParameter> parameters, String name) {

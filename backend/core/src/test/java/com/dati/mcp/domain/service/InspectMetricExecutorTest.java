@@ -187,6 +187,26 @@ class InspectMetricExecutorTest {
     }
 
     @Test
+    @DisplayName("example values use the shared rule: dates for date-like parameters, an exclusive end")
+    void exampleValuesUseTheSharedRule() {
+        var metric = new McpServiceSnapshot.MetricDraft(
+            "metric-2", "subject-1", "ds-1", "daily_output", "日产量", null, List.of(), "owner",
+            null, null, null, List.of(), "SELECT 1 WHERE d >= {{startDate}} AND d < {{end_date}} AND m = {{mo_no}}",
+            List.of(new MetricParameter("startDate", "String", true, null, null),
+                new MetricParameter("end_date", "String", true, null, null),
+                new MetricParameter("mo_no", "String", true, null, null),
+                new MetricParameter("day", "DateTime", true, null, null)), 30, 1000, 1);
+        var ctx = new ToolExecutionContext(
+            "svc-1", McpToolType.INSPECT_METRIC, new ToolConfig.QueryMetricConfig(),
+            new InspectMetricArgs("daily_output"), List.of(), List.of(metric));
+
+        MetricInspection result = (MetricInspection) executor.execute(ctx);
+
+        assertThat(result.example().arguments().get("arguments")).isEqualTo(Map.of(
+            "startDate", "2026-01-01", "end_date", "2026-02-01", "mo_no", "value", "day", "2026-01-01"));
+    }
+
+    @Test
     void doesNotAdvertiseMysqlTrendsOnPostgres() {
         sourceType(DbType.POSTGRESQL);
         MetricInspection result = (MetricInspection) executor.execute(ctx("sinter_pass_count"));

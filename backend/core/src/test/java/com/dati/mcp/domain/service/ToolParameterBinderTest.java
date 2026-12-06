@@ -2,6 +2,7 @@ package com.dati.mcp.domain.service;
 
 import com.dati.mcp.domain.model.param.ExecuteSqlArgs;
 import com.dati.mcp.domain.model.param.GetTableInfoArgs;
+import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.domain.model.param.SearchMetadataArgs;
 import com.dati.mcp.domain.model.param.UpdateTableInfoArgs;
 import com.dati.mcp.domain.model.param.UpsertTermArgs;
@@ -113,7 +114,36 @@ class ToolParameterBinderTest {
     void typeErrorFails() {
         assertThatThrownBy(() -> binder.bind(SearchMetadataArgs.class, Map.of("keywords", 123)))
             .isInstanceOf(ToolExecuteException.class)
-            .hasMessageContaining("JSON conversion failed");
+            .hasMessageContaining("keywords: expected array");
+    }
+
+    @Test
+    @DisplayName("nested type error names the element path and the expected object fields")
+    void nestedTypeErrorReportsPathAndShape() {
+        assertThatThrownBy(() -> binder.bind(GetTableInfoArgs.class, Map.of("tables", List.of("orders"))))
+            .isInstanceOf(ToolExecuteException.class)
+            .hasMessageContaining("tables[0]: expected object with fields ")
+            .hasMessageContaining("data_source_id");
+    }
+
+    @Test
+    @DisplayName("unknown field names the field and lists the accepted ones")
+    void unknownFieldListsAllowedFields() {
+        assertThatThrownBy(() -> binder.bind(ExecuteSqlArgs.class,
+                Map.of("data_source_id", "ds-1", "sql", "SELECT 1", "query", "SELECT 2")))
+            .isInstanceOf(ToolExecuteException.class)
+            .hasMessageContaining("query: unknown field; allowed fields: ")
+            .hasMessageContaining("data_source_id")
+            .hasMessageContaining("sql");
+    }
+
+    @Test
+    @DisplayName("query_metric sort direction is case-insensitive")
+    void sortDirectionIsCaseInsensitive() {
+        QueryMetricArgs args = (QueryMetricArgs) binder.bind(QueryMetricArgs.class, Map.of("metric", "m",
+            "order_by", Map.of("field", "metric_value", "direction", "DESC")));
+
+        assertThat(args.orderBy().direction()).isEqualTo("desc");
     }
 
     @Test

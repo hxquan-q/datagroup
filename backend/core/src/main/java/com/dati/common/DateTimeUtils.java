@@ -13,9 +13,9 @@ public final class DateTimeUtils {
 
     /**
      * Parses a date/time string into {@link LocalDateTime}.
-     * Supports common ISO 8601 variants:
+     * Supports common ISO 8601 variants; a space may replace the {@code T} separator:
      * <ul>
-     *   <li>{@code 2026-07-05T14:30:00}</li>
+     *   <li>{@code 2026-07-05T14:30:00} or {@code 2026-07-05 14:30:00}</li>
      *   <li>{@code 2026-07-05T14:30:00.000Z}</li>
      *   <li>{@code 2026-07-05T14:30:00+08:00}</li>
      *   <li>{@code 2026-07-05} (date only, treated as 00:00)</li>
@@ -28,7 +28,7 @@ public final class DateTimeUtils {
     @Nullable
     public static LocalDateTime parseDateTime(@Nullable String s) {
         if (s == null || s.isBlank()) return null;
-        String t = s.trim();
+        String t = s.trim().replace(' ', 'T');
         try {
             return OffsetDateTime.parse(t).toLocalDateTime();
         } catch (DateTimeParseException e1) {

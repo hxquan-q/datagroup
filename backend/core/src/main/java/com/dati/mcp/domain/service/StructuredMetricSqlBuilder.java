@@ -31,6 +31,8 @@ final class StructuredMetricSqlBuilder {
     static final String END_TIME = "end_time";
     private static final String BUCKET = "bucket_start";
     private static final String VALUE = "metric_value";
+    private static final String WINDOW_BOUND_FORMAT =
+        " must be an ISO date (yyyy-MM-dd) or timestamp (yyyy-MM-dd HH:mm:ss, optional UTC offset)";
 
     private StructuredMetricSqlBuilder() {
     }
@@ -64,8 +66,14 @@ final class StructuredMetricSqlBuilder {
     }
 
     static void requireTrendGrain(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query) {
-        if (!availableGrains(metric).contains(query.timeGrain())) {
-            throw new ToolExecuteException(ToolError.PARAM_INVALID, "time_grain is not available for this metric; inspect the metric");
+        List<String> grains = availableGrains(metric);
+        if (grains.isEmpty()) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID,
+                "Metric " + metric.code() + " does not support trend queries; omit time_grain");
+        }
+        if (!grains.contains(query.timeGrain())) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, "time_grain " + query.timeGrain()
+                + " is not available for metric " + metric.code() + "; available: " + String.join(", ", grains));
         }
     }
 
@@ -140,8 +148,12 @@ final class StructuredMetricSqlBuilder {
     }
 
     private static LocalDateTime windowBound(Object value, String field, ZoneId zone, boolean timestamp) {
-        if (!(value instanceof String text) || text.isBlank()) {
-            throw new ToolExecuteException(ToolError.PARAM_INVALID, field + " must be an explicit ISO date or timestamp");
+        if (value == null || value instanceof String blank && blank.isBlank()) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, field + " is required; pass start_time (inclusive) "
+                + "and end_time (exclusive), for example 2026-05-01 and 2026-06-01 for May 2026");
+        }
+        if (!(value instanceof String text)) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, field + WINDOW_BOUND_FORMAT);
         }
         String iso = text.strip().replace(' ', 'T');
         try {
@@ -151,7 +163,7 @@ final class StructuredMetricSqlBuilder {
             try {
                 local = iso.contains("T") ? LocalDateTime.parse(iso) : LocalDate.parse(iso).atStartOfDay();
             } catch (DateTimeParseException e) {
-                throw new ToolExecuteException(ToolError.PARAM_INVALID, field + " must be an explicit ISO date or timestamp");
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, field + WINDOW_BOUND_FORMAT);
             }
             if (!timestamp) return local;
             var offsets = zone.getRules().getValidOffsets(local);

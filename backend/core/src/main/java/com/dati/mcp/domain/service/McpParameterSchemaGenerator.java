@@ -14,6 +14,7 @@ import com.github.victools.jsonschema.module.jakarta.validation.JakartaValidatio
 import com.github.victools.jsonschema.module.jakarta.validation.JakartaValidationOption;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -33,8 +34,15 @@ public class McpParameterSchemaGenerator {
                 SchemaVersion.DRAFT_2020_12, OptionPreset.PLAIN_JSON)
             .with(new JacksonModule())
             .with(new JakartaValidationModule(JakartaValidationOption.NOT_NULLABLE_FIELD_IS_REQUIRED))
+            .with(Option.MAP_VALUES_AS_ADDITIONAL_PROPERTIES)
             .with(Option.FORBIDDEN_ADDITIONAL_PROPERTIES_BY_DEFAULT)
             .with(Option.INLINE_ALL_SCHEMAS);
+        // A @Pattern made of plain alternatives (e.g. "asc|desc") is published as an enum
+        builder.forFields().withEnumResolver(field -> {
+            var pattern = field.getAnnotation(jakarta.validation.constraints.Pattern.class);
+            return pattern != null && pattern.regexp().matches("[a-z_]+(\\|[a-z_]+)+")
+                ? List.of(pattern.regexp().split("\\|")) : null;
+        });
         this.schemaGenerator = new SchemaGenerator(builder.build());
     }
 

@@ -2,6 +2,7 @@ package com.dati.mcp.domain.service;
 
 import com.dati.mcp.domain.model.param.ExecuteSqlArgs;
 import com.dati.mcp.domain.model.param.GetTableInfoArgs;
+import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.domain.model.param.SearchMetadataArgs;
 import com.dati.mcp.domain.model.param.UpdateColumnInfoArgs;
 import com.dati.mcp.domain.model.param.UpdateTableInfoArgs;
@@ -143,6 +144,23 @@ class McpParameterSchemaGeneratorTest {
             "aliases", "description", "name", "subject_name");
         assertThat(map(props.get("subject_name")).get("maxLength")).isEqualTo(200);
         assertThat(map(props.get("name")).get("maxLength")).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("QUERY_METRIC schema accepts free-form arguments and lists enum values")
+    void queryMetricSchema() {
+        Map<String, Object> schema = generator.generate(QueryMetricArgs.class);
+        Map<String, Object> props = map(schema.get("properties"));
+
+        assertThat(schema.get("additionalProperties")).isEqualTo(false);
+        Map<String, Object> arguments = map(props.get("arguments"));
+        assertThat(arguments.get("type")).isEqualTo("object");
+        assertThat(arguments.get("additionalProperties")).isNotEqualTo(false);
+        assertThat((String) arguments.get("description")).contains("inspect_metric");
+        assertThat(map(props.get("time_grain")).get("enum")).isEqualTo(List.of("day", "week", "month"));
+        Map<String, Object> orderBy = map(props.get("order_by"));
+        assertThat(orderBy.get("additionalProperties")).isEqualTo(false);
+        assertThat(map(map(orderBy.get("properties")).get("direction")).get("enum")).isEqualTo(List.of("asc", "desc"));
     }
 
     @Test

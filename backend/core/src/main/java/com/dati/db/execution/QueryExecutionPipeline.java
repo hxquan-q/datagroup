@@ -53,6 +53,11 @@ public class QueryExecutionPipeline {
         return QueryAst.parse(sql).analysis();
     }
 
+    /** Rows a query returns at most: the requested limit capped by the platform guardrail (the guardrail when unset). */
+    public int rowLimit(int requested) {
+        return requested > 0 ? Math.min(requested, maxRows) : maxRows;
+    }
+
     public List<StatementResult.SelectResult> execute(DataSource source, String sql, List<?> params,
                                                      int rowLimit, int timeout, long scanLimit,
                                                      Consumer<SqlAnalysisResult> scope) {
@@ -80,7 +85,7 @@ public class QueryExecutionPipeline {
             McpAuditTrail.blocked("BLOCKED_TIME_WINDOW", e.getMessage());
             throw e;
         }
-        int rows = rowLimit > 0 ? Math.min(rowLimit, maxRows) : maxRows;
+        int rows = rowLimit(rowLimit);
         int seconds = timeout > 0 ? Math.min(timeout, timeoutSeconds) : timeoutSeconds;
         long scans = scanLimit <= 0 ? maxScanRows : Math.min(scanLimit, maxScanRows);
         var budget = new QueryResultBudget(maxBytes);

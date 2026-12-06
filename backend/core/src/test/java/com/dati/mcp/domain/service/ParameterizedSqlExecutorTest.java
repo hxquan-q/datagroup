@@ -461,6 +461,46 @@ class ParameterizedSqlExecutorTest {
     }
 
     @Test
+    @DisplayName("execute - DateTime accepts a space between date and time")
+    void execute_dateTimeWithSpace_bindsLocalDateTime() throws SQLException {
+        when(dataSourceService.getDataSourceInternal("ds-1")).thenReturn(Optional.of(dataSource()));
+        PreparedStatement stmt = mockStatementNoResults();
+        Connection conn = mock(Connection.class);
+        when(conn.prepareStatement(anyString())).thenReturn(stmt);
+
+        ToolConfig.ParamSqlConfig cfg = paramSqlConfigWithParams(
+            "SELECT * FROM invoice WHERE invoicedate >= {{start_time}}",
+            new ToolParameter("start_time", "DateTime", true, null, null));
+        ToolExecutionContext ctx = new ToolExecutionContext(
+            "svc-1", McpToolType.PARAMETERIZED_SQL, cfg, Map.of("start_time", "2026-01-01 08:30:00"), List.of());
+
+        try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
+            hpm.when(() -> HikariPoolManager.getQueryConnection(eq("ds-1"), any(JdbcConnector.class))).thenReturn(conn);
+
+            executor.execute(ctx);
+
+            verify(stmt).setObject(1, java.time.LocalDateTime.of(2026, 1, 1, 8, 30));
+        }
+    }
+
+    @Test
+    @DisplayName("execute - an unparseable DateTime is a parameter error naming the parameter")
+    void execute_invalidDateTime_isParamInvalid() {
+        ToolConfig.ParamSqlConfig cfg = paramSqlConfigWithParams(
+            "SELECT * FROM invoice WHERE invoicedate >= {{start_time}}",
+            new ToolParameter("start_time", "DateTime", true, null, null));
+        ToolExecutionContext ctx = new ToolExecutionContext(
+            "svc-1", McpToolType.PARAMETERIZED_SQL, cfg, Map.of("start_time", "last monday"), List.of());
+
+        assertThatThrownBy(() -> executor.execute(ctx))
+            .isInstanceOf(ToolExecuteException.class)
+            .hasMessageContaining("start_time")
+            .hasMessageContaining("last monday")
+            .satisfies(e -> assertThat(((ToolExecuteException) e).getToolError()).isEqualTo(ToolError.PARAM_INVALID));
+        verifyNoInteractions(dataSourceService);
+    }
+
+    @Test
     @DisplayName("execute - system variables _now and _date injected")
     void execute_systemVariableTime_nowAndDate() throws SQLException {
         when(dataSourceService.getDataSourceInternal("ds-1")).thenReturn(Optional.of(dataSource()));

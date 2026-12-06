@@ -129,7 +129,7 @@ class QueryMetricExecutorTest {
             "metric-1", "subject-1", "ds-1", "quality_daily_fpy", "质量日报 FPY",
             "Quality daily first pass yield", List.of("FPY", "质量合格率"), "quality-owner",
             "day", "FDate", "Asia/Shanghai", List.of("workshop", "model"),
-            "SELECT * FROM quality_daily WHERE date >= {{start_date}}",
+            "SELECT * FROM quality_daily WHERE date >= {{start_date}}{{#if enabled}} AND enabled = 1{{/if}}",
             List.of(new MetricParameter("start_date", "String", true, null, "Start date")),
             30, 1000, 3);
     }
@@ -148,7 +148,7 @@ class QueryMetricExecutorTest {
             "svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
             new com.dati.mcp.domain.model.param.QueryMetricArgs(
                 "quality_daily_fpy", Map.of("start_date", "2026-09-01",
-                    "unused", Map.of("arbitrary", "not a query input"), "enabled", "private nonempty text"), List.of("workshop")),
+                    "enabled", "private nonempty text"), List.of("workshop")),
             List.of(), List.of(metric()), List.of(), deadline);
 
         MetricExecution result = (MetricExecution) executor.execute(ctx);
@@ -199,7 +199,78 @@ class QueryMetricExecutorTest {
 
         assertThatThrownBy(() -> executor.execute(ctx))
             .isInstanceOf(ToolExecuteException.class)
-            .hasMessageContaining("factory");
+            .hasMessageContaining("factory")
+            .hasMessageContaining("allowed dimensions: workshop, model");
+        verifyNoInteractions(parameterizedSqlExecutor);
+    }
+
+    @Test
+    @DisplayName("undeclared argument keys are rejected with the accepted arguments")
+    void rejectsUnknownArguments() {
+        ToolExecutionContext ctx = new ToolExecutionContext(
+            "svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+            new QueryMetricArgs("quality_daily_fpy", Map.of("start_date", "2026-09-01", "startDate", "2026-09-01"), List.of()),
+            List.of(), List.of(metric()));
+
+        assertThatThrownBy(() -> executor.execute(ctx))
+            .isInstanceOf(ToolExecuteException.class)
+            .hasMessageContaining("Unknown arguments for metric quality_daily_fpy: startDate")
+            .hasMessageContaining("start_date (String, required: Start date)")
+            .hasMessageContaining("enabled")
+            .satisfies(e -> assertThat(((ToolExecuteException) e).getToolError()).isEqualTo(ToolError.PARAM_INVALID));
+        verifyNoInteractions(parameterizedSqlExecutor);
+    }
+
+    @Test
+    @DisplayName("a missing required argument lists the accepted arguments")
+    void missingArgumentListsAcceptedArguments() {
+        when(parameterizedSqlExecutor.execute(any())).thenThrow(new ToolExecuteException(ToolError.PARAM_MISSING, "start_date"));
+        ToolExecutionContext ctx = new ToolExecutionContext(
+            "svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+            new QueryMetricArgs("quality_daily_fpy", Map.of(), List.of()), List.of(), List.of(metric()));
+
+        assertThatThrownBy(() -> executor.execute(ctx))
+            .isInstanceOf(ToolExecuteException.class)
+            .hasMessageStartingWith("Missing required parameter: start_date. Accepted arguments for metric quality_daily_fpy: ")
+            .hasMessageContaining("start_date (String, required: Start date)")
+            .satisfies(e -> assertThat(((ToolExecuteException) e).getToolError()).isEqualTo(ToolError.PARAM_MISSING));
+    }
+
+    @Test
+    @DisplayName("metric SQL errors keep the database message and name the metric and arguments")
+    void sqlErrorNamesMetricAndArguments() {
+        when(parameterizedSqlExecutor.execute(any()))
+            .thenThrow(new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR, "Incorrect DATETIME value: 'May'"));
+        ToolExecutionContext ctx = new ToolExecutionContext(
+            "svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+            new QueryMetricArgs("quality_daily_fpy", Map.of("start_date", "May"), List.of()), List.of(), List.of(metric()));
+
+        assertThatThrownBy(() -> executor.execute(ctx))
+            .isInstanceOf(ToolExecuteException.class)
+            .hasMessageContaining("SQL execution failed: Incorrect DATETIME value: 'May'")
+            .hasMessageContaining("metric quality_daily_fpy")
+            .hasMessageContaining("{\"start_date\":\"May\"}")
+            .hasMessageContaining("inspect_metric")
+            .satisfies(e -> assertThat(((ToolExecuteException) e).getToolError()).isEqualTo(ToolError.SQL_EXECUTION_ERROR));
+    }
+
+    @Test
+    @DisplayName("structured metrics accept dimension filters, and time bounds only with a time field")
+    void structuredMetricAcceptsFiltersAndTimeBounds() {
+        McpServiceSnapshot.MetricDraft untimed = new McpServiceSnapshot.MetricDraft(
+            "metric-untimed", "subject-1", "ds-1", "order_total", "Order total", null,
+            List.of(), "owner", null, null, null, List.of("customer"),
+            List.of(new MetricDimension("customer", "public", "orders", "customer", null)),
+            "COUNT(*)", "public", "orders", null, List.of(), 30, 1000, 1);
+        ToolExecutionContext ctx = new ToolExecutionContext(
+            "svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+            new QueryMetricArgs("order_total", Map.of("customer", "Alice", "start_time", "2026-01-01"), List.of()),
+            List.of(), List.of(untimed));
+
+        assertThatThrownBy(() -> executor.execute(ctx))
+            .isInstanceOf(ToolExecuteException.class)
+            .hasMessageContaining("Unknown arguments for metric order_total: start_time")
+            .hasMessageContaining("customer (dimension filter)");
         verifyNoInteractions(parameterizedSqlExecutor);
     }
 
@@ -301,9 +372,13 @@ class QueryMetricExecutorTest {
     }
 
     private McpServiceSnapshot.MetricDraft fpyMetric(String timeZone) {
+        return fpyMetric("day", timeZone);
+    }
+
+    private McpServiceSnapshot.MetricDraft fpyMetric(String grain, String timeZone) {
         return new McpServiceSnapshot.MetricDraft(
             "metric-fpy", "subject-1", "ds-1", "fpy", "First pass yield", null,
-            List.of(), "owner", "day", "inspect_time", timeZone, List.of("line"),
+            List.of(), "owner", grain, "inspect_time", timeZone, List.of("line"),
             List.of(new MetricDimension("line", null, "mes_inspection", "line", null)),
             null,
             "COUNT(CASE WHEN inspect_type = 'FIRST' AND result = 'PASS' THEN 1 END)",
@@ -507,6 +582,35 @@ class QueryMetricExecutorTest {
                 new ToolConfig.QueryMetricConfig(), query, List.of(), List.of(fpyMetric()))))
                 .isInstanceOf(ToolExecuteException.class);
         }
+        verifyNoInteractions(parameterizedSqlExecutor);
+    }
+
+    @Test
+    void trendBoundErrorsNameTheBoundAndTheExpectedInput() {
+        var missing = new QueryMetricArgs("fpy", Map.of("start_time", "2026-01-01"), List.of(), "day", null, null);
+        var unparseable = new QueryMetricArgs("fpy", Map.of("start_time", "yesterday", "end_time", "2026-02-01"),
+            List.of(), "day", null, null);
+
+        assertThatThrownBy(() -> executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC,
+            new ToolConfig.QueryMetricConfig(), missing, List.of(), List.of(fpyMetric()))))
+            .hasMessageContaining("end_time is required; pass start_time (inclusive) and end_time (exclusive)");
+        assertThatThrownBy(() -> executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC,
+            new ToolConfig.QueryMetricConfig(), unparseable, List.of(), List.of(fpyMetric()))))
+            .hasMessageContaining("start_time must be an ISO date (yyyy-MM-dd) or timestamp (yyyy-MM-dd HH:mm:ss");
+        verifyNoInteractions(parameterizedSqlExecutor);
+    }
+
+    @Test
+    void trendGrainErrorsListTheAvailableGrains() {
+        var daily = new QueryMetricArgs("fpy", Map.of("start_time", "2026-01-01", "end_time", "2026-02-01"),
+            List.of(), "day", null, null);
+
+        assertThatThrownBy(() -> executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC,
+            new ToolConfig.QueryMetricConfig(), daily, List.of(), List.of(fpyMetric("month", "Asia/Shanghai")))))
+            .hasMessageContaining("time_grain day is not available for metric fpy; available: month");
+        assertThatThrownBy(() -> executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC,
+            new ToolConfig.QueryMetricConfig(), daily, List.of(), List.of(fpyMetric("day", "Mars/Base")))))
+            .hasMessageContaining("Metric fpy does not support trend queries; omit time_grain");
         verifyNoInteractions(parameterizedSqlExecutor);
     }
 

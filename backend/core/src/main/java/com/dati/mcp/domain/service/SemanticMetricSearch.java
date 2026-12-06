@@ -66,17 +66,24 @@ public final class SemanticMetricSearch {
             || type.equals("boolean") || type.equals("datetime");
     }
 
-    private static Object exampleValue(MetricParameter parameter) {
+    /**
+     * Example value shared by search_semantics and inspect_metric: the parameter default, else a typed sample.
+     * Date-like parameters (by type, or a start/end/begin/date/time word in the name) get the bounds of a
+     * half-open window, so "end" samples are exclusive.
+     */
+    static Object exampleValue(MetricParameter parameter) {
         if (parameter.getDefaultValue() != null && !parameter.getDefaultValue().isBlank()) {
             return parameter.getDefaultValue();
         }
         String type = parameter.getType() == null ? "" : parameter.getType().toLowerCase(Locale.ROOT);
-        String name = parameter.getName() == null ? "" : parameter.getName().toLowerCase(Locale.ROOT);
+        List<String> words = parameter.getName() == null ? List.of() : List.of(parameter.getName()
+            .replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT).split("[^a-z0-9]+"));
         if (type.contains("bool")) return true;
         if (type.contains("int") || type.contains("number") || type.contains("decimal") || type.contains("double")) return 1;
-        if (name.contains("start") || name.contains("begin")) return "2026-01-01 00:00:00";
-        if (name.contains("end") || name.contains("finish")) return "2026-01-31 23:59:59";
-        if (type.contains("date") || type.contains("time") || name.contains("date")) return "2026-01-01";
+        if (type.contains("date") || type.contains("time")
+            || words.stream().anyMatch(List.of("start", "begin", "end", "date", "time")::contains)) {
+            return words.contains("end") ? "2026-02-01" : "2026-01-01";
+        }
         return "value";
     }
 }

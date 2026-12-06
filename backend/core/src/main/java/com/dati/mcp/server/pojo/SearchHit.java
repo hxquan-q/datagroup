@@ -5,16 +5,21 @@ import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.semantic.domain.model.TermDef;
 import java.util.List;
 
-public record SearchHit(List<String> keywords, List<DataSourceDef> dataSources,
-                         List<TermDef> terms,
+/**
+ * Unified search result. Components serialize in declaration order, so callers read published metrics and
+ * confirmed relations before raw tables.
+ */
+public record SearchHit(List<String> keywords,
+                         List<SemanticCatalog.SemanticMetric> metrics,
                          List<McpServiceSnapshot.TableRelationDraft> relations,
-                         List<SemanticCatalog.SemanticMetric> metrics) implements ToolTestData {
+                         List<TermDef> terms,
+                         List<DataSourceDef> dataSources) implements ToolTestData {
     public SearchHit(List<String> keywords, List<DataSourceDef> dataSources, List<TermDef> terms) {
-        this(keywords, dataSources, terms, List.of(), List.of());
+        this(keywords, List.of(), List.of(), terms, dataSources);
     }
 
     public SearchHit(List<String> keywords, List<DataSourceDef> dataSources, List<TermDef> terms,
                      List<McpServiceSnapshot.TableRelationDraft> relations) {
-        this(keywords, dataSources, terms, relations, List.of());
+        this(keywords, List.of(), relations, terms, dataSources);
     }
 }

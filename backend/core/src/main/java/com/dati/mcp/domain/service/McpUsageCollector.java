@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -131,6 +132,7 @@ public class McpUsageCollector {
             // 2. Buffer raw invocation log
             if (logQueue.size() < MAX_QUEUE_CAPACITY) {
                 McpInvocationLogPO po = new McpInvocationLogPO();
+                po.setCreatedAt(Instant.now());
                 po.setServiceId(serviceId);
                 po.setMethod(method != null ? method : "");
                 po.setToolName(safeToolName);

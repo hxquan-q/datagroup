@@ -2528,10 +2528,10 @@ export interface components {
             type: "SearchHit";
         } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
             keywords?: string[];
-            dataSources?: components["schemas"]["DataSourceDef"][];
-            terms?: components["schemas"]["TermDef"][];
-            relations?: components["schemas"]["TableRelationDraft"][];
             metrics?: components["schemas"]["SemanticMetric"][];
+            relations?: components["schemas"]["TableRelationDraft"][];
+            terms?: components["schemas"]["TermDef"][];
+            dataSources?: components["schemas"]["DataSourceDef"][];
         });
         SemanticCatalog: {
             type: "SemanticCatalog";
@@ -3370,6 +3370,7 @@ export interface components {
             /** Format: int32 */
             snapshot_version?: number;
             tool_name?: string;
+            arguments?: string;
             generated_sql?: string;
             /** Format: int64 */
             duration_ms?: number;
@@ -3383,6 +3384,7 @@ export interface components {
             guardrail_reason?: string;
             status?: string;
             error_code?: string;
+            error_message?: string;
             /** Format: date-time */
             created_at?: string;
         };

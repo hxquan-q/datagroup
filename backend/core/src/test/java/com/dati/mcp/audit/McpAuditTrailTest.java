@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -42,13 +43,38 @@ class McpAuditTrailTest {
             });
         var ctx = new ToolExecutionContext("service", McpToolType.EXECUTE_QUERY_BATCH, null,
             new ExecuteQueryBatchArgs("source", List.of("select 1", "select restricted", "select 2")), List.of());
-        trail.record("service", 3, "MCP_HTTP", "execute_query_batch", () -> new ExecuteQueryBatchExecutor(delegate).execute(ctx));
+        trail.record("service", 3, "MCP_HTTP", "execute_query_batch", Map.of("statements", List.of("select restricted")),
+            () -> new ExecuteQueryBatchExecutor(delegate).execute(ctx));
         trail.flush();
 
         verify(store).insert(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 1
             && rows.getFirst().status().equals("ERROR") && rows.getFirst().errorCode().equals("SCOPE_VIOLATION")
             && rows.getFirst().guardrailStatus().equals("BLOCKED_SCOPE")
-            && rows.getFirst().guardrailReason().equals("outside published scope")));
+            && rows.getFirst().guardrailReason().equals("outside published scope")
+            && rows.getFirst().arguments().equals("{\"statements\":[\"select restricted\"]}")
+            && rows.getFirst().errorMessage().equals("outside published scope")));
+    }
+
+    @Test
+    void keepsTheFirstFailureMessageAndBoundsArguments() {
+        var store = mock(McpAuditStore.class);
+        var trail = new McpAuditTrail(store, 30);
+        try (var call = trail.begin("service", 4, "MCP_HTTP", null, "execute_sql")) {
+            call.arguments(Map.of("sql", "x".repeat(9000)));
+            call.success(new SqlExecution("select broken", List.of(
+                StatementResult.selectFailure("Column 'missing' not found"),
+                StatementResult.selectFailure("later failure")), null));
+        }
+        trail.flush();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<McpAuditEvent>> rows = ArgumentCaptor.forClass(List.class);
+        verify(store).insert(rows.capture());
+        assertThat(rows.getValue()).singleElement().satisfies(row -> {
+            assertThat(row.arguments()).hasSize(8192).startsWith("{\"sql\":\"xxx");
+            assertThat(row.errorCode()).isEqualTo("SQL_EXECUTION_ERROR");
+            assertThat(row.errorMessage()).isEqualTo("Column 'missing' not found");
+        });
     }
 
     @ParameterizedTest
@@ -65,7 +91,8 @@ class McpAuditTrailTest {
         trail.flush();
 
         verify(store).insert(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 1
-            && rows.getFirst().status().equals("ERROR") && rows.getFirst().errorCode().equals("PARAM_ERROR")));
+            && rows.getFirst().status().equals("ERROR") && rows.getFirst().errorCode().equals("PARAM_ERROR")
+            && rows.getFirst().errorMessage().equals("not found")));
     }
 
     @Test

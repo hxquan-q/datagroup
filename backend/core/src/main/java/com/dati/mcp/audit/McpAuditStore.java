@@ -50,8 +50,9 @@ public class McpAuditStore {
         jdbc.batchUpdate("""
             insert into mcp_audit_log (id, trace_id, service_id, subject_id, principal_type, principal_id,
                 channel, snapshot_version, tool_name, generated_sql, duration_ms, scanned_rows, returned_rows,
-                truncated, cache_level, guardrail_status, guardrail_reason, status, error_code, created_at)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                truncated, cache_level, guardrail_status, guardrail_reason, status, error_code, created_at,
+                arguments, error_message)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, rows, rows.size(), (ps, row) -> {
                 ps.setString(1, normalize(row.id(), 36));
                 ps.setString(2, normalize(row.traceId(), 64));
@@ -73,6 +74,8 @@ public class McpAuditStore {
                 ps.setString(18, normalize(row.status(), 16));
                 ps.setString(19, normalize(row.errorCode(), 64));
                 ps.setTimestamp(20, Timestamp.from(row.createdAt()));
+                ps.setString(21, normalize(row.arguments(), 8192));
+                ps.setString(22, normalize(row.errorMessage(), 1024));
             });
     }
 
@@ -124,10 +127,11 @@ public class McpAuditStore {
             (rs, n) -> new McpAuditEvent(rs.getString("id"), rs.getString("trace_id"), rs.getString("service_id"),
                 rs.getString("subject_id"), rs.getString("principal_type"), rs.getString("principal_id"),
                 rs.getString("channel"), rs.getObject("snapshot_version", Integer.class), rs.getString("tool_name"),
-                rs.getString("generated_sql"), rs.getLong("duration_ms"), rs.getObject("scanned_rows", Long.class),
-                rs.getObject("returned_rows", Long.class), rs.getBoolean("truncated"), rs.getString("cache_level"),
-                rs.getString("guardrail_status"), rs.getString("guardrail_reason"), rs.getString("status"),
-                rs.getString("error_code"), rs.getTimestamp("created_at").toInstant()), params.toArray());
+                rs.getString("arguments"), rs.getString("generated_sql"), rs.getLong("duration_ms"),
+                rs.getObject("scanned_rows", Long.class), rs.getObject("returned_rows", Long.class),
+                rs.getBoolean("truncated"), rs.getString("cache_level"), rs.getString("guardrail_status"),
+                rs.getString("guardrail_reason"), rs.getString("status"), rs.getString("error_code"),
+                rs.getString("error_message"), rs.getTimestamp("created_at").toInstant()), params.toArray());
         return new PageImpl<>(rows, page, total);
     }
 

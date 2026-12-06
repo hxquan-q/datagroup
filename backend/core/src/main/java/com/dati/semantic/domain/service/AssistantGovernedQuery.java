@@ -84,6 +84,13 @@ public class AssistantGovernedQuery {
             OntologyGraph.TOOL_LIMIT);
     }
 
+    /** Metrics of the service's active snapshot, which carry the time zones of its questions; empty before publishing. */
+    public List<MetricDraft> publishedMetrics(String serviceId) {
+        var service = activeService(serviceId, Permission.VIEW);
+        var content = service.getActiveVersionId() == null ? null : snapshots.get(serviceId, service.getActiveVersionId());
+        return content == null ? List.of() : metrics(content);
+    }
+
     public MetricInspection.MetricDetail detail(String serviceId, String metricId) {
         var content = activeSnapshot(serviceId, Permission.VIEW);
         return metrics(content).stream()
@@ -121,11 +128,12 @@ public class AssistantGovernedQuery {
     }
 
     private ToolTestData execute(String serviceId, McpToolType type, Map<String, Object> args, Long deadlineNanos) {
-        var active = activeService(serviceId, Permission.EDIT);
+        var active = activeService(serviceId, Permission.VIEW);
         var content = activeSnapshot(serviceId, active);
         var readable = new HashMap<String, Boolean>();
         try {
-            return audit.record(serviceId, active.getActiveVersionNumber(), "PLATFORM_ASSISTANT", type.getToolName(), () -> {
+            var version = active.getActiveVersionNumber();
+            return audit.record(serviceId, version, "PLATFORM_ASSISTANT", type.getToolName(), args, () -> {
                 var tool = dispatcher.resolve(content, type.getToolName()).filter(resolved -> resolved.toolType() == type)
                     .orElseThrow(() -> new DatiException(ErrorCode.MS_TOOL_DISABLED, type.getToolName()));
                 return dispatcher.execute(serviceId, content, tool, args, deadlineNanos,
