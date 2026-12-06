@@ -37,7 +37,7 @@ import java.util.Set;
 @Service
 public class PlaygroundChatService {
 
-    private static final int MAX_TOOL_RESULT_CHARS = 4000;
+    private static final int MAX_TOOL_RESULT_CHARS = 20_000;
 
     /** One executed tool call in the trace returned to the UI. */
     public record ToolTrace(String name, Map<String, Object> arguments, boolean success, String resultPreview) {
@@ -57,6 +57,7 @@ public class PlaygroundChatService {
     private final AssistantConfigService assistantConfigService;
     private final int maxRounds;
     private final McpAuditTrail audit;
+    private final McpServiceInstructions instructions;
 
     public PlaygroundChatService(LlmChatClient llmClient,
                                  PlaygroundLlmClientFactory clientFactory,
@@ -67,7 +68,9 @@ public class PlaygroundChatService {
                                  PermissionService permissionService,
                                  AssistantConfigService assistantConfigService,
                                  McpAuditTrail audit,
+                                 McpServiceInstructions instructions,
                                  @Value("${dati.llm.max-rounds:12}") int maxRounds) {
+        this.instructions = instructions;
         this.llmClient = llmClient;
         this.clientFactory = clientFactory;
         this.mcpServiceDAO = mcpServiceDAO;
@@ -144,7 +147,7 @@ public class PlaygroundChatService {
         }
 
         Map<String, String> nameMapping = new HashMap<>();
-        List<LlmChatClient.ToolSpec> tools = toToolSpecs(toolDefinitionConverter.convert(content, false), nameMapping);
+        List<LlmChatClient.ToolSpec> tools = toToolSpecs(toolDefinitionConverter.convert(content), nameMapping);
         if (tools.isEmpty()) {
             throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
         }
@@ -202,8 +205,9 @@ public class PlaygroundChatService {
                                   LlmChatClient.ToolCall call, Map<String, String> nameMapping) {
         String name = nameMapping.getOrDefault(call.name(), call.name());
         try {
-            var data = audit.record(serviceId, version, "WEB_CHAT", name, () -> {
-                var tool = dispatcher.resolve(content, name).orElseThrow(() -> new ToolExecuteException(ToolError.TOOL_NOT_FOUND));
+            var data = audit.record(serviceId, version, "WEB_CHAT", name, call.arguments(), () -> {
+                var tool = dispatcher.resolve(content, name).filter(resolved -> !resolved.toolType().isGovernanceOnly())
+                    .orElseThrow(() -> new ToolExecuteException(ToolError.TOOL_NOT_FOUND));
                 return dispatcher.execute(serviceId, content, tool, call.arguments(), null, subjectId -> true);
             });
             return new ToolTrace(call.name(), call.arguments(), true, truncate(JsonUtils.toJson(data)));
@@ -247,7 +251,11 @@ public class PlaygroundChatService {
             .append("You are a data Q&A assistant embedded in the XIAOAI console, answering questions ")
             .append("about the data published through the MCP service \"").append(service.getName()).append("\". ")
             .append("Use the provided tools to look up metadata and query data before answering; never invent rows or columns. ")
-            .append("Keep answers concise, cite concrete numbers from tool results, and answer in the user's language. ");
+            .append("Keep answers concise, cite concrete numbers from tool results, and answer in the user's language.\n")
+            // No caller: this prompt goes to an external model, which must not receive console user names or ids
+            .append(instructions.build(service.getName(), service.getDescription(), content,
+                tools.stream().map(LlmChatClient.ToolSpec::name).toList(), null))
+            .append('\n');
         boolean metricToolEnabled = tools.stream().anyMatch(t -> t.name().startsWith("query_metric"));
         List<McpServiceSnapshot.MetricDraft> metrics = content.getMetrics() == null ? List.of() : content.getMetrics();
         if (metricToolEnabled && !metrics.isEmpty()) {

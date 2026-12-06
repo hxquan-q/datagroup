@@ -6,6 +6,7 @@ import com.dati.mcp.audit.McpAuditTrail;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig.ParamSqlConfig;
+import com.dati.mcp.domain.service.McpServiceInstructions;
 import com.dati.mcp.domain.service.PublishedMetricResolver;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
 import com.dati.mcp.domain.service.SnapshotCacheScope;
@@ -54,6 +55,7 @@ public class McpProtocolHandler {
     private final PermissionService permissions;
     private final UserDataGrantDAO dataGrants;
     private final McpAuditTrail audit;
+    private final McpServiceInstructions instructions;
     private final McpJsonMapper jsonMapper = McpJsonDefaults.getMapper();
 
     public McpProtocolHandler(ToolDefinitionConverter toolDefinitionConverter,
@@ -61,8 +63,9 @@ public class McpProtocolHandler {
                               ToolResultConverter toolResultConverter,
                               PromptDefinitionConverter promptDefinitionConverter,
                               ToolResultCache resultCache, PermissionService permissions, UserDataGrantDAO dataGrants,
-                              McpAuditTrail audit) {
+                              McpAuditTrail audit, McpServiceInstructions instructions) {
         this.toolDefinitionConverter = toolDefinitionConverter;
+        this.instructions = instructions;
         this.dispatcher = dispatcher;
         this.toolResultConverter = toolResultConverter;
         this.promptDefinitionConverter = promptDefinitionConverter;
@@ -94,17 +97,6 @@ public class McpProtocolHandler {
         }
     }
 
-    public boolean hasEnabledTools(McpServiceSnapshot.SnapshotContent content) {
-        return !externalTools(content).isEmpty();
-    }
-
-    private List<McpSchema.Tool> externalTools(McpServiceSnapshot.SnapshotContent content) {
-        return toolDefinitionConverter.convert(content).stream()
-            .filter(tool -> Arrays.stream(McpToolType.values()).noneMatch(type ->
-                type.isGovernanceOnly() && type.getToolName().equals(tool.name())))
-            .toList();
-    }
-
     public boolean hasEnabledPrompts(McpServiceSnapshot.SnapshotContent content) {
         return content.getPrompts() != null
             && content.getPrompts().stream().anyMatch(McpServiceSnapshot.PromptDraft::enabled);
@@ -114,7 +106,8 @@ public class McpProtocolHandler {
                                                        McpServiceSnapshot.SnapshotContent content,
                                                        McpSchema.JSONRPCRequest request) {
         var capabilities = McpSchema.ServerCapabilities.builder();
-        if (hasEnabledTools(content)) {
+        List<McpSchema.Tool> tools = toolDefinitionConverter.convert(content);
+        if (!tools.isEmpty()) {
             capabilities.tools(false);
         }
         if (hasEnabledPrompts(content)) {
@@ -127,14 +120,17 @@ public class McpProtocolHandler {
         }
         var serverInfo = serverInfoBuilder.build();
         McpSchema.InitializeResult result = McpSchema.InitializeResult.builder(
-            PROTOCOL_VERSION, capabilities.build(), serverInfo).build();
+                PROTOCOL_VERSION, capabilities.build(), serverInfo)
+            .instructions(instructions.build(service.getName(), service.getDescription(), content,
+                tools.stream().map(McpSchema.Tool::name).toList(), RequestContext.getUser()))
+            .build();
         return McpSchema.JSONRPCResponse.result(request.id(), result);
     }
 
     private McpSchema.JSONRPCResponse handleToolsList(McpServiceSnapshot.SnapshotContent content,
                                                       McpSchema.JSONRPCRequest request) {
         return McpSchema.JSONRPCResponse.result(request.id(),
-            McpSchema.ListToolsResult.builder(externalTools(content)).build());
+            McpSchema.ListToolsResult.builder(toolDefinitionConverter.convert(content)).build());
     }
 
     private McpSchema.JSONRPCResponse handleToolsCall(String serviceId,
@@ -159,15 +155,18 @@ public class McpProtocolHandler {
         String name = callReq == null ? null : callReq.name();
         call.tool(name);
         if (name == null || name.isBlank()) {
-            call.failure("PARAM_MISSING");
+            String message = "Missing required parameter: name";
+            call.failure("PARAM_MISSING", message);
             return McpSchema.JSONRPCResponse.error(request.id(),
-                new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, "Missing required parameter: name", null));
+                new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, message, null));
         }
+        call.arguments(callReq.arguments());
         var tool = dispatcher.resolve(content, name).filter(resolved -> !resolved.toolType().isGovernanceOnly()).orElse(null);
         if (tool == null) {
-            call.failure("TOOL_NOT_FOUND");
+            String message = "Unknown tool: " + name;
+            call.failure("TOOL_NOT_FOUND", message);
             return McpSchema.JSONRPCResponse.error(request.id(),
-                new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, "Unknown tool: " + name, null));
+                new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, message, null));
         }
         Map<String, Object> arguments = callReq.arguments() == null ? Map.of() : callReq.arguments();
         var user = RequestContext.getUser();

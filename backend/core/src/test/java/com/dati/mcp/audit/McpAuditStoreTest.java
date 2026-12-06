@@ -53,6 +53,7 @@ class McpAuditStoreTest {
 
     private static McpAuditEvent event(String id) {
         return new McpAuditEvent(id, id, "svc", null, "USER_JWT", "u", "MCP_HTTP", 1,
-            "invoke", null, 1, null, null, false, "NONE", "NOT_APPLICABLE", null, "SUCCESS", null, Instant.EPOCH);
+            "invoke", null, null, 1, null, null, false, "NONE", "NOT_APPLICABLE", null, "SUCCESS", null, null,
+            Instant.EPOCH);
     }
 }

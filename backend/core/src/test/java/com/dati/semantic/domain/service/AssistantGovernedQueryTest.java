@@ -66,7 +66,7 @@ class AssistantGovernedQueryTest {
         when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
         when(tools.execute(eq("service"), eq(content), eq(tool), eq(args), eq(deadline), any())).thenReturn(data);
         var result = query.query("service", args, deadline).getFirst();
-        verify(permissions).requireMcpService("service", Permission.EDIT);
+        verify(permissions).requireMcpService("service", Permission.VIEW);
         assertThat(result.columns()).containsExactly("line", "count");
         assertThat(result.rows()).containsExactly(List.of("L1", 17));
     }
@@ -96,9 +96,9 @@ class AssistantGovernedQueryTest {
     }
 
     @Test
-    void queryAndRerunStillRequireEditEvenWithAnActiveSnapshot() {
+    void queryAndRerunRequireViewEvenWithAnActiveSnapshot() {
         doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
-            .when(permissions).requireMcpService("service", Permission.EDIT);
+            .when(permissions).requireMcpService("service", Permission.VIEW);
         assertThatThrownBy(() -> query.query("service", Map.of("metric", "m1")))
             .isInstanceOfSatisfying(DatiException.class,
                 error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));

@@ -13,6 +13,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -71,8 +72,10 @@ class McpUsageCollectorTest {
     @Test
     @DisplayName("Should flush buffered logs and increment daily stat when row exists")
     void shouldFlushAndIncrementDailyStatWhenRowExists() {
+        Instant before = Instant.now();
         collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", true, 45L, null);
         collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", false, 120L, "SQL error");
+        Instant recorded = Instant.now();
 
         when(dailyStatDAO.incrementStat(eq("svc-1"), eq("execute_sql"), eq(LocalDate.now().toString()), eq(2L), eq(1L), eq(1L), eq(165L), eq(120L)))
             .thenReturn(1);
@@ -80,7 +83,8 @@ class McpUsageCollectorTest {
         collector.flush();
 
         verify(logDAO).saveAll(logsCaptor.capture());
-        assertThat(logsCaptor.getValue()).hasSize(2);
+        assertThat(logsCaptor.getValue()).hasSize(2)
+            .allSatisfy(log -> assertThat(log.getCreatedAt()).isBetween(before, recorded));
         assertThat(collector.getBufferedLogCount()).isEqualTo(0);
     }
 

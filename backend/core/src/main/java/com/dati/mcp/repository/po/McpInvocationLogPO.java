@@ -1,15 +1,20 @@
 package com.dati.mcp.repository.po;
 
-import com.dati.base.pojo.BasePO;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldNameConstants;
+import org.hibernate.annotations.UpdateTimestamp;
 
 import java.io.Serial;
+import java.io.Serializable;
+import java.time.Instant;
 
 @Getter
 @Setter
@@ -22,10 +27,23 @@ import java.io.Serial;
         @Index(name = "idx_mcp_log_created", columnList = "created_at")
     }
 )
-public class McpInvocationLogPO extends BasePO {
+public class McpInvocationLogPO implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(length = 36)
+    private String id;
+
+    /** When the call happened; logs are written in batches some seconds later. */
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    @UpdateTimestamp
+    private Instant updatedAt;
 
     @Column(name = "service_id", length = 64, nullable = false)
     private String serviceId;

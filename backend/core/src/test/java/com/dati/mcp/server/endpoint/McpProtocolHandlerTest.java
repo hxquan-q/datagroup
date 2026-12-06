@@ -1,10 +1,15 @@
 package com.dati.mcp.server.endpoint;
 
 import com.dati.TestFixtures;
+import com.dati.auth.authentication.User;
+import com.dati.base.RequestContext;
+import com.dati.datasource.domain.service.DataSourceService;
+import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.service.McpParameterSchemaGenerator;
+import com.dati.mcp.domain.service.McpServiceInstructions;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
 import com.dati.mcp.domain.service.ToolExecutor;
 import com.dati.mcp.domain.service.ToolExecuteException;
@@ -36,6 +41,8 @@ class McpProtocolHandlerTest {
 
     @Mock
     private ToolExecutor executor;
+    @Mock
+    private DataSourceService dataSources;
 
     private McpProtocolHandler handler;
     private McpServicePO service;
@@ -45,12 +52,13 @@ class McpProtocolHandlerTest {
     void setUp() {
         when(executor.getToolType()).thenReturn(com.dati.mcp.domain.model.McpToolType.SEARCH_METADATA);
         handler = new McpProtocolHandler(
-            new ToolDefinitionConverter(new McpParameterSchemaGenerator()),
+            new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
+                new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null)),
             new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(executor)),
             new ToolResultConverter(), new PromptDefinitionConverter(), new com.dati.mcp.domain.service.ToolResultCache(),
             org.mockito.Mockito.mock(com.dati.permission.domain.service.PermissionService.class),
             org.mockito.Mockito.mock(com.dati.permission.repository.dao.UserDataGrantDAO.class),
-            new com.dati.mcp.audit.McpAuditTrail(null, 30));
+            new com.dati.mcp.audit.McpAuditTrail(null, 30), new McpServiceInstructions(dataSources));
         service = TestFixtures.createTestMcpServicePO();
         service.setStatus(com.dati.mcp.domain.model.McpServiceStatus.PUBLISHED);
         service.setActiveVersionId("snapshot-001");
@@ -71,11 +79,22 @@ class McpProtocolHandlerTest {
     }
 
     @Test
-    @DisplayName("initialize returns 2025-11-25 with capabilities matching snapshot")
+    @DisplayName("initialize returns 2025-11-25 with capabilities matching snapshot and the service instructions")
     void initializeReturnsCapabilities() {
+        when(dataSources.getDataSourceBriefs(java.util.Set.of(TestFixtures.TEST_DATASOURCE_ID))).thenReturn(Map.of(
+            TestFixtures.TEST_DATASOURCE_ID, new DataSourceService.DsBrief("ERP", com.dati.db.DbType.MYSQL, "erp", null)));
+        var caller = new User();
+        caller.setId("u-1");
+        caller.setName("alice");
+        RequestContext.setUser(caller);
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("initialize", 1, Map.of(
             "protocolVersion", "2025-11-25", "capabilities", Map.of(), "clientInfo", Map.of()));
-        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+        McpSchema.JSONRPCResponse resp;
+        try {
+            resp = handler.handle(service, content, req);
+        } finally {
+            RequestContext.clear();
+        }
         assertNull(resp.error());
         McpSchema.InitializeResult result = (McpSchema.InitializeResult) resp.result();
         assertEquals("2025-11-25", result.protocolVersion());
@@ -84,6 +103,17 @@ class McpProtocolHandlerTest {
         assertEquals("Test MCP Service", result.serverInfo().name());
         assertEquals("v1", result.serverInfo().version());
         assertEquals("Test MCP service for unit tests", result.serverInfo().description());
+        assertTrue(result.instructions().startsWith(String.join("\n",
+            "Read-only data service \"Test MCP Service\": Test MCP service for unit tests.",
+            "Data sources in scope:",
+            "- ERP (data_source_id ds-001, MYSQL)",
+            "Call order:",
+            "1. Find metrics, tables, and confirmed join keys with search_tables_and_terms.",
+            "Service-specific tools (list_tasks) answer the questions their descriptions name; prefer one when it fits.",
+            "Today is ")), result.instructions());
+        assertTrue(result.instructions().endsWith(
+            "\nCurrent caller: user name alice, user id u-1; use them when a question refers to me or my records."),
+            result.instructions());
     }
 
     @Test
@@ -162,7 +192,7 @@ class McpProtocolHandlerTest {
         McpSchema.CallToolResult result = (McpSchema.CallToolResult) resp.result();
         assertTrue(result.isError());
         String text = ((McpSchema.TextContent) result.content().getFirst()).text();
-        assertTrue(text.contains("JSON conversion failed"));
+        assertTrue(text.contains("keywords: expected array"), text);
     }
 
     @Test

@@ -82,7 +82,7 @@ public class SearchMetadataExecutor implements ToolExecutor {
                 .toList();
 
         List<SemanticCatalog.SemanticMetric> metrics = SemanticMetricSearch.search(ctx.metrics(), keywords, 10);
-        return new SearchHit(keywords, dataSources, terms, relations, metrics);
+        return new SearchHit(keywords, metrics, relations, terms, dataSources);
     }
     private List<String> searchableTableIds(List<McpServiceDataScope> scopeItems) {
         Set<String> tableIds = new java.util.LinkedHashSet<>();

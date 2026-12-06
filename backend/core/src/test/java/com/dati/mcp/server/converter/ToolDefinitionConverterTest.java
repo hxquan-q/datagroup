@@ -1,6 +1,7 @@
 package com.dati.mcp.server.converter;
 
 import com.dati.TestFixtures;
+import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
@@ -21,8 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DisplayName("ToolDefinitionConverter tests")
 class ToolDefinitionConverterTest {
 
-    private final ToolDefinitionConverter converter =
-        new ToolDefinitionConverter(new McpParameterSchemaGenerator());
+    private final ToolDefinitionConverter converter = new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
+        new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null));
 
     @Test
     @DisplayName("converts prebuilt and custom tools with deterministic order")
@@ -161,7 +162,7 @@ class ToolDefinitionConverterTest {
     }
 
     @Test
-    @DisplayName("prebuilt tools expose protocol title and annotations")
+    @DisplayName("prebuilt tools expose protocol title and read-only annotations; governance writes are never exposed")
     void prebuiltTitleAndAnnotations() {
         var content = new McpServiceSnapshot.SnapshotContent();
         content.setPrebuiltTools(List.of(
@@ -172,23 +173,26 @@ class ToolDefinitionConverterTest {
             TestFixtures.createTestPrebuiltToolDraft(McpToolType.EXECUTE_SQL, true,
                 new ToolConfig.ExecuteSqlConfig())));
         List<McpSchema.Tool> tools = converter.convert(content);
-        McpSchema.Tool read = tools.stream().filter(t -> t.name().equals("search_tables_and_terms")).findFirst().orElseThrow();
-        McpSchema.Tool write = tools.stream().filter(t -> t.name().equals("update_table_metadata")).findFirst().orElseThrow();
-        McpSchema.Tool sql = tools.stream().filter(t -> t.name().equals("execute_sql")).findFirst().orElseThrow();
 
-        assertEquals("search_tables_and_terms", read.name());
+        assertEquals(List.of("search_tables_and_terms", "execute_sql"), tools.stream().map(McpSchema.Tool::name).toList());
+        McpSchema.Tool read = tools.get(0);
         assertEquals("Search Tables and Terms", read.title());
         assertTrue(read.annotations().readOnlyHint());
+        // The query pipeline runs SELECT statements only, whatever the SQL policy enables
+        assertTrue(tools.get(1).annotations().readOnlyHint());
+    }
 
-        assertEquals("Update Table Metadata", write.title());
-        assertNotNull(write.annotations());
-        assertFalse(write.annotations().readOnlyHint());
-        assertFalse(write.annotations().destructiveHint());
-        assertTrue(write.annotations().idempotentHint());
-        assertTrue(write.annotations().openWorldHint());
+    @Test
+    @DisplayName("custom tools cannot take a governance tool name")
+    void governanceNamesStayReserved() {
+        var content = new McpServiceSnapshot.SnapshotContent();
+        content.setCustomTools(List.of(
+            TestFixtures.createTestCustomToolDraft("upsert_business_term", McpToolType.PARAMETERIZED_SQL, true,
+                new ToolConfig.ParamSqlConfig()),
+            TestFixtures.createTestCustomToolDraft("list_tasks", McpToolType.PARAMETERIZED_SQL, true,
+                new ToolConfig.ParamSqlConfig())));
 
-        // EXECUTE_SQL declares neither read-only nor write annotations (can run write SQL)
-        assertNull(sql.annotations());
+        assertEquals(List.of("list_tasks"), converter.convert(content).stream().map(McpSchema.Tool::name).toList());
     }
 
     @Test
@@ -232,15 +236,15 @@ class ToolDefinitionConverterTest {
             TestFixtures.createTestPrebuiltToolDraft(McpToolType.EXECUTE_SQL, true, new ToolConfig.ExecuteSqlConfig())));
         List<McpSchema.Tool> tools = converter.convert(content);
         assertEquals(1, tools.size());
-        assertEquals("Execute an SQL query or statement against a data source and return result rows. Use this tool only when no specialized or custom analysis tool is available for your task. For single statements, prefer binding filter values with ? placeholders and the params field over inline literals (params are not supported in multi-statement SQL). Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates. Allowed operations: SELECT. Max rows: 1000",
+        assertEquals("Execute an SQL query or statement against a data source and return result rows. Use this tool only when no specialized or custom analysis tool is available for your task. For single statements, prefer binding filter values with ? placeholders and the params field over inline literals (params are not supported in multi-statement SQL). Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates. Allowed operations: SELECT. Max rows: 500",
                 tools.getFirst().description());
     }
 
     @Test
-    @DisplayName("execute_sql description reflects custom allowed operations, multi-statement, and custom max rows")
+    @DisplayName("execute_sql description lists SELECT only, multi-statement, and a tool max rows below the platform guard")
     void executeSqlCustomAllowedOperations() {
         ToolConfig.ExecuteSqlConfig cfg = new ToolConfig.ExecuteSqlConfig();
-        cfg.setMaxRows(500);
+        cfg.setMaxRows(200);
         com.dati.mcp.domain.model.SqlPolicy policy = new com.dati.mcp.domain.model.SqlPolicy();
         policy.setAllowSelect(true);
         policy.setAllowInsert(true);
@@ -253,12 +257,12 @@ class ToolDefinitionConverterTest {
             TestFixtures.createTestPrebuiltToolDraft(McpToolType.EXECUTE_SQL, true, cfg)));
         List<McpSchema.Tool> tools = converter.convert(content);
         assertEquals(1, tools.size());
-        assertEquals("Execute an SQL query or statement against a data source and return result rows. Use this tool only when no specialized or custom analysis tool is available for your task. For single statements, prefer binding filter values with ? placeholders and the params field over inline literals (params are not supported in multi-statement SQL). Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates. Allowed operations: SELECT, INSERT, UPDATE (multi-statement supported). Max rows: 500",
+        assertEquals("Execute an SQL query or statement against a data source and return result rows. Use this tool only when no specialized or custom analysis tool is available for your task. For single statements, prefer binding filter values with ? placeholders and the params field over inline literals (params are not supported in multi-statement SQL). Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates. Allowed operations: SELECT (multi-statement supported). Max rows: 200",
                 tools.getFirst().description());
     }
 
     @Test
-    @DisplayName("execute_sql description shows ALL when all operations are allowed with max rows")
+    @DisplayName("execute_sql description lists SELECT only when the policy enables every operation, max rows capped by the platform guard")
     void executeSqlAllAllowedOperations() {
         ToolConfig.ExecuteSqlConfig cfg = new ToolConfig.ExecuteSqlConfig();
         com.dati.mcp.domain.model.SqlPolicy policy = new com.dati.mcp.domain.model.SqlPolicy();
@@ -277,13 +281,13 @@ class ToolDefinitionConverterTest {
             TestFixtures.createTestPrebuiltToolDraft(McpToolType.EXECUTE_SQL, true, cfg)));
         List<McpSchema.Tool> tools = converter.convert(content);
         assertEquals(1, tools.size());
-        assertEquals("Execute an SQL query or statement against a data source and return result rows. Use this tool only when no specialized or custom analysis tool is available for your task. For single statements, prefer binding filter values with ? placeholders and the params field over inline literals (params are not supported in multi-statement SQL). Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates. Allowed operations: ALL. Max rows: 1000",
+        assertEquals("Execute an SQL query or statement against a data source and return result rows. Use this tool only when no specialized or custom analysis tool is available for your task. For single statements, prefer binding filter values with ? placeholders and the params field over inline literals (params are not supported in multi-statement SQL). Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates. Allowed operations: SELECT. Max rows: 500",
                 tools.getFirst().description());
     }
 
     @Test
-    @DisplayName("execute_sql description includes user context when RequestContext has user")
-    void executeSqlIncludesUserContext() {
+    @DisplayName("execute_sql description carries no caller context; the server instructions name the caller")
+    void executeSqlOmitsUserContext() {
         try {
             com.dati.auth.authentication.User user = new com.dati.auth.authentication.User();
             user.setId("u-123");
@@ -295,7 +299,7 @@ class ToolDefinitionConverterTest {
                 TestFixtures.createTestPrebuiltToolDraft(McpToolType.EXECUTE_SQL, true, new ToolConfig.ExecuteSqlConfig())));
             List<McpSchema.Tool> tools = converter.convert(content);
             assertEquals(1, tools.size());
-            assertEquals("Execute an SQL query or statement against a data source and return result rows. Use this tool only when no specialized or custom analysis tool is available for your task. For single statements, prefer binding filter values with ? placeholders and the params field over inline literals (params are not supported in multi-statement SQL). Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates. Allowed operations: SELECT. Max rows: 1000. Context: current user name: alice, user id: u-123",
+            assertEquals("Execute an SQL query or statement against a data source and return result rows. Use this tool only when no specialized or custom analysis tool is available for your task. For single statements, prefer binding filter values with ? placeholders and the params field over inline literals (params are not supported in multi-statement SQL). Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates. Allowed operations: SELECT. Max rows: 500",
                 tools.getFirst().description());
         } finally {
             com.dati.base.RequestContext.clear();

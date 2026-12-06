@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
 
 class AssistantToolScopeTest {
     @Test
-    void viewersKeepCatalogScopeButOnlyEditorsGetGovernedQueryTools() {
+    void viewersGetCatalogScopeAndGovernedQueryTools() {
         var permissions = mock(PermissionService.class);
         var scopeDAO = mock(McpServiceDataScopeDAO.class);
         var subject = new McpServiceDataScopePO();
@@ -40,10 +40,7 @@ class AssistantToolScopeTest {
         verify(permissions).requireMcpService("service", Permission.VIEW);
         assertThat(viewer.subjects()).containsExactly("subject");
         assertThat(viewer.serviceId()).isEqualTo("service");
-        assertThat(viewer.canQuery()).isFalse();
-
-        when(permissions.canMcpService("service", Permission.EDIT)).thenReturn(true);
-        assertThat(resolver.resolve(context, true).canQuery()).isTrue();
+        assertThat(viewer.canQuery()).isTrue();
     }
     @Test
     void disabledMcpKeepsAMcpOnlySubjectScopeAndRequiresCurrentPermission() {
@@ -62,7 +59,6 @@ class AssistantToolScopeTest {
         assertThat(restricted.includes("outside-subject")).isFalse();
         assertThat(restricted.serviceId()).isEqualTo("old-service");
         assertThat(restricted.canQuery()).isFalse();
-        verify(permissions, never()).canMcpService("old-service", Permission.EDIT);
 
         doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
             .when(permissions).requireMcpService("revoked", Permission.VIEW);

@@ -5,6 +5,7 @@ import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
@@ -21,6 +22,7 @@ import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.util.List;
@@ -40,6 +42,7 @@ class PlaygroundChatServiceTest {
     private final McpServiceDAO mcpServiceDAO = mock(McpServiceDAO.class);
     private final McpActiveSnapshotCache snapshots = mock(McpActiveSnapshotCache.class);
     private final ToolDefinitionConverter toolDefinitionConverter = mock(ToolDefinitionConverter.class);
+    private final McpServiceInstructions instructions = new McpServiceInstructions(mock(DataSourceService.class));
     private final SnapshotToolResolver snapshotToolResolver = mock(SnapshotToolResolver.class);
     private final ToolParameterBinder parameterBinder = mock(ToolParameterBinder.class);
     private final ToolExecutor toolExecutor = mock(ToolExecutor.class);
@@ -56,7 +59,8 @@ class PlaygroundChatServiceTest {
         when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
         dispatcher = new PublishedToolDispatcher(snapshotToolResolver, parameterBinder, List.of(toolExecutor));
         service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
-            dispatcher, permissionService, assistantConfigService, new com.dati.mcp.audit.McpAuditTrail(null, 30), 6);
+            dispatcher, permissionService, assistantConfigService, new com.dati.mcp.audit.McpAuditTrail(null, 30),
+            instructions, 6);
 
         servicePO = TestFixtures.createTestMcpServicePO();
         servicePO.setStatus(McpServiceStatus.PUBLISHED);
@@ -67,7 +71,7 @@ class PlaygroundChatServiceTest {
         lenient().when(clientFactory.create(any())).thenReturn(llmClient);
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(servicePO));
         when(snapshots.get(TestFixtures.TEST_MCP_SERVICE_ID, "snap-1")).thenReturn(content);
-        when(toolDefinitionConverter.convert(any(), eq(false))).thenReturn(List.of(
+        when(toolDefinitionConverter.convert(any())).thenReturn(List.of(
             McpSchema.Tool.builder("search_metadata", Map.of("type", "object")).description("Search").build()));
     }
 
@@ -91,6 +95,12 @@ class PlaygroundChatServiceTest {
 
             assertThat(result.reply()).isEqualTo("直接回答");
             assertThat(result.toolCalls()).isEmpty();
+            ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.captor();
+            verify(llmClient).chatStreaming(messages.capture(), anyList(), any(), any(), any());
+            // The service instructions reach the model; the console user never leaves for the external model
+            assertThat(messages.getValue().getFirst().get("content")).asString()
+                .contains("Read-only data service", "half-open")
+                .doesNotContain("tester", TestFixtures.TEST_USER_ID);
         }
     }
 
@@ -241,7 +251,8 @@ class PlaygroundChatServiceTest {
     @DisplayName("chat: exceeding max rounds raises MS024")
     void chat_roundsExceeded() {
         service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
-            dispatcher, permissionService, assistantConfigService, new com.dati.mcp.audit.McpAuditTrail(null, 30), 2);
+            dispatcher, permissionService, assistantConfigService, new com.dati.mcp.audit.McpAuditTrail(null, 30),
+            instructions, 2);
 
         LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("c", "search_metadata", Map.of());
         when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any()))

@@ -19,7 +19,7 @@ public enum McpToolType {
     SEARCH_METADATA(
         "search_tables_and_terms",
         "Search Tables and Terms",
-        "Search published metrics, database tables, column names, sample values, governed table relations, and business terms by keywords. Always use this unified entry first; it returns confirmed join keys and copyable query_metric call examples instead of requiring guessed tables or exploratory SQL.",
+        "Search published metrics, database tables, column names, sample values, governed table relations, and business terms by keywords. Always use this unified entry first; it returns confirmed join keys and copyable query_metric call examples instead of requiring guessed tables or exploratory SQL. Results list metrics and relations first, then tables; each table lists only the columns that matched a keyword, so call get_table_schema for its full column list.",
         SearchMetadataArgs.class,
         "{\"readOnlyHint\":true}",
         true
@@ -61,7 +61,7 @@ public enum McpToolType {
     EXECUTE_QUERY_BATCH(
         "execute_query_batch",
         "Execute Query Batch",
-        "Run up to 10 ordered read-only SELECT statements in one call. Use for multi-step attribution analysis: each statement is validated and executed independently with the same policy, scope, and execution-plan guardrails as execute_sql; per-step errors do not abort the batch. Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates.",
+        "Run up to 10 ordered read-only SELECT statements in one call. Use for multi-step attribution analysis: each statement is validated and executed independently with the same policy, scope, and execution-plan guardrails as execute_sql; per-step errors do not abort the batch. Statements take no ? placeholders or params; write values inline as literals. Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates.",
         ExecuteQueryBatchArgs.class,
         "{\"readOnlyHint\":true}",
         true
@@ -87,7 +87,7 @@ public enum McpToolType {
         "Execute SQL",
         "Execute an SQL query or statement against a data source and return result rows. Use this tool only when no specialized or custom analysis tool is available for your task. For single statements, prefer binding filter values with ? placeholders and the params field over inline literals (params are not supported in multi-statement SQL). Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates.",
         ExecuteSqlArgs.class,
-        null,
+        "{\"readOnlyHint\":true}",
         true
     ),
     UPDATE_TABLE_INFO(

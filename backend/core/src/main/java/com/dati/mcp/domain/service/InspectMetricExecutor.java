@@ -12,9 +12,7 @@ import org.springframework.stereotype.Component;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 
 @Component
 public class InspectMetricExecutor implements ToolExecutor {
@@ -99,7 +97,7 @@ public class InspectMetricExecutor implements ToolExecutor {
         for (MetricParameter parameter : metric.parameters()) {
             if (parameter.isRequired()) {
                 if (parameter.getName().equals(metric.permissionDimension())) continue;
-                arguments.put(parameter.getName(), exampleValue(parameter));
+                arguments.put(parameter.getName(), SemanticMetricSearch.exampleValue(parameter));
             }
         }
         if (!grains.isEmpty()) {
@@ -113,15 +111,5 @@ public class InspectMetricExecutor implements ToolExecutor {
             invocation.put("arguments", arguments);
         }
         return new MetricInspection.ExampleCall("query_metric", invocation);
-    }
-
-    private Object exampleValue(MetricParameter parameter) {
-        if (parameter.getDefaultValue() != null) return parameter.getDefaultValue();
-        return switch (Objects.toString(parameter.getType(), "").toLowerCase(Locale.ROOT)) {
-            case "number" -> 1;
-            case "datetime" -> "2026-01-05T00:00:00";
-            case "boolean" -> true;
-            default -> "example";
-        };
     }
 }

@@ -1,8 +1,7 @@
 package com.dati.mcp.server.converter;
 
-import com.dati.auth.authentication.User;
-import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
+import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.SqlPolicy;
@@ -11,58 +10,52 @@ import com.dati.mcp.domain.model.ToolParameter;
 import com.dati.mcp.domain.service.McpParameterSchemaGenerator;
 import tools.jackson.core.type.TypeReference;
 import io.modelcontextprotocol.spec.McpSchema;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * Converts snapshot tool drafts into MCP protocol {@link McpSchema.Tool} definitions.
- * Deterministic order: prebuilt fixed order, then custom tools by name.
- * Custom tools whose name collides with prebuilt or earlier custom tools are skipped (WARN logged).
+ * Converts snapshot tool drafts into the MCP protocol {@link McpSchema.Tool} definitions that the published
+ * endpoint and the playground expose. Deterministic order: prebuilt fixed order, then custom tools by name.
+ * Governance-only metadata writes are never exposed, and their names stay reserved, so a custom tool cannot
+ * take them; custom tools whose name collides with a prebuilt or earlier custom tool are skipped.
  * Prebuilt schemas are generated from parameter records (single source of truth).
  */
-@Slf4j
 @Component
 public class ToolDefinitionConverter {
 
     private final McpParameterSchemaGenerator schemaGenerator;
+    private final QueryExecutionPipeline pipeline;
 
     private static final List<McpToolType> PREBUILT_ORDER = List.of(
         McpToolType.SEARCH_METADATA, McpToolType.SEARCH_SEMANTICS, McpToolType.GET_TABLE_INFO,
         McpToolType.LIST_TABLES, McpToolType.QUERY_METRIC, McpToolType.INSPECT_METRIC, McpToolType.GET_SAMPLE_DATA, McpToolType.EXECUTE_QUERY_BATCH,
-        McpToolType.EXECUTE_SQL, McpToolType.UPDATE_TABLE_INFO,
-        McpToolType.UPDATE_COLUMN_INFO, McpToolType.UPSERT_TERM,
-        McpToolType.PARAMETERIZED_SQL);
+        McpToolType.EXECUTE_SQL, McpToolType.PARAMETERIZED_SQL);
 
-    public ToolDefinitionConverter(McpParameterSchemaGenerator schemaGenerator) {
+    public ToolDefinitionConverter(McpParameterSchemaGenerator schemaGenerator, QueryExecutionPipeline pipeline) {
         this.schemaGenerator = schemaGenerator;
+        this.pipeline = pipeline;
     }
 
     public List<McpSchema.Tool> convert(McpServiceSnapshot.SnapshotContent content) {
-        return convert(content, true);
-    }
-
-    /**
-     * Converts the snapshot's enabled tools; includeUserContext controls whether the current
-     * console user's identity is embedded in tool descriptions (disabled for external LLM calls).
-     */
-    public List<McpSchema.Tool> convert(McpServiceSnapshot.SnapshotContent content, boolean includeUserContext) {
         List<McpSchema.Tool> tools = new ArrayList<>();
-        Set<String> usedNames = new HashSet<>();
+        Set<String> usedNames = Arrays.stream(McpToolType.values()).filter(McpToolType::isGovernanceOnly)
+            .map(McpToolType::getToolName).collect(Collectors.toCollection(HashSet::new));
         if (content.getPrebuiltTools() != null) {
             for (McpToolType type : PREBUILT_ORDER) {
                 content.getPrebuiltTools().stream()
                     .filter(t -> t.toolType() == type && t.enabled())
                     .findFirst()
                     .ifPresent(t -> {
-                        tools.add(buildPrebuilt(t, includeUserContext));
+                        tools.add(buildPrebuilt(t));
                         usedNames.add(type.getToolName());
                     });
             }
@@ -77,11 +70,11 @@ public class ToolDefinitionConverter {
         return tools;
     }
 
-    private McpSchema.Tool buildPrebuilt(McpServiceSnapshot.PrebuiltToolDraft draft, boolean includeUserContext) {
+    private McpSchema.Tool buildPrebuilt(McpServiceSnapshot.PrebuiltToolDraft draft) {
         McpToolType type = draft.toolType();
         String description = type.getDescription();
         if (type == McpToolType.EXECUTE_SQL && draft.config() instanceof ToolConfig.ExecuteSqlConfig cfg) {
-            description = formatExecuteSqlDescription(description, cfg.getSqlPolicy(), cfg.getMaxRows(), includeUserContext);
+            description = formatExecuteSqlDescription(description, cfg.getSqlPolicy(), pipeline.rowLimit(cfg.getMaxRows()));
         }
 
         var builder = McpSchema.Tool.builder(type.getToolName(),
@@ -97,11 +90,11 @@ public class ToolDefinitionConverter {
         return builder.build();
     }
 
-    private String formatExecuteSqlDescription(String baseDescription, SqlPolicy policy, int maxRows, boolean includeUserContext) {
-        if (policy == null && maxRows <= 0) {
-            return baseDescription;
-        }
-
+    /**
+     * Appends what the query pipeline enforces: it runs read-only SELECT statements only, whatever else the
+     * policy enables, and returns at most maxRows rows.
+     */
+    private String formatExecuteSqlDescription(String baseDescription, SqlPolicy policy, int maxRows) {
         String base;
         if (baseDescription == null) {
             base = "";
@@ -114,42 +107,13 @@ public class ToolDefinitionConverter {
         StringBuilder sb = new StringBuilder(base);
 
         if (policy != null) {
-            List<String> ops = new ArrayList<>();
-            if (policy.isAllowSelect()) ops.add("SELECT");
-            if (policy.isAllowInsert()) ops.add("INSERT");
-            if (policy.isAllowUpdate()) ops.add("UPDATE");
-            if (policy.isAllowDelete()) ops.add("DELETE");
-            if (policy.isAllowDdl()) ops.add("DDL");
-            if (policy.isAllowMetadata()) ops.add("METADATA");
-            if (policy.isAllowTransaction()) ops.add("TRANSACTION");
-            if (policy.isAllowSet()) ops.add("SET");
-
-            String allowed;
-            if (ops.size() == 8) {
-                allowed = "ALL";
-            } else if (ops.isEmpty()) {
-                allowed = "NONE";
-            } else {
-                allowed = String.join(", ", ops);
-            }
-
+            String allowed = policy.isAllowSelect() ? "SELECT" : "NONE";
             if (policy.isAllowMulti()) {
                 allowed += " (multi-statement supported)";
             }
-
             sb.append(". Allowed operations: ").append(allowed);
         }
-
-        if (maxRows > 0) {
-            sb.append(". Max rows: ").append(maxRows);
-        }
-
-        User user = includeUserContext ? RequestContext.getUser() : null;
-        if (user != null) {
-            sb.append(". Context: current user name: ").append(user.getName())
-              .append(", user id: ").append(user.getId());
-        }
-
+        sb.append(". Max rows: ").append(maxRows);
         return sb.toString();
     }
 

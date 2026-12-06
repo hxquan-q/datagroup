@@ -91,7 +91,7 @@ const services = useQuery({
   queryFn: async ({ signal }) => {
     const items: McpServiceVO[] = [];
     for (let page = 1; ; page++) {
-      const response = await listMcpServices(page, 100, undefined, undefined, signal, true);
+      const response = await listMcpServices(page, 100, undefined, undefined, signal);
       items.push(...response.data);
       if (items.length >= response.total || response.data.length === 0) return items;
     }

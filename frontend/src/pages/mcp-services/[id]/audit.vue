@@ -113,6 +113,12 @@ const { data, isFetching, isError } = useQuery<AuditPage>({
         min-width="150"
         show-overflow-tooltip
       />
+      <el-table-column
+        prop="arguments"
+        :label="t('mcpService.audit.arguments')"
+        min-width="200"
+        show-overflow-tooltip
+      />
       <el-table-column :label="t('mcpService.audit.channel')" min-width="120">
         <template #default="{ row }">{{ channelLabel(row.channel) }}</template>
       </el-table-column>
@@ -134,6 +140,12 @@ const { data, isFetching, isError } = useQuery<AuditPage>({
           </div>
         </template>
       </el-table-column>
+      <el-table-column
+        prop="error_message"
+        :label="t('mcpService.audit.errorMessage')"
+        min-width="200"
+        show-overflow-tooltip
+      />
       <el-table-column :label="t('mcpService.audit.duration')" prop="duration_ms" width="105" />
       <el-table-column :label="t('mcpService.audit.cache')" prop="cache_level" width="90" />
       <el-table-column

@@ -16,10 +16,10 @@ import com.dati.mcp.domain.model.ToolParameter;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.ToolTestData;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -28,7 +28,6 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-@Slf4j
 @Component
 public class ParameterizedSqlExecutor implements ToolExecutor {
 
@@ -94,8 +93,9 @@ public class ParameterizedSqlExecutor implements ToolExecutor {
         if ("DateTime".equals(type) && value instanceof String text) {
             try {
                 return DateTimeUtils.parseDateTime(text);
-            } catch (Exception e) {
-                log.warn("Failed to parse DateTime parameter '{}', passing raw value", binding.name());
+            } catch (DateTimeParseException e) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, "Invalid DateTime value for parameter '"
+                    + binding.name() + "': " + text + "; use yyyy-MM-dd, yyyy-MM-dd HH:mm:ss or ISO 8601");
             }
         }
         return value;

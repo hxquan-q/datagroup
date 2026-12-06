@@ -71,11 +71,15 @@ public class SemanticSearchService {
                 keywords, datasourceIds, subjectIds, tableIds, maxResults);
 
         var hits = documentHits(docs);
-        Set<String> tableIdSet = relatedTableIds(hits, termRelations(hits.termIds()));
+        var relations = termRelations(hits.termIds());
+        Set<String> tableIdSet = relatedTableIds(hits, relations);
+        Map<String, Set<String>> columns = matchedColumns(docs, hits, relations);
 
-        // 批量查表 → 合并匹配值 → 按 ds 分组
+        // 批量查表 → 合并匹配值 → 只保留命中的列 → 按 ds 分组
         List<TableMeta> tableMetas = mergeWithMatches(
-                tableMetadataService.getTableMetasByIds(tableIdSet), docs);
+                tableMetadataService.getTableMetasByIds(tableIdSet), docs).stream()
+                .map(meta -> withColumns(meta, columns.getOrDefault(meta.tableId(), Set.of())))
+                .toList();
         Map<String, List<TableMeta>> grouped = tableMetas.stream()
                 .collect(Collectors.groupingBy(TableMeta::dataSourceId));
         Map<String, DataSourceService.DsBrief> dsMap = dataSourceService.getDataSourceBriefs(grouped.keySet());
@@ -156,6 +160,35 @@ public class SemanticSearchService {
         }
         return termRelationDAO.findByTermIdIn(termIds).stream()
                 .collect(Collectors.groupingBy(TermRelationPO::getTermId));
+    }
+
+    /**
+     * Column names per table that matched a keyword: column and column-value hits, plus columns linked to a
+     * matched term. Tables matched only by name, description, or a table-level term list no columns.
+     */
+    private static Map<String, Set<String>> matchedColumns(List<SemanticSearchDocument> docs, DocumentHits hits,
+                                                           Map<String, List<TermRelationPO>> relations) {
+        Map<String, Set<String>> columns = new LinkedHashMap<>();
+        for (var doc : docs) {
+            var entity = doc.getEntity();
+            if ((doc.getType() == SemanticEntityType.FIELD || doc.getType() == SemanticEntityType.FIELD_VALUE)
+                    && entity != null && entity.getTableId() != null && entity.getField() != null) {
+                columns.computeIfAbsent(entity.getTableId(), k -> new LinkedHashSet<>()).add(entity.getField());
+            }
+        }
+        for (String termId : hits.termIds()) {
+            for (TermRelationPO relation : relations.getOrDefault(termId, List.of())) {
+                if (relation.getTableId() != null && relation.getFieldName() != null) {
+                    columns.computeIfAbsent(relation.getTableId(), k -> new LinkedHashSet<>()).add(relation.getFieldName());
+                }
+            }
+        }
+        return columns;
+    }
+
+    private static TableMeta withColumns(TableMeta meta, Set<String> names) {
+        return new TableMeta(meta.tableId(), meta.schema(), meta.tableName(), meta.description(), meta.aliases(),
+                meta.dataSourceId(), meta.columns().stream().filter(column -> names.contains(column.name())).toList());
     }
 
     private Set<String> relatedTableIds(DocumentHits hits, Map<String, List<TermRelationPO>> relations) {

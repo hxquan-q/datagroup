@@ -61,7 +61,7 @@ public class McpToolTestService {
         permissionService.requireMcpService(serviceId, Permission.EDIT);
         long start = System.currentTimeMillis();
         try {
-            ToolTestData data = audit.record(serviceId, null, "TOOL_TEST", toolId,
+            ToolTestData data = audit.record(serviceId, null, "TOOL_TEST", toolId, request.arguments(),
                 () -> executeTestTool(serviceId, toolId, request, deadlineNanos));
             return new ToolTestResponse(true, System.currentTimeMillis() - start, data, null);
         } catch (ToolExecuteException e) {

@@ -71,6 +71,36 @@ class SemanticSearchServiceTest {
     }
 
     @Test
+    @DisplayName("Tables list only columns matched by a column, value, or column-level term hit")
+    void listsOnlyMatchedColumns() {
+        var keywords = List.of("customer");
+        var field = SemanticSearchDocument.builder().type(SemanticEntityType.FIELD)
+                .entity(EntityReference.builder().tableId("t1").field("customer_id").build()).build();
+        var table = SemanticSearchDocument.builder().type(SemanticEntityType.TABLE)
+                .entity(EntityReference.builder().tableId("t3").build()).build();
+        when(semanticIndexService.searchMetadata(keywords, List.of(), List.of(), List.of(), 20))
+                .thenReturn(List.of(field, valueDoc("t1", "city", "Paris"), termDoc("one"), table));
+        var relation = new TermRelationPO();
+        relation.setTermId("one");
+        relation.setTableId("t2");
+        relation.setFieldName("buyer");
+        when(termRelationDAO.findByTermIdIn(Set.of("one"))).thenReturn(List.of(relation));
+        when(tableMetadataService.getTableMetasByIds(Set.of("t1", "t3", "t2"))).thenReturn(List.of(
+                meta("t1", "orders", List.of(col("id", List.of()), col("customer_id", List.of()), col("city", List.of("Rome")))),
+                meta("t2", "refunds", List.of(col("id", List.of()), col("buyer", List.of()))),
+                meta("t3", "customers", List.of(col("id", List.of())))));
+        when(dataSourceService.getDataSourceBriefs(Set.of("ds-1"))).thenReturn(Map.of());
+
+        var tables = service.search(keywords, List.of(), List.of(), List.of(), 20).dataSources().getFirst().tables();
+
+        assertThat(tables).extracting(TableMeta::tableName).containsExactly("orders", "refunds", "customers");
+        assertThat(tables.get(0).columns()).extracting(ColumnDef::name).containsExactly("customer_id", "city");
+        assertThat(tables.get(0).columns().get(1).sampleValues()).containsExactly("Paris", "Rome");
+        assertThat(tables.get(1).columns()).extracting(ColumnDef::name).containsExactly("buyer");
+        assertThat(tables.get(2).columns()).isEmpty();
+    }
+
+    @Test
     @DisplayName("Preserves subject matches before endpoint matches with one table hydration")
     void batchesEndpointSearchWithoutChangingMatchPrecedence() {
         var keywords = List.of("Buyer");
