@@ -238,287 +238,277 @@ const statusTone = computed<StatusTone>(() =>
 
 <template>
   <div class="release-grid">
-    <div class="release-column">
-      <section class="work-surface" aria-labelledby="release-changes">
-        <div class="surface-header">
-          <h2 id="release-changes">{{ t("mcpService.release.changesTitle") }}</h2>
-          <span class="surface-aside">
-            {{
-              activeVersion
-                ? t("mcpService.release.compareWith", { version: activeVersion })
-                : t("mcpService.release.firstRelease")
-            }}
-          </span>
-        </div>
+    <section class="work-surface" aria-labelledby="release-changes">
+      <div class="surface-header">
+        <h2 id="release-changes">{{ t("mcpService.release.changesTitle") }}</h2>
+        <span class="surface-aside">
+          {{
+            activeVersion
+              ? t("mcpService.release.compareWith", { version: activeVersion })
+              : t("mcpService.release.firstRelease")
+          }}
+        </span>
+      </div>
 
-        <div v-if="diffFailed" class="diff-failed">
-          <p class="surface-empty">{{ t("common.loadFailed") }}</p>
-          <el-button round :icon="RotateCw" @click="emit('refresh')">
-            {{ t("common.refresh") }}
-          </el-button>
-        </div>
-        <div v-else-if="!diff" v-loading="true" class="surface-placeholder" />
-        <table v-else-if="changes.length" class="summary-table">
+      <div v-if="diffFailed" class="diff-failed">
+        <p class="surface-empty">{{ t("common.loadFailed") }}</p>
+        <el-button round :icon="RotateCw" @click="emit('refresh')">
+          {{ t("common.refresh") }}
+        </el-button>
+      </div>
+      <div v-else-if="!diff" v-loading="true" class="surface-placeholder" />
+      <table v-else-if="changes.length" class="summary-table">
+        <colgroup>
+          <col class="w-[24%]" />
+          <col />
+          <col class="w-[16%]" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">{{ t("mcpService.release.type") }}</th>
+            <th scope="col">{{ t("mcpService.release.object") }}</th>
+            <th scope="col" class="is-num">{{ t("mcpService.release.change") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="change in changes" :key="change.key">
+            <td>{{ componentLabel(change.component) }}</td>
+            <td :title="change.name">
+              <RouterLink v-if="changeLink(change)" :to="changeLink(change)!">
+                {{ change.name ?? t("mcpService.release.wholeComponent") }}
+              </RouterLink>
+              <template v-else>
+                {{ change.name ?? t("mcpService.release.wholeComponent") }}
+              </template>
+            </td>
+            <td class="is-num">{{ t(`mcpService.release.kinds.${change.kind}`) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="surface-empty">
+        {{
+          diff.has_changes
+            ? t("mcpService.release.firstReleaseNote")
+            : t("mcpService.release.noChanges", { version: activeVersion ?? "" })
+        }}
+      </p>
+
+      <label class="release-note">
+        <span>{{ t("mcpService.releaseNote") }}</span>
+        <el-input
+          v-model="releaseNote"
+          type="textarea"
+          :rows="3"
+          maxlength="500"
+          show-word-limit
+          :disabled="!diff?.has_changes"
+          :placeholder="t('mcpService.releaseNotePlaceholder')"
+        />
+      </label>
+
+      <div class="release-footer">
+        <span class="release-hint">
+          <span class="hint-dot" :data-tone="hint.tone" aria-hidden="true" />
+          {{ hint.text }}
+        </span>
+        <el-button
+          round
+          :type="blocked ? 'default' : 'primary'"
+          :loading="publishing"
+          :disabled="!canPublish"
+          @click="publish"
+        >
+          {{ t("mcpService.release.publishNew") }}
+        </el-button>
+      </div>
+    </section>
+
+    <section class="work-surface" aria-labelledby="release-check">
+      <div class="surface-header">
+        <h2 id="release-check">{{ t("mcpService.release.checkTitle") }}</h2>
+        <StatusBadge v-if="check.data.value && blocked" tone="danger">
+          {{ t("mcpService.release.blockers", { count: blockers }) }}
+        </StatusBadge>
+        <StatusBadge v-else-if="check.data.value" tone="success">
+          {{ t("mcpService.release.ready") }}
+        </StatusBadge>
+      </div>
+      <p class="surface-subtitle">{{ t("mcpService.release.checkSubtitle") }}</p>
+
+      <div v-if="check.isPending.value" v-loading="true" class="surface-placeholder" />
+      <p v-else-if="check.isError.value" class="surface-empty">
+        {{ t("mcpService.release.checkFailed") }}
+      </p>
+      <ul v-else class="check-list">
+        <li v-for="row in check.data.value!.rows" :key="row.key" class="check-row">
+          <div class="check-row-head">
+            <span>{{ t(`mcpService.release.rows.${row.key}`) }}</span>
+            <StatusBadge :tone="rowBadge(row).tone">{{ rowBadge(row).text }}</StatusBadge>
+          </div>
+          <ul v-if="row.lines.length" class="check-lines">
+            <li v-for="line in row.lines" :key="`${line.code}-${line.blocking}-${line.message}`">
+              <span :class="{ 'is-blocking': line.blocking }">{{ lineText(line) }}</span>
+              <RouterLink v-if="lineLink(line)" :to="lineLink(line)!" class="check-fix">
+                {{ t("mcpService.release.fix") }}
+              </RouterLink>
+            </li>
+          </ul>
+        </li>
+      </ul>
+
+      <div v-if="runTotals" class="run-summary" role="status">
+        <p>
+          {{
+            t("mcpService.release.runSummary", {
+              total: runTotals.total,
+              pass: runTotals.pass,
+              fail: runTotals.fail,
+            })
+          }}
+        </p>
+        <ul v-if="runTotals.failures.length" class="check-lines">
+          <li v-for="failure in runTotals.failures.slice(0, 5)" :key="failure.case_id">
+            <span class="is-blocking" :title="failure.message">
+              {{ failure.case_name }}{{ failure.message ? ` · ${failure.message}` : "" }}
+            </span>
+          </li>
+        </ul>
+      </div>
+
+      <p v-if="blocked && activeVersion" class="surface-note">
+        {{ t("mcpService.release.draftOnly", { version: activeVersion }) }}
+      </p>
+      <div v-if="subjectIds.length" class="check-footer">
+        <RouterLink v-if="validationLink" :to="validationLink" class="surface-link">
+          {{ t("mcpService.release.validationDetail") }}
+          <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+        </RouterLink>
+        <el-button
+          round
+          :type="blocked ? 'primary' : 'default'"
+          :icon="RotateCw"
+          :loading="validating"
+          :disabled="check.isPending.value"
+          @click="revalidate"
+        >
+          {{ t("mcpService.release.revalidate") }}
+        </el-button>
+      </div>
+    </section>
+
+    <section class="work-surface" aria-labelledby="release-history">
+      <div class="surface-header">
+        <h2 id="release-history">{{ t("mcpService.release.historyTitle") }}</h2>
+      </div>
+      <div v-if="snapshots.isPending.value" v-loading="true" class="surface-placeholder" />
+      <p v-else-if="snapshots.isError.value" class="surface-empty">
+        {{ t("common.loadFailed") }}
+      </p>
+      <p v-else-if="!snapshots.data.value?.length" class="surface-empty">
+        {{ t("mcpService.emptyVersionHistory") }}
+      </p>
+      <template v-else>
+        <table class="summary-table">
           <colgroup>
-            <col class="w-[24%]" />
+            <col class="w-[26%]" />
             <col />
-            <col class="w-[16%]" />
+            <col class="w-[20%]" />
+            <col class="w-[14%]" />
           </colgroup>
           <thead>
             <tr>
-              <th scope="col">{{ t("mcpService.release.type") }}</th>
-              <th scope="col">{{ t("mcpService.release.object") }}</th>
-              <th scope="col" class="is-num">{{ t("mcpService.release.change") }}</th>
+              <th scope="col">{{ t("mcpService.versionNumber") }}</th>
+              <th scope="col">{{ t("mcpService.releaseNote") }}</th>
+              <th scope="col" class="is-num">{{ t("mcpService.release.publishedAt") }}</th>
+              <th scope="col" class="is-num">{{ t("mcpService.release.actions") }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="change in changes" :key="change.key">
-              <td>{{ componentLabel(change.component) }}</td>
-              <td :title="change.name">
-                <RouterLink v-if="changeLink(change)" :to="changeLink(change)!">
-                  {{ change.name ?? t("mcpService.release.wholeComponent") }}
-                </RouterLink>
-                <template v-else>
-                  {{ change.name ?? t("mcpService.release.wholeComponent") }}
-                </template>
+            <tr v-for="snapshot in snapshots.data.value" :key="snapshot.id">
+              <td>
+                <span class="version-cell">
+                  v{{ snapshot.version_number }}
+                  <StatusBadge v-if="snapshot.version_number === activeVersion" dot tone="success">
+                    {{ t("mcpService.activeTag") }}
+                  </StatusBadge>
+                </span>
               </td>
-              <td class="is-num">{{ t(`mcpService.release.kinds.${change.kind}`) }}</td>
+              <td :title="snapshot.release_note" :class="{ 'is-muted': !snapshot.release_note }">
+                {{ snapshot.release_note || "—" }}
+              </td>
+              <td class="is-num">{{ relativeDay(snapshot.created_at) }}</td>
+              <td class="is-num">
+                <span v-if="snapshot.version_number === activeVersion" class="is-muted">—</span>
+                <el-button
+                  v-else
+                  link
+                  type="primary"
+                  :loading="rollingBack === snapshot.version_number"
+                  :disabled="rollingBack !== null || publishing"
+                  @click="rollback(snapshot)"
+                >
+                  {{ t("common.rollback") }}
+                </el-button>
+              </td>
             </tr>
           </tbody>
         </table>
-        <p v-else class="surface-empty">
-          {{
-            diff.has_changes
-              ? t("mcpService.release.firstReleaseNote")
-              : t("mcpService.release.noChanges", { version: activeVersion ?? "" })
-          }}
-        </p>
+        <p class="surface-note">{{ t("mcpService.release.rollbackNote") }}</p>
+      </template>
+    </section>
 
-        <label class="release-note">
-          <span>{{ t("mcpService.releaseNote") }}</span>
-          <el-input
-            v-model="releaseNote"
-            type="textarea"
-            :rows="3"
-            maxlength="500"
-            show-word-limit
-            :disabled="!diff?.has_changes"
-            :placeholder="t('mcpService.releaseNotePlaceholder')"
-          />
-        </label>
-
-        <div class="release-footer">
-          <span class="release-hint">
-            <span class="hint-dot" :data-tone="hint.tone" aria-hidden="true" />
-            {{ hint.text }}
-          </span>
-          <el-button
-            round
-            :type="blocked ? 'default' : 'primary'"
-            :loading="publishing"
-            :disabled="!canPublish"
-            @click="publish"
-          >
-            {{ t("mcpService.release.publishNew") }}
-          </el-button>
+    <section class="work-surface" aria-labelledby="release-access">
+      <div class="surface-header">
+        <h2 id="release-access">{{ t("mcpService.release.accessTitle") }}</h2>
+      </div>
+      <dl class="access-list">
+        <div>
+          <dt>{{ t("mcpService.release.status") }}</dt>
+          <dd>
+            <StatusBadge dot :tone="statusTone">{{ statusLabel }}</StatusBadge>
+          </dd>
         </div>
-      </section>
-
-      <section class="work-surface" aria-labelledby="release-history">
-        <div class="surface-header">
-          <h2 id="release-history">{{ t("mcpService.release.historyTitle") }}</h2>
+        <div>
+          <dt>{{ t("mcpService.release.endpoint") }}</dt>
+          <dd>
+            <span class="endpoint" :title="service?.endpoint_path">
+              POST {{ service?.endpoint_path || "—" }}
+            </span>
+            <CopyButton
+              v-if="service?.status === 'PUBLISHED' && service.endpoint_path"
+              :text="service.endpoint_path"
+              :label="t('mcpService.accessConfig.copyEndpoint')"
+            />
+          </dd>
         </div>
-        <div v-if="snapshots.isPending.value" v-loading="true" class="surface-placeholder" />
-        <p v-else-if="snapshots.isError.value" class="surface-empty">
-          {{ t("common.loadFailed") }}
-        </p>
-        <p v-else-if="!snapshots.data.value?.length" class="surface-empty">
-          {{ t("mcpService.emptyVersionHistory") }}
-        </p>
-        <template v-else>
-          <table class="summary-table">
-            <colgroup>
-              <col class="w-[26%]" />
-              <col />
-              <col class="w-[20%]" />
-              <col class="w-[14%]" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">{{ t("mcpService.versionNumber") }}</th>
-                <th scope="col">{{ t("mcpService.releaseNote") }}</th>
-                <th scope="col" class="is-num">{{ t("mcpService.release.publishedAt") }}</th>
-                <th scope="col" class="is-num">{{ t("mcpService.release.actions") }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="snapshot in snapshots.data.value" :key="snapshot.id">
-                <td>
-                  <span class="version-cell">
-                    v{{ snapshot.version_number }}
-                    <StatusBadge
-                      v-if="snapshot.version_number === activeVersion"
-                      dot
-                      tone="success"
-                    >
-                      {{ t("mcpService.activeTag") }}
-                    </StatusBadge>
-                  </span>
-                </td>
-                <td :title="snapshot.release_note" :class="{ 'is-muted': !snapshot.release_note }">
-                  {{ snapshot.release_note || "—" }}
-                </td>
-                <td class="is-num">{{ relativeDay(snapshot.created_at) }}</td>
-                <td class="is-num">
-                  <span v-if="snapshot.version_number === activeVersion" class="is-muted">—</span>
-                  <el-button
-                    v-else
-                    link
-                    type="primary"
-                    :loading="rollingBack === snapshot.version_number"
-                    :disabled="rollingBack !== null || publishing"
-                    @click="rollback(snapshot)"
-                  >
-                    {{ t("common.rollback") }}
-                  </el-button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p class="surface-note">{{ t("mcpService.release.rollbackNote") }}</p>
-        </template>
-      </section>
-    </div>
-
-    <div class="release-column">
-      <section class="work-surface" aria-labelledby="release-check">
-        <div class="surface-header check-header">
-          <div>
-            <h2 id="release-check">{{ t("mcpService.release.checkTitle") }}</h2>
-            <p>{{ t("mcpService.release.checkSubtitle") }}</p>
-          </div>
-          <StatusBadge v-if="check.data.value && blocked" tone="danger">
-            {{ t("mcpService.release.blockers", { count: blockers }) }}
-          </StatusBadge>
-          <StatusBadge v-else-if="check.data.value" tone="success">
-            {{ t("mcpService.release.ready") }}
-          </StatusBadge>
-        </div>
-
-        <div v-if="check.isPending.value" v-loading="true" class="surface-placeholder" />
-        <p v-else-if="check.isError.value" class="surface-empty">
-          {{ t("mcpService.release.checkFailed") }}
-        </p>
-        <ul v-else class="check-list">
-          <li v-for="row in check.data.value!.rows" :key="row.key" class="check-row">
-            <div class="check-row-head">
-              <span>{{ t(`mcpService.release.rows.${row.key}`) }}</span>
-              <StatusBadge :tone="rowBadge(row).tone">{{ rowBadge(row).text }}</StatusBadge>
-            </div>
-            <ul v-if="row.lines.length" class="check-lines">
-              <li v-for="line in row.lines" :key="`${line.code}-${line.blocking}-${line.message}`">
-                <span :class="{ 'is-blocking': line.blocking }">{{ lineText(line) }}</span>
-                <RouterLink v-if="lineLink(line)" :to="lineLink(line)!" class="check-fix">
-                  {{ t("mcpService.release.fix") }}
-                </RouterLink>
-              </li>
-            </ul>
-          </li>
-        </ul>
-
-        <div v-if="runTotals" class="run-summary" role="status">
-          <p>
-            {{
-              t("mcpService.release.runSummary", {
-                total: runTotals.total,
-                pass: runTotals.pass,
-                fail: runTotals.fail,
-              })
-            }}
-          </p>
-          <ul v-if="runTotals.failures.length" class="check-lines">
-            <li v-for="failure in runTotals.failures.slice(0, 5)" :key="failure.case_id">
-              <span class="is-blocking" :title="failure.message">
-                {{ failure.case_name }}{{ failure.message ? ` · ${failure.message}` : "" }}
-              </span>
-            </li>
-          </ul>
-        </div>
-
-        <div v-if="subjectIds.length" class="check-footer">
-          <RouterLink v-if="validationLink" :to="validationLink" class="surface-link">
-            {{ t("mcpService.release.validationDetail") }}
-            <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
-          </RouterLink>
-          <el-button
-            round
-            :type="blocked ? 'primary' : 'default'"
-            :icon="RotateCw"
-            :loading="validating"
-            :disabled="check.isPending.value"
-            @click="revalidate"
-          >
-            {{ t("mcpService.release.revalidate") }}
-          </el-button>
-        </div>
-        <p v-if="blocked && activeVersion" class="surface-note">
-          {{ t("mcpService.release.draftOnly", { version: activeVersion }) }}
-        </p>
-      </section>
-
-      <section class="work-surface" aria-labelledby="release-access">
-        <div class="surface-header">
-          <h2 id="release-access">{{ t("mcpService.release.accessTitle") }}</h2>
-        </div>
-        <dl class="access-list">
-          <div>
-            <dt>{{ t("mcpService.release.status") }}</dt>
-            <dd>
-              <StatusBadge dot :tone="statusTone">{{ statusLabel }}</StatusBadge>
-            </dd>
-          </div>
-          <div>
-            <dt>{{ t("mcpService.release.endpoint") }}</dt>
-            <dd>
-              <span class="endpoint" :title="service?.endpoint_path">
-                POST {{ service?.endpoint_path || "—" }}
-              </span>
-              <CopyButton
-                v-if="service?.status === 'PUBLISHED' && service.endpoint_path"
-                :text="service.endpoint_path"
-                :label="t('mcpService.accessConfig.copyEndpoint')"
-              />
-            </dd>
-          </div>
-        </dl>
-        <RouterLink :to="servicePath" class="surface-link">
-          {{ t("mcpService.release.clientConfig") }}
-          <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
-        </RouterLink>
-      </section>
-    </div>
+      </dl>
+      <RouterLink :to="servicePath" class="surface-link">
+        {{ t("mcpService.release.clientConfig") }}
+        <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+      </RouterLink>
+    </section>
   </div>
 </template>
 
 <style scoped>
+/* Two rows of a 2:1 grid: cards side by side share their top and bottom edges. */
 .release-grid {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  align-items: start;
   gap: 24px;
 }
 
-.release-column {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 24px;
-}
-
+/* The note and publish row, and the check actions, sit at the bottom of their stretched cards,
+   so the two action rows line up. */
 .release-note {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: auto;
+}
+
+.check-footer {
+  margin-top: auto;
 }
 
 .release-note > span {
@@ -561,14 +551,11 @@ const statusTone = computed<StatusTone>(() =>
   background: var(--status-warning-dot);
 }
 
+/* The version number and the smaller live tag share one text baseline. */
 .version-cell {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 12px;
-}
-
-.check-header {
-  align-items: flex-start;
 }
 
 .run-summary {

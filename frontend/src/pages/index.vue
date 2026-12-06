@@ -1,14 +1,24 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { ChevronRight, RotateCw } from "@lucide/vue";
+import { ChevronRight, Database, Layers, PlugZap, RotateCw } from "@lucide/vue";
 import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
 import { useRelativeDay } from "~/composables/datetime";
-import { recentVisitPath, useRecentVisits } from "~/composables/useRecentVisits";
+import {
+  recentVisitPath,
+  useRecentVisits,
+  type RecentVisitType,
+} from "~/composables/useRecentVisits";
 import { useWorkbench, WORKBENCH_LIMIT, type AttentionItem } from "~/composables/useWorkbench";
 import { useAuthStore } from "~/stores/auth";
 
 const ATTENTION_VISIBLE = 6;
+/** The sidebar icons of each object type. */
+const VISIT_ICONS: Record<RecentVisitType, typeof Database> = {
+  datasource: Database,
+  subject: Layers,
+  "mcp-service": PlugZap,
+};
 
 const { t, locale } = useI18n();
 const auth = useAuthStore();
@@ -240,25 +250,28 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
           <h2 id="workbench-recent">{{ t("workbench.recent.title") }}</h2>
         </div>
         <p v-if="!recentVisits.length" class="card-empty">{{ t("workbench.recent.empty") }}</p>
-        <table v-else class="summary-table">
-          <colgroup>
-            <col />
-            <col class="w-[28%]" />
-            <col class="w-[32%]" />
-          </colgroup>
+        <!-- The card is a third of the page wide, so the type is an icon and the name gets the room. -->
+        <table v-else class="summary-table recent-table">
           <thead>
             <tr>
               <th scope="col">{{ t("workbench.recent.object") }}</th>
-              <th scope="col">{{ t("workbench.recent.type") }}</th>
               <th scope="col" class="is-num">{{ t("workbench.recent.visitedAt") }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="visit in recentVisits.slice(0, 5)" :key="`${visit.type}-${visit.id}`">
-              <td :title="visit.name">
-                <RouterLink :to="recentVisitPath(visit)">{{ visit.name }}</RouterLink>
+              <td :title="`${visitTypeLabel(visit.type)} · ${visit.name}`">
+                <RouterLink :to="recentVisitPath(visit)" class="recent-object">
+                  <component
+                    :is="VISIT_ICONS[visit.type]"
+                    :size="15"
+                    :stroke-width="1.75"
+                    aria-hidden="true"
+                  />
+                  <span class="sr-only">{{ visitTypeLabel(visit.type) }}</span>
+                  <span class="recent-name">{{ visit.name }}</span>
+                </RouterLink>
               </td>
-              <td class="is-muted">{{ visitTypeLabel(visit.type) }}</td>
               <td class="is-num">{{ relativeDay(visit.visitedAt) }}</td>
             </tr>
           </tbody>
@@ -327,8 +340,11 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   gap: 24px;
 }
 
+/* The switch is 36px tall; it overhangs the 32px header instead of growing it, so this title
+   sits at the same height as the one in the card beside it. */
 .scope-switch {
   width: auto;
+  margin-block: -2px;
 }
 
 .card-placeholder {
@@ -342,6 +358,33 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   margin: 0;
   color: var(--ink-secondary);
   font-size: var(--font-size-body);
+}
+
+/* The time column keeps the width of its text; the name takes the rest. */
+.recent-table {
+  table-layout: auto;
+}
+
+.recent-table td:first-child {
+  width: 100%;
+  max-width: 0;
+}
+
+.recent-object {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.recent-object svg {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.recent-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .attention-list {
@@ -372,10 +415,13 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   outline-offset: 2px;
 }
 
+/* Centred on the 20px title line rather than on the two-line block. */
 .attention-dot {
   width: 8px;
   height: 8px;
   flex: none;
+  align-self: flex-start;
+  margin-top: 6px;
   border-radius: 50%;
   background: var(--ink-muted);
 }
@@ -400,6 +446,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   color: var(--ink-primary);
   font-size: var(--font-size-body);
   font-weight: 600;
+  line-height: 20px;
 }
 
 .attention-copy span {

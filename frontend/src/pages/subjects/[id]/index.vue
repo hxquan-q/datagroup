@@ -133,10 +133,10 @@ const validationFacts = computed<InfoListItem[]>(() => [
   container-type: inline-size;
 }
 
+/* Cards in a row stretch to the same height. */
 .overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
   gap: 24px;
 }
 

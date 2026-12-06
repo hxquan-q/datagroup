@@ -225,9 +225,11 @@ async function removeMetric() {
   gap: 12px;
 }
 
+/* The title line and the actions share one 32px line, like the other section headers. */
 .definition-title {
   display: flex;
   min-width: 0;
+  min-height: 32px;
   align-items: center;
   gap: 8px;
 }
@@ -248,7 +250,7 @@ async function removeMetric() {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  margin: 4px 0 0;
+  margin: 0;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
 }
@@ -259,9 +261,14 @@ async function removeMetric() {
 
 .definition-actions {
   display: flex;
+  min-height: 32px;
   flex: none;
   align-items: center;
   gap: 4px;
+}
+
+.definition-actions .ep-button + .ep-button {
+  margin-left: 0;
 }
 
 .definition-section {
