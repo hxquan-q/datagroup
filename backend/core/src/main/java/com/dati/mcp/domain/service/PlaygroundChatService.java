@@ -153,7 +153,7 @@ public class PlaygroundChatService {
         }
 
         List<Map<String, Object>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", systemPrompt(service, content, tools)));
+        messages.add(Map.of("role", "system", "content", systemPrompt(content, tools)));
         if (history != null) {
             for (Map<String, String> entry : history) {
                 messages.add(Map.of("role", entry.get("role"), "content", entry.get("content")));
@@ -245,15 +245,16 @@ public class PlaygroundChatService {
         return candidate;
     }
 
-    private String systemPrompt(McpServicePO service, McpServiceSnapshot.SnapshotContent content,
-                                List<LlmChatClient.ToolSpec> tools) {
+    private String systemPrompt(McpServiceSnapshot.SnapshotContent content, List<LlmChatClient.ToolSpec> tools) {
+        // Name and description as published: the service row may hold unpublished draft edits
+        var info = content.getServiceInfo();
         StringBuilder prompt = new StringBuilder()
             .append("You are a data Q&A assistant embedded in the XIAOAI console, answering questions ")
-            .append("about the data published through the MCP service \"").append(service.getName()).append("\". ")
+            .append("about the data published through the MCP service \"").append(info.getName()).append("\". ")
             .append("Use the provided tools to look up metadata and query data before answering; never invent rows or columns. ")
             .append("Keep answers concise, cite concrete numbers from tool results, and answer in the user's language.\n")
             // No caller: this prompt goes to an external model, which must not receive console user names or ids
-            .append(instructions.build(service.getName(), service.getDescription(), content,
+            .append(instructions.build(info.getName(), info.getDescription(), content,
                 tools.stream().map(LlmChatClient.ToolSpec::name).toList(), null))
             .append('\n');
         boolean metricToolEnabled = tools.stream().anyMatch(t -> t.name().startsWith("query_metric"));
@@ -280,6 +281,8 @@ public class PlaygroundChatService {
         if (text == null) {
             return "";
         }
-        return text.length() <= MAX_TOOL_RESULT_CHARS ? text : text.substring(0, MAX_TOOL_RESULT_CHARS) + "…";
+        // Marked so the model sees the result was truncated, which the date rules ask it to account for
+        return text.length() <= MAX_TOOL_RESULT_CHARS ? text
+            : text.substring(0, MAX_TOOL_RESULT_CHARS) + "… [truncated at " + MAX_TOOL_RESULT_CHARS + " characters]";
     }
 }

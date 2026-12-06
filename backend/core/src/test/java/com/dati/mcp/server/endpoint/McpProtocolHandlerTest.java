@@ -79,10 +79,13 @@ class McpProtocolHandlerTest {
     }
 
     @Test
-    @DisplayName("initialize returns 2025-11-25 with capabilities matching snapshot and the service instructions")
+    @DisplayName("initialize returns 2025-11-25 with capabilities matching snapshot and the published service instructions")
     void initializeReturnsCapabilities() {
         when(dataSources.getDataSourceBriefs(java.util.Set.of(TestFixtures.TEST_DATASOURCE_ID))).thenReturn(Map.of(
             TestFixtures.TEST_DATASOURCE_ID, new DataSourceService.DsBrief("ERP", com.dati.db.DbType.MYSQL, "erp", null)));
+        // Unpublished draft edits on the service row stay out of the published name, description, and instructions
+        service.setName("Draft name");
+        service.setDescription("Draft description");
         var caller = new User();
         caller.setId("u-1");
         caller.setName("alice");
@@ -120,6 +123,7 @@ class McpProtocolHandlerTest {
     @DisplayName("initialize omits capabilities when no enabled tools/prompts")
     void initializeOmitsEmptyCapabilities() {
         var empty = new McpServiceSnapshot.SnapshotContent();
+        empty.setServiceInfo(content.getServiceInfo());
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("initialize", 1, Map.of());
         McpSchema.JSONRPCResponse resp = handler.handle(service, empty, req);
         McpSchema.InitializeResult result = (McpSchema.InitializeResult) resp.result();

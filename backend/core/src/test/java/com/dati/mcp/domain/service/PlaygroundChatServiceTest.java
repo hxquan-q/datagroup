@@ -88,6 +88,9 @@ class PlaygroundChatServiceTest {
         when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome("直接回答", List.of()));
 
+        // Unpublished draft edits on the service row stay out of the prompt
+        servicePO.setName("Draft name");
+        servicePO.setDescription("Draft description");
         try (MockedStatic<RequestContext> mocked = mockStatic(RequestContext.class)) {
             mocked.when(RequestContext::getUser).thenReturn(testUser());
             PlaygroundChatService.PlaygroundResult result =
@@ -97,10 +100,10 @@ class PlaygroundChatServiceTest {
             assertThat(result.toolCalls()).isEmpty();
             ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.captor();
             verify(llmClient).chatStreaming(messages.capture(), anyList(), any(), any(), any());
-            // The service instructions reach the model; the console user never leaves for the external model
+            // The published service instructions reach the model; the console user never leaves for the external model
             assertThat(messages.getValue().getFirst().get("content")).asString()
-                .contains("Read-only data service", "half-open")
-                .doesNotContain("tester", TestFixtures.TEST_USER_ID);
+                .contains("Read-only data service \"Test MCP Service\": Test MCP service for unit tests.", "half-open")
+                .doesNotContain("tester", TestFixtures.TEST_USER_ID, "Draft name", "Draft description");
         }
     }
 

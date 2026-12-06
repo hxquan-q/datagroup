@@ -4,7 +4,9 @@ import com.dati.auth.authentication.User;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.db.DbType;
 import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
+import com.dati.mcp.domain.model.McpServiceSnapshot.PrebuiltToolDraft;
 import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
+import com.dati.mcp.domain.model.McpToolType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -28,11 +30,15 @@ class McpServiceInstructionsTest {
     void describesServiceSourcesAndEnabledToolOrder() {
         var content = new SnapshotContent();
         content.setMetrics(List.of(metric("ds-2", "Asia/Shanghai")));
+        content.setPrebuiltTools(List.of(prebuilt(McpToolType.EXECUTE_SQL, true), prebuilt(McpToolType.QUERY_METRIC, true),
+            prebuilt(McpToolType.SEARCH_SEMANTICS, true), prebuilt(McpToolType.GET_TABLE_INFO, true),
+            prebuilt(McpToolType.INSPECT_METRIC, false), prebuilt(McpToolType.UPSERT_TERM, false)));
         when(dataSources.getDataSourceBriefs(Set.of("ds-2"))).thenReturn(Map.of("ds-2",
             new DataSourceService.DsBrief("ERP", DbType.MYSQL, "erp", " Orders and refunds ")));
 
-        String text = instructions.build("Sales", "Sales questions", content,
-            List.of("execute_sql", "query_metric", "search_semantics", "get_table_schema", "list_open_orders"), null);
+        // Governance tools are never listed, so a tool under one of their names is a custom tool
+        String text = instructions.build("Sales", "Sales questions", content, List.of("execute_sql", "query_metric",
+            "search_semantics", "get_table_schema", "list_open_orders", "upsert_business_term"), null);
 
         assertThat(text).startsWith(String.join("\n",
             "Read-only data service \"Sales\": Sales questions.",
@@ -43,9 +49,25 @@ class McpServiceInstructionsTest {
             "2. Answer with query_metric whenever a published metric fits; prefer it over SQL.",
             "3. Explore tables with get_table_schema.",
             "4. Only when no metric fits, write read-only SELECT statements with execute_sql.",
-            "Service-specific tools (list_open_orders) answer the questions their descriptions name; prefer one when it fits.",
+            "Service-specific tools (list_open_orders, upsert_business_term) answer the questions their descriptions name; prefer one when it fits.",
             "Today is "));
         assertThat(text).contains("(Asia/Shanghai)", "half-open").doesNotContain("Current caller");
+    }
+
+    @Test
+    @DisplayName("a custom tool under the name of a disabled prebuilt tool is service-specific, not a call order step")
+    void customToolUnderDisabledPrebuiltName() {
+        var content = new SnapshotContent();
+        content.setPrebuiltTools(List.of(prebuilt(McpToolType.QUERY_METRIC, true), prebuilt(McpToolType.EXECUTE_SQL, false)));
+
+        String text = instructions.build("Sales", null, content, List.of("query_metric", "execute_sql"), null);
+
+        assertThat(text).startsWith(String.join("\n",
+            "Read-only data service \"Sales\".",
+            "Call order:",
+            "1. Answer with query_metric whenever a published metric fits; prefer it over SQL.",
+            "Service-specific tools (execute_sql) answer the questions their descriptions name; prefer one when it fits.",
+            "Today is "));
     }
 
     @Test
@@ -70,26 +92,52 @@ class McpServiceInstructionsTest {
     }
 
     @Test
-    @DisplayName("time rules give today in each valid metric zone and skip blank or unknown zones")
+    @DisplayName("time rules give today in each metric zone, UTC for a structured metric without one, and skip unknown zones")
     void todayInEachMetricZone() {
-        var metrics = List.of(metric("ds", "UTC"), metric("ds", "Asia/Shanghai"), metric("ds", "Beijing"),
+        var metrics = List.of(metric("ds", "Asia/Shanghai"), metric("ds", "Beijing"),
             metric("ds", " "), metric("ds", null), metric("ds", " Asia/Shanghai "));
 
         assertThat(McpServiceInstructions.timeRules(metrics, Instant.parse("2026-05-31T20:00:00Z"))).isEqualTo(
             "Today is 2026-06-01 (Asia/Shanghai), 2026-05-31 (UTC); resolve relative periods such as this month or last year from this date.\n"
                 + "Time windows are half-open [start, end): May 2026 is start 2026-05-01, end 2026-06-01.\n"
-                + "Trend results omit empty time buckets; a missing bucket means no matching rows, so its count or sum is zero.");
+                + "Trend results omit empty time buckets: a bucket missing inside the requested window had no matching rows, "
+                + "so its count or sum is zero, unless the result was truncated.");
     }
 
     @Test
-    @DisplayName("time rules fall back to UTC, the zone query_metric reads windows in, when no metric declares a valid zone")
-    void todayInUtcWithoutMetricZones() {
-        assertThat(McpServiceInstructions.timeRules(List.of(metric("ds", "Beijing")), Instant.parse("2026-05-31T20:00:00Z")))
-            .startsWith("Today is 2026-05-31 (UTC); ");
+    @DisplayName("time rules take declared zones from every metric, and UTC for an unset zone only where query_metric reads windows in it")
+    void unsetZoneMeansUtcOnlyForStructuredWindows() {
+        var metrics = List.of(metric("ds", "Asia/Shanghai"), templateMetric("Asia/Tokyo"), templateMetric(null),
+            metric("ds", null, null));
+
+        assertThat(McpServiceInstructions.timeRules(metrics, Instant.parse("2026-05-31T20:00:00Z")))
+            .startsWith("Today is 2026-06-01 (Asia/Shanghai), 2026-06-01 (Asia/Tokyo); ");
     }
 
+    @Test
+    @DisplayName("time rules fall back to UTC when no metric gives a valid zone")
+    void todayInUtcWithoutMetricZones() {
+        assertThat(McpServiceInstructions.timeRules(List.of(metric("ds", "Beijing"), templateMetric(null)),
+            Instant.parse("2026-05-31T20:00:00Z"))).startsWith("Today is 2026-05-31 (UTC); ");
+    }
+
+    private static PrebuiltToolDraft prebuilt(McpToolType type, boolean enabled) {
+        return new PrebuiltToolDraft("s", type, enabled, null);
+    }
+
+    /** A structured metric whose time windows query_metric reads in the given zone, UTC when unset. */
     private static MetricDraft metric(String dataSourceId, String timeZone) {
-        return new MetricDraft("m", "s", dataSourceId, "code", "name", null, List.of(), null, null, null, timeZone,
-            List.of(), null, List.of(), null, null, 1);
+        return metric(dataSourceId, "created_at", timeZone);
+    }
+
+    private static MetricDraft metric(String dataSourceId, String timeField, String timeZone) {
+        return new MetricDraft("m", "s", dataSourceId, "code", "name", null, List.of(), null, "day", timeField, timeZone,
+            List.of(), List.of(), "SUM(amount)", null, "orders", null, List.of(), null, null, 1);
+    }
+
+    /** A metric run from its SQL template, whose windows query_metric passes through without a zone. */
+    private static MetricDraft templateMetric(String timeZone) {
+        return new MetricDraft("t", "s", "ds", "template_code", "template", null, List.of(), null, null, "created_at",
+            timeZone, List.of(), "SELECT COUNT(*) FROM orders", List.of(), null, null, 1);
     }
 }

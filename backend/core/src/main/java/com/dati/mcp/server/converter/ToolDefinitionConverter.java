@@ -13,20 +13,19 @@ import io.modelcontextprotocol.spec.McpSchema;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Converts snapshot tool drafts into the MCP protocol {@link McpSchema.Tool} definitions that the published
  * endpoint and the playground expose. Deterministic order: prebuilt fixed order, then custom tools by name.
- * Governance-only metadata writes are never exposed, and their names stay reserved, so a custom tool cannot
- * take them; custom tools whose name collides with a prebuilt or earlier custom tool are skipped.
+ * Governance-only metadata writes are never exposed. Custom tools whose name collides with an enabled prebuilt
+ * tool, governance ones included (calls by that name resolve to the prebuilt tool), or with an earlier custom
+ * tool are skipped.
  * Prebuilt schemas are generated from parameter records (single source of truth).
  */
 @Component
@@ -47,9 +46,11 @@ public class ToolDefinitionConverter {
 
     public List<McpSchema.Tool> convert(McpServiceSnapshot.SnapshotContent content) {
         List<McpSchema.Tool> tools = new ArrayList<>();
-        Set<String> usedNames = Arrays.stream(McpToolType.values()).filter(McpToolType::isGovernanceOnly)
-            .map(McpToolType::getToolName).collect(Collectors.toCollection(HashSet::new));
+        Set<String> usedNames = new HashSet<>();
         if (content.getPrebuiltTools() != null) {
+            content.getPrebuiltTools().stream()
+                .filter(t -> t.enabled() && t.toolType() != null && t.toolType().isGovernanceOnly())
+                .forEach(t -> usedNames.add(t.toolType().getToolName()));
             for (McpToolType type : PREBUILT_ORDER) {
                 content.getPrebuiltTools().stream()
                     .filter(t -> t.toolType() == type && t.enabled())

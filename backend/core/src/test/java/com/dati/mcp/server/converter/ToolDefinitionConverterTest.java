@@ -183,7 +183,7 @@ class ToolDefinitionConverterTest {
     }
 
     @Test
-    @DisplayName("custom tools cannot take a governance tool name")
+    @DisplayName("custom tools cannot take the name of an enabled governance tool, which calls by that name resolve to")
     void governanceNamesStayReserved() {
         var content = new McpServiceSnapshot.SnapshotContent();
         content.setCustomTools(List.of(
@@ -191,8 +191,15 @@ class ToolDefinitionConverterTest {
                 new ToolConfig.ParamSqlConfig()),
             TestFixtures.createTestCustomToolDraft("list_tasks", McpToolType.PARAMETERIZED_SQL, true,
                 new ToolConfig.ParamSqlConfig())));
+        content.setPrebuiltTools(List.of(TestFixtures.createTestPrebuiltToolDraft(McpToolType.UPSERT_TERM, true,
+            new ToolConfig.UpdateMetadataConfig())));
 
         assertEquals(List.of("list_tasks"), converter.convert(content).stream().map(McpSchema.Tool::name).toList());
+
+        content.setPrebuiltTools(List.of(TestFixtures.createTestPrebuiltToolDraft(McpToolType.UPSERT_TERM, false,
+            new ToolConfig.UpdateMetadataConfig())));
+        assertEquals(List.of("list_tasks", "upsert_business_term"),
+            converter.convert(content).stream().map(McpSchema.Tool::name).toList());
     }
 
     @Test

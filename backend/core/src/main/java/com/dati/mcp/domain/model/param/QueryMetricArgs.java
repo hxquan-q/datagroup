@@ -30,7 +30,7 @@ public record QueryMetricArgs(
 
     @JsonProperty("time_grain")
     @Pattern(regexp = "day|week|month")
-    @JsonPropertyDescription("Optional MySQL time bucket: day, ISO week (Monday start), or month. Requires arguments.start_time (inclusive) and arguments.end_time (exclusive). Bounds without offsets are in the metric time zone (UTC if unset). MySQL DATETIME is treated as local time; TIMESTAMP is bucketed in the metric time zone independently of the session zone. Buckets without rows are omitted; treat a missing bucket of an additive metric as 0.")
+    @JsonPropertyDescription("Optional MySQL time bucket: day, ISO week (Monday start), or month. Requires arguments.start_time (inclusive) and arguments.end_time (exclusive). Bounds without offsets are in the metric time zone (UTC if unset). MySQL DATETIME is treated as local time; TIMESTAMP is bucketed in the metric time zone independently of the session zone. Buckets without rows are omitted; unless the result is truncated, treat a bucket of an additive metric missing inside the window as 0.")
     String timeGrain,
 
     @JsonProperty("order_by")

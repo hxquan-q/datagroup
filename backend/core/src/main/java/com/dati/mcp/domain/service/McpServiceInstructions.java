@@ -12,7 +12,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -42,8 +41,7 @@ public class McpServiceInstructions {
         new Step("Only when no metric fits, write read-only SELECT statements with %s.",
             List.of(McpToolType.EXECUTE_QUERY_BATCH, McpToolType.EXECUTE_SQL)));
 
-    private static final Set<String> PREBUILT_NAMES = Arrays.stream(McpToolType.values())
-        .map(McpToolType::getToolName).filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
+    private static final ZoneId UTC = ZoneId.of("UTC");
 
     private final DataSourceService dataSources;
 
@@ -79,9 +77,15 @@ public class McpServiceInstructions {
             });
         }
 
+        // A listed name is a prebuilt tool only while that tool is enabled, as tools/list then drops a custom tool of the
+        // same name; otherwise it names a custom tool. Governance tools are never listed.
+        Set<String> prebuilt = content.getPrebuiltTools() == null ? Set.of() : content.getPrebuiltTools().stream()
+            .filter(tool -> tool.enabled() && tool.toolType() != null && !tool.toolType().isGovernanceOnly())
+            .map(tool -> tool.toolType().getToolName()).filter(Objects::nonNull).collect(Collectors.toSet());
         List<String> steps = new ArrayList<>();
         for (Step step : CALL_ORDER) {
-            List<String> names = step.tools().stream().map(McpToolType::getToolName).filter(toolNames::contains).toList();
+            List<String> names = step.tools().stream().map(McpToolType::getToolName)
+                .filter(name -> prebuilt.contains(name) && toolNames.contains(name)).toList();
             if (!names.isEmpty()) {
                 steps.add(step.text().formatted(String.join(", ", names)));
             }
@@ -92,7 +96,7 @@ public class McpServiceInstructions {
                 text.append('\n').append(i + 1).append(". ").append(steps.get(i));
             }
         }
-        List<String> custom = toolNames.stream().filter(name -> !PREBUILT_NAMES.contains(name)).toList();
+        List<String> custom = toolNames.stream().filter(name -> !prebuilt.contains(name)).toList();
         if (!custom.isEmpty()) {
             text.append("\nService-specific tools (").append(String.join(", ", custom))
                 .append(") answer the questions their descriptions name; prefer one when it fits.");
@@ -107,26 +111,33 @@ public class McpServiceInstructions {
     }
 
     /**
-     * Date rules for data questions: today in the metric time zones (UTC when no metric declares a valid one, the zone
-     * query_metric reads windows in), half-open windows, and trends without empty buckets. Carries the date only, so
-     * prompts stay cacheable through the day.
+     * Date rules for data questions: today in each metric time zone (UTC when none gives one), half-open windows, and
+     * trends without empty buckets. Carries the date only, so prompts stay cacheable through the day.
      */
     public static String timeRules(List<MetricDraft> metrics, Instant now) {
-        List<ZoneId> zones = metrics.stream().map(metric -> zone(metric.timeZone())).filter(Objects::nonNull)
+        List<ZoneId> zones = metrics.stream().map(McpServiceInstructions::zone).filter(Objects::nonNull)
             .distinct().sorted(Comparator.comparing(ZoneId::getId)).toList();
         if (zones.isEmpty()) {
-            zones = List.of(ZoneId.of("UTC"));
+            zones = List.of(UTC);
         }
         String today = zones.stream().map(zone -> LocalDate.ofInstant(now, zone) + " (" + zone.getId() + ")")
             .collect(Collectors.joining(", "));
         return "Today is " + today + "; resolve relative periods such as this month or last year from this date.\n"
             + "Time windows are half-open [start, end): May 2026 is start 2026-05-01, end 2026-06-01.\n"
-            + "Trend results omit empty time buckets; a missing bucket means no matching rows, so its count or sum is zero.";
+            + "Trend results omit empty time buckets: a bucket missing inside the requested window had no matching rows, "
+            + "so its count or sum is zero, unless the result was truncated.";
     }
 
-    private static ZoneId zone(String id) {
+    /**
+     * The declared zone; when unset, UTC for a structured metric with a time field, as query_metric reads its windows
+     * in UTC, and none for the rest. Null for an invalid zone, which query_metric rejects.
+     */
+    private static ZoneId zone(MetricDraft metric) {
+        String id = metric.timeZone();
         if (id == null || id.isBlank()) {
-            return null;
+            boolean utcWindows = StructuredMetricSqlBuilder.isStructured(metric)
+                && metric.timeField() != null && !metric.timeField().isBlank();
+            return utcWindows ? UTC : null;
         }
         try {
             return ZoneId.of(id.strip());

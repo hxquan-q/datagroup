@@ -113,15 +113,17 @@ public class McpProtocolHandler {
         if (hasEnabledPrompts(content)) {
             capabilities.prompts(false);
         }
-        var serverInfoBuilder = McpSchema.Implementation.builder(service.getName(),
+        // Name and description as published with the active version: the service row may hold unpublished draft edits
+        var info = content.getServiceInfo();
+        var serverInfoBuilder = McpSchema.Implementation.builder(info.getName(),
             "v" + (service.getActiveVersionNumber() == null ? 0 : service.getActiveVersionNumber()));
-        if (service.getDescription() != null && !service.getDescription().isBlank()) {
-            serverInfoBuilder.description(service.getDescription());
+        if (info.getDescription() != null && !info.getDescription().isBlank()) {
+            serverInfoBuilder.description(info.getDescription());
         }
         var serverInfo = serverInfoBuilder.build();
         McpSchema.InitializeResult result = McpSchema.InitializeResult.builder(
                 PROTOCOL_VERSION, capabilities.build(), serverInfo)
-            .instructions(instructions.build(service.getName(), service.getDescription(), content,
+            .instructions(instructions.build(info.getName(), info.getDescription(), content,
                 tools.stream().map(McpSchema.Tool::name).toList(), RequestContext.getUser()))
             .build();
         return McpSchema.JSONRPCResponse.result(request.id(), result);
