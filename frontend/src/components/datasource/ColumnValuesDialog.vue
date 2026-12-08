@@ -66,11 +66,12 @@ defineExpose({ open });
   >
     <div class="values-dialog-content">
       <!-- 操作栏：搜索 + 抽取 + 添加 -->
-      <div class="mb-4 flex items-center justify-between">
+      <div class="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <el-input
           v-model="valueSearchKeyword"
           clearable
-          class="max-w-sm"
+          class="min-w-0 md:max-w-sm"
+          :aria-label="t('column.valueSearchPlaceholder')"
           :placeholder="t('column.valueSearchPlaceholder')"
         >
           <template #prefix>
@@ -78,7 +79,7 @@ defineExpose({ open });
           </template>
         </el-input>
 
-        <div class="flex items-center gap-2">
+        <div class="values-toolbar-actions flex shrink-0 flex-wrap items-center gap-2">
           <el-button
             :loading="extractingValues"
             :disabled="valuesLoading || savingValues || hasDraftRow"
@@ -234,3 +235,9 @@ defineExpose({ open });
     </div>
   </el-dialog>
 </template>
+
+<style scoped>
+.values-toolbar-actions :deep(.ep-button + .ep-button) {
+  margin-inline-start: 0;
+}
+</style>
