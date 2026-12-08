@@ -77,6 +77,7 @@ export interface ReleaseIssueLine {
   message?: string;
   /** First subject reporting this issue, for the fix link. */
   subjectId?: string;
+  resourceId?: string;
 }
 
 export interface ReleaseCheckRow {
@@ -92,11 +93,18 @@ export interface SubjectReleaseCheck {
 }
 
 /** Issue codes of SubjectPublishGate plus the two service-level checks, by check row. */
+const METRIC_REFERENCE_CODES = new Set([
+  "METRIC_TABLE_OUT_OF_SCOPE",
+  "METRIC_TABLE_AMBIGUOUS",
+  "METRIC_COLUMN_MISSING",
+  "FIRST_PASS_DEFINITION_INVALID",
+]);
+
 const ROW_BY_CODE: Record<string, ReleaseCheckKey> = {
   SCOPE_EMPTY: "scope",
   MISSING_TABLE: "scope",
   DANGLING_RELATION: "scope",
-  METRIC_TABLE_OUT_OF_SCOPE: "metrics",
+  ...Object.fromEntries([...METRIC_REFERENCE_CODES].map((code) => [code, "metrics"] as const)),
   INVALID_METRIC_SQL: "metrics",
   FIRST_PASS_DIALECT_UNSUPPORTED: "metrics",
   METRIC_DESCRIPTION_MISSING: "metrics",
@@ -120,7 +128,7 @@ const SUBJECT_TAB_BY_CODE: Record<string, string> = {
   MISSING_TABLE: "tables",
   TIME_WINDOW_MISSING: "tables",
   DANGLING_RELATION: "relations",
-  METRIC_TABLE_OUT_OF_SCOPE: "metrics",
+  ...Object.fromEntries([...METRIC_REFERENCE_CODES].map((code) => [code, "metrics"] as const)),
   INVALID_METRIC_SQL: "metrics",
   FIRST_PASS_DIALECT_UNSUPPORTED: "metrics",
   METRIC_DESCRIPTION_MISSING: "metrics",
@@ -130,7 +138,10 @@ const SUBJECT_TAB_BY_CODE: Record<string, string> = {
 };
 
 /** The subject tab where a publish gate issue is fixed; unknown codes open the subject's full check. */
-export function subjectIssuePath(subjectId: string, code: string) {
+export function subjectIssuePath(subjectId: string, code: string, resourceId?: string) {
+  if (resourceId && METRIC_REFERENCE_CODES.has(code)) {
+    return `/subjects/${encodeURIComponent(subjectId)}/metrics/${encodeURIComponent(resourceId)}`;
+  }
   const tab = SUBJECT_TAB_BY_CODE[code] ?? (code.startsWith("ONTOLOGY_") ? "concepts" : "impact");
   return `/subjects/${encodeURIComponent(subjectId)}/${tab}`;
 }
@@ -157,7 +168,10 @@ export function buildReleaseChecks(input: {
     else row.warnings += line.count;
     const same = row.lines.find(
       (item) =>
-        item.code === line.code && item.blocking === line.blocking && item.message === line.message,
+        item.code === line.code &&
+        item.blocking === line.blocking &&
+        item.message === line.message &&
+        item.resourceId === line.resourceId,
     );
     if (same) same.count += line.count;
     else row.lines.push({ ...line });
@@ -178,11 +192,13 @@ export function buildReleaseChecks(input: {
     ] as const) {
       for (const issue of issues) {
         if (issue.code === "VALIDATION_FAILED" || issue.code === "VALIDATION_STALE") continue;
+        const metricReference = METRIC_REFERENCE_CODES.has(issue.code);
         add({
           code: issue.code,
           count: 1,
           blocking,
-          message: issue.code in ROW_BY_CODE ? undefined : issue.message,
+          message: !metricReference && issue.code in ROW_BY_CODE ? undefined : issue.message,
+          ...(metricReference && issue.resource_id ? { resourceId: issue.resource_id } : {}),
           subjectId,
         });
       }
