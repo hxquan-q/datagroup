@@ -68,6 +68,7 @@ describe("subject release preflight quality", () => {
     });
     expect(back).toEqual({
       path: "/subjects/s%2Fa/impact",
+      hash: "#release-quality",
       query: { q: "topic-directory", impact_reason: "outdated" },
     });
     expect(returnToReleaseImpact("s", { quality_from: "https://example.invalid" })).toBeUndefined();

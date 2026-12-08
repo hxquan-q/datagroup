@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowRight, ChevronDown, RefreshCw } from "@lucide/vue";
-import { computed } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { normalizeError } from "~/api/error";
@@ -9,6 +9,7 @@ import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 import {
   activeQualityReason,
+  PREFLIGHT_QUALITY_ANCHOR,
   preflightQualityGroups,
   qualityChecksFromImpact,
   qualityCaseFromImpact,
@@ -50,6 +51,32 @@ const warningText = (count: number) =>
     : t("mcpService.release.warnings", { count });
 const groups = computed(() => (snapshot.value ? preflightQualityGroups(snapshot.value) : []));
 const selectedReason = computed(() => activeQualityReason(route.query, groups.value));
+const root = ref<HTMLElement>();
+let focusedSubject = "";
+watch(
+  [() => route.hash, () => props.subjectId, check.isFetching, root],
+  async ([hash, subject, fetching, panel]) => {
+    if (hash !== PREFLIGHT_QUALITY_ANCHOR) {
+      focusedSubject = "";
+      return;
+    }
+    if (!panel || fetching || focusedSubject === subject) return;
+    await nextTick();
+    if (
+      !panel.isConnected ||
+      route.hash !== PREFLIGHT_QUALITY_ANCHOR ||
+      props.subjectId !== subject
+    )
+      return;
+    const target =
+      panel.querySelector<HTMLElement>("[data-preflight-selected='true']") ??
+      panel.querySelector<HTMLElement>(PREFLIGHT_QUALITY_ANCHOR);
+    if (!target) return;
+    target.focus();
+    focusedSubject = subject;
+  },
+  { flush: "post", immediate: true },
+);
 const verifiedQualityRead = computed(
   () => cases.isSuccess.value && !cases.isFetching.value && !cases.isError.value,
 );
@@ -128,9 +155,11 @@ const draftText = (entry: SubjectService) => {
 </script>
 
 <template>
-  <div class="impact-workspace">
+  <div ref="root" class="impact-workspace">
     <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(260px, 320px)']" :collapse="900">
       <WorkSurface
+        :id="PREFLIGHT_QUALITY_ANCHOR.slice(1)"
+        tabindex="-1"
         :title="t('subjectWorkspace.impact.checkTitle')"
         :description="t('subjectWorkspace.impact.checkSubtitle')"
       >
@@ -192,7 +221,10 @@ const draftText = (entry: SubjectService) => {
                   :open="group.reason === selectedReason"
                   @update:open="toggleReason(group.reason, $event)"
                 >
-                  <CollapsibleTrigger class="impact-reason-trigger">
+                  <CollapsibleTrigger
+                    class="impact-reason-trigger"
+                    :data-preflight-selected="group.reason === selectedReason"
+                  >
                     <ChevronDown class="impact-reason-chevron size-4" aria-hidden="true" />
                     <span>{{
                       t(`subjectWorkspace.impact.preflight.reasons.${group.reason}.title`)
