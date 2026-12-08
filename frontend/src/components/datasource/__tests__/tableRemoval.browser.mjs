@@ -75,7 +75,7 @@ test("deleting a table does not hijack the table selected while its request is p
   await heading("gamma").waitFor();
   releaseDelete();
   await page.getByText(en.tableInfo.removeSuccess, { exact: true }).waitFor();
-  await page.getByText("alpha", { exact: true }).waitFor({ state: "hidden" });
+  await page.getByTitle("alpha", { exact: true }).waitFor({ state: "hidden" });
   assert.equal(new URL(page.url()).searchParams.get("table"), "gamma");
   assert.equal(await heading("gamma").isVisible(), true);
   assert.deepEqual(writes, [["source-a", "alpha"]]);
@@ -85,7 +85,7 @@ test("deleting the active table moves to an adjacent surviving table", async (t)
   const { page, heading, releaseDelete, writes } = await fixture(t);
   releaseDelete();
   await heading("beta").waitFor();
-  await page.getByText("alpha", { exact: true }).waitFor({ state: "hidden" });
+  await page.getByTitle("alpha", { exact: true }).waitFor({ state: "hidden" });
   assert.equal(new URL(page.url()).searchParams.get("table"), "beta");
   assert.deepEqual(writes, [["source-a", "alpha"]]);
 });
