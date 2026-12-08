@@ -13,6 +13,7 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.mcp.domain.model.McpDataScopeType;
 import com.dati.mcp.domain.model.McpResolvedTable;
 import com.dati.mcp.domain.model.McpServiceDataScope;
+import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.model.ToolParameter;
@@ -24,6 +25,7 @@ import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.ValidationCase;
+import com.dati.semantic.domain.model.ValidationPublishEvidence;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
@@ -46,6 +48,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class ValidationCaseService {
@@ -415,7 +419,11 @@ public class ValidationCaseService {
 
     private String relationFingerprint(String subjectId) {
         McpServiceDataScope scope = subjectScope(subjectId);
-        return relationSnapshotService.buildRelationDrafts(List.of(subjectId), List.of(scope)).stream()
+        return relationFingerprint(relationSnapshotService.buildRelationDrafts(List.of(subjectId), List.of(scope)));
+    }
+
+    private static String relationFingerprint(List<McpServiceSnapshot.TableRelationDraft> relations) {
+        return relations.stream()
             .map(relation -> relation.factDataSourceId() + "." + relation.factSchema() + "." + relation.factTableName() + "." + relation.factColumn()
                 + "->" + relation.dimensionDataSourceId() + "." + relation.dimensionSchema() + "." + relation.dimensionTableName() + "." + relation.dimensionColumn()
                 + "|" + relation.cardinality() + "|" + relation.revision())
@@ -566,13 +574,41 @@ public class ValidationCaseService {
         if (subjectIds == null || subjectIds.isEmpty()) {
             return List.of();
         }
+        var enabled = validationCaseDAO.findBySubjectIdIn(subjectIds).stream()
+            .filter(item -> Boolean.TRUE.equals(item.getEnabled())).toList();
+        return publishValidationIssues(enabled,
+            id -> metricDAO.findById(id).map(metric -> new MetricVersion(
+                metric.getSubjectId(), metric.getDataSourceId(), metric.getRevision())).orElse(null),
+            this::relationFingerprint);
+    }
+
+    /** Compares fresh validation records to the exact metrics and relationships being activated. */
+    public List<PublishValidationIssue> publishFrozenValidationIssues(List<String> subjectIds,
+                                                                      McpServiceSnapshot.SnapshotContent candidate) {
+        if (subjectIds.isEmpty()) return List.of();
+        // The projection reads database values even when the draft check has already loaded JPA entities.
+        var evidence = validationCaseDAO.findEnabledPublicationEvidence(subjectIds);
+        if (evidence.isEmpty()) return List.of();
+
+        var metrics = candidate.getMetrics().stream().collect(Collectors.toMap(McpServiceSnapshot.MetricDraft::metricId,
+            metric -> new MetricVersion(metric.subjectId(), metric.dataSourceId(), metric.revision())));
+        var relations = candidate.getRelations().stream()
+            .collect(Collectors.groupingBy(McpServiceSnapshot.TableRelationDraft::subjectId));
+        return publishValidationIssues(evidence, metrics::get,
+            subjectId -> relationFingerprint(relations.getOrDefault(subjectId, List.of())));
+    }
+
+    private record MetricVersion(String subjectId, String dataSourceId, Integer revision) {}
+
+    private List<PublishValidationIssue> publishValidationIssues(List<? extends ValidationPublishEvidence> cases,
+                                                                Function<String, MetricVersion> metricById,
+                                                                Function<String, String> fingerprintBySubject) {
         var issues = new ArrayList<PublishValidationIssue>();
         boolean accessRequired = false;
         boolean sourceUnavailable = false;
-        for (var item : validationCaseDAO.findBySubjectIdIn(subjectIds)) {
-            if (!Boolean.TRUE.equals(item.getEnabled())) continue;
+        for (var item : cases) {
             try {
-                var issue = publishValidationIssue(item);
+                var issue = publishValidationIssue(item, metricById, fingerprintBySubject);
                 if (issue != null) issues.add(issue);
             } catch (DatiException e) {
                 switch (e.getCode()) {
@@ -593,43 +629,43 @@ public class ValidationCaseService {
         return List.copyOf(issues);
     }
 
-    private PublishValidationIssue publishValidationIssue(ValidationCasePO item) {
-        MetricPO metric = metricDAO.findById(item.getMetricId())
-            .filter(candidate -> item.getSubjectId().equals(candidate.getSubjectId())).orElse(null);
-        if (metric == null) {
+    private PublishValidationIssue publishValidationIssue(ValidationPublishEvidence item,
+                                                          Function<String, MetricVersion> metricById,
+                                                          Function<String, String> fingerprintBySubject) {
+        var metric = metricById.apply(item.getMetricId());
+        if (metric == null || !item.getSubjectId().equals(metric.subjectId())) {
             return issue(item, PublishValidationKind.FAILED, "metric is missing");
         }
         if (usesTolerance(item.getAssertionType())) {
-            permissionService.requireDataSource(metric.getDataSourceId(), Permission.VIEW);
-        } else if (!dataSourceDAO.existsById(metric.getDataSourceId())) {
-            throw new DatiException(ErrorCode.DS_NOT_FOUND, metric.getDataSourceId());
+            permissionService.requireDataSource(metric.dataSourceId(), Permission.VIEW);
+        } else if (!dataSourceDAO.existsById(metric.dataSourceId())) {
+            throw new DatiException(ErrorCode.DS_NOT_FOUND, metric.dataSourceId());
         }
-        MetricPO baseline = null;
+        MetricVersion baseline = null;
         if (METRIC_RECONCILIATION.equals(item.getAssertionType())) {
-            baseline = item.getBaselineMetricId() == null ? null : metricDAO.findById(item.getBaselineMetricId())
-                .filter(candidate -> item.getSubjectId().equals(candidate.getSubjectId())).orElse(null);
-            if (baseline == null) {
+            baseline = item.getBaselineMetricId() == null ? null : metricById.apply(item.getBaselineMetricId());
+            if (baseline == null || !item.getSubjectId().equals(baseline.subjectId())) {
                 return issue(item, PublishValidationKind.FAILED, "baseline metric is missing");
             }
-            permissionService.requireDataSource(baseline.getDataSourceId(), Permission.VIEW);
+            permissionService.requireDataSource(baseline.dataSourceId(), Permission.VIEW);
         }
         if (!"PASS".equals(item.getLastStatus())) {
             return issue(item, PublishValidationKind.FAILED, "latest validation did not pass");
         }
-        if (!Objects.equals(item.getLastMetricRevision(), metric.getRevision())) {
+        if (!Objects.equals(item.getLastMetricRevision(), metric.revision())) {
             return issue(item, PublishValidationKind.STALE, "metric changed after validation");
         }
-        if (baseline != null && !Objects.equals(item.getLastBaselineMetricRevision(), baseline.getRevision())) {
+        if (baseline != null && !Objects.equals(item.getLastBaselineMetricRevision(), baseline.revision())) {
             return issue(item, PublishValidationKind.STALE, "baseline metric changed after validation");
         }
         Object validatedRelations = item.getLastEvidence() == null ? null : item.getLastEvidence().get("relation_fingerprint");
-        if (!Objects.equals(validatedRelations, relationFingerprint(item.getSubjectId()))) {
+        if (!Objects.equals(validatedRelations, fingerprintBySubject.apply(item.getSubjectId()))) {
             return issue(item, PublishValidationKind.STALE, "table relations changed after validation");
         }
         return null;
     }
 
-    private static PublishValidationIssue issue(ValidationCasePO item, PublishValidationKind kind, String reason) {
+    private static PublishValidationIssue issue(ValidationPublishEvidence item, PublishValidationKind kind, String reason) {
         return new PublishValidationIssue(item.getId(), kind, item.getName() + ": " + reason);
     }
 
