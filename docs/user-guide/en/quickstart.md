@@ -22,7 +22,7 @@ Before using `dati-ops`, obtain an API Key and ideally export it as an environme
    ```
    When environment variables are set, the Agent will automatically read them without needing you to pass credentials in every conversation.
 
-> **Tip**: If environment variables are not set, you can also provide `baseUrl` and `apiKey` directly in your prompt to the Agent.
+> **Tip**: You can identify the server URL in chat. Keep real API keys and database passwords in the client credential store or runtime environment, not in prompts or source control.
 
 ### 2. Skill Retrieval & Installation
 
@@ -33,7 +33,7 @@ Before using `dati-ops`, obtain an API Key and ideally export it as an environme
 
 Send your requirement directly to the Agent loaded with `dati-ops`:
 
-> *"Connect my local MySQL order database (root/123456@localhost:3306/shop), sync the orders and order_items tables, create an 'E-Commerce Analytics' subject, and publish an MCP service."*
+> *"Use the configured read-only database connection to register orders and order_items and create an E-Commerce Analytics subject. Check its fields, metrics, and scope before publishing the MCP service."*
 
 The Agent will automatically inspect OpenAPI specifications, test connectivity, batch sync tables and columns, extract enum values, establish subjects and terms, and publish a production-ready service!
 
@@ -91,30 +91,14 @@ Open **MCP Services** in the left navigation and click **New Service**:
 - **Tool tests use the draft**: Tool tests on the service detail page run against the current draft, while external MCP clients use the published snapshot. A metric or term you just added in a subject shows up in tests, but clients see it only after **Publish Changes**.
 :::
 
-### 4. Connect from Agent Clients
+### 4. Verify from an external Agent
 
-XIAOAI exposes endpoints using the standard **Model Context Protocol (Streamable HTTP)**. Once published, open the **Access Config** card on the service detail page: click the copy icon to the right of the **Service Endpoint** address to get the endpoint URL, or the copy icon at the top right of the **JSON Config** code block to get the client JSON config. Always use the endpoint copied there.
+External Agents use the published **MCP Streamable HTTP** endpoint. They do not need a connection to the business database or to open the built-in chat.
 
-#### Client Configuration Example
+1. **Check the live version.** Confirm the service is enabled and published, and its scope includes only the intended subjects or data sources. Review pending semantic changes before publishing them.
+2. **Connect the client.** Copy the endpoint from **Access Config** and select a format supported by the client. Use a platform URL reachable from the actual Agent. The browser's `localhost` is not another workstation or cloud Agent's host. Save the API key in the client credential store or runtime environment.
+3. **List tools with the real identity.** Initialize the connection from the external client and verify that the intended read-only tools are visible. The console playground tests the draft and does not prove that an external client sees the published snapshot.
+4. **Ask a question with a known answer.** For example, ask for last month's total using the published GMV definition. If `inspect_metric` and `query_metric` are available, inspect the definition before running it. Check the date range, unit, and source. If the metric is missing, ask for its definition rather than guessing SQL.
+5. **Verify the boundary.** Use the same client credential to confirm that data outside the service scope is unavailable. Review permissions and the published version instead of handing the Agent database credentials.
 
-For **OpenCode**, **Claude Code**, or **Cursor**, add the service to your MCP config (service code `order-analysis`, platform at the default `http://localhost:8085`):
-
-```json
-{
-  "mcpServers": {
-    "order-analysis": {
-      "url": "http://localhost:8085/order-analysis/mcp",
-      "type": "streamable-http",
-      "headers": {
-        "Authorization": "Bearer <YOUR_API_KEY>"
-      }
-    }
-  }
-}
-```
-
-::: tip API Key Credential
-Replace `<YOUR_API_KEY>` with your actual token. You can generate one via **Manage API Keys** on the **Access Config** card, or by clicking **User Avatar → API Keys** in the top right.
-:::
-
-Once configured, the agent will automatically discover tools for schema retrieval and data querying during conversations.
+Treat a disabled service, an authentication failure, a missing tool, and a missing metric as different failures. Check the endpoint and published version before changing permissions.

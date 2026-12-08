@@ -1,178 +1,242 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { X } from "@lucide/vue";
 import { ElMessage } from "element-plus";
+import { ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
-import { getSchemas, getTables, type TableVO } from "~/api/datasource";
-import { notifyError } from "~/api/http";
-import { batchAddTables, getAddedTables, type AddedTable } from "~/api/tableinfo";
+import { normalizeError, resolveErrorMessage } from "~/api/error";
+import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Input } from "~/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import { tableKey, useTableImport } from "./useTableImport";
 
 const props = defineProps<{ datasourceId: string; defaultSchema?: string }>();
 const emit = defineEmits<{ added: [] }>();
 const { t } = useI18n();
-
-interface TransferItem {
-  key: string;
-  label: string;
-  comment?: string;
-  disabled: boolean;
-}
-
-const visible = ref(false);
-const schemas = ref<string[]>([]);
-const selectedSchema = ref("");
-const availableTables = ref<TableVO[]>([]);
-const selectedTables = ref<string[]>([]);
-const addedTables = ref<AddedTable[]>([]);
-const schemaLoading = ref(false);
-const tablesLoading = ref(false);
-const adding = ref(false);
-
-const transferData = computed<TransferItem[]>(() =>
-  availableTables.value.map((table) => ({
-    key: table.name,
-    label: table.name,
-    comment: table.comment,
-    disabled: addedTables.value.some(
-      (added) => added.schema === selectedSchema.value && added.name === table.name,
-    ),
-  })),
+const id = useId();
+const failure = ref("");
+let opener: HTMLElement | null = null;
+const {
+  visible,
+  schema,
+  keyword,
+  queue,
+  selected,
+  submitting,
+  catalog,
+  tables,
+  addedKeys,
+  matches,
+  selectable,
+  bulkState,
+  toggleMatches,
+  open,
+  toggle,
+  remove,
+  submit,
+} = useTableImport(
+  () => props.datasourceId,
+  () => props.defaultSchema,
 );
 
-function filterTable(query: string, item: TransferItem) {
-  if (!query) return true;
-  const q = query.toLowerCase();
-  return item.label.toLowerCase().includes(q) || Boolean(item.comment?.toLowerCase().includes(q));
-}
-
-async function open() {
-  visible.value = true;
-  selectedSchema.value = "";
-  availableTables.value = [];
-  selectedTables.value = [];
-  schemaLoading.value = true;
-  try {
-    [schemas.value, addedTables.value] = await Promise.all([
-      getSchemas(props.datasourceId),
-      getAddedTables(props.datasourceId),
-    ]);
-    if (props.defaultSchema && schemas.value.includes(props.defaultSchema)) {
-      selectedSchema.value = props.defaultSchema;
-      await changeSchema(props.defaultSchema);
-    }
-  } catch (error) {
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    schemaLoading.value = false;
-  }
-}
-
-async function changeSchema(schema: string) {
-  selectedTables.value = [];
-  if (!schema) {
-    availableTables.value = [];
-    return;
-  }
-  tablesLoading.value = true;
-  try {
-    availableTables.value = await getTables(props.datasourceId, schema);
-  } catch (error) {
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    tablesLoading.value = false;
-  }
+function setOpen(value: boolean) {
+  if (!submitting.value) visible.value = value;
 }
 
 async function addSelected() {
-  if (selectedTables.value.length === 0) {
-    ElMessage.warning(t("tableInfo.selectAtLeastOne"));
-    return;
-  }
-  adding.value = true;
+  failure.value = "";
   try {
-    const schema = selectedSchema.value;
-    await batchAddTables(
-      props.datasourceId,
-      selectedTables.value.map((name) => ({ name, schema })),
-    );
-    ElMessage.success(t("tableInfo.addSuccess"));
-    visible.value = false;
+    const result = await submit();
+    if (!result) return;
+    ElMessage.success(t("tableInfo.importResult", result));
     emit("added");
   } catch (error) {
-    notifyError(error, t("tableInfo.addFailed"));
-  } finally {
-    adding.value = false;
+    failure.value = resolveErrorMessage(normalizeError(error), t("tableInfo.addFailed"));
   }
 }
 
-defineExpose({ open });
+defineExpose({
+  open: () => {
+    failure.value = "";
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    open();
+  },
+});
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="t('tableInfo.addTable')" width="700px" destroy-on-close>
-    <p class="mb-4 text-xs leading-5 text-[var(--ep-text-color-secondary)]">
-      {{ t("tableInfo.addTableHint") }}
-    </p>
-    <el-form label-width="100px">
-      <el-form-item :label="t('common.schema')" required>
-        <el-select
-          v-model="selectedSchema"
-          :placeholder="t('tableInfo.selectSchema')"
-          :loading="schemaLoading"
-          @change="changeSchema"
+  <Dialog :open="visible" @update:open="setOpen">
+    <DialogContent
+      class="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-3xl gap-3 overflow-y-auto p-4 sm:p-5"
+      @close-auto-focus="
+        (event) => {
+          if (opener?.isConnected) {
+            event.preventDefault();
+            opener.focus();
+          }
+        }
+      "
+      @pointer-down-outside="
+        (event) => {
+          if (selected.length) event.preventDefault();
+        }
+      "
+    >
+      <DialogHeader class="pr-5">
+        <DialogTitle>{{ t("tableInfo.addTable") }}</DialogTitle>
+        <DialogDescription>{{ t("tableInfo.addTableHint") }}</DialogDescription>
+      </DialogHeader>
+
+      <p v-if="catalog.isPending.value" role="status" class="py-6 text-sm text-muted-foreground">
+        {{ t("common.loading") }}
+      </p>
+      <div v-else-if="catalog.isError.value" class="flex items-center gap-3 py-5">
+        <p role="alert" class="text-sm">{{ t("tableInfo.catalogFailed") }}</p>
+        <Button variant="outline" @click="catalog.refetch()">{{ t("common.refresh") }}</Button>
+      </div>
+      <p v-else-if="!catalog.data.value?.schemas.length" class="py-6 text-sm text-muted-foreground">
+        {{ t("tableInfo.noSchemas") }}
+      </p>
+      <div v-else class="grid gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section class="min-w-0 space-y-2" :aria-label="t('tableInfo.availableTables')">
+          <h3 class="text-sm font-semibold">{{ t("tableInfo.availableTables") }}</h3>
+          <div class="space-y-2">
+            <label :for="id" class="text-xs text-muted-foreground">{{ t("common.schema") }}</label>
+            <Select v-model="schema" :disabled="submitting">
+              <SelectTrigger :id="id" class="w-full"
+                ><SelectValue :placeholder="t('tableInfo.selectSchema')"
+              /></SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="name in catalog.data.value?.schemas" :key="name" :value="name">{{
+                  name
+                }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Input
+              v-model="keyword"
+              type="search"
+              :placeholder="t('tableInfo.searchPlaceholder')"
+              :aria-label="t('tableInfo.searchPlaceholder')"
+            />
+          </div>
+          <label
+            v-if="tables.isSuccess.value && matches.length"
+            class="flex items-center gap-2 px-3 text-xs text-muted-foreground"
+          >
+            <Checkbox
+              :model-value="bulkState"
+              :disabled="submitting || !selectable.length"
+              @update:model-value="toggleMatches($event === true)"
+            />
+            {{ t("tableInfo.selectMatches", { count: selectable.length }) }}
+          </label>
+          <div
+            class="h-40 overflow-y-auto rounded-md border border-border sm:h-56"
+            :aria-busy="tables.isPending.value"
+          >
+            <p
+              v-if="tables.isPending.value"
+              role="status"
+              class="p-3 text-sm text-muted-foreground"
+            >
+              {{ t("common.loading") }}
+            </p>
+            <div v-else-if="tables.isError.value" class="space-y-2 p-3">
+              <p role="alert" class="text-sm">{{ t("tableInfo.sourceTablesFailed") }}</p>
+              <Button variant="outline" size="sm" @click="tables.refetch()">{{
+                t("common.refresh")
+              }}</Button>
+            </div>
+            <p v-else-if="!matches.length" class="p-3 text-sm text-muted-foreground">
+              {{ keyword.trim() ? t("common.noSearchResults") : t("tableInfo.emptyList") }}
+            </p>
+            <ul v-else class="divide-y divide-border">
+              <li v-for="table in matches" :key="table.name">
+                <label class="flex cursor-pointer items-center gap-2 px-3 py-2 hover:bg-accent">
+                  <Checkbox
+                    :model-value="queue.has(tableKey({ schema, name: table.name }))"
+                    :disabled="submitting || addedKeys.has(tableKey({ schema, name: table.name }))"
+                    :aria-label="table.name"
+                    @update:model-value="toggle(table.name, $event === true)"
+                  />
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate font-mono text-xs" :title="table.name">{{
+                      table.name
+                    }}</span>
+                    <span
+                      v-if="table.comment"
+                      class="block truncate text-xs text-muted-foreground"
+                      :title="table.comment"
+                      >{{ table.comment }}</span
+                    >
+                  </span>
+                  <span
+                    v-if="addedKeys.has(tableKey({ schema, name: table.name }))"
+                    class="text-xs text-muted-foreground"
+                    >{{ t("tableInfo.alreadyAdded") }}</span
+                  >
+                </label>
+              </li>
+            </ul>
+          </div>
+        </section>
+        <section
+          class="min-w-0 space-y-2 sm:border-l sm:border-border sm:pl-4"
+          :aria-label="t('tableInfo.selectedTables')"
         >
-          <el-option v-for="schema in schemas" :key="schema" :label="schema" :value="schema" />
-        </el-select>
-      </el-form-item>
-      <el-form-item v-if="selectedSchema" v-loading="tablesLoading">
-        <el-transfer
-          v-model="selectedTables"
-          :data="transferData"
-          filterable
-          :filter-method="filterTable"
-          :filter-placeholder="t('tableInfo.searchPlaceholder')"
-          :titles="[t('tableInfo.availableTables'), t('tableInfo.selectedTables')]"
-          :button-texts="['', '']"
-        >
-          <template #default="{ option }">
-            <el-tooltip placement="top" :show-after="200" :enterable="false">
-              <template #content>
-                <div class="font-mono text-xs">{{ option.label }}</div>
-                <div
-                  v-if="option.comment"
-                  class="mt-0.5 max-w-xs break-words text-xs text-[var(--ep-text-color-secondary)] opacity-85"
-                >
-                  {{ option.comment }}
-                </div>
-              </template>
-              <span class="flex min-w-0 items-center gap-2">
-                <span class="truncate">{{ option.label }}</span>
-                <span
-                  v-if="option.disabled"
-                  class="shrink-0 text-xs text-[var(--ep-text-color-placeholder)]"
-                >
-                  {{ t("tableInfo.alreadyAdded") }}
-                </span>
-              </span>
-            </el-tooltip>
-          </template>
-          <template #left-empty>
-            <span>{{ t("tableInfo.emptyList") }}</span>
-          </template>
-          <template #right-empty>
-            <span>{{ t("tableInfo.emptySelected") }}</span>
-          </template>
-        </el-transfer>
-      </el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button @click="visible = false">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="adding" @click="addSelected">
-        {{
-          selectedTables.length
-            ? t("tableInfo.addSelectedCount", { count: selectedTables.length })
-            : t("tableInfo.addSelected")
-        }}
-      </el-button>
-    </template>
-  </el-dialog>
+          <h3 class="text-sm font-semibold" aria-live="polite">
+            {{ t("tableInfo.importQueue", { count: selected.length }) }}
+          </h3>
+          <p class="text-xs text-muted-foreground">{{ t("tableInfo.importQueueHint") }}</p>
+          <p v-if="!selected.length" class="py-2 text-sm text-muted-foreground">
+            {{ t("tableInfo.emptySelected") }}
+          </p>
+          <ul v-else class="max-h-36 divide-y divide-border overflow-y-auto sm:max-h-72">
+            <li v-for="item in selected" :key="tableKey(item)" class="flex items-center gap-2 py-1">
+              <span
+                class="min-w-0 flex-1 truncate font-mono text-xs"
+                :title="item.schema + '.' + item.name"
+                >{{ item.schema }}.{{ item.name }}</span
+              >
+              <Button
+                variant="ghost"
+                size="icon"
+                :disabled="submitting"
+                :aria-label="t('tableInfo.removeQueued', { name: item.schema + '.' + item.name })"
+                @click="remove(item)"
+                ><X aria-hidden="true"
+              /></Button>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <p v-if="failure" role="alert" class="text-sm text-destructive">{{ failure }}</p>
+      <DialogFooter>
+        <Button variant="outline" :disabled="submitting" @click="setOpen(false)">{{
+          t("common.cancel")
+        }}</Button>
+        <Button :disabled="submitting || !selected.length" @click="addSelected">
+          {{
+            submitting
+              ? t("tableInfo.importing")
+              : t("tableInfo.addSelectedCount", { count: selected.length })
+          }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

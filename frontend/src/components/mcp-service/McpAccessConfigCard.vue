@@ -1,53 +1,40 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ChevronRight } from "@lucide/vue";
 import type { McpServiceVO } from "~/api/mcp-service";
+import { Input } from "~/components/ui/input";
+import { clients, clientConfig, resolveConnection, tokenEnv } from "./clientConnection";
 
-const props = defineProps<{
-  service: McpServiceVO | null;
-}>();
-
+const props = defineProps<{ service: McpServiceVO | null }>();
 const { t } = useI18n();
-
-const endpointUrl = computed(() => {
-  if (!props.service?.endpoint_path) return "";
-  const path = props.service.endpoint_path;
-  if (path.startsWith("http://") || path.startsWith("https://")) {
-    return path;
-  }
-  if (typeof window !== "undefined") {
-    return `${window.location.origin}${path.startsWith("/") ? "" : "/"}${path}`;
-  }
-  return path;
+const selected = ref<string>("codex");
+const externalOrigin = ref("");
+watch([() => props.service?.id, () => props.service?.endpoint_path], () => {
+  externalOrigin.value = "";
 });
-
-const endpointUsable = computed(() => props.service?.status === "PUBLISHED" && !!endpointUrl.value);
-
-const configStateHint = computed(() => {
-  if (props.service?.status === "DRAFT") return t("mcpService.accessConfig.publishBeforeUse");
-  if (props.service?.status === "DISABLED") return t("mcpService.accessConfig.enableBeforeUse");
-  return "";
-});
-
-const jsonConfigSnippet = computed(() => {
-  if (!endpointUsable.value) return "";
-  const code = props.service?.code || "my-mcp-service";
-  const url = endpointUrl.value;
-
-  const configObj = {
-    mcpServers: {
-      [code]: {
-        url,
-        type: "streamable-http",
-        headers: {
-          Authorization: "Bearer <YOUR_API_KEY>",
-        },
-      },
-    },
-  };
-
-  return JSON.stringify(configObj, null, 2);
+const active = computed(
+  () => clients.find((client) => client.key === selected.value) ?? clients[0],
+);
+const clientTabs = clients.map(({ key, label }) => ({ key, label }));
+const connection = computed(() => resolveConnection(props.service, externalOrigin.value));
+const snippet = computed(() => clientConfig(connection.value, active.value.key));
+const needsOrigin = computed(
+  () =>
+    props.service?.status === "PUBLISHED" &&
+    props.service.endpoint_path === `/${props.service.code}/mcp`,
+);
+const blockedMessage = computed(() => {
+  switch (connection.value.state) {
+    case "draft":
+      return t("mcpService.accessConfig.publishBeforeUse");
+    case "disabled":
+      return t("mcpService.accessConfig.enableBeforeUse");
+    case "unavailable":
+      return t("mcpService.accessConfig.unavailable");
+    default:
+      return "";
+  }
 });
 </script>
 
@@ -60,93 +47,147 @@ const jsonConfigSnippet = computed(() => {
       </RouterLink>
     </template>
 
-    <div>
-      <div class="access-label-row">
-        <span class="access-label">{{ t("mcpService.accessConfig.endpointTitle") }}</span>
-        <span class="flex flex-wrap gap-1.5">
-          <StatusBadge>Streamable HTTP</StatusBadge>
-          <StatusBadge>Version 2025-11-25</StatusBadge>
-        </span>
-      </div>
-      <div class="access-endpoint">
-        <span class="min-w-0 truncate font-mono text-xs" :title="endpointUrl">
-          {{ endpointUrl || t("mcpService.notPublished") }}
-        </span>
-        <CopyButton
-          v-if="endpointUsable"
-          :text="endpointUrl"
-          :label="t('mcpService.accessConfig.copyEndpoint')"
+    <p v-if="blockedMessage" class="access-hint">{{ blockedMessage }}</p>
+    <div v-else class="access-stack access-body">
+      <label v-if="needsOrigin" class="access-stack gap-1">
+        <span class="access-label">{{ t("mcpService.accessConfig.externalOrigin") }}</span>
+        <Input
+          v-model="externalOrigin"
+          type="url"
+          placeholder="https://mcp.example.com"
+          spellcheck="false"
+          autocomplete="off"
+          :aria-invalid="connection.state === 'invalidOrigin'"
         />
-      </div>
+        <span
+          class="access-hint"
+          :class="{ 'text-destructive': connection.state === 'invalidOrigin' }"
+        >
+          {{
+            t(
+              connection.state === "invalidOrigin"
+                ? "mcpService.accessConfig.invalidOrigin"
+                : "mcpService.accessConfig.originHint",
+              { path: service?.endpoint_path },
+            )
+          }}
+        </span>
+      </label>
 
-      <div class="access-label-row mt-4">
-        <span class="access-label">{{ t("mcpService.accessConfig.configTitle") }}</span>
-        <CopyButton
-          v-if="!configStateHint && jsonConfigSnippet"
-          class="config-copy"
-          :text="jsonConfigSnippet"
-          :label="t('mcpService.accessConfig.copyConfig')"
-        />
-      </div>
-      <p v-if="configStateHint" class="access-hint">{{ configStateHint }}</p>
-      <pre v-else-if="jsonConfigSnippet" tabindex="0" class="access-code">{{
-        jsonConfigSnippet
-      }}</pre>
+      <template v-if="connection.state === 'ready'">
+        <section class="access-stack gap-1.5">
+          <div class="access-row">
+            <span class="access-label">{{ t("mcpService.accessConfig.endpointTitle") }}</span>
+            <StatusBadge>Streamable HTTP</StatusBadge>
+          </div>
+          <div class="access-row access-endpoint">
+            <code class="min-w-0 break-all">{{ connection.url }}</code>
+            <CopyButton :text="connection.url" :label="t('mcpService.accessConfig.copyEndpoint')" />
+          </div>
+        </section>
+
+        <section class="access-stack gap-2">
+          <div class="access-row">
+            <span class="access-label">{{ t("mcpService.accessConfig.clientTitle") }}</span>
+            <SegmentedTabs
+              v-model="selected"
+              :tabs="clientTabs"
+              class="client-switch"
+              :aria-label="t('mcpService.accessConfig.clientTitle')"
+            />
+          </div>
+          <div role="tabpanel" :aria-label="active.label" class="access-stack gap-2">
+            <p class="access-hint">{{ t("mcpService.accessConfig.keyHint", { env: tokenEnv }) }}</p>
+            <div class="access-file">
+              <div class="access-row access-file-heading">
+                <code>{{ active.file }}</code>
+                <CopyButton :text="snippet" :label="t('mcpService.accessConfig.copyConfig')" />
+              </div>
+              <pre tabindex="0" class="access-code"><code>{{ snippet }}</code></pre>
+            </div>
+            <div class="access-row">
+              <p class="access-hint">{{ t("mcpService.accessConfig.mergeHint") }}</p>
+              <a
+                class="surface-link"
+                :href="active.docs"
+                target="_blank"
+                rel="noopener noreferrer"
+                >{{ t("mcpService.accessConfig.clientDocs", { client: active.label }) }}</a
+              >
+            </div>
+          </div>
+        </section>
+        <section class="access-check">
+          <h3 class="access-label">{{ t("mcpService.accessConfig.verifyTitle") }}</h3>
+          <p class="access-hint">
+            {{ t("mcpService.accessConfig.verifyHint", { code: connection.code }) }}
+          </p>
+        </section>
+      </template>
     </div>
   </WorkSurface>
 </template>
 
 <style scoped>
-.access-label-row {
+.access-stack {
+  display: grid;
+  min-width: 0;
+}
+.access-body {
+  gap: 16px;
+}
+.access-row {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
   gap: 6px 12px;
-  margin-bottom: 6px;
 }
-
 .access-label {
-  color: var(--ep-text-color-secondary);
-  font-size: var(--font-size-support);
+  margin: 0;
+  color: var(--ink-primary);
+  font-size: var(--font-size-body);
+  font-weight: 600;
 }
-
-/* Lines up with the endpoint's copy button, which sits inside a box with 1px border and 6px
-   padding. */
-.config-copy {
-  margin-right: 7px;
-}
-
-.access-endpoint {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 30px;
-  padding: 0 6px 0 10px;
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: var(--radius-control);
-  background: var(--ep-fill-color-lighter);
-  color: var(--ep-text-color-primary);
-}
-
 .access-hint {
   margin: 0;
-  color: var(--ep-text-color-secondary);
-  font-size: var(--font-size-body);
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 1.6;
 }
-
-.access-code {
-  margin: 0;
-  overflow-x: auto;
-  padding: 12px 14px;
+.access-hint.text-destructive {
+  color: var(--color-destructive);
+}
+.client-switch {
+  width: max-content;
+}
+.access-file,
+.access-endpoint {
+  min-width: 0;
   border: 1px solid var(--ep-border-color-lighter);
   border-radius: var(--radius-control);
-  background: var(--ep-fill-color-lighter);
-  color: var(--ep-text-color-primary);
+  background: var(--surface-subtle);
+}
+.access-endpoint,
+.access-file-heading {
+  padding: 4px 8px 4px 12px;
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.6;
-  white-space: pre;
+  font-size: var(--font-size-support);
+}
+.access-endpoint {
+  flex-wrap: nowrap;
+}
+.access-file-heading {
+  border-bottom: 1px solid var(--ep-border-color-lighter);
+}
+.access-code {
+  overflow-x: auto;
+  margin: 0;
+  padding: 10px 12px;
+  font: 12px/1.6 var(--font-mono);
+}
+.access-check {
+  border-top: 1px solid var(--ep-border-color-lighter);
+  padding-top: 12px;
 }
 </style>

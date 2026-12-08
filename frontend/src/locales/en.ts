@@ -611,6 +611,12 @@ export default {
     timeout: "Timeout (seconds)",
   },
   assistantChat: {
+    requestOptions: "Request options",
+    backToOptions: "Back to request options",
+    filterOptions: "Filter options",
+    serviceSuggestion: "Compare first pass yield by line for the last seven days.",
+    noServiceSelected: "No service selected",
+    tryQuestion: "Try a question",
     concept: "Concept",
     conceptRelation: "Concept relation",
     artifactPreview: "Content preview",
@@ -673,7 +679,7 @@ export default {
     suggestion3: "What business terms exist?",
     welcome: "What would you like to explore?",
     welcomeDetail: "Ask about metrics and business terms, or choose an MCP service to query data.",
-    search: "Search conversation titles",
+    search: "Search history",
     noMatches: "No matching conversations.",
     today: "Today",
     yesterday: "Yesterday",
@@ -1069,6 +1075,15 @@ export default {
 
     // Form Related
     selectSchema: "Select Schema",
+    catalogFailed: "Could not load schemas and registered tables.",
+    sourceTablesFailed: "Could not load tables in this schema.",
+    noSchemas: "No schemas are available for this connection.",
+    importQueue: "Selected tables ({count})",
+    selectMatches: "Select all matching tables ({count})",
+    importQueueHint: "Switch schemas to add more tables before importing.",
+    removeQueued: "Remove {name} from the selection",
+    importing: "Adding tables…",
+    importResult: "Added: {added}. Already registered: {skipped}.",
     availableTables: "Available Tables",
     selectedTables: "Selected Tables",
     selectAtLeastOne: "Please select at least one table",
@@ -1249,10 +1264,24 @@ export default {
     serviceInfo: "Service Info",
     nameAndDescription: "Name & Description",
     accessConfig: {
-      title: "Access Config",
-      endpointTitle: "Service Endpoint",
-      manageApiKeys: "Manage API Keys",
-      configTitle: "JSON Config",
+      title: "Connect an external agent",
+      endpointTitle: "Service endpoint",
+      manageApiKeys: "Manage API keys",
+      clientTitle: "Client configuration",
+      externalOrigin: "External origin",
+      originHint:
+        "The server returned only {path}. Enter the service origin reachable from your agent, which may differ from the console origin.",
+      invalidOrigin:
+        "Enter an HTTPS origin without credentials, path or query. Local development can use http://localhost:port.",
+      unavailable:
+        "No safe external endpoint is available. Check the deployment’s MCP_ENDPOINT_BASE_URL and service code.",
+      keyHint:
+        "Set {env} in the environment that launches your client to an API key belonging to a user with View access to this service. Keep the secret out of config files and chat.",
+      mergeHint: "Merge into your existing config; keep other server entries.",
+      clientDocs: "{client} docs",
+      verifyTitle: "Verify without running SQL",
+      verifyHint:
+        "Restart your client, open /mcp, find {code} and inspect its tools. The list reflects the published snapshot; an empty list does not mean the connection failed.",
       copyEndpoint: "Copy service endpoint",
       copyConfig: "Copy MCP config",
       publishBeforeUse:

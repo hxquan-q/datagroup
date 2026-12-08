@@ -603,6 +603,12 @@ export default {
     timeout: "请求超时（秒）",
   },
   assistantChat: {
+    requestOptions: "提问设置",
+    backToOptions: "返回提问设置",
+    filterOptions: "筛选选项",
+    serviceSuggestion: "按产线对比过去 7 天的一次通过率。",
+    noServiceSelected: "未选择服务",
+    tryQuestion: "从示例开始",
     concept: "概念",
     conceptRelation: "概念关系",
     artifactPreview: "内容预览",
@@ -1035,6 +1041,15 @@ export default {
 
     // 表单相关
     selectSchema: "请选择 Schema",
+    catalogFailed: "无法加载 Schema 和已添加的表。",
+    sourceTablesFailed: "无法加载此 Schema 下的表。",
+    noSchemas: "当前连接没有可用的 Schema。",
+    importQueue: "待添加的表（{count}）",
+    selectMatches: "全选匹配的可用表（{count}）",
+    importQueueHint: "可以切换 Schema 继续选表，最后一次添加。",
+    removeQueued: "从待添加列表中移除 {name}",
+    importing: "正在添加表…",
+    importResult: "已添加 {added} 张表，另有 {skipped} 张已存在。",
     availableTables: "可选表",
     selectedTables: "已选表",
     selectAtLeastOne: "请至少选择一个表",
@@ -1210,10 +1225,23 @@ export default {
     serviceInfo: "服务信息",
     nameAndDescription: "名称与描述",
     accessConfig: {
-      title: "接入配置",
-      endpointTitle: "服务访问端点 (Endpoint)",
-      manageApiKeys: "获取 API Key",
-      configTitle: "JSON 配置",
+      title: "外部 Agent 接入",
+      endpointTitle: "服务端点",
+      manageApiKeys: "管理 API Key",
+      clientTitle: "客户端配置",
+      externalOrigin: "外部访问地址",
+      originHint:
+        "服务器仅提供路径 {path}。请输入该 Agent 能访问的服务域名，不要填写管理后台地址，除非两者相同。",
+      invalidOrigin:
+        "请输入 HTTPS 根地址，不含账号、路径或参数。本机调试可用 http://localhost:端口。",
+      unavailable: "缺少可用于外部接入的安全端点。请检查部署的 MCP_ENDPOINT_BASE_URL 和服务标识。",
+      keyHint:
+        "在启动客户端的环境中，把有权查看此服务的用户 API Key 设为 {env}。不要把密钥写入配置或对话。",
+      mergeHint: "合并到现有配置，不要覆盖其他服务。",
+      clientDocs: "{client} 官方文档",
+      verifyTitle: "验证接入，不执行 SQL",
+      verifyHint:
+        "重启客户端，打开 /mcp，找到 {code} 并查看工具列表。此列表来自当前已发布快照；空列表不等于连接失败。",
       copyEndpoint: "复制服务端点",
       copyConfig: "复制 MCP 配置",
       publishBeforeUse: "服务尚未发布。请先发布并确认外部访问地址，再复制接入配置。",
