@@ -333,23 +333,28 @@ function openValues(column: TableColumnVO) {
 }
 
 .column-panel > .data-table-shell {
-  flex: 1 1 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 
-/* The tables workbench is sized to the viewport, so its table fills the panel and scrolls
-   inside it. */
-.column-panel > .data-table-shell :deep(.data-table-body) {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: hidden;
-}
+/* Only the desktop workbench has a constrained height. On mobile, the
+   responsive rows need to size the table so the footer follows their content. */
+@media (width >= 768px) {
+  .column-panel > .data-table-shell {
+    flex: 1 1 0;
+  }
 
-.column-panel > .data-table-shell :deep(.ep-table) {
-  height: 100%;
+  .column-panel > .data-table-shell :deep(.data-table-body) {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .column-panel > .data-table-shell :deep(.ep-table) {
+    height: 100%;
+  }
 }
 
 .column-panel > .data-table-shell :deep(.console-list-table) {
