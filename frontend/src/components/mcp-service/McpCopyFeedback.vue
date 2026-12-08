@@ -30,6 +30,6 @@ const { t } = useI18n();
 }
 
 .mcp-copy-feedback.is-failed {
-  color: var(--status-danger);
+  color: color-mix(in srgb, var(--status-danger) 86%, var(--ink-primary));
 }
 </style>

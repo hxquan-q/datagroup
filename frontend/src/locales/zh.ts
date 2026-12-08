@@ -1486,6 +1486,7 @@ export default {
       title: "外部 Agent 接入",
       endpointTitle: "服务端点",
       manageApiKeys: "管理 API Key",
+      manageApiKeysNewTab: "管理 API Key（在新标签页打开）",
       clientTitle: "客户端配置",
       externalOrigin: "外部访问地址",
       originHint:

@@ -70,7 +70,7 @@ async function overview(
       };
     });
   }
-  await page.route("**/*", async (route) => {
+  await context.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     if (url.origin !== origin.origin) {
@@ -92,6 +92,7 @@ async function overview(
     }
     const data = {
       "/v1/auth/me": { id: "tester", name: "Tester" },
+      "/v1/auth/api-keys": [],
       "/v1/system/config": {},
       "/v1/assistant/access": { admin: false },
       "/v1/mcp-services/qa-service/data-scope": { items: [], resolved_data_sources: [] },
@@ -404,7 +405,34 @@ for (const mobile of [false, true]) {
       if (copyBefore) {
         await page.getByText((mobile ? zh : en).common.copyFailed, { exact: true }).waitFor();
       } else {
-        await page.getByRole("status").filter({ hasText: labels.copyFailedManual }).waitFor();
+        const feedback = page.getByRole("status").filter({ hasText: labels.copyFailedManual });
+        await feedback.waitFor();
+        const contrast = await feedback.evaluate((el) => {
+          const context = document
+            .createElement("canvas")
+            .getContext("2d", { willReadFrequently: true });
+          const relativeLuminance = (value) => {
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = value;
+            context.fillRect(0, 0, 1, 1);
+            return Array.from(context.getImageData(0, 0, 1, 1).data)
+              .slice(0, 3)
+              .map((channel) => channel / 255)
+              .map((channel) =>
+                channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+              )
+              .reduce(
+                (sum, component, index) => sum + component * [0.2126, 0.7152, 0.0722][index],
+                0,
+              );
+          };
+          const fg = relativeLuminance(getComputedStyle(el).color);
+          const bg = relativeLuminance(
+            getComputedStyle(el.closest(".access-file")).backgroundColor,
+          );
+          return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+        });
+        assert.ok(contrast >= 4.5, "Copy feedback contrast " + contrast.toFixed(2) + ":1");
       }
       assert.equal(await button.getAttribute("data-copied"), null);
       assert.equal(
@@ -420,6 +448,84 @@ for (const mobile of [false, true]) {
         await page.screenshot({
           path: path.join(shots, "mcp-connection-copy-failed-" + (mobile ? 390 : 1440) + ".png"),
         });
+      }
+      assert.deepEqual(events, { errors: [], writes: [], external: [] });
+    },
+  );
+}
+
+const navigateBefore = process.env.MCP_CONNECTION_HOP_BEFORE === "1";
+
+for (const mobile of [false, true]) {
+  test(
+    "key management keeps the draft connection handoff at " + (mobile ? 390 : 1440),
+    async (t) => {
+      const fixture = await overview(t, { mobile, query: "?q=manufacturing&page=2" });
+      const { page, labels, events, serviceReads } = fixture;
+      const originalUrl = page.url();
+      const originValue = "http://localhost:8085";
+      const input = page.getByRole("textbox", { name: labels.externalOrigin });
+      await input.fill(originValue);
+      await page.getByRole("tab", { name: "Codex" }).focus();
+      await page.keyboard.press("ArrowRight");
+      await page.getByRole("tab", { name: "Claude Code", selected: true }).waitFor();
+      const keyPage = page.getByRole("link", { name: labels.manageApiKeys });
+      const createLabel = (mobile ? zh : en).apiKeys.create;
+      if (navigateBefore) {
+        await keyPage.press("Enter");
+        await page.waitForURL((url) => url.pathname === "/settings/api-keys");
+        await page.getByRole("button", { name: createLabel }).waitFor();
+        await page.goBack();
+        await input.waitFor();
+        assert.equal(await input.inputValue(), "");
+        assert.equal(
+          await page.getByRole("tab", { name: "Claude Code", selected: true }).count(),
+          0,
+        );
+      } else {
+        await keyPage.focus();
+        const opening = page.context().waitForEvent("page");
+        await keyPage.press("Enter");
+        const keyTab = await opening;
+        await keyTab.waitForURL((url) => url.pathname === "/settings/api-keys");
+        await keyTab.getByRole("button", { name: createLabel }).waitFor();
+        assert.equal(await keyTab.evaluate(() => window.opener === null), true);
+        assert.equal(await keyTab.evaluate(() => location.search), "");
+        await keyTab.close();
+        await page.bringToFront();
+        assert.equal(page.url(), originalUrl);
+        assert.equal(await input.inputValue(), originValue);
+        await page.getByRole("tab", { name: "Claude Code", selected: true }).waitFor();
+        assert.equal(await keyPage.evaluate((element) => document.activeElement === element), true);
+        await page.getByRole("button", { name: labels.copyConfig }).press("Enter");
+        const config = page
+          .getByRole("button", { name: labels.copyConfig })
+          .and(page.locator("[data-copied]"));
+        await config.waitFor();
+        const copied = await page.evaluate(() => navigator.clipboard.readText());
+        assert.equal(
+          JSON.parse(copied).mcpServers.production_qa.url,
+          originValue + "/production_qa/mcp",
+        );
+        assert.equal(serviceReads(), 1);
+        assert.equal(
+          await page.evaluate(
+            (address) =>
+              [localStorage, sessionStorage].some((storage) =>
+                Object.values(storage).some((value) => value.includes(address)),
+              ),
+            originValue,
+          ),
+          false,
+        );
+        assert.equal(
+          await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth),
+          true,
+        );
+        if (shots)
+          await page.screenshot({
+            path: path.join(shots, "mcp-connection-keys-return-" + (mobile ? 390 : 1440) + ".png"),
+          });
       }
       assert.deepEqual(events, { errors: [], writes: [], external: [] });
     },
