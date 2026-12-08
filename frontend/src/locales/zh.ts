@@ -329,11 +329,17 @@ export default {
 
   layout: {
     header: {
+      toolbar: "控制台工具",
+      accountMenu: "账户菜单",
+      language: "界面语言",
+      moreBreadcrumbs: "显示上级页面",
       brand: "XIAOAI",
       theme: "主题",
       help: "帮助",
     },
     side: {
+      drawerDescription: "前往问数、工作台、数据资产、MCP 服务或设置。",
+      groups: { start: "工作区", data: "数据资产", delivery: "服务交付" },
       askData: "问数",
       overview: "工作台",
       workspace: "工作区",

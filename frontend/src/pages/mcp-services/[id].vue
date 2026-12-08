@@ -243,10 +243,7 @@ onMounted(refreshAll);
 </script>
 
 <template>
-  <div
-    v-loading="loading && !service"
-    class="mcp-detail-page flex flex-1 flex-col gap-4 p-5 md:gap-6 md:p-6"
-  >
+  <div v-loading="loading && !service" class="workspace-page flex-1">
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
       :title="service?.name || serviceId"
@@ -328,11 +325,6 @@ onMounted(refreshAll);
 </template>
 
 <style scoped>
-.mcp-detail-page {
-  width: min(var(--xiaoai-page-max), 100%);
-  margin: 0 auto;
-}
-
 .overview-link {
   display: inline-flex;
   align-items: center;

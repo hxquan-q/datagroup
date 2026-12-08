@@ -333,11 +333,17 @@ export default {
 
   layout: {
     header: {
+      toolbar: "Console controls",
+      accountMenu: "Account menu",
+      language: "Language",
+      moreBreadcrumbs: "Show parent pages",
       brand: "XIAOAI",
       theme: "Theme",
       help: "Help",
     },
     side: {
+      drawerDescription: "Go to Ask Data, the workbench, data assets, MCP services or settings.",
+      groups: { start: "Workspace", data: "Data assets", delivery: "Delivery" },
       askData: "Ask Data",
       overview: "Workbench",
       workspace: "Workspace",

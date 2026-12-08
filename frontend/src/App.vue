@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { useMediaQuery } from "@vueuse/core";
+import { useLocalStorage, useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
+import { Menu } from "@lucide/vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import elementEn from "element-plus/es/locale/lang/en";
@@ -9,6 +10,15 @@ import AssistantDock from "~/components/assistant/AssistantDock.vue";
 import BaseHeader from "~/components/layouts/BaseHeader.vue";
 import BaseSide from "~/components/layouts/BaseSide.vue";
 import ConfirmDialogHost from "~/components/common/ConfirmDialogHost.vue";
+import { Button } from "~/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from "~/components/ui/sheet";
 import { Toaster } from "~/components/ui/sonner";
 import { isDark } from "~/composables/dark";
 import { useSystemStore } from "~/stores/system";
@@ -32,6 +42,12 @@ const assistantAvailable = computed(
 const dock = useAssistantDock(assistantAvailable);
 const isPhone = useMediaQuery("(width < 768px)");
 const navigationOpen = ref(false);
+const collapsed = useLocalStorage("xiaoai.sidebar.collapsed", false);
+const compactDesktop = useMediaQuery("(width < 1280px)");
+const rail = computed(
+  () => !isPhone.value && (compactDesktop.value || collapsed.value || isAskDataPage.value),
+);
+const canCollapse = computed(() => !compactDesktop.value && !isAskDataPage.value);
 const mainRef = ref<HTMLElement>();
 provide(workspaceBreadcrumbs, shallowRef([]));
 
@@ -60,33 +76,52 @@ watch(
 
 <template>
   <el-config-provider namespace="ep" :locale="elementLocale">
-    <a href="#main-content" class="skip-link">{{ t("common.skipToContent") }}</a>
     <template v-if="isAuthPage">
       <RouterView />
     </template>
     <template v-else>
-      <div v-responsive-table class="app-shell">
-        <BaseHeader
-          :mobile-navigation="isPhone"
-          :navigation-open="navigationOpen"
-          :assistant-available="assistantAvailable"
-          :assistant-open="dock.open.value"
-          @open-navigation="navigationOpen = true"
-          @toggle-assistant="dock.toggle"
-        />
-        <div class="app-body">
-          <el-drawer
-            v-if="isPhone"
-            v-model="navigationOpen"
-            class="mobile-navigation"
-            :title="t('layout.side.workspace')"
-            direction="ltr"
-            size="min(320px, 88vw)"
-            append-to-body
+      <a href="#main-content" class="skip-link">{{ t("common.skipToContent") }}</a>
+      <div v-responsive-table class="app-shell" :class="{ 'console-rail': rail }">
+        <Sheet v-model:open="navigationOpen">
+          <BaseHeader
+            :mobile-navigation="isPhone"
+            :rail="rail"
+            :assistant-available="assistantAvailable"
+            :assistant-open="dock.open.value"
+            @toggle-assistant="dock.toggle"
           >
+            <template #navigation-trigger>
+              <SheetTrigger v-if="isPhone" as-child>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  class="min-h-10 min-w-10"
+                  :aria-label="t('layout.side.openNavigation')"
+                >
+                  <Menu :size="19" :stroke-width="1.75" aria-hidden="true" />
+                </Button>
+              </SheetTrigger>
+            </template>
+          </BaseHeader>
+          <SheetContent v-if="isPhone" side="left" class="gap-0">
+            <SheetHeader class="border-b border-border px-5 pb-3 pt-5">
+              <SheetTitle>{{ t("layout.side.workspace") }}</SheetTitle>
+              <SheetDescription class="sr-only">{{
+                t("layout.side.drawerDescription")
+              }}</SheetDescription>
+            </SheetHeader>
             <BaseSide drawer @navigate="navigationOpen = false" />
-          </el-drawer>
-          <BaseSide v-else />
+          </SheetContent>
+        </Sheet>
+        <div class="app-body">
+          <BaseSide
+            v-if="!isPhone"
+            :rail="rail"
+            :can-collapse="canCollapse"
+            :collapsed="collapsed"
+            @toggle="collapsed = !collapsed"
+          />
           <main id="main-content" ref="mainRef" tabindex="-1" class="app-main">
             <RouterView :key="'id' in route.params ? route.params.id : ''" />
           </main>
@@ -108,6 +143,7 @@ watch(
 
 <style>
 .app-shell {
+  --console-sidebar-size: var(--console-sidebar-expanded);
   display: flex;
   height: 100dvh;
   flex-direction: column;
@@ -121,8 +157,8 @@ watch(
   overflow: hidden;
 }
 
-.mobile-navigation .ep-drawer__body {
-  padding: 0;
+.app-shell.console-rail {
+  --console-sidebar-size: var(--console-sidebar-rail);
 }
 
 .app-main {
@@ -133,9 +169,5 @@ watch(
   overflow-x: hidden;
   background: var(--xiaoai-canvas);
   outline: none;
-}
-
-html.dark .app-main {
-  background: var(--xiaoai-canvas);
 }
 </style>
