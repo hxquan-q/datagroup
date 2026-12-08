@@ -56,6 +56,8 @@ class McpSnapshotRecoveryHttpTest {
         jdbc.update("update mcp_service_snapshot set version_number = 1 where id = ?", second);
         http.perform(get(route(SERVICE) + "/snapshots").header(HttpHeaders.AUTHORIZATION, token))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(active));
+        http.perform(get(route(SERVICE)).header(HttpHeaders.AUTHORIZATION, token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.active_version_id").value(active));
         assertThat(jdbc.queryForList("select id from mcp_service_snapshot where service_id = ? and version_number = 1",
             String.class, SERVICE)).containsExactlyInAnyOrder(first, second);
 
