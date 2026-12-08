@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Plus, Trash2 as Delete } from "@lucide/vue";
 import { stripEmpty } from "~/utils/stripEmpty";
+import { allPages } from "~/api/http";
 import { getTermsBySubject } from "~/api/subject";
 import type { TermVO } from "~/api/subject";
 
@@ -49,8 +50,9 @@ const ensureTermsLoaded = async (subjectId: string) => {
   if (!subjectId || termsBySubject.value[subjectId]) return;
   termLoading.value = true;
   try {
-    const resp = await getTermsBySubject(subjectId, 1, 100);
-    termsBySubject.value[subjectId] = resp.data || [];
+    termsBySubject.value[subjectId] = await allPages((page) =>
+      getTermsBySubject(subjectId, page, 100),
+    );
   } catch {
     termsBySubject.value[subjectId] = [];
   } finally {

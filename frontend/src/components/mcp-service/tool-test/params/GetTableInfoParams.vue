@@ -8,7 +8,14 @@ defineProps<{ dataSources: { id: string; name: string }[] }>();
 
 const { t } = useI18n();
 
-const { tableLoading, ensureTablesLoaded, schemaOptionsFor, tableOptionsFor } = useTablePicker();
+const {
+  tableLoadingFor,
+  ensureTablesLoaded,
+  schemaOptionsFor,
+  tableOptionsFor,
+  tableIdFor,
+  selectTable,
+} = useTablePicker();
 
 const form = reactive<{ tables: Record<string, any>[] }>({
   tables: [{ data_source_id: "", schema: "", table: "" }],
@@ -118,7 +125,7 @@ defineExpose({
           filterable
           clearable
           class="flex-1 min-w-0"
-          :loading="tableLoading"
+          :loading="tableLoadingFor(entry)"
           :disabled="!entry.data_source_id"
           @change="entry.table = ''"
         >
@@ -126,19 +133,20 @@ defineExpose({
         </el-select>
 
         <el-select
-          v-model="entry.table"
+          :model-value="tableIdFor(entry)"
           size="small"
           :placeholder="t('mcpService.toolTest.tablePlaceholder')"
           filterable
           clearable
           class="flex-1 min-w-0"
           :disabled="!entry.data_source_id"
+          @update:model-value="selectTable(entry, $event)"
         >
           <el-option
             v-for="t in tableOptionsFor(entry)"
-            :key="t.name"
-            :label="t.name"
-            :value="t.name"
+            :key="t.id"
+            :label="t.label"
+            :value="t.id"
           />
         </el-select>
       </div>

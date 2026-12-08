@@ -10,10 +10,12 @@ defineProps<{ dataSources: { id: string; name: string }[] }>();
 const { t } = useI18n();
 
 const {
-  tableLoading,
+  tableLoadingFor,
   ensureTablesLoaded,
   schemaOptionsFor,
   tableOptionsFor,
+  tableIdFor,
+  selectTable,
   onDsPicked,
   onTablePicked,
 } = useTablePicker();
@@ -124,7 +126,7 @@ defineExpose({
           clearable
           class="flex-1 min-w-0"
           :disabled="!entry.data_source_id"
-          :loading="tableLoading"
+          :loading="tableLoadingFor(entry)"
           @change="
             entry.table = '';
             entry.description = '';
@@ -135,21 +137,22 @@ defineExpose({
         </el-select>
 
         <el-select
-          v-model="entry.table"
+          :model-value="tableIdFor(entry)"
           size="small"
           :placeholder="t('mcpService.toolTest.tablePlaceholder')"
           filterable
           clearable
           class="flex-1 min-w-0"
           :disabled="!entry.data_source_id"
-          :loading="tableLoading"
+          :loading="tableLoadingFor(entry)"
+          @update:model-value="selectTable(entry, $event)"
           @change="onTablePicked(entry)"
         >
           <el-option
             v-for="t in tableOptionsFor(entry)"
-            :key="t.name"
-            :label="t.name"
-            :value="t.name"
+            :key="t.id"
+            :label="t.label"
+            :value="t.id"
           />
         </el-select>
       </div>

@@ -23,13 +23,14 @@ import {
   listAssistantConversations,
   type AssistantProposal,
 } from "~/api/assistantChat";
-import { normalizeError, notifyError } from "~/api/http";
-import { previewAssistant, applyAssistantItem, type AssistantDraftItem } from "~/api/assistant";
+import { allPages, notifyError } from "~/api/http";
+import type { AssistantDraftItem } from "~/api/assistant";
 import { assistantChatKeys, datasourceKeys, ontologyKeys, workbenchKeys } from "~/api/query-keys";
 import { getSubject, listSubjects, type SubjectVO } from "~/api/subject";
 import { getMetric } from "~/api/metric";
 import { getTableInfo } from "~/api/tableinfo";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
+import { useDictionaryImport } from "~/components/subject/useDictionaryImport";
 import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
 import { useAssistantChat } from "~/composables/useAssistantChat";
@@ -244,22 +245,19 @@ watch(open, async (value) => {
 
 const dictDialog = ref(false);
 const dictBusy = ref(false);
-const dictBase64 = ref("");
-const dictFileName = ref("");
+const dictFile = ref<File>();
 const dictSubject = ref("");
 const dictInstructions = ref("");
-const dictItems = ref<(AssistantDraftItem & { applied?: boolean; ignored?: boolean })[]>([]);
+const dictItems = ref<(AssistantDraftItem & { ignored?: boolean })[]>([]);
 const dictRevision = ref(0);
-const dictConflicts = ref(new Set<string>());
+const dictItemsSubject = ref("");
+// The dialog picks the subject of the next draft; the open draft stays bound to its own subject.
+const dictDraft = useDictionaryImport(dictSubject);
+const dictReview = useDictionaryImport(dictItemsSubject);
 const dictProposals = computed<ReviewProposal[]>(() =>
   dictItems.value.map((item, index) => ({
     id: String(index),
-    status:
-      item.applied || item.status === "already_applied"
-        ? "APPLIED"
-        : item.ignored
-          ? "REJECTED"
-          : "PENDING",
+    status: item.status === "already_applied" ? "APPLIED" : item.ignored ? "REJECTED" : "PENDING",
     change: {
       kind: "column",
       target_name:
@@ -288,16 +286,11 @@ async function onDictFile(event: Event) {
     notifyError(new Error("xlsx"), t("assistant.invalidDictionary"));
     return;
   }
-  const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (const chunk of bytes) binary += String.fromCharCode(chunk);
-  dictBase64.value = btoa(binary);
-  dictFileName.value = file.name;
+  dictFile.value = file;
   dictDialog.value = true;
   if (!dictSubjects.value.length) {
     try {
-      dictSubjects.value = (await listSubjects(1, 100)).data ?? [];
+      dictSubjects.value = await allPages((page) => listSubjects(page, 100));
     } catch {
       dictSubjects.value = [];
     }
@@ -308,15 +301,10 @@ async function generateDictDraft() {
   if (!dictSubject.value || dictBusy.value) return;
   dictBusy.value = true;
   try {
-    const resp = await previewAssistant(
-      dictSubject.value,
-      dictBase64.value,
-      dictInstructions.value,
-    );
+    const resp = await dictDraft.preview(dictFile.value, dictInstructions.value);
     dictItemsSubject.value = dictSubject.value;
     dictItems.value = resp.items.map((item) => ({ ...item }));
     dictRevision.value++;
-    dictConflicts.value.clear();
     dictDialog.value = false;
     if (!resp.items.length) notifyError(new Error("empty"), t("assistant.empty"));
   } catch (error) {
@@ -326,41 +314,22 @@ async function generateDictDraft() {
   }
 }
 
-const dictItemsSubject = ref("");
 async function decideDictionary(ids: string[], action: "apply" | "reject") {
   if (batchBusy.value) return;
+  const pending = ids
+    .map((id) => ({ id, item: dictItems.value[Number(id)] }))
+    .filter(({ item }) => item && !item.ignored && item.status !== "already_applied");
+  if (action === "reject") {
+    for (const { item } of pending) item.ignored = true;
+    return;
+  }
   batchBusy.value = true;
-  let changed = false;
   try {
-    for (const id of ids) {
-      const item = dictItems.value[Number(id)];
-      if (!item || item.applied || item.ignored || item.status === "already_applied") continue;
-      if (action === "reject") {
-        item.ignored = true;
-        dictConflicts.value.delete(id);
-        continue;
-      }
-      try {
-        await applyAssistantItem(dictItemsSubject.value, item);
-        changed = item.applied = true;
-        dictConflicts.value.delete(id);
-        for (const sibling of dictItems.value) {
-          if (
-            sibling !== item &&
-            !sibling.applied &&
-            sibling.target_key === item.target_key &&
-            sibling.field === item.field
-          ) {
-            sibling.current_value = dictionaryAfter(item);
-          }
-        }
-      } catch (error) {
-        if (normalizeError(error).status === 409) dictConflicts.value.add(id);
-        else notifyError(error, t("common.operationFailed"));
-      }
-    }
+    await dictReview.apply(
+      pending.map(({ item }) => item),
+      dictItems.value,
+    );
   } finally {
-    if (changed) refreshWorkspace();
     batchBusy.value = false;
   }
 }
@@ -552,7 +521,6 @@ function openSettings() {
                 :key="dictRevision"
                 :proposals="dictProposals"
                 :busy="proposalBusy"
-                :conflicts="dictConflicts"
                 :batch-busy="batchBusy"
                 @decide="decideDictionary"
               />
@@ -608,7 +576,7 @@ function openSettings() {
             </ChatComposer>
 
             <el-dialog v-model="dictDialog" :title="t('assistant.dictionary')" width="380px">
-              <p class="text-xs text-muted-foreground mb-2">{{ dictFileName }}</p>
+              <p class="text-xs text-muted-foreground mb-2">{{ dictFile?.name }}</p>
               <el-select
                 v-model="dictSubject"
                 :placeholder="t('assistant.subjectSelect')"

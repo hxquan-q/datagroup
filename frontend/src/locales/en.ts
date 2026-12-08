@@ -560,6 +560,7 @@ export default {
     invalidDictionary: "Choose an XLSX file.",
     reviewStatus: "Review status",
     confirmChange: "Apply this change and replace the current value?",
+    confirmChanges: "{count} of the selected suggestions replace a current value. Apply them?",
     tab: "AI Assistant",
     title: "AI-assisted configuration",
     instructions: "Business context (optional)",
