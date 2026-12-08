@@ -48,6 +48,15 @@ const status = computed<{ tone: StatusTone; text: string }>(() => {
   if (report.warnings) return { tone: "warning", text: txt("withWarnings") };
   return { tone: "success", text: txt("noBlockers") };
 });
+const coverage = computed(() => {
+  const subjects = props.report?.subjects ?? [];
+  return subjects.length > 1
+    ? t("mcpService.release.workbench.subjectCoverage", {
+        available: subjects.filter((subject) => subject.check !== null).length,
+        total: subjects.length,
+      })
+    : undefined;
+});
 const firstSubject = computed(
   () =>
     props.report?.subjects.find((subject) => subject.check?.blockers.length)?.id ??
@@ -227,7 +236,12 @@ const serviceAction = (line: ReleaseIssueLine) =>
           {{ t("mcpService.release.workbench.liveUnchanged", { version: activeVersion }) }}
         </p>
         <p v-else class="release-preflight-note">{{ txt("previewOnly") }}</p>
-        <PageSection v-if="report.subjects.length" :title="txt('subjects')" :level="3">
+        <PageSection
+          v-if="report.subjects.length"
+          :title="txt('subjects')"
+          :description="coverage"
+          :level="3"
+        >
           <ul class="release-groups">
             <li v-for="subject in report.subjects" :key="subject.id">
               <Collapsible
