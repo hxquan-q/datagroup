@@ -1171,6 +1171,7 @@ export default {
     newValueTag: "新建",
     synonyms: "同义词",
     synonymPlaceholder: "同义词",
+    retryLookup: "重试",
     noValues: '暂无值，点击"从数据库抽取"获取或手动添加',
     noValueSearchResult: "未找到匹配值，可点击“添加”创建",
     valueRequired: "请输入值",

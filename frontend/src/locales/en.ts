@@ -1213,6 +1213,7 @@ export default {
     newValueTag: "New",
     synonyms: "Synonyms",
     synonymPlaceholder: "Synonym",
+    retryLookup: "Retry",
     noValues: 'No values yet, click "Extract from Database" or add manually',
     noValueSearchResult: "No matching value, click Add to create one",
     valueRequired: "Please enter a value",

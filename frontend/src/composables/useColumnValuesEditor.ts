@@ -17,7 +17,7 @@ import {
   type ColumnValueVO,
   type TableColumnVO,
 } from "~/api/column";
-import { notifyError } from "~/api/http";
+import { normalizeError, notifyError, resolveErrorMessage } from "~/api/error";
 import { useSystemStore } from "~/stores/system";
 
 export type EditableColumnValue = ColumnValueVO & {
@@ -33,6 +33,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   const valuesDialogVisible = ref(false);
   const columnValues = ref<EditableColumnValue[]>([]);
   const valuesLoading = ref(false);
+  const valuesLoadError = ref<string>();
   const valueSearchKeyword = ref("");
   const valuesPage = ref(1);
   const valuesPageSize = ref(10);
@@ -86,7 +87,9 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     }
 
     rows.push(...createdValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
-    rows.push(...columnValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
+    if (!valuesLoadError.value) {
+      rows.push(...columnValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
+    }
     return rows;
   });
 
@@ -115,6 +118,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     valuesPage.value = 1;
     valuesPageSize.value = 10;
     valuesTotal.value = 0;
+    valuesLoadError.value = undefined;
     valueSearchKeyword.value = "";
     columnValues.value = [];
     draftValue.value = null;
@@ -165,6 +169,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
       const resp = await getColumnValues(source, table, column, page, size, keyword, lookup.signal);
       if (!isCurrentLookup()) return;
 
+      valuesLoadError.value = undefined;
       valuesTotal.value = resp.total ?? 0;
       valuesPage.value = resp.page ?? page;
       valuesPageSize.value = resp.size ?? size;
@@ -179,8 +184,14 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
       if (openOnSuccess) valuesDialogVisible.value = true;
     } catch (error) {
       if (!isCurrentLookup()) return;
+      const apiError = normalizeError(error);
+      if (apiError.kind === "canceled" || apiError.handled) return;
       console.error("Failed to load column values:", error);
-      notifyError(error, t("common.loadFailed"));
+      if (openOnSuccess) {
+        notifyError(apiError, t("common.loadFailed"));
+      } else {
+        valuesLoadError.value = resolveErrorMessage(apiError, t("common.loadFailed"));
+      }
     } finally {
       if (activeValuesLookup === lookup) {
         activeValuesLookup = undefined;
@@ -188,6 +199,12 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
       }
     }
   };
+
+  function retryValueLookup() {
+    if (!valuesLoadError.value || valuesLoading.value || hasDraftRow.value) return;
+    if (searchPending) valuesPage.value = 1;
+    void loadValues();
+  }
 
   function captureValuesSession() {
     const column = currentColumn.value?.id;
@@ -517,6 +534,8 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     currentColumn,
     valuesDialogVisible,
     valuesLoading,
+    valuesLoadError,
+    retryValueLookup,
     valueSearchKeyword,
     valuesPage,
     valuesPageSize,
