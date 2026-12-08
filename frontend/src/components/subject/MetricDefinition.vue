@@ -1,8 +1,25 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onScopeDispose, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { Ellipsis } from "@lucide/vue";
+import { toast } from "vue-sonner";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "~/components/ui/dropdown-menu";
+import { confirm } from "~/composables/confirm";
+import { metricDimensionRows } from "./metricCatalogState";
 import { notifyError } from "~/api/http";
 import { deleteMetric, getMetricJoinPlan, type MetricJoinPlan, type MetricVO } from "~/api/metric";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
@@ -82,11 +99,17 @@ const metricPath = computed(
 const joinVisible = ref(false);
 const joinLoading = ref(false);
 const joinPlan = ref<MetricJoinPlan | null>(null);
+const joinFailed = ref(false);
 let joinRequest = 0;
+onScopeDispose(() => {
+  joinRequest += 1;
+});
+const dimensions = computed(() => metricDimensionRows(props.metric));
 
 async function openJoinPlan() {
   const request = ++joinRequest;
   joinPlan.value = null;
+  joinFailed.value = false;
   joinVisible.value = true;
   joinLoading.value = true;
   try {
@@ -94,7 +117,7 @@ async function openJoinPlan() {
     if (request === joinRequest) joinPlan.value = plan;
   } catch (error) {
     if (request === joinRequest) {
-      joinVisible.value = false;
+      joinFailed.value = true;
       notifyError(error, t("common.loadFailed"));
     }
   } finally {
@@ -103,21 +126,23 @@ async function openJoinPlan() {
 }
 
 async function removeMetric() {
+  const { id, name } = props.metric;
+  if (
+    !(await confirm({
+      title: t("common.delete"),
+      description: t("metric.deleteConfirm", { name }),
+      confirmText: t("common.delete"),
+      cancelText: t("common.cancel"),
+      tone: "danger",
+    }))
+  )
+    return;
   try {
-    await ElMessageBox.confirm(
-      t("metric.deleteConfirm", { name: props.metric.name }),
-      t("common.warning"),
-      {
-        type: "warning",
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-      },
-    );
-    await deleteMetric(props.metric.id);
-    ElMessage.success(t("metric.deleteSuccess"));
-    emit("deleted", props.metric.id);
+    await deleteMetric(id);
+    toast.success(t("metric.deleteSuccess"));
+    emit("deleted", id);
   } catch (error) {
-    if (error !== "cancel") notifyError(error, t("common.operationFailed"));
+    notifyError(error, t("common.operationFailed"));
   }
 }
 </script>
@@ -136,11 +161,29 @@ async function removeMetric() {
         </p>
       </div>
       <div class="definition-actions">
-        <el-button text @click="openJoinPlan">{{ t("metric.joinPlan") }}</el-button>
-        <el-button text type="danger" @click="removeMetric">{{ t("common.delete") }}</el-button>
-        <el-button round @click="router.push({ path: metricPath, query: route.query })">
-          {{ t("common.edit") }}
-        </el-button>
+        <Button type="button" variant="outline" @click="openJoinPlan">{{
+          t("metric.joinPlan")
+        }}</Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              :aria-label="t('subjectWorkspace.metrics.moreActions')"
+            >
+              <Ellipsis :size="16" :stroke-width="1.75" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem class="text-destructive" @select="removeMetric">{{
+              t("common.delete")
+            }}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button type="button" @click="router.push({ path: metricPath, query: route.query })">{{
+          t("common.edit")
+        }}</Button>
       </div>
     </div>
 
@@ -171,17 +214,16 @@ async function removeMetric() {
     <div class="definition-columns">
       <div class="definition-section">
         <h3>{{ t("metric.allowedDimensions") }}</h3>
-        <div v-if="metric.allowed_dimensions?.length" class="chip-row">
-          <el-tag
-            v-for="dimension in metric.allowed_dimensions"
-            :key="dimension"
-            size="small"
-            type="primary"
-            class="semantic-entity-tag"
-          >
-            {{ dimension }}
-          </el-tag>
-        </div>
+        <dl v-if="dimensions.length" class="dimension-list">
+          <div v-for="item in dimensions" :key="item.name" class="dimension-row">
+            <dt>{{ item.name }}</dt>
+            <dd>
+              <code v-if="item.field">{{ item.field }}</code>
+              <span v-else>{{ t("subjectWorkspace.metrics.unmappedDimension") }}</span>
+              <p v-if="item.description">{{ item.description }}</p>
+            </dd>
+          </div>
+        </dl>
         <p v-else class="definition-text is-muted">—</p>
       </div>
       <div class="definition-section">
@@ -203,16 +245,25 @@ async function removeMetric() {
 
     <p class="surface-note">{{ t("subjectWorkspace.metrics.draftNote") }}</p>
 
-    <el-dialog
-      v-model="joinVisible"
-      :title="t('metric.joinPlanFor', { name: metric.name })"
-      width="min(640px, calc(100vw - 32px))"
-      append-to-body
-    >
-      <div v-loading="joinLoading" class="min-h-16">
-        <MetricJoinDiagnostics v-if="joinPlan" :plan="joinPlan" />
-      </div>
-    </el-dialog>
+    <Dialog v-model:open="joinVisible">
+      <DialogContent class="max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle class="wrap-anywhere pr-4">{{
+            t("metric.joinPlanFor", { name: metric.name })
+          }}</DialogTitle>
+          <DialogDescription>{{ t("subjectWorkspace.metrics.joinDescription") }}</DialogDescription>
+        </DialogHeader>
+        <div v-loading="joinLoading" class="min-h-16">
+          <MetricJoinDiagnostics v-if="joinPlan" :plan="joinPlan" />
+          <div v-else-if="joinFailed" class="grid justify-items-start gap-2" role="status">
+            <p>{{ t("common.loadFailed") }}</p>
+            <Button type="button" size="sm" variant="outline" @click="openJoinPlan">{{
+              t("subjectWorkspace.metrics.retry")
+            }}</Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   </WorkSurface>
 </template>
 
@@ -230,6 +281,7 @@ async function removeMetric() {
   display: flex;
   min-width: 0;
   min-height: 32px;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -237,13 +289,11 @@ async function removeMetric() {
 .definition-title h2 {
   min-width: 0;
   margin: 0;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--ink-primary);
   font-size: var(--font-size-section);
   font-weight: 600;
   line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .definition-meta {
@@ -256,19 +306,16 @@ async function removeMetric() {
 }
 
 .definition-meta code {
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
 }
 
 .definition-actions {
   display: flex;
   min-height: 32px;
-  flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-}
-
-.definition-actions .ep-button + .ep-button {
-  margin-left: 0;
 }
 
 .definition-section {
@@ -291,6 +338,7 @@ async function removeMetric() {
   font-size: var(--font-size-body);
   line-height: 1.6;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .definition-text.is-muted {
@@ -332,7 +380,7 @@ async function removeMetric() {
 
 .definition-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 16px 24px;
 }
 
@@ -340,5 +388,26 @@ async function removeMetric() {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.dimension-list {
+  border-block-start: 1px solid var(--stroke-default);
+}
+.dimension-row {
+  display: grid;
+  gap: 2px;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--stroke-default);
+  overflow-wrap: anywhere;
+}
+.dimension-row dt {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+.dimension-row dd {
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+.dimension-row code {
+  font-family: var(--font-mono);
 }
 </style>

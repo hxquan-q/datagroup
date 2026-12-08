@@ -2,6 +2,7 @@
 import { computed, toDisplayString } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
+import { Button } from "~/components/ui/button";
 import type { MetricVO } from "~/api/metric";
 import type { PublishIssue, ValidationCaseVO } from "~/api/validation-case";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
@@ -20,7 +21,6 @@ const props = defineProps<{ subjectId: string; metric: MetricVO }>();
 const METRIC_CODES = [
   "FIRST_PASS_DIALECT_UNSUPPORTED",
   "METRIC_DESCRIPTION_MISSING",
-  "METRIC_TABLE_OUT_OF_SCOPE",
   "INVALID_METRIC_SQL",
 ];
 
@@ -141,7 +141,7 @@ const badge = (blockers: number, warnings: number): { tone: StatusTone; text: st
     return { tone: "danger", text: t("mcpService.release.blockers", { count: blockers }) };
   if (warnings)
     return { tone: "warning", text: t("mcpService.release.warnings", { count: warnings }) };
-  return { tone: "success", text: t("mcpService.release.pass") };
+  return { tone: "neutral", text: t("subjectWorkspace.metrics.noReportedIssues") };
 };
 
 const rowBadge = (lines: { blocking: boolean }[]) =>
@@ -163,8 +163,13 @@ const totalBadge = computed(() => {
 
 const loaded = computed(() => check.data.value && validations.data.value);
 
+const checkFailed = computed(() => check.isError.value || validations.isError.value);
+function retryEvidence() {
+  void Promise.all([check.refetch(), validations.refetch()]);
+}
 const releaseText = (entry: SubjectService) => {
   const state = metricReleaseState(props.metric.code, entry);
+  if (entry.service.status === "DISABLED") return t("mcpService.status.disabled");
   return state.kind === "live"
     ? t("subjectWorkspace.metrics.release.live", { version: state.version })
     : t(`subjectWorkspace.metrics.release.${state.kind}`);
@@ -173,17 +178,19 @@ const releaseText = (entry: SubjectService) => {
 
 <template>
   <div class="evidence-column">
-    <WorkSurface
-      :title="t('subjectWorkspace.metrics.checkTitle')"
-      :description="t('subjectWorkspace.metrics.checkSubtitle')"
-    >
+    <WorkSurface :title="metric.name" :description="t('subjectWorkspace.metrics.checkSubtitle')">
       <template #actions>
-        <StatusBadge v-if="loaded" :tone="totalBadge.tone">{{ totalBadge.text }}</StatusBadge>
+        <StatusBadge v-if="loaded && !checkFailed" :tone="totalBadge.tone">{{
+          totalBadge.text
+        }}</StatusBadge>
       </template>
 
-      <p v-if="check.isError.value || validations.isError.value" class="surface-empty">
-        {{ t("mcpService.release.checkFailed") }}
-      </p>
+      <div v-if="checkFailed" class="grid justify-items-start gap-2" role="status">
+        <p class="surface-empty">{{ t("mcpService.release.checkFailed") }}</p>
+        <Button type="button" size="sm" variant="outline" @click="retryEvidence">{{
+          t("subjectWorkspace.metrics.retry")
+        }}</Button>
+      </div>
       <div v-else-if="!loaded" v-loading="true" class="surface-placeholder" />
       <ul v-else class="check-list">
         <li v-for="row in rows" :key="row.key" class="check-row">
@@ -236,9 +243,12 @@ const releaseText = (entry: SubjectService) => {
 
     <WorkSurface :title="t('subjectWorkspace.metrics.servicesTitle')">
       <div v-if="services.isPending.value" v-loading="true" class="surface-placeholder" />
-      <p v-else-if="services.isError.value" class="surface-empty">
-        {{ t("common.loadFailed") }}
-      </p>
+      <div v-else-if="services.isError.value" class="grid justify-items-start gap-2" role="status">
+        <p class="surface-empty">{{ t("common.loadFailed") }}</p>
+        <Button type="button" size="sm" variant="outline" @click="services.refetch()">{{
+          t("subjectWorkspace.metrics.retry")
+        }}</Button>
+      </div>
       <ul v-else-if="services.data.value?.length" class="service-list">
         <li v-for="entry in services.data.value" :key="entry.service.id">
           <RouterLink
