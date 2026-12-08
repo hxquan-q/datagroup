@@ -843,6 +843,39 @@ export default {
     },
   },
   metric: {
+    editor: {
+      tabsLabel: "Metric editor sections",
+      identityTab: "Identity",
+      calculationTab: "Calculation",
+      dimensionsTab: "Dimensions",
+      executionTab: "Execution",
+      subtitle: "Maintain the metric draft used in the next MCP service release.",
+      identityTitle: "Business definition",
+      identityHint:
+        "Describe the metric in business terms and give agents the names people search for.",
+      immutableCode: "Clients use this stable code. It cannot be changed after creation.",
+      calculationTitle: "Fact source and calculation",
+      calculationHint:
+        "Supply a fact table and expression. A complete structured definition takes precedence over the SQL template in Execution.",
+      expressionTitle: "Expressions and first-pass rules",
+      dimensionsTitle: "Grouping and row access",
+      dimensionsHint:
+        "Allowed dimensions enable grouping. Mappings refer to data fields; neither list automatically changes the other.",
+      permissionHint:
+        "This dimension filters by the caller’s existing data grants. Selecting it does not grant access.",
+      mappingTitle: "Field mappings",
+      mappingHint: "An empty schema uses the fact table’s schema.",
+      mappingEmpty: "No explicit mappings yet.",
+      mappingRow: "Field mapping {row}",
+      removeMapping: "Remove mapping {row}",
+      executionTitle: "SQL and query limits",
+      executionHint:
+        "Manage the SQL template, named parameters, timeout and row limit without executing a query.",
+      summaryTitle: "Draft summary",
+      summaryHint: "The summary follows your edits. The live release is unaffected.",
+      draftStatus: "Draft only",
+      range: "Enter a whole number between 1 and {max}.",
+    },
     joinPlan: "Join plan",
     joinPlanFor: "Draft join plan: {name}",
     joinNone: "No dimension joins are required by this saved metric.",
