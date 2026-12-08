@@ -503,6 +503,41 @@ export default {
       },
     },
     impact: {
+      preflight: {
+        oneBlocker: "1 项阻断",
+        oneWarning: "1 项预警",
+        refresh: "刷新发布预检",
+        retry: "重试发布预检",
+        checking: "正在检查当前草稿…",
+        previous: "上次结果",
+        withWarnings: "存在预警",
+        cachedFailure: "刷新失败。当前显示的是上次结果。",
+        draftOnly: "只检查已保存的草稿，不会发布服务或执行质量检查。",
+        qualityContext: "区分未通过的检查、已过期的结果，以及权限要求。",
+        noQualityBlockers: "当前草稿没有报告质量检查问题。",
+        openQuality: "打开质量检查",
+        legacyHelp: "预检未指定具体用例。可查看当前主题的质量检查清单。",
+        qualityUnavailable: "当前连接或权限无法查看质量检查。",
+        checkingScope: "正在确认当前主题的质量检查访问权限…",
+        otherChecks: "其他发布检查",
+        back: "返回发布影响",
+        reasons: {
+          notPassing: {
+            title: "有检查未通过",
+            description: "必需的检查可能尚未运行、未通过或执行失败。发布前请核对最新结果。",
+          },
+          outdated: {
+            title: "检查结果已过期",
+            description:
+              "草稿在上次检查后发生了变更。旧结果不能证明当前草稿通过，请核对并重新运行相应检查。",
+          },
+          accessRequired: {
+            title: "需要数据源访问权限",
+            description:
+              "部分必需检查依赖当前无法查看的数据源。请让数据源负责人确认权限或核对结果。",
+          },
+        },
+      },
       servicesTitle: "引用此主题的服务",
       servicesSubtitle: "主题草稿在各服务下次发布时生效",
       service: "服务",

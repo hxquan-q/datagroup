@@ -508,6 +508,44 @@ export default {
       },
     },
     impact: {
+      preflight: {
+        oneBlocker: "1 blocker",
+        oneWarning: "1 warning",
+        refresh: "Refresh preflight",
+        retry: "Retry preflight",
+        checking: "Checking the current draft…",
+        previous: "Previous result",
+        withWarnings: "Checks have warnings",
+        cachedFailure: "Refresh failed. These are the previous results.",
+        draftOnly: "Checks the saved draft. It does not publish or run quality checks.",
+        qualityContext:
+          "Separate checks that did not pass, stale results, and access requirements.",
+        noQualityBlockers: "No quality-check issues reported for this draft.",
+        openQuality: "Open quality checks",
+        legacyHelp:
+          "Preflight does not identify specific cases here. Review the quality checks for this subject.",
+        qualityUnavailable: "Quality checks are unavailable with the current connection or access.",
+        checkingScope: "Verifying access to the subject’s quality checks…",
+        otherChecks: "Other publish checks",
+        back: "Back to release impact",
+        reasons: {
+          notPassing: {
+            title: "A check has not passed",
+            description:
+              "A required check may be pending, failed, or unable to execute. Review its latest result before releasing.",
+          },
+          outdated: {
+            title: "A result is out of date",
+            description:
+              "The draft changed after a check ran. Existing results are not evidence for the current draft; review and rerun the relevant checks.",
+          },
+          accessRequired: {
+            title: "Data-source access is required",
+            description:
+              "Some required checks depend on a data source you cannot inspect. Ask a data-source owner to confirm access or verify the result.",
+          },
+        },
+      },
       servicesTitle: "Services using this subject",
       servicesSubtitle: "Subject drafts take effect when each service is next published",
       service: "Service",
