@@ -91,6 +91,7 @@ async function fixture(
     runFailure = false,
     scopeDelay = 0,
     extraSubjects = 0,
+    rateLimitCapacity = Infinity,
   } = {},
 ) {
   const context = await browser.newContext({
@@ -116,7 +117,15 @@ async function fixture(
   let qualityCase = { ...checkCase };
   let activeScopeReads = 0;
   let peakScopeReads = 0;
+  let overBudget = 0;
   const scopeReadPaths = [];
+  const waitForRequestCount = async (predicate) => {
+    for (let i = 0; i < 150; i++) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error("Timed out waiting for the fixture request state");
+  };
   const extra = Array.from({ length: extraSubjects }, (_, i) => ({
     id: `extra-${i + 1}`,
     name: `Workshop quality ${i + 1}`,
@@ -136,8 +145,11 @@ async function fixture(
     if (/^\/v1\/subjects\/[^/]+\/publish-check$/.test(url.pathname)) {
       scopeReadPaths.push(url.pathname);
       peakScopeReads = Math.max(peakScopeReads, ++activeScopeReads);
+      const admitted = activeScopeReads <= rateLimitCapacity;
+      if (!admitted) overBudget++;
       if (scopeDelay) await new Promise((resolve) => setTimeout(resolve, scopeDelay));
       activeScopeReads--;
+      if (!admitted) return fail(429);
       if (url.pathname.includes("/extra-")) return send({ blockers: [], warnings: [] });
     }
     if (url.pathname === "/v1/auth/me") return send({ id: "test", name: "Tester" });
@@ -277,6 +289,9 @@ async function fixture(
     errors,
     scopeReadPaths,
     getPeakScopeReads: () => peakScopeReads,
+    getOverBudgetReads: () => overBudget,
+    waitForScopeReads: (count) => waitForRequestCount(() => scopeReadPaths.length >= count),
+    waitForIdleScopes: () => waitForRequestCount(() => activeScopeReads === 0),
     failChecks: () => {
       sourceFailed = true;
     },
@@ -669,6 +684,7 @@ test("multi-subject initial preflight measures actual maximum simultaneous subje
   const peak = f.getPeakScopeReads();
   t.diagnostic(`observed peak: ${peak} of 14 subject GETs`);
   if (scaleBefore) assert.ok(peak > 4);
+  else assert.equal(peak, 4);
   assert.deepEqual(f.writes, []);
 });
 
@@ -704,6 +720,51 @@ if (!scaleBefore) {
       locale.mcpService.release.publishNew,
     );
     assert.equal(f.scopeReadPaths.length - previous, 4);
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+test("large-scope capacity model verifies a limited GET budget prevents spurious incomplete reports", async (t) => {
+  const f = await fixture(t, {
+    blocked: false,
+    extraSubjects: 12,
+    scopeDelay: 130,
+    rateLimitCapacity: 4,
+  });
+  const copy = f.locale.mcpService.release.workbench;
+  await f.open();
+  await f.page.getByRole("button", { name: /Workshop quality 12/ }).waitFor();
+  assert.equal(f.scopeReadPaths.length, 14);
+  if (scaleBefore) {
+    await f.page.getByText(copy.partial, { exact: true }).waitFor();
+    assert.equal(f.getOverBudgetReads(), 10);
+    t.diagnostic(
+      "Capacity-four synthetic service: 10 of 14 concurrent reads exceeded the budget and produced 429s.",
+    );
+  } else {
+    await f.page.getByRole("status").getByText(copy.noBlockers, { exact: true }).waitFor();
+    assert.equal(f.getPeakScopeReads(), 4);
+    assert.equal(f.getOverBudgetReads(), 0);
+  }
+  assert.deepEqual(f.writes, []);
+});
+
+if (!scaleBefore) {
+  test("leaving the release view cancels unstarted subject reads and never paints the old report", async (t) => {
+    const f = await fixture(t, { extraSubjects: 12, scopeDelay: 720 });
+    await f.open();
+    await f.waitForScopeReads(4);
+    const progress = f.locale.mcpService.release.workbench.subjectReads
+      .replace("{done}", "0")
+      .replace("{total}", "14");
+    await f.page.getByRole("status").getByText(progress, { exact: true }).waitFor();
+    await f.page
+      .getByRole("link", { name: f.locale.mcpService.tab.overview, exact: true })
+      .press("Enter");
+    await f.page.waitForURL("**/mcp-services/multi");
+    await f.waitForIdleScopes();
+    assert.equal(f.scopeReadPaths.length, 4);
+    assert.equal(await f.page.locator("#mcp-release-preflight").count(), 0);
     assert.deepEqual(f.writes, []);
   });
 }

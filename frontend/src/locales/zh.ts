@@ -1585,6 +1585,7 @@ export default {
     },
     release: {
       workbench: {
+        subjectReads: "主题预检已完成 {done}/{total} 次读取。",
         retryFailed: "仅重试读取失败的主题（{count}）",
         retryingFailed: "正在重试读取失败的主题…",
         checkingSubject: "正在重试…",

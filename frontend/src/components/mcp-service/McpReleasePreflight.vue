@@ -10,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/component
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import type {
   ServiceReleaseCheck,
+  ServiceReleaseProgress,
   ReleaseIssueLine,
   ScopedReleaseSubject,
 } from "~/composables/useServiceRelease";
@@ -23,6 +24,7 @@ const props = defineProps<{
   failed: boolean;
   activeVersion?: number;
   retryingSubjects: boolean;
+  readProgress?: ServiceReleaseProgress;
   requiresFullRefresh: boolean;
 }>();
 const emit = defineEmits<{ refresh: []; retryFailed: [] }>();
@@ -168,6 +170,14 @@ const serviceAction = (line: ReleaseIssueLine) =>
         {{ txt(failed ? "retry" : "refresh") }}
       </Button>
     </template>
+    <p v-if="readProgress && readProgress.total > 1" class="release-preflight-note" role="status">
+      {{
+        t("mcpService.release.workbench.subjectReads", {
+          done: readProgress.completed,
+          total: readProgress.total,
+        })
+      }}
+    </p>
     <div
       v-if="pending"
       v-loading="true"
