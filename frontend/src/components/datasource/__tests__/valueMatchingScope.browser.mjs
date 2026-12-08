@@ -213,3 +213,42 @@ test("enabling matching in the current field still needs no destructive confirma
     [["alpha", "alpha-status-id", true]],
   );
 });
+
+test("one Enter only opens the warning; disabling requires activation of the focused Confirm button", async (t) => {
+  const { confirmation, page, settle, toggle, writes } = await fixture(t);
+  await toggle("alpha").focus();
+  await page.keyboard.press("Enter");
+  await settle();
+  assert.deepEqual(
+    { writes: writes.length, warningOpen: await confirmation.isVisible() },
+    {
+      writes: 0,
+      warningOpen: true,
+    },
+  );
+
+  const submit = confirmation.getByRole("button", { name: en.common.confirm, exact: true });
+  const hasFocus = () => submit.evaluate((element) => document.activeElement === element);
+  assert.equal(await hasFocus(), false);
+  for (let tabs = 0; tabs < 5 && !(await hasFocus()); tabs++) await page.keyboard.press("Tab");
+  assert.equal(await hasFocus(), true);
+  await page.keyboard.press("Enter");
+  await confirmation.waitFor({ state: "hidden" });
+  await page.getByText(en.column.valueMatchingDisabled, { exact: true }).waitFor();
+  assert.deepEqual(
+    writes.map(({ table, column, body }) => [table, column, body.extract_value_enabled]),
+    [["alpha", "alpha-status-id", false]],
+  );
+});
+
+test("Escape after opening the warning from the keyboard does not change values", async (t) => {
+  const { confirmation, page, settle, toggle, writes } = await fixture(t);
+  await toggle("alpha").focus();
+  await page.keyboard.press("Enter");
+  await settle();
+  assert.equal(await confirmation.isVisible(), true);
+  await page.keyboard.press("Escape");
+  await confirmation.waitFor({ state: "hidden" });
+  assert.deepEqual(writes, []);
+  assert.equal(await toggle("alpha").getAttribute("aria-checked"), "true");
+});
