@@ -74,7 +74,7 @@ async function toggleValueMatching(column: TableColumnVO, enabled: boolean) {
       <!-- @vue-generic {TableColumnVO} -->
       <el-table-column prop="column_type" :label="t('column.type')" width="160">
         <template #default="{ row }">
-          <ListCellText :value="row.column_type" mono class="column-type" />
+          <ListCellText :value="row.column_type" mono wrap-on-mobile class="column-type" />
         </template>
       </el-table-column>
       <!-- @vue-generic {TableColumnVO} -->

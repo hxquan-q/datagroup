@@ -226,3 +226,35 @@ for (const mobile of [true, false]) {
     assert.equal(await detail.getByText(names[0], { exact: true }).count(), 0);
   });
 }
+
+for (const mobile of [true, false]) {
+  test(`${mobile ? "390px" : "1440px"} keeps long field types readable at the appropriate density`, async (t) => {
+    const type =
+      "ARRAY<STRUCT<warehouse_zone:STRING,stock_batch:STRUCT<analysis_status:STRING,available_units:DECIMAL(20,6)>,quality_codes:ARRAY<STRING>>>";
+    const { panel, field } = await fixture(t, mobile, 200, [
+      { id: "inventory-ref", name: fieldName, column_type: type },
+    ]);
+    await field.waitFor();
+    const cell = panel.getByTitle(type, { exact: true });
+    const dimensions = await cell.evaluate((element) => {
+      const styles = getComputedStyle(element);
+      return {
+        width: element.clientWidth,
+        contentWidth: element.scrollWidth,
+        height: element.clientHeight,
+        lineHeight: Number.parseFloat(styles.lineHeight),
+        whiteSpace: styles.whiteSpace,
+      };
+    });
+    assert.equal((await cell.textContent()).trim(), type);
+    if (mobile) {
+      assert.ok(
+        dimensions.contentWidth <= dimensions.width + 1,
+        `The field type is cut off without mouse hover: ${JSON.stringify(dimensions)}`,
+      );
+      assert.ok(dimensions.height > dimensions.lineHeight * 1.5);
+    } else {
+      assert.equal(dimensions.whiteSpace, "nowrap");
+    }
+  });
+}
