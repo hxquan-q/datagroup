@@ -49,6 +49,13 @@ export const subjectKeys = {
   list: (filters: SimpleCatalogQuery) => [...subjectKeys.lists(), filters] as const,
   subject: (subjectId: string) => [...subjectKeys.all, subjectId] as const,
   detail: (subjectId: string) => [...subjectKeys.subject(subjectId), "detail"] as const,
+  linkedTableLists: (subjectId: string) =>
+    [...subjectKeys.subject(subjectId), "linked-tables"] as const,
+  linkedTables: (subjectId: string, filters: SimpleCatalogQuery) =>
+    [...subjectKeys.linkedTableLists(subjectId), filters] as const,
+  availableTables: (subjectId: string) =>
+    [...subjectKeys.subject(subjectId), "available-tables"] as const,
+  tableAccess: (subjectId: string) => [...subjectKeys.subject(subjectId), "table-access"] as const,
   counts: (subjectId: string) => [...subjectKeys.subject(subjectId), "counts"] as const,
   validations: (subjectId: string) => [...subjectKeys.subject(subjectId), "validations"] as const,
   check: (subjectId: string) => [...subjectKeys.subject(subjectId), "check"] as const,

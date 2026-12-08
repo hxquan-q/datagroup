@@ -7,3 +7,9 @@
 - 主题目录的名称、别名、ID 前缀由服务端搜索，关联表数量缺失不显示为 0。主题列表响应未返回编辑权限，打开某行菜单时才对该主题的 EDIT 保护路由发送 HEAD；403 显示只读，无法确认时不展示写操作。授权名单只在主动打开授权对话框后读取。
 - 区分已发布、草稿和停用。只在已发布服务行提供端点引用复制；连接配置仍由详情页生成，目录不保证端点外部可达。工具列只表示已配置数量，不代表发布版本对外暴露的工具数。调用统计失败显示不可用，不填造 0。
 - 表格和分页使用 [Element Plus](https://element-plus.org/en-US/component/table)，行为与 [shadcn-vue 的表格指南](https://www.shadcn-vue.com/docs/components/data-table) 一致，筛选和行菜单复用 [Reka UI Dropdown Menu](https://reka-ui.com/docs/components/dropdown-menu)。
+
+## 主题关联表
+
+- 关联表搜索与分页使用 `table_q`、`table_page` 和 `table_size`，不覆盖主题目录的参数。只有确认主题 EDIT 权限后显示添加或移除。
+- 选表侧遵循 [Reka Dialog](https://reka-ui.com/docs/components/dialog) 焦点及键盘行为，复用数据源导入的选择队列。候选只读取当前 schema 中尚未关联的已导入表，按表 ID 保留跨 schema 的选择；同名表不会合并。
+- 关联按现有单表 API 顺序请求，不把多次请求描述成事务。服务端确认已关联的项不重复发送。遇到未确认的失败即停止，刷新已提交的列表和计数，保留未完成的选择。无论添加或移除，都不修改源数据库记录。
