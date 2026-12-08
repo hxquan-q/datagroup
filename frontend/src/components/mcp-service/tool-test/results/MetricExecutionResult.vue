@@ -225,7 +225,7 @@ const statusText = computed(() => {
 </template>
 
 <style scoped>
-.metric-result-tabs :deep(.el-tabs__header) {
+.metric-result-tabs :deep(.ep-tabs__header) {
   margin-bottom: 8px;
 }
 </style>

@@ -8,6 +8,7 @@ import { RefreshCw as Refresh, TriangleAlert as Warning, X as Close } from "@luc
 import type { McpInvocationLogVO } from "~/api/mcp-usage";
 import { getMcpUsageStats, listMcpInvocationLogs } from "~/api/mcp-usage";
 import { replayInvocationLog, type McpReplayResultVO } from "~/api/mcp-service";
+import { notifyError } from "~/api/http";
 import { mcpUsageKeys } from "~/api/query-keys";
 import BaseChart from "~/components/common/BaseChart.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
@@ -316,8 +317,9 @@ const handleReplay = async () => {
   replaying.value = true;
   try {
     replayResult.value = await replayInvocationLog(props.serviceId, selectedLog.value.id);
-  } catch {
+  } catch (error) {
     replayResult.value = null;
+    notifyError(error, t("mcpService.stats.replayFailed"));
   } finally {
     replaying.value = false;
   }
