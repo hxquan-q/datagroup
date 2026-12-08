@@ -22,6 +22,7 @@ import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import ListRowActions from "~/components/common/ListRowActions.vue";
+import ValidationEvidence from "./ValidationEvidence.vue";
 import { Button } from "~/components/ui/button";
 import {
   Select,
@@ -393,13 +394,6 @@ const detailFacts = computed<InfoListItem[]>(() => {
   }
   return facts;
 });
-const detailEvidence = computed(() => {
-  const row = detailCase.value;
-  if (!row?.last_evidence || checkState(row) === "RESTRICTED") return null;
-  const evidence = { ...row.last_evidence };
-  if (evidence.sample_rows_redacted === true) delete evidence.sample_rows;
-  return evidence;
-});
 </script>
 
 <template>
@@ -668,9 +662,11 @@ const detailEvidence = computed(() => {
                 }}</StatusBadge></template
               >
             </InfoList>
-            <PageSection v-if="detailEvidence" :level="3" :title="t('validation.evidence')">
-              <pre class="quality-json">{{ JSON.stringify(detailEvidence, null, 2) }}</pre>
-            </PageSection>
+            <ValidationEvidence
+              v-if="checkState(detailCase) !== 'RESTRICTED'"
+              :key="detailCase.id"
+              :check="detailCase"
+            />
             <details
               v-if="
                 checkState(detailCase) !== 'RESTRICTED' &&
