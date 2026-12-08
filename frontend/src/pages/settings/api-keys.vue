@@ -11,6 +11,9 @@ import type { ApiKey, ApiKeyCreated } from "~/api/types";
 import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import ListRowActions from "~/components/common/ListRowActions.vue";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 import { useAuthStore } from "~/stores/auth";
 import { useListRoute } from "~/composables/useWorkspaceRoute";
 
@@ -238,9 +241,13 @@ onMounted(loadKeys);
       </el-table-column>
 
       <template #empty>
-        <el-empty
-          :description="t(appliedKeyword ? 'common.noSearchResults' : 'apiKeys.emptyList')"
-        />
+        <Empty class="py-4">
+          <EmptyHeader>
+            <EmptyDescription>
+              {{ t(appliedKeyword ? "common.noSearchResults" : "apiKeys.emptyList") }}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </template>
     </el-table>
   </DataTableShell>

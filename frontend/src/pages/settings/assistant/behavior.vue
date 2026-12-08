@@ -11,6 +11,10 @@ import {
 } from "~/api/assistantChat";
 import { useAssistantSettingsMessages } from "~/components/settings/assistant/assistantSettingsMessages";
 import { useAssistantConfiguration } from "~/components/settings/assistant/useAssistantConfiguration";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyContent from "~/components/ui/empty/EmptyContent.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
+import EmptyTitle from "~/components/ui/empty/EmptyTitle.vue";
 
 interface BehaviorForm {
   systemPrompt: string;
@@ -154,9 +158,14 @@ async function saveBehavior() {
 <template>
   <div class="flex min-w-0 flex-col gap-4">
     <el-skeleton v-if="isPending" :rows="5" animated />
-    <el-empty v-else-if="isError" :description="t('common.loadFailed')">
-      <el-button @click="currentQuery.refetch()">{{ t("common.refresh") }}</el-button>
-    </el-empty>
+    <Empty v-else-if="isError" class="min-h-[200px]">
+      <EmptyHeader>
+        <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
+      </EmptyHeader>
+      <EmptyContent>
+        <el-button @click="currentQuery.refetch()">{{ t("common.refresh") }}</el-button>
+      </EmptyContent>
+    </Empty>
 
     <PageSection
       v-else-if="form"

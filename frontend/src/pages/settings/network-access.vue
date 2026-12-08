@@ -17,6 +17,10 @@ import { allPages, notifyError } from "~/api/http";
 import { groupNetworkInterfaces } from "~/utils/network-interfaces";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
+import EmptyTitle from "~/components/ui/empty/EmptyTitle.vue";
 
 const { t } = useI18n();
 const scopes: AccessScope[] = ["LOCAL", "LAN", "PUBLIC"];
@@ -152,7 +156,11 @@ async function check() {
 
 <template>
   <div v-loading="loading" class="min-h-[200px]">
-    <el-empty v-if="denied" :description="t('common.noPermission')" />
+    <Empty v-if="denied" class="min-h-[240px]">
+      <EmptyHeader>
+        <EmptyTitle>{{ t("common.noPermission") }}</EmptyTitle>
+      </EmptyHeader>
+    </Empty>
     <template v-else-if="settings">
       <PageSection
         :title="t('networkAccess.advertisedAddress')"
@@ -291,13 +299,21 @@ async function check() {
             </ul>
           </li>
         </ul>
-        <el-empty v-else :image-size="48" :description="t('networkAccess.noInterfaces')" />
+        <Empty v-else class="py-6">
+          <EmptyHeader>
+            <EmptyDescription>{{ t("networkAccess.noInterfaces") }}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
         <p v-if="linkLocalCount && !showLinkLocal" class="interfaces-note">
           {{ t("networkAccess.linkLocalHidden", { count: linkLocalCount }) }}
         </p>
       </PageSection>
     </template>
-    <el-empty v-else-if="!loading" :description="t('common.loadFailed')" />
+    <Empty v-else-if="!loading" class="min-h-[240px]">
+      <EmptyHeader>
+        <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
+      </EmptyHeader>
+    </Empty>
   </div>
 </template>
 
