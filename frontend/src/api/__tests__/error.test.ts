@@ -84,6 +84,11 @@ describe("normalizeError", () => {
     expect(error.kind).toBe("canceled");
   });
 
+  it("treats an aborted fetch or stream read as cancelled", () => {
+    const error = normalizeError(new DOMException("The operation was aborted.", "AbortError"));
+    expect(error.kind).toBe("canceled");
+  });
+
   it("keeps ordinary Error messages", () => {
     const error = normalizeError(new Error("custom failure"));
     expect(error.kind).toBe("unknown");

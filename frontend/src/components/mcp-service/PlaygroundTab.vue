@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Check, ChevronDown, Copy, FlaskConical, History, RotateCcw, Trash2 } from "@lucide/vue";
 import { notifyError } from "~/api/http";
-import { listModels, type ModelVO } from "~/api/assistantChat";
+import { isCanceledError } from "~/api/error";
+import { listAssistantCapabilities, type AssistantCapabilities } from "~/api/assistantChat";
 import {
   deletePlaygroundSession,
   getPlaygroundSession,
@@ -62,16 +63,14 @@ interface ChatTurn {
 }
 
 const turns = ref<ChatTurn[]>([]);
-const models = ref<ModelVO[]>([]);
+const models = ref<AssistantCapabilities["models"]>([]);
 const sessions = ref<PlaygroundSessionVO[]>([]);
 const activeSessionId = ref("");
 const historyOpen = ref(false);
 
 async function refreshSessions() {
   try {
-    sessions.value = (await listPlaygroundSessions(
-      props.serviceId,
-    )) as unknown as PlaygroundSessionVO[];
+    sessions.value = await listPlaygroundSessions(props.serviceId);
   } catch {
     /* history unavailable */
   }
@@ -103,7 +102,7 @@ async function persistSession() {
       JSON.stringify(transcript),
       activeSessionId.value || undefined,
     );
-    activeSessionId.value = (resp as unknown as { id: string }).id;
+    activeSessionId.value = resp.id;
     refreshSessions();
   } catch {
     /* persistence is best-effort */
@@ -113,10 +112,7 @@ async function persistSession() {
 async function handleRestore(sessionId: string) {
   if (sending.value) return;
   try {
-    const detail = (await getPlaygroundSession(
-      props.serviceId,
-      sessionId,
-    )) as unknown as PlaygroundSessionVO;
+    const detail = await getPlaygroundSession(props.serviceId, sessionId);
     const stored = JSON.parse(detail.transcript ?? "[]") as StoredTurn[];
     turns.value = stored.map((turn) => ({ ...turn, id: nextTurnId++ }));
     activeSessionId.value = sessionId;
@@ -132,18 +128,16 @@ async function handleDeleteSession(sessionId: string, event: Event) {
     await deletePlaygroundSession(props.serviceId, sessionId);
     if (activeSessionId.value === sessionId) activeSessionId.value = "";
     refreshSessions();
-  } catch {
-    /* best-effort */
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
   }
 }
 const selectedModelId = ref("");
 (async () => {
   try {
-    models.value = ((await listModels()) as unknown as ModelVO[]).filter(
-      (m) => m.enabled !== false,
-    );
+    models.value = (await listAssistantCapabilities()).models;
   } catch {
-    /* model list unavailable (non-admin) — fall back to server default */
+    /* Without the list the picker stays hidden and the server's default model answers. */
   }
 })();
 const reasoningEffort = computed(
@@ -153,7 +147,7 @@ const reasoningEffort = computed(
 const modelPickerOpen = ref(false);
 const currentModelName = computed(() => {
   const hit = models.value.find((m) => m.id === selectedModelId.value);
-  return hit ? hit.model_name : t("playground.defaultModel");
+  return hit ? hit.name : t("playground.defaultModel");
 });
 function pickModel(id: string) {
   selectedModelId.value = id;
@@ -186,7 +180,6 @@ async function handleSend(text?: string) {
   const assistantIdx = turns.value.length - 1;
   const assistantTurn = () => turns.value[assistantIdx] as ChatTurn | undefined;
   try {
-    let failed: string | null = null;
     await streamPlaygroundChat(
       props.serviceId,
       message,
@@ -221,17 +214,11 @@ async function handleSend(text?: string) {
           };
           persistSession();
         },
-        onError: (message) => {
-          failed = message;
-        },
       },
       activeAbort.signal,
       selectedModelId.value || undefined,
       reasoningEffort.value,
     );
-    if (failed) {
-      throw new Error(failed);
-    }
     if (
       assistantTurn() &&
       !assistantTurn()!.content &&
@@ -240,8 +227,7 @@ async function handleSend(text?: string) {
       assistantTurn()!.content = t("playground.emptyReply");
     }
   } catch (error) {
-    const aborted = error instanceof DOMException && error.name === "AbortError";
-    if (!aborted) {
+    if (!isCanceledError(error)) {
       if (turns.value.length > turnCountBefore) {
         turns.value = turns.value.slice(0, turnCountBefore);
         input.value = message;
@@ -260,6 +246,8 @@ async function handleSend(text?: string) {
 function handleStop() {
   activeAbort?.abort();
 }
+
+onBeforeUnmount(handleStop);
 
 function handleReset() {
   turns.value = [];
@@ -485,10 +473,10 @@ function handleRetry(turnIdx: number) {
                   <ModelSelectorItem
                     v-for="m in models"
                     :key="m.id"
-                    :value="m.model_name"
+                    :value="m.name"
                     @select="pickModel(m.id)"
                   >
-                    <span>{{ m.model_name }}</span>
+                    <span>{{ m.name }}</span>
                     <Check v-if="m.id === selectedModelId" :size="13" class="ml-auto" />
                   </ModelSelectorItem>
                 </ModelSelectorGroup>

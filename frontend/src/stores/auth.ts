@@ -1,6 +1,8 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { login as apiLogin, me } from "~/api/auth";
+import { normalizeError, notifyError } from "~/api/error";
+import { i18n } from "~/plugins/i18n";
 import type { User } from "~/api/types";
 import { useRouter } from "vue-router";
 import { queryClient } from "~/plugins/query";
@@ -27,12 +29,14 @@ export const useAuthStore = defineStore("auth", () => {
     }
   }
 
+  /** A 401 ends the session; any other failure keeps it and is reported once. */
   async function fetchUser() {
     if (!token.value) return;
     try {
       user.value = await me();
-    } catch {
-      logout();
+    } catch (error) {
+      if (normalizeError(error).status === 401) logout();
+      else notifyError(error, i18n.global.t("common.loadFailed"));
     }
   }
 
