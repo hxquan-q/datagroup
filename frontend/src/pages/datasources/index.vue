@@ -102,16 +102,15 @@ const handleEdit = (datasource: DatasourceVO) => {
   dialogVisible.value = true;
 };
 
-const handleTableManage = (datasource: DatasourceVO) => {
-  router.push(
-    listRoute.toDetail(
-      `/datasources/${datasource.id}/tables`,
-      appliedKeyword.value,
-      page.value,
-      pageSize.value,
-    ),
+const datasourcePath = (datasource: DatasourceVO) =>
+  listRoute.toDetail(
+    `/datasources/${datasource.id}/tables`,
+    appliedKeyword.value,
+    page.value,
+    pageSize.value,
   );
-};
+
+const handleTableManage = (datasource: DatasourceVO) => router.push(datasourcePath(datasource));
 
 const handleDelete = async (datasource: DatasourceVO) => {
   try {
@@ -177,7 +176,7 @@ const handleDialogSuccess = () => {
         v-if="viewMode === 'cards'"
         :datasources="datasourceList"
         :has-filter="!!appliedKeyword"
-        @table-manage="handleTableManage"
+        :to="datasourcePath"
       />
       <DatasourceTable
         v-else

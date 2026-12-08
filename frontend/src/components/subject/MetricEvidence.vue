@@ -173,12 +173,13 @@ const releaseText = (entry: SubjectService) => {
 
 <template>
   <div class="evidence-column">
-    <section class="work-surface" aria-labelledby="metric-check-title">
-      <div class="surface-header">
-        <h2 id="metric-check-title">{{ t("subjectWorkspace.metrics.checkTitle") }}</h2>
+    <WorkSurface
+      :title="t('subjectWorkspace.metrics.checkTitle')"
+      :description="t('subjectWorkspace.metrics.checkSubtitle')"
+    >
+      <template #actions>
         <StatusBadge v-if="loaded" :tone="totalBadge.tone">{{ totalBadge.text }}</StatusBadge>
-      </div>
-      <p class="surface-subtitle">{{ t("subjectWorkspace.metrics.checkSubtitle") }}</p>
+      </template>
 
       <p v-if="check.isError.value || validations.isError.value" class="surface-empty">
         {{ t("mcpService.release.checkFailed") }}
@@ -231,12 +232,9 @@ const releaseText = (entry: SubjectService) => {
       >
         {{ t("subjectWorkspace.metrics.viewValidation") }}
       </RouterLink>
-    </section>
+    </WorkSurface>
 
-    <section class="work-surface" aria-labelledby="metric-services-title">
-      <div class="surface-header">
-        <h2 id="metric-services-title">{{ t("subjectWorkspace.metrics.servicesTitle") }}</h2>
-      </div>
+    <WorkSurface :title="t('subjectWorkspace.metrics.servicesTitle')">
       <div v-if="services.isPending.value" v-loading="true" class="surface-placeholder" />
       <p v-else-if="services.isError.value" class="surface-empty">
         {{ t("common.loadFailed") }}
@@ -253,7 +251,7 @@ const releaseText = (entry: SubjectService) => {
         </li>
       </ul>
       <p v-else class="surface-empty">{{ t("subjectWorkspace.metrics.servicesEmpty") }}</p>
-    </section>
+    </WorkSurface>
   </div>
 </template>
 
@@ -263,12 +261,6 @@ const releaseText = (entry: SubjectService) => {
   min-width: 0;
   flex-direction: column;
   gap: 16px;
-}
-
-/* When the column stretches beside a taller definition, the last card takes the rest, so the
-   column ends where the definition ends. Of-type, because the loading mask is appended after it. */
-.evidence-column > section:last-of-type {
-  flex: 1;
 }
 
 .case-line {

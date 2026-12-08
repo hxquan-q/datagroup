@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
+import type { UploadFile } from "element-plus";
+import { Upload } from "@lucide/vue";
 import type { AssistantDraftItem } from "~/api/assistant";
 import { notifyError } from "~/api/http";
 import { useDictionaryImport } from "~/components/subject/useDictionaryImport";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
@@ -18,12 +23,10 @@ const applying = ref<AssistantDraftItem>();
 const modelMissing = ref(false);
 const invalidFile = ref(false);
 
-function selectFile(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const selected = input.files?.[0];
+function selectFile(upload: UploadFile) {
+  const selected = upload.raw;
   invalidFile.value = Boolean(selected && !selected.name.toLowerCase().endsWith(".xlsx"));
   file.value = invalidFile.value ? undefined : selected;
-  if (invalidFile.value) input.value = "";
   items.value = [];
   previewed.value = false;
 }
@@ -53,28 +56,30 @@ async function apply(item: AssistantDraftItem) {
 </script>
 
 <template>
-  <PageSection :title="t('assistant.dictionary')">
+  <WorkSurface :title="t('assistant.dictionary')">
     <div class="flex flex-col gap-4">
-      <form class="flex flex-col gap-4" @submit.prevent="preview">
-        <label class="flex flex-col gap-2">
-          {{ t("assistant.uploadDict") }}
-          <input
-            class="max-w-full"
-            type="file"
+      <form class="dictionary-form flex flex-col gap-4" @submit.prevent="preview">
+        <div class="flex flex-wrap items-center gap-3">
+          <el-upload
+            :auto-upload="false"
+            :show-file-list="false"
             accept=".xlsx"
             :disabled="loading || !!applying"
-            @change="selectFile"
-          />
-        </label>
+            :on-change="selectFile"
+          >
+            <el-button :icon="Upload" :disabled="loading || !!applying">
+              {{ t("assistant.uploadDict") }}
+            </el-button>
+          </el-upload>
+          <span v-if="file" class="dictionary-file" :title="file.name">{{ file.name }}</span>
+        </div>
         <p v-if="invalidFile" role="alert" class="text-[var(--ep-color-danger)]">
           {{ t("assistant.invalidDictionary") }}
         </p>
-        <el-input
-          v-model="instructions"
-          type="textarea"
-          :rows="3"
-          :aria-label="t('assistant.instructions')"
-        />
+        <label class="flex flex-col gap-2">
+          {{ t("assistant.instructions") }}
+          <el-input v-model="instructions" type="textarea" :rows="3" />
+        </label>
         <el-button
           class="self-start"
           native-type="submit"
@@ -86,7 +91,11 @@ async function apply(item: AssistantDraftItem) {
       <p v-if="modelMissing" class="text-[var(--ep-text-color-secondary)]">
         {{ t("assistant.llmMissing") }}
       </p>
-      <el-empty v-if="previewed && !items.length" :description="t('assistant.empty')" />
+      <Empty v-if="previewed && !items.length" class="p-6">
+        <EmptyHeader>
+          <EmptyDescription>{{ t("assistant.empty") }}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
       <DataTableShell v-if="items.length" compact>
         <el-table :data="items" class="console-responsive-table console-list-table">
           <el-table-column prop="target_key" :label="t('common.name')" min-width="160">
@@ -124,5 +133,22 @@ async function apply(item: AssistantDraftItem) {
         </el-table>
       </DataTableShell>
     </div>
-  </PageSection>
+  </WorkSurface>
 </template>
+
+<style scoped>
+/* The upload form keeps the reading width of the other settings forms; the preview table
+   below it still gets the full panel. */
+.dictionary-form {
+  max-width: 760px;
+}
+
+.dictionary-file {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

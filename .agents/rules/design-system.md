@@ -163,7 +163,7 @@ Shape and elevation:
 The home page is a governance workbench that answers "what needs me now" from live APIs. It is not a landing page and shows no product pitch or capability cards.
 
 1. Heading: `工作台` title, `HeaderFacts size="large"` with data source, subject and published service counts, and the last update time with a round refresh button on the right. No primary button.
-2. Four object cards in a `2fr / 1fr` grid (one column below 1024px): **Needs attention** (metadata sync failures, failing or stale validations, other publish blockers, unpublished services and draft changes; a pill switch filters to objects the user created), **Recent releases**, **Service runtime · today** and **Recent visits** (per user, in `localStorage`).
+2. Four object cards on a `2fr / 1fr` `WorkspaceColumns` (one column below 1024px): **Needs attention** (metadata sync failures, failing or stale validations, other publish blockers, unpublished services and draft changes; a pill switch in the card's actions filters to objects the user created), **Recent releases**, **Service runtime · today** and **Recent visits** (per user, in `localStorage`).
 3. Attention rows are links: status dot, title, one-line detail with the object name, and a blue action with a chevron that opens the tab where the problem is fixed. Danger sorts before warning before setup hints.
 4. Card tables use `.summary-table`: `12px` headers on a hairline, `44px` rows, numbers right-aligned in tabular figures.
 
@@ -176,7 +176,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 - Table surfaces are flat neutral panels with a 1px border and `12px` radius. Do not box a table inside another card.
 - Tables use quiet light-gray headers, horizontal row separators, compact action links, and no zebra striping.
 - Desktop: `14px` table body, data and field rows `40px` (`--table-row-min`), clickable list rows and single-row toolbars `44px` (`--list-row-height`), controls `30px / 26px`. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
-- Tables load with `v-loading`; cards and panels with `Skeleton`. Empty states use `Empty` (`components/ui/empty`) with contextual copy and at most one action that fixes the state.
+- Tables load with `v-loading`; cards and panels with `Skeleton`. A view-level empty state — a tab body or a collection grid — uses `Empty` (`components/ui/empty`) with contextual copy and at most one action that fixes the state; a single line inside a panel keeps `.surface-empty`.
 
 ### 6.5 Detail pages
 
@@ -197,11 +197,29 @@ Compose page content from the shared blocks in `components/common` instead of ha
 | Block | Use for | Rules |
 |---|---|---|
 | `PageSection` | Every titled region of a page, tab or settings panel | `17px` semibold title, optional `12px` description, actions on the right. Sibling sections in one block container are separated by a single divider; do not wrap a section in `console-card`, add icons to its title, or put a section inside another frame. |
+| `WorkSurface` | Every content panel: its frame, heading and description | One `12px` hairline surface with no shadow, or `variant="card"` for the collection cards on the workbench. The heading is a `PageSection`; trailing links, badges and switches go in `#actions`. Without a `title` the panel only frames content that brings its own head. Do not hand-write `section.work-surface` or a `surface-header` title row. |
+| `WorkspaceColumns` | Every multi-column workspace | Declares the column template once, so no page writes `grid-template-columns`. Columns keep their natural height and start at the top. A child spans tracks with `data-span="full"`, `"rest"` or `"second"` (see below). |
+| `ResourceCardGrid` | Card view of any collection (data sources, subjects, MCP services) | Three cards across, two below `1100px`, one below `768px`; `count` and `empty` render the shared empty state. Do not redeclare the grid or its breakpoints per feature. |
+| `ResourceCard` | One collection card that opens an object | The whole card is a `RouterLink` with `to`, so middle-click and keyboard work; the icon goes in `#icon` and the body uses the shared `.card-*` classes (`card-stat-row`, `card-count`, `card-name`, `card-desc`, `card-summary`, `card-meta`). A card with an inner control, such as the MCP usage card, keeps the `.resource-card` frame on its own element instead. |
 | `InfoList` | Read-only facts: IDs, codes, paths, addresses, ports | `stack` for a label/value column, `inline` for two to four short facts on one row. Technical values use `mono`; identifiers people paste elsewhere use `copyable`; long values such as lists or JSON use `wrap` instead of truncating. Never show read-only facts as disabled form fields. |
 | `FormActionBar` | The action row under an editable form | Buttons first, then the unsaved-changes hint; `updated-at` sits at the far end. One bar per form, directly under its fields, never split across columns. |
 | `StatusBadge` | Lifecycle and health states, address kinds, short type labels | One state per badge; use `dot` only for lifecycle status. Tones: `success`, `warning`, `danger`, `primary`, `neutral`. Do not combine two states in one badge or color text without a badge. |
 | `ListIdentityCell` | The name column of a list table | Name on the first line, technical identifier (ID, code, schema via `#meta`) on a copyable second line. Add `copyable-label` when the name itself is what users paste elsewhere, such as physical table names. Give the column at least `240px`. |
 | `CopyButton` | Any other copy affordance | Icon-only, with an accessible label naming what is copied. |
+
+**Column templates.** `WorkspaceColumns` owns every column template and its breakpoints. Pass `columns` as CSS tracks, `collapse` as one of the supported widths, and `stacked` when the collapsed layout keeps more than one track:
+
+| `collapse` | Used by |
+|---|---|
+| `640` | Subject overview (`1fr / 1fr`); every layout is a single column below the same width |
+| `680` | Concept tree beside the selected concept (`minmax(136px, 220px) / 1fr`) |
+| `900` | Subject release impact (`2fr / 1fr`) |
+| `1024` | Workbench (`2fr / 1fr`), MCP service overview (`1fr / 1fr`), MCP release and version (`2fr / 1fr`) |
+| `1040` | Metrics (`240px / 1fr / 320px`, stacked as `220px / 1fr`) |
+
+The component writes one static `@container` query per width, because a query condition cannot read a custom property. Below `640px` every workspace is one column and `data-span` falls back to normal flow.
+
+**Content height.** Panels follow their content: a short panel beside a tall one ends where its content ends, and no panel stretches to the bottom of the viewport. Only `.app-main` scrolls. Chat, the metric/subject/tool editors and the datasource tables workbench are app-style screens with their own viewport height; they keep their internal scrolling.
 
 ### 6.7 Semantic chips and overflow
 

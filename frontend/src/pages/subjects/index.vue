@@ -120,11 +120,10 @@ const handleDelete = async (subject: SubjectVO) => {
   }
 };
 
-const handleDetail = (subject: SubjectVO) => {
-  router.push(
-    listRoute.toDetail(`/subjects/${subject.id}`, searchKeyword.value, page.value, pageSize.value),
-  );
-};
+const subjectPath = (subject: SubjectVO) =>
+  listRoute.toDetail(`/subjects/${subject.id}`, searchKeyword.value, page.value, pageSize.value);
+
+const handleDetail = (subject: SubjectVO) => router.push(subjectPath(subject));
 
 const handleDialogSuccess = () => {
   dialogVisible.value = false;
@@ -170,7 +169,7 @@ onMounted(() => {
         v-if="viewMode === 'cards'"
         :subjects="subjectList"
         :has-filter="!!searchKeyword"
-        @detail="handleDetail"
+        :to="subjectPath"
       />
       <SubjectTable
         v-else

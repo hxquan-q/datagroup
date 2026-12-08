@@ -120,17 +120,11 @@ const authVisible = ref(false);
 
 <template>
   <div class="settings-column">
-    <section class="work-surface" aria-labelledby="subject-facts">
-      <div class="surface-header">
-        <h2 id="subject-facts">{{ t("subject.subjectInfo") }}</h2>
-      </div>
+    <WorkSurface :title="t('subject.subjectInfo')">
       <InfoList :items="facts" />
-    </section>
+    </WorkSurface>
 
-    <section class="work-surface" aria-labelledby="subject-form">
-      <div class="surface-header">
-        <h2 id="subject-form">{{ t("subject.nameAliasesDescription") }}</h2>
-      </div>
+    <WorkSurface :title="t('subject.nameAliasesDescription')">
       <el-form label-position="top" class="flex flex-col gap-4" @submit.prevent>
         <el-form-item :label="t('common.name')" required class="!mb-0">
           <el-input v-model="form.name" :placeholder="t('common.placeholder.name')" />
@@ -175,15 +169,16 @@ const authVisible = ref(false);
           {{ t("common.save") }}
         </el-button>
       </FormActionBar>
-    </section>
+    </WorkSurface>
 
-    <section class="work-surface" aria-labelledby="subject-access">
-      <div class="surface-header">
-        <h2 id="subject-access">{{ t("permission.title") }}</h2>
+    <WorkSurface
+      :title="t('permission.title')"
+      :description="t('subjectWorkspace.settings.accessSubtitle')"
+    >
+      <template #actions>
         <el-button round @click="authVisible = true">{{ t("permission.button") }}</el-button>
-      </div>
-      <p class="surface-subtitle">{{ t("subjectWorkspace.settings.accessSubtitle") }}</p>
-    </section>
+      </template>
+    </WorkSurface>
 
     <AuthDialog v-model:visible="authVisible" resource-type="SUBJECT" :resource-id="subjectId" />
   </div>

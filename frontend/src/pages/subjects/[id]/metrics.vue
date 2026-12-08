@@ -99,8 +99,13 @@ async function onDeleted(metricId: string) {
 
 <template>
   <div class="metric-workspace">
-    <div class="metric-grid">
-      <div class="work-surface metric-list">
+    <WorkspaceColumns
+      :columns="['240px', 'minmax(0, 1fr)', 'minmax(0, 320px)']"
+      :stacked="['220px', 'minmax(0, 1fr)']"
+      :collapse="1040"
+      gap="16"
+    >
+      <WorkSurface as="div" class="metric-list">
         <el-input
           v-model="keyword"
           :placeholder="t('metric.searchPlaceholder')"
@@ -147,29 +152,28 @@ async function onDeleted(metricId: string) {
             {{ t("subjectWorkspace.metrics.dbtImport") }}
           </el-button>
         </div>
-      </div>
+      </WorkSurface>
 
       <!-- While another metric loads, the mask keeps edit and delete off the previous one. -->
       <template v-if="current">
         <MetricDefinition
           v-loading="metric.isPlaceholderData.value"
-          class="metric-definition"
           :subject-id="subjectId"
           :metric="current"
           @deleted="onDeleted"
         />
         <MetricEvidence
           v-loading="metric.isPlaceholderData.value"
-          class="metric-evidence"
+          data-span="second"
           :subject-id="subjectId"
           :metric="current"
         />
       </template>
-      <section v-else class="work-surface metric-empty">
+      <WorkSurface v-else data-span="rest">
         <p v-if="emptyText" class="surface-empty">{{ emptyText }}</p>
         <div v-else v-loading="true" class="surface-placeholder" />
-      </section>
-    </div>
+      </WorkSurface>
+    </WorkspaceColumns>
 
     <DbtImportDialog
       v-model:visible="dbtImportVisible"
@@ -180,37 +184,18 @@ async function onDeleted(metricId: string) {
 </template>
 
 <style scoped>
-/* The workspace fills the content area, so the cards reach its bottom and the list uses the
-   full height before it scrolls. */
 .metric-workspace {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  container-type: inline-size;
 }
 
-/* Cards in a row stretch to the same height. */
-.metric-grid {
-  display: grid;
-  flex: 1;
-  grid-template-columns: 240px minmax(0, 1fr) minmax(0, 320px);
-  grid-template-rows: 1fr;
-  gap: 16px;
-}
-
-/* The list takes the height of the cards beside it and scrolls inside, so a long list neither
-   stretches the definition nor pushes the evidence down. */
 .metric-list {
-  contain: size;
-  min-height: 360px;
   gap: 12px;
   padding: 16px;
 }
 
 .metric-items {
   min-height: 96px;
-  flex: 1;
-  overflow-y: auto;
 }
 
 .metric-items nav {
@@ -277,41 +262,5 @@ async function onDeleted(metricId: string) {
 
 .metric-list-footer .ep-button + .ep-button {
   margin-left: 0;
-}
-
-.metric-empty {
-  grid-column: 2 / -1;
-}
-
-/* Narrow containers move the evidence under the definition, then stack every column. The list
-   stays in the first row so it ends with the definition and its create button stays in reach. */
-@container (width < 1040px) {
-  .metric-grid {
-    grid-template-columns: 220px minmax(0, 1fr);
-    grid-template-rows: 1fr auto;
-  }
-
-  .metric-evidence {
-    grid-column: 2;
-  }
-}
-
-@container (width < 640px) {
-  .metric-grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-    align-content: start;
-  }
-
-  /* Stacked, the list has its own row and shows in full. */
-  .metric-list {
-    contain: none;
-    min-height: 0;
-  }
-
-  .metric-evidence,
-  .metric-empty {
-    grid-column: auto;
-  }
 }
 </style>

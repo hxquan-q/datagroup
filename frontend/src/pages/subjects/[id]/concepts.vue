@@ -23,6 +23,9 @@ import OntologyEditorDrawer from "~/components/subject/OntologyEditorDrawer.vue"
 import OntologyTemplateDrawer from "~/components/subject/OntologyTemplateDrawer.vue";
 import { tableRelationLabel } from "~/components/subject/conceptGraphLogic";
 import { useConcepts } from "~/components/subject/useConcepts";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
@@ -192,7 +195,7 @@ async function remove(kind: "concept" | "relation", id: string) {
 </script>
 
 <template>
-  <PageSection :title="t('ontology.title')" class="ontology-workbench">
+  <WorkSurface :title="t('ontology.title')" class="ontology-workbench">
     <template #actions>
       <el-button
         :icon="RefreshCw"
@@ -217,7 +220,11 @@ async function remove(kind: "concept" | "relation", id: string) {
         {{ t("ontology.loadFailed") }}
       </div>
       <el-skeleton v-if="loading && !concepts.length" :rows="4" animated />
-      <el-empty v-else-if="!concepts.length" :description="t('ontology.empty')" />
+      <Empty v-else-if="!concepts.length" class="py-6">
+        <EmptyHeader>
+          <EmptyDescription>{{ t("ontology.empty") }}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
 
       <template v-else>
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -241,7 +248,14 @@ async function remove(kind: "concept" | "relation", id: string) {
           :focus="focus"
           @focus="graphFocus"
         />
-        <div v-else class="ontology-layout" :class="{ 'ontology-detail': view === 'detail' }">
+        <WorkspaceColumns
+          v-else
+          :columns="
+            view === 'detail' ? ['minmax(136px, 220px)', 'minmax(0, 1fr)'] : ['minmax(0, 1fr)']
+          "
+          :collapse="680"
+          gap="16"
+        >
           <nav v-if="view === 'detail'" :aria-label="t('ontology.title')" class="min-w-0">
             <div class="concept-tree">
               <el-input
@@ -409,7 +423,7 @@ async function remove(kind: "concept" | "relation", id: string) {
               </ul>
             </PageSection>
           </div>
-        </div>
+        </WorkspaceColumns>
       </template>
     </div>
 
@@ -432,7 +446,7 @@ async function remove(kind: "concept" | "relation", id: string) {
       @close="drawer = undefined"
       @saved="saved"
     />
-  </PageSection>
+  </WorkSurface>
 </template>
 
 <style scoped>
@@ -446,11 +460,6 @@ async function remove(kind: "concept" | "relation", id: string) {
   display: flex;
   min-width: 0;
   flex-direction: column;
-}
-.ontology-layout {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
 }
 .concept-tree {
   display: none;
@@ -489,10 +498,6 @@ async function remove(kind: "concept" | "relation", id: string) {
   }
 }
 @container (width >= 680px) {
-  .ontology-detail {
-    grid-template-columns: minmax(136px, 220px) minmax(0, 1fr);
-    gap: 24px;
-  }
   .concept-tree {
     display: block;
   }

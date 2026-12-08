@@ -108,12 +108,11 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
     <p v-if="failed" class="workbench-alert" role="alert">{{ t("workbench.loadFailed") }}</p>
 
-    <div class="workbench-grid">
-      <section class="object-card" aria-labelledby="workbench-attention">
-        <div class="surface-header">
-          <h2 id="workbench-attention">{{ t("workbench.attention.title") }}</h2>
+    <WorkspaceColumns :columns="['minmax(0, 2fr)', 'minmax(0, 1fr)']" :collapse="1024">
+      <WorkSurface variant="card" :title="t('workbench.attention.title')">
+        <template #actions>
           <SegmentedTabs v-model="scope" :tabs="scopeTabs" class="scope-switch" />
-        </div>
+        </template>
         <div v-if="attentionLoading" v-loading="true" class="card-placeholder" />
         <p v-else-if="!scopedItems.length && attentionFailed" class="card-empty">
           {{ t("workbench.cardFailed") }}
@@ -157,12 +156,9 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
         <p v-if="!attentionLoading && truncated" class="surface-note">
           {{ t("workbench.attention.truncated", { limit: WORKBENCH_LIMIT }) }}
         </p>
-      </section>
+      </WorkSurface>
 
-      <section class="object-card" aria-labelledby="workbench-releases">
-        <div class="surface-header">
-          <h2 id="workbench-releases">{{ t("workbench.releases.title") }}</h2>
-        </div>
+      <WorkSurface variant="card" :title="t('workbench.releases.title')">
         <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
         <p v-else-if="servicesFailed || (!releases.length && releasesSkipped)" class="card-empty">
           {{ t("workbench.cardFailed") }}
@@ -193,12 +189,9 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
             </tr>
           </tbody>
         </table>
-      </section>
+      </WorkSurface>
 
-      <section class="object-card" aria-labelledby="workbench-runtime">
-        <div class="surface-header">
-          <h2 id="workbench-runtime">{{ t("workbench.runtime.title") }}</h2>
-        </div>
+      <WorkSurface variant="card" :title="t('workbench.runtime.title')">
         <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
         <p v-else-if="servicesFailed || (!runtimeRows.length && runtimeSkipped)" class="card-empty">
           {{ t("workbench.cardFailed") }}
@@ -243,12 +236,9 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
             </tr>
           </tbody>
         </table>
-      </section>
+      </WorkSurface>
 
-      <section class="object-card" aria-labelledby="workbench-recent">
-        <div class="surface-header">
-          <h2 id="workbench-recent">{{ t("workbench.recent.title") }}</h2>
-        </div>
+      <WorkSurface variant="card" :title="t('workbench.recent.title')">
         <p v-if="!recentVisits.length" class="card-empty">{{ t("workbench.recent.empty") }}</p>
         <!-- The card is a third of the page wide, so the type is an icon and the name gets the room. -->
         <table v-else class="summary-table recent-table">
@@ -276,8 +266,8 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
             </tr>
           </tbody>
         </table>
-      </section>
-    </div>
+      </WorkSurface>
+    </WorkspaceColumns>
   </div>
 </template>
 
@@ -285,7 +275,6 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 .workbench-page {
   display: flex;
   width: min(var(--xiaoai-page-max), 100%);
-  min-height: 100%;
   flex-direction: column;
   gap: 24px;
   margin: 0 auto;
@@ -313,6 +302,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.25;
+  text-wrap: balance;
 }
 
 .workbench-heading-actions {
@@ -334,17 +324,9 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   font-size: var(--font-size-support);
 }
 
-.workbench-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 24px;
-}
-
-/* The switch is 36px tall; it overhangs the 32px header instead of growing it, so this title
-   sits at the same height as the one in the card beside it. */
+/* The switch fills its own header slot instead of stretching to the card width. */
 .scope-switch {
   width: auto;
-  margin-block: -2px;
 }
 
 .card-placeholder {
@@ -489,12 +471,6 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   border-radius: var(--radius-control);
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-@media (width < 1024px) {
-  .workbench-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (width < 768px) {

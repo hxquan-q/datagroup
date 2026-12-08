@@ -12,6 +12,9 @@ import { datasourceKeys, relationColumnKeys } from "~/api/query-keys";
 import { formatDateTime } from "~/composables/datetime";
 import { notifyError } from "~/api/http";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -132,7 +135,11 @@ function changeTypeLabel(changeType: string): string {
       <p class="text-xs leading-5 text-[var(--ep-text-color-secondary)]">
         {{ t("metadataSync.description") }}
       </p>
-      <el-empty v-if="!loading && logs.length === 0" :description="t('metadataSync.empty')" />
+      <Empty v-if="!loading && logs.length === 0" class="py-6">
+        <EmptyHeader>
+          <EmptyDescription>{{ t("metadataSync.empty") }}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
       <div v-for="log in logs" :key="log.id" class="sync-log-entry">
         <div class="sync-log-header">
           <StatusBadge :tone="statusTone(log.status)">{{

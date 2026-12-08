@@ -158,7 +158,7 @@ async function runValidations() {
 <template>
   <div
     v-loading="detail.isPending.value"
-    class="subject-workspace flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-5 md:gap-6 md:p-6"
+    class="subject-workspace flex flex-1 flex-col gap-4 p-5 md:gap-6 md:p-6"
   >
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
@@ -187,9 +187,8 @@ async function runValidations() {
         :active="segment"
         :label="t('subjectWorkspace.sectionsLabel')"
       />
-      <div class="detail-page-content min-h-0 min-w-0 overflow-y-auto pb-2">
-        <!-- List sections sit in a panel on phones; the others bring their own surfaces and may
-             grow to the height of the content area. -->
+      <div class="detail-page-content min-w-0 pb-2">
+        <!-- List sections sit in a panel on phones; the others bring their own surfaces. -->
         <div :class="SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel'">
           <RouterView v-slot="{ Component }">
             <component
@@ -209,13 +208,11 @@ async function runValidations() {
 <style scoped>
 .subject-workspace {
   width: min(var(--xiaoai-page-max), 100%);
-  min-height: 100%;
   margin: 0 auto;
 }
 
 .surface-tab {
   display: flex;
-  min-height: 100%;
   flex-direction: column;
 }
 

@@ -8,6 +8,10 @@ import {
   assistantAccessFailure,
   assistantPermissionStatus,
 } from "~/components/settings/assistant/useAssistantConfiguration";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyContent from "~/components/ui/empty/EmptyContent.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
+import EmptyTitle from "~/components/ui/empty/EmptyTitle.vue";
 
 definePage({ redirect: "/settings/assistant/providers" });
 
@@ -38,9 +42,18 @@ onMounted(checkAccess);
 
 <template>
   <el-skeleton v-if="access === 'checking'" :rows="3" animated />
-  <el-empty v-else-if="access === 'denied'" :description="t('common.noPermission')" />
-  <el-empty v-else-if="access === 'error'" :description="t('common.loadFailed')">
-    <el-button @click="checkAccess">{{ t("common.refresh") }}</el-button>
-  </el-empty>
+  <Empty v-else-if="access === 'denied'" class="min-h-[240px]">
+    <EmptyHeader>
+      <EmptyTitle>{{ t("common.noPermission") }}</EmptyTitle>
+    </EmptyHeader>
+  </Empty>
+  <Empty v-else-if="access === 'error'" class="min-h-[240px]">
+    <EmptyHeader>
+      <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
+    </EmptyHeader>
+    <EmptyContent>
+      <el-button @click="checkAccess">{{ t("common.refresh") }}</el-button>
+    </EmptyContent>
+  </Empty>
   <RouterView v-else-if="access === 'allowed'" />
 </template>

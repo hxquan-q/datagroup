@@ -88,13 +88,11 @@ const draftText = (entry: SubjectService) => {
 
 <template>
   <div class="impact-workspace">
-    <div class="impact-grid">
-      <section class="work-surface" aria-labelledby="impact-services">
-        <div class="surface-header">
-          <h2 id="impact-services">{{ t("subjectWorkspace.impact.servicesTitle") }}</h2>
-        </div>
-        <p class="surface-subtitle">{{ t("subjectWorkspace.impact.servicesSubtitle") }}</p>
-
+    <WorkspaceColumns :columns="['minmax(0, 2fr)', 'minmax(0, 1fr)']" :collapse="900">
+      <WorkSurface
+        :title="t('subjectWorkspace.impact.servicesTitle')"
+        :description="t('subjectWorkspace.impact.servicesSubtitle')"
+      >
         <div v-if="services.isPending.value" v-loading="true" class="surface-placeholder" />
         <p v-else-if="services.isError.value" class="surface-empty">{{ t("common.loadFailed") }}</p>
         <table v-else-if="services.data.value?.length" class="summary-table">
@@ -141,19 +139,20 @@ const draftText = (entry: SubjectService) => {
         <p v-else class="surface-empty">{{ t("subjectWorkspace.impact.servicesEmpty") }}</p>
 
         <p class="surface-note">{{ t("subjectWorkspace.impact.note") }}</p>
-      </section>
+      </WorkSurface>
 
-      <section class="work-surface" aria-labelledby="impact-check">
-        <div class="surface-header">
-          <h2 id="impact-check">{{ t("subjectWorkspace.impact.checkTitle") }}</h2>
+      <WorkSurface
+        :title="t('subjectWorkspace.impact.checkTitle')"
+        :description="t('subjectWorkspace.impact.checkSubtitle')"
+      >
+        <template #actions>
           <StatusBadge v-if="check.data.value && blockers" tone="danger">
             {{ t("mcpService.release.blockers", { count: blockers }) }}
           </StatusBadge>
           <StatusBadge v-else-if="check.data.value" tone="success">
             {{ t("mcpService.release.pass") }}
           </StatusBadge>
-        </div>
-        <p class="surface-subtitle">{{ t("subjectWorkspace.impact.checkSubtitle") }}</p>
+        </template>
 
         <div v-if="check.isPending.value" v-loading="true" class="surface-placeholder" />
         <p v-else-if="check.isError.value" class="surface-empty">
@@ -175,27 +174,13 @@ const draftText = (entry: SubjectService) => {
             </ul>
           </li>
         </ul>
-      </section>
-    </div>
+      </WorkSurface>
+    </WorkspaceColumns>
   </div>
 </template>
 
 <style scoped>
 .impact-workspace {
-  container-type: inline-size;
-}
-
-/* Cards in a row stretch to the same height. */
-.impact-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 24px;
-}
-
-/* The assistant panel narrows the content area, so the layout follows the container. */
-@container (width < 900px) {
-  .impact-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  min-width: 0;
 }
 </style>

@@ -340,6 +340,18 @@ function openValues(column: TableColumnVO) {
   box-shadow: none;
 }
 
+/* The tables workbench is sized to the viewport, so its table fills the panel and scrolls
+   inside it. */
+.column-panel > .data-table-shell :deep(.data-table-body) {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.column-panel > .data-table-shell :deep(.ep-table) {
+  height: 100%;
+}
+
 .column-panel > .data-table-shell :deep(.console-list-table) {
   --ep-table-header-bg-color: transparent;
   --list-cell-size: calc(var(--workbench-row-height) - 12px);

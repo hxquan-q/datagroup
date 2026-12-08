@@ -74,14 +74,11 @@ const emptyDescription = computed(() =>
 </script>
 
 <template>
-  <div v-if="services.length === 0" class="card-empty">
-    <el-empty :description="emptyDescription" />
-  </div>
-  <div v-else class="service-card-grid">
+  <ResourceCardGrid :count="services.length" :empty="emptyDescription">
     <article
       v-for="(service, index) in services"
       :key="service.id"
-      class="service-card"
+      class="resource-card"
       role="button"
       tabindex="0"
       @click="emit('detail', service)"
@@ -89,11 +86,13 @@ const emptyDescription = computed(() =>
       @keydown.space.prevent="emit('detail', service)"
     >
       <div class="card-topline">
-        <span class="card-icon"><Server :size="20" /></span>
-        <span class="card-arrow" aria-hidden="true"><ArrowUpRight :size="17" /></span>
+        <span class="card-icon"><Server :size="20" :stroke-width="1.75" /></span>
+        <span class="card-arrow" aria-hidden="true">
+          <ArrowUpRight :size="17" :stroke-width="1.75" />
+        </span>
       </div>
 
-      <div class="card-stat-row">
+      <div class="card-stat-row card-stat-row--split">
         <div class="card-count-block" :title="t('mcpService.stats.scopeNote')">
           <div class="card-count">
             <span v-if="isStatsPending(index)" class="count-skeleton"></span>
@@ -151,10 +150,10 @@ const emptyDescription = computed(() =>
 
       <h3 class="card-name" :title="service.name">{{ service.name }}</h3>
       <p class="card-desc">
-        <span class="card-endpoint font-mono" :title="endpointText(service)">{{
+        <span class="card-summary font-mono" :title="endpointText(service)">{{
           endpointText(service)
         }}</span>
-        <span class="card-meta">
+        <span class="card-meta card-meta--row">
           <StatusBadge :tone="statusTone(service.status)" dot>
             {{ statusLabel(service.status) }}
           </StatusBadge>
@@ -165,139 +164,15 @@ const emptyDescription = computed(() =>
         </span>
       </p>
     </article>
-  </div>
+  </ResourceCardGrid>
 </template>
 
 <style scoped>
-.service-card-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
-}
-
-.service-card {
-  position: relative;
-  min-height: 196px;
-  padding: 24px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-card);
-  background: var(--surface-default);
-  box-shadow: var(--shadow-card);
-  cursor: pointer;
-  transition:
-    transform var(--xiaoai-motion),
-    box-shadow var(--xiaoai-motion),
-    border-color var(--xiaoai-motion);
-}
-
-.service-card:hover {
-  transform: translateY(-4px);
-  border-color: var(--stroke-strong);
-  box-shadow: var(--shadow-card-hover);
-}
-
-.service-card:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 3px;
-}
-
-.card-topline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.card-icon {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  color: var(--ink-secondary);
-}
-
-.card-arrow {
-  display: grid;
-  padding: 4px;
-  place-items: center;
-  border-radius: var(--radius-pill);
-  color: var(--ink-muted);
-  transition:
-    transform var(--xiaoai-motion),
-    color var(--xiaoai-motion);
-}
-
-.service-card:hover .card-arrow {
-  color: var(--brand-link);
-  transform: translate(2px, -2px);
-}
-
-.card-stat-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 14px;
-  margin-top: 16px;
-}
-
-.card-count {
-  color: var(--ink-primary);
-  font-size: var(--font-size-page);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-
-.card-name {
-  margin: 10px 0 0;
-  overflow: hidden;
-  color: var(--ink-primary);
-  font-size: var(--font-size-section);
-  font-weight: 600;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card-desc {
-  margin: 10px 0 0;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-body);
-  line-height: 1.55;
-}
-
-.card-endpoint {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card-meta {
+.card-meta.card-meta--row {
   display: flex;
   align-items: center;
   gap: 4px 12px;
   margin-top: 8px;
-  overflow: hidden;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  white-space: nowrap;
-}
-
-.card-empty {
-  padding: 40px 0;
-}
-
-@media (width < 1100px) {
-  .service-card-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (width < 768px) {
-  .service-card-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
 }
 
 .card-sparkline-wrap {

@@ -23,6 +23,9 @@ import {
 } from "~/api/ontology";
 import { ontologyKeys } from "~/api/query-keys";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string; open: boolean }>();
@@ -187,11 +190,11 @@ function close() {
                   }}
                 </p>
               </button>
-              <el-empty
-                v-if="!loadingTemplates && !templates.length"
-                :description="t('ontology.template.empty')"
-                :image-size="60"
-              />
+              <Empty v-if="!loadingTemplates && !templates.length" class="py-6">
+                <EmptyHeader>
+                  <EmptyDescription>{{ t("ontology.template.empty") }}</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             </div>
           </template>
 

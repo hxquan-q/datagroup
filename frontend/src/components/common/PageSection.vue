@@ -48,6 +48,7 @@ const headingId = useId();
   font-size: var(--font-size-section);
   font-weight: 600;
   line-height: 1.35;
+  text-wrap: balance;
 }
 
 .page-section-description {
@@ -55,6 +56,7 @@ const headingId = useId();
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .page-section-actions {

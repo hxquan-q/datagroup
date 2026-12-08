@@ -126,6 +126,8 @@ declare module 'vue' {
     ProviderModelList: typeof import('./components/settings/assistant/ProviderModelList.vue')['default']
     QueryMetricParams: typeof import('./components/mcp-service/tool-test/params/QueryMetricParams.vue')['default']
     RelationTableNode: typeof import('./components/subject/RelationTableNode.vue')['default']
+    ResourceCard: typeof import('./components/common/ResourceCard.vue')['default']
+    ResourceCardGrid: typeof import('./components/common/ResourceCardGrid.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SampleDataResult: typeof import('./components/mcp-service/tool-test/results/SampleDataResult.vue')['default']
@@ -168,6 +170,8 @@ declare module 'vue' {
     ValidationCaseList: typeof import('./components/subject/ValidationCaseList.vue')['default']
     ViewModeToggle: typeof import('./components/common/ViewModeToggle.vue')['default']
     WorkspaceBreadcrumbs: typeof import('./components/common/WorkspaceBreadcrumbs.vue')['default']
+    WorkspaceColumns: typeof import('./components/common/WorkspaceColumns.vue')['default']
+    WorkSurface: typeof import('./components/common/WorkSurface.vue')['default']
   }
   export interface GlobalDirectives {
     vLoading: typeof import('element-plus/es')['ElLoadingDirective']

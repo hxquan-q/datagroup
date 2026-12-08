@@ -13,6 +13,9 @@ import { grantAcl, listAcl, revokeAcl } from "~/api/permission";
 import { searchUsers } from "~/api/user";
 import { notifyError } from "~/api/http";
 import type { AclEntry, UserBrief } from "~/api/types";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 
 const { t } = useI18n();
 const props = defineProps<{ resourceType: string; resourceId: string; visible: boolean }>();
@@ -225,12 +228,11 @@ function getAvatarChar(name?: string): string {
       </div>
 
       <div class="min-h-[180px] max-h-[300px] overflow-y-auto pr-1 custom-scrollbar -mt-1">
-        <div
-          v-if="!loading && entries.length === 0"
-          class="h-[180px] flex items-center justify-center"
-        >
-          <el-empty :description="t('permission.empty')" :image-size="60" class="py-0!" />
-        </div>
+        <Empty v-if="!loading && entries.length === 0" class="h-[180px] p-0">
+          <EmptyHeader>
+            <EmptyDescription>{{ t("permission.empty") }}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
 
         <div
           v-for="entry in entries"

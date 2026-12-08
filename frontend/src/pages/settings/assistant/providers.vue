@@ -21,6 +21,11 @@ import {
 import ProviderModelList from "~/components/settings/assistant/ProviderModelList.vue";
 import { useAssistantSettingsMessages } from "~/components/settings/assistant/assistantSettingsMessages";
 import { useAssistantConfiguration } from "~/components/settings/assistant/useAssistantConfiguration";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyContent from "~/components/ui/empty/EmptyContent.vue";
+import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
+import EmptyTitle from "~/components/ui/empty/EmptyTitle.vue";
 
 const { t } = useI18n({ useScope: "global" });
 const settingsT = useAssistantSettingsMessages();
@@ -295,13 +300,19 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
     </template>
     <div class="flex min-w-0 flex-col gap-3">
       <el-skeleton v-if="isPending" :rows="3" animated />
-      <el-empty v-else-if="isError" :description="t('common.loadFailed')">
-        <el-button @click="retryLoad()">{{ t("common.refresh") }}</el-button>
-      </el-empty>
-      <el-empty
-        v-else-if="!providers?.length"
-        :description="t('assistantSettings.emptyProviders')"
-      />
+      <Empty v-else-if="isError" class="min-h-[200px]">
+        <EmptyHeader>
+          <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
+        </EmptyHeader>
+        <EmptyContent>
+          <el-button @click="retryLoad()">{{ t("common.refresh") }}</el-button>
+        </EmptyContent>
+      </Empty>
+      <Empty v-else-if="!providers?.length" class="min-h-[200px]">
+        <EmptyHeader>
+          <EmptyDescription>{{ t("assistantSettings.emptyProviders") }}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
 
       <article v-for="provider in providers" v-else :key="provider.id" class="console-card">
         <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
