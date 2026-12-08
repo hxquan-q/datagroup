@@ -1852,6 +1852,12 @@ export default {
       clickToConfig: "点击配置表访问范围",
     },
     tool: {
+      card: {
+        prebuilt: "预置工具",
+        custom: "自定义工具",
+        draftEnabled: "草稿已启用",
+        draftDisabled: "草稿已停用",
+      },
       discovery: {
         title: "查看线上工具",
         description: "先在已连接的 MCP 客户端发起一次只读目录查询。",

@@ -10,6 +10,7 @@ import { updateTool, deleteCustomTool } from "~/api/mcp-tool";
 import { notifyError } from "~/api/http";
 import { useQueryState } from "~/composables/useWorkspaceRoute";
 import { getDataScope } from "~/api/mcp-service";
+import McpToolCatalogCard from "./McpToolCatalogCard.vue";
 
 const ToolTestDialog = defineAsyncComponent(() => import("./ToolTestDialog.vue"));
 
@@ -59,7 +60,7 @@ const handleToggle = async (tool: McpToolVO) => {
     });
     ElMessage.success(t("common.saveSuccess"));
     emit("refresh");
-  } catch (e: any) {
+  } catch (e) {
     notifyError(e, t("common.operationFailed"));
   }
 };
@@ -80,7 +81,7 @@ const handleDelete = async (tool: McpToolVO) => {
     await deleteCustomTool(props.serviceId, tool.id);
     ElMessage.success(t("common.deleteSuccess"));
     emit("refresh");
-  } catch (e: any) {
+  } catch (e) {
     notifyError(e, t("common.operationFailed"));
   }
 };
@@ -121,42 +122,39 @@ const handleDelete = async (tool: McpToolVO) => {
     />
 
     <div v-else class="console-card-grid">
-      <div v-for="tool in filteredTools" :key="tool.id" class="console-card">
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2 mb-1">
-            <span class="console-card-title truncate" :title="tool.title || tool.name">{{
-              tool.title || tool.name
-            }}</span>
-            <ListCellText :value="tool.name" mono />
-            <StatusBadge>{{ t("mcpService.tool.type.PARAMETERIZED_SQL") }}</StatusBadge>
-          </div>
-          <p class="console-card-description" :title="tool.description">{{ tool.description }}</p>
-
+      <McpToolCatalogCard
+        v-for="tool in filteredTools"
+        :key="tool.id"
+        :title="tool.title || tool.name"
+        :technical-name="tool.name"
+        :description="tool.description"
+        :enabled="tool.enabled"
+        kind="custom"
+      >
+        <template #classification>
+          <StatusBadge>{{ t("mcpService.tool.type.PARAMETERIZED_SQL") }}</StatusBadge>
+        </template>
+        <template v-if="tool.config" #details>
           <div
-            v-if="tool.config"
-            class="console-cell-scroll mt-2 text-xs text-[var(--ep-text-color-secondary)]"
+            class="console-cell-scroll text-xs text-[var(--ep-text-color-secondary)]"
             tabindex="0"
             :aria-label="t('common.detail')"
           >
             <span class="flex items-center gap-1">
               <el-icon><Coin /></el-icon>
-              {{
-                dsNameMap[(tool.config as any).data_source_id] ||
-                (tool.config as any).data_source_id
-              }}
+              {{ dsNameMap[tool.config.data_source_id] || tool.config.data_source_id }}
             </span>
             <span class="text-[var(--ep-border-color)]">|</span>
             <span class="flex items-center gap-1">
               {{
                 t("mcpService.tool.paramCount", {
-                  count: (tool.config as any).parameters?.length ?? 0,
+                  count: tool.config.parameters?.length ?? 0,
                 })
               }}
             </span>
           </div>
-        </div>
-
-        <div class="console-card-actions">
+        </template>
+        <template #actions>
           <el-button
             link
             type="primary"
@@ -180,8 +178,8 @@ const handleDelete = async (tool: McpToolVO) => {
             @click="openTest(tool)"
           />
           <el-switch :model-value="tool.enabled" @change="handleToggle(tool)" />
-        </div>
-      </div>
+        </template>
+      </McpToolCatalogCard>
     </div>
 
     <ToolTestDialog

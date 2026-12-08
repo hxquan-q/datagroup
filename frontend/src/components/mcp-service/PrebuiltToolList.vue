@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { McpToolVO, SqlPolicy } from "~/api/mcp-tool";
 import { notifyError } from "~/api/http";
 import { updateTool } from "~/api/mcp-tool";
+import McpToolCatalogCard from "./McpToolCatalogCard.vue";
 
 const ExecuteSqlConfigDialog = defineAsyncComponent(() => import("./ExecuteSqlConfigDialog.vue"));
 const ToolTestDialog = defineAsyncComponent(() => import("./ToolTestDialog.vue"));
@@ -76,7 +77,7 @@ const handleToggle = async (tool: McpToolVO) => {
     tool.enabled = !tool.enabled;
     ElMessage.success(t("common.saveSuccess"));
     emit("refresh");
-  } catch (e: any) {
+  } catch (e) {
     if (e !== "cancel") notifyError(e, t("common.operationFailed"));
   }
 };
@@ -102,7 +103,7 @@ const applyReadOnlyPreset = async () => {
     }
     ElMessage.success(t("mcpService.tool.readOnlyPresetDone"));
     emit("refresh");
-  } catch (e: any) {
+  } catch (e) {
     if (e !== "cancel") notifyError(e, t("common.operationFailed"));
   }
 };
@@ -161,22 +162,22 @@ const toolTypeLabel = (status: string) => {
     :level="3"
   >
     <div class="console-card-grid">
-      <div v-for="tool in group.tools" :key="tool.id" class="console-card">
-        <div class="min-w-0 flex-1">
-          <div class="mb-1 flex items-center gap-2">
-            <span class="console-card-title truncate" :title="toolTypeLabel(tool.tool_type)">{{
-              toolTypeLabel(tool.tool_type)
-            }}</span>
-            <ListCellText :value="tool.name" mono />
-            <StatusBadge v-if="isWriteTool(tool)" tone="danger">
-              {{ t("mcpService.tool.writeBadge") }}
-            </StatusBadge>
-          </div>
-          <p class="console-card-description" :title="tool.description">{{ tool.description }}</p>
-
+      <McpToolCatalogCard
+        v-for="tool in group.tools"
+        :key="tool.id"
+        :title="toolTypeLabel(tool.tool_type)"
+        :technical-name="tool.name"
+        :description="tool.description"
+        :enabled="tool.enabled"
+        :level="4"
+        kind="prebuilt"
+      >
+        <template v-if="isWriteTool(tool)" #classification>
+          <StatusBadge tone="danger">{{ t("mcpService.tool.writeBadge") }}</StatusBadge>
+        </template>
+        <template v-if="tool.tool_type === 'EXECUTE_SQL' && tool.config" #details>
           <div
-            v-if="tool.tool_type === 'EXECUTE_SQL' && tool.config"
-            class="console-cell-scroll mt-2 text-xs text-[var(--ep-text-color-secondary)]"
+            class="console-cell-scroll text-xs text-[var(--ep-text-color-secondary)]"
             tabindex="0"
             :aria-label="t('mcpService.tool.allowedOps')"
           >
@@ -185,17 +186,12 @@ const toolTypeLabel = (status: string) => {
               <StatusBadge v-for="op in allowedSqlOps(tool)" :key="op">{{ op }}</StatusBadge>
             </span>
             <span class="text-[var(--ep-border-color)]">|</span>
-            <span
-              >{{ t("mcpService.tool.maxRows") }}: {{ (tool.config as any).max_rows ?? 1000 }}</span
-            >
+            <span>{{ t("mcpService.tool.maxRows") }}: {{ tool.config.max_rows ?? 1000 }}</span>
             <span class="text-[var(--ep-border-color)]">|</span>
-            <span
-              >{{ t("mcpService.tool.timeout") }}: {{ (tool.config as any).timeout ?? 30 }}s</span
-            >
+            <span>{{ t("mcpService.tool.timeout") }}: {{ tool.config.timeout ?? 30 }}s</span>
           </div>
-        </div>
-
-        <div class="console-card-actions">
+        </template>
+        <template #actions>
           <el-button
             v-if="tool.tool_type === 'EXECUTE_SQL'"
             link
@@ -213,8 +209,8 @@ const toolTypeLabel = (status: string) => {
             @click="openTest(tool)"
           />
           <el-switch :model-value="tool.enabled" @change="handleToggle(tool)" />
-        </div>
-      </div>
+        </template>
+      </McpToolCatalogCard>
     </div>
   </PageSection>
 
