@@ -10,6 +10,7 @@ import zh from "../../../locales/zh.ts";
 const origin = new URL(process.env.MCP_RELEASE_ORIGIN || "http://127.0.0.1:5173");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
 const beforeChanges = Boolean(process.env.MCP_RELEASE_BEFORE);
+const scaleBefore = Boolean(process.env.MCP_RELEASE_SCALE_BEFORE);
 const shots = process.env.MCP_RELEASE_SHOTS;
 let browser;
 const service = {
@@ -88,6 +89,8 @@ async function fixture(
     typed = false,
     qualityDenied = false,
     runFailure = false,
+    scopeDelay = 0,
+    extraSubjects = 0,
   } = {},
 ) {
   const context = await browser.newContext({
@@ -111,6 +114,13 @@ async function fixture(
   const errors = [];
   let draftMetric = { ...metric };
   let qualityCase = { ...checkCase };
+  let activeScopeReads = 0;
+  let peakScopeReads = 0;
+  const scopeReadPaths = [];
+  const extra = Array.from({ length: extraSubjects }, (_, i) => ({
+    id: `extra-${i + 1}`,
+    name: `Workshop quality ${i + 1}`,
+  }));
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", async (route) => {
     const req = route.request();
@@ -123,6 +133,13 @@ async function fixture(
       route.fulfill({ status, json: { message: "Synthetic access or connection error" } });
     if (method !== "GET" && method !== "HEAD") writes.push([method, url.pathname, req.postData()]);
     else reads.push([method, url.pathname]);
+    if (/^\/v1\/subjects\/[^/]+\/publish-check$/.test(url.pathname)) {
+      scopeReadPaths.push(url.pathname);
+      peakScopeReads = Math.max(peakScopeReads, ++activeScopeReads);
+      if (scopeDelay) await new Promise((resolve) => setTimeout(resolve, scopeDelay));
+      activeScopeReads--;
+      if (url.pathname.includes("/extra-")) return send({ blockers: [], warnings: [] });
+    }
     if (url.pathname === "/v1/auth/me") return send({ id: "test", name: "Tester" });
     if (url.pathname === "/v1/mcp-services/multi") return send(service);
     if (url.pathname === "/v1/mcp-services/multi/diff")
@@ -161,6 +178,11 @@ async function fixture(
             reference_id: "direct",
             reference_name: "Supplier telemetry (direct scope)",
           },
+          ...extra.map((subject) => ({
+            scope_type: "SUBJECT",
+            reference_id: subject.id,
+            reference_name: subject.name,
+          })),
         ],
         resolved_data_sources: [{ id: "factory", name: "Operations warehouse" }],
       });
@@ -253,6 +275,8 @@ async function fixture(
     reads,
     writes,
     errors,
+    scopeReadPaths,
+    getPeakScopeReads: () => peakScopeReads,
     failChecks: () => {
       sourceFailed = true;
     },
@@ -576,6 +600,110 @@ if (!beforeChanges) {
       .getByRole("link", { name: copy.subjectCase.replace("{name}", checkCase.name), exact: true })
       .waitFor();
     assert.ok(f.reads.length > recent);
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+test("multi-subject partial retry baseline or scoped retry preserves healthy evidence and never publishes", async (t) => {
+  const f = await fixture(t, { typed: true, denied: true, scopeDelay: 350, extraSubjects: 4 });
+  const { page, locale } = f;
+  const copy = locale.mcpService.release.workbench;
+  await f.open();
+  await page.getByText(copy.partial, { exact: true }).waitFor();
+  const healthy = page.getByRole("link", {
+    name: copy.subjectCase.replace("{name}", checkCase.name),
+    exact: true,
+  });
+  await healthy.waitFor();
+  const before = f.scopeReadPaths.length;
+  const scopeReadsBefore = f.reads.filter(([, key]) =>
+    key.includes("/mcp-services/multi/data-scope"),
+  ).length;
+  f.allowChecks();
+  const retry = page.getByRole("button", {
+    name: scaleBefore ? copy.refresh : copy.retryFailed.replace("{count}", "1"),
+    exact: true,
+  });
+  await retry.press("Enter");
+  await page.waitForFunction(() => Boolean(document.querySelector('[role="status"]')?.textContent));
+  if (scaleBefore) {
+    await healthy.waitFor({ state: "hidden" });
+    await healthy.waitFor();
+    assert.equal(f.scopeReadPaths.length - before, 6);
+    assert.equal(
+      f.reads.filter(([, key]) => key.includes("/mcp-services/multi/data-scope")).length -
+        scopeReadsBefore,
+      1,
+    );
+    t.diagnostic(
+      "Baseline refresh fetched 6 subject reports + service scope, temporarily hiding healthy evidence.",
+    );
+  } else {
+    await healthy.waitFor();
+    await page
+      .getByRole("status")
+      .getByText(copy.retrySucceeded, { exact: true })
+      .first()
+      .waitFor();
+    assert.deepEqual(f.scopeReadPaths.slice(before), ["/v1/subjects/returns/publish-check"]);
+    assert.equal(
+      f.reads.filter(([, key]) => key.includes("/mcp-services/multi/data-scope")).length -
+        scopeReadsBefore,
+      0,
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: locale.mcpService.release.publishNew, exact: true })
+        .isDisabled(),
+      true,
+    );
+  }
+  assert.deepEqual(f.writes, []);
+});
+
+test("multi-subject initial preflight measures actual maximum simultaneous subject reads", async (t) => {
+  const f = await fixture(t, { extraSubjects: 12, scopeDelay: 220 });
+  await f.open();
+  await f.page.getByRole("button", { name: /Workshop quality 12/ }).waitFor();
+  assert.equal(f.scopeReadPaths.length, 14);
+  const peak = f.getPeakScopeReads();
+  t.diagnostic(`observed peak: ${peak} of 14 subject GETs`);
+  if (scaleBefore) assert.ok(peak > 4);
+  assert.deepEqual(f.writes, []);
+});
+
+if (!scaleBefore) {
+  test("recovering the last failed subject restores focus but requires one explicit complete refresh to publish", async (t) => {
+    const f = await fixture(t, { blocked: false, denied: true, extraSubjects: 2, scopeDelay: 150 });
+    const { page, locale } = f;
+    const copy = locale.mcpService.release.workbench;
+    await f.open();
+    const failedGroup = page.getByRole("button", { name: new RegExp(returns.name) });
+    await failedGroup.waitFor();
+    assert.equal(await failedGroup.getAttribute("aria-expanded"), "true");
+    const publish = page.getByRole("button", {
+      name: locale.mcpService.release.publishNew,
+      exact: true,
+    });
+    const refresh = page.getByRole("button", { name: copy.refresh, exact: true });
+    f.allowChecks();
+    await page
+      .getByRole("button", { name: copy.retryFailed.replace("{count}", "1"), exact: true })
+      .press("Enter");
+    await page.getByText(copy.needsCompletePreflight, { exact: true }).waitFor();
+    assert.equal(await failedGroup.getAttribute("aria-expanded"), "true");
+    assert.equal(await publish.isDisabled(), true);
+    assert.equal(await refresh.evaluate((control) => document.activeElement === control), true);
+    const previous = f.scopeReadPaths.length;
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      (label) =>
+        Array.from(document.querySelectorAll("button")).some(
+          (control) => control.textContent.trim() === label && !control.disabled,
+        ),
+      locale.mcpService.release.publishNew,
+    );
+    assert.equal(f.scopeReadPaths.length - previous, 4);
     assert.deepEqual(f.writes, []);
   });
 }

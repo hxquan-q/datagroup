@@ -242,6 +242,67 @@ export function uniqueServiceScope(
   ];
 }
 
+async function readScopedReleaseSubject(
+  subject: Pick<ScopedReleaseSubject, "id" | "name">,
+  signal?: AbortSignal,
+): Promise<ScopedReleaseSubject> {
+  signal?.throwIfAborted();
+  try {
+    const check = await getSubjectPublishCheck(subject.id, signal);
+    if (!Array.isArray(check.blockers) || !Array.isArray(check.warnings)) {
+      return { id: subject.id, name: subject.name, check: null, rows: [] };
+    }
+    return {
+      id: subject.id,
+      name: subject.name,
+      check,
+      rows: buildReleaseChecks({
+        scopeEmpty: false,
+        writeTools: 0,
+        subjects: [{ subjectId: subject.id, check }],
+      }).filter((row) => row.lines.length),
+    };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    // The service reader may not be allowed to see every subject. Keep independent reports.
+    return { id: subject.id, name: subject.name, check: null, rows: [] };
+  }
+}
+
+function summarizeServiceReleaseCheck(
+  data: Pick<ServiceReleaseCheck, "serviceRows" | "subjects" | "sources">,
+): ServiceReleaseCheck {
+  const { serviceRows, subjects } = data;
+  return {
+    ...data,
+    blockers:
+      serviceRows.reduce((sum, row) => sum + row.blockers, 0) +
+      subjects.reduce((sum, subject) => sum + (subject.check?.blockers.length ?? 0), 0),
+    warnings:
+      serviceRows.reduce((sum, row) => sum + row.warnings, 0) +
+      subjects.reduce((sum, subject) => sum + (subject.check?.warnings.length ?? 0), 0),
+    complete: subjects.every((subject) => subject.check !== null),
+  };
+}
+
+/** Only failed recorded topic reads are retried; successful report records are kept by identity. */
+export async function retryMissingServiceReleaseSubjects(
+  baseline: ServiceReleaseCheck,
+  signal?: AbortSignal,
+): Promise<ServiceReleaseCheck> {
+  const subjects = await Promise.all(
+    baseline.subjects.map((subject) =>
+      subject.check === null ? readScopedReleaseSubject(subject, signal) : subject,
+    ),
+  );
+  signal?.throwIfAborted();
+  return summarizeServiceReleaseCheck({
+    subjects,
+    sources: baseline.sources,
+    serviceRows: baseline.serviceRows,
+  });
+}
+
 export async function loadServiceReleaseCheck(
   serviceId: string,
   signal?: AbortSignal,
@@ -252,27 +313,9 @@ export async function loadServiceReleaseCheck(
   ]);
   const items = scope.items ?? [];
   const subjects = await Promise.all(
-    uniqueServiceScope(items, "SUBJECT").map(async (subject): Promise<ScopedReleaseSubject> => {
-      try {
-        const check = await getSubjectPublishCheck(subject.id, signal);
-        if (!Array.isArray(check.blockers) || !Array.isArray(check.warnings)) {
-          return { ...subject, check: null, rows: [] };
-        }
-        return {
-          ...subject,
-          check,
-          rows: buildReleaseChecks({
-            scopeEmpty: false,
-            writeTools: 0,
-            subjects: [{ subjectId: subject.id, check }],
-          }).filter((row) => row.lines.length),
-        };
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        // A service reader may not be able to read every subject; preserve independent results.
-        return { ...subject, check: null, rows: [] };
-      }
-    }),
+    uniqueServiceScope(items, "SUBJECT").map((subject) =>
+      readScopedReleaseSubject(subject, signal),
+    ),
   );
   const serviceRows = buildReleaseChecks({
     scopeEmpty: items.length === 0,
@@ -281,16 +324,9 @@ export async function loadServiceReleaseCheck(
     ).length,
     subjects: [],
   }).filter((row) => row.lines.length);
-  return {
+  return summarizeServiceReleaseCheck({
     subjects,
     sources: uniqueServiceScope(items, "DATA_SOURCE"),
     serviceRows,
-    blockers:
-      serviceRows.reduce((sum, row) => sum + row.blockers, 0) +
-      subjects.reduce((sum, subject) => sum + (subject.check?.blockers.length ?? 0), 0),
-    warnings:
-      serviceRows.reduce((sum, row) => sum + row.warnings, 0) +
-      subjects.reduce((sum, subject) => sum + (subject.check?.warnings.length ?? 0), 0),
-    complete: subjects.every((subject) => subject.check !== null),
-  };
+  });
 }

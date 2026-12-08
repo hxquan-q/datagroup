@@ -1585,6 +1585,11 @@ export default {
     },
     release: {
       workbench: {
+        retryFailed: "仅重试读取失败的主题（{count}）",
+        retryingFailed: "正在重试读取失败的主题…",
+        checkingSubject: "正在重试…",
+        retrySucceeded: "失败的主题已恢复。发布前请刷新全部范围，确认完整草稿。",
+        needsCompletePreflight: "仍需完整预检",
         subjectCase: "查看检查证据：{name}",
         checkingQuality: "正在确认当前主题质量检查的访问权限…",
         qualityUnverified: "无法确认当前主题质量检查的访问权限。",

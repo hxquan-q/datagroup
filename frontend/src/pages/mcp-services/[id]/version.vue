@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -21,6 +21,8 @@ import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
 import {
   buildDraftChanges,
   loadServiceReleaseCheck,
+  retryMissingServiceReleaseSubjects,
+  type ServiceReleaseCheck,
   type DraftChange,
 } from "~/composables/useServiceRelease";
 
@@ -49,8 +51,77 @@ const check = useQuery({
 });
 const { query: access, editable } = useMcpServiceEditAccess(() => props.serviceId);
 
+const retryingSubjects = ref(false);
+const requiresFullRefresh = ref(false);
+let retryRequest: AbortController | undefined;
+
+function stopScopedRetry() {
+  retryRequest?.abort();
+  retryRequest = undefined;
+  retryingSubjects.value = false;
+}
+onScopeDispose(stopScopedRetry);
+watch(
+  () => props.serviceId,
+  () => {
+    stopScopedRetry();
+    requiresFullRefresh.value = false;
+  },
+);
+watch(
+  check.isFetching,
+  (fetching) => {
+    if (fetching) stopScopedRetry();
+  },
+  { flush: "sync" },
+);
+
 async function refreshPreflight() {
-  await Promise.all([check.refetch(), access.refetch()]);
+  stopScopedRetry();
+  const target = props.serviceId;
+  const [result] = await Promise.all([check.refetch(), access.refetch()]);
+  if (props.serviceId === target && result.isSuccess && result.data.complete) {
+    requiresFullRefresh.value = false;
+  }
+}
+
+async function retryFailedSubjects() {
+  const target = props.serviceId;
+  const key = mcpReleaseKeys.check(target);
+  // Compare raw cache snapshots. The Vue query observer exposes readonly proxies.
+  const report = queryClient.getQueryData<ServiceReleaseCheck>(key);
+  if (
+    !report ||
+    report.complete ||
+    !check.isSuccess.value ||
+    check.isFetching.value ||
+    retryRequest
+  )
+    return;
+  const request = new AbortController();
+  retryRequest = request;
+  retryingSubjects.value = true;
+  try {
+    const refreshed = await retryMissingServiceReleaseSubjects(report, request.signal);
+    if (
+      request.signal.aborted ||
+      retryRequest !== request ||
+      props.serviceId !== target ||
+      check.isFetching.value ||
+      queryClient.getQueryData(key) !== report
+    )
+      return;
+    // A mixture of earlier and newly retried results is useful, but is not a complete refresh.
+    requiresFullRefresh.value = true;
+    queryClient.setQueryData<ServiceReleaseCheck>(key, refreshed);
+  } catch (error) {
+    if (!request.signal.aborted) notifyError(error, t("common.operationFailed"));
+  } finally {
+    if (retryRequest === request) {
+      retryRequest = undefined;
+      retryingSubjects.value = false;
+    }
+  }
 }
 const snapshots = useQuery({
   queryKey: computed(() => mcpReleaseKeys.snapshots(props.serviceId)),
@@ -73,6 +144,8 @@ const canPublish = computed(
     !props.diffFailed &&
     check.isSuccess.value &&
     !check.isFetching.value &&
+    !retryingSubjects.value &&
+    !requiresFullRefresh.value &&
     check.data.value?.complete === true &&
     !blocked.value,
 );
@@ -83,6 +156,10 @@ const hint = computed<{ tone: StatusTone; text: string }>(() => {
   if (!editable.value) return { tone: "neutral", text: t("mcpService.release.workbench.noEdit") };
   if (check.isPending.value || check.isFetching.value)
     return { tone: "neutral", text: t("mcpService.release.workbench.checking") };
+  if (retryingSubjects.value)
+    return { tone: "neutral", text: t("mcpService.release.workbench.retryingFailed") };
+  if (requiresFullRefresh.value && check.data.value?.complete)
+    return { tone: "warning", text: t("mcpService.release.workbench.retrySucceeded") };
   if (check.isError.value || !check.data.value?.complete)
     return { tone: "warning", text: t("mcpService.release.workbench.hintPartial") };
   if (blocked.value) return { tone: "warning", text: t("mcpService.release.hintBlocked") };
@@ -224,7 +301,10 @@ const statusTone = computed<StatusTone>(() =>
       :checking="check.isFetching.value"
       :failed="check.isError.value"
       :active-version="activeVersion"
+      :retrying-subjects="retryingSubjects"
+      :requires-full-refresh="requiresFullRefresh"
       @refresh="refreshPreflight"
+      @retry-failed="retryFailedSubjects"
     />
     <WorkSurface :title="t('mcpService.release.changesTitle')">
       <template #actions>

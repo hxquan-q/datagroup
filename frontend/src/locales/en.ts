@@ -1648,6 +1648,12 @@ export default {
     },
     release: {
       workbench: {
+        retryFailed: "Retry failed subjects ({count})",
+        retryingFailed: "Retrying failed subjects…",
+        checkingSubject: "Retrying…",
+        retrySucceeded:
+          "Failed reads recovered. Refresh all scopes to confirm the whole draft before publishing.",
+        needsCompletePreflight: "Complete refresh required",
         subjectCase: "View check evidence: {name}",
         checkingQuality: "Confirming access to this subject’s quality checks…",
         qualityUnverified: "Could not verify access to this subject’s quality checks.",

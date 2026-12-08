@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDataScope } from "~/api/mcp-service";
 import { listTools } from "~/api/mcp-tool";
 import { getSubjectPublishCheck } from "~/api/validation-case";
-import { loadServiceReleaseCheck, uniqueServiceScope } from "../useServiceRelease";
+import {
+  loadServiceReleaseCheck,
+  retryMissingServiceReleaseSubjects,
+  uniqueServiceScope,
+} from "../useServiceRelease";
 
 vi.mock("~/api/mcp-service", () => ({ getDataScope: vi.fn() }));
 vi.mock("~/api/mcp-tool", () => ({ listTools: vi.fn() }));
@@ -46,6 +50,22 @@ describe("service release multi-scope preflight", () => {
     expect(report.complete).toBe(false);
     expect(report.subjects.map(({ check }) => check === null)).toEqual([false, true]);
     expect(report.blockers).toBe(0);
+  });
+
+  it("retries only missing subjects and preserves prior topic and scope objects", async () => {
+    vi.mocked(getSubjectPublishCheck)
+      .mockResolvedValueOnce({ blockers: [], warnings: [] })
+      .mockRejectedValueOnce(new Error("Temporary outage"));
+    const original = await loadServiceReleaseCheck("service");
+    vi.clearAllMocks();
+    vi.mocked(getSubjectPublishCheck).mockResolvedValue({ blockers: [], warnings: [] });
+    const refreshed = await retryMissingServiceReleaseSubjects(original);
+    expect(refreshed.complete).toBe(true);
+    expect(getSubjectPublishCheck).toHaveBeenCalledExactlyOnceWith("b", undefined);
+    expect(getDataScope).not.toHaveBeenCalled();
+    expect(listTools).not.toHaveBeenCalled();
+    expect(refreshed.subjects[0]).toBe(original.subjects[0]);
+    expect(refreshed.serviceRows).toBe(original.serviceRows);
   });
 
   it("deduplicates by reference and never mixes a direct source with a subject", () => {
