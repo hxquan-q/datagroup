@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { Coins as Coin } from "@lucide/vue";
-import { Pencil, Play, Plus, Search, Trash2 } from "@lucide/vue";
+import { Pencil, Plus, Search, Trash2 } from "@lucide/vue";
 import type { McpToolVO } from "~/api/mcp-tool";
 import { updateTool, deleteCustomTool } from "~/api/mcp-tool";
 import { notifyError } from "~/api/http";
 import { useQueryState } from "~/composables/useWorkspaceRoute";
 import { getDataScope } from "~/api/mcp-service";
 import McpToolCatalogCard from "./McpToolCatalogCard.vue";
+import McpToolCardActions from "./McpToolCardActions.vue";
+import { Button } from "~/components/ui/button";
 
 const ToolTestDialog = defineAsyncComponent(() => import("./ToolTestDialog.vue"));
 
@@ -18,7 +20,7 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
-const props = defineProps<{ tools: McpToolVO[]; serviceId: string }>();
+const props = defineProps<{ tools: McpToolVO[]; serviceId: string; editable: boolean }>();
 const emit = defineEmits<{ (e: "refresh"): void }>();
 
 const { q: searchQuery } = useQueryState("tool", { q: "" });
@@ -26,9 +28,18 @@ const dsNameMap = ref<Record<string, string>>({});
 const testVisible = ref(false);
 const testingTool = ref<McpToolVO | null>(null);
 const openTest = (tool: McpToolVO) => {
+  if (!props.editable || !tool.enabled) return;
   testingTool.value = tool;
   testVisible.value = true;
 };
+watch(
+  () => props.editable,
+  (editable) => {
+    if (editable) return;
+    testVisible.value = false;
+    testingTool.value = null;
+  },
+);
 
 onMounted(async () => {
   try {
@@ -53,6 +64,7 @@ const filteredTools = computed(() => {
 });
 
 const handleToggle = async (tool: McpToolVO) => {
+  if (!props.editable) return;
   try {
     await updateTool(props.serviceId, tool.id, {
       tool_type: tool.tool_type,
@@ -65,19 +77,23 @@ const handleToggle = async (tool: McpToolVO) => {
   }
 };
 
-const openEditor = (toolId: string) =>
-  router.push({
+const openEditor = (toolId: string) => {
+  if (!props.editable) return;
+  return router.push({
     path: `/mcp-services/${encodeURIComponent(props.serviceId)}/tools/${encodeURIComponent(toolId)}`,
     query: route.query,
   });
+};
 
 const handleDelete = async (tool: McpToolVO) => {
+  if (!props.editable) return;
   try {
     await ElMessageBox.confirm(t("mcpService.tool.deleteConfirm"), t("common.warning"), {
       confirmButtonText: t("common.confirm"),
       cancelButtonText: t("common.cancel"),
       type: "warning",
     });
+    if (!props.editable) return;
     await deleteCustomTool(props.serviceId, tool.id);
     ElMessage.success(t("common.deleteSuccess"));
     emit("refresh");
@@ -105,7 +121,7 @@ const handleDelete = async (tool: McpToolVO) => {
           >
         </span>
       </div>
-      <template #actions>
+      <template v-if="editable" #actions>
         <el-button :icon="Plus" @click="openEditor('new')">
           {{ t("mcpService.tool.addCustom") }}
         </el-button>
@@ -154,36 +170,46 @@ const handleDelete = async (tool: McpToolVO) => {
             </span>
           </div>
         </template>
-        <template #actions>
-          <el-button
-            link
-            type="primary"
-            :icon="Pencil"
-            :aria-label="t('common.edit')"
-            @click="openEditor(tool.id)"
-          />
-          <el-button
-            link
-            type="danger"
-            :icon="Trash2"
-            :aria-label="t('common.delete')"
-            @click="handleDelete(tool)"
-          />
-          <el-button
-            link
-            type="primary"
-            :icon="Play"
-            :disabled="!tool.enabled"
-            :aria-label="t('common.test')"
-            @click="openTest(tool)"
-          />
-          <el-switch :model-value="tool.enabled" @change="handleToggle(tool)" />
+        <template v-if="editable" #actions>
+          <McpToolCardActions
+            :tool-label="tool.title || tool.name"
+            :enabled="tool.enabled"
+            @open-test="openTest(tool)"
+            @toggle="handleToggle(tool)"
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="tool-edit-action"
+              :aria-label="
+                t('mcpService.tool.actions.editNamed', { name: tool.title || tool.name })
+              "
+              @click="openEditor(tool.id)"
+            >
+              <Pencil :size="15" :stroke-width="1.75" aria-hidden="true" />
+              {{ t("common.edit") }}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="tool-edit-action text-status-danger hover:text-status-danger"
+              :aria-label="
+                t('mcpService.tool.actions.deleteNamed', { name: tool.title || tool.name })
+              "
+              @click="handleDelete(tool)"
+            >
+              <Trash2 :size="15" :stroke-width="1.75" aria-hidden="true" />
+              {{ t("common.delete") }}
+            </Button>
+          </McpToolCardActions>
         </template>
       </McpToolCatalogCard>
     </div>
 
     <ToolTestDialog
-      v-if="testingTool"
+      v-if="editable && testingTool"
       v-model:visible="testVisible"
       :service-id="props.serviceId"
       :tool="testingTool!"

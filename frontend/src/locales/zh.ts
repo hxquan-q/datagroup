@@ -1852,6 +1852,19 @@ export default {
       clickToConfig: "点击配置表访问范围",
     },
     tool: {
+      actions: {
+        test: "打开草稿测试",
+        testNamed: "打开 {name} 的草稿测试",
+        testDisabled: "此工具在草稿中已停用。启用后才能测试草稿。",
+        draftActivation: "草稿启用状态",
+        toggleNamed: "更改 {name} 的草稿启用状态",
+        editNamed: "编辑草稿工具 {name}",
+        deleteNamed: "删除草稿工具 {name}",
+        configureNamed: "配置 {name} 的执行策略",
+        checking: "正在确认服务编辑权限…",
+        readOnly: "当前为只读查看。编辑及测试草稿需要服务编辑权限。",
+        unconfirmed: "无法确认服务编辑权限，草稿操作暂不可用。可刷新页面重新检查。",
+      },
       card: {
         prebuilt: "预置工具",
         custom: "自定义工具",

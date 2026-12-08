@@ -36,6 +36,7 @@ async function toolCatalog(
     width = mobile ? 390 : 1440,
     height = 900,
     replies = [],
+    aclStatus = 200,
     service: servicePatch = {},
     suffix = "/tools?kind=custom&tool_q=Inventory",
   },
@@ -75,6 +76,9 @@ async function toolCatalog(
       return route.abort();
     }
     if (!url.pathname.startsWith("/v1/")) return route.continue();
+    if (url.pathname === "/v1/acls/MCP_SERVICE/qa-tools") {
+      return route.fulfill({ status: aclStatus, json: [] });
+    }
     const api = "/v1" + base;
     if (url.pathname === api + "/tools") {
       const reply = replies[effects.catalogReads++];
@@ -474,3 +478,122 @@ test(
     checkEffects(effects, 1);
   },
 );
+
+const beforeCardActions = process.env.MCP_TOOL_CARD_ACTIONS_BEFORE === "1";
+const toolTitle = (pattern, name) => pattern.replace("{name}", name);
+
+for (const [width, mobile] of [
+  [1440, false],
+  [1024, false],
+  [390, true],
+]) {
+  test("draft testing is explained and only opens the existing dialog at " + width, async (t) => {
+    const { page, locale, effects } = await toolCatalog(t, {
+      mobile,
+      width,
+      suffix: "/tools",
+      replies: [{ data: { prebuilt: [prebuiltInventory], custom: [customLongTool] } }],
+    });
+    const labels = locale.mcpService.tool;
+    const builtIn = page.getByRole("article", { name: labels.type.LIST_TABLES });
+    await builtIn.waitFor();
+    const testAction = beforeCardActions
+      ? builtIn.getByRole("button", { name: locale.common.test })
+      : builtIn.getByRole("button", {
+          name: toolTitle(labels.actions.testNamed, labels.type.LIST_TABLES),
+        });
+    if (beforeCardActions) {
+      assert.equal(await builtIn.getByRole("switch").getAttribute("aria-label"), null);
+    } else {
+      assert.equal(
+        await builtIn
+          .getByRole("switch", {
+            name: toolTitle(labels.actions.toggleNamed, labels.type.LIST_TABLES),
+          })
+          .count(),
+        1,
+      );
+      assert.match(await testAction.innerText(), new RegExp(labels.actions.test));
+      if (mobile) assert.ok((await testAction.boundingBox()).height >= 40);
+    }
+    await testAction.press("Enter");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText(locale.mcpService.toolTest.draftNotice, { exact: true }).waitFor();
+    assert.equal(effects.protocol.length, 0);
+    assert.equal(effects.writes.length, 0);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByRole("tab", { name: labels.customTitle }).press("Enter");
+    const disabled = page.getByRole("article", { name: customLongTitle });
+    await disabled.waitFor();
+    if (beforeCardActions) {
+      assert.equal(
+        await disabled.getByRole("button", { name: locale.common.test }).isDisabled(),
+        true,
+      );
+      assert.equal(await disabled.getByRole("button", { name: locale.common.edit }).count(), 1);
+    } else {
+      await disabled.getByText(labels.actions.testDisabled, { exact: true }).waitFor();
+      assert.equal(
+        await disabled
+          .getByRole("button", { name: toolTitle(labels.actions.testNamed, customLongTitle) })
+          .count(),
+        0,
+      );
+      assert.equal(
+        await disabled
+          .getByRole("button", { name: toolTitle(labels.actions.editNamed, customLongTitle) })
+          .count(),
+        1,
+      );
+      assert.equal(
+        await disabled
+          .getByRole("button", { name: toolTitle(labels.actions.deleteNamed, customLongTitle) })
+          .count(),
+        1,
+      );
+    }
+    if (shots && !beforeCardActions) {
+      await disabled.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await page.screenshot({
+        path: path.join(shots, "mcp-tool-actions-disabled-" + width + ".png"),
+      });
+    }
+    checkEffects(effects, 1);
+  });
+}
+
+test("a viewer or uncertain access is not offered an EDIT-only test or mutation", async (t) => {
+  for (const aclStatus of [403, 503]) {
+    const { page, locale, effects } = await toolCatalog(t, {
+      mobile: aclStatus === 403,
+      aclStatus,
+      suffix: "/tools",
+      replies: [{ data: { prebuilt: [prebuiltInventory], custom: [customLongTool] } }],
+    });
+    const labels = locale.mcpService.tool;
+    const card = page.getByRole("article", { name: labels.type.LIST_TABLES });
+    await card.waitFor();
+    if (beforeCardActions) {
+      assert.equal(await card.getByRole("button", { name: locale.common.test }).isEnabled(), true);
+      assert.equal(await card.getByRole("switch").count(), 1);
+    } else {
+      await page
+        .getByRole("status")
+        .filter({
+          hasText: aclStatus === 403 ? labels.actions.readOnly : labels.actions.unconfirmed,
+        })
+        .waitFor();
+      assert.equal(await card.getByRole("button").count(), 0);
+      assert.equal(await card.getByRole("switch").count(), 0);
+      assert.equal(await page.getByRole("button", { name: labels.readOnlyPreset }).count(), 0);
+    }
+    await page.getByRole("tab", { name: labels.customTitle }).press("Enter");
+    await page.getByRole("article", { name: customLongTitle }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: labels.addCustom }).count(),
+      beforeCardActions ? 1 : 0,
+    );
+    checkEffects(effects, 1);
+  }
+});

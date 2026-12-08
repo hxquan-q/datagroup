@@ -23,6 +23,7 @@ import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
 import { publishedEndpointReference } from "~/components/mcp-service/clientConnection";
 import { connectionReturnToToolGuide } from "~/components/mcp-service/mcp-tool-discovery-route";
+import { resolveToolDraftAccess } from "~/components/mcp-service/tool-draft-access";
 import { useDetailTabs } from "~/composables/useWorkspaceRoute";
 import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
 import { useRecordVisit } from "~/composables/useRecentVisits";
@@ -49,7 +50,14 @@ const canReadAudit = computed(
 );
 
 const serviceId = route.params.id;
-const { editable: serviceEditable } = useMcpServiceEditAccess(serviceId);
+const { query: editAccessQuery, editable: serviceEditable } = useMcpServiceEditAccess(serviceId);
+const toolDraftAccess = computed(() =>
+  resolveToolDraftAccess(
+    editAccessQuery.data.value,
+    editAccessQuery.isFetching.value,
+    editAccessQuery.isError.value,
+  ),
+);
 const serviceRead = ref<"loading" | "loaded" | "failed" | "inaccessible">("loading");
 let serviceReadController: AbortController | undefined;
 const service = ref<McpServiceVO | null>(null);
@@ -357,6 +365,7 @@ onBeforeUnmount(() => serviceReadController?.abort());
               :service="service"
               :diff="diff"
               :diff-failed="diffFailed"
+              :draft-access="toolDraftAccess"
               @refresh="afterChange"
             />
           </RouterView>

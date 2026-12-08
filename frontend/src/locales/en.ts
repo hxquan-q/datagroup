@@ -1926,6 +1926,20 @@ export default {
       clickToConfig: "Click to configure table access scope",
     },
     tool: {
+      actions: {
+        test: "Open draft test",
+        testNamed: "Open draft test for {name}",
+        testDisabled: "This tool is disabled in the draft. Enable it before testing the draft.",
+        draftActivation: "Draft activation",
+        toggleNamed: "Change draft activation for {name}",
+        editNamed: "Edit draft tool {name}",
+        deleteNamed: "Delete draft tool {name}",
+        configureNamed: "Configure execution policy for {name}",
+        checking: "Checking service edit access…",
+        readOnly: "Read-only view. Draft editing and testing require service Edit access.",
+        unconfirmed:
+          "Service edit access could not be confirmed. Refresh to check it again; draft actions are unavailable.",
+      },
       card: {
         prebuilt: "Built-in",
         custom: "Custom",

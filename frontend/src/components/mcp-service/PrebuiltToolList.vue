@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Play, Settings } from "@lucide/vue";
+import { Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { McpToolVO, SqlPolicy } from "~/api/mcp-tool";
 import { notifyError } from "~/api/http";
 import { updateTool } from "~/api/mcp-tool";
 import McpToolCatalogCard from "./McpToolCatalogCard.vue";
+import McpToolCardActions from "./McpToolCardActions.vue";
+import { Button } from "~/components/ui/button";
 
 const ExecuteSqlConfigDialog = defineAsyncComponent(() => import("./ExecuteSqlConfigDialog.vue"));
 const ToolTestDialog = defineAsyncComponent(() => import("./ToolTestDialog.vue"));
 
 const { t } = useI18n();
 
-const props = defineProps<{ tools: McpToolVO[]; serviceId: string }>();
+const props = defineProps<{ tools: McpToolVO[]; serviceId: string; editable: boolean }>();
 const emit = defineEmits<{ (e: "refresh"): void }>();
 
 const sqlConfigVisible = ref(false);
@@ -53,11 +55,22 @@ function allowedSqlOps(tool: McpToolVO): string[] {
 }
 
 const openTest = (tool: McpToolVO) => {
+  if (!props.editable || !tool.enabled) return;
   testingTool.value = tool;
   testVisible.value = true;
 };
+watch(
+  () => props.editable,
+  (editable) => {
+    if (editable) return;
+    testVisible.value = false;
+    testingTool.value = null;
+    sqlConfigVisible.value = false;
+  },
+);
 
 const handleToggle = async (tool: McpToolVO) => {
+  if (!props.editable) return;
   try {
     if (!tool.enabled && isWriteTool(tool)) {
       await ElMessageBox.confirm(
@@ -70,6 +83,7 @@ const handleToggle = async (tool: McpToolVO) => {
         },
       );
     }
+    if (!props.editable) return;
     await updateTool(props.serviceId, tool.id, {
       tool_type: tool.tool_type,
       enabled: !tool.enabled,
@@ -83,6 +97,7 @@ const handleToggle = async (tool: McpToolVO) => {
 };
 
 const applyReadOnlyPreset = async () => {
+  if (!props.editable) return;
   const targets = props.tools.filter((tool) => isWriteTool(tool) && tool.enabled);
   if (!targets.length) {
     ElMessage.info(t("mcpService.tool.readOnlyAlready"));
@@ -99,6 +114,7 @@ const applyReadOnlyPreset = async () => {
       },
     );
     for (const tool of targets) {
+      if (!props.editable) return;
       await updateTool(props.serviceId, tool.id, { tool_type: tool.tool_type, enabled: false });
     }
     ElMessage.success(t("mcpService.tool.readOnlyPresetDone"));
@@ -150,7 +166,7 @@ const toolTypeLabel = (status: string) => {
     <span class="text-xs text-[var(--ep-text-color-secondary)]">
       {{ t("mcpService.tool.writeEnabledCount", { count: writeToolCount }) }}
     </span>
-    <template #actions>
+    <template v-if="editable" #actions>
       <el-button @click="applyReadOnlyPreset">{{ t("mcpService.tool.readOnlyPreset") }}</el-button>
     </template>
   </ConsoleToolbar>
@@ -191,31 +207,35 @@ const toolTypeLabel = (status: string) => {
             <span>{{ t("mcpService.tool.timeout") }}: {{ tool.config.timeout ?? 30 }}s</span>
           </div>
         </template>
-        <template #actions>
-          <el-button
-            v-if="tool.tool_type === 'EXECUTE_SQL'"
-            link
-            type="primary"
-            :icon="Settings"
-            :aria-label="t('common.config')"
-            @click="sqlConfigVisible = true"
-          />
-          <el-button
-            link
-            type="primary"
-            :icon="Play"
-            :disabled="!tool.enabled"
-            :aria-label="t('common.test')"
-            @click="openTest(tool)"
-          />
-          <el-switch :model-value="tool.enabled" @change="handleToggle(tool)" />
+        <template v-if="editable" #actions>
+          <McpToolCardActions
+            :tool-label="toolTypeLabel(tool.tool_type)"
+            :enabled="tool.enabled"
+            @open-test="openTest(tool)"
+            @toggle="handleToggle(tool)"
+          >
+            <Button
+              v-if="tool.tool_type === 'EXECUTE_SQL'"
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="tool-edit-action"
+              :aria-label="
+                t('mcpService.tool.actions.configureNamed', { name: toolTypeLabel(tool.tool_type) })
+              "
+              @click="sqlConfigVisible = true"
+            >
+              <Settings :size="15" :stroke-width="1.75" aria-hidden="true" />
+              {{ t("mcpService.tool.configExecuteSql") }}
+            </Button>
+          </McpToolCardActions>
         </template>
       </McpToolCatalogCard>
     </div>
   </PageSection>
 
   <ExecuteSqlConfigDialog
-    v-if="sqlConfigVisible"
+    v-if="editable && sqlConfigVisible"
     v-model="sqlConfigVisible"
     :service-id="props.serviceId"
     :tool="tools.find((item) => item.tool_type === 'EXECUTE_SQL')!"
@@ -223,7 +243,7 @@ const toolTypeLabel = (status: string) => {
   />
 
   <ToolTestDialog
-    v-if="testingTool"
+    v-if="editable && testingTool"
     v-model:visible="testVisible"
     :service-id="props.serviceId"
     :tool="testingTool!"
