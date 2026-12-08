@@ -50,8 +50,8 @@ watch(
       scopeSubjects.value = (resp.items || [])
         .filter((s) => s.scope_type === "SUBJECT")
         .map((s) => ({ id: s.reference_id, name: s.reference_name || s.reference_id }));
-    } catch {
-      /* ignore */
+    } catch (error) {
+      notifyError(error, t("mcpService.toolTest.scopeLoadFailed"));
     }
   },
   { immediate: true },

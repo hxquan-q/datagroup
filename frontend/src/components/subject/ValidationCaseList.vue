@@ -538,10 +538,6 @@ onMounted(() => {
   min-width: 0;
 }
 
-.validation-workbench :deep(.el-table) {
-  max-width: 100%;
-}
-
 @media (max-width: 640px) {
   .validation-workbench :deep(.ep-pagination) {
     flex-wrap: wrap;

@@ -105,11 +105,3 @@ defineExpose({
     </el-form-item>
   </el-form>
 </template>
-
-<style scoped>
-.mcp-service-form :deep(.el-form-item__label) {
-  align-items: center;
-  color: var(--ep-text-color-primary);
-  font-weight: 600;
-}
-</style>

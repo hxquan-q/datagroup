@@ -38,7 +38,7 @@ onMounted(async () => {
       }
     }
   } catch {
-    /* ignore */
+    // Display names only; without them the tool card shows the raw data source ID.
   }
 });
 

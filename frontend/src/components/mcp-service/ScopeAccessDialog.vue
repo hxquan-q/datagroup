@@ -231,7 +231,7 @@ const handleConfirm = async () => {
   margin-top: 2px;
 }
 
-.mode-radio :deep(.el-radio__label) {
+.mode-radio :deep(.ep-radio__label) {
   display: none;
 }
 

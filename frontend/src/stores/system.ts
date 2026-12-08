@@ -1,6 +1,8 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { getSystemConfig, type SystemConfig, type DatabaseTypeVO } from "~/api/system";
+import { notifyError } from "~/api/http";
+import { i18n } from "~/plugins/i18n";
 
 export const useSystemStore = defineStore("system", () => {
   // State
@@ -27,7 +29,7 @@ export const useSystemStore = defineStore("system", () => {
       config.value = await getSystemConfig();
     } catch (err) {
       error.value = err instanceof Error ? err.message : "Failed to load config";
-      console.error("Failed to load system config:", err);
+      notifyError(err, i18n.global.t("error.systemConfigLoadFailed"));
     } finally {
       loading.value = false;
     }
