@@ -87,6 +87,7 @@ async function fixture(
     denied = false,
     typed = false,
     qualityDenied = false,
+    runFailure = false,
   } = {},
 ) {
   const context = await browser.newContext({
@@ -108,6 +109,8 @@ async function fixture(
   const writes = [];
   const reads = [];
   const errors = [];
+  let draftMetric = { ...metric };
+  let qualityCase = { ...checkCase };
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", async (route) => {
     const req = route.request();
@@ -178,7 +181,9 @@ async function fixture(
         : send({
             blockers: blocked
               ? [
-                  issue("VALIDATION_FAILED", typed ? "returns-case" : null),
+                  ...(qualityCase.last_status === "PASS"
+                    ? []
+                    : [issue("VALIDATION_FAILED", typed ? "returns-case" : null)]),
                   ...(typed
                     ? [
                         issue("VALIDATION_FAILED", "assembly-case"),
@@ -198,7 +203,7 @@ async function fixture(
       if (qualityDenied) return fail(403);
       return send(
         resultPage([
-          checkCase,
+          qualityCase,
           ...(typed
             ? [
                 {
@@ -218,7 +223,27 @@ async function fixture(
         ]),
       );
     }
-    if (url.pathname === "/v1/subjects/returns/metrics") return send(resultPage([metric]));
+    if (url.pathname === "/v1/subjects/returns/metrics") return send(resultPage([draftMetric]));
+    if (url.pathname === "/v1/metrics/metric-returned" && method === "GET")
+      return send(draftMetric);
+    if (url.pathname === "/v1/metrics/metric-returned" && method === "PUT") {
+      draftMetric = { ...draftMetric, ...req.postDataJSON(), revision: draftMetric.revision + 1 };
+      return send({ id: draftMetric.id });
+    }
+    if (url.pathname === "/v1/validation-cases/returns-case/run" && method === "POST") {
+      if (runFailure) {
+        runFailure = false;
+        return fail(503);
+      }
+      qualityCase = {
+        ...qualityCase,
+        last_status: "PASS",
+        last_message: "Synthetic result now passes",
+        last_metric_revision: draftMetric.revision,
+        last_evidence: { returned_rows: 0, columns: ["rows"] },
+      };
+      return send(qualityCase);
+    }
     if (url.pathname === "/v1/mcp-services") return send(resultPage([]));
     return send(resultPage([]));
   });
@@ -228,6 +253,9 @@ async function fixture(
     reads,
     writes,
     errors,
+    failChecks: () => {
+      sourceFailed = true;
+    },
     allowChecks: () => {
       denied = false;
       sourceFailed = false;
@@ -421,6 +449,133 @@ if (!beforeChanges) {
     await f.open("?mcp_release_subject=returns");
     await page.getByText(copy.qualityUnverified, { exact: true }).waitFor();
     assert.equal(await page.locator("a[href^='/subjects/returns/validation']").count(), 0);
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+if (!beforeChanges) {
+  for (const mobile of [false, true]) {
+    test(`service release → saved correction → manual retry → fresh preflight and focus at ${mobile ? 390 : 1440}px`, async (t) => {
+      const f = await fixture(t, { mobile, typed: true, runFailure: true });
+      const { page, locale } = f;
+      const copy = locale.mcpService.release.workbench;
+      await f.open("?mcp_q=operations&mcp_release_subject=returns");
+      const topic = page.getByRole("button", { name: new RegExp(returns.name) });
+      const exactEvidence = page.getByRole("link", {
+        name: copy.subjectCase.replace("{name}", checkCase.name),
+        exact: true,
+      });
+      await exactEvidence.press("Enter");
+      const drawer = page.getByRole("dialog", { name: checkCase.name, exact: true });
+      await drawer.getByText(checkCase.last_message, { exact: true }).waitFor();
+      await drawer
+        .getByRole("link", { name: locale.validation.recheck.editMetric, exact: true })
+        .press("Enter");
+      await page
+        .getByRole("tab", { name: locale.metric.editor.calculationTab, exact: true })
+        .press("Enter");
+      await page.locator("#metric-field-measure").fill("COUNT(defect_id)");
+      await page.getByRole("button", { name: locale.common.save, exact: true }).press("Enter");
+      await drawer.getByText(locale.validation.recheck.changed, { exact: true }).waitFor();
+      assert.deepEqual(
+        f.writes.map(([method, url]) => [method, url]),
+        [["PUT", "/v1/metrics/metric-returned"]],
+      );
+      assert.equal(JSON.parse(f.writes[0][2]).measure_expression, "COUNT(defect_id)");
+
+      const rerun = drawer.getByRole("button", {
+        name: locale.validation.recheck.runAgain,
+        exact: true,
+      });
+      await rerun.press("Enter");
+      await drawer.getByText("Synthetic access or connection error", { exact: true }).waitFor();
+      await drawer.getByText(checkCase.last_message, { exact: true }).waitFor();
+      await rerun.press("Enter");
+      await drawer.getByText("Synthetic result now passes", { exact: true }).waitFor();
+      const previousReads = f.reads.filter(
+        ([, url]) => url === "/v1/subjects/returns/publish-check",
+      ).length;
+      await drawer.getByRole("link", { name: copy.backToService, exact: true }).press("Enter");
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute("data-release-selected") === "true",
+      );
+      assert.equal(await topic.evaluate((element) => element === document.activeElement), true);
+      assert.equal(new URL(page.url()).hash, "#mcp-release-preflight");
+      assert.equal(new URL(page.url()).searchParams.get("mcp_q"), "operations");
+      assert.ok(
+        f.reads.filter(([, url]) => url === "/v1/subjects/returns/publish-check").length >
+          previousReads,
+      );
+      assert.equal(await exactEvidence.count(), 0);
+      await page
+        .getByText(locale.mcpService.release.blockers.replace("{count}", "4"), { exact: true })
+        .waitFor();
+      await page.getByText("Fixture release", { exact: true }).waitFor();
+      await capture(page, `recheck-${mobile ? 390 : 1440}`);
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        true,
+      );
+      assert.deepEqual(
+        f.writes.map(([method, url]) => [method, url]),
+        [
+          ["PUT", "/v1/metrics/metric-returned"],
+          ["POST", "/v1/validation-cases/returns-case/run"],
+          ["POST", "/v1/validation-cases/returns-case/run"],
+        ],
+      );
+      assert.deepEqual(f.errors, []);
+    });
+  }
+
+  test("cached report becomes a read-only snapshot after refresh fails, and explicit retry restores scope", async (t) => {
+    const f = await fixture(t, { typed: true });
+    const { page, locale } = f;
+    const copy = locale.mcpService.release.workbench;
+    const evidence = page.getByRole("link", {
+      name: copy.subjectCase.replace("{name}", checkCase.name),
+      exact: true,
+    });
+    await f.open("?mcp_release_subject=returns");
+    await evidence.waitFor();
+    f.failChecks();
+    await page.getByRole("button", { name: copy.refresh, exact: true }).press("Enter");
+    await page.getByText(copy.previous, { exact: true }).waitFor();
+    await page.getByRole("button", { name: new RegExp(returns.name) }).waitFor();
+    assert.equal(await evidence.count(), 0);
+    assert.equal(
+      await page
+        .getByRole("button", { name: locale.mcpService.release.publishNew, exact: true })
+        .isDisabled(),
+      true,
+    );
+    f.allowChecks();
+    await page.getByRole("button", { name: copy.retry, exact: true }).press("Enter");
+    await evidence.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("mcp_release_subject"), "returns");
+    assert.deepEqual(f.writes, []);
+  });
+
+  test("viewer can read stable versions and refresh but cannot publish, roll back or change live status", async (t) => {
+    const f = await fixture(t, { viewer: true, typed: true });
+    const { page, locale } = f;
+    const copy = locale.mcpService.release.workbench;
+    await f.open();
+    await page.getByText(copy.noEdit, { exact: true }).waitFor();
+    await page.getByText("Prior release", { exact: true }).waitFor();
+    for (const name of [
+      locale.common.rollback,
+      locale.mcpService.disable,
+      locale.mcpService.release.publishNew,
+    ]) {
+      assert.equal(await page.getByRole("button", { name, exact: true }).count(), 0);
+    }
+    const recent = f.reads.length;
+    await page.getByRole("button", { name: copy.refresh, exact: true }).press("Enter");
+    await page
+      .getByRole("link", { name: copy.subjectCase.replace("{name}", checkCase.name), exact: true })
+      .waitFor();
+    assert.ok(f.reads.length > recent);
     assert.deepEqual(f.writes, []);
   });
 }

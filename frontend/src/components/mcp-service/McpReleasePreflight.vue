@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, nextTick, watch } from "vue";
 import { ChevronDown, RefreshCw } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import McpReleaseSubjectQuality from "./McpReleaseSubjectQuality.vue";
+import { MCP_RELEASE_QUALITY_ANCHOR } from "./mcp-release-quality-route";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
@@ -53,6 +54,33 @@ const selectedSubject = computed(() => {
   if (wanted === "none") return;
   return props.report?.subjects.find((subject) => subject.id === wanted)?.id ?? firstSubject.value;
 });
+const actionable = computed(() => Boolean(props.report) && !props.checking && !props.failed);
+let restoredService = "";
+watch(
+  [
+    () => route.hash,
+    () => props.serviceId,
+    () => props.pending,
+    () => props.checking,
+    () => props.report,
+  ],
+  async ([hash, service, pending, checking]) => {
+    if (hash !== MCP_RELEASE_QUALITY_ANCHOR) {
+      restoredService = "";
+      return;
+    }
+    if (pending || checking || restoredService === service) return;
+    await nextTick();
+    if (route.hash !== MCP_RELEASE_QUALITY_ANCHOR || props.serviceId !== service) return;
+    const panel = document.getElementById(MCP_RELEASE_QUALITY_ANCHOR.slice(1));
+    const target = panel?.querySelector<HTMLElement>("[data-release-selected='true']") ?? panel;
+    if (target) {
+      target.focus();
+      restoredService = service;
+    }
+  },
+  { immediate: true, flush: "post" },
+);
 function selectSubject(id: string, open: boolean) {
   if (!open && selectedSubject.value !== id) return;
   void router.replace({ query: { ...route.query, mcp_release_subject: open ? id : "none" } });
@@ -79,7 +107,12 @@ const serviceAction = (line: ReleaseIssueLine) =>
 </script>
 
 <template>
-  <WorkSurface :title="t('mcpService.release.checkTitle')" :description="txt('subtitle')">
+  <WorkSurface
+    :id="MCP_RELEASE_QUALITY_ANCHOR.slice(1)"
+    tabindex="-1"
+    :title="t('mcpService.release.checkTitle')"
+    :description="txt('subtitle')"
+  >
     <template #actions>
       <Button
         type="button"
@@ -121,7 +154,10 @@ const serviceAction = (line: ReleaseIssueLine) =>
                 :open="subject.id === selectedSubject"
                 @update:open="selectSubject(subject.id, $event)"
               >
-                <CollapsibleTrigger class="release-group-trigger">
+                <CollapsibleTrigger
+                  class="release-group-trigger"
+                  :data-release-selected="subject.id === selectedSubject"
+                >
                   <ChevronDown class="release-group-chevron size-4" aria-hidden="true" />
                   <span class="release-group-name">{{ subject.name }}</span>
                   <StatusBadge :tone="subjectStatus(subject).tone">{{
@@ -146,12 +182,12 @@ const serviceAction = (line: ReleaseIssueLine) =>
                       </template>
                     </ul>
                     <McpReleaseSubjectQuality
-                      v-if="preflightQualityGroups(subject.check).length"
+                      v-if="actionable && preflightQualityGroups(subject.check).length"
                       :key="subject.id"
                       :service-id="serviceId"
                       :subject="subject"
                     />
-                    <div class="release-group-links">
+                    <div v-if="actionable" class="release-group-links">
                       <RouterLink :to="`${subjectPath(subject)}/impact`" class="surface-link">
                         {{ txt("subjectImpact") }}
                       </RouterLink>

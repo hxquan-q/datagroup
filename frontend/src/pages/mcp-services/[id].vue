@@ -22,6 +22,7 @@ import { listPrompts } from "~/api/mcp-prompt";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
 import { useDetailTabs } from "~/composables/useWorkspaceRoute";
+import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
 import { useRecordVisit } from "~/composables/useRecentVisits";
 import { countDraftChanges } from "~/composables/useSubjectWorkbench";
 import { formatDateTime } from "~/composables/datetime";
@@ -46,6 +47,7 @@ const canReadAudit = computed(
 );
 
 const serviceId = route.params.id;
+const { editable: serviceEditable } = useMcpServiceEditAccess(serviceId);
 const loading = ref(false);
 const service = ref<McpServiceVO | null>(null);
 useRecordVisit("mcp-service", serviceId, () => service.value?.name);
@@ -206,6 +208,7 @@ const afterChange = () => {
 };
 
 const handleDisable = async () => {
+  if (!serviceEditable.value || statusChanging.value) return;
   try {
     await ElMessageBox.confirm(
       t("mcpService.disableConfirmMsg"),
@@ -219,6 +222,7 @@ const handleDisable = async () => {
   } catch {
     return;
   }
+  if (!serviceEditable.value || statusChanging.value) return;
   statusChanging.value = true;
   try {
     await disableMcpService(serviceId);
@@ -232,6 +236,7 @@ const handleDisable = async () => {
 };
 
 const handleEnable = async () => {
+  if (!serviceEditable.value || statusChanging.value) return;
   statusChanging.value = true;
   try {
     await enableMcpService(serviceId);
@@ -264,7 +269,7 @@ onMounted(refreshAll);
         <HeaderFacts :items="headerFacts" />
       </template>
 
-      <template #actions>
+      <template v-if="serviceEditable" #actions>
         <el-button
           v-if="service?.status === 'PUBLISHED'"
           round
