@@ -3,6 +3,7 @@ package com.dati.mcp.domain.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dati.db.analysis.SqlAnalyzer;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -123,6 +124,26 @@ class TimeWindowEnforcerTest {
         var parsed = SqlAnalyzer.parse(
             "SELECT * FROM t_barcode WHERE FType = ? AND FCreateTime BETWEEN ? AND ?");
         assertThat(TimeWindowEnforcer.check(parsed.statements(), List.of("O'Reilly", "2025-01-01", "2025-12-01"), RULES))
+            .hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Accepts aliased bounds bound as LocalDateTime parameters within the limit")
+    void acceptsLocalDateTimeBounds() {
+        var parsed = SqlAnalyzer.parse(
+            "SELECT COUNT(*) FROM app.t_barcode f WHERE f.FCreateTime >= ? AND f.FCreateTime < ?");
+        assertThat(TimeWindowEnforcer.checkSelect(parsed.statements().get(0),
+            List.of(LocalDateTime.of(2025, 9, 1, 0, 0), LocalDateTime.of(2025, 9, 2, 0, 0)), RULES))
+            .isEmpty();
+    }
+
+    @Test
+    @DisplayName("Rejects LocalDateTime parameter ranges wider than the limit")
+    void rejectsWideLocalDateTimeBounds() {
+        var parsed = SqlAnalyzer.parse(
+            "SELECT COUNT(*) FROM app.t_barcode f WHERE f.FCreateTime >= ? AND f.FCreateTime < ?");
+        assertThat(TimeWindowEnforcer.checkSelect(parsed.statements().get(0),
+            List.of(LocalDateTime.of(2025, 1, 1, 0, 0), LocalDateTime.of(2025, 9, 1, 0, 0)), RULES))
             .hasSize(1);
     }
 

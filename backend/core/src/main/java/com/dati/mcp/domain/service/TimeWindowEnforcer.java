@@ -275,6 +275,10 @@ public final class TimeWindowEnforcer {
             Integer index = placeholder.getIndex();
             if (index != null && index >= 1 && index <= params.size()) {
                 Object value = params.get(index - 1);
+                Long temporal = temporalEpochSeconds(value);
+                if (temporal != null) {
+                    return temporal;
+                }
                 if (value != null && !(value instanceof Number) && !(value instanceof Boolean)) {
                     text = value.toString();
                 }
@@ -305,6 +309,11 @@ public final class TimeWindowEnforcer {
             return null;
         }
         return null;
+    }
+
+    /** Epoch seconds (wall clock read as UTC) for a LocalDateTime bind value, or null for other values. */
+    private static Long temporalEpochSeconds(Object value) {
+        return value instanceof LocalDateTime dateTime ? dateTime.toEpochSecond(java.time.ZoneOffset.UTC) : null;
     }
 
     /** Builds the rejection message for violations. */
