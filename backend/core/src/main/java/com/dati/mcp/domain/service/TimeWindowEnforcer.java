@@ -21,6 +21,7 @@ import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.util.TablesNamesFinder;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -36,6 +37,9 @@ import java.util.function.Predicate;
 public final class TimeWindowEnforcer {
 
     private static final BigDecimal MAX_UNIX_TIMESTAMP = BigDecimal.valueOf(32_536_771_199L);
+    private static final int WALL = 2;
+    private static final int EPOCH = 4;
+    private static final int[] BASES = {WALL, EPOCH};
 
     public record Rule(String tableName, String timeColumn, Integer maxRangeDays) {
     }
@@ -124,8 +128,35 @@ public final class TimeWindowEnforcer {
     private static boolean bounded(long[] filter, Integer maxRangeDays, boolean requireKnownWidth) {
         if (filter[0] != 1 || filter[1] != 1) return false;
         if (maxRangeDays == null) return true;
-        if (filter[2] == Long.MIN_VALUE || filter[3] == Long.MIN_VALUE) return !requireKnownWidth;
-        return filter[3] - filter[2] <= maxRangeDays * 86_400L;
+        Long width = knownWidth(filter);
+        if (width == null) return !requireKnownWidth;
+        return width <= maxRangeDays * 86_400L;
+    }
+
+    /** Narrowest range in seconds among the bases with both bounds known, or null when no basis has both. */
+    private static Long knownWidth(long[] filter) {
+        Long width = null;
+        for (int basis : BASES) {
+            if (filter[basis] != Long.MIN_VALUE && filter[basis + 1] != Long.MIN_VALUE) {
+                long candidate = filter[basis + 1] - filter[basis];
+                width = width == null ? candidate : Math.min(width, candidate);
+            }
+        }
+        return width;
+    }
+
+    /** Narrows the known bounds of one basis: the highest lower bound and the lowest upper bound win. */
+    private static void tighten(long[] filter, int basis, Long lower, Long upper) {
+        if (lower != null) {
+            filter[basis] = filter[basis] == Long.MIN_VALUE ? lower : Math.max(filter[basis], lower);
+        }
+        if (upper != null) {
+            filter[basis + 1] = filter[basis + 1] == Long.MIN_VALUE ? upper : Math.min(filter[basis + 1], upper);
+        }
+    }
+
+    private static Long known(long value) {
+        return value == Long.MIN_VALUE ? null : value;
     }
 
     private static void collectWheres(Statement statement, List<Expression> out) {
@@ -173,43 +204,33 @@ public final class TimeWindowEnforcer {
 
     private static boolean hasBoundedFilter(List<Expression> wheres, Rule rule, List<?> params) {
         String timeColumn = rule.timeColumn();
-        boolean hasLower = false;
-        boolean hasUpper = false;
-        long lowerSec = Long.MIN_VALUE;
-        long upperSec = Long.MIN_VALUE;
+        long[] combined = emptyFilter();
         for (Expression where : wheres) {
             long[] found = scan(where, expression -> isTimeColumn(expression, timeColumn), params);
-            if (found[0] == 1) {
-                hasLower = true;
-                if (found[2] != Long.MIN_VALUE) {
-                    lowerSec = lowerSec == Long.MIN_VALUE ? found[2] : Math.max(lowerSec, found[2]);
-                }
-            }
-            if (found[1] == 1) {
-                hasUpper = true;
-                if (found[3] != Long.MIN_VALUE) {
-                    upperSec = upperSec == Long.MIN_VALUE ? found[3] : Math.min(upperSec, found[3]);
-                }
+            combined[0] |= found[0];
+            combined[1] |= found[1];
+            for (int basis : BASES) {
+                tighten(combined, basis, known(found[basis]), known(found[basis + 1]));
             }
         }
-        if (!hasLower || !hasUpper) {
-            return false;
-        }
-        if (rule.maxRangeDays() == null || lowerSec == Long.MIN_VALUE || upperSec == Long.MIN_VALUE) {
-            return true;
-        }
-        long days = (upperSec - lowerSec) / 86400;
-        return days <= rule.maxRangeDays();
+        return bounded(combined, rule.maxRangeDays(), false);
     }
 
     /**
      * Scans an expression tree for comparisons on the time column.
-     * Returns [hasLower(1/0), hasUpper(1/0), lowerEpochSecOrMIN, upperEpochSecOrMIN].
+     * Returns [hasLower(1/0), hasUpper(1/0), wallLower, wallUpper, epochLower, epochUpper], where the wall
+     * basis holds date/datetime values read as UTC, the epoch basis holds UNIX_TIMESTAMP seconds, and
+     * Long.MIN_VALUE marks an unknown bound. The two bases are measured separately because a wall-clock
+     * literal and an epoch second only line up in a UTC session.
      */
     private static long[] scan(Expression expr, Predicate<Expression> timeColumn, List<?> params) {
-        long[] result = {0, 0, Long.MIN_VALUE, Long.MIN_VALUE};
+        long[] result = emptyFilter();
         scanInto(expr, timeColumn, result, params);
         return result;
+    }
+
+    private static long[] emptyFilter() {
+        return new long[]{0, 0, Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE};
     }
 
     private static void scanInto(Expression expr, Predicate<Expression> timeColumn, long[] result, List<?> params) {
@@ -220,18 +241,13 @@ public final class TimeWindowEnforcer {
             Expression epochColumn = unixTimestampArgument(cmp.getLeftExpression());
             if (timeColumn.test(epochColumn != null ? epochColumn : cmp.getLeftExpression())) {
                 String op = cmp.getStringExpression();
-                Long literal = epochColumn != null ? epochSeconds(cmp.getRightExpression(), params)
-                    : literalEpochSeconds(cmp.getRightExpression(), params);
-                if (">=".equals(op) || ">".equals(op)) {
-                    result[0] = 1;
-                    if (literal != null) {
-                        result[2] = result[2] == Long.MIN_VALUE ? literal : Math.max(result[2], literal);
-                    }
-                } else if ("<=".equals(op) || "<".equals(op)) {
-                    result[1] = 1;
-                    if (literal != null) {
-                        result[3] = result[3] == Long.MIN_VALUE ? literal : Math.min(result[3], literal);
-                    }
+                boolean lower = ">=".equals(op) || ">".equals(op);
+                boolean upper = "<=".equals(op) || "<".equals(op);
+                if (lower || upper) {
+                    Long bound = epochColumn != null ? epochSeconds(cmp.getRightExpression(), params, upper)
+                        : literalEpochSeconds(cmp.getRightExpression(), params);
+                    result[lower ? 0 : 1] = 1;
+                    tighten(result, epochColumn != null ? EPOCH : WALL, lower ? bound : null, upper ? bound : null);
                 }
             }
         } else if (expr instanceof net.sf.jsqlparser.expression.operators.relational.Between between) {
@@ -242,16 +258,11 @@ public final class TimeWindowEnforcer {
             if (timeColumn.test(epochColumn != null ? epochColumn : between.getLeftExpression())) {
                 result[0] = 1;
                 result[1] = 1;
-                Long lo = epochColumn != null ? epochSeconds(between.getBetweenExpressionStart(), params)
+                Long lo = epochColumn != null ? epochSeconds(between.getBetweenExpressionStart(), params, false)
                     : literalEpochSeconds(between.getBetweenExpressionStart(), params);
-                Long hi = epochColumn != null ? epochSeconds(between.getBetweenExpressionEnd(), params)
+                Long hi = epochColumn != null ? epochSeconds(between.getBetweenExpressionEnd(), params, true)
                     : literalEpochSeconds(between.getBetweenExpressionEnd(), params);
-                if (lo != null) {
-                    result[2] = lo;
-                }
-                if (hi != null) {
-                    result[3] = hi;
-                }
+                tighten(result, epochColumn != null ? EPOCH : WALL, lo, hi);
             }
         }
         if (expr instanceof net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList<?> parens) {
@@ -332,9 +343,10 @@ public final class TimeWindowEnforcer {
 
     /**
      * Whole epoch seconds for a numeric constant or numeric bind value inside the range UNIX_TIMESTAMP can
-     * return (0 to 32536771199), or null for anything else.
+     * return (0 to 32536771199), or null for anything else. Fractions round outward: down for a lower
+     * bound, up for an upper bound, so the measured range never undercounts.
      */
-    private static Long epochSeconds(Expression expr, List<?> params) {
+    private static Long epochSeconds(Expression expr, List<?> params, boolean upper) {
         String text = null;
         if (expr instanceof LongValue value) {
             text = value.getStringValue();
@@ -351,7 +363,10 @@ public final class TimeWindowEnforcer {
         }
         try {
             BigDecimal seconds = new BigDecimal(text);
-            return seconds.signum() < 0 || seconds.compareTo(MAX_UNIX_TIMESTAMP) > 0 ? null : seconds.longValue();
+            if (seconds.signum() < 0 || seconds.compareTo(MAX_UNIX_TIMESTAMP) > 0) {
+                return null;
+            }
+            return seconds.setScale(0, upper ? RoundingMode.CEILING : RoundingMode.FLOOR).longValueExact();
         } catch (NumberFormatException e) {
             return null;
         }

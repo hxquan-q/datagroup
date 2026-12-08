@@ -193,6 +193,32 @@ class TimeWindowEnforcerTest {
         assertThat(checkSelect(sql, List.of(Double.NaN, Double.POSITIVE_INFINITY))).hasSize(1);
     }
 
+    @Test
+    @DisplayName("Keeps the tightest bounds when a wider BETWEEN follows a narrow range")
+    void keepsTightestBoundsAcrossBetween() {
+        assertThat(checkSelect("SELECT * FROM t_barcode WHERE FCreateTime >= '2025-09-01' AND FCreateTime < '2025-09-02'"
+            + " AND FCreateTime BETWEEN '2025-01-01' AND '2025-09-01'", List.of())).isEmpty();
+        assertThat(checkSelect("SELECT * FROM t_barcode WHERE FCreateTime >= '2025-09-01' AND FCreateTime < '2025-09-02'"
+            + " AND UNIX_TIMESTAMP(FCreateTime) BETWEEN 1735660800 AND 1756656000", List.of())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Rejects ranges whose bounds mix wall-clock literals and epoch seconds")
+    void rejectsMixedTimeBases() {
+        assertThat(checkSelect(
+            "SELECT * FROM t_barcode WHERE FCreateTime >= '2025-09-01' AND UNIX_TIMESTAMP(FCreateTime) < 1756742400",
+            List.of())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Counts fractional epoch bounds toward the range width")
+    void countsFractionalEpochBounds() {
+        String sql = "SELECT COUNT(*) FROM t_barcode f WHERE UNIX_TIMESTAMP(f.FCreateTime) >= ? AND UNIX_TIMESTAMP(f.FCreateTime) < ?";
+        assertThat(checkSelect(sql, List.of(new BigDecimal("1756656000"), new BigDecimal("1759334400")))).isEmpty();
+        assertThat(checkSelect(sql, List.of(new BigDecimal("1756656000"), new BigDecimal("1759334400.5")))).hasSize(1);
+        assertThat(checkSelect(sql, List.of(new BigDecimal("1756655999.5"), new BigDecimal("1759334400")))).hasSize(1);
+    }
+
     private static List<TimeWindowEnforcer.Violation> checkSelect(String sql, List<?> params) {
         return TimeWindowEnforcer.checkSelect(SqlAnalyzer.parse(sql).statements().get(0), params, RULES);
     }
