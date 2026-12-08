@@ -409,8 +409,13 @@ class QueryMetricExecutorTest {
         var binder = new ToolParameterBinder();
         try {
             var bound = binder.bind(com.dati.mcp.domain.model.param.QueryMetricArgs.class, args);
-            executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
-                bound, List.of(), List.of(fpyMetric())));
+            var result = (MetricExecution) executor.execute(new ToolExecutionContext(
+                "svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(), bound, List.of(), List.of(fpyMetric())));
+            assertThat(result.metric().grain()).isEqualTo("day");
+            assertThat(result.timeGrain()).isEqualTo("week");
+            var payload = com.dati.common.JsonUtils.parseJson(com.dati.common.JsonUtils.toJson(result));
+            assertThat(payload.path("time_grain").asText()).isEqualTo("week");
+            assertThat(payload.path("metric").path("grain").asText()).isEqualTo("day");
         } finally {
             binder.close();
         }
@@ -440,8 +445,10 @@ class QueryMetricExecutorTest {
         when(parameterizedSqlExecutor.execute(any())).thenReturn(new SqlExecution("SELECT", List.of(), List.of()));
         var query = new QueryMetricArgs("fpy", Map.of("start_time", "2026-01-01", "end_time", "2026-02-01"),
             List.of(), grain, null, null);
-        executor.execute(new ToolExecutionContext("svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
-            query, List.of(), List.of(fpyMetric())));
+        var result = (MetricExecution) executor.execute(new ToolExecutionContext(
+            "svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(), query, List.of(), List.of(fpyMetric())));
+        assertThat(result.metric().grain()).isEqualTo("day");
+        assertThat(result.timeGrain()).isEqualTo(grain);
         assertThat(capturedTemplate()).contains(bucket + " AS bucket_start", "GROUP BY " + bucket,
             "ORDER BY bucket_start ASC", "LIMIT 1001");
     }
