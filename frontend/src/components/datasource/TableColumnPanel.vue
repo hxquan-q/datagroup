@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Search } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
-import { computed, ref, useTemplateRef, watch } from "vue";
+import type { InputInstance } from "element-plus";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { TableColumnVO } from "~/api/column";
 import { normalizeError } from "~/api/http";
@@ -27,7 +28,10 @@ const columnsQuery = useTableColumns(
   () => props.datasourceId,
   () => props.table.id,
 );
-const metadataDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("metadata");
+const metadataDialog = useTemplateRef<{
+  open: (column: TableColumnVO, session: number) => void;
+}>("metadata");
+const columnSearch = useTemplateRef<InputInstance>("columnSearch");
 const valuesDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("values");
 
 const sectionQuery = useQueryField("section");
@@ -92,14 +96,63 @@ watch(filteredColumns, (list) => {
   if (page.value > lastPage) page.value = lastPage;
 });
 
-function refreshColumns() {
-  return queryClient.invalidateQueries({
-    queryKey: tableInfoKeys.table(props.datasourceId, props.table.id),
+type MetadataTarget = { datasourceId: string; tableId: string; session: number };
+let session = 0;
+let metadataReturn:
+  | (MetadataTarget & {
+      columnId: string | undefined;
+      opener: Element | null;
+      closed: boolean;
+      refreshed: boolean;
+    })
+  | undefined;
+
+function restoreMetadataFocus() {
+  const target = metadataReturn;
+  if (!target?.closed || !target.refreshed) return;
+  metadataReturn = undefined;
+  if (
+    target.datasourceId !== props.datasourceId ||
+    target.tableId !== props.table.id ||
+    !target.columnId ||
+    pagedColumns.value.some((column) => column.id === target.columnId)
+  ) {
+    return;
+  }
+
+  // The default dialog focus return is correct while the original row survives.
+  // If it vanished, only move focus that was lost or left on its recycled element.
+  const active = document.activeElement;
+  if (active === document.body || active === target.opener) columnSearch.value?.focus();
+}
+
+async function refreshColumns(target: MetadataTarget) {
+  await queryClient.invalidateQueries({
+    queryKey: tableInfoKeys.table(target.datasourceId, target.tableId),
   });
+  await nextTick();
+  if (metadataReturn?.session !== target.session) return;
+  metadataReturn.refreshed = true;
+  restoreMetadataFocus();
+}
+
+function metadataClosed(closedSession: number) {
+  if (metadataReturn?.session !== closedSession) return;
+  metadataReturn.closed = true;
+  restoreMetadataFocus();
 }
 
 function openMetadata(column: TableColumnVO) {
-  metadataDialog.value?.open(column);
+  metadataReturn = {
+    datasourceId: props.datasourceId,
+    tableId: props.table.id,
+    session: ++session,
+    columnId: column.id,
+    opener: document.activeElement,
+    closed: false,
+    refreshed: false,
+  };
+  metadataDialog.value?.open(column, session);
 }
 
 function openValues(column: TableColumnVO) {
@@ -146,6 +199,7 @@ function openValues(column: TableColumnVO) {
 
     <div class="workbench-row panel-toolbar">
       <el-input
+        ref="columnSearch"
         v-model="keyword"
         class="panel-search"
         :placeholder="t('column.searchPlaceholder')"
@@ -194,6 +248,7 @@ function openValues(column: TableColumnVO) {
       :table-id="table.id"
       :table-name="qualifiedName"
       @saved="refreshColumns"
+      @closed="metadataClosed"
     />
     <ColumnValuesDialog ref="values" :datasource-id="datasourceId" :table-id="table.id" />
   </section>

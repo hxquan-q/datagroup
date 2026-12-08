@@ -13,10 +13,14 @@ const props = defineProps<{
   tableId: string;
   tableName: string;
 }>();
-const emit = defineEmits<{ saved: [] }>();
+const emit = defineEmits<{
+  saved: [target: { datasourceId: string; tableId: string; session: number }];
+  closed: [session: number];
+}>();
 const { t } = useI18n();
 const visible = ref(false);
 const saving = ref(false);
+let openedSession = 0;
 const column = ref<(TableColumnVO & { aliases: string[] }) | null>(null);
 const detailContext = ref<{ datasourceName: string; tableName: string }>();
 const facts = computed<InfoListItem[]>(() => [
@@ -43,7 +47,8 @@ const facts = computed<InfoListItem[]>(() => [
   },
 ]);
 
-function open(target: TableColumnVO) {
+function open(target: TableColumnVO, session: number) {
+  openedSession = session;
   detailContext.value = { datasourceName: props.datasourceName, tableName: props.tableName };
   column.value = { ...target, aliases: [...(target.aliases ?? [])] };
   visible.value = true;
@@ -51,12 +56,14 @@ function open(target: TableColumnVO) {
 
 async function save() {
   if (!column.value) return;
+  const { datasourceId, tableId } = props;
+  const session = openedSession;
   saving.value = true;
   try {
-    await saveColumnMetadata(props.datasourceId, props.tableId, column.value);
+    await saveColumnMetadata(datasourceId, tableId, column.value);
     ElMessage.success(t("common.saveSuccess"));
     visible.value = false;
-    emit("saved");
+    emit("saved", { datasourceId, tableId, session });
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
@@ -68,7 +75,12 @@ defineExpose({ open });
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="t('column.editTitle')" width="600px">
+  <el-dialog
+    v-model="visible"
+    :title="t('column.editTitle')"
+    width="600px"
+    @closed="emit('closed', openedSession)"
+  >
     <template v-if="column">
       <InfoList class="mb-4" :items="facts" />
       <el-form :model="column" label-width="120px">
