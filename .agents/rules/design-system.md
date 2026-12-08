@@ -176,7 +176,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 - Table surfaces are flat neutral panels with a 1px border and `12px` radius. Do not box a table inside another card.
 - Tables use quiet light-gray headers, horizontal row separators, compact action links, and no zebra striping.
 - Desktop: `14px` table body, data and field rows `40px` (`--table-row-min`), clickable list rows and single-row toolbars `44px` (`--list-row-height`), controls `30px / 26px`. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
-- Tables load with `v-loading`; cards and panels with `Skeleton`. Empty states use `Empty` (`components/ui/empty`) with contextual copy and at most one action that fixes the state.
+- Tables load with `v-loading`; cards and panels with `Skeleton`. A view-level empty state — a tab body or a collection grid — uses `Empty` (`components/ui/empty`) with contextual copy and at most one action that fixes the state; a single line inside a panel keeps `.surface-empty`.
 
 ### 6.5 Detail pages
 

@@ -23,6 +23,9 @@ import OntologyEditorDrawer from "~/components/subject/OntologyEditorDrawer.vue"
 import OntologyTemplateDrawer from "~/components/subject/OntologyTemplateDrawer.vue";
 import { tableRelationLabel } from "~/components/subject/conceptGraphLogic";
 import { useConcepts } from "~/components/subject/useConcepts";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
@@ -217,7 +220,11 @@ async function remove(kind: "concept" | "relation", id: string) {
         {{ t("ontology.loadFailed") }}
       </div>
       <el-skeleton v-if="loading && !concepts.length" :rows="4" animated />
-      <el-empty v-else-if="!concepts.length" :description="t('ontology.empty')" />
+      <Empty v-else-if="!concepts.length" class="py-6">
+        <EmptyHeader>
+          <EmptyDescription>{{ t("ontology.empty") }}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
 
       <template v-else>
         <div class="flex flex-wrap items-center justify-between gap-2">
