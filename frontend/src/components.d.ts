@@ -164,6 +164,7 @@ declare module 'vue' {
     TableListResult: typeof import('./components/mcp-service/tool-test/results/TableListResult.vue')['default']
     TableMetadataDialog: typeof import('./components/datasource/TableMetadataDialog.vue')['default']
     TableMetadataResult: typeof import('./components/mcp-service/tool-test/results/TableMetadataResult.vue')['default']
+    TableRelationEditor: typeof import('./components/subject/TableRelationEditor.vue')['default']
     TableRelationGraph: typeof import('./components/subject/TableRelationGraph.vue')['default']
     TableRelationList: typeof import('./components/subject/TableRelationList.vue')['default']
     TableSelectionQueue: typeof import('./components/common/TableSelectionQueue.vue')['default']

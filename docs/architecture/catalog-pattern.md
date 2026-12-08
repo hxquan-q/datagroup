@@ -13,3 +13,10 @@
 - 关联表搜索与分页使用 `table_q`、`table_page` 和 `table_size`，不覆盖主题目录的参数。只有确认主题 EDIT 权限后显示添加或移除。
 - 选表侧遵循 [Reka Dialog](https://reka-ui.com/docs/components/dialog) 焦点及键盘行为，复用数据源导入的选择队列。候选只读取当前 schema 中尚未关联的已导入表，按表 ID 保留跨 schema 的选择；同名表不会合并。
 - 关联按现有单表 API 顺序请求，不把多次请求描述成事务。服务端确认已关联的项不重复发送。遇到未确认的失败即停止，刷新已提交的列表和计数，保留未完成的选择。无论添加或移除，都不修改源数据库记录。
+
+## 表关系编辑
+
+- 事实表和维表按独立端点组织：表名使用 schema 限定，切换一侧只清空该侧字段，字段读请求按主题和表 ID 分开且可取消。
+- 新建关系只允许选择已同步字段；编辑已保存的关系不能改表，保留未改的已存字段。基数显示从事实到维度的业务含义，预览不声称执行数据库查询。
+- 表和图都能定位关系；有主题 EDIT 权限才可编辑、删除或确认建议。表格和图的读错分开处理。编辑失败时保留草稿。
+- 对话框使用 [Reka Dialog](https://reka-ui.com/docs/components/dialog)，选择器沿用 [Element Plus Select](https://element-plus.org/en-US/component/select.html)。选择框展开时先用 Escape 关闭其选项，关闭后再用 Escape 退出表单并恢复焦点；手机保存操作固定在可视区。
