@@ -22,6 +22,8 @@ async function fixture(
     holdExtract = false,
     rejectExtract = false,
     seedBack = false,
+    holdSave = false,
+    failAlphaSaveOnce = false,
   } = {},
 ) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -32,11 +34,16 @@ async function fixture(
   const delivered = Promise.withResolvers();
   const extractStarted = Promise.withResolvers();
   const releaseExtract = Promise.withResolvers();
+  const saveStarted = Promise.withResolvers();
+  const releaseSave = Promise.withResolvers();
+  const savedValues = new Map();
+  const saveTargets = [];
   const extractions = [];
   const extractedTables = new Set();
   t.after(async () => {
     release.resolve();
     releaseExtract.resolve();
+    releaseSave.resolve();
     await context.close();
   });
   const calls = [];
@@ -92,7 +99,24 @@ async function fixture(
       return json({ id: column });
     }
     if (req.method() === "PUT") {
-      writes.push({ table, body: req.postDataJSON() });
+      const body = req.postDataJSON();
+      writes.push({ table, body });
+      saveTargets.push({ table, column });
+      const firstAlpha =
+        table === "alpha" && writes.filter((entry) => entry.table === "alpha").length === 1;
+      if (firstAlpha && holdSave) {
+        saveStarted.resolve();
+        await releaseSave.promise;
+      }
+      if (firstAlpha && failAlphaSaveOnce)
+        return route.fulfill({
+          status: 409,
+          json: { message: "Alpha value changes were refused" },
+        });
+      savedValues.set(
+        table,
+        body.values.map((row, index) => ({ ...row, id: row.id || `saved-${index}` })),
+      );
       return json({ id: column });
     }
     const query = {
@@ -104,6 +128,7 @@ async function fixture(
     calls.push(query);
     const data = {
       data: [
+        ...(savedValues.get(table) ?? []),
         {
           id: table,
           value: `${table}-${query.keyword || (extractedTables.has(table) ? "extracted" : "all")}-${query.page}`,
@@ -190,6 +215,41 @@ async function fixture(
       () => new Promise((resolve) => setTimeout(() => requestAnimationFrame(resolve), 400)),
     );
   }
+  const settle = () =>
+    page.evaluate(
+      () => new Promise((resolve) => setTimeout(() => requestAnimationFrame(resolve), 400)),
+    );
+  async function finishSave() {
+    const response = page.waitForResponse(
+      (r) =>
+        r.request().method() === "PUT" &&
+        new URL(r.url()).pathname.endsWith("/alpha-status-id/values"),
+    );
+    releaseSave.resolve();
+    await response;
+    await settle();
+  }
+  async function stage(table, value) {
+    const editor = dialog(table);
+    await editor.getByRole("button", { name: en.column.manualAdd, exact: true }).click();
+    const draft = editor.getByPlaceholder(en.column.enterValue);
+    await draft.fill(value);
+    await draft.press("Enter");
+    await editor.getByText(value, { exact: true }).waitFor();
+  }
+  const saveButton = (table) =>
+    dialog(table).getByRole("button", { name: en.common.save, exact: true });
+  async function startAlphaSave() {
+    await open("alpha");
+    await dialog("alpha").getByText("alpha-all-1", { exact: true }).waitFor();
+    await stage("alpha", "Alpha-ready");
+    await saveButton("alpha").click();
+    await saveStarted.promise;
+  }
+  async function closeAlphaDuringSave() {
+    await page.keyboard.press("Escape");
+    await dialog("alpha").waitFor({ state: "hidden" });
+  }
   if (seedBack) {
     await manage.waitFor();
     // Seed a same-document history entry, then select Alpha in the actual directory.
@@ -204,7 +264,13 @@ async function fixture(
     extractions,
     extractStarted,
     finishExtraction,
+    finishSave,
     overwriteWarning,
+    startAlphaSave,
+    closeAlphaDuringSave,
+    saveButton,
+    saveTargets,
+    stage,
     dialog,
     dismiss,
     finishSlow,
@@ -408,4 +474,125 @@ test("an explicitly confirmed current overwrite still queries the original field
   await page.getByText(en.column.extractSuccess, { exact: true }).waitFor();
   await dialog("alpha").getByText("alpha-extracted-1", { exact: true }).waitFor();
   assert.deepEqual(extractions, [{ table: "alpha", column: "alpha-status-id", overwrite: "true" }]);
+});
+
+test("Alpha's pending save never locks or closes Beta's new editor", async (t) => {
+  const {
+    closeAlphaDuringSave,
+    dialog,
+    finishSave,
+    open,
+    page,
+    saveButton,
+    saveTargets,
+    stage,
+    startAlphaSave,
+    switchToBeta,
+    writes,
+  } = await fixture(t, { holdSave: true });
+  await startAlphaSave();
+  await closeAlphaDuringSave();
+  await switchToBeta();
+  await open("beta");
+  const beta = dialog("beta");
+  await beta.getByText("beta-all-1", { exact: true }).waitFor();
+  const betaCanSave = await saveButton("beta").isEnabled();
+  if (betaCanSave) await stage("beta", "Beta-ready");
+  await finishSave();
+  assert.deepEqual(
+    {
+      betaCanSave,
+      betaRemainsOpen: await beta.isVisible(),
+      alphaFeedback: await page.getByText(en.common.saveSuccess, { exact: true }).count(),
+    },
+    { betaCanSave: true, betaRemainsOpen: true, alphaFeedback: 0 },
+  );
+  await beta.getByText("Beta-ready", { exact: true }).waitFor();
+  await saveButton("beta").click();
+  await beta.waitFor({ state: "hidden" });
+  assert.deepEqual(saveTargets, [
+    { table: "alpha", column: "alpha-status-id" },
+    { table: "beta", column: "beta-status-id" },
+  ]);
+  assert.deepEqual(
+    writes.map(({ body }) => body.values[0].value),
+    ["Alpha-ready", "Beta-ready"],
+  );
+});
+
+test("an Alpha save error is not reported in Beta and does not block Beta's current save", async (t) => {
+  const {
+    closeAlphaDuringSave,
+    dialog,
+    finishSave,
+    open,
+    page,
+    saveButton,
+    stage,
+    startAlphaSave,
+    switchToBeta,
+    writes,
+  } = await fixture(t, { holdSave: true, failAlphaSaveOnce: true });
+  await startAlphaSave();
+  await closeAlphaDuringSave();
+  await switchToBeta();
+  await open("beta");
+  await dialog("beta").getByText("beta-all-1", { exact: true }).waitFor();
+  await finishSave();
+  assert.equal(
+    await page.getByText("Alpha value changes were refused", { exact: true }).count(),
+    0,
+  );
+  await stage("beta", "Beta-retry");
+  await saveButton("beta").click();
+  await dialog("beta").waitFor({ state: "hidden" });
+  assert.deepEqual(
+    writes.map(({ table }) => table),
+    ["alpha", "beta"],
+  );
+});
+
+test("reopening the same field waits out its write but does not inherit the previous save completion", async (t) => {
+  const {
+    closeAlphaDuringSave,
+    dialog,
+    dismiss,
+    finishSave,
+    open,
+    page,
+    saveButton,
+    startAlphaSave,
+    writes,
+  } = await fixture(t, { holdSave: true });
+  await startAlphaSave();
+  await closeAlphaDuringSave();
+  await open("alpha");
+  const alpha = dialog("alpha");
+  await alpha.getByText("alpha-all-1", { exact: true }).waitFor();
+  assert.equal(await saveButton("alpha").isEnabled(), false);
+  await finishSave();
+  assert.equal(await alpha.isVisible(), true);
+  assert.equal(await saveButton("alpha").isEnabled(), true);
+  assert.equal(await page.getByText(en.common.saveSuccess, { exact: true }).count(), 0);
+  assert.equal(writes.length, 1);
+  await dismiss("alpha");
+  await open("alpha");
+  await alpha.getByText("Alpha-ready", { exact: true }).waitFor();
+});
+
+test("a current refusal retains the payload for a successful keyboard retry on the same column", async (t) => {
+  const { dialog, finishSave, page, saveButton, saveTargets, startAlphaSave, writes } =
+    await fixture(t, { holdSave: true, failAlphaSaveOnce: true });
+  await startAlphaSave();
+  await finishSave();
+  await page.getByText("Alpha value changes were refused", { exact: true }).waitFor();
+  await dialog("alpha").getByText("Alpha-ready", { exact: true }).waitFor();
+  assert.equal(await saveButton("alpha").isEnabled(), true);
+  await saveButton("alpha").press("Enter");
+  await dialog("alpha").waitFor({ state: "hidden" });
+  assert.deepEqual(saveTargets, [
+    { table: "alpha", column: "alpha-status-id" },
+    { table: "alpha", column: "alpha-status-id" },
+  ]);
+  assert.deepEqual(writes[0].body, writes[1].body);
 });

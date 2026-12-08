@@ -46,13 +46,15 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   const extractDialogVisible = ref(false);
   const draftValue = ref<EditableColumnValue | null>(null);
   const pendingExtractions = reactive(new Set<string>());
+  const pendingSaves = reactive(new Set<string>());
   const targetKey = (source: string, table: string, column: string) =>
     JSON.stringify([source, table, column]);
-  const extractingValues = computed(() => {
+  const currentTarget = computed(() => {
     const column = currentColumn.value?.id;
-    return Boolean(column && pendingExtractions.has(targetKey(datasourceId(), tableId(), column)));
+    return column ? targetKey(datasourceId(), tableId(), column) : "";
   });
-  const savingValues = ref(false);
+  const extractingValues = computed(() => pendingExtractions.has(currentTarget.value));
+  const savingValues = computed(() => pendingSaves.has(currentTarget.value));
   let editorVersion = 0;
   let activeValuesLookup: AbortController | undefined;
   let searchDebounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -397,32 +399,39 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const handleSaveValues = async () => {
-    if (!currentColumn.value?.id || savingValues.value) return;
+    const session = captureValuesSession();
+    if (!session || pendingSaves.has(session.key)) return;
     if (hasDraftRow.value) {
       ElMessage.warning(t("column.finishDraftBeforeSave"));
       focusDraftValueInput();
       return;
     }
 
+    const changedValues = [...dirtyValueMap.value.values(), ...createdValues.value].map(
+      cloneEditableValue,
+    );
+    const deletedIds = [...pendingDeletedIds.value];
+    pendingSaves.add(session.key);
     try {
-      savingValues.value = true;
-      const changedValues = [...Array.from(dirtyValueMap.value.values()), ...createdValues.value];
       await saveColumnValues(
-        datasourceId(),
-        tableId(),
-        currentColumn.value.id,
+        session.source,
+        session.table,
+        session.column,
         changedValues,
-        Array.from(pendingDeletedIds.value),
+        deletedIds,
       );
-
-      ElMessage.success(t("common.saveSuccess"));
-      valuesDialogVisible.value = false;
-      resetValueDialogState();
+      if (session.isCurrent()) {
+        ElMessage.success(t("common.saveSuccess"));
+        valuesDialogVisible.value = false;
+        resetValueDialogState();
+      }
     } catch (error) {
-      console.error("Failed to save column values:", error);
-      notifyError(error, t("common.operationFailed"));
+      if (session.isCurrent()) {
+        console.error("Failed to save column values:", error);
+        notifyError(error, t("common.operationFailed"));
+      }
     } finally {
-      savingValues.value = false;
+      pendingSaves.delete(session.key);
     }
   };
 
