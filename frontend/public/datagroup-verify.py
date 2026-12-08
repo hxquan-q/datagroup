@@ -117,6 +117,7 @@ def verify(args):
     info = result.get("serverInfo")
     caps = result.get("capabilities")
     if not (result.get("protocolVersion") == PROTOCOL and isinstance(info, dict)
+            and isinstance(info.get("name"), str) and info["name"].strip()
             and info.get("version") == "v%d" % args.version and isinstance(caps, dict)):
         raise VerificationError("Handshake protocol or published version does not match.")
     print("2/3 API key accepted. Published service: %s v%d." % (args.service, args.version))
@@ -132,7 +133,8 @@ def verify(args):
     names = set()
     for tool in tools:
         if not (isinstance(tool, dict) and isinstance(tool.get("name"), str) and tool["name"].strip()
-                and isinstance(tool.get("inputSchema"), dict) and tool["name"] not in names):
+                and isinstance(tool.get("inputSchema"), dict) and tool["inputSchema"].get("type") == "object"
+                and tool["name"] not in names):
             raise VerificationError("Malformed tool metadata in the published catalog.")
         names.add(tool["name"])
     if bool(names) != isinstance(caps.get("tools"), dict):

@@ -44,8 +44,16 @@ def endpoint(case):
                 if is_hello:
                     result.update(protocolVersion="2025-11-25", capabilities={"tools": {}},
                                   serverInfo={"name": "Quality", "version": "v3"})
+                    if case == "bad-handshake":
+                        result["serverInfo"].pop("name")
+                    if case == "empty":
+                        result["capabilities"] = {}
                 else:
                     result["tools"] = [{"name": "inspect_metric", "inputSchema": {"type": "object"}}]
+                    if case == "empty":
+                        result["tools"] = []
+                    if case == "bad-schema":
+                        result["tools"][0]["inputSchema"] = {}
                     if case == "incomplete":
                         result["nextCursor"] = "another-page"
                     if case == "invalid-tools":
@@ -93,8 +101,8 @@ class PublishedVerifierTest(unittest.TestCase):
 
     def test_refuses_incomplete_untrusted_ambiguous_or_stale_evidence(self):
         for case, count in [("anonymous", 1), ("redirect", 1), ("denied", 2),
-                            ("wrong-service", 2), ("wrong-id", 2), ("old-server", 2),
-                            ("rpc-error", 2), ("invalid-tools", 4), ("republished", 4),
+                            ("wrong-service", 2), ("wrong-id", 2), ("old-server", 2), ("bad-handshake", 2),
+                            ("rpc-error", 2), ("invalid-tools", 4), ("bad-schema", 4), ("republished", 4),
                             ("incomplete", 4)]:
             with self.subTest(case=case), endpoint(case) as (url, calls):
                 result = run(url)
@@ -103,6 +111,14 @@ class PublishedVerifierTest(unittest.TestCase):
                 self.assertNotIn(KEY, result.stdout + result.stderr)
                 self.assertEqual(len(calls), count)
                 self.assertNotIn("tools/call", [c[2] for c in calls])
+
+    def test_empty_published_catalog_is_distinct_from_transport_or_auth_failure(self):
+        with endpoint("empty") as (url, _):
+            result = run(url)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("0 tools", result.stdout)
+            self.assertIn("names present: none", result.stdout)
+            self.assertNotEqual(run(url, "--require-tool", "inspect_metric").returncode, 0)
 
     def test_missing_expected_tool_fails_without_query(self):
         with endpoint("ok") as (url, calls):
