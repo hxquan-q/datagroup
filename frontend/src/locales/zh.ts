@@ -1516,6 +1516,7 @@ export default {
       resultHint:
         "PASS 表示密钥、已发布版本和工具目录核验通过。不执行 SQL，也不验证指标值或行权限；结果不会回传到控制台。",
       copyEndpoint: "复制服务端点",
+      copyFailedManual: "未能自动复制。请选中显示的文本，再手动复制。",
       copyConfig: "复制 MCP 配置",
       publishBeforeUse: "服务尚未发布。请先发布并确认外部访问地址，再复制接入配置。",
       enableBeforeUse: "服务已停用。启用后才能使用接入配置。",

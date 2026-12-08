@@ -10,6 +10,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { clients, clientConfig, resolveConnection, tokenEnv } from "./clientConnection";
 import { publishedVerification } from "./publishedVerification";
+import McpCopyFeedback from "./McpCopyFeedback.vue";
 
 const props = defineProps<{
   service: McpServiceVO | null;
@@ -31,6 +32,13 @@ const view = ref<string>("configure");
 const originId = useId();
 const headingId = useId();
 const externalOrigin = ref("");
+type CopyTarget = "endpoint" | "config" | "command";
+const copyFeedback = ref<{ target: CopyTarget; state: "copied" | "failed" } | null>(null);
+function onCopyResult(target: CopyTarget, success: boolean) {
+  copyFeedback.value = { target, state: success ? "copied" : "failed" };
+}
+const feedbackFor = (target: CopyTarget) =>
+  copyFeedback.value?.target === target ? copyFeedback.value.state : null;
 const views = computed(() => [
   { key: "configure", label: t("mcpService.accessConfig.configureTab") },
   { key: "verify", label: t("mcpService.accessConfig.verifyTab") },
@@ -51,6 +59,7 @@ const active = computed(
 const clientTabs = clients.map(({ key, label }) => ({ key, label }));
 const connection = computed(() => resolveConnection(props.service, externalOrigin.value));
 const snippet = computed(() => clientConfig(connection.value, active.value.key));
+watch([connection, selected, view], () => (copyFeedback.value = null));
 const needsOrigin = computed(
   () =>
     props.service?.status === "PUBLISHED" &&
@@ -202,8 +211,11 @@ const blockedMessage = computed(() => {
                 <CopyButton
                   :text="connection.url"
                   :label="t('mcpService.accessConfig.copyEndpoint')"
+                  inline-feedback
+                  @result="onCopyResult('endpoint', $event)"
                 />
               </div>
+              <McpCopyFeedback :state="feedbackFor('endpoint')" />
             </section>
 
             <section v-if="view === 'configure'" class="access-stack gap-2">
@@ -223,7 +235,13 @@ const blockedMessage = computed(() => {
                 <div class="access-file">
                   <div class="access-row access-file-heading">
                     <code>{{ active.file }}</code>
-                    <CopyButton :text="snippet" :label="t('mcpService.accessConfig.copyConfig')" />
+                    <CopyButton
+                      :text="snippet"
+                      :label="t('mcpService.accessConfig.copyConfig')"
+                      inline-feedback
+                      @result="onCopyResult('config', $event)"
+                    />
+                    <McpCopyFeedback :state="feedbackFor('config')" />
                   </div>
                   <pre tabindex="0" class="access-code"><code>{{ snippet }}</code></pre>
                 </div>
@@ -277,7 +295,10 @@ const blockedMessage = computed(() => {
                       <CopyButton
                         :text="verification.command"
                         :label="t('mcpService.accessConfig.copyCommand')"
+                        inline-feedback
+                        @result="onCopyResult('command', $event)"
                       />
+                      <McpCopyFeedback :state="feedbackFor('command')" />
                     </div>
                     <pre
                       tabindex="0"

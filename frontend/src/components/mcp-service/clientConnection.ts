@@ -25,12 +25,24 @@ type Connection =
   | { state: "ready"; url: string; code: string };
 
 function trustedTransport(raw: string): URL | undefined {
-  // MCP service endpoints have no query parameters or userinfo. Never export a credential in a URL.
-  if (!/^https?:\/\//i.test(raw) || /[\\\s?#]/.test(raw)) return;
+  // An export must identify an explicit transport without credentials or ambiguous URL rewriting.
+  if (typeof raw !== "string") return;
+  const match = /^https?:\/\/([^/]+)(\/.*)?$/i.exec(raw);
+  if (!match || /[\\\s?#]/.test(raw)) return;
+  if (
+    Array.from(raw).some(
+      (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+    )
+  )
+    return;
+  const [, authority, pathname = "/"] = match;
+  if (!authority || /[@%]/.test(authority) || authority.endsWith(":")) return;
+  if (pathname.includes("${") || /%(?![a-f\d]{2})/i.test(pathname)) return;
+
   try {
     const url = new URL(raw);
-    if (url.username || url.password) return;
-    const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+    if (url.username || url.password || url.port === "0" || url.pathname !== pathname) return;
+    const loopback = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(authority);
     if (url.protocol === "https:" || (url.protocol === "http:" && loopback)) return url;
   } catch {
     // A partial URL while typing is not an exportable connection.
@@ -42,6 +54,7 @@ export function resolveConnection(service: Service | null, externalOrigin = ""):
   if (service?.status === "DISABLED") return { state: "disabled" };
   if (
     service?.status !== "PUBLISHED" ||
+    typeof service.code !== "string" ||
     !/^[a-z0-9]([a-z0-9_-]{0,62}[a-z0-9])?$/.test(service.code)
   ) {
     return { state: "unavailable" };
@@ -56,6 +69,13 @@ export function resolveConnection(service: Service | null, externalOrigin = ""):
     url = new URL(path, base);
   }
   return url ? { state: "ready", url: url.href, code: service.code } : { state: "unavailable" };
+}
+
+export function publishedEndpointReference(service: Service | null): string | undefined {
+  if (!service) return;
+  const connection = resolveConnection(service);
+  if (connection.state === "ready") return connection.url;
+  if (connection.state === "needsOrigin") return service.endpoint_path;
 }
 
 export function clientConfig(connection: Connection, client: Client): string {

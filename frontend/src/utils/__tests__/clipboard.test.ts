@@ -10,6 +10,7 @@ describe("copyToClipboard", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     Object.defineProperty(globalThis, "navigator", {
       value: originalNavigator,
       configurable: true,
@@ -50,7 +51,6 @@ describe("copyToClipboard", () => {
 
     const execCommandMock = vi.fn().mockReturnValue(true);
     const appendChildMock = vi.fn();
-    const removeChildMock = vi.fn();
     const mockTextarea = {
       value: "",
       setAttribute: vi.fn(),
@@ -58,6 +58,7 @@ describe("copyToClipboard", () => {
       focus: vi.fn(),
       select: vi.fn(),
       setSelectionRange: vi.fn(),
+      remove: vi.fn(),
     };
 
     Object.defineProperty(globalThis, "document", {
@@ -65,7 +66,6 @@ describe("copyToClipboard", () => {
         createElement: vi.fn().mockReturnValue(mockTextarea),
         body: {
           appendChild: appendChildMock,
-          removeChild: removeChildMock,
         },
         execCommand: execCommandMock,
       },
@@ -78,7 +78,7 @@ describe("copyToClipboard", () => {
     expect(mockTextarea.value).toBe("endpoint url");
     expect(appendChildMock).toHaveBeenCalledWith(mockTextarea);
     expect(execCommandMock).toHaveBeenCalledWith("copy");
-    expect(removeChildMock).toHaveBeenCalledWith(mockTextarea);
+    expect(mockTextarea.remove).toHaveBeenCalledOnce();
   });
 
   it("should fallback to document.execCommand when navigator.clipboard.writeText throws", async () => {
@@ -91,7 +91,6 @@ describe("copyToClipboard", () => {
 
     const execCommandMock = vi.fn().mockReturnValue(true);
     const appendChildMock = vi.fn();
-    const removeChildMock = vi.fn();
     const mockTextarea = {
       value: "",
       setAttribute: vi.fn(),
@@ -99,6 +98,7 @@ describe("copyToClipboard", () => {
       focus: vi.fn(),
       select: vi.fn(),
       setSelectionRange: vi.fn(),
+      remove: vi.fn(),
     };
 
     Object.defineProperty(globalThis, "document", {
@@ -106,7 +106,6 @@ describe("copyToClipboard", () => {
         createElement: vi.fn().mockReturnValue(mockTextarea),
         body: {
           appendChild: appendChildMock,
-          removeChild: removeChildMock,
         },
         execCommand: execCommandMock,
       },
@@ -135,6 +134,7 @@ describe("copyToClipboard", () => {
       focus: vi.fn(),
       select: vi.fn(),
       setSelectionRange: vi.fn(),
+      remove: vi.fn(),
     };
 
     Object.defineProperty(globalThis, "document", {
@@ -142,7 +142,6 @@ describe("copyToClipboard", () => {
         createElement: vi.fn().mockReturnValue(mockTextarea),
         body: {
           appendChild: vi.fn(),
-          removeChild: vi.fn(),
         },
         execCommand: execCommandMock,
       },
@@ -152,5 +151,35 @@ describe("copyToClipboard", () => {
 
     const result = await copyToClipboard("test");
     expect(result).toBe(false);
+  });
+
+  it("removes the temporary field and restores focus if fallback copying throws", async () => {
+    class Focusable {
+      isConnected = true;
+      focus = vi.fn();
+    }
+    const previousFocus = new Focusable();
+    vi.stubGlobal("HTMLElement", Focusable);
+    vi.stubGlobal("navigator", {});
+    const textarea = {
+      value: "",
+      setAttribute: vi.fn(),
+      style: {},
+      focus: vi.fn(),
+      select: vi.fn(),
+      setSelectionRange: vi.fn(),
+      remove: vi.fn(),
+    };
+    vi.stubGlobal("document", {
+      activeElement: previousFocus,
+      createElement: vi.fn().mockReturnValue(textarea),
+      body: { appendChild: vi.fn() },
+      execCommand: vi.fn(() => {
+        throw new Error("Clipboard not allowed");
+      }),
+    });
+    expect(await copyToClipboard("test")).toBe(false);
+    expect(textarea.remove).toHaveBeenCalledOnce();
+    expect(previousFocus.focus).toHaveBeenCalledWith({ preventScroll: true });
   });
 });

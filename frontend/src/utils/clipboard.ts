@@ -24,8 +24,9 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 
   // 2. Fallback to document.execCommand('copy') for non-secure context (e.g. HTTP deployment)
   if (typeof document !== "undefined" && typeof document.createElement === "function") {
+    const textarea = document.createElement("textarea");
+    const previousFocus = document.activeElement;
     try {
-      const textarea = document.createElement("textarea");
       textarea.value = text;
       textarea.setAttribute("readonly", "");
       textarea.setAttribute("aria-hidden", "true");
@@ -40,12 +41,14 @@ export async function copyToClipboard(text: string): Promise<boolean> {
       textarea.select();
       textarea.setSelectionRange(0, textarea.value.length);
 
-      const successful = document.execCommand("copy");
-      document.body.removeChild(textarea);
-
-      return successful;
+      return document.execCommand("copy");
     } catch {
       return false;
+    } finally {
+      textarea.remove();
+      if (previousFocus && previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
     }
   }
 
