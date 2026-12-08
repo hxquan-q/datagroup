@@ -81,7 +81,7 @@ final class StructuredMetricSqlBuilder {
 
     static boolean hasTimeWindow(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
         return metric.timeField() != null && !metric.timeField().isBlank() && !hasWindowConflict(metric)
-            && (hasBound(arguments.get(START_TIME)) || hasBound(arguments.get(END_TIME)));
+            && (arguments.get(START_TIME) != null || arguments.get(END_TIME) != null);
     }
 
     static void applyTimeWindow(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Map<String, Object> arguments,
@@ -96,17 +96,13 @@ final class StructuredMetricSqlBuilder {
         Map<String, Object> supplied = trend ? query.arguments() : arguments;
         Object startValue = supplied.get(START_TIME);
         Object endValue = supplied.get(END_TIME);
-        LocalDateTime start = trend || hasBound(startValue) ? windowBound(startValue, START_TIME, zone, timestamp) : null;
-        LocalDateTime end = trend || hasBound(endValue) ? windowBound(endValue, END_TIME, zone, timestamp) : null;
+        LocalDateTime start = trend || startValue != null ? windowBound(startValue, START_TIME, zone, timestamp) : null;
+        LocalDateTime end = trend || endValue != null ? windowBound(endValue, END_TIME, zone, timestamp) : null;
         if (start != null && end != null && !start.isBefore(end)) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID, "start_time must be before end_time");
         }
         if (start != null) arguments.put(START_TIME, timestamp ? epochSeconds(start) : start);
         if (end != null) arguments.put(END_TIME, timestamp ? epochSeconds(end) : end);
-    }
-
-    private static boolean hasBound(Object value) {
-        return value != null && !(value instanceof String text && text.isEmpty());
     }
 
     private static BigDecimal epochSeconds(LocalDateTime utc) {
@@ -150,7 +146,7 @@ final class StructuredMetricSqlBuilder {
     }
 
     private static LocalDateTime windowBound(Object value, String field, ZoneId zone, boolean timestamp) {
-        if (value == null || value instanceof String blank && blank.isBlank()) {
+        if (value == null) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID, field + " is required; pass start_time (inclusive) "
                 + "and end_time (exclusive), for example 2026-05-01 and 2026-06-01 for May 2026");
         }
