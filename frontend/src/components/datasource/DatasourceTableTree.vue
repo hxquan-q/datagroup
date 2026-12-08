@@ -66,6 +66,12 @@ const visibleGroups = computed(() => {
 const matchCount = computed(() =>
   visibleGroups.value.reduce((sum, group) => sum + group.tables.length, 0),
 );
+// Filtering the picker narrows the options, not the table currently open.
+const mobileSelection = computed(() =>
+  visibleGroups.value.some((group) => group.tables.some((table) => table.id === props.active))
+    ? (props.active ?? "")
+    : "",
+);
 
 const rows = computed<TreeRow[]>(() =>
   visibleGroups.value.flatMap((group, groupIndex) => {
@@ -231,7 +237,7 @@ watch(keyword, () => {
 function selectFromMobile(event: Event) {
   const select = event.target as HTMLSelectElement;
   const tableId = select.value;
-  select.value = props.active ?? "";
+  select.value = mobileSelection.value;
   if (tableId) emit("select", tableId);
 }
 </script>
@@ -319,8 +325,9 @@ function selectFromMobile(event: Event) {
 
     <label class="mobile-tree">
       <span>{{ t("tableInfo.selectTable") }}</span>
-      <select :value="active" @change="selectFromMobile">
-        <optgroup v-for="group in groups" :key="group.schema" :label="group.schema">
+      <select :value="mobileSelection" :disabled="!matchCount" @change="selectFromMobile">
+        <option value="" disabled>{{ t("tableInfo.selectTable") }}</option>
+        <optgroup v-for="group in visibleGroups" :key="group.schema" :label="group.schema">
           <option v-for="table in group.tables" :key="table.id" :value="table.id">
             {{ table.name }}
           </option>
@@ -463,10 +470,16 @@ function selectFromMobile(event: Event) {
 }
 
 @media (width < 768px) {
-  .tree-head,
-  .tree-scroll,
-  .tree-empty {
+  .tree-head {
+    padding: 10px 12px 0;
+  }
+
+  .tree-scroll {
     display: none;
+  }
+
+  .tree-empty {
+    padding: 4px 12px 0;
   }
 
   .mobile-tree {
