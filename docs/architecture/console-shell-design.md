@@ -16,3 +16,12 @@
 1. 数据源、主题和 MCP 列表统一使用 `ListPageShell` + `DataTableShell`：筛选、数量、刷新、唯一主操作应落到同一工具栏；首次加载、空数据、筛选空结果、加载失败分别显示。
 2. 按 `DetailPageShell` / `WorkspaceColumns` 逐组整合详情的只读事实、编辑与发布；纵向边界统一，不新增套卡、裸颜色或自造浮层。
 3. 复杂表单沿用指标编辑器的分区、未保存提示与错误字段定位；React 风格组件拷贝前先检查项目已有 Vue 实现。窄宽以 390px 实测，不仅依据断点推测。
+
+## 已落地的目录模式：数据源
+
+- 主操作放页标题（新建），真实服务端搜索、视图方式和刷新留在表格工具栏。搜索与分页写入 URL；详情使用原生链接并携带目录参数。后台刷新不盖住上一批数据；换筛选或翻页时不把旧行当成新结果。
+- 加载、未建源、筛选无匹配、请求失败独立展示。失败提供重试；同一查询刷新失败时显示未更新提示并保留上次结果。结果脚注显示当前条目范围，越界页由真实总数恢复。
+- 桌面保留 Element Plus Table 和分页。手机使用有独立标签与操作菜单的列表，只显示名称、ID、类型、已导入表数和关键描述；修改、授权、打开表、删除由同一个 Reka 菜单提供。
+- 可复用 `ListToolbar` 和 `DataTableShell` 的 `catalog` 模式与 `CollectionFeedback`，下一步移植到主题和 MCP 服务列表。只复用视觉结构和状态，筛选项与列必须跟随各自的现有 API。
+
+参考 [Element Plus Table](https://element-plus.org/en-US/component/table)、[Pagination](https://element-plus.org/en-US/component/pagination) 和 [shadcn-vue Empty](https://www.shadcn-vue.com/docs/components/empty) 的职责边界，继续使用本地组件与已有主题令牌。

@@ -226,6 +226,8 @@ export default {
     },
   },
   common: {
+    clearSearch: "清除搜索",
+    tableRange: "第 {first}–{last} 项，共 {total} 项",
     loading: "加载中...",
     noPermission: "没有权限执行此操作",
     // 通用操作
@@ -354,6 +356,19 @@ export default {
   },
 
   datasource: {
+    catalog: {
+      listLabel: "数据源目录",
+      rowActions: "{name} 的操作",
+      importedTables: "已导入表",
+      tableCount: "{count} 张已导入表",
+      loading: "正在加载数据源",
+      loadFailed: "无法加载数据源",
+      loadFailedHint: "此时不能确认目录是否为空。可以重新加载当前筛选条件。",
+      retry: "重新加载",
+      searchHint: "没有找到与「{query}」匹配的名称或 ID。",
+      emptyHint: "接入业务数据库后，可在数据源详情中导入需要的表。",
+      stale: "刷新失败。下方保留上一次成功加载的数据。",
+    },
     // 页面标题
     title: "数据源管理",
     subtitle: "管理和配置数据源连接",
