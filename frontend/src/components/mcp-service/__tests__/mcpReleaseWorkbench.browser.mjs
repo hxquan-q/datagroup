@@ -1,0 +1,311 @@
+// Serve a production Vite build on loopback before running this fixture.
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import en from "../../../locales/en.ts";
+import zh from "../../../locales/zh.ts";
+
+const origin = new URL(process.env.MCP_RELEASE_ORIGIN || "http://127.0.0.1:5173");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+const beforeChanges = Boolean(process.env.MCP_RELEASE_BEFORE);
+const shots = process.env.MCP_RELEASE_SHOTS;
+let browser;
+const service = {
+  id: "multi",
+  code: "multi-release",
+  name: "Multi-subject manufacturing agent",
+  status: "PUBLISHED",
+  active_version_number: 7,
+  endpoint_path: "/multi-release/mcp",
+};
+const assembly = {
+  id: "assembly",
+  name: "Assembly production across multiple workshops",
+  datasource_id: "factory",
+  datasource_name: "Operations warehouse",
+};
+const returns = {
+  id: "returns",
+  name: "Returns quality",
+  datasource_id: "factory",
+  datasource_name: "Operations warehouse",
+};
+const metric = {
+  id: "metric-returned",
+  subject_id: "returns",
+  name: "Returned units",
+  code: "returned_qty",
+  data_source_id: "factory",
+  revision: 3,
+  fact_schema: "prod",
+  fact_table_name: "returns",
+  time_field: "received_at",
+  measure_expression: "COUNT(*)",
+};
+const checkCase = {
+  id: "returns-case",
+  subject_id: "returns",
+  name: "Count matches plan",
+  metric_id: metric.id,
+  question: "Count returned units",
+  enabled: true,
+  assertion_type: "ROW_COUNT",
+  last_status: "FAIL",
+  last_message: "Synthetic count did not match",
+  last_run_at: "2026-12-08T09:00:00Z",
+  last_metric_revision: 3,
+  last_evidence: { returned_rows: 2, columns: ["rows"], sample_rows: [[2]] },
+};
+const resultPage = (data) => ({
+  data,
+  total: data.length,
+  total_pages: data.length ? 1 : 0,
+  page: 1,
+  size: 100,
+});
+const issue = (code, resource_id = null) => ({
+  code,
+  resource_id,
+  message: "Same server message does not identify a subject or case",
+});
+
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.MCP_RELEASE_CHROMIUM });
+  if (shots) await mkdir(shots, { recursive: true });
+});
+after(() => browser?.close());
+
+async function fixture(
+  t,
+  { mobile = false, viewer = false, sourceFailed = false, blocked = true, denied = false } = {},
+) {
+  const context = await browser.newContext({
+    viewport: { width: mobile ? 390 : 1440, height: mobile ? 844 : 900 },
+    colorScheme: mobile ? "dark" : "light",
+    reducedMotion: "reduce",
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  const locale = mobile ? zh : en;
+  page.setDefaultTimeout(12000);
+  await page.addInitScript(
+    (lang) => {
+      localStorage.setItem("locale", lang);
+      localStorage.setItem("access_token", "synthetic-fixture");
+    },
+    mobile ? "zh" : "en",
+  );
+  const writes = [];
+  const reads = [];
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const method = req.method();
+    if (url.origin !== origin.origin) return route.abort();
+    if (!url.pathname.startsWith("/v1/")) return route.continue();
+    const send = (data) => route.fulfill({ json: data });
+    const fail = (status) =>
+      route.fulfill({ status, json: { message: "Synthetic access or connection error" } });
+    if (method !== "GET" && method !== "HEAD") writes.push([method, url.pathname, req.postData()]);
+    else reads.push([method, url.pathname]);
+    if (url.pathname === "/v1/auth/me") return send({ id: "test", name: "Tester" });
+    if (url.pathname === "/v1/mcp-services/multi") return send(service);
+    if (url.pathname === "/v1/mcp-services/multi/diff")
+      return send({
+        has_changes: true,
+        active_version_number: 7,
+        modified_components: ["METRICS"],
+        modified_metrics: ["returned_qty"],
+        added_metrics: [],
+      });
+    if (url.pathname === "/v1/mcp-services/multi/snapshots")
+      return send([
+        {
+          id: "s7",
+          service_id: "multi",
+          version_number: 7,
+          release_note: "Fixture release",
+          created_at: "2026-12-06T02:00:00Z",
+        },
+        {
+          id: "s6",
+          service_id: "multi",
+          version_number: 6,
+          release_note: "Prior release",
+          created_at: "2026-12-02T02:00:00Z",
+        },
+      ]);
+    if (url.pathname === "/v1/mcp-services/multi/data-scope") {
+      if (sourceFailed) return fail(503);
+      return send({
+        items: [
+          { scope_type: "SUBJECT", reference_id: assembly.id, reference_name: assembly.name },
+          { scope_type: "SUBJECT", reference_id: returns.id, reference_name: returns.name },
+          {
+            scope_type: "DATA_SOURCE",
+            reference_id: "direct",
+            reference_name: "Supplier telemetry (direct scope)",
+          },
+        ],
+        resolved_data_sources: [{ id: "factory", name: "Operations warehouse" }],
+      });
+    }
+    if (url.pathname === "/v1/mcp-services/multi/tools") return send({ prebuilt: [], custom: [] });
+    if (url.pathname === "/v1/mcp-services/multi/prompts") return send([]);
+    if (url.pathname.startsWith("/v1/acls/") && method === "HEAD") {
+      return route.fulfill({ status: viewer ? 403 : 200, contentType: "application/json" });
+    }
+    if (url.pathname === "/v1/subjects/assembly/publish-check")
+      return send({ blockers: blocked ? [issue("VALIDATION_FAILED")] : [], warnings: [] });
+    if (url.pathname === "/v1/subjects/returns/publish-check")
+      return denied
+        ? fail(403)
+        : send({ blockers: blocked ? [issue("VALIDATION_FAILED")] : [], warnings: [] });
+    if (url.pathname === "/v1/subjects/returns") return send(returns);
+    if (url.pathname === "/v1/subjects/assembly") return send(assembly);
+    if (url.pathname === "/v1/subjects/returns/validation-cases")
+      return send(resultPage([checkCase]));
+    if (url.pathname === "/v1/subjects/returns/metrics") return send(resultPage([metric]));
+    if (url.pathname === "/v1/mcp-services") return send(resultPage([]));
+    return send(resultPage([]));
+  });
+  return {
+    page,
+    locale,
+    reads,
+    writes,
+    errors,
+    allowChecks: () => {
+      denied = false;
+      sourceFailed = false;
+    },
+    open: (query = "") => page.goto(new URL("/mcp-services/multi/version" + query, origin).href),
+  };
+}
+
+async function capture(page, label) {
+  if (!shots) return;
+  await page.locator(".ep-loading-mask:visible").first().waitFor({ state: "hidden" });
+  await page.screenshot({
+    path: path.join(shots, `mcp-release-${beforeChanges ? "before" : "after"}-${label}.png`),
+    animations: "disabled",
+  });
+}
+
+for (const mobile of [false, true]) {
+  test(`service preflight shows distinct subjects and direct scopes at ${mobile ? 390 : 1440}px`, async (t) => {
+    const f = await fixture(t, { mobile });
+    const { page, locale } = f;
+    const workbench = locale.mcpService.release.workbench ?? en.mcpService.release.workbench;
+    await f.open();
+    await page
+      .getByRole("heading", { name: locale.mcpService.release.checkTitle, exact: true })
+      .waitFor();
+    if (beforeChanges) {
+      await page
+        .getByText(locale.mcpService.release.blockers.replace("{count}", "2"), { exact: true })
+        .first()
+        .waitFor();
+      await capture(page, `scope-${mobile ? 390 : 1440}`);
+      return;
+    }
+    const topicOne = page.getByRole("button", { name: new RegExp(assembly.name) });
+    const topicTwo = page.getByRole("button", { name: new RegExp(returns.name) });
+    const linkOne = page.getByRole("link", {
+      name: workbench.subjectQualityNamed.replace("{name}", assembly.name),
+      exact: true,
+    });
+    const linkTwo = page.getByRole("link", {
+      name: workbench.subjectQualityNamed.replace("{name}", returns.name),
+      exact: true,
+    });
+    await topicOne.waitFor();
+    await topicTwo.waitFor();
+    await page.getByText("Supplier telemetry (direct scope)", { exact: true }).waitFor();
+    await linkOne.waitFor();
+    assert.equal(await linkOne.getAttribute("href"), "/subjects/assembly/validation");
+    await topicTwo.press("Enter");
+    await linkTwo.waitFor();
+    assert.equal(await linkTwo.getAttribute("href"), "/subjects/returns/validation");
+    await capture(page, `scope-${mobile ? 390 : 1440}`);
+    const publish = page.getByRole("button", {
+      name: locale.mcpService.release.publishNew,
+      exact: true,
+    });
+    assert.equal(await publish.isDisabled(), true);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      true,
+    );
+    await linkTwo.press("Enter");
+    await page.getByRole("button", { name: checkCase.name, exact: true }).waitFor();
+    assert.deepEqual(f.errors, []);
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+if (!beforeChanges) {
+  test("a partial report preserves readable subjects and blocks publish until a confirmed refresh", async (t) => {
+    const f = await fixture(t, { blocked: false, denied: true });
+    const { page, locale } = f;
+    const workbench = locale.mcpService.release.workbench;
+    await f.open();
+    await page.getByText(workbench.partial, { exact: true }).waitFor();
+    await page.getByRole("button", { name: new RegExp(assembly.name) }).waitFor();
+    const deniedTitle = page.getByRole("button", { name: new RegExp(returns.name) });
+    assert.match(await deniedTitle.innerText(), new RegExp(workbench.subjectUnknown));
+    assert.equal(await page.locator("a[href^='/subjects/returns/']").count(), 0);
+    const publish = page.getByRole("button", {
+      name: locale.mcpService.release.publishNew,
+      exact: true,
+    });
+    assert.equal(await publish.isDisabled(), true);
+    f.allowChecks();
+    await page.getByRole("button", { name: workbench.refresh, exact: true }).press("Enter");
+    await page.waitForFunction(
+      (label) =>
+        Array.from(document.querySelectorAll("button")).some(
+          (btn) => btn.textContent.trim() === label && !btn.disabled,
+        ),
+      locale.mcpService.release.publishNew,
+    );
+    assert.deepEqual(f.writes, []);
+  });
+
+  test("total preflight failure cannot re-enable publishing or pretend an existing snapshot is gone", async (t) => {
+    const f = await fixture(t, { sourceFailed: true });
+    const { page, locale } = f;
+    const workbench = locale.mcpService.release.workbench;
+    await f.open();
+    await page.getByText(workbench.checkFailed, { exact: true }).waitFor();
+    await page.getByText("Fixture release", { exact: true }).waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: locale.mcpService.release.publishNew, exact: true })
+        .isDisabled(),
+      true,
+    );
+    f.allowChecks();
+    await page.getByRole("button", { name: workbench.retry, exact: true }).press("Enter");
+    await page.getByRole("button", { name: new RegExp(returns.name) }).waitFor();
+    assert.deepEqual(f.writes, []);
+  });
+
+  test("viewers may inspect results but are not offered publish controls even with a complete clean report", async (t) => {
+    const f = await fixture(t, { viewer: true, blocked: false });
+    await f.open();
+    await f.page.getByText(f.locale.mcpService.release.workbench.noEdit, { exact: true }).waitFor();
+    await f.page.getByRole("button", { name: new RegExp(returns.name) }).waitFor();
+    assert.equal(
+      await f.page
+        .getByRole("button", { name: f.locale.mcpService.release.publishNew, exact: true })
+        .count(),
+      0,
+    );
+    assert.deepEqual(f.writes, []);
+  });
+}
