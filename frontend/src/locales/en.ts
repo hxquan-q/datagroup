@@ -1119,6 +1119,31 @@ export default {
   },
 
   validation: {
+    workbench: {
+      filters: {
+        ALL: "All statuses",
+        ISSUES: "Needs attention",
+        PASS: "Passed",
+        PENDING: "Not run",
+        FAIL: "Failed",
+        ERROR: "Execution error",
+        RESTRICTED: "Restricted",
+        DISABLED: "Disabled",
+      },
+      search: "Search checks, questions or metrics…",
+      runEligible: "Run eligible checks",
+      batchOutcome:
+        "{done}/{total} attempted. {issues} checks need attention; {rejected} results unavailable.",
+      loadFailed: "Couldn’t load quality checks",
+      loadHint: "Retry the request to load this subject’s quality checks.",
+      staleResults: "Refresh failed. Showing the last loaded results.",
+      retry: "Retry",
+      emptyHint: "Create a check to validate the behavior of a metric.",
+      filterHint: "Change the search or status filter to find another check.",
+      clearFilters: "Clear filters",
+      deleteTitle: "Delete validation check?",
+      detailHint: "Latest result, metric and execution details.",
+    },
     title: "Validation Cases",
     sectionQuestion: "Question & Metric",
     sectionAssertion: "Assertion",
