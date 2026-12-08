@@ -31,7 +31,12 @@ const boardTool = {
 
 async function toolCatalog(
   t,
-  { mobile, replies = [], suffix = "/tools?kind=custom&tool_q=Inventory" },
+  {
+    mobile,
+    replies = [],
+    service: servicePatch = {},
+    suffix = "/tools?kind=custom&tool_q=Inventory",
+  },
 ) {
   const context = await browser.newContext({
     viewport: { width: mobile ? 390 : 1440, height: 900 },
@@ -86,6 +91,7 @@ async function toolCatalog(
           ? replies[0].data.prebuilt.length + replies[0].data.custom.length
           : 1,
         endpoint_path: "/warehouse_demo/mcp",
+        ...servicePatch,
       },
       [api + "/diff"]: { has_changes: true, modified_components: ["TOOLS"] },
       [api + "/prompts"]: [],
@@ -234,3 +240,62 @@ test(
     checkEffects(effects, 1);
   },
 );
+
+for (const mobile of [false, true]) {
+  test(
+    "the initial live discovery example copies metadata-only JSON without sending it at " +
+      (mobile ? 390 : 1440),
+    async (t) => {
+      const { page, locale, effects } = await toolCatalog(t, { mobile });
+      const guide = locale.mcpService.tool.discovery;
+      const toggle = page.getByRole("button", { name: guide.show });
+      await toggle.waitFor();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      assert.equal(await page.getByRole("button", { name: guide.copy }).count(), 0);
+      await toggle.press("Enter");
+      assert.equal(
+        await page.getByRole("button", { name: guide.hide }).getAttribute("aria-expanded"),
+        "true",
+      );
+      const code = page.locator("pre").filter({ hasText: "tools/list" });
+      const expected = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+      assert.deepEqual(JSON.parse(await code.innerText()), expected);
+      const copy = page.getByRole("button", { name: guide.copy });
+      await copy.press("Enter");
+      await page.getByRole("status").filter({ hasText: locale.common.copySuccess }).waitFor();
+      const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+      assert.deepEqual(JSON.parse(clipboard), expected);
+      assert.equal(clipboard.includes(boardTool.name), false);
+      assert.equal(await code.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
+      assert.equal(
+        await page.locator("main").evaluate((node) => node.scrollWidth <= node.clientWidth),
+        true,
+      );
+      if (shots)
+        await page.screenshot({
+          path: path.join(shots, "mcp-tool-discovery-" + (mobile ? 390 : 1440) + ".png"),
+        });
+      checkEffects(effects, 1);
+    },
+  );
+}
+
+test("draft, disabled and unconfirmed releases have no generated live discovery example", async (t) => {
+  for (const service of [
+    { status: "DRAFT" },
+    { status: "DISABLED" },
+    { active_version_number: null },
+  ]) {
+    const { page, locale, effects } = await toolCatalog(t, { mobile: false, service });
+    await page.getByText(boardTool.title, { exact: true }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: locale.mcpService.tool.discovery.show }).count(),
+      0,
+    );
+    assert.equal(
+      await page.getByRole("button", { name: locale.mcpService.tool.discovery.copy }).count(),
+      0,
+    );
+    checkEffects(effects, 1);
+  }
+});

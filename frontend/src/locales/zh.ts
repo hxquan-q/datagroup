@@ -1851,6 +1851,19 @@ export default {
       clickToConfig: "点击配置表访问范围",
     },
     tool: {
+      discovery: {
+        title: "查看线上工具",
+        description: "先在已连接的 MCP 客户端发起一次只读目录查询。",
+        show: "查看目录请求",
+        hide: "收起目录请求",
+        connectHint:
+          "请先在 MCP 客户端完成连接。如果客户端支持原始 JSON-RPC，可在初始化后使用这段请求。本页不会发送请求。",
+        connectionLink: "查看接入配置",
+        requestLabel: "只读 tools/list 请求",
+        copy: "复制目录请求",
+        nextHint:
+          "只使用此客户端实际收到的工具及参数定义。目录查询不会执行工具、读取表数据或确认数据权限。若没有工具，请核对线上服务与客户端权限，不要尝试调用草稿工具。",
+      },
       catalog: {
         title: "工具目录",
         draft: "草稿配置",

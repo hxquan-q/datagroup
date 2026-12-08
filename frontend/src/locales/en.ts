@@ -1925,6 +1925,19 @@ export default {
       clickToConfig: "Click to configure table access scope",
     },
     tool: {
+      discovery: {
+        title: "Discover the live tool list",
+        description: "Start with a read-only metadata request in your connected MCP client.",
+        show: "Show discovery request",
+        hide: "Hide discovery request",
+        connectHint:
+          "Connect in your MCP client first. If it supports raw JSON-RPC, you can use this request after initialization. This page never sends it.",
+        connectionLink: "View connection settings",
+        requestLabel: "Read-only tools/list request",
+        copy: "Copy discovery request",
+        nextHint:
+          "Use only a tool and input schema returned to this client. Discovery does not run a tool, read table records or confirm your data permissions. If no tools are listed, check the active service and the client’s access rather than trying a tool from the draft.",
+      },
       catalog: {
         title: "Tool directory",
         draft: "Draft configuration",
