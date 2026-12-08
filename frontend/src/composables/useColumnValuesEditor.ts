@@ -1,4 +1,12 @@
-import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  reactive,
+  ref,
+  watch,
+  type ComponentPublicInstance,
+} from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { InputInstance } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -37,8 +45,15 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   // 抽取确认弹框
   const extractDialogVisible = ref(false);
   const draftValue = ref<EditableColumnValue | null>(null);
-  const extractingValues = ref(false);
+  const pendingExtractions = reactive(new Set<string>());
+  const targetKey = (source: string, table: string, column: string) =>
+    JSON.stringify([source, table, column]);
+  const extractingValues = computed(() => {
+    const column = currentColumn.value?.id;
+    return Boolean(column && pendingExtractions.has(targetKey(datasourceId(), tableId(), column)));
+  });
   const savingValues = ref(false);
+  let editorVersion = 0;
   let activeValuesLookup: AbortController | undefined;
   let searchDebounceTimer: ReturnType<typeof setTimeout> | undefined;
   const draftValueInputRef = ref<InputInstance>();
@@ -170,6 +185,26 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     }
   };
 
+  function captureValuesSession() {
+    const column = currentColumn.value?.id;
+    if (!valuesDialogVisible.value || !column) return;
+    const source = datasourceId();
+    const table = tableId();
+    const version = editorVersion;
+    return {
+      source,
+      table,
+      column,
+      key: targetKey(source, table, column),
+      isCurrent: () =>
+        valuesDialogVisible.value &&
+        editorVersion === version &&
+        datasourceId() === source &&
+        tableId() === table &&
+        currentColumn.value?.id === column,
+    };
+  }
+
   // ========== 值抽取相关 ==========
 
   const handleExtractValues = async () => {
@@ -184,31 +219,42 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
 
   const handleConfirmExtract = async (overwrite: boolean) => {
     extractDialogVisible.value = false;
+    const session = captureValuesSession();
+    if (!session || pendingExtractions.has(session.key)) return;
 
-    if (!currentColumn.value?.id) return;
+    pendingExtractions.add(session.key);
+    try {
+      if (overwrite) {
+        try {
+          await ElMessageBox.confirm(t("column.extractOverwriteConfirm"), t("common.warning"), {
+            type: "warning",
+            autofocus: false,
+            confirmButtonText: t("common.confirm"),
+            cancelButtonText: t("common.cancel"),
+          });
+        } catch {
+          return;
+        }
+      }
 
-    // 覆盖操作需要二次确认
-    if (overwrite) {
-      try {
-        await ElMessageBox.confirm(t("column.extractOverwriteConfirm"), t("common.warning"), {
-          type: "warning",
-        });
-      } catch {
+      if (!session.isCurrent()) return;
+      if (hasUnsavedValueChanges.value) {
+        ElMessage.warning(t("column.saveBeforeExtract"));
         return;
       }
-    }
-
-    try {
-      extractingValues.value = true;
-      await extractColumnValues(datasourceId(), tableId(), currentColumn.value.id, overwrite);
-      ElMessage.success(t("column.extractSuccess"));
-      valuesPage.value = 1;
-      await loadValues();
+      await extractColumnValues(session.source, session.table, session.column, overwrite);
+      if (session.isCurrent()) {
+        ElMessage.success(t("column.extractSuccess"));
+        valuesPage.value = 1;
+        await loadValues();
+      }
     } catch (error) {
-      console.error("Failed to extract column values:", error);
-      notifyError(error, t("column.extractFailed"));
+      if (session.isCurrent()) {
+        console.error("Failed to extract column values:", error);
+        notifyError(error, t("column.extractFailed"));
+      }
     } finally {
-      extractingValues.value = false;
+      pendingExtractions.delete(session.key);
     }
   };
 
@@ -415,7 +461,11 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   watch(
     valuesDialogVisible,
     (visible) => {
-      if (!visible) stopValueReads();
+      if (!visible) {
+        editorVersion++;
+        stopValueReads();
+        extractDialogVisible.value = false;
+      }
     },
     { flush: "sync" },
   );
@@ -426,10 +476,14 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     extractDialogVisible.value = false;
   });
 
-  onBeforeUnmount(stopValueReads);
+  onBeforeUnmount(() => {
+    editorVersion++;
+    stopValueReads();
+  });
 
   async function open(column: TableColumnVO) {
     if (!column.id) return;
+    editorVersion++;
     stopValueReads();
     valuesDialogVisible.value = false;
     currentColumn.value = { ...column, aliases: column.aliases || [] };
