@@ -21,7 +21,7 @@ import { notifyError } from "~/api/http";
 import { listPrompts } from "~/api/mcp-prompt";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
-import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
+import { useDetailTabs } from "~/composables/useWorkspaceRoute";
 import { useRecordVisit } from "~/composables/useRecentVisits";
 import { countDraftChanges } from "~/composables/useSubjectWorkbench";
 import { formatDateTime } from "~/composables/datetime";
@@ -31,6 +31,8 @@ import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import type { SectionNavGroup } from "~/components/common/SectionNav.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
+
+import { mcpDirectoryLocation } from "~/utils/mcp-directory";
 
 const { t } = useI18n();
 const route = useRoute("/mcp-services/[id]");
@@ -80,7 +82,10 @@ const sections = computed<SectionNavGroup[]>(() => [
 ]);
 
 const breadcrumbs = computed(() => [
-  { label: t("mcpService.title"), to: workspaceListLocation("/mcp-services", route.query) },
+  {
+    label: t("mcpService.title"),
+    to: mcpDirectoryLocation(route.query),
+  },
   { label: service.value?.name || serviceId },
 ]);
 
