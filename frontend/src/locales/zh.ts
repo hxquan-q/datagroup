@@ -1472,6 +1472,17 @@ export default {
     serviceInfo: "服务信息",
     nameAndDescription: "名称与描述",
     accessConfig: {
+      loadingDetails: "正在确认服务状态…",
+      loadFailed: "无法加载服务详情",
+      retryDetails: "重新加载",
+      loadFailedHint: "暂时无法确认服务状态，重试后才能判断接入配置是否可用。",
+      inaccessible: "服务可能已删除，或你没有查看权限。",
+      backToServices: "返回 MCP 服务",
+      viewReleases: "查看发布记录",
+      enableFromHeader: "可使用页面顶部的「启用」恢复外部接入。",
+      askServiceManager: "请联系服务管理员启用外部接入。",
+      scopeHint:
+        "此配置仅用于连接服务，不会授予数据访问权限。外部 API Key 的权限决定可使用的数据范围。",
       title: "外部 Agent 接入",
       endpointTitle: "服务端点",
       manageApiKeys: "管理 API Key",
