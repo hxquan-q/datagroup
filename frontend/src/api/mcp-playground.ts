@@ -87,8 +87,13 @@ export function listPlaygroundSessions(serviceId: string): Promise<PlaygroundSes
 export function getPlaygroundSession(
   serviceId: string,
   sessionId: string,
+  signal?: AbortSignal,
 ): Promise<PlaygroundSessionVO> {
-  return get<PlaygroundSessionVO>(`${sessionsUrl(serviceId)}/${encodeURIComponent(sessionId)}`);
+  return get<PlaygroundSessionVO>(
+    `${sessionsUrl(serviceId)}/${encodeURIComponent(sessionId)}`,
+    undefined,
+    signal,
+  );
 }
 
 export function savePlaygroundSession(
