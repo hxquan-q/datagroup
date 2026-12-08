@@ -29,6 +29,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Collection;
 import java.util.List;
@@ -78,7 +80,7 @@ public class MetricService {
         metric.setDataSourceId(subject.getDatasourceId());
         metric.setRevision(1);
         MetricPO saved = metricDAO.saveAndFlush(MetricMapper.toPO(metric));
-        search.save(SemanticDocumentMapper.fromMetric(saved));
+        indexMetric(saved);
         return MetricMapper.toMetric(saved);
     }
 
@@ -127,7 +129,7 @@ public class MetricService {
             po.getNumeratorExpression(), po.getDenominatorExpression(), po.getPermissionDimension(), subject.getDatasourceId());
         po.setRevision((po.getRevision() == null ? 1 : po.getRevision()) + 1);
         MetricPO saved = metricDAO.saveAndFlush(po);
-        search.save(SemanticDocumentMapper.fromMetric(saved));
+        indexMetric(saved);
         return MetricMapper.toMetric(saved);
     }
 
@@ -140,7 +142,28 @@ public class MetricService {
         validationCaseDAO.deleteByMetricId(id);
         metricDAO.delete(po);
         metricDAO.flush();
-        search.deleteById("metric:" + id);
+        afterMetricCommit(() -> search.deleteById("metric:" + id));
+    }
+
+    private void indexMetric(MetricPO metric) {
+        var document = SemanticDocumentMapper.fromMetric(metric);
+        afterMetricCommit(() -> search.save(document));
+    }
+
+    /** The search index follows the enclosing transaction, including batched imports. */
+    private static void afterMetricCommit(Runnable update) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            update.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_COMMITTED) {
+                    update.run();
+                }
+            }
+        });
     }
 
     private String validateConcept(String subjectId, String conceptId) {
