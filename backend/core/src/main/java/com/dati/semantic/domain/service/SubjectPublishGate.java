@@ -192,16 +192,15 @@ public class SubjectPublishGate {
                 }
             }
         }
-        try {
-            for (String message : validations.publishBlockingMessages(List.of(subjectId))) {
-                blockers.add(new Issue("VALIDATION_FAILED", null, message));
-                if (message.endsWith("changed after validation")) {
-                    warnings.add(new Issue("VALIDATION_STALE", null, message));
+        for (var validation : validations.publishValidationIssues(List.of(subjectId))) {
+            switch (validation.kind()) {
+                case ACCESS_REQUIRED -> blockers.add(new Issue("VALIDATION_ACCESS_REQUIRED", null, validation.message()));
+                case FAILED -> blockers.add(new Issue("VALIDATION_FAILED", validation.caseId(), validation.message()));
+                case STALE -> {
+                    blockers.add(new Issue("VALIDATION_FAILED", validation.caseId(), validation.message()));
+                    warnings.add(new Issue("VALIDATION_STALE", validation.caseId(), validation.message()));
                 }
             }
-        } catch (DatiException e) {
-            if (e.getCode() != ErrorCode.PERMISSION_DENIED) throw e;
-            blockers.add(new Issue("VALIDATION_ACCESS_REQUIRED", null, "A validation requires access to its metric data source"));
         }
         return new Report(List.copyOf(blockers), List.copyOf(warnings));
     }
