@@ -43,6 +43,11 @@ const {
   () => props.tableId,
 );
 
+function beforeCloseValuesDialog(done: () => void) {
+  valuesDialogVisible.value = false;
+  done();
+}
+
 defineExpose({ open });
 </script>
 
@@ -56,6 +61,7 @@ defineExpose({ open });
     "
     width="780px"
     :close-on-click-modal="false"
+    :before-close="beforeCloseValuesDialog"
     class="values-dialog"
   >
     <div class="values-dialog-content">
