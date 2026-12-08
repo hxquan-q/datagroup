@@ -81,6 +81,16 @@ const emptyText = computed(() => {
   if (columnsQuery.isPending.value) return "";
   return keyword.value ? t("tableInfo.noMatch") : t("column.emptyList");
 });
+const fieldListStatus = computed(() => {
+  let message: string;
+  if (columnsQuery.isFetching.value) message = t("common.loading");
+  else if (columnsDenied.value) message = t("common.noPermission");
+  else if (columnsQuery.isError.value) message = t("common.loadFailed");
+  else if (!filteredColumns.value.length) message = emptyText.value;
+  else message = t("common.total", { total: filteredColumns.value.length });
+
+  return message ? `${t("tableInfo.columnTotal")}: ${message}` : "";
+});
 
 watch(keyword, () => (page.value = 1));
 watch(
@@ -214,6 +224,9 @@ function openValues(column: TableColumnVO) {
       {{ t("column.valueMatchingHint") }}
     </p>
 
+    <!-- Keep the live region mounted outside the busy table, including during retries. -->
+    <p class="sr-only" role="status" aria-atomic="true">{{ fieldListStatus }}</p>
+
     <el-empty
       v-if="columnsDenied || (columnsQuery.isError.value && !columnsQuery.data.value)"
       class="panel-state"
@@ -224,6 +237,7 @@ function openValues(column: TableColumnVO) {
     <DataTableShell
       v-else
       :loading="columnsQuery.isPending.value"
+      :aria-busy="columnsQuery.isFetching.value"
       :total="filteredColumns.length"
       :page="page"
       :page-size="PAGE_SIZE"
