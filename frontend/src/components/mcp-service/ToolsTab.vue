@@ -3,6 +3,7 @@ import { computed, ref, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import type { McpToolVO, ToolsResponse } from "~/api/mcp-tool";
 import { listTools } from "~/api/mcp-tool";
+import { notifyError } from "~/api/http";
 import { useQueryField } from "~/composables/useWorkspaceRoute";
 import PrebuiltToolList from "./PrebuiltToolList.vue";
 import CustomToolList from "./CustomToolList.vue";
@@ -33,6 +34,8 @@ const loadTools = async () => {
     const data: ToolsResponse = await listTools(props.serviceId);
     prebuiltTools.value = data.prebuilt || [];
     customTools.value = data.custom || [];
+  } catch (error) {
+    notifyError(error, t("common.loadFailed"));
   } finally {
     loading.value = false;
   }
