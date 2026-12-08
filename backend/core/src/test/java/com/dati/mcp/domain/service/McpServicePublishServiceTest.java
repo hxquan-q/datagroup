@@ -211,7 +211,7 @@ class McpServicePublishServiceTest {
             return record;
         });
         when(snapshotDAO.findById(anyString())).thenAnswer(invocation -> Optional.ofNullable(stored.get(invocation.getArgument(0))));
-        when(snapshotDAO.findByServiceIdAndVersionNumber(serviceId, 1)).thenAnswer(invocation -> Optional.of(stored.get("snapshot-1")));
+        when(snapshotDAO.findTop2ByServiceIdAndVersionNumber(serviceId, 1)).thenAnswer(invocation -> List.of(stored.get("snapshot-1")));
         var sql = mock(ParameterizedSqlExecutor.class);
         when(sql.execute(any())).thenAnswer(invocation -> {
             ToolExecutionContext context = invocation.getArgument(0);
@@ -273,7 +273,7 @@ class McpServicePublishServiceTest {
             {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_semantics","arguments":{}}}
             """, null, "2025-11-25", "127.0.0.1");
         assertThat(((McpSchema.JSONRPCResponse) disabledSearch.body()).error().message()).contains("Unknown tool: search_semantics");
-        publisher.rollback(serviceId, 1, null);
+        publisher.rollback(serviceId, 1, null, null);
         assertThat(testServicePO.getActiveVersionNumber()).isEqualTo(3);
         assertMetricRevision(assistant, endpoint, 1);
         assertPlaygroundMetricRevision(playground, llm, serviceId, 1);
@@ -1044,7 +1044,7 @@ class McpServicePublishServiceTest {
         v1SnapshotPO.setSnapshotContent(com.dati.common.JsonUtils.toJson(v1Content));
 
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(testServicePO));
-        when(snapshotDAO.findByServiceIdAndVersionNumber(TestFixtures.TEST_MCP_SERVICE_ID, 1)).thenReturn(Optional.of(v1SnapshotPO));
+        when(snapshotDAO.findTop2ByServiceIdAndVersionNumber(TestFixtures.TEST_MCP_SERVICE_ID, 1)).thenReturn(List.of(v1SnapshotPO));
         when(snapshotDAO.findMaxVersionNumberByServiceId(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(2);
         when(snapshotDAO.save(any(McpServiceSnapshotPO.class))).thenAnswer(inv -> {
             McpServiceSnapshotPO po = inv.getArgument(0);
@@ -1054,7 +1054,7 @@ class McpServicePublishServiceTest {
         when(mcpServiceDAO.save(any(McpServicePO.class))).thenAnswer(inv -> inv.getArgument(0));
 
         String previousVersionId = testServicePO.getActiveVersionId();
-        McpServiceSnapshot snapshot = publishService.rollback(TestFixtures.TEST_MCP_SERVICE_ID, 1, "恢复");
+        McpServiceSnapshot snapshot = publishService.rollback(TestFixtures.TEST_MCP_SERVICE_ID, 1, null, "恢复");
         verify(events).publishEvent(argThat((Object event) -> event instanceof SnapshotPublishedEvent published
             && published.serviceId().equals(TestFixtures.TEST_MCP_SERVICE_ID)
             && java.util.Objects.equals(published.previousVersionId(), previousVersionId)
@@ -1103,7 +1103,7 @@ class McpServicePublishServiceTest {
         v1SnapshotPO.setSnapshotContent(com.dati.common.JsonUtils.toJson(v1Content));
 
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(testServicePO));
-        when(snapshotDAO.findByServiceIdAndVersionNumber(TestFixtures.TEST_MCP_SERVICE_ID, 1)).thenReturn(Optional.of(v1SnapshotPO));
+        when(snapshotDAO.findTop2ByServiceIdAndVersionNumber(TestFixtures.TEST_MCP_SERVICE_ID, 1)).thenReturn(List.of(v1SnapshotPO));
         when(snapshotDAO.findMaxVersionNumberByServiceId(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(2);
         when(snapshotDAO.save(any(McpServiceSnapshotPO.class))).thenAnswer(inv -> {
             McpServiceSnapshotPO po = inv.getArgument(0);
@@ -1112,7 +1112,7 @@ class McpServicePublishServiceTest {
         });
         when(mcpServiceDAO.save(any(McpServicePO.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        McpServiceSnapshot snapshot = publishService.rollback(TestFixtures.TEST_MCP_SERVICE_ID, 1, null);
+        McpServiceSnapshot snapshot = publishService.rollback(TestFixtures.TEST_MCP_SERVICE_ID, 1, null, null);
 
         assertThat(snapshot.getVersionNumber()).isEqualTo(3);
         assertThat(snapshot.getReleaseNote()).isEqualTo("Rollback to v1");
@@ -1123,9 +1123,9 @@ class McpServicePublishServiceTest {
     @DisplayName("Rollback to missing version - throws")
     void rollback_TargetVersionNotFound_Throws() {
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(testServicePO));
-        when(snapshotDAO.findByServiceIdAndVersionNumber(TestFixtures.TEST_MCP_SERVICE_ID, 99)).thenReturn(Optional.empty());
+        when(snapshotDAO.findTop2ByServiceIdAndVersionNumber(TestFixtures.TEST_MCP_SERVICE_ID, 99)).thenReturn(List.of());
 
-        assertThatThrownBy(() -> publishService.rollback(TestFixtures.TEST_MCP_SERVICE_ID, 99, null))
+        assertThatThrownBy(() -> publishService.rollback(TestFixtures.TEST_MCP_SERVICE_ID, 99, null, null))
                 .isInstanceOf(DatiException.class)
                 .satisfies(e -> assertThat(((DatiException) e).getCode())
                         .isEqualTo(ErrorCode.MS_SERVICE_VERSION_NOT_FOUND));

@@ -192,7 +192,8 @@ public class McpServiceController {
     @PostMapping("/{id}/rollback")
     public IdResponse rollbackService(@PathVariable String id,
                                        @Valid @RequestBody RollbackRequest request) {
-        McpServiceSnapshot snapshot = publishService.rollback(id, request.getTargetVersionNumber(), request.getReleaseNote());
+        McpServiceSnapshot snapshot = publishService.rollback(id, request.getTargetVersionNumber(),
+            request.getTargetSnapshotId(), request.getReleaseNote());
         return new IdResponse(snapshot.getId());
     }
 

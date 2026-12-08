@@ -373,14 +373,13 @@ public class McpServicePublishService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public McpServiceSnapshot rollback(String serviceId, Integer targetVersionNumber, String releaseNote) {
+    public McpServiceSnapshot rollback(String serviceId, Integer targetVersionNumber,
+                                       String targetSnapshotId, String releaseNote) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
         permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, servicePO.getCreatedBy());
 
-        McpServiceSnapshotPO targetSnapshotPO = snapshotDAO.findByServiceIdAndVersionNumber(serviceId, targetVersionNumber)
-                .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_VERSION_NOT_FOUND,
-                        "v" + targetVersionNumber + " of service " + serviceId));
+        McpServiceSnapshotPO targetSnapshotPO = findRollbackSnapshot(serviceId, targetVersionNumber, targetSnapshotId);
 
         McpServiceSnapshot targetSnapshot = McpServiceSnapshotMapper.toModel(targetSnapshotPO);
         McpServiceSnapshot.SnapshotContent content = targetSnapshot.getContent();
@@ -426,6 +425,21 @@ public class McpServicePublishService {
         String note = "Rollback to v" + targetVersionNumber
                 + (releaseNote != null && !releaseNote.isBlank() ? ": " + releaseNote : "");
         return doPublish(servicePO, note, content);
+    }
+
+    private McpServiceSnapshotPO findRollbackSnapshot(String serviceId, Integer version, String snapshotId) {
+        if (snapshotId != null) {
+            return snapshotDAO.findByIdAndServiceIdAndVersionNumber(snapshotId, serviceId, version)
+                .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_VERSION_NOT_FOUND, "v" + version + " of service " + serviceId));
+        }
+        var matches = snapshotDAO.findTop2ByServiceIdAndVersionNumber(serviceId, version);
+        if (matches.size() > 1) {
+            throw new DatiException(ErrorCode.MS_SERVICE_VERSION_AMBIGUOUS, version);
+        }
+        if (matches.isEmpty()) {
+            throw new DatiException(ErrorCode.MS_SERVICE_VERSION_NOT_FOUND, "v" + version + " of service " + serviceId);
+        }
+        return matches.getFirst();
     }
 
     /**

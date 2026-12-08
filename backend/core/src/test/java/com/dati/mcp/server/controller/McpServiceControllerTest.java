@@ -193,7 +193,7 @@ class McpServiceControllerTest {
         McpServiceSnapshot snapshot = new McpServiceSnapshot();
         snapshot.setId("snap-003");
         snapshot.setVersionNumber(3);
-        when(publishService.rollback(eq(TestFixtures.TEST_MCP_SERVICE_ID), eq(1), any()))
+        when(publishService.rollback(eq(TestFixtures.TEST_MCP_SERVICE_ID), eq(1), any(), any()))
                 .thenReturn(snapshot);
 
         mockMvc.perform(post("/v1/mcp-services/{id}/rollback", TestFixtures.TEST_MCP_SERVICE_ID)
