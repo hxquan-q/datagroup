@@ -242,11 +242,17 @@ final class StructuredMetricSqlBuilder {
             projections.add(bucket + " AS " + BUCKET);
             groups.add(bucket);
         }
+        Map<String, String> selectedByLabel = new LinkedHashMap<>();
         for (String name : selectedDimensions) {
             validateIdentifier(name, "dimension name");
             if (conflictsWithOutputColumn(name, query.timeGrain() != null)) {
                 throw new ToolExecuteException(ToolError.PARAM_INVALID, "Dimension name conflicts with a metric output column: "
                     + name + "; omit it from dimensions. To narrow rows, use it as a filter in arguments.");
+            }
+            String previousName = selectedByLabel.putIfAbsent(name.toLowerCase(Locale.ROOT), name);
+            if (previousName != null) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, previousName + " and " + name
+                    + " can produce the same output column label; choose one grouping. Both remain available as filters in arguments.");
             }
             String column = dimensionAliases.get(name) + "." + mappings.get(name).getColumn();
             projections.add(column + " AS " + name);

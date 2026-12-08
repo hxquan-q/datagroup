@@ -45,6 +45,7 @@ class McpMetricInputRecoveryTest {
     private static final String METRIC = "inspection_count";
     private static final String GROUP_METRIC = "inspection_group_count";
     private static final String LABEL_METRIC = "inspection_labeled_count";
+    private static final String CASE_METRIC = "inspection_case_labels";
     private static final String SUBJECT = "metric-input-subject";
     private static final String SOURCE = "metric-input-source";
     private static final String DATA_URL = "jdbc:h2:mem:mcp-metric-input-data";
@@ -292,6 +293,48 @@ class McpMetricInputRecoveryTest {
         }
     }
 
+    @Test
+    void sdkRejectsCaseFoldedGroupingLabelsWithoutLosingEitherFilter() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", CASE_METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            assertThat(inspected.path("groupable_dimensions").toString()).isEqualTo("[\"state\",\"State\"]");
+            assertThat(inspected.path("filterable_fields").toString()).contains("\"state\"", "\"State\"");
+
+            var exampleArgs = JsonUtils.toMap(inspected.path("example").path("arguments").toString());
+            var example = client.callTool(new McpSchema.CallToolRequest("query_metric", exampleArgs));
+            assertThat(example.isError()).isFalse();
+            assertThat(select(example).path("columns").toString()).isEqualTo("[\"state\",\"metric_value\"]");
+
+            Map<String, Object> filters = Map.of("state", "PASS", "State", "FINAL");
+            var both = query(client, CASE_METRIC, List.of("state", "State"), filters);
+            assertThat(both.isError()).as("case-folded duplicate labels must be rejected; result was %s",
+                both.isError() ? "" : select(both)).isTrue();
+            assertToolError(both, "state", "State", "same output column label", "choose one grouping");
+            assertThat(both.meta()).containsEntry("datagroup/errorCode", "PARAM_INVALID");
+            assertThat(both.structuredContent()).isNull();
+
+            var lower = query(client, CASE_METRIC, List.of("state"), filters);
+            assertThat(lower.isError()).isFalse();
+            assertThat(select(lower).path("columns").toString()).isEqualTo("[\"state\",\"metric_value\"]");
+            assertThat(select(lower).path("rows").toString()).isEqualTo("[[\"PASS\",1]]");
+
+            var upper = query(client, CASE_METRIC, List.of("State"), filters);
+            assertThat(upper.isError()).isFalse();
+            assertThat(select(upper).path("columns").toString()).isEqualTo("[\"state\",\"metric_value\"]");
+            assertThat(select(upper).path("rows").toString()).isEqualTo("[[\"FINAL\",1]]");
+            var result = JsonUtils.parseJson(JsonUtils.toJson(upper.structuredContent()));
+            assertThat(result.path("dimensions").toString()).isEqualTo("[\"State\"]");
+
+            var empty = query(client, CASE_METRIC, List.of("State"), Map.of("state", "NOT_OBSERVED", "State", "FINAL"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"state\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+        }
+    }
+
     private McpSyncClient connectMcp() {
         var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
             .endpoint("/" + CODE + "/mcp").openConnectionOnStartup(false)
@@ -323,8 +366,8 @@ class McpMetricInputRecoveryTest {
         try (var connection = DriverManager.getConnection(DATA_URL + ";DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
              var sql = connection.createStatement()) {
             sql.execute("create schema factory");
-            sql.execute("create table factory.inspections (id integer primary key, plant_code varchar(12) not null, completed_on date not null, outcome_code varchar(12) not null)");
-            sql.execute("insert into factory.inspections values (1, 'NORTH', DATE '2026-05-01', 'PASS'), (2, 'NORTH', DATE '2026-05-07', 'FAIL'), (3, 'NORTH', DATE '2026-06-01', 'PASS'), (4, 'SOUTH', DATE '2026-05-07', 'PASS')");
+            sql.execute("create table factory.inspections (id integer primary key, plant_code varchar(12) not null, completed_on date not null, outcome_code varchar(12) not null, review_stage varchar(12) not null)");
+            sql.execute("insert into factory.inspections values (1, 'NORTH', DATE '2026-05-01', 'PASS', 'FINAL'), (2, 'NORTH', DATE '2026-05-07', 'FAIL', 'FINAL'), (3, 'NORTH', DATE '2026-06-01', 'PASS', 'PILOT'), (4, 'SOUTH', DATE '2026-05-07', 'PASS', 'FINAL')");
             sql.execute("create user fixture_reader password ''");
             sql.execute("grant select on factory.inspections to fixture_reader");
         }
@@ -351,7 +394,8 @@ class McpMetricInputRecoveryTest {
             insert into column_info (id, table_id, name, column_type, created_at, updated_at)
             values ('metric-input-plant-col', 'metric-input-inspections', 'plant_code', 'VARCHAR', current_timestamp, current_timestamp),
                    ('metric-input-time-col', 'metric-input-inspections', 'completed_on', 'DATE', current_timestamp, current_timestamp),
-                   ('metric-input-outcome-col', 'metric-input-inspections', 'outcome_code', 'VARCHAR', current_timestamp, current_timestamp)
+                   ('metric-input-outcome-col', 'metric-input-inspections', 'outcome_code', 'VARCHAR', current_timestamp, current_timestamp),
+                   ('metric-input-review-col', 'metric-input-inspections', 'review_stage', 'VARCHAR', current_timestamp, current_timestamp)
             """);
         jdbc.update("""
             insert into user_data_grant (id, user_id, grant_key, grant_value, data_source_id, created_at, updated_at)
@@ -391,6 +435,13 @@ class McpMetricInputRecoveryTest {
                 new MetricDimension("metric_value", "factory", "inspections", "outcome_code", "Outcome category"),
                 new MetricDimension("METRIC_VALUE", "factory", "inspections", "outcome_code", "Alternative outcome name"),
                 new MetricDimension("bucket_start", "factory", "inspections", "completed_on", "Completion date")));
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode(CASE_METRIC);
+            metric.setName("Inspections by outcome or review stage");
+            metric.setAllowedDimensions(List.of("state", "State"));
+            metric.setDimensionMappings(List.of(plant,
+                new MetricDimension("state", "factory", "inspections", "outcome_code", "Inspection outcome"),
+                new MetricDimension("State", "factory", "inspections", "review_stage", "Review stage")));
             metrics.createMetric(SUBJECT, metric);
 
             var service = new McpService();
