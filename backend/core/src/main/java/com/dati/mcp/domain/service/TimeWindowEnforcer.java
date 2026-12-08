@@ -1,7 +1,9 @@
 package com.dati.mcp.domain.service;
 
 import net.sf.jsqlparser.expression.DateValue;
+import net.sf.jsqlparser.expression.DoubleValue;
 import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.JdbcParameter;
 import net.sf.jsqlparser.expression.LongValue;
 import net.sf.jsqlparser.expression.StringValue;
@@ -18,6 +20,7 @@ import net.sf.jsqlparser.statement.select.ParenthesedFromItem;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.util.TablesNamesFinder;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -31,6 +34,8 @@ import java.util.function.Predicate;
  * filter its configured time column with a bounded range in the same statement's WHERE clause.
  */
 public final class TimeWindowEnforcer {
+
+    private static final BigDecimal MAX_UNIX_TIMESTAMP = BigDecimal.valueOf(32_536_771_199L);
 
     public record Rule(String tableName, String timeColumn, Integer maxRangeDays) {
     }
@@ -212,9 +217,11 @@ public final class TimeWindowEnforcer {
             return;
         }
         if (expr instanceof ComparisonOperator cmp) {
-            if (timeColumn.test(cmp.getLeftExpression())) {
+            Expression epochColumn = unixTimestampArgument(cmp.getLeftExpression());
+            if (timeColumn.test(epochColumn != null ? epochColumn : cmp.getLeftExpression())) {
                 String op = cmp.getStringExpression();
-                Long literal = literalEpochSeconds(cmp.getRightExpression(), params);
+                Long literal = epochColumn != null ? epochSeconds(cmp.getRightExpression(), params)
+                    : literalEpochSeconds(cmp.getRightExpression(), params);
                 if (">=".equals(op) || ">".equals(op)) {
                     result[0] = 1;
                     if (literal != null) {
@@ -231,11 +238,14 @@ public final class TimeWindowEnforcer {
             if (between.isNot()) {
                 return;
             }
-            if (timeColumn.test(between.getLeftExpression())) {
+            Expression epochColumn = unixTimestampArgument(between.getLeftExpression());
+            if (timeColumn.test(epochColumn != null ? epochColumn : between.getLeftExpression())) {
                 result[0] = 1;
                 result[1] = 1;
-                Long lo = literalEpochSeconds(between.getBetweenExpressionStart(), params);
-                Long hi = literalEpochSeconds(between.getBetweenExpressionEnd(), params);
+                Long lo = epochColumn != null ? epochSeconds(between.getBetweenExpressionStart(), params)
+                    : literalEpochSeconds(between.getBetweenExpressionStart(), params);
+                Long hi = epochColumn != null ? epochSeconds(between.getBetweenExpressionEnd(), params)
+                    : literalEpochSeconds(between.getBetweenExpressionEnd(), params);
                 if (lo != null) {
                     result[2] = lo;
                 }
@@ -309,6 +319,42 @@ public final class TimeWindowEnforcer {
             return null;
         }
         return null;
+    }
+
+    /** The argument of a single-argument UNIX_TIMESTAMP call, or null for any other expression. */
+    private static Expression unixTimestampArgument(Expression expr) {
+        if (expr instanceof Function function && "UNIX_TIMESTAMP".equalsIgnoreCase(function.getName())
+            && function.getParameters() != null && function.getParameters().size() == 1) {
+            return function.getParameters().get(0);
+        }
+        return null;
+    }
+
+    /**
+     * Whole epoch seconds for a numeric constant or numeric bind value inside the range UNIX_TIMESTAMP can
+     * return (0 to 32536771199), or null for anything else.
+     */
+    private static Long epochSeconds(Expression expr, List<?> params) {
+        String text = null;
+        if (expr instanceof LongValue value) {
+            text = value.getStringValue();
+        } else if (expr instanceof DoubleValue value) {
+            text = String.valueOf(value.getValue());
+        } else if (expr instanceof JdbcParameter placeholder) {
+            Integer index = placeholder.getIndex();
+            if (index != null && index >= 1 && index <= params.size() && params.get(index - 1) instanceof Number number) {
+                text = number.toString();
+            }
+        }
+        if (text == null) {
+            return null;
+        }
+        try {
+            BigDecimal seconds = new BigDecimal(text);
+            return seconds.signum() < 0 || seconds.compareTo(MAX_UNIX_TIMESTAMP) > 0 ? null : seconds.longValue();
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /** Epoch seconds (wall clock read as UTC) for a LocalDateTime bind value, or null for other values. */
