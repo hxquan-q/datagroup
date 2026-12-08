@@ -102,3 +102,11 @@ External Agents use the published **MCP Streamable HTTP** endpoint. They do not 
 5. **Verify the boundary.** Use the same client credential to confirm that data outside the service scope is unavailable. Review permissions and the published version instead of handing the Agent database credentials.
 
 Treat a disabled service, an authentication failure, a missing tool, and a missing metric as different failures. Check the endpoint and published version before changing permissions.
+
+### Verify a published service from the Agent host
+
+Download `datagroup-verify.py` from the service's access configuration. Review the hostname, service code and revision in the command; continue only if you trust that deployment. On the external Agent's host, supply `DATAGROUP_MCP_API_KEY` through its environment and run the command with Python 3. The browser never receives the key. The verifier connects directly without following redirects and requires HTTPS outside loopback development.
+
+The three checks verify that anonymous access is rejected, that the external key can initialize the expected published service and version, and that the same snapshot returns a complete tool catalog. Append `--require-tool inspect_metric` to assert a catalog name. An older deployment without published identity, a release during the check, an incomplete catalog or a permission failure produces a nonzero exit status instead of a pass.
+
+Discovery invokes no tools or SQL. A pass does not validate metric values or row-level authorization; test these separately with the real client on approved data. Terminal results are not uploaded to the console.

@@ -67,6 +67,22 @@ class McpProtocolHandlerTest {
     }
 
     @Test
+    @DisplayName("Handshake and tool catalog identify the same published service and revision")
+    void discoveryCarriesPublishedIdentity() {
+        content.getServiceInfo().setCode("factory-quality");
+        service.setActiveVersionNumber(12);
+        var snapshot = Map.of("code", "factory-quality", "version", 12);
+        var empty = new McpServiceSnapshot.SnapshotContent();
+        empty.setServiceInfo(content.getServiceInfo());
+        var init = handler.handle(service, empty, new McpSchema.JSONRPCRequest("initialize", 1, Map.of()));
+        var list = handler.handle(service, empty, new McpSchema.JSONRPCRequest("tools/list", 2, Map.of()));
+        var initResult = (McpSchema.InitializeResult) init.result();
+        var listResult = (McpSchema.ListToolsResult) list.result();
+        assertEquals(snapshot, initResult.meta().get("datagroup/publishedService"));
+        assertEquals(snapshot, listResult.meta().get("datagroup/publishedService"));
+    }
+
+    @Test
     void externalEndpointRejectsAnEnabledGovernanceTool() {
         content.setPrebuiltTools(List.of(TestFixtures.createTestPrebuiltToolDraft(McpToolType.UPDATE_TABLE_INFO,
             true, new ToolConfig.UpdateMetadataConfig())));
