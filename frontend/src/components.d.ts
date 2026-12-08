@@ -126,6 +126,8 @@ declare module 'vue' {
     ProviderModelList: typeof import('./components/settings/assistant/ProviderModelList.vue')['default']
     QueryMetricParams: typeof import('./components/mcp-service/tool-test/params/QueryMetricParams.vue')['default']
     RelationTableNode: typeof import('./components/subject/RelationTableNode.vue')['default']
+    ResourceCard: typeof import('./components/common/ResourceCard.vue')['default']
+    ResourceCardGrid: typeof import('./components/common/ResourceCardGrid.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SampleDataResult: typeof import('./components/mcp-service/tool-test/results/SampleDataResult.vue')['default']

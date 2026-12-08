@@ -190,7 +190,6 @@ async function onDeleted(metricId: string) {
 }
 
 .metric-list {
-  min-height: 360px;
   gap: 12px;
   padding: 16px;
 }
