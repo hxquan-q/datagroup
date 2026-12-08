@@ -77,6 +77,7 @@ public enum ErrorCode {
     SM_METRIC_TABLE_AMBIGUOUS("SM034", 409, "{0}: table {1} is ambiguous; specify its schema"),
     SM_METRIC_COLUMN_MISSING("SM035", 409, "{0}: column {2} is missing from the imported metadata for {1}"),
     SM_FIRST_PASS_DEFINITION_INVALID("SM036", 409, "{0}: invalid first-pass deduplication column configuration"),
+    SM_DBT_PREVIEW_STALE("SM037", 409, "The dbt import preview is out of date. Preview again before applying."),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

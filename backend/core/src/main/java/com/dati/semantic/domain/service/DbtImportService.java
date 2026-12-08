@@ -36,6 +36,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -65,6 +66,10 @@ public class DbtImportService {
 
     record Draft(Item item, Metric metric, TableRelation relation) {}
 
+    private record Plan(List<Draft> drafts, List<BoundColumn> boundColumns) {}
+    private record ColumnKey(String tableId, String name) {}
+    private record BoundColumn(String tableId, String name, String type) {}
+
     @Transactional(readOnly = true)
     public Preview preview(String subjectId, String yaml) {
         return preview(subjectId, yaml, plan(subjectId, yaml));
@@ -72,15 +77,15 @@ public class DbtImportService {
 
     @Transactional
     public Applied apply(String subjectId, String yaml, String token, List<String> selectedIds) {
-        var drafts = plan(subjectId, yaml);
-        if (!preview(subjectId, yaml, drafts).token().equals(token)) {
+        var plan = plan(subjectId, yaml);
+        if (!preview(subjectId, yaml, plan).token().equals(token)) {
             throw stalePreview();
         }
         if (selectedIds == null || selectedIds.isEmpty() || selectedIds.size() > MAX_SELECTION) {
             throw invalid("DBT_INVALID_SELECTION");
         }
         Set<String> selected = new HashSet<>(selectedIds);
-        var applicable = drafts.stream().filter(draft -> selected.contains(draft.item().id()))
+        var applicable = plan.drafts().stream().filter(draft -> selected.contains(draft.item().id()))
             .filter(draft -> draft.item().status() == Status.NEW || draft.item().status() == Status.UPDATE).toList();
         if (selected.size() != selectedIds.size() || applicable.size() != selected.size()) {
             throw invalid("DBT_INVALID_SELECTION");
@@ -132,7 +137,7 @@ public class DbtImportService {
         }
     }
 
-    private List<Draft> plan(String subjectId, String yaml) {
+    private Plan plan(String subjectId, String yaml) {
         var subject = subjects.findById(subjectId)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
         permissions.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
@@ -143,25 +148,40 @@ public class DbtImportService {
             : columns.findByTableIdIn(tableList.stream().map(TableInfoPO::getId).toList());
         List<MetricPO> existingMetrics = metrics.findBySubjectId(subjectId);
         List<TableRelationPO> existingRelations = relations.findBySubjectId(subjectId);
-        return new DbtImportPlanner(tableList, columnList, existingMetrics, existingRelations).plan(yaml);
+        var drafts = new DbtImportPlanner(tableList, columnList, existingMetrics, existingRelations).plan(yaml);
+        var boundKeys = drafts.stream()
+            .flatMap(draft -> draft.item().bindings().stream())
+            .filter(binding -> binding.column() != null)
+            .map(binding -> new ColumnKey(binding.tableId(), binding.column()))
+            .collect(Collectors.toSet());
+        var boundColumns = columnList.stream()
+            .filter(column -> boundKeys.contains(new ColumnKey(column.getTableId(), column.getName())))
+            .map(column -> new BoundColumn(column.getTableId(), column.getName(), Objects.toString(column.getColumnType(), "").strip()))
+            .distinct()
+            .sorted(Comparator.comparing(BoundColumn::tableId).thenComparing(BoundColumn::name).thenComparing(BoundColumn::type))
+            .toList();
+        return new Plan(drafts, boundColumns);
     }
 
-    private Preview preview(String subjectId, String yaml, List<Draft> drafts) {
-        List<Item> items = drafts.stream().map(Draft::item).toList();
+    private Preview preview(String subjectId, String yaml, Plan plan) {
+        List<Item> items = plan.drafts().stream().map(Draft::item).toList();
         try {
             var sha = MessageDigest.getInstance("SHA-256");
             sha.update(subjectId.getBytes(StandardCharsets.UTF_8));
             sha.update((byte) 0);
             sha.update(yaml.getBytes(StandardCharsets.UTF_8));
             sha.update((byte) 0);
-            return new Preview(HexFormat.of().formatHex(sha.digest(JsonUtils.toJson(items).getBytes(StandardCharsets.UTF_8))), items);
+            sha.update(JsonUtils.toJson(items).getBytes(StandardCharsets.UTF_8));
+            sha.update((byte) 0);
+            var token = sha.digest(JsonUtils.toJson(plan.boundColumns()).getBytes(StandardCharsets.UTF_8));
+            return new Preview(HexFormat.of().formatHex(token), items);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
     }
 
     private static DatiException stalePreview() {
-        return invalid("DBT_PREVIEW_STALE");
+        return new DatiException(ErrorCode.SM_DBT_PREVIEW_STALE);
     }
 
     static DatiException invalid(String reason) {
