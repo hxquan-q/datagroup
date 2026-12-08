@@ -109,6 +109,7 @@ async function onDeleted(metricId: string) {
         <el-input
           v-model="keyword"
           :placeholder="t('metric.searchPlaceholder')"
+          :aria-label="t('subjectWorkspace.metrics.searchLabel')"
           :prefix-icon="Search"
           clearable
           @keyup.enter="search"

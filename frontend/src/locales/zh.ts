@@ -421,6 +421,7 @@ export default {
     runFailed: "无法运行校验",
     metrics: {
       listLabel: "指标列表",
+      searchLabel: "搜索指标",
       dbtImport: "导入 dbt",
       notFound: "该指标不存在或已删除。",
       emptyHint: "暂无指标。可在左侧新建指标或导入 dbt YAML。",
@@ -806,7 +807,7 @@ export default {
     createTitle: "新建指标",
     editTitle: "编辑指标",
     createButton: "新建指标",
-    searchPlaceholder: "搜索指标编码或名称...",
+    searchPlaceholder: "名称或编码…",
     emptyList: "暂无治理指标",
     sectionBasic: "基本信息",
     sectionExecution: "SQL 与参数",
