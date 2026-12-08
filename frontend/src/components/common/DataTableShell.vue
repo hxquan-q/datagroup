@@ -115,7 +115,6 @@ const emit = defineEmits<{
 
 .data-table-body :deep(.el-table),
 .data-table-body :deep(.ep-table) {
-  --el-table-border-color: transparent;
   height: auto;
 }
 
