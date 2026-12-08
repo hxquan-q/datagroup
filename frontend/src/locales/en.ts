@@ -1190,6 +1190,10 @@ export default {
     editTitle: "Edit Column",
     viewDescription: "Read field description",
     viewDescriptionFor: "Read description for {name}",
+    descriptionLinkUnavailable: "Description link unavailable",
+    descriptionLinkUnavailableHint:
+      "This description is not available in the current table. You can keep browsing its fields.",
+    clearDescriptionLink: "Clear description link",
     noDescription: "No description provided",
 
     // Form

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search } from "@lucide/vue";
+import { Info, Search } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -8,6 +8,7 @@ import type { TableColumnVO } from "~/api/column";
 import { normalizeError } from "~/api/http";
 import { tableInfoKeys } from "~/api/query-keys";
 import type { TableInfoVO } from "~/api/tableinfo";
+import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { formatDateTime } from "~/composables/datetime";
 import { useTableColumns } from "~/composables/useDatasourceTables";
 import { useQueryField } from "~/composables/useWorkspaceRoute";
@@ -30,6 +31,7 @@ const columnsQuery = useTableColumns(
 );
 const metadataDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("metadata");
 const valuesDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("values");
+const columnPanel = useTemplateRef<HTMLElement>("columnPanel");
 
 const route = useRoute();
 const router = useRouter();
@@ -37,6 +39,20 @@ const descriptionField = computed(() =>
   typeof route.query.fieldDescription === "string" ? route.query.fieldDescription : "",
 );
 const descriptionReturnKey = "datagroupFieldDescriptionReturn";
+
+function locationWithoutDescription() {
+  const query = { ...route.query };
+  delete query.fieldDescription;
+  return { path: route.path, query, hash: route.hash };
+}
+
+async function clearUnavailableDescription() {
+  await router.replace({
+    ...locationWithoutDescription(),
+    state: { [descriptionReturnKey]: null },
+  });
+  columnPanel.value?.focus({ preventScroll: true });
+}
 
 function toggleDescription(column: TableColumnVO, open: boolean) {
   const key = column.id ?? column.name;
@@ -48,9 +64,7 @@ function toggleDescription(column: TableColumnVO, open: boolean) {
       state: { [descriptionReturnKey]: route.fullPath },
     });
   } else if (descriptionField.value === key) {
-    const query = { ...route.query };
-    delete query.fieldDescription;
-    const location = { path: route.path, query, hash: route.hash };
+    const location = locationWithoutDescription();
     const returnPath = router.resolve(location).fullPath;
     const history = router.options.history.state;
 
@@ -80,6 +94,14 @@ const columnsDenied = computed(
   () => columnsQuery.isError.value && normalizeError(columnsQuery.error.value).status === 403,
 );
 const columns = computed(() => (columnsDenied.value ? [] : (columnsQuery.data.value ?? [])));
+const descriptionLinkUnavailable = computed(() => {
+  const field = descriptionField.value;
+  if (!field || !columnsQuery.isSuccess.value || columnsQuery.isFetching.value) return false;
+
+  return !columns.value.some(
+    (column) => (column.id ?? column.name) === field && Boolean(column.description?.trim()),
+  );
+});
 const primaryKeys = computed(() =>
   columns.value.filter((column) => column.primary_key).map((column) => column.name),
 );
@@ -138,7 +160,7 @@ function openValues(column: TableColumnVO) {
 </script>
 
 <template>
-  <section class="column-panel" :aria-label="qualifiedName">
+  <section ref="columnPanel" class="column-panel" :aria-label="qualifiedName" tabindex="-1">
     <header class="workbench-row panel-head">
       <h2 class="panel-title">
         <span class="panel-title-name" :title="qualifiedName">{{ qualifiedName }}</span>
@@ -189,6 +211,22 @@ function openValues(column: TableColumnVO) {
     <p v-if="section === 'values'" class="workbench-row panel-hint">
       {{ t("column.valueMatchingHint") }}
     </p>
+
+    <div v-if="descriptionLinkUnavailable" class="workbench-row mb-3">
+      <Alert>
+        <Info aria-hidden="true" />
+        <AlertTitle>{{ t("column.descriptionLinkUnavailable") }}</AlertTitle>
+        <AlertDescription>{{ t("column.descriptionLinkUnavailableHint") }}</AlertDescription>
+        <el-button
+          class="col-start-2 mt-2 justify-self-start"
+          size="small"
+          plain
+          @click="clearUnavailableDescription"
+        >
+          {{ t("column.clearDescriptionLink") }}
+        </el-button>
+      </Alert>
+    </div>
 
     <el-empty
       v-if="columnsDenied || (columnsQuery.isError.value && !columnsQuery.data.value)"

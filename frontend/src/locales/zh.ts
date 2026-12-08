@@ -1150,6 +1150,9 @@ export default {
     editTitle: "编辑列信息",
     viewDescription: "查看字段说明",
     viewDescriptionFor: "查看 {name} 的说明",
+    descriptionLinkUnavailable: "无法打开说明链接",
+    descriptionLinkUnavailableHint: "当前表中没有此链接对应的说明。你仍可继续浏览该表的字段。",
+    clearDescriptionLink: "清除此说明链接",
     noDescription: "未填写说明",
 
     // 表单
