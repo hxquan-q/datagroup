@@ -7,23 +7,44 @@ import { notifyError } from "~/api/http";
 import { confirmValueMatchingToggle, isValueMatchingSupported } from "~/composables/valueMatching";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 
-const props = defineProps<{ datasourceId: string; tableId: string }>();
+const props = defineProps<{
+  datasourceId: string;
+  datasourceName: string;
+  tableId: string;
+  tableName: string;
+}>();
 const emit = defineEmits<{ saved: [] }>();
 const { t } = useI18n();
 const visible = ref(false);
 const saving = ref(false);
 const column = ref<(TableColumnVO & { aliases: string[] }) | null>(null);
+const detailContext = ref<{ datasourceName: string; tableName: string }>();
 const facts = computed<InfoListItem[]>(() => [
+  {
+    key: "source",
+    label: t("common.dataSource"),
+    value: detailContext.value?.datasourceName,
+    wrap: true,
+  },
+  {
+    key: "table",
+    label: t("common.tableName"),
+    value: detailContext.value?.tableName,
+    mono: true,
+    wrap: true,
+  },
   {
     key: "name",
     label: t("column.columnName"),
     value: column.value?.name,
     mono: true,
     copyable: true,
+    wrap: true,
   },
 ]);
 
 function open(target: TableColumnVO) {
+  detailContext.value = { datasourceName: props.datasourceName, tableName: props.tableName };
   column.value = { ...target, aliases: [...(target.aliases ?? [])] };
   visible.value = true;
 }
@@ -49,7 +70,7 @@ defineExpose({ open });
 <template>
   <el-dialog v-model="visible" :title="t('column.editTitle')" width="600px">
     <template v-if="column">
-      <InfoList layout="inline" class="mb-4" :items="facts" />
+      <InfoList class="mb-4" :items="facts" />
       <el-form :model="column" label-width="120px">
         <el-form-item :label="t('common.aliases')">
           <AliasTagEditor v-model="column.aliases" />

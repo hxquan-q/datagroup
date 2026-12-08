@@ -203,6 +203,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
         <TableColumnPanel
           v-if="activeTable"
           :datasource-id="datasourceId"
+          :datasource-name="datasource?.name || datasourceId"
           :table="activeTable"
           :removing="removing"
           @sync="openSync"
