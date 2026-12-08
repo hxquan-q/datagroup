@@ -1,0 +1,110 @@
+<script setup lang="ts">
+import { BookOpenText } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
+import CopyButton from "~/components/common/CopyButton.vue";
+import ListCellText from "~/components/common/ListCellText.vue";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "~/components/ui/dialog";
+
+defineProps<{
+  columnName: string;
+  tableName: string;
+  description?: string | null;
+}>();
+
+const { t } = useI18n();
+</script>
+
+<template>
+  <Dialog v-if="description?.trim()">
+    <DialogTrigger as-child>
+      <button
+        type="button"
+        class="description-trigger"
+        :aria-label="t('column.viewDescriptionFor', { name: columnName })"
+      >
+        <ListCellText :value="description" />
+        <BookOpenText :size="15" class="shrink-0" aria-hidden="true" />
+      </button>
+    </DialogTrigger>
+
+    <DialogContent class="w-[calc(100vw-2rem)] max-w-xl p-4 sm:p-6">
+      <DialogHeader class="min-w-0 pr-6 text-left">
+        <DialogTitle>{{ t("column.viewDescription") }}</DialogTitle>
+        <DialogDescription class="font-mono [overflow-wrap:anywhere]">
+          {{ tableName }} / {{ columnName }}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div
+        tabindex="0"
+        role="region"
+        :aria-label="t('column.description')"
+        class="description-body"
+      >
+        {{ description }}
+      </div>
+
+      <DialogFooter data-slot="dialog-footer" class="flex-row items-center justify-end">
+        <CopyButton
+          class="size-9!"
+          :text="description"
+          :label="t('common.copyNamed', { name: t('column.description') })"
+        />
+        <DialogClose as-child>
+          <Button variant="outline">{{ t("common.close") }}</Button>
+        </DialogClose>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+  <span v-else class="text-muted-foreground">{{ t("column.noDescription") }}</span>
+</template>
+
+<style scoped>
+.description-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--brand-link);
+  cursor: pointer;
+  text-align: start;
+}
+
+.description-trigger:hover {
+  text-decoration: underline;
+}
+
+.description-body {
+  min-width: 0;
+  max-height: 55dvh;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--ep-fill-color-lighter);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.description-trigger:focus-visible,
+.description-body:focus-visible {
+  outline: 2px solid var(--ep-color-primary);
+  outline-offset: 2px;
+}
+</style>

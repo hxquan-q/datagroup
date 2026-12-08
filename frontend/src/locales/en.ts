@@ -1188,6 +1188,9 @@ export default {
 
     // Actions
     editTitle: "Edit Column",
+    viewDescription: "Read field description",
+    viewDescriptionFor: "Read description for {name}",
+    noDescription: "No description provided",
 
     // Form
     enterDescription: "Enter column description",
