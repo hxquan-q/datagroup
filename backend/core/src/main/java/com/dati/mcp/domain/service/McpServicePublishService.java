@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 public class McpServicePublishService {
@@ -210,12 +211,11 @@ public class McpServicePublishService {
         McpServiceSnapshot activeSnapshot = McpServiceSnapshotMapper.toModel(activeSnapshotPO);
         McpServiceSnapshot.SnapshotContent activeContent = activeSnapshot.getContent();
         McpServiceSnapshot.SnapshotContent currentContent = buildCurrentSnapshotContent(servicePO);
-        boolean metricSubjectsVisible = canViewMetricSubjects(serviceId);
-
         if (activeContent == null) {
             diff.setHasChanges(true);
             return diff;
         }
+        boolean metricSubjectsVisible = canViewMetricSubjects(activeContent, currentContent);
 
         // 1. Basic Info Diff
         if (!Objects.equals(activeContent.getServiceInfo().getName(), currentContent.getServiceInfo().getName())
@@ -468,19 +468,24 @@ public class McpServicePublishService {
                 + "|" + t.enabled() + "|" + JsonUtils.toJson(t.config());
     }
 
-    private boolean canViewMetricSubjects(String serviceId) {
-        List<String> subjectIds = dataScopeService.getDataScope(serviceId).stream()
-            .filter(scope -> scope.getScopeType() == McpDataScopeType.SUBJECT)
-            .map(McpServiceDataScope::getReferenceId)
+    private boolean canViewMetricSubjects(McpServiceSnapshot.SnapshotContent published,
+                                          McpServiceSnapshot.SnapshotContent draft) {
+        var subjectIds = Stream.of(published, draft)
+            .map(McpServiceSnapshot.SnapshotContent::getDataScopes)
+            .filter(Objects::nonNull)
+            .flatMap(List::stream)
+            .filter(scope -> scope.scopeType() == McpDataScopeType.SUBJECT)
+            .map(McpServiceSnapshot.DataScopeDraft::referenceId)
             .distinct()
             .toList();
         for (String subjectId : subjectIds) {
             try {
                 permissionService.requireSubject(subjectId, Permission.VIEW);
             } catch (DatiException e) {
-                if (e.getCode() != ErrorCode.SM_SUBJECT_NOT_FOUND) {
+                if (e.getCode() == ErrorCode.PERMISSION_DENIED || e.getCode() == ErrorCode.SM_SUBJECT_NOT_FOUND) {
                     return false;
                 }
+                throw e;
             }
         }
         return true;
