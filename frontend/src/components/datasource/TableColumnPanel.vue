@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/vue-query";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { TableColumnVO } from "~/api/column";
+import { normalizeError } from "~/api/http";
 import { tableInfoKeys } from "~/api/query-keys";
 import type { TableInfoVO } from "~/api/tableinfo";
 import { formatDateTime } from "~/composables/datetime";
@@ -38,7 +39,12 @@ const sections = computed(() => [
   { key: "values", label: t("column.valueMatching") },
 ]);
 
-const columns = computed(() => columnsQuery.data.value ?? []);
+// A completed access denial overrides the last successful list. Keep the normal
+// cached view during background refreshes and unrelated transient failures.
+const columnsDenied = computed(
+  () => columnsQuery.isError.value && normalizeError(columnsQuery.error.value).status === 403,
+);
+const columns = computed(() => (columnsDenied.value ? [] : (columnsQuery.data.value ?? [])));
 const primaryKeys = computed(() =>
   columns.value.filter((column) => column.primary_key).map((column) => column.name),
 );
@@ -117,7 +123,9 @@ function openValues(column: TableColumnVO) {
     <dl class="workbench-row panel-facts">
       <div>
         <dt>{{ t("tableInfo.columnTotal") }}</dt>
-        <dd class="tabular-nums">{{ columnsQuery.data.value ? columns.length : "—" }}</dd>
+        <dd class="tabular-nums">
+          {{ !columnsDenied && columnsQuery.data.value ? columns.length : "—" }}
+        </dd>
       </div>
       <div>
         <dt>{{ t("column.sections.primaryKey") }}</dt>
@@ -148,9 +156,9 @@ function openValues(column: TableColumnVO) {
     </p>
 
     <el-empty
-      v-if="columnsQuery.isError.value && !columnsQuery.data.value"
+      v-if="columnsDenied || (columnsQuery.isError.value && !columnsQuery.data.value)"
       class="panel-state"
-      :description="t('common.loadFailed')"
+      :description="t(columnsDenied ? 'common.noPermission' : 'common.loadFailed')"
     >
       <el-button round @click="columnsQuery.refetch()">{{ t("common.refresh") }}</el-button>
     </el-empty>
