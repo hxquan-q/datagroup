@@ -13,6 +13,8 @@ import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableForeignKeyPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.db.execution.QueryExecutionPipeline;
+import com.dati.mcp.domain.model.McpDataScopeType;
+import com.dati.mcp.domain.model.McpResolvedTable;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.service.InspectMetricExecutor;
 import com.dati.mcp.domain.service.QueryMetricExecutor;
@@ -27,6 +29,7 @@ import com.dati.semantic.repository.dao.ConceptRelationDAO;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
+import com.dati.semantic.repository.dao.SubjectTableDAO.CatalogEntry;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.mapper.MetricMapper;
 import com.dati.semantic.repository.po.MetricPO;
@@ -45,7 +48,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -169,7 +171,9 @@ public class SubjectPublishGate {
             checkMetric(metric, scopedTables.values(), columnNames, blockers, warnings);
             if (!isBlank(metric.getPermissionDimension())) {
                 var draft = McpServiceSnapshotMapper.toMetricDraft(MetricMapper.toMetric(metric));
-                permissionBindingIssue(draft, permissionJoins).ifPresent(blockers::add);
+                if (InspectMetricExecutor.resolvePermissionBinding(draft, permissionJoins).isEmpty()) {
+                    blockers.add(invalidPermissionBinding(draft));
+                }
             }
             if (metric.getConceptId() != null) {
                 var mapped = mappedConcepts.get(metric.getConceptId());
@@ -202,12 +206,45 @@ public class SubjectPublishGate {
         return new Report(List.copyOf(blockers), List.copyOf(warnings));
     }
 
-    /** Applies the same mandatory row-filter check to draft or frozen metric metadata. */
-    public static Optional<Issue> permissionBindingIssue(McpServiceSnapshot.MetricDraft metric,
-                                                         List<McpServiceSnapshot.TableRelationDraft> relations) {
-        return InspectMetricExecutor.hasUsablePermissionBinding(metric, relations) ? Optional.empty()
-            : Optional.of(localizedIssue(ErrorCode.SM_METRIC_PERMISSION_BINDING_INVALID,
-                metric.metricId(), metric.name(), metric.permissionDimension()));
+    /** Checks mandatory row-filter bindings against the candidate's own frozen scopes and current catalog. */
+    public List<Issue> inspectFrozenPermissionBindings(McpServiceSnapshot.SnapshotContent candidate) {
+        var protectedMetrics = candidate.getMetrics().stream()
+            .filter(metric -> !isBlank(metric.permissionDimension())).toList();
+        if (protectedMetrics.isEmpty()) return List.of();
+
+        var scopesBySubject = candidate.getDataScopes().stream()
+            .filter(scope -> scope.scopeType() == McpDataScopeType.SUBJECT)
+            .collect(Collectors.toMap(McpServiceSnapshot.DataScopeDraft::referenceId,
+                scope -> Set.copyOf(scope.resolvedTables()), (first, duplicate) -> first));
+        var subjectIds = protectedMetrics.stream().map(McpServiceSnapshot.MetricDraft::subjectId).distinct().toList();
+        var catalogBySubject = subjectTables.findCurrentCatalog(subjectIds).stream()
+            .collect(Collectors.groupingBy(CatalogEntry::getSubjectId));
+        return protectedMetrics.stream()
+            .filter(metric -> InspectMetricExecutor.resolvePermissionBinding(metric, candidate.getRelations())
+                .filter(binding -> {
+                    var rows = catalogBySubject.getOrDefault(metric.subjectId(), List.of());
+                    var scope = scopesBySubject.getOrDefault(metric.subjectId(), Set.of());
+                    return containsBindingTable(rows, scope, binding.fact(), null)
+                        && containsBindingTable(rows, scope, binding.dimension(), binding.column());
+                }).isEmpty())
+            .map(SubjectPublishGate::invalidPermissionBinding)
+            .toList();
+    }
+
+    private static boolean containsBindingTable(List<CatalogEntry> rows, Set<McpResolvedTable> scope,
+                                                 McpResolvedTable table, String column) {
+        var candidates = rows.stream()
+            .filter(row -> matchesTable(table.dataSourceId(), table.schema(), table.tableName(),
+                row.getDataSourceId(), row.getSchemaName(), row.getTableName()))
+            .filter(row -> scope.contains(new McpResolvedTable(row.getDataSourceId(), row.getSchemaName(), row.getTableName())))
+            .toList();
+        return candidates.stream().map(CatalogEntry::getTableId).distinct().count() == 1
+            && (column == null || candidates.stream().anyMatch(row -> column.equalsIgnoreCase(row.getColumnName())));
+    }
+
+    private static Issue invalidPermissionBinding(McpServiceSnapshot.MetricDraft metric) {
+        return localizedIssue(ErrorCode.SM_METRIC_PERMISSION_BINDING_INVALID,
+            metric.metricId(), metric.name(), metric.permissionDimension());
     }
 
     private static boolean connects(TableRelationPO join, String from, String to) {
@@ -331,8 +368,8 @@ public class SubjectPublishGate {
                                                     String name, List<Issue> blockers) {
         var matches = new ArrayList<TableInfoPO>();
         for (var table : tables) {
-            if (Objects.equals(table.getDataSourceId(), metric.getDataSourceId()) && !isBlank(name)
-                && name.equalsIgnoreCase(table.getName()) && (isBlank(schema) || schema.equalsIgnoreCase(table.getSchema()))) {
+            if (matchesTable(metric.getDataSourceId(), schema, name,
+                table.getDataSourceId(), table.getSchema(), table.getName())) {
                 matches.add(table);
             }
         }
@@ -343,6 +380,12 @@ public class SubjectPublishGate {
         blockers.add(localizedIssue(matches.isEmpty() ? ErrorCode.SM_METRIC_TABLE_OUT_OF_SCOPE : ErrorCode.SM_METRIC_TABLE_AMBIGUOUS,
             metric.getId(), metric.getName(), reference));
         return null;
+    }
+
+    private static boolean matchesTable(String dataSourceId, String schema, String name,
+                                        String catalogDataSourceId, String catalogSchema, String catalogName) {
+        return Objects.equals(dataSourceId, catalogDataSourceId) && !isBlank(name)
+            && name.equalsIgnoreCase(catalogName) && (isBlank(schema) || schema.equalsIgnoreCase(catalogSchema));
     }
 
     private static void requireMetricColumn(MetricPO metric, TableInfoPO table, String column,
