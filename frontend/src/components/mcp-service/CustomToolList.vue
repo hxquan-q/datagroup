@@ -32,13 +32,11 @@ const openTest = (tool: McpToolVO) => {
 onMounted(async () => {
   try {
     const resp = await getDataScope(props.serviceId);
-    for (const item of resp.items || []) {
-      if (item.scope_type === "DATA_SOURCE") {
-        dsNameMap.value[item.reference_id] = item.reference_name ?? item.reference_id;
-      }
+    for (const source of resp.resolved_data_sources) {
+      dsNameMap.value[source.id] = source.name;
     }
   } catch {
-    /* ignore */
+    // Display names only; without them the tool card shows the raw data source ID.
   }
 });
 

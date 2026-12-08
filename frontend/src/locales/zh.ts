@@ -324,6 +324,7 @@ export default {
     http409: "数据冲突，请刷新后重试",
     http429: "操作过于频繁，请稍后重试",
     http5xx: "服务暂时不可用，请稍后重试",
+    systemConfigLoadFailed: "系统配置加载失败，数据库类型等选项可能缺失，请刷新重试",
   },
 
   layout: {
@@ -553,6 +554,7 @@ export default {
     invalidDictionary: "请选择 XLSX 文件。",
     reviewStatus: "审核状态",
     confirmChange: "应用此项修改并替换当前值？",
+    confirmChanges: "所选建议中有 {count} 项会替换当前值，确定应用？",
     tab: "AI 助手",
     title: "AI 辅助配置",
     instructions: "业务口径（可选）",
@@ -1421,6 +1423,7 @@ export default {
       replay: "重放",
       replayResult: "重放结果",
       replaySuccess: "重放状态",
+      replayFailed: "重放失败",
       rowsMatch: "行数一致",
       rowsDiffer: "行数漂移",
       sqlDrift: "SQL 漂移",
@@ -1608,6 +1611,7 @@ export default {
       tagPlaceholder: "输入后按回车添加",
       emptyResult: "查询结果为空",
       hint: "填写参数并点击执行测试",
+      scopeLoadFailed: "服务数据范围加载失败，数据源和主题选项不可用",
       adviceParamError: "请检查参数是否填写正确",
       adviceScopeError: "请联系管理员调整工具的 Data Scope 配置",
       advicePermissionDenied: "该操作被 SQL 安全策略拒绝，请联系管理员调整策略",

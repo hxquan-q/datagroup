@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from "vue";
+import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
@@ -127,6 +127,10 @@ function onSearchDatasources(query: string) {
     loadDatasources(query.trim());
   }, 300);
 }
+
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer);
+});
 
 function resetForm() {
   formData.value = {

@@ -327,6 +327,8 @@ export default {
     http409: "The data has changed. Refresh and try again.",
     http429: "Too many requests. Please try again later.",
     http5xx: "The service is temporarily unavailable. Please try again later.",
+    systemConfigLoadFailed:
+      "Could not load system settings. Some options, such as database types, may be missing. Refresh to try again.",
   },
 
   layout: {
@@ -558,6 +560,7 @@ export default {
     invalidDictionary: "Choose an XLSX file.",
     reviewStatus: "Review status",
     confirmChange: "Apply this change and replace the current value?",
+    confirmChanges: "{count} of the selected suggestions replace a current value. Apply them?",
     tab: "AI Assistant",
     title: "AI-assisted configuration",
     instructions: "Business context (optional)",
@@ -1468,6 +1471,7 @@ export default {
       replay: "Replay",
       replayResult: "Replay Result",
       replaySuccess: "Replay Status",
+      replayFailed: "Could not replay this invocation",
       rowsMatch: "rows match",
       rowsDiffer: "rows differ",
       sqlDrift: "SQL Drift",
@@ -1658,6 +1662,8 @@ export default {
       tagPlaceholder: "Type and press Enter to add",
       emptyResult: "Query returned no results",
       hint: "Fill in parameters and click Run Test",
+      scopeLoadFailed:
+        "Could not load this service's data scope. Data source and subject options are unavailable.",
       adviceParamError: "Please check the parameters are filled correctly.",
       adviceScopeError: "Please ask the admin to adjust the Data Scope configuration.",
       advicePermissionDenied:

@@ -6,7 +6,10 @@ const mocks = vi.hoisted(() => ({
   routerPush: vi.fn(),
   apiLogin: vi.fn(),
   apiMe: vi.fn(),
+  toastError: vi.fn(),
 }));
+
+vi.mock("vue-sonner", () => ({ toast: { error: mocks.toastError } }));
 
 vi.mock("~/plugins/query", () => ({
   queryClient: { clear: mocks.clearQueryCache },
@@ -21,6 +24,7 @@ vi.mock("~/api/auth", () => ({
   me: mocks.apiMe,
 }));
 
+import { ApiError } from "~/api/error";
 import { useAuthStore } from "../auth";
 
 describe("auth store query cache lifecycle", () => {
@@ -53,5 +57,42 @@ describe("auth store query cache lifecycle", () => {
     expect(mocks.clearQueryCache).toHaveBeenCalledTimes(1);
     expect(localStorage.removeItem).toHaveBeenCalledWith("access_token");
     expect(mocks.routerPush).toHaveBeenCalledWith("/login");
+  });
+});
+
+describe("auth store user loading", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setActivePinia(createPinia());
+    vi.stubGlobal("localStorage", {
+      getItem: vi.fn(() => "stored-token"),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+  });
+
+  it("ends the session when the user request is unauthorized", async () => {
+    mocks.apiMe.mockRejectedValue(new ApiError("http", 401, "unauthorized"));
+    const store = useAuthStore();
+
+    await store.fetchUser();
+
+    expect(store.isLoggedIn).toBe(false);
+    expect(mocks.routerPush).toHaveBeenCalledWith("/login");
+  });
+
+  it.each([
+    ["a server error", new ApiError("http", 503, "unavailable")],
+    ["a network failure", new ApiError("network", 0, "Network Error")],
+  ])("keeps the session and reports %s", async (_, error) => {
+    mocks.apiMe.mockRejectedValue(error);
+    const store = useAuthStore();
+
+    await store.fetchUser();
+
+    expect(store.isLoggedIn).toBe(true);
+    expect(localStorage.removeItem).not.toHaveBeenCalled();
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledTimes(1);
   });
 });

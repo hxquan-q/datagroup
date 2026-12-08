@@ -24,7 +24,7 @@ import {
   unlinkTermRelation,
   updateTerm,
 } from "~/api/subject";
-import { notifyError } from "~/api/http";
+import { allPages, notifyError } from "~/api/http";
 import { listTableColumns, type TableColumnVO } from "~/api/column";
 
 const { t } = useI18n();
@@ -495,8 +495,9 @@ const loadColumnsForTable = async (tableId: string) => {
 
   try {
     loadingTableColumns.value.add(tableId);
-    const response = await listTableColumns(table.datasource_id, tableId, 1, 100);
-    tableColumnsData.value.set(tableId, response.data || []);
+    const datasourceId = table.datasource_id;
+    const columns = await allPages((page) => listTableColumns(datasourceId, tableId, page, 100));
+    tableColumnsData.value.set(tableId, columns);
   } catch (error) {
     console.error("Failed to load columns:", error);
     notifyError(error, t("common.loadFailed"));

@@ -13,7 +13,7 @@ import {
   type InterfaceKind,
   type NetworkAccessSettings,
 } from "~/api/network-access";
-import { notifyError } from "~/api/http";
+import { allPages, notifyError } from "~/api/http";
 import { groupNetworkInterfaces } from "~/utils/network-interfaces";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
@@ -93,10 +93,10 @@ onMounted(async () => {
     }
     const [current, published] = await Promise.all([
       getNetworkAccess(),
-      listMcpServices(1, 100, undefined, "PUBLISHED"),
+      allPages((page) => listMcpServices(page, 100, undefined, "PUBLISHED")),
     ]);
     syncSettings(current);
-    services.value = published.data;
+    services.value = published;
     serviceCode.value = services.value[0]?.code ?? "";
   } catch (error) {
     notifyError(error, t("common.loadFailed"));

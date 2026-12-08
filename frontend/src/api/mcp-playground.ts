@@ -1,4 +1,5 @@
-import { http } from "./http";
+import { ApiError, del, get, post } from "./http";
+import { streamEvents } from "./sse";
 
 export interface PlaygroundHistoryMessage {
   role: "user" | "assistant";
@@ -17,22 +18,6 @@ export interface PlaygroundChatResponse {
   tool_calls: PlaygroundToolCallTrace[];
 }
 
-export async function sendPlaygroundChat(
-  serviceId: string,
-  message: string,
-  history: PlaygroundHistoryMessage[],
-): Promise<PlaygroundChatResponse> {
-  // Multi-round tool calling can take minutes; the default 15s timeout is too short.
-  return http.post(
-    `/v1/mcp-services/${serviceId}/playground/chat`,
-    {
-      message,
-      history,
-    },
-    { timeout: 180000 },
-  ) as unknown as Promise<PlaygroundChatResponse>;
-}
-
 export interface PlaygroundStreamCallbacks {
   onDelta?: (text: string) => void;
   onReasoning?: (text: string) => void;
@@ -43,10 +28,18 @@ export interface PlaygroundStreamCallbacks {
     preview: string;
   }) => void;
   onDone: (resp: PlaygroundChatResponse) => void;
-  onError: (message: string) => void;
 }
 
-/** Streaming playground chat: tool traces arrive live as the model executes them. */
+const playgroundUrl = (serviceId: string) =>
+  `/v1/mcp-services/${encodeURIComponent(serviceId)}/playground`;
+const sessionsUrl = (serviceId: string) => `${playgroundUrl(serviceId)}/sessions`;
+// The server closes a playground stream after 300 seconds.
+const STREAM_TIMEOUT = 315_000;
+
+/**
+ * Streaming playground chat: tool traces arrive live as the model executes them. An `error`
+ * event from the server rejects with an `ApiError` carrying the server message.
+ */
 export async function streamPlaygroundChat(
   serviceId: string,
   message: string,
@@ -56,59 +49,27 @@ export async function streamPlaygroundChat(
   modelId?: string,
   reasoningEffort?: string,
 ): Promise<void> {
-  const token = localStorage.getItem("access_token");
-  const base = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
-  const resp = await fetch(`${base}/v1/mcp-services/${serviceId}/playground/chat/stream`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({
+  const events = streamEvents(
+    `${playgroundUrl(serviceId)}/chat/stream`,
+    {
       message,
       history,
       model_id: modelId || undefined,
       reasoning_effort: reasoningEffort || undefined,
-    }),
-    signal,
-  });
-  if (resp.status === 401) {
-    window.setTimeout(() => {
-      window.location.href = "/login";
-    }, 1200);
-    throw new Error("unauthorized");
-  }
-  if (!resp.ok || !resp.body) {
-    throw new Error(`stream failed: ${resp.status}`);
-  }
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const events = buffer.split("\n\n");
-    buffer = events.pop() ?? "";
-    for (const raw of events) {
-      let name = "";
-      const dataLines: string[] = [];
-      for (const line of raw.split("\n")) {
-        if (line.startsWith("event:")) name = line.slice(6).trim();
-        else if (line.startsWith("data:")) dataLines.push(line.slice(5).replace(/^ /, ""));
-      }
-      const data = dataLines.join("\n");
-      if (!data) continue;
-      if (name === "delta") {
-        const piece = JSON.parse(data).text;
-        if (piece) callbacks.onDelta?.(piece);
-      } else if (name === "reasoning") {
-        const piece = JSON.parse(data).text;
-        if (piece) callbacks.onReasoning?.(piece);
-      } else if (name === "trace") callbacks.onTrace(JSON.parse(data));
-      else if (name === "done") callbacks.onDone(JSON.parse(data));
-      else if (name === "error") callbacks.onError(data);
-    }
+    },
+    { signal, timeoutMs: STREAM_TIMEOUT },
+  );
+  for await (const { name, data } of events) {
+    if (!data) continue;
+    if (name === "delta") {
+      const piece = JSON.parse(data).text;
+      if (piece) callbacks.onDelta?.(piece);
+    } else if (name === "reasoning") {
+      const piece = JSON.parse(data).text;
+      if (piece) callbacks.onReasoning?.(piece);
+    } else if (name === "trace") callbacks.onTrace(JSON.parse(data));
+    else if (name === "done") callbacks.onDone(JSON.parse(data));
+    else if (name === "error") throw new ApiError("unknown", 0, data, { serverMessage: data });
   }
 }
 
@@ -119,36 +80,30 @@ export interface PlaygroundSessionVO {
   updated_at?: string;
 }
 
-export async function listPlaygroundSessions(serviceId: string): Promise<PlaygroundSessionVO[]> {
-  return http.get(`/v1/mcp-services/${serviceId}/playground/sessions`) as unknown as Promise<
-    PlaygroundSessionVO[]
-  >;
+export function listPlaygroundSessions(serviceId: string): Promise<PlaygroundSessionVO[]> {
+  return get<PlaygroundSessionVO[]>(sessionsUrl(serviceId));
 }
 
-export async function getPlaygroundSession(
+export function getPlaygroundSession(
   serviceId: string,
   sessionId: string,
 ): Promise<PlaygroundSessionVO> {
-  return http.get(
-    `/v1/mcp-services/${serviceId}/playground/sessions/${sessionId}`,
-  ) as unknown as Promise<PlaygroundSessionVO>;
+  return get<PlaygroundSessionVO>(`${sessionsUrl(serviceId)}/${encodeURIComponent(sessionId)}`);
 }
 
-export async function savePlaygroundSession(
+export function savePlaygroundSession(
   serviceId: string,
   title: string,
   transcript: string,
   sessionId?: string,
 ): Promise<{ id: string }> {
-  return http.post(`/v1/mcp-services/${serviceId}/playground/sessions`, {
+  return post<{ id: string }>(sessionsUrl(serviceId), {
     title,
     transcript,
     session_id: sessionId,
-  }) as unknown as Promise<{ id: string }>;
+  });
 }
 
-export async function deletePlaygroundSession(serviceId: string, sessionId: string): Promise<void> {
-  return http.delete(
-    `/v1/mcp-services/${serviceId}/playground/sessions/${sessionId}`,
-  ) as unknown as Promise<void>;
+export function deletePlaygroundSession(serviceId: string, sessionId: string): Promise<void> {
+  return del<void>(`${sessionsUrl(serviceId)}/${encodeURIComponent(sessionId)}`);
 }

@@ -36,11 +36,16 @@ function isRecord(value: unknown): value is Record<string, any> {
   return typeof value === "object" && value !== null;
 }
 
+/** True for axios cancellations and for a fetch or stream read aborted through an AbortSignal. */
 export function isCanceledError(err: unknown): boolean {
   if (err instanceof ApiError) {
     return err.kind === "canceled";
   }
-  return axios.isCancel(err) || (isRecord(err) && err.code === "ERR_CANCELED");
+  return (
+    axios.isCancel(err) ||
+    (isRecord(err) && err.code === "ERR_CANCELED") ||
+    (err instanceof DOMException && err.name === "AbortError")
+  );
 }
 
 export function normalizeError(err: unknown): ApiError {
@@ -48,10 +53,11 @@ export function normalizeError(err: unknown): ApiError {
     return err;
   }
 
+  if (isCanceledError(err)) {
+    return new ApiError("canceled", 0, "canceled", { raw: err });
+  }
+
   if (axios.isAxiosError(err)) {
-    if (isCanceledError(err)) {
-      return new ApiError("canceled", 0, "canceled", { raw: err });
-    }
     if (err.code === "ECONNABORTED" || /timeout/i.test(err.message)) {
       return new ApiError("timeout", 0, err.message, { raw: err });
     }

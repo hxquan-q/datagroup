@@ -9,9 +9,11 @@ import { useLocalStorage } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
+import { useQueryClient } from "@tanstack/vue-query";
 import type { SubjectVO } from "~/api/subject";
 import { deleteSubject, listSubjects } from "~/api/subject";
 import { notifyError } from "~/api/http";
+import { workbenchKeys } from "~/api/query-keys";
 import { Plus, RefreshCw as Refresh } from "@lucide/vue";
 import AuthDialog from "~/components/common/AuthDialog.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
@@ -21,6 +23,8 @@ import { useListRoute } from "~/composables/useWorkspaceRoute";
 
 const { t } = useI18n();
 const router = useRouter();
+const queryClient = useQueryClient();
+const invalidateWorkbench = () => queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
 
 const loading = ref(false);
 const viewMode = useLocalStorage<"table" | "cards">("xiaoai.subjects.view", "table");
@@ -108,6 +112,7 @@ const handleDelete = async (subject: SubjectVO) => {
 
     await deleteSubject(subject.id);
     ElMessage.success(t("common.deleteSuccess"));
+    void invalidateWorkbench();
     await loadSubjects();
   } catch (error) {
     console.error("Failed to delete:", error);
@@ -122,6 +127,7 @@ const handleDetail = (subject: SubjectVO) => router.push(subjectPath(subject));
 
 const handleDialogSuccess = () => {
   dialogVisible.value = false;
+  void invalidateWorkbench();
   loadSubjects();
 };
 

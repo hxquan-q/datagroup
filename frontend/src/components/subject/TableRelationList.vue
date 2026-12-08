@@ -21,7 +21,7 @@ import {
   updateTableRelation,
 } from "~/api/table-relation";
 import { notifyError } from "~/api/http";
-import { relationColumnKeys } from "~/api/query-keys";
+import { ontologyKeys, relationColumnKeys } from "~/api/query-keys";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { formatDateTime } from "~/composables/datetime";
 import { tableRelationLabel } from "./conceptGraphLogic";
@@ -64,6 +64,12 @@ const confidenceLabel = (value?: string) =>
   value && te(`relation.confidenceLevels.${value}`)
     ? t(`relation.confidenceLevels.${value}`)
     : value || "-";
+
+/** Reports a create, update or delete of a table relation to the shared readers. */
+function relationsChanged() {
+  emit("refresh");
+  void queryClient.invalidateQueries({ queryKey: ontologyKeys.joins(props.subjectId) });
+}
 
 function refreshAll() {
   void queryClient.invalidateQueries({ queryKey: relationColumnKeys.subject(props.subjectId) });
@@ -182,7 +188,7 @@ async function save() {
       ElMessage.success(t("relation.createSuccess"));
     }
     dialogVisible.value = false;
-    emit("refresh");
+    relationsChanged();
     await Promise.all([loadRelations(), loadGraphRelations()]);
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
@@ -237,7 +243,7 @@ async function confirmRecommendation(item: TableRelationRecommendationVO) {
       (candidate) => recommendationKey(candidate) !== key,
     );
     ElMessage.success(t("relation.confirmSuccess"));
-    emit("refresh");
+    relationsChanged();
     await Promise.all([loadRelations(), loadGraphRelations()]);
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
@@ -272,7 +278,7 @@ async function confirmSelectedRecommendations() {
   batchConfirming.value = false;
   if (succeeded.size) {
     ElMessage.success(t("relation.batchConfirmSuccess", { count: succeeded.size }));
-    emit("refresh");
+    relationsChanged();
     await Promise.all([loadRelations(), loadGraphRelations()]);
   }
   const failed = results.length - succeeded.size;
@@ -291,7 +297,7 @@ async function remove(row: TableRelationVO) {
     });
     await deleteTableRelation(row.id);
     ElMessage.success(t("relation.deleteSuccess"));
-    emit("refresh");
+    relationsChanged();
     await Promise.all([loadRelations(), loadGraphRelations()]);
   } catch (error) {
     if (error !== "cancel") notifyError(error, t("common.operationFailed"));

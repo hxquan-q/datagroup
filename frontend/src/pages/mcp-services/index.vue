@@ -8,7 +8,7 @@ import { useRouter } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { deleteMcpService, listMcpServices } from "~/api/mcp-service";
-import { mcpUsageKeys } from "~/api/query-keys";
+import { mcpUsageKeys, workbenchKeys } from "~/api/query-keys";
 import { Plus, RefreshCw as Refresh } from "@lucide/vue";
 import AuthDialog from "~/components/common/AuthDialog.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
@@ -130,6 +130,7 @@ const handleDelete = async (service: McpServiceVO) => {
     );
     await deleteMcpService(service.id);
     ElMessage.success(t("mcpService.deleteSuccess"));
+    void queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
     // 删除的是当前页最后一条时回退一页，避免停留在空页
     if (serviceList.value.length === 1 && page.value > 1) {
       page.value -= 1;
@@ -143,6 +144,7 @@ const handleDelete = async (service: McpServiceVO) => {
 
 const handleDialogSuccess = (id: string) => {
   dialogVisible.value = false;
+  void queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
   router.push(
     listRoute.toDetail(
       `/mcp-services/${id}`,

@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import { useI18n } from "vue-i18n";
 import type { McpPromptVO } from "~/api/mcp-prompt";
 import { listPrompts } from "~/api/mcp-prompt";
+import { notifyError } from "~/api/http";
 import PromptList from "./PromptList.vue";
 
+const { t } = useI18n();
 const props = defineProps<{ serviceId: string }>();
 const emit = defineEmits<{ (e: "refresh"): void }>();
 
@@ -14,6 +17,8 @@ const loadPrompts = async () => {
   try {
     loading.value = true;
     prompts.value = await listPrompts(props.serviceId);
+  } catch (error) {
+    notifyError(error, t("common.loadFailed"));
   } finally {
     loading.value = false;
   }

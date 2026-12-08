@@ -10,11 +10,13 @@ defineProps<{ dataSources: { id: string; name: string }[] }>();
 const { t } = useI18n();
 
 const {
-  tableLoading,
-  columnLoading,
+  tableLoadingFor,
+  columnLoadingFor,
   ensureTablesLoaded,
   schemaOptionsFor,
   tableOptionsFor,
+  tableIdFor,
+  selectTable,
   columnOptionsFor,
   onDsPicked,
   onTablePickedForColumn,
@@ -138,7 +140,7 @@ defineExpose({
           clearable
           class="flex-1 min-w-0"
           :disabled="!entry.data_source_id"
-          :loading="tableLoading"
+          :loading="tableLoadingFor(entry)"
           @change="
             entry.table = '';
             entry.column = '';
@@ -150,21 +152,22 @@ defineExpose({
         </el-select>
 
         <el-select
-          v-model="entry.table"
+          :model-value="tableIdFor(entry)"
           size="small"
           :placeholder="t('mcpService.toolTest.tablePlaceholder')"
           filterable
           clearable
           class="flex-1 min-w-0"
           :disabled="!entry.data_source_id"
-          :loading="tableLoading"
+          :loading="tableLoadingFor(entry)"
+          @update:model-value="selectTable(entry, $event)"
           @change="onTablePickedForColumn(entry)"
         >
           <el-option
             v-for="t in tableOptionsFor(entry)"
-            :key="t.name"
-            :label="t.name"
-            :value="t.name"
+            :key="t.id"
+            :label="t.label"
+            :value="t.id"
           />
         </el-select>
       </div>
@@ -177,7 +180,7 @@ defineExpose({
         filterable
         clearable
         :disabled="!entry.data_source_id || !entry.table"
-        :loading="columnLoading"
+        :loading="columnLoadingFor(entry)"
         @change="onColumnPicked(entry)"
       >
         <el-option v-for="c in columnOptionsFor(entry)" :key="c" :label="c" :value="c" />
