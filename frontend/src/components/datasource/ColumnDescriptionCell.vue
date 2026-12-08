@@ -19,13 +19,15 @@ defineProps<{
   columnName: string;
   tableName: string;
   description?: string | null;
+  open: boolean;
 }>();
 
+const emit = defineEmits<{ "update:open": [value: boolean] }>();
 const { t } = useI18n();
 </script>
 
 <template>
-  <Dialog v-if="description?.trim()">
+  <Dialog v-if="description?.trim()" :open="open" @update:open="emit('update:open', $event)">
     <DialogTrigger as-child>
       <button
         type="button"

@@ -3,6 +3,7 @@ import { Search } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRoute, useRouter } from "vue-router";
 import type { TableColumnVO } from "~/api/column";
 import { normalizeError } from "~/api/http";
 import { tableInfoKeys } from "~/api/query-keys";
@@ -29,6 +30,35 @@ const columnsQuery = useTableColumns(
 );
 const metadataDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("metadata");
 const valuesDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("values");
+
+const route = useRoute();
+const router = useRouter();
+const descriptionField = computed(() =>
+  typeof route.query.fieldDescription === "string" ? route.query.fieldDescription : "",
+);
+const descriptionReturnKey = "datagroupFieldDescriptionReturn";
+
+function toggleDescription(column: TableColumnVO, open: boolean) {
+  const key = column.id ?? column.name;
+  if (open) {
+    if (descriptionField.value === key) return;
+    void router.push({
+      query: { ...route.query, fieldDescription: key },
+      hash: route.hash,
+      state: { [descriptionReturnKey]: route.fullPath },
+    });
+  } else if (descriptionField.value === key) {
+    const query = { ...route.query };
+    delete query.fieldDescription;
+    const location = { path: route.path, query, hash: route.hash };
+    const returnPath = router.resolve(location).fullPath;
+    const history = router.options.history.state;
+
+    // Pop only an entry this reader opened. A pasted URL has no such entry.
+    if (history[descriptionReturnKey] === returnPath && history.back === returnPath) router.back();
+    else void router.replace({ ...location, state: { [descriptionReturnKey]: null } });
+  }
+}
 
 const sectionQuery = useQueryField("section");
 const section = computed({
@@ -181,10 +211,12 @@ function openValues(column: TableColumnVO) {
         :table-id="table.id"
         :table-name="qualifiedName"
         :section="section"
+        :description-field="descriptionField"
         :rows="pagedColumns"
         :empty-text="emptyText"
         @open-metadata="openMetadata"
         @open-values="openValues"
+        @toggle-description="toggleDescription"
       />
     </DataTableShell>
 
