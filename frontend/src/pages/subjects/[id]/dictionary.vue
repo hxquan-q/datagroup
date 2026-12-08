@@ -53,9 +53,9 @@ async function apply(item: AssistantDraftItem) {
 </script>
 
 <template>
-  <PageSection :title="t('assistant.dictionary')">
+  <WorkSurface :title="t('assistant.dictionary')">
     <div class="flex flex-col gap-4">
-      <form class="flex flex-col gap-4" @submit.prevent="preview">
+      <form class="dictionary-form flex flex-col gap-4" @submit.prevent="preview">
         <label class="flex flex-col gap-2">
           {{ t("assistant.uploadDict") }}
           <input
@@ -69,12 +69,10 @@ async function apply(item: AssistantDraftItem) {
         <p v-if="invalidFile" role="alert" class="text-[var(--ep-color-danger)]">
           {{ t("assistant.invalidDictionary") }}
         </p>
-        <el-input
-          v-model="instructions"
-          type="textarea"
-          :rows="3"
-          :aria-label="t('assistant.instructions')"
-        />
+        <label class="flex flex-col gap-2">
+          {{ t("assistant.instructions") }}
+          <el-input v-model="instructions" type="textarea" :rows="3" />
+        </label>
         <el-button
           class="self-start"
           native-type="submit"
@@ -124,5 +122,13 @@ async function apply(item: AssistantDraftItem) {
         </el-table>
       </DataTableShell>
     </div>
-  </PageSection>
+  </WorkSurface>
 </template>
+
+<style scoped>
+/* The upload form keeps the reading width of the other settings forms; the preview table
+   below it still gets the full panel. */
+.dictionary-form {
+  max-width: 760px;
+}
+</style>

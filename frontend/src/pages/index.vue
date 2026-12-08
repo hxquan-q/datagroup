@@ -302,6 +302,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.25;
+  text-wrap: balance;
 }
 
 .workbench-heading-actions {

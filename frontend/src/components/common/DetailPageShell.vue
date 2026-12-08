@@ -87,6 +87,7 @@ onBeforeUnmount(() => {
   letter-spacing: -0.02em;
   line-height: 1.25;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .detail-shell-description {

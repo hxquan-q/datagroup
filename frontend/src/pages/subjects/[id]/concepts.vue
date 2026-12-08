@@ -192,7 +192,7 @@ async function remove(kind: "concept" | "relation", id: string) {
 </script>
 
 <template>
-  <PageSection :title="t('ontology.title')" class="ontology-workbench">
+  <WorkSurface :title="t('ontology.title')" class="ontology-workbench">
     <template #actions>
       <el-button
         :icon="RefreshCw"
@@ -439,7 +439,7 @@ async function remove(kind: "concept" | "relation", id: string) {
       @close="drawer = undefined"
       @saved="saved"
     />
-  </PageSection>
+  </WorkSurface>
 </template>
 
 <style scoped>
