@@ -109,7 +109,7 @@ const draftText = (entry: SubjectService) => {
 
 <template>
   <div class="impact-workspace">
-    <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(260px, 320px)']" :collapse="1100">
+    <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(260px, 320px)']" :collapse="1040">
       <WorkSurface
         :title="t('subjectWorkspace.impact.checkTitle')"
         :description="t('subjectWorkspace.impact.checkSubtitle')"
