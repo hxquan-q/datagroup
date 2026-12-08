@@ -8,7 +8,7 @@ defineProps<{ dataSources: { id: string; name: string }[] }>();
 
 const { t } = useI18n();
 
-const { tableLoading, ensureTablesLoaded, schemaOptionsFor, tableOptionsFor } = useTablePicker();
+const { tableLoadingFor, ensureTablesLoaded, schemaOptionsFor, tableOptionsFor } = useTablePicker();
 
 const form = reactive<{ tables: Record<string, any>[] }>({
   tables: [{ data_source_id: "", schema: "", table: "" }],
@@ -118,7 +118,7 @@ defineExpose({
           filterable
           clearable
           class="flex-1 min-w-0"
-          :loading="tableLoading"
+          :loading="tableLoadingFor(entry)"
           :disabled="!entry.data_source_id"
           @change="entry.table = ''"
         >

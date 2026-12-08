@@ -13,7 +13,7 @@ import {
   type McpServiceSnapshotVO,
   type McpServiceVO,
 } from "~/api/mcp-service";
-import { mcpReleaseKeys } from "~/api/query-keys";
+import { mcpReleaseKeys, subjectKeys, workbenchKeys } from "~/api/query-keys";
 import { runSubjectValidations, type ValidationRunSummary } from "~/api/validation-case";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { useRelativeDay } from "~/composables/datetime";
@@ -186,10 +186,17 @@ async function revalidate() {
         summary: await runSubjectValidations(subjectId),
       })),
     );
-    await check.refetch();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
+    // Subjects whose run finished have new results even when another subject's run failed.
+    await Promise.all([
+      check.refetch(),
+      queryClient.invalidateQueries({ queryKey: workbenchKeys.all }),
+      ...subjectIds.value.map((subjectId) =>
+        queryClient.invalidateQueries({ queryKey: subjectKeys.subject(subjectId) }),
+      ),
+    ]);
     validating.value = false;
   }
 }

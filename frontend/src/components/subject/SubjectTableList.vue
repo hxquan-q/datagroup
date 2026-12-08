@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
+import { useQueryClient } from "@tanstack/vue-query";
 import type { SubjectAvailableTableVO, TableInfoVO } from "~/api/subject";
 import {
   addTableToSubject,
@@ -12,8 +13,10 @@ import {
 } from "~/api/subject";
 import { notifyError } from "~/api/http";
 import { getSchemas } from "~/api/datasource";
+import { ontologyKeys } from "~/api/query-keys";
 
 const { t } = useI18n();
+const queryClient = useQueryClient();
 
 interface Props {
   subjectId: string;
@@ -164,6 +167,8 @@ const handleBatchAdd = async () => {
     console.error("Failed to add tables:", error);
     notifyError(error, t("common.operationFailed"));
   } finally {
+    // Tables added before a failed request in the batch stay linked.
+    void queryClient.invalidateQueries({ queryKey: ontologyKeys.tables(props.subjectId) });
     addTableLoading.value = false;
   }
 };
@@ -181,6 +186,9 @@ const handleRemoveTable = async (table: TableInfoVO) => {
     );
     await removeTableFromSubject(props.subjectId, table.id);
     ElMessage.success(t("subject.removeTableSuccess"));
+    // Removing a table also deletes the table relations that reference it.
+    void queryClient.invalidateQueries({ queryKey: ontologyKeys.tables(props.subjectId) });
+    void queryClient.invalidateQueries({ queryKey: ontologyKeys.joins(props.subjectId) });
     await loadTables();
     emit("refresh");
   } catch (error: any) {

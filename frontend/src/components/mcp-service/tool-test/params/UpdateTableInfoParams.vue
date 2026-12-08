@@ -10,7 +10,7 @@ defineProps<{ dataSources: { id: string; name: string }[] }>();
 const { t } = useI18n();
 
 const {
-  tableLoading,
+  tableLoadingFor,
   ensureTablesLoaded,
   schemaOptionsFor,
   tableOptionsFor,
@@ -124,7 +124,7 @@ defineExpose({
           clearable
           class="flex-1 min-w-0"
           :disabled="!entry.data_source_id"
-          :loading="tableLoading"
+          :loading="tableLoadingFor(entry)"
           @change="
             entry.table = '';
             entry.description = '';
@@ -142,7 +142,7 @@ defineExpose({
           clearable
           class="flex-1 min-w-0"
           :disabled="!entry.data_source_id"
-          :loading="tableLoading"
+          :loading="tableLoadingFor(entry)"
           @change="onTablePicked(entry)"
         >
           <el-option

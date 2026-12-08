@@ -7,7 +7,8 @@ import AssistantProposalDiff from "./AssistantProposalDiff.vue";
 const props = defineProps<{
   proposals: ReviewProposal[];
   busy: Set<string>;
-  conflicts: Set<string>;
+  /** Proposals whose target changed after they were drafted. */
+  conflicts?: Set<string>;
   batchBusy: boolean;
 }>();
 const emit = defineEmits<{ decide: [ids: string[], action: "apply" | "reject"] }>();
@@ -30,7 +31,7 @@ function select(id: string, checked: boolean) {
       :proposal="proposal"
       :selected="selection.has(proposal.id)"
       :busy="batchBusy || busy.has(proposal.id)"
-      :conflict="conflicts.has(proposal.id)"
+      :conflict="Boolean(conflicts?.has(proposal.id))"
       @select="select(proposal.id, $event)"
     />
     <div v-if="pending.length" class="flex flex-wrap items-center gap-2">

@@ -553,6 +553,7 @@ export default {
     invalidDictionary: "请选择 XLSX 文件。",
     reviewStatus: "审核状态",
     confirmChange: "应用此项修改并替换当前值？",
+    confirmChanges: "所选建议中有 {count} 项会替换当前值，确定应用？",
     tab: "AI 助手",
     title: "AI 辅助配置",
     instructions: "业务口径（可选）",

@@ -7,7 +7,7 @@ import { useRouter } from "vue-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { DatasourceVO } from "~/api/datasource";
 import { deleteDataSource, listDataSources } from "~/api/datasource";
-import { datasourceKeys } from "~/api/query-keys";
+import { datasourceKeys, workbenchKeys } from "~/api/query-keys";
 import { Plus, RefreshCw as Refresh } from "@lucide/vue";
 import AuthDialog from "~/components/common/AuthDialog.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
@@ -53,6 +53,7 @@ const total = computed(() => datasourcePage.value?.total ?? 0);
 
 const invalidateDatasourceLists = () =>
   queryClient.invalidateQueries({ queryKey: datasourceKeys.lists() });
+const invalidateWorkbench = () => queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
 
 const handleAuthorize = (datasource: DatasourceVO) => {
   authResourceId.value = datasource.id;
@@ -126,6 +127,7 @@ const handleDelete = async (datasource: DatasourceVO) => {
 
     await deleteDataSource(datasource.id);
     ElMessage.success(t("common.deleteSuccess"));
+    void invalidateWorkbench();
     await invalidateDatasourceLists();
   } catch (error) {
     if (error !== "cancel" && error !== "close") {
@@ -138,6 +140,7 @@ const handleDelete = async (datasource: DatasourceVO) => {
 const handleDialogSuccess = () => {
   dialogVisible.value = false;
   invalidateDatasourceLists();
+  invalidateWorkbench();
 };
 </script>
 

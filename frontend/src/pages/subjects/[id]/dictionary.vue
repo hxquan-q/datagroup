@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { applyAssistantItem, previewAssistant, type AssistantDraftItem } from "~/api/assistant";
+import type { AssistantDraftItem } from "~/api/assistant";
 import { notifyError } from "~/api/http";
+import { useDictionaryImport } from "~/components/subject/useDictionaryImport";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
-const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
+const dictionary = useDictionaryImport(() => props.subjectId);
 const file = ref<File>();
 const instructions = ref("");
 const items = ref<AssistantDraftItem[]>([]);
@@ -28,23 +28,10 @@ function selectFile(event: Event) {
   previewed.value = false;
 }
 
-function encodeDictionary(source: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(source);
-  });
-}
-
 async function preview() {
   loading.value = true;
   try {
-    const result = await previewAssistant(
-      props.subjectId,
-      file.value ? await encodeDictionary(file.value) : null,
-      instructions.value.trim(),
-    );
+    const result = await dictionary.preview(file.value, instructions.value);
     items.value = result.items;
     modelMissing.value = !result.llm_configured;
     previewed.value = true;
@@ -56,37 +43,9 @@ async function preview() {
 }
 
 async function apply(item: AssistantDraftItem) {
-  if (item.status === "needs_confirmation") {
-    const confirmed = await ElMessageBox.confirm(
-      t("assistant.confirmChange"),
-      t("common.warning"),
-      { type: "warning" },
-    ).then(
-      () => true,
-      () => false,
-    );
-    if (!confirmed) return;
-  }
   applying.value = item;
   try {
-    await applyAssistantItem(props.subjectId, item);
-    emit("refresh");
-    item.status = "already_applied";
-    if (item.type === "column_description") {
-      for (const other of items.value) {
-        if (
-          other !== item &&
-          other.type === item.type &&
-          other.target_key === item.target_key &&
-          other.status !== "already_applied"
-        ) {
-          other.current_value = item.suggested_value;
-          other.status = "needs_confirmation";
-        }
-      }
-    }
-  } catch (error) {
-    notifyError(error, t("common.operationFailed"));
+    await dictionary.apply([item], items.value);
   } finally {
     applying.value = undefined;
   }
