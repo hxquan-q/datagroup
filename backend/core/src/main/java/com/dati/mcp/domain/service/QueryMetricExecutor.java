@@ -81,10 +81,9 @@ public class QueryMetricExecutor implements ToolExecutor {
             ? Math.min(metric.maxRows(), args.limit() == null ? QueryMetricArgs.MAX_LIMIT : args.limit())
             : null;
         Map<String, Object> argumentsWithDefaults = new HashMap<>(args.arguments());
-        // Defaults never apply to the permission dimension: row grants are authoritative,
-        // so a default outside the caller's grants must not deny or narrow the query.
+        // Only optional user parameters can supply defaults. The permission dimension is resolved by row grants.
         metric.parameters().forEach(parameter -> {
-            if (parameter.getName().equals(metric.permissionDimension())) {
+            if (parameter.isRequired() || parameter.getName().equals(metric.permissionDimension())) {
                 return;
             }
             if (parameter.getDefaultValue() != null && argumentsWithDefaults.get(parameter.getName()) == null) {
@@ -168,7 +167,7 @@ public class QueryMetricExecutor implements ToolExecutor {
         Map<String, String> defaults = new LinkedHashMap<>();
         for (MetricParameter parameter : metric.parameters()) {
             String name = parameter.getName();
-            if (name == null || "dimensions".equals(name) || name.equals(metric.permissionDimension())
+            if (parameter.isRequired() || name == null || "dimensions".equals(name) || name.equals(metric.permissionDimension())
                 || SystemVariableResolver.isSystemVariable(name) || args.arguments().get(name) != null
                 || parameter.getDefaultValue() == null || used.get(name) != ParameterUse.VALUE) {
                 continue;

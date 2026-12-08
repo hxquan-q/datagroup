@@ -49,6 +49,7 @@ class McpMetricInputRecoveryTest {
     private static final String LABEL_METRIC = "inspection_labeled_count";
     private static final String CASE_METRIC = "inspection_case_labels";
     private static final String DEFAULT_METRIC = "inspection_default_outcome";
+    private static final String REQUIRED_WINDOW_METRIC = "inspection_required_window";
     private static final String SUBJECT = "metric-input-subject";
     private static final String SOURCE = "metric-input-source";
     private static final String DATA_URL = "jdbc:h2:mem:mcp-metric-input-data";
@@ -392,6 +393,54 @@ class McpMetricInputRecoveryTest {
         }
     }
 
+    @Test
+    void sdkRequiresExplicitWindowParametersEvenWhenInspectionShowsSuggestions() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric",
+                Map.of("metric", REQUIRED_WINDOW_METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            var start = inspected.path("parameters").path(0);
+            assertThat(start.path("name").asText()).isEqualTo("start_time");
+            assertThat(start.path("required").asBoolean()).isTrue();
+            assertThat(start.path("default_value").asText()).isEqualTo("2026-05-07");
+
+            var missingStart = query(client, REQUIRED_WINDOW_METRIC, List.of("plant"), Map.of("end_time", "2026-06-01"));
+            assertThat(missingStart.isError()).as("a required start must not be filled silently; returned result was %s",
+                missingStart.isError() ? "" : select(missingStart)).isTrue();
+            assertToolError(missingStart, "Missing required parameter: start_time", "Accepted arguments");
+            assertThat(missingStart.meta()).containsEntry("datagroup/errorCode", "PARAM_MISSING");
+            assertThat(missingStart.structuredContent()).isNull();
+
+            var missingEnd = query(client, REQUIRED_WINDOW_METRIC, List.of("plant"), Map.of("start_time", "2026-05-07"));
+            assertToolError(missingEnd, "Missing required parameter: end_time");
+            var missingBoth = query(client, REQUIRED_WINDOW_METRIC, List.of("plant"), Map.of());
+            assertToolError(missingBoth, "Missing required parameter: start_time");
+
+            var partial = new HashMap<String, Object>();
+            partial.put("start_time", null);
+            partial.put("end_time", "2026-06-01");
+            assertToolError(query(client, REQUIRED_WINDOW_METRIC, List.of("plant"), partial), "Missing required parameter: start_time");
+
+            var exampleArgs = JsonUtils.toMap(inspected.path("example").path("arguments").toString());
+            var retried = client.callTool(new McpSchema.CallToolRequest("query_metric", exampleArgs));
+            assertThat(retried.isError()).isFalse();
+            assertThat(select(retried).path("rows").toString()).isEqualTo("[[\"NORTH\",1]]");
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(retried.structuredContent())).has("applied_defaults")).isFalse();
+
+            var alternate = query(client, REQUIRED_WINDOW_METRIC, List.of("plant"),
+                Map.of("start_time", "2026-05-01", "end_time", "2026-06-01"));
+            assertThat(alternate.isError()).isFalse();
+            assertThat(select(alternate).path("rows").toString()).isEqualTo("[[\"NORTH\",2]]");
+            var empty = query(client, REQUIRED_WINDOW_METRIC, List.of("plant"),
+                Map.of("start_time", "2026-04-01", "end_time", "2026-05-01"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+        }
+    }
+
     private McpSyncClient connectMcp() {
         var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
             .endpoint("/" + CODE + "/mcp").openConnectionOnStartup(false)
@@ -509,6 +558,12 @@ class McpMetricInputRecoveryTest {
                 new MetricParameter("outcome", "String", false, "PASS", "Inspection outcome"),
                 new MetricParameter("plant", "String", false, "SOUTH", "Plant"),
                 new MetricParameter("unused", "String", false, "NOT_APPLIED", "Unused parameter")));
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode(REQUIRED_WINDOW_METRIC);
+            metric.setName("Inspections within an explicitly requested window");
+            metric.setParameters(List.of(
+                new MetricParameter("start_time", "DateTime", true, "2026-05-07", "Window start"),
+                new MetricParameter("end_time", "DateTime", true, "2026-06-01", "Exclusive window end")));
             metrics.createMetric(SUBJECT, metric);
 
             var service = new McpService();
