@@ -557,7 +557,7 @@ public class ValidationCaseService {
         return evidence;
     }
 
-    public enum PublishValidationKind { FAILED, STALE, ACCESS_REQUIRED }
+    public enum PublishValidationKind { FAILED, STALE, ACCESS_REQUIRED, SOURCE_UNAVAILABLE }
 
     public record PublishValidationIssue(String caseId, PublishValidationKind kind, String message) {}
 
@@ -568,19 +568,27 @@ public class ValidationCaseService {
         }
         var issues = new ArrayList<PublishValidationIssue>();
         boolean accessRequired = false;
+        boolean sourceUnavailable = false;
         for (var item : validationCaseDAO.findBySubjectIdIn(subjectIds)) {
             if (!Boolean.TRUE.equals(item.getEnabled())) continue;
             try {
                 var issue = publishValidationIssue(item);
                 if (issue != null) issues.add(issue);
             } catch (DatiException e) {
-                if (e.getCode() != ErrorCode.PERMISSION_DENIED) throw e;
-                accessRequired = true;
+                switch (e.getCode()) {
+                    case PERMISSION_DENIED -> accessRequired = true;
+                    case DS_NOT_FOUND -> sourceUnavailable = true;
+                    default -> throw e;
+                }
             }
         }
         if (accessRequired) {
             issues.add(new PublishValidationIssue(null, PublishValidationKind.ACCESS_REQUIRED,
                 "A validation requires access to its metric data source"));
+        }
+        if (sourceUnavailable) {
+            issues.add(new PublishValidationIssue(null, PublishValidationKind.SOURCE_UNAVAILABLE,
+                "A validation data source is no longer available"));
         }
         return List.copyOf(issues);
     }
@@ -593,6 +601,8 @@ public class ValidationCaseService {
         }
         if (usesTolerance(item.getAssertionType())) {
             permissionService.requireDataSource(metric.getDataSourceId(), Permission.VIEW);
+        } else if (!dataSourceDAO.existsById(metric.getDataSourceId())) {
+            throw new DatiException(ErrorCode.DS_NOT_FOUND, metric.getDataSourceId());
         }
         MetricPO baseline = null;
         if (METRIC_RECONCILIATION.equals(item.getAssertionType())) {

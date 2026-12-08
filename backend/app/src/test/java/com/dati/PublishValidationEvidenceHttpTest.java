@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -106,8 +107,25 @@ class PublishValidationEvidenceHttpTest {
         var freshViewer = report(viewerKey);
         assertThat(issueIds(freshViewer.path("blockers"), "VALIDATION_ACCESS_REQUIRED")).containsExactly("");
         assertThat(freshViewer.toString()).doesNotContain(restricted);
-        assertThat(id(write(ownerKey, SERVICE_PATH + "/publish", Map.of("release_note", "Validated draft"))))
-            .isEqualTo(activeVersionId()).isNotEqualTo(original);
+        String released = id(write(ownerKey, SERVICE_PATH + "/publish", Map.of("release_note", "Validated draft")));
+        assertThat(released).isEqualTo(activeVersionId()).isNotEqualTo(original);
+        assertThat(history()).containsExactly(2, 1);
+
+        http.perform(delete("/v1/data-sources/" + SOURCE).header(HttpHeaders.AUTHORIZATION, ownerKey))
+            .andExpect(status().isOk());
+        var unavailable = report(ownerKey);
+        assertThat(issueIds(unavailable.path("blockers"), "VALIDATION_ACCESS_REQUIRED")).containsExactly("");
+        assertThat(unavailable.toString()).contains("validation data source is no longer available")
+            .doesNotContain(restricted, "9876");
+        assertThat(issueIds(unavailable.path("blockers"), "METRIC_TABLE_OUT_OF_SCOPE")).containsExactly(metric);
+        http.perform(delete("/v1/validation-cases/" + restricted).header(HttpHeaders.AUTHORIZATION, ownerKey))
+            .andExpect(status().isOk());
+        var executionOnly = report(ownerKey);
+        assertThat(issueIds(executionOnly.path("blockers"), "VALIDATION_ACCESS_REQUIRED")).containsExactly("");
+        assertThat(executionOnly.toString()).doesNotContain(stale, legacy);
+        write(ownerKey, SERVICE_PATH + "/publish", Map.of("release_note", "Unavailable source"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MS021"));
+        assertThat(activeVersionId()).isEqualTo(released);
         assertThat(history()).containsExactly(2, 1);
     }
 
