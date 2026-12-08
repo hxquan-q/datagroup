@@ -13,6 +13,8 @@ import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.service.McpServicePublishService;
 import com.dati.mcp.domain.service.McpServiceService;
 import com.dati.mcp.domain.service.McpToolService;
+import com.dati.mcp.domain.service.SystemVariableResolver;
+import com.dati.mcp.domain.service.ToolResultCache;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
@@ -30,6 +32,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.net.http.HttpRequest;
 import java.sql.DriverManager;
@@ -37,10 +40,12 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "server.address=127.0.0.1", "spring.datasource.url=jdbc:h2:mem:mcp-metric-input-meta;MODE=MySQL;DB_CLOSE_DELAY=-1"
@@ -50,6 +55,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class McpMetricInputRecoveryTest {
     private static final String CODE = "metric-input-fixture";
     private static final String DISCOVERY_CODE = "metric-discovery-fixture";
+    private static final String CACHE_CODE = "metric-cache-fixture";
+    private static final String CACHE_METRIC = "cached_default_outcome";
+    private static final String CLOCK_METRIC = "current_day_total";
     private static final String METRIC = "inspection_count";
     private static final String GROUP_METRIC = "inspection_group_count";
     private static final String LABEL_METRIC = "inspection_labeled_count";
@@ -70,6 +78,8 @@ class McpMetricInputRecoveryTest {
     @Autowired private McpServicePublishService publisher;
     @Autowired private McpToolService tools;
     @Autowired private MetricService metrics;
+    @Autowired private ToolResultCache resultCache;
+    @MockitoSpyBean private SystemVariableResolver systemVariables;
 
     private String apiKey;
     private User actor;
@@ -485,6 +495,110 @@ class McpMetricInputRecoveryTest {
             assertRunnableExample(client);
         }
     }
+
+    @Test
+    void sdkKeepsCachedDefaultProvenanceAndUsesTheCurrentDayInRepeatedQueries() {
+        var fixture = asOwner(this::publishCacheFixture);
+        var day = new AtomicReference<>("2026-05-01");
+        doAnswer(invocation -> {
+            Map<String, Object> resolved = new HashMap<>();
+            var original = (Map<?, ?>) invocation.callRealMethod();
+            original.forEach((key, value) -> resolved.put(String.valueOf(key), value));
+            resolved.put("_date", day.get());
+            return resolved;
+        }).when(systemVariables).resolve();
+
+        try (var client = connectMcp(CACHE_CODE)) {
+            assertThat(client.initialize().meta()).containsEntry(
+                "datagroup/publishedService", Map.of("code", CACHE_CODE, "version", 1));
+            Map<String, Object> explicit = Map.of("outcome", "PASS");
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), Map.of()), "PASS", 2);
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), explicit), null, 2);
+            var hits = resultCache.stats().get("metricRealtime").hitCount();
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), explicit), null, 2);
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), Map.of()), "PASS", 2);
+            assertThat(resultCache.stats().get("metricRealtime").hitCount()).isGreaterThanOrEqualTo(hits + 2);
+
+            asOwner(() -> {
+                var patch = new Metric();
+                patch.setDimensionMappings(null);
+                patch.setAllowedDimensions(null);
+                patch.setParameters(List.of(new MetricParameter("outcome", "String", false, "FAIL", "Inspection outcome")));
+                return metrics.updateMetric(fixture.metricId(), patch);
+            });
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), Map.of()), "PASS", 2);
+            asOwner(() -> publisher.publish(fixture.serviceId(), "Publish the revised outcome default"));
+            assertThat(client.listTools(null).meta()).containsEntry(
+                "datagroup/publishedService", Map.of("code", CACHE_CODE, "version", 2));
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), Map.of()), "FAIL", 1);
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), explicit), null, 2);
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), Map.of()), "FAIL", 1);
+
+            var empty = query(client, CACHE_METRIC, List.of("plant"), Map.of("outcome", "NOT_OBSERVED"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("rows").size()).isZero();
+            assertThat(select(query(client, CACHE_METRIC, List.of("plant"), Map.of("outcome", "NOT_OBSERVED"))))
+                .isEqualTo(select(empty));
+
+            Map<String, Object> window = Map.of("start_time", "2026-05-01", "end_time", "2026-06-01");
+            var current = query(client, CLOCK_METRIC, List.of(), window);
+            assertThat(current.isError()).isFalse();
+            assertThat(select(current).path("rows").path(0).path(0).asInt()).isEqualTo(1);
+            day.set("2026-05-02");
+            var next = query(client, CLOCK_METRIC, List.of(), window);
+            assertThat(next.isError()).isFalse();
+            assertThat(select(next).path("rows").path(0).path(0).asInt())
+                .as("same explicit request now uses the next day without a data change or republish").isZero();
+        }
+    }
+
+    private static void assertDefaultResult(McpSchema.CallToolResult response, String expectedDefault, int count) {
+        assertThat(response.isError()).isFalse();
+        var result = JsonUtils.parseJson(JsonUtils.toJson(response.structuredContent()));
+        if (expectedDefault == null) {
+            assertThat(result.has("applied_defaults")).isFalse();
+        } else {
+            assertThat(result.path("applied_defaults").path("outcome").asText()).isEqualTo(expectedDefault);
+        }
+        var rows = select(response).path("rows");
+        assertThat(rows.size()).isEqualTo(1);
+        assertThat(rows.path(0).path(0).asText()).isEqualTo("NORTH");
+        assertThat(rows.path(0).path(1).asInt()).isEqualTo(count);
+    }
+
+    private CacheFixture publishCacheFixture() {
+        var metric = new Metric();
+        metric.setName("Inspections with an outcome default");
+        metric.setCode(CACHE_METRIC);
+        metric.setFactSchema("factory");
+        metric.setFactTableName("inspections");
+        metric.setPermissionDimension("plant");
+        metric.setAllowedDimensions(List.of("plant"));
+        metric.setTimeField("completed_on");
+        metric.setDimensionMappings(List.of(
+            new MetricDimension("plant", "factory", "inspections", "plant_code", "Plant"),
+            new MetricDimension("outcome", "factory", "inspections", "outcome_code", "Inspection outcome")));
+        metric.setMeasureExpression("COUNT(*)");
+        metric.setParameters(List.of(new MetricParameter("outcome", "String", false, "PASS", "Inspection outcome")));
+        var defaultId = metrics.createMetric(SUBJECT, metric).getId();
+
+        var clockMetric = new Metric();
+        clockMetric.setCode(CLOCK_METRIC);
+        clockMetric.setName("Inspections on the current day");
+        clockMetric.setSqlTemplate("""
+            SELECT COUNT(*) AS inspection_count FROM factory.inspections
+            WHERE completed_on >= CAST({{start_time}} AS DATE)
+              AND completed_on < CAST({{end_time}} AS DATE)
+              AND completed_on = CAST({{_date}} AS DATE)
+            """);
+        clockMetric.setParameters(List.of(
+            new MetricParameter("start_time", "String", true, null, "Window start"),
+            new MetricParameter("end_time", "String", true, null, "Exclusive end")));
+        metrics.createMetric(SUBJECT, clockMetric);
+        return new CacheFixture(publishService(CACHE_CODE), defaultId);
+    }
+
+    private record CacheFixture(String serviceId, String metricId) {}
 
     private void setQueryEnabled(String id, boolean enabled) {
         asOwner(() -> {

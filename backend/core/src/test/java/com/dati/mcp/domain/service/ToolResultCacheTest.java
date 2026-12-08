@@ -1,13 +1,17 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.common.template.PreparedSql.ParameterUse;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.server.pojo.BatchExecution;
+import com.dati.mcp.server.pojo.MetricExecution;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.TableListData;
 import com.dati.mcp.server.pojo.ToolTestData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -59,6 +63,22 @@ class ToolResultCacheTest {
         assertSame(fresh, run("svc", "u1", McpToolType.QUERY_METRIC, historical, () -> fresh));
         assertEquals(1, cache.stats().get("metricHistorical").hitCount());
         assertEquals(2, cache.stats().get("metricHistorical").missCount());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_date", "_now"})
+    void clockDependentMetricResultsAreNotReused(String clockInput) {
+        var args = Map.<String, Object>of("metric", "clock_metric", "arguments", Map.of("end_time", "2020-01-01"));
+        var calls = new AtomicInteger();
+        Supplier<ToolTestData> read = () -> new MetricExecution(null, Map.of(), List.of(),
+            new SqlExecution("select 1", List.of(StatementResult.select(
+                List.of("value"), List.of(List.of(calls.incrementAndGet())), false)), null,
+                Map.of(clockInput, ParameterUse.VALUE)));
+        var earlier = run("svc", "u1", McpToolType.QUERY_METRIC, args, read);
+        var later = run("svc", "u1", McpToolType.QUERY_METRIC, args, read);
+        assertNotSame(earlier, later);
+        assertEquals(2, calls.get());
+        assertEquals(0, cache.stats().get("metricHistorical").hitCount());
     }
 
     @Test
