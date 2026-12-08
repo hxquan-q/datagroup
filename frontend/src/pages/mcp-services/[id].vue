@@ -22,6 +22,7 @@ import { listPrompts } from "~/api/mcp-prompt";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
 import { publishedEndpointReference } from "~/components/mcp-service/clientConnection";
+import { connectionReturnToToolGuide } from "~/components/mcp-service/mcp-tool-discovery-route";
 import { useDetailTabs } from "~/composables/useWorkspaceRoute";
 import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
 import { useRecordVisit } from "~/composables/useRecentVisits";
@@ -325,6 +326,7 @@ onBeforeUnmount(() => serviceReadController?.abort());
             :can-manage-service="serviceEditable"
             :releases-to="section('version', t('mcpService.tab.version')).to"
             :directory-to="directoryLocation"
+            :tool-guide-return="connectionReturnToToolGuide(serviceId, route.query)"
             @retry="loadService"
           />
           <WorkSurface

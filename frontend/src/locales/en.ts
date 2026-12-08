@@ -1525,6 +1525,7 @@ export default {
     serviceInfo: "Service Info",
     nameAndDescription: "Name & Description",
     accessConfig: {
+      backToToolGuide: "Back to tool discovery",
       loadingDetails: "Checking the service status…",
       loadFailed: "Couldn’t load the service details",
       retryDetails: "Retry loading",

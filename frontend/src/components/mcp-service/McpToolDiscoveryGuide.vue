@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId, watch } from "vue";
+import { nextTick, onMounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ChevronDown } from "@lucide/vue";
 import type { RouteLocationRaw } from "vue-router";
@@ -7,10 +7,16 @@ import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 import McpCopyFeedback from "./McpCopyFeedback.vue";
 
-defineProps<{ connectionTo: RouteLocationRaw }>();
+const props = defineProps<{ connectionTo: RouteLocationRaw; focusOnReturn: boolean }>();
+const open = defineModel<boolean>("open", { required: true });
 const { t } = useI18n();
 const titleId = useId();
-const open = ref(false);
+const toggleId = useId();
+onMounted(async () => {
+  if (!props.focusOnReturn) return;
+  await nextTick();
+  document.getElementById(toggleId)?.focus();
+});
 const copyState = ref<"copied" | "failed" | null>(null);
 watch(open, () => (copyState.value = null));
 
@@ -18,14 +24,20 @@ const discoveryRequest = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/
 </script>
 
 <template>
-  <Collapsible v-model:open="open" as="section" :aria-labelledby="titleId" class="discovery-guide">
+  <Collapsible
+    id="mcp-tool-discovery"
+    v-model:open="open"
+    as="section"
+    :aria-labelledby="titleId"
+    class="discovery-guide"
+  >
     <div class="discovery-head">
       <div class="min-w-0">
         <h3 :id="titleId" class="discovery-title">{{ t("mcpService.tool.discovery.title") }}</h3>
         <p class="discovery-note">{{ t("mcpService.tool.discovery.description") }}</p>
       </div>
       <CollapsibleTrigger as-child>
-        <Button variant="outline" size="sm" class="discovery-toggle">
+        <Button :id="toggleId" variant="outline" size="sm" class="discovery-toggle">
           {{ t(open ? "mcpService.tool.discovery.hide" : "mcpService.tool.discovery.show") }}
           <ChevronDown
             :size="15"

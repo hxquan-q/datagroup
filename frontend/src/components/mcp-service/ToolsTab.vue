@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRoute } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
 import type { ToolsResponse } from "~/api/mcp-tool";
 import { listTools } from "~/api/mcp-tool";
@@ -11,8 +12,10 @@ import { useDetailTabs, useQueryField } from "~/composables/useWorkspaceRoute";
 import PrebuiltToolList from "./PrebuiltToolList.vue";
 import CustomToolList from "./CustomToolList.vue";
 import McpToolDiscoveryGuide from "./McpToolDiscoveryGuide.vue";
+import { MCP_TOOL_DISCOVERY_ANCHOR, toolGuideConnectionLocation } from "./mcp-tool-discovery-route";
 
 const { t } = useI18n();
+const route = useRoute();
 const props = defineProps<{ serviceId: string; service: McpServiceVO | null }>();
 const emit = defineEmits<{ refresh: [] }>();
 
@@ -23,6 +26,13 @@ let controller: AbortController | undefined;
 
 // The route owns the mode and the custom tool's filter independently of request state.
 const kind = useQueryField("kind");
+const discovery = useQueryField("tool_guide");
+const discoveryOpen = computed({
+  get: () => discovery.value === "1",
+  set: (visible: boolean) => {
+    discovery.value = visible ? "1" : "";
+  },
+});
 const { section } = useDetailTabs("/mcp-services", { indexTab: "overview" });
 const activeSubTab = computed({
   get: () => (kind.value === "custom" ? "custom" : "prebuilt"),
@@ -115,7 +125,9 @@ onBeforeUnmount(() => controller?.abort());
     </div>
     <McpToolDiscoveryGuide
       v-if="liveVersion !== null"
-      :connection-to="section('overview', t('mcpService.tab.overview')).to"
+      v-model:open="discoveryOpen"
+      :focus-on-return="route.hash === MCP_TOOL_DISCOVERY_ANCHOR"
+      :connection-to="toolGuideConnectionLocation(serviceId, route.query)"
     />
     <SegmentedTabs
       v-model="activeSubTab"

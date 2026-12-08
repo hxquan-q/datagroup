@@ -47,7 +47,7 @@ async function toolCatalog(
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   const locale = mobile ? zh : en;
-  const effects = { catalogReads: 0, external: [], writes: [], errors: [] };
+  const effects = { catalogReads: 0, protocol: [], external: [], writes: [], errors: [] };
   page.on("pageerror", (error) => effects.errors.push(error.message));
   await page.addInitScript(
     (lang) => {
@@ -63,9 +63,16 @@ async function toolCatalog(
       effects.external.push(url.origin);
       return route.abort();
     }
-    if (!url.pathname.startsWith("/v1/")) return route.continue();
     const method = route.request().method();
-    if (!["GET", "HEAD"].includes(method)) effects.writes.push(method + " " + url.pathname);
+    if (url.pathname.endsWith("/mcp")) {
+      effects.protocol.push(method + " " + url.pathname);
+      return route.abort();
+    }
+    if (!["GET", "HEAD"].includes(method)) {
+      effects.writes.push(method + " " + url.pathname);
+      return route.abort();
+    }
+    if (!url.pathname.startsWith("/v1/")) return route.continue();
     const api = "/v1" + base;
     if (url.pathname === api + "/tools") {
       const reply = replies[effects.catalogReads++];
@@ -105,7 +112,13 @@ async function toolCatalog(
 }
 
 function checkEffects(effects, count) {
-  assert.deepEqual(effects, { catalogReads: count, external: [], writes: [], errors: [] });
+  assert.deepEqual(effects, {
+    catalogReads: count,
+    protocol: [],
+    external: [],
+    writes: [],
+    errors: [],
+  });
 }
 
 for (const mobile of [false, true]) {
@@ -299,3 +312,78 @@ test("draft, disabled and unconfirmed releases have no generated live discovery 
     checkEffects(effects, 1);
   }
 });
+
+const beforeHandoff = process.env.MCP_TOOL_CATALOG_HANDOFF_BEFORE === "1";
+
+for (const mobile of [false, true]) {
+  test(
+    "connection failure can return to the same filtered discovery guide at " +
+      (mobile ? 390 : 1440),
+    async (t) => {
+      const { page, locale, effects } = await toolCatalog(t, {
+        mobile,
+        suffix: "/tools?kind=custom&tool_q=Inventory&q=Warehouse&page=2",
+      });
+      const guide = locale.mcpService.tool.discovery;
+      const access = locale.mcpService.accessConfig;
+      await page.getByRole("button", { name: guide.show }).press("Enter");
+      await page.getByRole("link", { name: guide.connectionLink }).press("Enter");
+      await page.waitForURL((url) => url.pathname === base);
+      const input = page.getByRole("textbox", { name: access.externalOrigin });
+      await input.fill("http://untrusted.example.test");
+      assert.equal(await input.getAttribute("aria-invalid"), "true");
+      assert.equal(await page.getByRole("button", { name: access.copyConfig }).count(), 0);
+
+      if (beforeHandoff) {
+        assert.equal(await page.getByRole("button", { name: guide.hide }).count(), 0);
+        await page.goBack();
+        await page.getByRole("button", { name: guide.show }).waitFor();
+      } else {
+        const back = page.getByRole("link", { name: access.backToToolGuide });
+        await back.waitFor();
+        if (mobile) assert.ok((await back.boundingBox()).height >= 40);
+        if (shots)
+          await page.screenshot({
+            path: path.join(
+              shots,
+              "mcp-tool-discovery-invalid-address-" + (mobile ? 390 : 1440) + ".png",
+            ),
+          });
+        await back.press("Enter");
+        await page.waitForURL(
+          (url) => url.pathname === base + "/tools" && url.hash === "#mcp-tool-discovery",
+        );
+        const toggle = page.getByRole("button", { name: guide.hide });
+        await toggle.waitFor();
+        await page.waitForFunction(
+          (name) => document.activeElement?.textContent.trim() === name,
+          guide.hide,
+        );
+        assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+        const sample = page.locator("pre").filter({ hasText: "tools/list" });
+        await sample.waitFor();
+        assert.doesNotMatch(page.url(), /untrusted|connection_from/);
+        if (shots)
+          await page.screenshot({
+            path: path.join(shots, "mcp-tool-discovery-return-" + (mobile ? 390 : 1440) + ".png"),
+          });
+      }
+
+      await page.getByText(boardTool.title, { exact: true }).waitFor();
+      assert.equal(
+        await page.getByPlaceholder(locale.mcpService.tool.searchPlaceholder).inputValue(),
+        "Inventory",
+      );
+      const url = new URL(page.url());
+      assert.equal(url.searchParams.get("kind"), "custom");
+      assert.equal(url.searchParams.get("tool_q"), "Inventory");
+      assert.equal(url.searchParams.get("q"), "Warehouse");
+      assert.equal(url.searchParams.get("page"), "2");
+      assert.equal(
+        await page.locator("main").evaluate((node) => node.scrollWidth <= node.clientWidth),
+        true,
+      );
+      checkEffects(effects, 2);
+    },
+  );
+}
