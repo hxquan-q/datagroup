@@ -237,10 +237,9 @@ const statusTone = computed<StatusTone>(() =>
 </script>
 
 <template>
-  <div class="release-grid">
-    <section class="work-surface" aria-labelledby="release-changes">
-      <div class="surface-header">
-        <h2 id="release-changes">{{ t("mcpService.release.changesTitle") }}</h2>
+  <WorkspaceColumns :columns="['minmax(0, 2fr)', 'minmax(0, 1fr)']" :collapse="1024">
+    <WorkSurface :title="t('mcpService.release.changesTitle')">
+      <template #actions>
         <span class="surface-aside">
           {{
             activeVersion
@@ -248,7 +247,7 @@ const statusTone = computed<StatusTone>(() =>
               : t("mcpService.release.firstRelease")
           }}
         </span>
-      </div>
+      </template>
 
       <div v-if="diffFailed" class="diff-failed">
         <p class="surface-empty">{{ t("common.loadFailed") }}</p>
@@ -321,19 +320,20 @@ const statusTone = computed<StatusTone>(() =>
           {{ t("mcpService.release.publishNew") }}
         </el-button>
       </div>
-    </section>
+    </WorkSurface>
 
-    <section class="work-surface" aria-labelledby="release-check">
-      <div class="surface-header">
-        <h2 id="release-check">{{ t("mcpService.release.checkTitle") }}</h2>
+    <WorkSurface
+      :title="t('mcpService.release.checkTitle')"
+      :description="t('mcpService.release.checkSubtitle')"
+    >
+      <template #actions>
         <StatusBadge v-if="check.data.value && blocked" tone="danger">
           {{ t("mcpService.release.blockers", { count: blockers }) }}
         </StatusBadge>
         <StatusBadge v-else-if="check.data.value" tone="success">
           {{ t("mcpService.release.ready") }}
         </StatusBadge>
-      </div>
-      <p class="surface-subtitle">{{ t("mcpService.release.checkSubtitle") }}</p>
+      </template>
 
       <div v-if="check.isPending.value" v-loading="true" class="surface-placeholder" />
       <p v-else-if="check.isError.value" class="surface-empty">
@@ -394,12 +394,9 @@ const statusTone = computed<StatusTone>(() =>
           {{ t("mcpService.release.revalidate") }}
         </el-button>
       </div>
-    </section>
+    </WorkSurface>
 
-    <section class="work-surface" aria-labelledby="release-history">
-      <div class="surface-header">
-        <h2 id="release-history">{{ t("mcpService.release.historyTitle") }}</h2>
-      </div>
+    <WorkSurface :title="t('mcpService.release.historyTitle')">
       <div v-if="snapshots.isPending.value" v-loading="true" class="surface-placeholder" />
       <p v-else-if="snapshots.isError.value" class="surface-empty">
         {{ t("common.loadFailed") }}
@@ -455,12 +452,9 @@ const statusTone = computed<StatusTone>(() =>
         </table>
         <p class="surface-note">{{ t("mcpService.release.rollbackNote") }}</p>
       </template>
-    </section>
+    </WorkSurface>
 
-    <section class="work-surface" aria-labelledby="release-access">
-      <div class="surface-header">
-        <h2 id="release-access">{{ t("mcpService.release.accessTitle") }}</h2>
-      </div>
+    <WorkSurface :title="t('mcpService.release.accessTitle')">
       <dl class="access-list">
         <div>
           <dt>{{ t("mcpService.release.status") }}</dt>
@@ -486,29 +480,15 @@ const statusTone = computed<StatusTone>(() =>
         {{ t("mcpService.release.clientConfig") }}
         <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
       </RouterLink>
-    </section>
-  </div>
+    </WorkSurface>
+  </WorkspaceColumns>
 </template>
 
 <style scoped>
-/* Two rows of a 2:1 grid: cards side by side share their top and bottom edges. */
-.release-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 24px;
-}
-
-/* The note and publish row, and the check actions, sit at the bottom of their stretched cards,
-   so the two action rows line up. */
 .release-note {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: auto;
-}
-
-.check-footer {
-  margin-top: auto;
 }
 
 .release-note > span {
@@ -613,11 +593,5 @@ const statusTone = computed<StatusTone>(() =>
   font-size: var(--font-size-support);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@media (width < 1024px) {
-  .release-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

@@ -241,7 +241,14 @@ async function remove(kind: "concept" | "relation", id: string) {
           :focus="focus"
           @focus="graphFocus"
         />
-        <div v-else class="ontology-layout" :class="{ 'ontology-detail': view === 'detail' }">
+        <WorkspaceColumns
+          v-else
+          :columns="
+            view === 'detail' ? ['minmax(136px, 220px)', 'minmax(0, 1fr)'] : ['minmax(0, 1fr)']
+          "
+          :collapse="680"
+          gap="16"
+        >
           <nav v-if="view === 'detail'" :aria-label="t('ontology.title')" class="min-w-0">
             <div class="concept-tree">
               <el-input
@@ -409,7 +416,7 @@ async function remove(kind: "concept" | "relation", id: string) {
               </ul>
             </PageSection>
           </div>
-        </div>
+        </WorkspaceColumns>
       </template>
     </div>
 
@@ -446,11 +453,6 @@ async function remove(kind: "concept" | "relation", id: string) {
   display: flex;
   min-width: 0;
   flex-direction: column;
-}
-.ontology-layout {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
 }
 .concept-tree {
   display: none;
@@ -489,10 +491,6 @@ async function remove(kind: "concept" | "relation", id: string) {
   }
 }
 @container (width >= 680px) {
-  .ontology-detail {
-    grid-template-columns: minmax(136px, 220px) minmax(0, 1fr);
-    gap: 24px;
-  }
   .concept-tree {
     display: block;
   }

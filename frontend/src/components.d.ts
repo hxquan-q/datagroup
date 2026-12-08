@@ -168,6 +168,8 @@ declare module 'vue' {
     ValidationCaseList: typeof import('./components/subject/ValidationCaseList.vue')['default']
     ViewModeToggle: typeof import('./components/common/ViewModeToggle.vue')['default']
     WorkspaceBreadcrumbs: typeof import('./components/common/WorkspaceBreadcrumbs.vue')['default']
+    WorkspaceColumns: typeof import('./components/common/WorkspaceColumns.vue')['default']
+    WorkSurface: typeof import('./components/common/WorkSurface.vue')['default']
   }
   export interface GlobalDirectives {
     vLoading: typeof import('element-plus/es')['ElLoadingDirective']

@@ -52,14 +52,13 @@ const jsonConfigSnippet = computed(() => {
 </script>
 
 <template>
-  <section class="work-surface" aria-labelledby="access-config-title">
-    <div class="surface-header">
-      <h2 id="access-config-title">{{ t("mcpService.accessConfig.title") }}</h2>
+  <WorkSurface :title="t('mcpService.accessConfig.title')">
+    <template #actions>
       <RouterLink to="/settings/api-keys" class="surface-link">
         {{ t("mcpService.accessConfig.manageApiKeys") }}
         <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
       </RouterLink>
-    </div>
+    </template>
 
     <div>
       <div class="access-label-row">
@@ -94,7 +93,7 @@ const jsonConfigSnippet = computed(() => {
         jsonConfigSnippet
       }}</pre>
     </div>
-  </section>
+  </WorkSurface>
 </template>
 
 <style scoped>

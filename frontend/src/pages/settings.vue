@@ -74,12 +74,3 @@ const active = computed(
     </div>
   </ListPageShell>
 </template>
-
-<style scoped>
-/* Unlike detail pages, settings scroll as one page, so the rows follow their content. */
-.section-layout {
-  flex: none;
-  grid-template-rows: auto;
-  align-items: start;
-}
-</style>

@@ -85,7 +85,6 @@ const emit = defineEmits<{
   flex-direction: column;
   flex-grow: 0;
   flex-shrink: 1;
-  min-height: 0;
   min-width: 0;
   overflow: clip;
   border: 1px solid var(--xiaoai-surface-border);
@@ -110,15 +109,14 @@ const emit = defineEmits<{
 .data-table-body {
   display: flex;
   flex-direction: column;
-  flex: 1 1 0%;
-  min-height: 0;
-  overflow: hidden;
+  flex: 0 0 auto;
+  overflow: visible;
 }
 
 .data-table-body :deep(.el-table),
 .data-table-body :deep(.ep-table) {
   --el-table-border-color: transparent;
-  height: 100%;
+  height: auto;
 }
 
 .data-table-shell--compact {

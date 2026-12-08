@@ -54,7 +54,7 @@ async function save() {
 </script>
 
 <template>
-  <section class="work-surface basic-surface">
+  <WorkSurface class="basic-surface">
     <PageSection :title="t('mcpService.nameAndDescription')">
       <el-form label-position="top" class="flex flex-col gap-4">
         <el-form-item :label="t('common.name')" required class="!mb-0">
@@ -82,7 +82,7 @@ async function save() {
         </el-button>
       </FormActionBar>
     </PageSection>
-  </section>
+  </WorkSurface>
 </template>
 
 <style scoped>

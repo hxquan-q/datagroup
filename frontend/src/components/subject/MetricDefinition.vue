@@ -123,7 +123,7 @@ async function removeMetric() {
 </script>
 
 <template>
-  <section class="work-surface" aria-labelledby="metric-definition-title">
+  <WorkSurface aria-labelledby="metric-definition-title">
     <div class="definition-head">
       <div class="min-w-0">
         <div class="definition-title">
@@ -213,7 +213,7 @@ async function removeMetric() {
         <MetricJoinDiagnostics v-if="joinPlan" :plan="joinPlan" />
       </div>
     </el-dialog>
-  </section>
+  </WorkSurface>
 </template>
 
 <style scoped>

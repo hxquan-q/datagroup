@@ -65,85 +65,63 @@ const validationFacts = computed<InfoListItem[]>(() => [
 </script>
 
 <template>
-  <div class="subject-overview">
-    <div class="overview-grid">
-      <section class="work-surface" aria-labelledby="overview-assets">
-        <div class="surface-header">
-          <h2 id="overview-assets">{{ t("subjectWorkspace.tabs.assets") }}</h2>
-        </div>
-        <div class="asset-stats">
+  <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(0, 1fr)']" :collapse="640">
+    <WorkSurface :title="t('subjectWorkspace.tabs.assets')">
+      <div class="asset-stats">
+        <RouterLink
+          v-for="stat in assetStats"
+          :key="stat.key"
+          :to="sectionTo(stat.key)"
+          class="asset-stat"
+        >
+          <span class="asset-stat-value">{{ stat.value ?? "–" }}</span>
+          <span class="asset-stat-label">{{ stat.label }}</span>
+        </RouterLink>
+      </div>
+    </WorkSurface>
+
+    <WorkSurface :title="t('subjectWorkspace.tabs.validation')">
+      <template #actions>
+        <RouterLink :to="sectionTo('validation')" class="surface-link">
+          {{ t("subjectWorkspace.overview.viewAll") }}
+          <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+        </RouterLink>
+      </template>
+      <div v-if="validations.isPending.value" v-loading="true" class="surface-placeholder" />
+      <p v-else-if="validations.isError.value" class="surface-empty">
+        {{ t("common.loadFailed") }}
+      </p>
+      <p v-else-if="!summary?.enabled" class="surface-empty">
+        {{ t("subjectWorkspace.facts.validationEmpty") }}
+      </p>
+      <InfoList v-else :items="validationFacts" layout="inline" />
+    </WorkSurface>
+
+    <WorkSurface :title="t('subjectWorkspace.impact.servicesTitle')" data-span="full">
+      <template #actions>
+        <RouterLink :to="sectionTo('impact')" class="surface-link">
+          {{ t("subjectWorkspace.tabs.impact") }}
+          <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+        </RouterLink>
+      </template>
+      <div v-if="services.isPending.value" v-loading="true" class="surface-placeholder" />
+      <p v-else-if="services.isError.value" class="surface-empty">{{ t("common.loadFailed") }}</p>
+      <ul v-else-if="services.data.value?.length" class="service-list">
+        <li v-for="entry in services.data.value" :key="entry.service.id">
           <RouterLink
-            v-for="stat in assetStats"
-            :key="stat.key"
-            :to="sectionTo(stat.key)"
-            class="asset-stat"
+            :to="`/mcp-services/${encodeURIComponent(entry.service.id)}`"
+            :title="entry.service.name"
           >
-            <span class="asset-stat-value">{{ stat.value ?? "–" }}</span>
-            <span class="asset-stat-label">{{ stat.label }}</span>
+            {{ entry.service.name }}
           </RouterLink>
-        </div>
-      </section>
-
-      <section class="work-surface" aria-labelledby="overview-validation">
-        <div class="surface-header">
-          <h2 id="overview-validation">{{ t("subjectWorkspace.tabs.validation") }}</h2>
-          <RouterLink :to="sectionTo('validation')" class="surface-link">
-            {{ t("subjectWorkspace.overview.viewAll") }}
-            <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
-          </RouterLink>
-        </div>
-        <div v-if="validations.isPending.value" v-loading="true" class="surface-placeholder" />
-        <p v-else-if="validations.isError.value" class="surface-empty">
-          {{ t("common.loadFailed") }}
-        </p>
-        <p v-else-if="!summary?.enabled" class="surface-empty">
-          {{ t("subjectWorkspace.facts.validationEmpty") }}
-        </p>
-        <InfoList v-else :items="validationFacts" layout="inline" />
-      </section>
-
-      <section class="work-surface overview-wide" aria-labelledby="overview-services">
-        <div class="surface-header">
-          <h2 id="overview-services">{{ t("subjectWorkspace.impact.servicesTitle") }}</h2>
-          <RouterLink :to="sectionTo('impact')" class="surface-link">
-            {{ t("subjectWorkspace.tabs.impact") }}
-            <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
-          </RouterLink>
-        </div>
-        <div v-if="services.isPending.value" v-loading="true" class="surface-placeholder" />
-        <p v-else-if="services.isError.value" class="surface-empty">{{ t("common.loadFailed") }}</p>
-        <ul v-else-if="services.data.value?.length" class="service-list">
-          <li v-for="entry in services.data.value" :key="entry.service.id">
-            <RouterLink
-              :to="`/mcp-services/${encodeURIComponent(entry.service.id)}`"
-              :title="entry.service.name"
-            >
-              {{ entry.service.name }}
-            </RouterLink>
-          </li>
-        </ul>
-        <p v-else class="surface-empty">{{ t("subjectWorkspace.impact.servicesEmpty") }}</p>
-      </section>
-    </div>
-  </div>
+        </li>
+      </ul>
+      <p v-else class="surface-empty">{{ t("subjectWorkspace.impact.servicesEmpty") }}</p>
+    </WorkSurface>
+  </WorkspaceColumns>
 </template>
 
 <style scoped>
-.subject-overview {
-  container-type: inline-size;
-}
-
-/* Cards in a row stretch to the same height. */
-.overview-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 24px;
-}
-
-.overview-wide {
-  grid-column: 1 / -1;
-}
-
 .asset-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -214,12 +192,5 @@ const validationFacts = computed<InfoListItem[]>(() => [
 
 .service-list a:hover {
   text-decoration: underline;
-}
-
-/* The assistant panel narrows the content area, so the layout follows the container. */
-@container (width < 640px) {
-  .overview-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

@@ -245,7 +245,7 @@ onMounted(refreshAll);
 <template>
   <div
     v-loading="loading && !service"
-    class="mcp-detail-page flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-5 md:gap-6 md:p-6"
+    class="mcp-detail-page flex flex-1 flex-col gap-4 p-5 md:gap-6 md:p-6"
   >
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
@@ -286,12 +286,13 @@ onMounted(refreshAll);
 
     <div class="section-layout">
       <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
-      <div class="detail-page-content min-h-0 min-w-0 overflow-y-auto pb-2">
-        <div v-if="segment === 'overview'" class="overview-grid">
-          <section class="work-surface" aria-labelledby="overview-info">
-            <div class="surface-header">
-              <h2 id="overview-info">{{ t("mcpService.serviceInfo") }}</h2>
-            </div>
+      <div class="detail-page-content min-w-0 pb-2">
+        <WorkspaceColumns
+          v-if="segment === 'overview'"
+          :columns="['minmax(0, 1fr)', 'minmax(0, 1fr)']"
+          :collapse="1024"
+        >
+          <WorkSurface :title="t('mcpService.serviceInfo')">
             <InfoList :items="overviewFacts">
               <template #status>
                 <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
@@ -305,9 +306,9 @@ onMounted(refreshAll);
                 </RouterLink>
               </template>
             </InfoList>
-          </section>
+          </WorkSurface>
           <McpAccessConfigCard :service="service" />
-        </div>
+        </WorkspaceColumns>
 
         <div v-else :class="{ 'scope-panel': segment === 'playground' }">
           <RouterView v-slot="{ Component }">
@@ -332,13 +333,6 @@ onMounted(refreshAll);
   margin: 0 auto;
 }
 
-/* Cards in a row stretch to the same height. */
-.overview-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 24px;
-}
-
 .overview-link {
   display: inline-flex;
   align-items: center;
@@ -349,12 +343,6 @@ onMounted(refreshAll);
 
 .overview-link:hover {
   text-decoration: underline;
-}
-
-@media (width < 1024px) {
-  .overview-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (width < 768px) {
