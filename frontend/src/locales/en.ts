@@ -1925,6 +1925,27 @@ export default {
       clickToConfig: "Click to configure table access scope",
     },
     tool: {
+      catalog: {
+        title: "Tool directory",
+        draft: "Draft configuration",
+        draftNotice:
+          "This directory shows the service’s draft tools, not what an external client can call. Tools can span the service’s configured data scopes.",
+        viewScope: "View configured scopes",
+        liveVersion: "Active release v{version}",
+        notPublished: "No release yet",
+        disabled: "External access disabled",
+        liveUnknown: "Active release unconfirmed",
+        loading: "Loading draft tools…",
+        failed: "Couldn’t load tools",
+        failedHint:
+          "The tool list is unavailable. Retry without losing your selected tab or filter.",
+        inaccessible: "Tool directory unavailable",
+        inaccessibleHint: "The service may have been removed, or you may not have View access.",
+        retry: "Retry loading tools",
+        emptyPrebuilt: "No built-in tools in this draft",
+        emptyPrebuiltHint:
+          "Open the custom tools tab to see whether this service has any other configured tools.",
+      },
       prebuiltTitle: "Built-in Tools",
       customTitle: "Custom Tools",
       addCustom: "New Custom Tool",

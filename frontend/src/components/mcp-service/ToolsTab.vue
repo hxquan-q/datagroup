@@ -1,45 +1,88 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import type { McpToolVO, ToolsResponse } from "~/api/mcp-tool";
+import type { McpServiceVO } from "~/api/mcp-service";
+import type { ToolsResponse } from "~/api/mcp-tool";
 import { listTools } from "~/api/mcp-tool";
-import { notifyError } from "~/api/http";
-import { useQueryField } from "~/composables/useWorkspaceRoute";
+import { normalizeError } from "~/api/http";
+import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
+import { useDetailTabs, useQueryField } from "~/composables/useWorkspaceRoute";
 import PrebuiltToolList from "./PrebuiltToolList.vue";
 import CustomToolList from "./CustomToolList.vue";
 
 const { t } = useI18n();
-const props = defineProps<{ serviceId: string }>();
-const emit = defineEmits<{ (e: "refresh"): void }>();
+const props = defineProps<{ serviceId: string; service: McpServiceVO | null }>();
+const emit = defineEmits<{ refresh: [] }>();
 
-const loading = ref(false);
-const prebuiltTools = ref<McpToolVO[]>([]);
-const customTools = ref<McpToolVO[]>([]);
-// Kept in the URL so returning from the custom tool editor lands on the custom list.
+const state = ref<"loading" | "loaded" | "failed" | "inaccessible">("loading");
+const tools = ref<ToolsResponse>();
+const panel = ref<HTMLElement>();
+let controller: AbortController | undefined;
+
+// The route owns the mode and the custom tool's filter independently of request state.
 const kind = useQueryField("kind");
+const { section } = useDetailTabs("/mcp-services", { indexTab: "overview" });
 const activeSubTab = computed({
   get: () => (kind.value === "custom" ? "custom" : "prebuilt"),
   set: (value: string) => {
     kind.value = value === "custom" ? "custom" : "";
   },
 });
+
 const subTabs = computed(() => [
-  { key: "prebuilt", label: t("mcpService.tool.prebuiltTitle"), badge: prebuiltTools.value.length },
-  { key: "custom", label: t("mcpService.tool.customTitle"), badge: customTools.value.length },
+  {
+    key: "prebuilt",
+    label: t("mcpService.tool.prebuiltTitle"),
+    badge: state.value === "loaded" ? tools.value?.prebuilt.length : undefined,
+  },
+  {
+    key: "custom",
+    label: t("mcpService.tool.customTitle"),
+    badge: state.value === "loaded" ? tools.value?.custom.length : undefined,
+  },
 ]);
 
-const loadTools = async () => {
-  try {
-    loading.value = true;
-    const data: ToolsResponse = await listTools(props.serviceId);
-    prebuiltTools.value = data.prebuilt || [];
-    customTools.value = data.custom || [];
-  } catch (error) {
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    loading.value = false;
+const liveStatus = computed(() => {
+  if (props.service?.status === "DRAFT") return t("mcpService.tool.catalog.notPublished");
+  if (props.service?.status === "DISABLED") return t("mcpService.tool.catalog.disabled");
+  const version = props.service?.active_version_number;
+  if (
+    props.service?.status === "PUBLISHED" &&
+    typeof version === "number" &&
+    Number.isSafeInteger(version) &&
+    version > 0
+  ) {
+    return t("mcpService.tool.catalog.liveVersion", { version });
   }
-};
+  return t("mcpService.tool.catalog.liveUnknown");
+});
+
+async function loadTools() {
+  controller?.abort();
+  const request = new AbortController();
+  controller = request;
+  state.value = "loading";
+  try {
+    const response = await listTools(props.serviceId, request.signal);
+    if (request.signal.aborted) return;
+    if (!Array.isArray(response?.prebuilt) || !Array.isArray(response?.custom)) {
+      state.value = "failed";
+      return;
+    }
+    tools.value = response;
+    state.value = "loaded";
+  } catch (error) {
+    if (request.signal.aborted) return;
+    const { status } = normalizeError(error);
+    state.value = status === 403 || status === 404 ? "inaccessible" : "failed";
+  }
+}
+
+function retry() {
+  panel.value?.focus({ preventScroll: true });
+  void loadTools();
+}
 
 const handleListRefresh = async () => {
   await loadTools();
@@ -47,39 +90,130 @@ const handleListRefresh = async () => {
 };
 
 defineExpose({ loadTools });
-onMounted(loadTools);
+watch(() => props.serviceId, loadTools, { immediate: true });
+onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
   <PageSection
-    v-loading="loading"
-    :title="
-      activeSubTab === 'prebuilt'
-        ? t('mcpService.tool.prebuiltTitle')
-        : t('mcpService.tool.customTitle')
-    "
+    :title="t('mcpService.tool.catalog.title')"
+    :description="t('mcpService.tool.catalog.draftNotice')"
   >
-    <template #actions>
-      <SegmentedTabs
-        v-model="activeSubTab"
-        :tabs="subTabs"
-        class="w-auto"
-        :aria-label="t('mcpService.tab.tools')"
-      />
-    </template>
-
-    <PrebuiltToolList
-      v-if="activeSubTab === 'prebuilt'"
-      :tools="prebuiltTools"
-      :service-id="props.serviceId"
-      @refresh="handleListRefresh"
+    <div class="tool-catalog-context">
+      <div class="tool-catalog-meta">
+        <StatusBadge>{{ t("mcpService.tool.catalog.draft") }}</StatusBadge>
+        <StatusBadge>{{ liveStatus }}</StatusBadge>
+      </div>
+      <RouterLink class="surface-link" :to="section('scope', t('mcpService.tab.dataScope')).to">
+        {{ t("mcpService.tool.catalog.viewScope") }}
+      </RouterLink>
+    </div>
+    <SegmentedTabs
+      v-model="activeSubTab"
+      :tabs="subTabs"
+      class="tool-catalog-tabs"
+      :aria-label="t('mcpService.tab.tools')"
     />
-
-    <CustomToolList
-      v-else
-      :tools="customTools"
-      :service-id="props.serviceId"
-      @refresh="handleListRefresh"
-    />
+    <div ref="panel" tabindex="-1" class="tool-catalog-panel">
+      <p role="status" class="sr-only">
+        {{
+          state === "failed"
+            ? t("mcpService.tool.catalog.failed")
+            : state === "inaccessible"
+              ? t("mcpService.tool.catalog.inaccessible")
+              : ""
+        }}
+      </p>
+      <div v-if="state === 'loading'" role="status" class="grid gap-2">
+        <p class="tool-catalog-loading">{{ t("mcpService.tool.catalog.loading") }}</p>
+        <Skeleton class="h-16 w-full" aria-hidden="true" />
+      </div>
+      <CollectionFeedback
+        v-else-if="state === 'failed' || state === 'inaccessible'"
+        kind="error"
+        :title="
+          t(
+            state === 'failed'
+              ? 'mcpService.tool.catalog.failed'
+              : 'mcpService.tool.catalog.inaccessible',
+          )
+        "
+        :description="
+          t(
+            state === 'failed'
+              ? 'mcpService.tool.catalog.failedHint'
+              : 'mcpService.tool.catalog.inaccessibleHint',
+          )
+        "
+      >
+        <Button
+          v-if="state === 'failed'"
+          variant="outline"
+          class="tool-catalog-retry"
+          @click="retry"
+        >
+          {{ t("mcpService.tool.catalog.retry") }}
+        </Button>
+      </CollectionFeedback>
+      <template v-else-if="tools">
+        <template v-if="activeSubTab === 'prebuilt'">
+          <PrebuiltToolList
+            v-if="tools.prebuilt.length"
+            :tools="tools.prebuilt"
+            :service-id="serviceId"
+            @refresh="handleListRefresh"
+          />
+          <CollectionFeedback
+            v-else
+            kind="empty"
+            :title="t('mcpService.tool.catalog.emptyPrebuilt')"
+            :description="t('mcpService.tool.catalog.emptyPrebuiltHint')"
+          />
+        </template>
+        <CustomToolList
+          v-else
+          :tools="tools.custom"
+          :service-id="serviceId"
+          @refresh="handleListRefresh"
+        />
+      </template>
+    </div>
   </PageSection>
 </template>
+
+<style scoped>
+.tool-catalog-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--stroke-default);
+}
+.tool-catalog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tool-catalog-tabs {
+  width: max-content;
+  margin-bottom: 16px;
+}
+.tool-catalog-panel {
+  min-width: 0;
+  outline-offset: 4px;
+}
+.tool-catalog-loading {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+@media (width < 768px) {
+  .tool-catalog-retry {
+    min-height: 40px;
+  }
+}
+</style>
