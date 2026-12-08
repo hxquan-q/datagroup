@@ -15,6 +15,8 @@ const {
   ensureTablesLoaded,
   schemaOptionsFor,
   tableOptionsFor,
+  tableIdFor,
+  selectTable,
   columnOptionsFor,
   onDsPicked,
   onTablePickedForColumn,
@@ -150,7 +152,7 @@ defineExpose({
         </el-select>
 
         <el-select
-          v-model="entry.table"
+          :model-value="tableIdFor(entry)"
           size="small"
           :placeholder="t('mcpService.toolTest.tablePlaceholder')"
           filterable
@@ -158,13 +160,14 @@ defineExpose({
           class="flex-1 min-w-0"
           :disabled="!entry.data_source_id"
           :loading="tableLoadingFor(entry)"
+          @update:model-value="selectTable(entry, $event)"
           @change="onTablePickedForColumn(entry)"
         >
           <el-option
             v-for="t in tableOptionsFor(entry)"
-            :key="t.name"
-            :label="t.name"
-            :value="t.name"
+            :key="t.id"
+            :label="t.label"
+            :value="t.id"
           />
         </el-select>
       </div>

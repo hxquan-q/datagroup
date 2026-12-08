@@ -45,7 +45,7 @@ describe("useTablePicker", () => {
 
     await picker.ensureTablesLoaded("ds");
     const entry = { data_source_id: "ds", schema: "", table: "t3" };
-    expect(picker.tableOptionsFor(entry).map(({ name }) => name)).toEqual(["t1", "t2", "t3"]);
+    expect(picker.tableOptionsFor(entry).map(({ id }) => id)).toEqual(["t1", "t2", "t3"]);
 
     await picker.ensureColumnsLoaded(entry);
     expect(picker.columnOptionsFor(entry)).toEqual(["c1", "c2"]);
@@ -74,6 +74,35 @@ describe("useTablePicker", () => {
     second.resolve(page([table("b1")], 1, 1));
     await loadingB;
     expect(picker.tableLoadingFor(b)).toBe(false);
-    expect(picker.tableOptionsFor(b)).toEqual([{ name: "b1" }]);
+    expect(picker.tableOptionsFor(b)).toEqual([{ id: "b1", label: "public.b1" }]);
+  });
+
+  it("keeps same-named tables in different schemas apart", async () => {
+    listTables.mockResolvedValue(
+      page(
+        [
+          { id: "t1", name: "orders", schema: "sales", datasource_id: "ds" },
+          { id: "t2", name: "orders", schema: "archive", datasource_id: "ds" },
+        ],
+        1,
+        1,
+      ),
+    );
+    const picker = useTablePicker();
+    await picker.ensureTablesLoaded("ds");
+    const entry = { data_source_id: "ds", schema: "", table: "" };
+
+    expect(picker.tableOptionsFor(entry).map(({ label }) => label)).toEqual([
+      "sales.orders",
+      "archive.orders",
+    ]);
+
+    picker.selectTable(entry, "t2");
+    expect(entry).toMatchObject({ schema: "archive", table: "orders" });
+    expect(picker.tableIdFor(entry)).toBe("t2");
+    expect(picker.tableOptionsFor(entry)).toEqual([{ id: "t2", label: "orders" }]);
+
+    picker.selectTable(entry, undefined);
+    expect(entry).toMatchObject({ schema: "archive", table: "" });
   });
 });

@@ -177,28 +177,31 @@ const runTotals = computed(() => {
   };
 });
 
+/**
+ * Runs every scoped subject's validations and waits for all of them, so the release check and
+ * subject queries refresh once the last run has finished. A failed run is reported; the summary
+ * shows the runs that finished.
+ */
 async function revalidate() {
   validating.value = true;
-  try {
-    runs.value = await Promise.all(
-      subjectIds.value.map(async (subjectId) => ({
-        subjectId,
-        summary: await runSubjectValidations(subjectId),
-      })),
-    );
-  } catch (error) {
-    notifyError(error, t("common.operationFailed"));
-  } finally {
-    // Subjects whose run finished have new results even when another subject's run failed.
-    await Promise.all([
-      check.refetch(),
-      queryClient.invalidateQueries({ queryKey: workbenchKeys.all }),
-      ...subjectIds.value.map((subjectId) =>
-        queryClient.invalidateQueries({ queryKey: subjectKeys.subject(subjectId) }),
-      ),
-    ]);
-    validating.value = false;
-  }
+  const ids = [...subjectIds.value];
+  const settled = await Promise.allSettled(
+    ids.map(async (subjectId) => ({ subjectId, summary: await runSubjectValidations(subjectId) })),
+  );
+  const failure = settled.find((result) => result.status === "rejected");
+  if (failure) notifyError(failure.reason, t("common.operationFailed"));
+  const finished = settled.flatMap((result) =>
+    result.status === "fulfilled" ? [result.value] : [],
+  );
+  if (finished.length) runs.value = finished;
+  await Promise.all([
+    check.refetch(),
+    queryClient.invalidateQueries({ queryKey: workbenchKeys.all }),
+    ...ids.map((subjectId) =>
+      queryClient.invalidateQueries({ queryKey: subjectKeys.subject(subjectId) }),
+    ),
+  ]);
+  validating.value = false;
 }
 
 const rowBadge = (row: ReleaseCheckRow): { tone: StatusTone; text: string } => {

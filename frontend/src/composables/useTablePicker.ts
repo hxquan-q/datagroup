@@ -30,6 +30,13 @@ export function resetTablePickerCache() {
   columnsByTable.value = {};
 }
 
+/** The table a tool-test form row points at. */
+interface TableRef {
+  data_source_id?: string;
+  schema?: string;
+  table?: string;
+}
+
 export function useTablePicker() {
   const ensureTablesLoaded = async (dsId: string) => {
     if (!dsId || tablesByDs.value[dsId]) return;
@@ -50,7 +57,8 @@ export function useTablePicker() {
     }
   };
 
-  const tableLoadingFor = (entry: any) => Boolean(tablesLoading.value[entry?.data_source_id]);
+  const tableLoadingFor = (entry: TableRef) =>
+    Boolean(tablesLoading.value[entry.data_source_id ?? ""]);
 
   const schemaOptionsFor = (entry: any) =>
     [
@@ -59,10 +67,17 @@ export function useTablePicker() {
       ),
     ].sort() as string[];
 
+  /**
+   * Tables of the entry's data source, narrowed to its schema. Options are keyed by table id;
+   * without a schema filter the label carries the schema, so same-named tables stay distinct.
+   */
   const tableOptionsFor = (entry: any) =>
     (tablesByDs.value[entry?.data_source_id] || [])
       .filter((t) => !entry.schema || t.schema === entry.schema)
-      .map((t) => ({ name: t.name }));
+      .map((t) => ({
+        id: t.id,
+        label: entry.schema || !t.schema ? t.name : `${t.schema}.${t.name}`,
+      }));
 
   const colKey = (entry: any) =>
     `${entry?.data_source_id ?? ""}\u0000${entry?.schema ?? ""}\u0000${entry?.table ?? ""}`;
@@ -86,7 +101,7 @@ export function useTablePicker() {
     }
   };
 
-  const columnLoadingFor = (entry: any) => Boolean(columnsLoading.value[colKey(entry)]);
+  const columnLoadingFor = (entry: TableRef) => Boolean(columnsLoading.value[colKey(entry)]);
 
   const columnOptionsFor = (entry: any) =>
     (columnsByTable.value[colKey(entry)] || []).map((c) => c.name);
@@ -95,6 +110,16 @@ export function useTablePicker() {
     tablesByDs.value[entry?.data_source_id]?.find(
       (t) => t.name === entry.table && (!entry.schema || t.schema === entry.schema),
     );
+
+  /** Id of the table the entry names, the value of its table picker. */
+  const tableIdFor = (entry: TableRef) => findTableInDs(entry)?.id ?? "";
+
+  /** Points the entry at the picked table option, filling in its schema; an empty id clears it. */
+  const selectTable = (entry: TableRef, id: string | undefined) => {
+    const table = tablesByDs.value[entry.data_source_id ?? ""]?.find((t) => t.id === id);
+    if (table) entry.schema = table.schema;
+    entry.table = table?.name ?? "";
+  };
 
   /** Data source picked: reset dependent fields. */
   const onDsPicked = (entry: any) => {
@@ -153,6 +178,8 @@ export function useTablePicker() {
     ensureTablesLoaded,
     schemaOptionsFor,
     tableOptionsFor,
+    tableIdFor,
+    selectTable,
     ensureColumnsLoaded,
     columnOptionsFor,
     findTableInDs,
