@@ -2,8 +2,9 @@ package com.dati.mcp.domain.service;
 
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.db.DbType;
-import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
+import com.dati.db.JdbcFailures;
+import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.semantic.domain.model.FirstPassDedup;
@@ -53,7 +54,7 @@ class MetricTrendTime {
     }
 
     private ColumnTime readColumn(MetricDraft metric, JdbcConnector connector, String zone, Long deadlineNanos) {
-        try (var connection = HikariPoolManager.getQueryConnection(metric.dataSourceId(), connector);
+        try (var connection = QueryExecutionPipeline.openReadOnlyConnection(metric.dataSourceId(), connector);
              var statement = connection.prepareStatement("""
                  SELECT DATA_TYPE, CONVERT_TZ('2026-01-01 00:00:00', '+00:00', ?) IS NOT NULL
                  FROM information_schema.COLUMNS
@@ -78,6 +79,9 @@ class MetricTrendTime {
                 };
             }
         } catch (SQLException e) {
+            if (JdbcFailures.isConnectionFailure(e)) {
+                throw new ToolExecuteException(ToolError.DATA_SOURCE_UNAVAILABLE);
+            }
             throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR, e.getMessage());
         }
     }
