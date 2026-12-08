@@ -289,9 +289,10 @@ onMounted(refreshAll);
       <div class="detail-page-content min-w-0 pb-2">
         <WorkspaceColumns
           v-if="segment === 'overview'"
-          :columns="['minmax(0, 1fr)', 'minmax(0, 1fr)']"
-          :collapse="1024"
+          :columns="['minmax(0, 1.45fr)', 'minmax(0, 1fr)']"
+          :collapse="680"
         >
+          <McpAccessConfigCard :service="service" />
           <WorkSurface :title="t('mcpService.serviceInfo')">
             <InfoList :items="overviewFacts">
               <template #status>
@@ -307,7 +308,6 @@ onMounted(refreshAll);
               </template>
             </InfoList>
           </WorkSurface>
-          <McpAccessConfigCard :service="service" />
         </WorkspaceColumns>
 
         <div v-else :class="{ 'scope-panel': segment === 'playground' }">
