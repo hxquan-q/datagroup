@@ -6,7 +6,6 @@ import type { McpServiceVO } from "~/api/mcp-service";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { clients, clientConfig, resolveConnection, tokenEnv } from "./clientConnection";
-
 import { publishedVerification } from "./publishedVerification";
 
 const props = defineProps<{ service: McpServiceVO | null }>();
@@ -21,6 +20,11 @@ const views = computed(() => [
   { key: "verify", label: t("mcpService.accessConfig.verifyTab") },
 ]);
 const verification = computed(() => publishedVerification(props.service, externalOrigin.value));
+const prerequisiteHints = computed(() => ({
+  needsEndpoint: t("mcpService.accessConfig.needsEndpoint"),
+  needsVersion: t("mcpService.accessConfig.needsVersion"),
+  unsafeEndpoint: t("mcpService.accessConfig.unsafeEndpoint"),
+}));
 const verifierUrl = import.meta.env.BASE_URL + "datagroup-verify.py";
 watch([() => props.service?.id, () => props.service?.endpoint_path], () => {
   externalOrigin.value = "";
@@ -163,7 +167,7 @@ const blockedMessage = computed(() => {
             </StatusBadge>
           </div>
           <p v-if="verification.state !== 'ready'" class="access-hint" role="status">
-            {{ t("mcpService.accessConfig." + verification.state) }}
+            {{ prerequisiteHints[verification.state] }}
           </p>
           <template v-else>
             <ol class="access-steps">
