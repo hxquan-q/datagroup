@@ -1,4 +1,5 @@
 import { ApiError, del, get, http, post, put } from "./http";
+import { streamEvents } from "./sse";
 
 export type AssistantContext = {
   subject_id?: string;
@@ -93,7 +94,6 @@ type TurnRequest = {
   mode?: AssistantBehaviorScope;
 } & ({ message: string; context?: AssistantContext } | { retry: true });
 type TurnResult = { turn: AssistantTurn; llm_configured: boolean };
-type StreamEvent = { name: string; data: string };
 type StreamHandlers = {
   onReady?: (attemptId: string) => void;
   onReasoning?: (text: string) => void;
@@ -147,40 +147,6 @@ export const rerunAssistantQuery = (
 export const decideAssistantProposal = (id: string, decision: "apply" | "reject") =>
   post<AssistantProposal>(`${root}/proposals/${encodeURIComponent(id)}/${decision}`);
 
-export async function* readAssistantEvents(
-  body: ReadableStream<Uint8Array>,
-): AsyncGenerator<StreamEvent> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let pending = "";
-  let name = "";
-  let data: string[] = [];
-  try {
-    while (true) {
-      const read = await reader.read();
-      if (read.done) break;
-      pending += decoder.decode(read.value, { stream: true });
-      let end: number;
-      while ((end = pending.indexOf("\n")) !== -1) {
-        const line = pending.slice(0, end).replace(/\r$/, "");
-        pending = pending.slice(end + 1);
-        if (!line) {
-          if (data.length) yield { name, data: data.join("\n") };
-          name = "";
-          data = [];
-        } else if (line.startsWith("event:")) {
-          name = line.slice(6).trim();
-        } else if (line.startsWith("data:")) {
-          data.push(line.slice(5).replace(/^ /, ""));
-        }
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
-}
-
 export async function streamAssistantTurn(
   request: TurnRequest,
   controller: AbortController,
@@ -190,14 +156,11 @@ export async function streamAssistantTurn(
 ) {
   const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT);
   try {
-    const body = await http.post<unknown, ReadableStream<Uint8Array>>(`${root}/chat`, request, {
-      adapter: "fetch",
-      responseType: "stream",
+    const events = streamEvents(`${root}/chat`, request, {
       signal: controller.signal,
-      timeout: CLIENT_TIMEOUT,
-      headers: { Accept: "text/event-stream" },
+      timeoutMs: CLIENT_TIMEOUT,
     });
-    for await (const event of readAssistantEvents(body)) {
+    for await (const event of events) {
       if (event.name === "ready" && handlers?.onReady) {
         const { attempt_id } = JSON.parse(event.data) as { attempt_id?: string };
         if (attempt_id) handlers.onReady(attempt_id);
