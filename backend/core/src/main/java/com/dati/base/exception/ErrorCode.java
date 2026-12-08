@@ -73,6 +73,10 @@ public enum ErrorCode {
     SM_ONTOLOGY_DIMENSION_UNMAPPED("SM030", 409, "{0}: no concept maps dimension {1}"),
     SM_ONTOLOGY_TEMPLATE_NOT_FOUND("SM031", 404, "Ontology template not found: {0}"),
     SM_ONTOLOGY_IMPORT_INVALID("SM032", 400, "Invalid ontology template import selection: {0}"),
+    SM_METRIC_TABLE_OUT_OF_SCOPE("SM033", 409, "{0}: table {1} is outside the subject scope"),
+    SM_METRIC_TABLE_AMBIGUOUS("SM034", 409, "{0}: table {1} is ambiguous; specify its schema"),
+    SM_METRIC_COLUMN_MISSING("SM035", 409, "{0}: column {2} is missing from the imported metadata for {1}"),
+    SM_FIRST_PASS_DEFINITION_INVALID("SM036", 409, "{0}: invalid first-pass deduplication column configuration"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

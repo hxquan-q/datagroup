@@ -13,6 +13,8 @@ import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableForeignKeyPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.semantic.domain.model.ConceptRelation.Cardinality;
+import com.dati.semantic.domain.model.FirstPassDedup;
+import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.repository.po.ConceptPO;
 import com.dati.semantic.repository.po.ConceptRelationPO;
 import com.dati.semantic.repository.dao.SubjectDAO;
@@ -31,6 +33,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -108,6 +111,112 @@ class SubjectPublishGateTest {
         assertThat(uncertain.warnings()).extracting(SubjectPublishGate.Issue::code).containsExactly("ONTOLOGY_CARDINALITY_UNKNOWN");
         edge.setCardinality(Cardinality.ONE_TO_MANY);
         assertThat(gate.inspectDraft("subject-1").blockers()).isEmpty();
+    }
+
+    @Test
+    void rejectsBrokenStructuredColumnReferencesAndPassesAfterMetadataIsRepaired() {
+        var fact = scopedTable("fact", "warehouse", "quality", "events");
+        var station = scopedTable("station", "warehouse", "quality", "station");
+        var metric = structuredMetric();
+        metric.setTimeField("occurred_at");
+        // A blank dimension schema inherits the fact schema, just as in query_metric.
+        metric.setDimensionMappings(List.of(dimension("station", null, "station", "line_code")));
+        metric.setFirstPassDedup(new FirstPassDedup(List.of("barcode"), List.of("occurred_at", "record_id"),
+            List.of(new FirstPassDedup.Eligibility("eligible", 1, false))));
+        var source = new com.dati.datasource.domain.model.DataSource();
+        source.setType(com.dati.db.DbType.MYSQL);
+        when(dataSources.getDataSourceInternal("warehouse")).thenReturn(java.util.Optional.of(source));
+        when(metrics.findBySubjectId("subject-1")).thenReturn(List.of(metric));
+        scope(fact, station);
+        var basic = List.of(column("fact", "barcode"), column("fact", "record_id"), column("station", "id"));
+        var repaired = new java.util.ArrayList<>(basic);
+        repaired.addAll(List.of(column("fact", "occurred_at"), column("fact", "eligible"), column("station", "line_code")));
+        when(columns.findByTableIdIn(anyList())).thenReturn(basic, repaired);
+
+        var blockers = gate.inspectDraft("subject-1").blockers();
+        assertThat(blockers).allSatisfy(issue -> {
+            assertThat(issue.code()).isEqualTo("METRIC_COLUMN_MISSING");
+            assertThat(issue.resourceId()).isEqualTo("quality-metric");
+        });
+        assertThat(blockers).extracting(SubjectPublishGate.Issue::message)
+            .anyMatch(message -> message.contains("occurred_at"))
+            .anyMatch(message -> message.contains("line_code"))
+            .anyMatch(message -> message.contains("eligible"));
+        assertThat(gate.inspectDraft("subject-1").blockers()).isEmpty();
+    }
+
+    @Test
+    void rejectsAmbiguousUnqualifiedFactTableEvenWhenBothTablesHaveTheColumn() {
+        var fact = scopedTable("fact", "warehouse", "quality", "events");
+        var old = scopedTable("old", "warehouse", "archive", "events");
+        var metric = structuredMetric();
+        metric.setFactSchema(null);
+        metric.setTimeField("id");
+        when(metrics.findBySubjectId("subject-1")).thenReturn(List.of(metric));
+        scope(fact, old);
+        when(columns.findByTableIdIn(anyList())).thenReturn(List.of(column("fact", "id"), column("old", "id")));
+
+        assertThat(gate.inspectDraft("subject-1").blockers()).extracting(SubjectPublishGate.Issue::code)
+            .containsExactly("METRIC_TABLE_AMBIGUOUS");
+        metric.setFactSchema("quality");
+        assertThat(gate.inspectDraft("subject-1").blockers()).isEmpty();
+    }
+
+    @Test
+    void matchingDimensionInAnotherSchemaOrDatasourceDoesNotSatisfyTheReference() {
+        var fact = scopedTable("fact", "warehouse", "quality", "events");
+        var otherSchema = scopedTable("old", "warehouse", "archive", "station");
+        var otherSource = scopedTable("other", "sandbox", "quality", "station");
+        var metric = structuredMetric();
+        var mapped = dimension("line", null, "station", "line_code");
+        metric.setDimensionMappings(List.of(mapped));
+        when(metrics.findBySubjectId("subject-1")).thenReturn(List.of(metric));
+        scope(fact, otherSchema, otherSource);
+        when(columns.findByTableIdIn(anyList())).thenReturn(List.of(column("old", "line_code"), column("other", "line_code")));
+
+        assertThat(gate.inspectDraft("subject-1").blockers()).extracting(SubjectPublishGate.Issue::code)
+            .containsExactly("METRIC_TABLE_OUT_OF_SCOPE");
+        mapped.setSchema("archive");
+        assertThat(gate.inspectDraft("subject-1").blockers()).isEmpty();
+    }
+
+    private void scope(TableInfoPO... tablesInScope) {
+        var ids = java.util.Arrays.stream(tablesInScope).map(TableInfoPO::getId).toList();
+        when(subjectTables.findBySubjectId("subject-1")).thenReturn(ids.stream().map(id -> {
+            var association = new SubjectTablePO();
+            association.setSubjectId("subject-1");
+            association.setTableId(id);
+            return association;
+        }).toList());
+        when(tables.findAllById(ids)).thenReturn(List.of(tablesInScope));
+    }
+
+    private static MetricPO structuredMetric() {
+        var metric = new MetricPO();
+        metric.setId("quality-metric");
+        metric.setName("Daily yield");
+        metric.setDataSourceId("warehouse");
+        metric.setFactSchema("quality");
+        metric.setFactTableName("events");
+        metric.setMeasureExpression("COUNT(*)");
+        return metric;
+    }
+
+    private static TableInfoPO scopedTable(String id, String source, String schema, String name) {
+        var table = table(id);
+        table.setDataSourceId(source);
+        table.setSchema(schema);
+        table.setName(name);
+        return table;
+    }
+
+    private static MetricDimension dimension(String name, String schema, String table, String column) {
+        var mapping = new MetricDimension();
+        mapping.setName(name);
+        mapping.setSchema(schema);
+        mapping.setTableName(table);
+        mapping.setColumn(column);
+        return mapping;
     }
 
     private static TableInfoPO table(String id) {

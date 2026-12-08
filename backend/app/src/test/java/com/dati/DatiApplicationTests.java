@@ -1,6 +1,13 @@
 package com.dati;
 
+import com.dati.auth.authentication.User;
+import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.domain.service.TableService;
+import com.dati.mcp.domain.service.McpServicePublishService;
+import com.dati.semantic.domain.service.SubjectPublishGate;
+import jakarta.persistence.EntityManager;
 import com.dati.semantic.search.SemanticSearchEngine;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,6 +22,7 @@ import com.dati.semantic.search.EmbeddedSemanticSearchEngine;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -85,6 +93,67 @@ class DatiApplicationTests {
             Long.class)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from table_relation where id = 'orders-items'",
             Long.class)).isZero();
+    }
+
+    @Test
+    @Transactional
+    void losingAnImportedTimeColumnBlocksReleaseWithoutReplacingActiveSnapshot() {
+        JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
+        jdbc.update("""
+            insert into subject (id, datasource_id, name, created_by, created_at, updated_at)
+            values ('release-subject', 'release-source', 'Assembly quality', 'release-user', current_timestamp, current_timestamp)
+            """);
+        jdbc.update("""
+            insert into table_info (id, data_source_id, table_schema, name, created_at, updated_at)
+            values ('release-table', 'release-source', 'production', 'station_event', current_timestamp, current_timestamp)
+            """);
+        jdbc.update("""
+            insert into subject_table (id, subject_id, table_id, created_at, updated_at)
+            values ('release-link', 'release-subject', 'release-table', current_timestamp, current_timestamp)
+            """);
+        jdbc.update("""
+            insert into column_info (id, table_id, name, column_type, created_at, updated_at)
+            values ('release-column', 'release-table', 'occurred_at', 'TIMESTAMP', current_timestamp, current_timestamp)
+            """);
+        jdbc.update("""
+            insert into metric (id, subject_id, datasource_id, code, name, fact_schema, fact_table_name, time_field,
+                measure_expression, max_rows, revision, timeout, created_at, updated_at)
+            values ('release-metric', 'release-subject', 'release-source', 'stations', 'Station count', 'production',
+                'station_event', 'occurred_at', 'COUNT(*)', 10, 1, 30, current_timestamp, current_timestamp)
+            """);
+        jdbc.update("""
+            insert into mcp_service (id, code, name, status, created_by, created_at, updated_at)
+            values ('release-service', 'release-service', 'Quality service', 'DRAFT', 'release-user',
+                current_timestamp, current_timestamp)
+            """);
+        jdbc.update("""
+            insert into mcp_service_data_scope (id, service_id, scope_type, reference_id, created_at, updated_at)
+            values ('release-scope', 'release-service', 'SUBJECT', 'release-subject', current_timestamp, current_timestamp)
+            """);
+        var user = new User();
+        user.setId("release-user");
+        user.setName("release-user");
+        RequestContext.setUser(user);
+        try {
+            var publisher = context.getBean(McpServicePublishService.class);
+            var report = context.getBean(SubjectPublishGate.class);
+            var release = publisher.publish("release-service", "Known good schema");
+            assertThat(release.getVersionNumber()).isEqualTo(1);
+            assertThat(release.getContent().getMetrics().getFirst().timeField()).isEqualTo("occurred_at");
+            context.getBean(EntityManager.class).flush();
+            jdbc.update("delete from column_info where id = 'release-column'");
+            assertThat(report.preflight("release-subject").blockers()).extracting(SubjectPublishGate.Issue::code)
+                .containsExactly("METRIC_COLUMN_MISSING");
+            assertThatThrownBy(() -> publisher.publish("release-service", "Column unavailable"))
+                .isInstanceOfSatisfying(DatiException.class,
+                    error -> assertThat(error.getCode()).isEqualTo(ErrorCode.MS_SERVICE_VALIDATION_FAILED));
+            assertThat(jdbc.queryForObject("select active_version_number from mcp_service where id = 'release-service'",
+                Integer.class)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("select count(*) from mcp_service_snapshot where service_id = 'release-service'",
+                Integer.class)).isEqualTo(1);
+        } finally {
+            RequestContext.clear();
+        }
     }
 
     private static void createOntologyFixture(JdbcTemplate jdbc) {

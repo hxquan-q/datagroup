@@ -37,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -92,7 +93,8 @@ public class SubjectPublishGate {
         var subjectMetrics = metrics.findBySubjectId(subjectId);
         Map<String, Set<String>> columnNames = new HashMap<>();
         List<ColumnInfoPO> scopedColumns = List.of();
-        if ((!subjectRelations.isEmpty() || !subjectConcepts.isEmpty()) && !scopedTables.isEmpty()) {
+        if ((!subjectRelations.isEmpty() || !subjectConcepts.isEmpty()
+            || subjectMetrics.stream().anyMatch(metric -> !isBlank(metric.getFactTableName()))) && !scopedTables.isEmpty()) {
             scopedColumns = columns.findByTableIdIn(new ArrayList<>(scopedTables.keySet()));
             for (var column : scopedColumns) {
                 columnNames.computeIfAbsent(column.getTableId(), ignored -> new HashSet<>()).add(column.getName());
@@ -117,7 +119,7 @@ public class SubjectPublishGate {
                 || !hasExactColumn(columnNames, table.getId(), concept.getPrimaryKeyColumn())
                 || (concept.getDisplayColumn() != null
                     && !hasExactColumn(columnNames, table.getId(), concept.getDisplayColumn()))) {
-                blockers.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_MAPPING_INVALID, concept.getId(), concept.getName()));
+                blockers.add(localizedIssue(ErrorCode.SM_ONTOLOGY_MAPPING_INVALID, concept.getId(), concept.getName()));
             } else {
                 mappedConcepts.put(concept.getId(), table);
             }
@@ -132,14 +134,14 @@ public class SubjectPublishGate {
             var join = joins.get(relation.getTableRelationId());
             if (from == null || to == null || join == null
                 || !connects(join, from.getId(), to.getId())) {
-                blockers.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_RELATION_INVALID, relation.getId(), relation.getName()));
+                blockers.add(localizedIssue(ErrorCode.SM_ONTOLOGY_RELATION_INVALID, relation.getId(), relation.getName()));
                 continue;
             }
             var cardinality = inferCardinality(join, from, to, scopedColumns, keys);
             if (cardinality == null) {
-                warnings.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_CARDINALITY_UNKNOWN, relation.getId(), relation.getName()));
+                warnings.add(localizedIssue(ErrorCode.SM_ONTOLOGY_CARDINALITY_UNKNOWN, relation.getId(), relation.getName()));
             } else if (cardinality != relation.getCardinality()) {
-                blockers.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_CARDINALITY_CONFLICT,
+                blockers.add(localizedIssue(ErrorCode.SM_ONTOLOGY_CARDINALITY_CONFLICT,
                     relation.getId(), relation.getName(), cardinality));
             }
         }
@@ -150,19 +152,19 @@ public class SubjectPublishGate {
             }
         }
         for (var metric : subjectMetrics) {
-            checkMetric(metric, scopedTables.values(), blockers, warnings);
+            checkMetric(metric, scopedTables.values(), columnNames, blockers, warnings);
             if (metric.getConceptId() != null) {
                 var mapped = mappedConcepts.get(metric.getConceptId());
                 if (mapped == null || (!isBlank(metric.getFactTableName())
                     && !containsTable(List.of(mapped), metric.getDataSourceId(), metric.getFactSchema(), metric.getFactTableName()))) {
-                    warnings.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_METRIC_FACT_MISMATCH, metric.getId(), metric.getName()));
+                    warnings.add(localizedIssue(ErrorCode.SM_ONTOLOGY_METRIC_FACT_MISMATCH, metric.getId(), metric.getName()));
                 }
             }
             if (metric.getDimensionMappings() != null) {
                 for (var dimension : metric.getDimensionMappings()) {
-                    if (!isBlank(dimension.getTableName()) && !containsTable(mappedConcepts.values(),
+                    if (dimension != null && !isBlank(dimension.getTableName()) && !containsTable(mappedConcepts.values(),
                         metric.getDataSourceId(), dimension.getSchema(), dimension.getTableName())) {
-                        warnings.add(ontologyIssue(ErrorCode.SM_ONTOLOGY_DIMENSION_UNMAPPED,
+                        warnings.add(localizedIssue(ErrorCode.SM_ONTOLOGY_DIMENSION_UNMAPPED,
                             metric.getId(), metric.getName(), dimension.getName()));
                     }
                 }
@@ -187,7 +189,7 @@ public class SubjectPublishGate {
             || (to.equals(join.getFactTableId()) && from.equals(join.getDimensionTableId()));
     }
 
-    private static Issue ontologyIssue(ErrorCode code, String id, Object... args) {
+    private static Issue localizedIssue(ErrorCode code, String id, Object... args) {
         return new Issue(code.name().substring(3), id, ErrorMessages.formatLocalized(code, args, LocaleContextHolder.getLocale()));
     }
 
@@ -228,7 +230,8 @@ public class SubjectPublishGate {
         return column != null && columns.getOrDefault(tableId, Set.of()).contains(column);
     }
 
-    private void checkMetric(MetricPO metric, Iterable<TableInfoPO> scopedTables, List<Issue> blockers, List<Issue> warnings) {
+    private void checkMetric(MetricPO metric, Iterable<TableInfoPO> scopedTables, Map<String, Set<String>> columnNames,
+                             List<Issue> blockers, List<Issue> warnings) {
         if (metric.getFirstPassDedup() != null && dataSources.getDataSourceInternal(metric.getDataSourceId())
             .filter(source -> FirstPassDedup.supports(source.getType())).isEmpty()) {
             blockers.add(new Issue("FIRST_PASS_DIALECT_UNSUPPORTED", metric.getId(),
@@ -237,11 +240,11 @@ public class SubjectPublishGate {
         if (isBlank(metric.getDescription())) {
             warnings.add(new Issue("METRIC_DESCRIPTION_MISSING", metric.getId(), "Describe the business definition of " + metric.getName()));
         }
+        if (!isBlank(metric.getFactTableName())) {
+            checkStructuredReferences(metric, scopedTables, columnNames, blockers);
+        }
         try {
             if (!isBlank(metric.getFactTableName())) {
-                if (!containsTable(scopedTables, metric.getDataSourceId(), metric.getFactSchema(), metric.getFactTableName())) {
-                    blockers.add(new Issue("METRIC_TABLE_OUT_OF_SCOPE", metric.getId(), metric.getName() + ": fact table is outside the subject scope"));
-                }
                 for (String expression : List.of(value(metric.getMeasureExpression()), value(metric.getNumeratorExpression()),
                     value(metric.getDenominatorExpression()))) {
                     if (!expression.isBlank()) requireSingleSelect("SELECT " + expression);
@@ -265,6 +268,65 @@ public class SubjectPublishGate {
         }
     }
 
+    private static void checkStructuredReferences(MetricPO metric, Iterable<TableInfoPO> scopedTables,
+                                                  Map<String, Set<String>> columnNames, List<Issue> blockers) {
+        var fact = resolveMetricTable(metric, scopedTables, metric.getFactSchema(), metric.getFactTableName(), blockers);
+        Set<String> factColumns = new LinkedHashSet<>();
+        if (!isBlank(metric.getTimeField())) {
+            factColumns.add(metric.getTimeField());
+        }
+        if (metric.getFirstPassDedup() != null) {
+            var firstPass = metric.getFirstPassDedup();
+            try {
+                firstPass.validate();
+                factColumns.addAll(firstPass.partitionColumns());
+                factColumns.addAll(firstPass.orderColumns());
+                if (firstPass.eligibility() != null) {
+                    firstPass.eligibility().forEach(filter -> factColumns.add(filter.column()));
+                }
+            } catch (IllegalArgumentException e) {
+                blockers.add(localizedIssue(ErrorCode.SM_FIRST_PASS_DEFINITION_INVALID, metric.getId(), metric.getName()));
+            }
+        }
+        for (String column : factColumns) {
+            requireMetricColumn(metric, fact, column, columnNames, blockers);
+        }
+        if (metric.getDimensionMappings() != null) {
+            for (var dimension : metric.getDimensionMappings()) {
+                if (dimension == null) continue;
+                String schema = isBlank(dimension.getSchema()) ? metric.getFactSchema() : dimension.getSchema();
+                var table = resolveMetricTable(metric, scopedTables, schema, dimension.getTableName(), blockers);
+                requireMetricColumn(metric, table, dimension.getColumn(), columnNames, blockers);
+            }
+        }
+    }
+
+    private static TableInfoPO resolveMetricTable(MetricPO metric, Iterable<TableInfoPO> tables, String schema,
+                                                    String name, List<Issue> blockers) {
+        var matches = new ArrayList<TableInfoPO>();
+        for (var table : tables) {
+            if (Objects.equals(table.getDataSourceId(), metric.getDataSourceId()) && !isBlank(name)
+                && name.equalsIgnoreCase(table.getName()) && (isBlank(schema) || schema.equalsIgnoreCase(table.getSchema()))) {
+                matches.add(table);
+            }
+        }
+        if (matches.size() == 1) {
+            return matches.getFirst();
+        }
+        String reference = isBlank(schema) ? name : schema + "." + name;
+        blockers.add(localizedIssue(matches.isEmpty() ? ErrorCode.SM_METRIC_TABLE_OUT_OF_SCOPE : ErrorCode.SM_METRIC_TABLE_AMBIGUOUS,
+            metric.getId(), metric.getName(), reference));
+        return null;
+    }
+
+    private static void requireMetricColumn(MetricPO metric, TableInfoPO table, String column,
+                                            Map<String, Set<String>> columnNames, List<Issue> blockers) {
+        if (table != null && !hasColumn(columnNames, table.getId(), column)) {
+            String reference = isBlank(table.getSchema()) ? table.getName() : table.getSchema() + "." + table.getName();
+            blockers.add(localizedIssue(ErrorCode.SM_METRIC_COLUMN_MISSING, metric.getId(), metric.getName(), reference, column));
+        }
+    }
+
     private static com.dati.db.analysis.SqlAnalysisResult requireSingleSelect(String sql) {
         var analysis = QueryExecutionPipeline.validateReadOnlySql(sql);
         if (analysis.statements().size() != 1) throw new IllegalArgumentException("Expected one SELECT");
@@ -280,7 +342,7 @@ public class SubjectPublishGate {
     }
 
     private static boolean hasColumn(Map<String, Set<String>> columns, String tableId, String column) {
-        return columns.getOrDefault(tableId, Set.of()).stream().anyMatch(name -> name.equalsIgnoreCase(column));
+        return !isBlank(column) && columns.getOrDefault(tableId, Set.of()).stream().anyMatch(column::equalsIgnoreCase);
     }
 
     private static boolean isBlank(String text) {
