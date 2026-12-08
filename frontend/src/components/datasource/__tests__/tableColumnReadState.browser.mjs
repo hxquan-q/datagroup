@@ -133,3 +133,46 @@ test("an initially failed field read is not presented as no fields", async (t) =
   await field.waitFor();
   assert.equal(await filter.inputValue(), "inventory");
 });
+
+for (const mobile of [true, false]) {
+  test(`${mobile ? "390px" : "1440px"} keeps a long qualified table heading and the field actions usable`, async (t) => {
+    const { page, panel, filter, field } = await fixture(t, mobile);
+    await field.waitFor();
+    const title = panel.getByTitle(qualifiedName, { exact: true });
+    const dimensions = await title.evaluate((element) => {
+      const styles = getComputedStyle(element);
+      return {
+        width: element.clientWidth,
+        contentWidth: element.scrollWidth,
+        height: element.clientHeight,
+        lineHeight: Number.parseFloat(styles.lineHeight),
+        whiteSpace: styles.whiteSpace,
+      };
+    });
+    assert.equal((await title.textContent()).trim(), qualifiedName);
+    if (mobile) {
+      assert.ok(
+        dimensions.contentWidth <= dimensions.width + 1,
+        `The table name is cut off on touch: ${JSON.stringify(dimensions)}`,
+      );
+      assert.ok(
+        dimensions.height > dimensions.lineHeight * 1.5,
+        "The long qualified name should break across lines",
+      );
+    } else {
+      assert.equal(dimensions.whiteSpace, "nowrap", "Desktop keeps its compact heading rhythm");
+    }
+    const edit = panel.getByRole("button", { name: en.common.edit, exact: true });
+    if (mobile) await edit.tap();
+    else await edit.press("Enter");
+    const metadata = page.getByRole("dialog", { name: en.common.edit, exact: true });
+    const cancel = metadata.getByRole("button", { name: en.common.cancel, exact: true });
+    if (mobile) await cancel.tap();
+    else await page.keyboard.press("Escape");
+    await metadata.waitFor({ state: "hidden" });
+    await filter.fill("not-an-inventory-field");
+    await panel.getByText(en.tableInfo.noMatch, { exact: true }).waitFor();
+    await filter.clear();
+    await field.waitFor();
+  });
+}
