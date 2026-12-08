@@ -504,6 +504,9 @@ export default {
     },
     impact: {
       preflight: {
+        openCase: "查看检查证据：{name}",
+        otherCases: "没有证据链接的检查，可在主题完整清单中核对。",
+        retryQuality: "重试加载质量检查",
         oneBlocker: "1 项阻断",
         oneWarning: "1 项预警",
         refresh: "刷新发布预检",
@@ -532,9 +535,9 @@ export default {
               "草稿在上次检查后发生了变更。旧结果不能证明当前草稿通过，请核对并重新运行相应检查。",
           },
           accessRequired: {
-            title: "需要数据源访问权限",
+            title: "数据源不可用或需要访问权限",
             description:
-              "部分必需检查依赖当前无法查看的数据源。请让数据源负责人确认权限或核对结果。",
+              "部分检查依赖的数据源不存在，或当前权限不可查看。请让数据源负责人确认状态和权限。",
           },
         },
       },
