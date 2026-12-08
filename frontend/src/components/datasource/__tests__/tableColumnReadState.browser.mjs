@@ -20,7 +20,12 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function fixture(t, mobile, initialStatus = 200) {
+async function fixture(
+  t,
+  mobile,
+  initialStatus = 200,
+  fields = [{ id: "inventory-ref", name: fieldName, column_type: "text", primary_key: true }],
+) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     isMobile: mobile,
@@ -63,8 +68,8 @@ async function fixture(t, mobile, initialStatus = 200) {
     if (pathname === columns) {
       if (status !== 200) return route.fulfill({ status, json: { message: accessMessage } });
       return json({
-        data: [{ id: "inventory-ref", name: fieldName, column_type: "text", primary_key: true }],
-        total: 1,
+        data: fields,
+        total: fields.length,
         total_pages: 1,
       });
     }
@@ -174,5 +179,50 @@ for (const mobile of [true, false]) {
     await panel.getByText(en.tableInfo.noMatch, { exact: true }).waitFor();
     await filter.clear();
     await field.waitFor();
+  });
+}
+
+for (const mobile of [true, false]) {
+  test(`${mobile ? "390px" : "1440px"} can distinguish two similarly named field links`, async (t) => {
+    const prefix = "inventory_monthly_reconciliation_component_measurement_";
+    const names = [`${prefix}quantity`, `${prefix}quality`];
+    const fields = names.map((name, i) => ({
+      id: `inventory-measurement-${i + 1}`,
+      name,
+      column_type: "text",
+    }));
+    const { page, panel } = await fixture(t, mobile, 200, fields);
+    for (const name of names) {
+      const link = panel.getByRole("button", { name, exact: true });
+      await link.waitFor();
+      const label = await link
+        .locator("span")
+        .last()
+        .evaluate((element) => {
+          const styles = getComputedStyle(element);
+          return {
+            width: element.clientWidth,
+            contentWidth: element.scrollWidth,
+            height: element.clientHeight,
+            whiteSpace: styles.whiteSpace,
+            lineHeight: Number.parseFloat(styles.lineHeight),
+          };
+        });
+      if (mobile) {
+        assert.ok(
+          label.contentWidth <= label.width + 1,
+          `The distinguishing field suffix is cut off: ${JSON.stringify(label)}`,
+        );
+        assert.ok(label.height > label.lineHeight * 1.5);
+      } else {
+        assert.equal(label.whiteSpace, "nowrap");
+      }
+    }
+    const selected = panel.getByRole("button", { name: names.at(-1), exact: true });
+    if (mobile) await selected.tap();
+    else await selected.press("Enter");
+    const detail = page.getByRole("dialog", { name: en.column.editTitle, exact: true });
+    await detail.getByText(names.at(-1), { exact: true }).waitFor();
+    assert.equal(await detail.getByText(names[0], { exact: true }).count(), 0);
   });
 }
