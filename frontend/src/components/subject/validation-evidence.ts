@@ -42,8 +42,12 @@ interface DefinedTable {
 }
 
 export function metricSourceTables(metric: MetricVO): DefinedTable[] {
-  // A custom template is not evidence of structured lineage. Never infer it from SQL text.
-  if (metric.sql_template?.trim()) return [];
+  // Same precedence as QueryMetricExecutor: a complete structured definition wins even
+  // when a fallback template is stored. Never infer field mappings from the fallback SQL.
+  const measure =
+    metric.measure_expression?.trim() ||
+    (metric.numerator_expression?.trim() && metric.denominator_expression?.trim());
+  if (!metric.fact_table_name?.trim() || !measure) return [];
   const grouped = new Map<string, DefinedTable>();
   function table(name?: string, schema?: string, fact = false) {
     if (!name?.trim()) return;

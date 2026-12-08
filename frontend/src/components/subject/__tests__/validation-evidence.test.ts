@@ -17,6 +17,7 @@ const metric: MetricVO = {
   fact_schema: "prod",
   fact_table_name: "checks",
   time_field: "event_date",
+  measure_expression: "COUNT(*)",
   first_pass_dedup: { partition_columns: ["serial", "serial"], order_columns: ["checked_at"] },
   dimension_mappings: [
     { table_name: "checks", name: "line", column: "line_code" },
@@ -45,7 +46,12 @@ describe("validation evidence and metric definitions", () => {
         fields: [{ name: "plant_id", use: "dimension", dimension: "plant" }],
       },
     ]);
-    expect(metricSourceTables({ ...metric, sql_template: "SELECT 1" })).toEqual([]);
+    expect(metricSourceTables({ ...metric, sql_template: "SELECT 1" })).toEqual(
+      metricSourceTables(metric),
+    );
+    expect(
+      metricSourceTables({ ...metric, measure_expression: "", sql_template: "SELECT 1" }),
+    ).toEqual([]);
     expect(
       resultPreview({ columns: ["label"], sample_rows: [[5], [null]], returned_rows: 2 }),
     ).toMatchObject({ fields: ["label"], rows: [[5], [null]], rowCount: 2 });

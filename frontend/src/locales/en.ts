@@ -1119,6 +1119,15 @@ export default {
   },
 
   validation: {
+    recheck: {
+      runAgain: "Rerun check",
+      editMetric: "Edit metric",
+      editCheck: "Edit check",
+      changed:
+        "The metric has changed since this run. Rerun the check to verify the current revision.",
+      outdated: "This result is based on an older metric revision.",
+      returnHint: "Save or cancel to return to the selected quality check.",
+    },
     evidenceView: {
       output: "Last run output",
       outputHelp: "These are returned column names and samples, not source field names.",
