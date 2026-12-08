@@ -49,6 +49,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Service
@@ -604,11 +605,13 @@ public class ValidationCaseService {
                                                                 Function<String, MetricVersion> metricById,
                                                                 Function<String, String> fingerprintBySubject) {
         var issues = new ArrayList<PublishValidationIssue>();
+        var checkedSources = new HashMap<String, Boolean>();
+        Predicate<String> sourceExists = id -> checkedSources.computeIfAbsent(id, dataSourceDAO::existsById);
         boolean accessRequired = false;
         boolean sourceUnavailable = false;
         for (var item : cases) {
             try {
-                var issue = publishValidationIssue(item, metricById, fingerprintBySubject);
+                var issue = publishValidationIssue(item, metricById, fingerprintBySubject, sourceExists);
                 if (issue != null) issues.add(issue);
             } catch (DatiException e) {
                 switch (e.getCode()) {
@@ -631,23 +634,20 @@ public class ValidationCaseService {
 
     private PublishValidationIssue publishValidationIssue(ValidationPublishEvidence item,
                                                           Function<String, MetricVersion> metricById,
-                                                          Function<String, String> fingerprintBySubject) {
+                                                          Function<String, String> fingerprintBySubject,
+                                                          Predicate<String> sourceExists) {
         var metric = metricById.apply(item.getMetricId());
         if (metric == null || !item.getSubjectId().equals(metric.subjectId())) {
             return issue(item, PublishValidationKind.FAILED, "metric is missing");
         }
-        if (usesTolerance(item.getAssertionType())) {
-            permissionService.requireDataSource(metric.dataSourceId(), Permission.VIEW);
-        } else if (!dataSourceDAO.existsById(metric.dataSourceId())) {
-            throw new DatiException(ErrorCode.DS_NOT_FOUND, metric.dataSourceId());
-        }
+        requirePublishSource(metric.dataSourceId(), usesTolerance(item.getAssertionType()), sourceExists);
         MetricVersion baseline = null;
         if (METRIC_RECONCILIATION.equals(item.getAssertionType())) {
             baseline = item.getBaselineMetricId() == null ? null : metricById.apply(item.getBaselineMetricId());
             if (baseline == null || !item.getSubjectId().equals(baseline.subjectId())) {
                 return issue(item, PublishValidationKind.FAILED, "baseline metric is missing");
             }
-            permissionService.requireDataSource(baseline.dataSourceId(), Permission.VIEW);
+            requirePublishSource(baseline.dataSourceId(), true, sourceExists);
         }
         if (!"PASS".equals(item.getLastStatus())) {
             return issue(item, PublishValidationKind.FAILED, "latest validation did not pass");
@@ -663,6 +663,15 @@ public class ValidationCaseService {
             return issue(item, PublishValidationKind.STALE, "table relations changed after validation");
         }
         return null;
+    }
+
+    private void requirePublishSource(String dataSourceId, boolean requireView, Predicate<String> sourceExists) {
+        if (!sourceExists.test(dataSourceId)) {
+            throw new DatiException(ErrorCode.DS_NOT_FOUND, dataSourceId);
+        }
+        if (requireView) {
+            permissionService.requireDataSource(dataSourceId, Permission.VIEW);
+        }
     }
 
     private static PublishValidationIssue issue(ValidationPublishEvidence item, PublishValidationKind kind, String reason) {
