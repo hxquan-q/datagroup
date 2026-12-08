@@ -180,14 +180,21 @@ async function onDeleted(metricId: string) {
 </template>
 
 <style scoped>
+/* The workspace fills the content area, so the cards reach its bottom and the list uses the
+   full height before it scrolls. */
 .metric-workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   container-type: inline-size;
 }
 
 /* Cards in a row stretch to the same height. */
 .metric-grid {
   display: grid;
+  flex: 1;
   grid-template-columns: 240px minmax(0, 1fr) minmax(0, 320px);
+  grid-template-rows: 1fr;
   gap: 16px;
 }
 
@@ -281,6 +288,7 @@ async function onDeleted(metricId: string) {
 @container (width < 1040px) {
   .metric-grid {
     grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
   }
 
   .metric-evidence {
@@ -291,6 +299,8 @@ async function onDeleted(metricId: string) {
 @container (width < 640px) {
   .metric-grid {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    align-content: start;
   }
 
   /* Stacked, the list has its own row and shows in full. */

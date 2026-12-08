@@ -188,8 +188,9 @@ async function runValidations() {
         :label="t('subjectWorkspace.sectionsLabel')"
       />
       <div class="detail-page-content min-h-0 min-w-0 overflow-y-auto pb-2">
-        <!-- List sections sit in a panel on phones; the others bring their own surfaces. -->
-        <div :class="{ 'scope-panel': !SURFACE_TABS.includes(segment) }">
+        <!-- List sections sit in a panel on phones; the others bring their own surfaces and may
+             grow to the height of the content area. -->
+        <div :class="SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel'">
           <RouterView v-slot="{ Component }">
             <component
               :is="Component"
@@ -208,7 +209,14 @@ async function runValidations() {
 <style scoped>
 .subject-workspace {
   width: min(var(--xiaoai-page-max), 100%);
+  min-height: 100%;
   margin: 0 auto;
+}
+
+.surface-tab {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
 }
 
 @media (width < 768px) {
