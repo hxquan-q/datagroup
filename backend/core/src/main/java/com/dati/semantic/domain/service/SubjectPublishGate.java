@@ -45,6 +45,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -168,10 +169,7 @@ public class SubjectPublishGate {
             checkMetric(metric, scopedTables.values(), columnNames, blockers, warnings);
             if (!isBlank(metric.getPermissionDimension())) {
                 var draft = McpServiceSnapshotMapper.toMetricDraft(MetricMapper.toMetric(metric));
-                if (!InspectMetricExecutor.hasUsablePermissionBinding(draft, permissionJoins)) {
-                    blockers.add(localizedIssue(ErrorCode.SM_METRIC_PERMISSION_BINDING_INVALID,
-                        metric.getId(), metric.getName(), metric.getPermissionDimension()));
-                }
+                permissionBindingIssue(draft, permissionJoins).ifPresent(blockers::add);
             }
             if (metric.getConceptId() != null) {
                 var mapped = mappedConcepts.get(metric.getConceptId());
@@ -202,6 +200,14 @@ public class SubjectPublishGate {
             blockers.add(new Issue("VALIDATION_ACCESS_REQUIRED", null, "A validation requires access to its metric data source"));
         }
         return new Report(List.copyOf(blockers), List.copyOf(warnings));
+    }
+
+    /** Applies the same mandatory row-filter check to draft or frozen metric metadata. */
+    public static Optional<Issue> permissionBindingIssue(McpServiceSnapshot.MetricDraft metric,
+                                                         List<McpServiceSnapshot.TableRelationDraft> relations) {
+        return InspectMetricExecutor.hasUsablePermissionBinding(metric, relations) ? Optional.empty()
+            : Optional.of(localizedIssue(ErrorCode.SM_METRIC_PERMISSION_BINDING_INVALID,
+                metric.metricId(), metric.name(), metric.permissionDimension()));
     }
 
     private static boolean connects(TableRelationPO join, String from, String to) {

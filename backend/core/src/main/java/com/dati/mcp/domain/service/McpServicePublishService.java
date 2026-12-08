@@ -100,27 +100,23 @@ public class McpServicePublishService {
                 .map(McpServiceDataScope::getReferenceId)
                 .distinct()
                 .toList();
-        List<String> blockers = subjectIds.stream().flatMap(id -> publishGate.inspectDraft(id).blockers().stream())
-            .map(SubjectPublishGate.Issue::message).toList();
+        requireNoBlockers(subjectIds.stream().flatMap(id -> publishGate.inspectDraft(id).blockers().stream()).toList());
+
+        var candidate = buildCurrentSnapshotContent(servicePO, scopes);
+        requireNoBlockers(candidate.getMetrics().stream()
+            .flatMap(metric -> SubjectPublishGate.permissionBindingIssue(metric, candidate.getRelations()).stream())
+            .toList());
+        return doPublish(servicePO, releaseNote, candidate);
+    }
+
+    private static void requireNoBlockers(List<SubjectPublishGate.Issue> blockers) {
         if (!blockers.isEmpty()) {
-            throw new DatiException(ErrorCode.MS_SERVICE_VALIDATION_FAILED, String.join("; ", blockers));
+            throw new DatiException(ErrorCode.MS_SERVICE_VALIDATION_FAILED,
+                blockers.stream().map(SubjectPublishGate.Issue::message).collect(Collectors.joining("; ")));
         }
-
-        return doPublish(servicePO, releaseNote, scopes);
     }
 
-    /**
-     * 发布核心：不做数据范围校验。
-     * 回滚内部发布目标快照可能是 MS018 规则前的空范围历史版本，恢复该状态是合法操作。
-     */
-    private McpServiceSnapshot doPublish(McpServicePO servicePO, String releaseNote) {
-        return doPublish(servicePO, releaseNote, buildCurrentSnapshotContent(servicePO));
-    }
-
-    private McpServiceSnapshot doPublish(McpServicePO servicePO, String releaseNote, List<McpServiceDataScope> scopes) {
-        return doPublish(servicePO, releaseNote, buildCurrentSnapshotContent(servicePO, scopes));
-    }
-
+    /** Persists and activates the supplied snapshot. Rollback can supply a historical snapshot verbatim. */
     private McpServiceSnapshot doPublish(McpServicePO servicePO, String releaseNote,
                                          McpServiceSnapshot.SnapshotContent content) {
         String serviceId = servicePO.getId();
