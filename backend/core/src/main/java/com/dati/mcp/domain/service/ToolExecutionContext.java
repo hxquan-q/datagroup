@@ -14,7 +14,14 @@ public record ToolExecutionContext(String serviceId, McpToolType toolType,
                                    List<McpServiceDataScope> scopeItems,
                                    List<McpServiceSnapshot.MetricDraft> metrics,
                                    List<McpServiceSnapshot.TableRelationDraft> relations,
-                                   Long deadlineNanos, OntologyGraph ontology) {
+                                   Long deadlineNanos, OntologyGraph ontology, boolean metricQueryAvailable) {
+
+    public ToolExecutionContext(String serviceId, McpToolType toolType, ToolConfig config, Object arguments,
+                                List<McpServiceDataScope> scopeItems, List<McpServiceSnapshot.MetricDraft> metrics,
+                                List<McpServiceSnapshot.TableRelationDraft> relations,
+                                Long deadlineNanos, OntologyGraph ontology) {
+        this(serviceId, toolType, config, arguments, scopeItems, metrics, relations, deadlineNanos, ontology, true);
+    }
 
     public ToolExecutionContext(String serviceId, McpToolType toolType, ToolConfig config, Object arguments,
                                 List<McpServiceDataScope> scopeItems, List<McpServiceSnapshot.MetricDraft> metrics,

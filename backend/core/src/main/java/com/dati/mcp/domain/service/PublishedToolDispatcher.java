@@ -47,9 +47,15 @@ public class PublishedToolDispatcher {
             : content.getMetrics().stream().filter(metric -> includeSubject.test(metric.subjectId())).toList();
         List<TableRelationDraft> relations = content.getRelations() == null ? List.of()
             : content.getRelations().stream().filter(relation -> includeSubject.test(relation.subjectId())).toList();
+        boolean metricQueryAvailable = switch (tool.toolType()) {
+            case INSPECT_METRIC, SEARCH_SEMANTICS, SEARCH_METADATA -> resolver.resolve(content, McpToolType.QUERY_METRIC.getToolName())
+                .filter(query -> query.toolType() == McpToolType.QUERY_METRIC).isPresent();
+            default -> true;
+        };
         return executor.execute(new ToolExecutionContext(serviceId, tool.toolType(), tool.config(),
             binder.bind(tool.toolType().getParameterType(), arguments), scopes, metrics, relations, deadlineNanos,
             tool.toolType() == McpToolType.INSPECT_METRIC || tool.toolType() == McpToolType.SEARCH_SEMANTICS
-                ? content.getOntology().select(includeSubject, Integer.MAX_VALUE) : OntologyGraph.EMPTY));
+                ? content.getOntology().select(includeSubject, Integer.MAX_VALUE) : OntologyGraph.EMPTY,
+            metricQueryAvailable));
     }
 }

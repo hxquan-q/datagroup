@@ -19,7 +19,7 @@ public enum McpToolType {
     SEARCH_METADATA(
         "search_tables_and_terms",
         "Search Tables and Terms",
-        "Search published metrics, database tables, column names, sample values, governed table relations, and business terms by keywords. Always use this unified entry first; it returns confirmed join keys and copyable query_metric call examples instead of requiring guessed tables or exploratory SQL. Results list metrics and relations first, then tables; each table lists only the columns that matched a keyword, so call get_table_schema for its full column list.",
+        "Search published metrics, database tables, column names, sample values, governed table relations, and business terms by keywords. Always use this unified entry first; it returns confirmed join keys and, when query_metric is published, copyable call examples instead of requiring guessed tables or exploratory SQL. Results list metrics and relations first, then tables; each table lists only the columns that matched a keyword, so call get_table_schema for its full column list.",
         SearchMetadataArgs.class,
         "{\"readOnlyHint\":true}",
         true
@@ -81,7 +81,7 @@ public enum McpToolType {
     INSPECT_METRIC(
         "inspect_metric",
         "Inspect Metric",
-        "Inspect a published governed metric before querying: measure expression, fact table, allowed dimensions with table/column mappings, time field, confirmed join paths, parameters, and a copyable query_metric example. "
+        "Inspect a published governed metric before querying: measure expression, fact table, allowed dimensions with table/column mappings, time field, confirmed join paths, parameters, and a copyable example when query_metric is published. "
             + "For structured metrics, groupable_dimensions lists grouping choices without time buckets. When time_grain is set, bucket_start is reserved. "
             + "Grouping names that differ only by case may be used individually, not together. Use filterable_fields for filters in arguments. "
             + "A default listed for required user input is a suggestion to send explicitly, not a server-filled value.",
