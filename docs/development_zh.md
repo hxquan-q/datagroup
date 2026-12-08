@@ -128,6 +128,25 @@ pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
 ./scripts/fetch-openapi.sh
 ```
 
+### 本地 MCP 问数验收
+
+用 Java 21、Maven 3.9+ 在仓库根目录运行，不要注入指向外部服务的配置：
+
+```bash
+mvn -pl backend/app -am -Dtest=McpMetricInputRecoveryTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+这是一个测试类的回归，不用预先启动应用。它用官方 Java MCP SDK 连到本机随机端口上的真实 Spring 服务，发布临时指标，并查询合成的内存 H2 数据。无需提供真实数据、现有服务地址或任何密钥。通过时，Maven 输出必须显示 `McpMetricInputRecoveryTest` 确实运行且零失败、零错误、零跳过；只看到 `BUILD SUCCESS` 不算通过。
+
+按以下顺序看结果：
+
+1. **连接与发现**：初始化命中已发布版本，工具列表包含 `inspect_metric`、`query_metric`，且标为只读；不是控制台草稿测试。
+2. **查看定义并查询**：从 `inspect_metric` 取可复制示例。`query_metric` 的 `applied_defaults` 只说明实际使用的可选默认；定义的 `metric.grain` 不等于本次查询的时间分组，没应用时间分桶时 `time_grain` 为 `null`。读取结果列请以 `execution.results[].columns` 为准；合法空结果仍有列。
+3. **缺参后修正**：省略必填日期应收到 `isError: true` 和 `PARAM_MISSING`。定义中的建议值不会代填，按示例显式传入后查询成功。
+4. **来源恢复后重试**：测试停掉并重建自己的 H2 来源。不可用时应返回 `DATA_SOURCE_UNAVAILABLE`，不是成功空结果；恢复后，同一客户端重试原请求成功，不用重新发布。
+
+工具错误码在 MCP 结果的 `_meta["datagroup/errorCode"]`，同时有可读提示。这条验收只证明合成 H2 上的普通只读问数，不证明真实数据口径、外部客户端可达性或 MySQL 时间分桶。远端上线后的握手和目录核验另见[外部 Agent 接入](user-guide/quickstart.md#在-agent-所在机器核验已发布服务)；那个检查不执行查询。
+
 ---
 
 ## 注意点
