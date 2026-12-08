@@ -6,6 +6,12 @@ export const datasourceKeys = {
   detail: (id: string) => [...datasourceKeys.all, "detail", id] as const,
 };
 
+export const metadataSyncKeys = {
+  logs: (datasourceId: string) => ["metadata-sync-logs", datasourceId] as const,
+  page: (datasourceId: string, page: number, size: number) =>
+    [...metadataSyncKeys.logs(datasourceId), page, size] as const,
+};
+
 export const tableInfoKeys = {
   list: (datasourceId: string) => [...datasourceKeys.detail(datasourceId), "tables"] as const,
   table: (datasourceId: string, tableId: string) =>
