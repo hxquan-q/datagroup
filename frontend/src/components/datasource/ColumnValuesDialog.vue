@@ -2,6 +2,9 @@
 import { Search } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useColumnValuesEditor } from "~/composables/useColumnValuesEditor";
+import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
+import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 
 const props = defineProps<{ datasourceId: string; tableId: string }>();
 const { t } = useI18n();
@@ -183,11 +186,13 @@ defineExpose({ open });
             </template>
           </el-table-column>
           <template #empty>
-            <el-empty
-              :description="
-                valueSearchKeyword ? t('column.noValueSearchResult') : t('column.noValues')
-              "
-            />
+            <Empty class="py-4">
+              <EmptyHeader>
+                <EmptyDescription>
+                  {{ valueSearchKeyword ? t("column.noValueSearchResult") : t("column.noValues") }}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           </template>
         </el-table>
       </DataTableShell>
