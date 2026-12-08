@@ -24,6 +24,7 @@ import ListRowActions from "~/components/common/ListRowActions.vue";
 import ValidationEvidence from "./ValidationEvidence.vue";
 import { editMetricFromCheck } from "./validation-recheck-route";
 import { returnToReleaseImpact } from "./subject-preflight-quality";
+import { returnToMcpRelease } from "~/components/mcp-service/mcp-release-quality-route";
 import { useSubjectEditAccess } from "~/composables/useSubjectWorkbench";
 import { Button } from "~/components/ui/button";
 import {
@@ -77,7 +78,10 @@ const metricsQuery = useQuery({
   meta: { inlineError: true },
 });
 const { query: access, editable } = useSubjectEditAccess(() => props.subjectId);
-const backToImpact = computed(() => returnToReleaseImpact(props.subjectId, route.query));
+const backToMcpRelease = computed(() => returnToMcpRelease(props.subjectId, route.query));
+const backToImpact = computed(
+  () => backToMcpRelease.value ?? returnToReleaseImpact(props.subjectId, route.query),
+);
 const accessLabel = computed(() => {
   if (access.isPending.value || access.isFetching.value)
     return "subject.linkedTables.checkingAccess";
@@ -677,7 +681,13 @@ const detailFacts = computed<InfoListItem[]>(() => {
             >
               <RouterLink :to="backToImpact">
                 <ArrowLeft class="size-4" aria-hidden="true" />
-                {{ t("subjectWorkspace.impact.preflight.back") }}
+                {{
+                  t(
+                    backToMcpRelease
+                      ? "mcpService.release.workbench.backToService"
+                      : "subjectWorkspace.impact.preflight.back",
+                  )
+                }}
               </RouterLink>
             </Button>
             <p v-if="runProblem" class="text-sm text-destructive" role="alert">{{ runProblem }}</p>
