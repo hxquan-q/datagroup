@@ -1,111 +1,102 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from "vue";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
-import { Lock, User } from "@lucide/vue";
-import { ElMessage, type InputInstance } from "element-plus";
-import { notifyError } from "~/api/http";
+import { Eye, EyeOff, LoaderCircle } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { normalizeError, resolveErrorMessage } from "~/api/error";
 import { useAuthStore } from "~/stores/auth";
 
 const { t } = useI18n();
-const authStore = useAuthStore();
+const auth = useAuthStore();
+const name = ref("");
+const password = ref("");
+const submitted = ref(false);
+const rejected = ref("");
+const revealed = ref(false);
+const form = useTemplateRef<HTMLFormElement>("form");
+const missingName = computed(() => submitted.value && !name.value);
+const missingPassword = computed(() => submitted.value && !password.value);
 
-const form = ref({
-  name: "",
-  password: "",
-});
-
-const nameInput = useTemplateRef<InputInstance>("nameInput");
-const passwordInput = useTemplateRef<InputInstance>("passwordInput");
-
-async function handleLogin() {
-  if (authStore.loading) return;
-  if (!form.value.name || !form.value.password) {
-    const missing = !form.value.name ? nameInput : passwordInput;
-    missing.value?.focus();
-    ElMessage.warning(t("auth.inputUsernamePassword"));
+async function signIn() {
+  if (auth.loading) return;
+  submitted.value = true;
+  rejected.value = "";
+  if (missingName.value || missingPassword.value) {
+    await nextTick();
+    form.value?.querySelector<HTMLInputElement>("input[aria-invalid=true]")?.focus();
     return;
   }
   try {
-    await authStore.login(form.value.name, form.value.password);
-  } catch (err: any) {
-    notifyError(err, t("auth.loginFailed"));
+    await auth.login(name.value, password.value);
+  } catch (error) {
+    rejected.value = resolveErrorMessage(normalizeError(error), t("auth.loginFailed"));
   }
 }
 </script>
 
 <template>
   <AuthShell>
-    <div class="auth-form">
-      <div class="auth-form-header">
-        <h2>{{ t("auth.loginTitle") }}</h2>
-        <p>{{ t("home.consoleLabel") }}</p>
+    <header class="mb-6">
+      <h1 id="login-title" class="text-[length:var(--font-size-page)] font-semibold">
+        {{ t("auth.loginTitle") }}
+      </h1>
+      <p class="mt-1 text-sm text-muted-foreground">{{ t("home.consoleLabel") }}</p>
+    </header>
+    <form ref="form" novalidate class="grid gap-4" @submit.prevent="signIn" @input="rejected = ''">
+      <div class="grid gap-1.5">
+        <label for="login-name">{{ t("common.username") }}</label>
+        <Input
+          id="login-name"
+          v-model="name"
+          name="username"
+          autocomplete="username"
+          required
+          class="h-11 md:h-10"
+          :aria-invalid="missingName"
+          :aria-describedby="missingName ? 'name-error' : undefined"
+        />
+        <p v-if="missingName" id="name-error" class="text-xs text-status-danger">
+          {{ t("common.required", { name: t("common.username") }) }}
+        </p>
       </div>
-
-      <el-form :model="form" label-position="top" size="large" @submit.prevent="handleLogin">
-        <el-form-item :label="t('common.username')">
-          <el-input
-            ref="nameInput"
-            v-model="form.name"
-            autocomplete="username"
-            :placeholder="t('common.placeholder.name')"
-            :prefix-icon="User"
-          />
-        </el-form-item>
-
-        <el-form-item :label="t('common.password')">
-          <el-input
-            ref="passwordInput"
-            v-model="form.password"
+      <div class="grid gap-1.5">
+        <label for="login-secret">{{ t("common.password") }}</label>
+        <div class="relative">
+          <Input
+            id="login-secret"
+            v-model="password"
+            name="password"
             autocomplete="current-password"
-            type="password"
-            :placeholder="t('common.placeholder.password')"
-            :prefix-icon="Lock"
-            show-password
+            required
+            :type="revealed ? 'text' : 'password'"
+            class="h-11 pr-12 md:h-10"
+            :aria-invalid="missingPassword"
+            :aria-describedby="missingPassword ? 'secret-error' : undefined"
           />
-        </el-form-item>
-
-        <el-form-item class="!mb-3">
-          <el-button
-            type="primary"
-            native-type="submit"
-            class="auth-submit"
-            :loading="authStore.loading"
+          <Button
+            variant="ghost"
+            type="button"
+            size="icon"
+            class="absolute inset-y-0 right-0 h-full w-11"
+            :aria-label="t('auth.showPassword')"
+            :title="t('auth.showPassword')"
+            :aria-pressed="revealed"
+            @click="revealed = !revealed"
           >
-            {{ t("auth.login") }}
-          </el-button>
-        </el-form-item>
-      </el-form>
-    </div>
+            <component :is="revealed ? EyeOff : Eye" aria-hidden="true" />
+          </Button>
+        </div>
+        <p v-if="missingPassword" id="secret-error" class="text-xs text-status-danger">
+          {{ t("common.required", { name: t("common.password") }) }}
+        </p>
+      </div>
+      <p v-if="rejected" role="alert" class="text-sm text-status-danger">{{ rejected }}</p>
+      <Button type="submit" class="mt-1 h-11 w-full" :disabled="auth.loading">
+        <LoaderCircle v-if="auth.loading" class="animate-spin" aria-hidden="true" />{{
+          t("auth.login")
+        }}
+      </Button>
+    </form>
   </AuthShell>
 </template>
-
-<style scoped>
-.auth-form {
-  width: 100%;
-}
-
-.auth-form-header {
-  margin-bottom: 30px;
-}
-
-.auth-form-header h2 {
-  margin: 0;
-  color: var(--ink-primary);
-  font-size: var(--font-size-page);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.auth-form-header p {
-  margin: 8px 0 0;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-body);
-}
-
-.auth-submit {
-  width: 100%;
-  height: 44px;
-  margin-top: 4px;
-  font-weight: 600;
-}
-</style>

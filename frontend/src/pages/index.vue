@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ChevronRight, Database, Layers, PlugZap, RotateCw } from "@lucide/vue";
 import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
@@ -73,7 +73,11 @@ const expanded = ref(false);
 const visibleItems = computed(() =>
   expanded.value ? scopedItems.value : scopedItems.value.slice(0, ATTENTION_VISIBLE),
 );
-const hiddenCount = computed(() => scopedItems.value.length - visibleItems.value.length);
+const extraCount = computed(() => Math.max(0, scopedItems.value.length - ATTENTION_VISIBLE));
+watch(scope, () => (expanded.value = false));
+watch(extraCount, (count) => {
+  if (!count) expanded.value = false;
+});
 
 const attentionText = (item: AttentionItem) => ({
   title: t(`workbench.attention.kinds.${item.kind}.title`),
@@ -110,7 +114,12 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
     <WorkspaceColumns :columns="['minmax(0, 2fr)', 'minmax(0, 1fr)']" :collapse="1024">
       <WorkSurface variant="card" :title="t('workbench.attention.title')">
         <template #actions>
-          <SegmentedTabs v-model="scope" :tabs="scopeTabs" class="scope-switch" />
+          <SegmentedTabs
+            v-model="scope"
+            :tabs="scopeTabs"
+            class="scope-switch"
+            :aria-label="t('workbench.attention.title')"
+          />
         </template>
         <div v-if="attentionLoading" v-loading="true" class="card-placeholder" />
         <p v-else-if="!scopedItems.length && attentionFailed" class="card-empty">
@@ -121,7 +130,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
             scope === "mine" ? t("workbench.attention.emptyMine") : t("workbench.attention.empty")
           }}
         </p>
-        <ul v-else class="attention-list">
+        <ul v-else id="workbench-attention-items" class="attention-list">
           <li v-for="item in visibleItems" :key="item.key">
             <RouterLink :to="item.to" class="attention-row">
               <span class="attention-dot" :data-tone="item.tone" aria-hidden="true" />
@@ -137,12 +146,18 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
           </li>
         </ul>
         <button
-          v-if="!attentionLoading && hiddenCount > 0"
+          v-if="!attentionLoading && extraCount > 0"
           type="button"
           class="attention-more"
-          @click="expanded = true"
+          aria-controls="workbench-attention-items"
+          :aria-expanded="expanded"
+          @click="expanded = !expanded"
         >
-          {{ t("workbench.attention.more", { count: hiddenCount }) }}
+          {{
+            expanded
+              ? t("workbench.attention.less")
+              : t("workbench.attention.more", { count: extraCount })
+          }}
         </button>
         <p
           v-if="
