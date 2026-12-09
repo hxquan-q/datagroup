@@ -681,6 +681,10 @@ function openValues(column: TableColumnVO) {
 }
 
 @media (width < 768px) {
+  .column-panel > .data-table-shell :deep(.console-list-table) {
+    --list-cell-size: calc(var(--workbench-row-height) - 12px);
+  }
+
   .panel-head {
     flex-wrap: wrap;
   }
