@@ -5,6 +5,7 @@ import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.model.param.SearchSemanticsArgs;
 import com.dati.mcp.server.pojo.SemanticCatalog;
+import com.dati.semantic.domain.model.MetricParameter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,6 +74,32 @@ class SearchSemanticsExecutorTest {
         assertThat(result.metrics().getFirst().allowedDimensions()).containsExactly("workshop");
         assertThat(result.metrics().getFirst().callExample().metric()).isEqualTo("metric-1");
         assertThat(result.metrics().getFirst().callExample().arguments()).containsEntry("start", "2026-01-01");
+    }
+
+    @Test
+    void fillsOnlyTheUnspecifiedStartWhenTheEndSuggestionPrecedesTheSampleWindow() {
+        var published = structuredWindow(null, "2025-06-01");
+        var matched = SemanticMetricSearch.search(List.of(published), List.of("review"), 20).getFirst();
+        assertThat(matched.callExample().arguments())
+            .containsEntry("start_time", "2025-05-31")
+            .containsEntry("end_time", "2025-06-01");
+    }
+
+    @Test
+    void keepsMetricDiscoverableWithoutAnExampleWhenBothSuggestionsAreInvalidTogether() {
+        var published = structuredWindow("2026-06-01", "2026-05-07");
+        var matched = SemanticMetricSearch.search(List.of(published), List.of("review"), 20).getFirst();
+        assertThat(matched.metricId()).isEqualTo(published.metricId());
+        assertThat(matched.parameters()).containsExactlyElementsOf(published.parameters());
+        assertThat(matched.callExample()).isNull();
+    }
+
+    private static McpServiceSnapshot.MetricDraft structuredWindow(String start, String end) {
+        return new McpServiceSnapshot.MetricDraft("metric-2", "subject-1", "ds-1", "completed_review",
+            "Completed review", null, List.of(), "owner", "day", "completed_on", "UTC", List.of(), List.of(),
+            "COUNT(*)", "public", "reviews", null,
+            List.of(new MetricParameter("start_time", "DateTime", true, start, null),
+                new MetricParameter("end_time", "DateTime", true, end, null)), 30, 1000, 1);
     }
 
     @Test

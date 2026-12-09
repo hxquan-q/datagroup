@@ -1,14 +1,21 @@
 package com.dati.mcp.domain.service;
 
 import com.dati.mcp.domain.model.McpServiceSnapshot;
+import com.dati.mcp.domain.model.ToolError;
+import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.server.pojo.SemanticCatalog;
 import com.dati.semantic.domain.model.MetricParameter;
 
+import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+
+import static com.dati.mcp.domain.service.StructuredMetricSqlBuilder.END_TIME;
+import static com.dati.mcp.domain.service.StructuredMetricSqlBuilder.START_TIME;
 
 public final class SemanticMetricSearch {
 
@@ -64,7 +71,46 @@ public final class SemanticMetricSearch {
                 arguments.put(parameter.getName(), exampleValue(parameter));
             }
         }
-        return new SemanticCatalog.MetricCallExample(metric.metricId(), arguments, List.of());
+        return completeExampleWindow(metric, arguments)
+            ? new SemanticCatalog.MetricCallExample(metric.metricId(), arguments, List.of()) : null;
+    }
+
+    /** Keeps a copyable structured date window without replacing author-supplied suggestions. */
+    static boolean completeExampleWindow(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
+        if (!StructuredMetricSqlBuilder.isStructured(metric)
+            || !StructuredMetricSqlBuilder.hasTimeWindow(metric, arguments)
+            || arguments.get(START_TIME) == null || arguments.get(END_TIME) == null
+            || validExampleWindow(metric, arguments)) {
+            return true;
+        }
+        boolean hasStart = hasSuggestedValue(metric, START_TIME);
+        boolean hasEnd = hasSuggestedValue(metric, END_TIME);
+        if (hasStart == hasEnd || !(arguments.get(hasStart ? START_TIME : END_TIME) instanceof String anchor)) {
+            return false;
+        }
+        try {
+            String adjacentDate = LocalDate.parse(anchor.strip()).plusDays(hasStart ? 1 : -1).toString();
+            arguments.put(hasStart ? END_TIME : START_TIME, adjacentDate);
+            return validExampleWindow(metric, arguments);
+        } catch (DateTimeException invalidCalendarDate) {
+            return false;
+        }
+    }
+
+    private static boolean hasSuggestedValue(McpServiceSnapshot.MetricDraft metric, String bound) {
+        return metric.parameters().stream().anyMatch(parameter -> parameter != null && bound.equals(parameter.getName())
+            && parameter.getDefaultValue() != null && !parameter.getDefaultValue().isBlank());
+    }
+
+    private static boolean validExampleWindow(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
+        try {
+            var query = new QueryMetricArgs(metric.metricId(), arguments, List.of());
+            StructuredMetricSqlBuilder.applyTimeWindow(metric, query, new LinkedHashMap<>(arguments), false);
+            return true;
+        } catch (ToolExecuteException invalidWindow) {
+            if (invalidWindow.getToolError() != ToolError.PARAM_INVALID) throw invalidWindow;
+            return false;
+        }
     }
 
     private static boolean supportsCopyableExample(MetricParameter parameter) {
