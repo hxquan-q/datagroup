@@ -159,6 +159,16 @@ class SqlAnalyzerTest {
                         Set.of(TableRef.of("orders"), TableRef.of("users"))),
                 Arguments.of("WITH recent AS (SELECT * FROM orders WHERE date>?) SELECT * FROM recent",
                         Set.of(TableRef.of("orders"))),
+                Arguments.of("WITH orders AS (SELECT * FROM orders) SELECT * FROM orders",
+                        Set.of(TableRef.of("orders"))),
+                Arguments.of("WITH a AS (SELECT * FROM t), b AS (SELECT * FROM a) SELECT * FROM b",
+                        Set.of(TableRef.of("t"))),
+                Arguments.of("WITH a AS (SELECT * FROM b), b AS (SELECT * FROM t) SELECT * FROM a",
+                        Set.of(TableRef.of("b"), TableRef.of("t"))),
+                Arguments.of("WITH RECURSIVE r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 5) "
+                        + "SELECT * FROM r", Set.of()),
+                Arguments.of("WITH RECURSIVE a AS (SELECT * FROM orders), orders AS (SELECT 1 AS id) "
+                        + "SELECT * FROM a", Set.of(TableRef.of("orders"))),
                 Arguments.of("SELECT * FROM a WHERE x IN (SELECT y FROM b WHERE z IN (SELECT w FROM c))",
                         Set.of(TableRef.of("a"), TableRef.of("b"), TableRef.of("c"))),
                 Arguments.of("INSERT INTO archive SELECT * FROM orders",
@@ -268,7 +278,7 @@ class SqlAnalyzerTest {
 
         assertEquals(2, result.statements().size());
 
-        SqlAnalysisResult.StatementAnalysis create = result.statements().get(0);
+        SqlAnalysisResult.StatementAnalysis create = result.statements().getFirst();
         assertEquals(SqlOperationType.DDL, create.type());
         assertEquals(Set.of(TableRef.of("tmp")), create.createdTables());
         assertEquals(Set.of(), create.referencedTables());
@@ -401,6 +411,21 @@ class SqlAnalyzerTest {
         SqlAnalysisResult result = SqlAnalyzer.analyze("SELECT * FROM WHERE id=?");
         assertEquals(SqlOperationType.OTHER, result.type());
         assertEquals(List.of(), result.statementTypes());
+        assertEquals(Set.of(), result.referencedTables());
+    }
+
+    @Test
+    void shouldReturnOtherForLexicalError() {
+        SqlAnalysisResult result = SqlAnalyzer.analyze("SELECT 'unclosed");
+        assertEquals(SqlOperationType.OTHER, result.type());
+        assertEquals(Set.of(), result.referencedTables());
+    }
+
+    @Test
+    void shouldReturnOtherForDataModifyingCte() {
+        SqlAnalysisResult result = SqlAnalyzer.analyze(
+                "WITH d AS (DELETE FROM orders RETURNING *) SELECT * FROM d");
+        assertEquals(SqlOperationType.OTHER, result.type());
         assertEquals(Set.of(), result.referencedTables());
     }
 

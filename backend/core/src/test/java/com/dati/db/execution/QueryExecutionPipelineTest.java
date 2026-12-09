@@ -1,5 +1,6 @@
 package com.dati.db.execution;
 
+import com.dati.TestFixtures;
 import com.dati.common.JsonUtils;
 import com.dati.datasource.domain.model.DataSource;
 import com.dati.datasource.repository.dao.TableInfoDAO;
@@ -35,7 +36,7 @@ import static org.mockito.Mockito.when;
 class QueryExecutionPipelineTest {
     private final TableInfoDAO tables = mock(TableInfoDAO.class);
     private final QueryExecutionPipeline pipeline =
-        new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(tables));
+        new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(tables), TestFixtures.noRowPolicies());
     private final DataSource source = new DataSource();
 
     @BeforeEach
