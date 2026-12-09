@@ -38,17 +38,27 @@ export function createPrompt(
   return post(`/v1/mcp-services/${encodeURIComponent(serviceId)}/prompts`, body, signal);
 }
 
+function promptResourcePath(serviceId: string, promptId: string): string {
+  return `/v1/mcp-services/${encodeURIComponent(serviceId)}/prompts/${encodeURIComponent(promptId)}`;
+}
+
 export function updatePrompt(
   serviceId: string,
   promptId: string,
   body: McpPromptPayload,
   signal?: AbortSignal,
 ): Promise<IdResponse> {
-  return put(
-    `/v1/mcp-services/${encodeURIComponent(serviceId)}/prompts/${encodeURIComponent(promptId)}`,
-    body,
-    signal,
-  );
+  return put(promptResourcePath(serviceId, promptId), body, signal);
+}
+
+/** Change activation without resending the catalogue's possibly stale draft definition. */
+export function setPromptEnabled(
+  serviceId: string,
+  promptId: string,
+  enabled: boolean,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
+  return put(promptResourcePath(serviceId, promptId), { enabled }, signal);
 }
 
 export function deletePrompt(
@@ -56,9 +66,5 @@ export function deletePrompt(
   promptId: string,
   signal?: AbortSignal,
 ): Promise<IdResponse> {
-  return del(
-    `/v1/mcp-services/${encodeURIComponent(serviceId)}/prompts/${encodeURIComponent(promptId)}`,
-    undefined,
-    signal,
-  );
+  return del(promptResourcePath(serviceId, promptId), undefined, signal);
 }
