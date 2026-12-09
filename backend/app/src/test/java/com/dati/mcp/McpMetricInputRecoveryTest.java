@@ -9,8 +9,10 @@ import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpDataScopeType;
 import com.dati.mcp.domain.model.McpService;
 import com.dati.mcp.domain.model.McpServiceDataScope;
+import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.service.McpServicePublishService;
 import com.dati.mcp.domain.service.McpServiceService;
+import com.dati.mcp.domain.service.McpToolService;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
@@ -18,6 +20,7 @@ import com.dati.semantic.domain.service.MetricService;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -34,8 +37,10 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "server.address=127.0.0.1", "spring.datasource.url=jdbc:h2:mem:mcp-metric-input-meta;MODE=MySQL;DB_CLOSE_DELAY=-1"
@@ -44,6 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class McpMetricInputRecoveryTest {
     private static final String CODE = "metric-input-fixture";
+    private static final String DISCOVERY_CODE = "metric-discovery-fixture";
     private static final String METRIC = "inspection_count";
     private static final String GROUP_METRIC = "inspection_group_count";
     private static final String LABEL_METRIC = "inspection_labeled_count";
@@ -62,13 +68,15 @@ class McpMetricInputRecoveryTest {
     @Autowired private ApiKeyService keys;
     @Autowired private McpServiceService services;
     @Autowired private McpServicePublishService publisher;
+    @Autowired private McpToolService tools;
     @Autowired private MetricService metrics;
 
     private String apiKey;
+    private User actor;
 
     @BeforeAll
     void publishMetricFixture() throws Exception {
-        var actor = new User();
+        actor = new User();
         actor.setName("metric-input-owner");
         actor.setDisplayName("Local metric operator");
         actor.setId(users.save(UserMapper.toUserPO(actor, "unused")).getId());
@@ -441,9 +449,96 @@ class McpMetricInputRecoveryTest {
         }
     }
 
+    @Test
+    void sdkKeepsDiscoveryAlignedWithThePublishedQueryTool() {
+        var id = asOwner(() -> publishService(DISCOVERY_CODE, McpToolType.SEARCH_METADATA));
+        try (var client = connectMcp(DISCOVERY_CODE)) {
+            assertThat(client.initialize().meta()).containsEntry(
+                "datagroup/publishedService", Map.of("code", DISCOVERY_CODE, "version", 1));
+            assertDiscoveryVersion(client, 1, true);
+            assertRunnableExample(client);
+
+            setQueryEnabled(id, false);
+            assertDiscoveryVersion(client, 1, true);
+            assertRunnableExample(client);
+
+            asOwner(() -> publisher.publish(id, "Publish catalog without query"));
+            assertDiscoveryVersion(client, 2, false);
+            var inspected = inspectDiscoveredMetric(client);
+            assertThat(inspected.path("metric").path("code").asText()).isEqualTo(METRIC);
+            assertThat(inspected.hasNonNull("example")).as(
+                "published catalog must not give a copyable example for an absent query tool: %s",
+                inspected.path("example")).isFalse();
+            for (String searchTool : List.of("search_semantics", "search_tables_and_terms")) {
+                var searched = searchDiscoveredMetric(client, searchTool);
+                assertThat(searched.path("code").asText()).isEqualTo(METRIC);
+                assertThat(searched.hasNonNull("call_example")).isFalse();
+            }
+            assertThatThrownBy(() -> client.callTool(new McpSchema.CallToolRequest("query_metric", Map.of("metric", METRIC))))
+                .isInstanceOf(McpError.class).hasMessageContaining("Unknown tool: query_metric");
+
+            setQueryEnabled(id, true);
+            assertDiscoveryVersion(client, 2, false);
+            assertThat(inspectDiscoveredMetric(client).hasNonNull("example")).isFalse();
+            asOwner(() -> publisher.publish(id, "Restore metric queries to catalog"));
+            assertDiscoveryVersion(client, 3, true);
+            assertRunnableExample(client);
+        }
+    }
+
+    private void setQueryEnabled(String id, boolean enabled) {
+        asOwner(() -> {
+            tools.updatePrebuiltTool(id, McpToolType.QUERY_METRIC, null, enabled);
+            return null;
+        });
+    }
+
+    private void assertDiscoveryVersion(McpSyncClient client, int version, boolean queryEnabled) {
+        var list = client.listTools(null);
+        assertThat(list.meta()).containsEntry("datagroup/publishedService", Map.of("code", DISCOVERY_CODE, "version", version));
+        assertThat(list.tools()).extracting(McpSchema.Tool::name).contains("inspect_metric", "search_semantics", "search_tables_and_terms");
+        assertThat(list.tools().stream().anyMatch(tool -> tool.name().equals("query_metric"))).isEqualTo(queryEnabled);
+    }
+
+    private void assertRunnableExample(McpSyncClient client) {
+        var example = inspectDiscoveredMetric(client).path("example");
+        assertThat(example.path("tool").asText()).isEqualTo("query_metric");
+        var called = client.callTool(new McpSchema.CallToolRequest("query_metric", JsonUtils.toMap(example.path("arguments").toString())));
+        assertThat(called.isError()).isFalse();
+        assertThat(select(called).path("rows").toString()).isEqualTo("[[\"NORTH\",3]]");
+        for (String searchTool : List.of("search_semantics", "search_tables_and_terms")) {
+            assertThat(searchDiscoveredMetric(client, searchTool).hasNonNull("call_example")).isTrue();
+        }
+    }
+
+    private static tools.jackson.databind.JsonNode inspectDiscoveredMetric(McpSyncClient client) {
+        var response = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", METRIC)));
+        assertThat(response.isError()).isFalse();
+        return JsonUtils.parseJson(JsonUtils.toJson(response.structuredContent()));
+    }
+
+    private static tools.jackson.databind.JsonNode searchDiscoveredMetric(McpSyncClient client, String searchTool) {
+        var response = client.callTool(new McpSchema.CallToolRequest(searchTool, Map.of("keywords", List.of(METRIC))));
+        assertThat(response.isError()).isFalse();
+        return JsonUtils.parseJson(JsonUtils.toJson(response.structuredContent())).path("metrics").path(0);
+    }
+
+    private <T> T asOwner(Supplier<T> action) {
+        RequestContext.setUser(actor);
+        try {
+            return action.get();
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
     private McpSyncClient connectMcp() {
+        return connectMcp(CODE);
+    }
+
+    private McpSyncClient connectMcp(String code) {
         var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
-            .endpoint("/" + CODE + "/mcp").openConnectionOnStartup(false)
+            .endpoint("/" + code + "/mcp").openConnectionOnStartup(false)
             .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + apiKey)).build();
         return McpClient.sync(transport).initializationTimeout(Duration.ofSeconds(60))
             .requestTimeout(Duration.ofSeconds(60)).build();
@@ -566,17 +661,25 @@ class McpMetricInputRecoveryTest {
                 new MetricParameter("end_time", "DateTime", true, "2026-06-01", "Exclusive window end")));
             metrics.createMetric(SUBJECT, metric);
 
-            var service = new McpService();
-            service.setCode(CODE);
-            service.setName("Published inspection metrics");
-            service.setCreatedBy(actor.getId());
-            var scope = new McpServiceDataScope();
-            scope.setScopeType(McpDataScopeType.SUBJECT);
-            scope.setReferenceId(SUBJECT);
-            String id = services.createMcpService(service, List.of(scope));
-            assertThat(publisher.publish(id, "Synthetic first release").getVersionNumber()).isEqualTo(1);
+            publishService(CODE);
         } finally {
             RequestContext.clear();
         }
+    }
+
+    private String publishService(String code, McpToolType... additionalTools) {
+        var service = new McpService();
+        service.setCode(code);
+        service.setName("Published inspection metrics");
+        service.setCreatedBy(actor.getId());
+        var scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.SUBJECT);
+        scope.setReferenceId(SUBJECT);
+        String id = services.createMcpService(service, List.of(scope));
+        for (McpToolType tool : additionalTools) {
+            tools.updatePrebuiltTool(id, tool, null, true);
+        }
+        assertThat(publisher.publish(id, "Synthetic first release").getVersionNumber()).isEqualTo(1);
+        return id;
     }
 }

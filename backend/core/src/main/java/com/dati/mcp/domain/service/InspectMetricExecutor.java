@@ -70,7 +70,7 @@ public class InspectMetricExecutor implements ToolExecutor {
             metric.parameters().stream().map(MetricParameter::getName).forEach(filters::add);
         }
         return new MetricInspection(detail, dimensions, parameters, joins.joinPaths(), joins.joinRejections(),
-            grains, List.copyOf(filters), groupable, example(metric, grains, groupable),
+            grains, List.copyOf(filters), groupable, ctx.metricQueryAvailable() ? example(metric, grains, groupable) : null,
             ctx.ontology().select(metric.subjectId()::equals, OntologyGraph.TOOL_LIMIT));
     }
 
