@@ -24,7 +24,7 @@ public record MetricExecution(MetricInfo metric, Map<String, Object> parameters,
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record MetricInfo(String metricId, String subjectId, String code, String name,
+    public record MetricInfo(String metricId, String subjectId, String code, String name, String description,
                              String owner, String grain, String timeField, String timeZone,
                              List<String> allowedDimensions, Integer revision) {
     }

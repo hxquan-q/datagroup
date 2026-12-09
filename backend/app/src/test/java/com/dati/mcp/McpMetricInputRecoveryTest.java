@@ -201,6 +201,69 @@ class McpMetricInputRecoveryTest {
     }
 
     @Test
+    void sdkKeepsPublishedMeasureDescriptionsWithCopiedResultsForSameNamedMetrics() {
+        String serviceCode = "metric-result-context-fixture";
+        var descriptions = List.of("Total elapsed time in minutes; each inspection contributes one hour.",
+            "Total number of completed inspections.");
+        asOwner(() -> {
+            var metric = new Metric();
+            metric.setName("Completed work");
+            metric.setFactSchema("factory");
+            metric.setFactTableName("inspections");
+            metric.setPermissionDimension("plant");
+            metric.setDimensionMappings(List.of(
+                new MetricDimension("plant", "factory", "inspections", "plant_code", "Plant")));
+            metric.setCode("result_context_a_minutes");
+            metric.setDescription(descriptions.get(0));
+            metric.setMeasureExpression("SUM(60)");
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode("result_context_b_count");
+            metric.setDescription(descriptions.get(1));
+            metric.setMeasureExpression("COUNT(*)");
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode("result_context_c_unit_undocumented");
+            metric.setDescription(null);
+            metrics.createMetric(SUBJECT, metric);
+            return publishService(serviceCode);
+        });
+        try (var client = connectMcp(serviceCode)) {
+            client.initialize();
+            var search = client.callTool(new McpSchema.CallToolRequest("search_semantics",
+                Map.of("keywords", List.of("result_context_"))));
+            assertThat(search.isError()).isFalse();
+            var hits = JsonUtils.parseJson(JsonUtils.toJson(search.structuredContent())).path("metrics");
+            assertThat(hits.size()).isEqualTo(3);
+            for (int i = 0; i < hits.size(); i++) {
+                var hit = hits.path(i);
+                String metricId = hit.path("metric_id").asText();
+                assertThat(hit.path("name").asText()).isEqualTo("Completed work");
+                assertThat(metricId).isNotBlank();
+                assertThat(hit.path("call_example").path("metric").asText()).isEqualTo(metricId);
+                var inspected = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", metricId)));
+                assertThat(inspected.isError()).isFalse();
+                var definition = JsonUtils.parseJson(JsonUtils.toJson(inspected.structuredContent())).path("metric");
+                var copied = client.callTool(new McpSchema.CallToolRequest("query_metric",
+                    JsonUtils.toMap(hit.path("call_example").toString())));
+                assertThat(copied.isError()).isFalse();
+                assertThat(select(copied).path("columns").toString()).isEqualTo("[\"metric_value\"]");
+                assertThat(select(copied).path("rows").path(0).path(0).asInt()).isEqualTo(i == 0 ? 180 : 3);
+                var reported = JsonUtils.parseJson(JsonUtils.toJson(copied.structuredContent())).path("metric");
+                assertThat(reported.path("metric_id").asText()).isEqualTo(metricId);
+                assertThat(reported.path("code")).isEqualTo(definition.path("code"));
+                if (i < descriptions.size()) {
+                    assertThat(definition.path("description").asText()).isEqualTo(descriptions.get(i));
+                    assertThat(reported.path("description").asText()).as("copied results retain the published measurement context")
+                        .isEqualTo(descriptions.get(i));
+                } else {
+                    assertThat(definition.hasNonNull("description")).isFalse();
+                    assertThat(reported.hasNonNull("description")).isFalse();
+                }
+                assertThat(reported.has("unit")).isFalse();
+            }
+        }
+    }
+
+    @Test
     void sdkCanRetryTheSameValidQueryAfterTheDataSourceRestarts() throws Exception {
         try (var client = connectMcp()) {
             var expectedVersion = Map.of("code", CODE, "version", 1);
