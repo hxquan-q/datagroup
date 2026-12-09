@@ -72,6 +72,9 @@ jobs:
           docker exec -e MYSQL_PWD="$DATI_TEST_MYSQL_PASSWORD" "$MYSQL_CONTAINER" \
             mysql -h 127.0.0.1 -u "$DATI_TEST_MYSQL_USERNAME" dati_metric_test \
             -e 'CREATE TABLE restore_smoke (status VARCHAR(32) NOT NULL)'
+          # The test user has no SUPER privilege; with binary logging on it may create functions and triggers only when this is set
+          docker exec "$MYSQL_CONTAINER" sh -c \
+            'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h 127.0.0.1 -u root -e "SET PERSIST log_bin_trust_function_creators = 1"'
 
       - name: Build standalone release JAR
         run: bash scripts/build-release.sh "${GITHUB_REF_NAME#v}" dist
