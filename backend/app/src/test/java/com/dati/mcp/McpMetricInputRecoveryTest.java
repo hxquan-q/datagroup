@@ -673,6 +673,61 @@ class McpMetricInputRecoveryTest {
     }
 
     @Test
+    void sdkCopiesAWindowExampleThatUsesAnOptionalPublishedDateDefault() {
+        String serviceCode = "metric-example-window-default-fixture";
+        String metricCode = "cutoff_with_optional_window_start";
+        asOwner(() -> {
+            var metric = new Metric();
+            metric.setCode(metricCode);
+            metric.setName("Completions before the requested cutoff");
+            metric.setFactSchema("factory");
+            metric.setFactTableName("inspections");
+            metric.setMeasureExpression("COUNT(*)");
+            metric.setTimeField("completed_on");
+            metric.setPermissionDimension("plant");
+            metric.setDimensionMappings(List.of(
+                new MetricDimension("plant", "factory", "inspections", "plant_code", "Plant")));
+            metric.setParameters(List.of(
+                new MetricParameter("start_time", "DateTime", false, "2026-06-01", "Default start"),
+                new MetricParameter("end_time", "DateTime", true, null, "Exclusive cutoff")));
+            metrics.createMetric(SUBJECT, metric);
+            return publishService(serviceCode);
+        });
+        try (var client = connectMcp(serviceCode)) {
+            client.initialize();
+            var direct = query(client, metricCode, List.of(), Map.of("end_time", "2026-06-02"));
+            assertThat(direct.isError()).isFalse();
+            assertThat(select(direct).path("rows").toString()).isEqualTo("[[1]]");
+            var directResult = JsonUtils.parseJson(JsonUtils.toJson(direct.structuredContent()));
+            assertThat(directResult.path("applied_defaults").path("start_time").asText()).isEqualTo("2026-06-01");
+
+            var search = client.callTool(new McpSchema.CallToolRequest("search_semantics", Map.of("keywords", List.of(metricCode))));
+            assertThat(search.isError()).isFalse();
+            var hits = JsonUtils.parseJson(JsonUtils.toJson(search.structuredContent())).path("metrics");
+            assertThat(hits.size()).isEqualTo(1);
+            var example = hits.path(0).path("call_example");
+            assertThat(example.path("arguments").has("start_time")).isFalse();
+            var copied = client.callTool(new McpSchema.CallToolRequest("query_metric", JsonUtils.toMap(example.toString())));
+            assertThat(copied.isError()).as("the copyable cutoff must work with the published default; error: %s",
+                copied.meta() == null ? null : copied.meta().get("datagroup/errorCode")).isFalse();
+            assertThat(example.path("arguments").path("end_time").asText()).isEqualTo("2026-06-02");
+            assertThat(select(copied)).isEqualTo(select(direct));
+            var copiedResult = JsonUtils.parseJson(JsonUtils.toJson(copied.structuredContent()));
+            assertThat(copiedResult.path("applied_defaults")).isEqualTo(directResult.path("applied_defaults"));
+
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", metricCode)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            var inspectExample = inspected.path("example").path("arguments");
+            assertThat(inspectExample.path("arguments")).isEqualTo(example.path("arguments"));
+            var inspectedCopy = client.callTool(new McpSchema.CallToolRequest("query_metric", JsonUtils.toMap(inspectExample.toString())));
+            assertThat(inspectedCopy.isError()).isFalse();
+            assertThat(select(inspectedCopy)).isEqualTo(select(direct));
+            assertToolError(query(client, metricCode, List.of(), Map.of()), "Missing required parameter: end_time");
+        }
+    }
+
+    @Test
     void sdkKeepsDiscoveryAlignedWithThePublishedQueryTool() {
         var id = asOwner(() -> publishService(DISCOVERY_CODE, McpToolType.SEARCH_METADATA));
         try (var client = connectMcp(DISCOVERY_CODE)) {

@@ -94,12 +94,33 @@ class SearchSemanticsExecutorTest {
         assertThat(matched.callExample()).isNull();
     }
 
+    @Test
+    void optionalEndDefaultCanAnchorAnEarlierStartWithoutBecomingAnExplicitArgument() {
+        var published = structuredWindow(List.of(new MetricParameter("start_time", "DateTime", true, null, null),
+            new MetricParameter("end_time", "DateTime", false, "2025-06-01", null)));
+        var matched = SemanticMetricSearch.search(List.of(published), List.of("review"), 20).getFirst();
+        assertThat(matched.callExample().arguments())
+            .containsEntry("start_time", "2025-05-31").doesNotContainKey("end_time");
+    }
+
+    @Test
+    void conflictingPublishedWindowDefaultsDoNotBecomeAnUnusableExample() {
+        var published = structuredWindow(List.of(new MetricParameter("start_time", "DateTime", false, "2026-06-01", null),
+            new MetricParameter("end_time", "DateTime", false, "2026-05-07", null)));
+        var matched = SemanticMetricSearch.search(List.of(published), List.of("review"), 20).getFirst();
+        assertThat(matched.metricId()).isEqualTo(published.metricId());
+        assertThat(matched.callExample()).isNull();
+    }
+
     private static McpServiceSnapshot.MetricDraft structuredWindow(String start, String end) {
+        return structuredWindow(List.of(new MetricParameter("start_time", "DateTime", true, start, null),
+            new MetricParameter("end_time", "DateTime", true, end, null)));
+    }
+
+    private static McpServiceSnapshot.MetricDraft structuredWindow(List<MetricParameter> parameters) {
         return new McpServiceSnapshot.MetricDraft("metric-2", "subject-1", "ds-1", "completed_review",
             "Completed review", null, List.of(), "owner", "day", "completed_on", "UTC", List.of(), List.of(),
-            "COUNT(*)", "public", "reviews", null,
-            List.of(new MetricParameter("start_time", "DateTime", true, start, null),
-                new MetricParameter("end_time", "DateTime", true, end, null)), 30, 1000, 1);
+            "COUNT(*)", "public", "reviews", null, parameters, 30, 1000, 1);
     }
 
     @Test
