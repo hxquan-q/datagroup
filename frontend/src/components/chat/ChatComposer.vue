@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import { Square } from "@lucide/vue";
+import ChatSubmitAction from "./ChatSubmitAction.vue";
 import {
   PromptInput,
   PromptInputBody,
   PromptInputFooter,
-  PromptInputSubmit,
   PromptInputTextarea,
 } from "~/components/ai-elements/prompt-input";
 
@@ -34,15 +33,7 @@ const { t } = useI18n();
     </PromptInputBody>
     <PromptInputFooter>
       <div class="flex min-w-0 flex-1"><slot name="tools" /></div>
-      <el-button v-if="busy" :aria-label="t('assistantChat.stop')" @click="emit('stop')"
-        ><Square :size="16"
-      /></el-button>
-      <PromptInputSubmit
-        v-else
-        :disabled="loading"
-        :aria-label="t('assistantChat.send')"
-        status="ready"
-      />
+      <ChatSubmitAction :busy="busy" :loading="loading" @stop="emit('stop')" />
     </PromptInputFooter>
   </PromptInput>
 </template>

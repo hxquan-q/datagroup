@@ -171,7 +171,24 @@ async function openCommands() {
   syncMenu(node);
 }
 
-defineExpose({ openCommands });
+async function insertPrompt(prompt: string) {
+  const node = textarea();
+  if (props.disabled || !node) return;
+  const before = node.value.slice(0, node.selectionStart);
+  const after = node.value.slice(node.selectionEnd);
+  const insert =
+    (before && !/\s$/.test(before) ? "\n" : "") +
+    prompt +
+    (after && !/^\s/.test(after) ? "\n" : "");
+  if ((before + insert + after).length > node.maxLength) return;
+  close();
+  setTextInput(before + insert + after);
+  await nextTick();
+  node.focus();
+  node.setSelectionRange(before.length + insert.length, before.length + insert.length);
+}
+
+defineExpose({ openCommands, insertPrompt });
 </script>
 
 <template>
