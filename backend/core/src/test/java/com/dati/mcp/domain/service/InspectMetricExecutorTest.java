@@ -9,11 +9,14 @@ import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.model.param.InspectMetricArgs;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.server.pojo.MetricInspection;
+import com.dati.semantic.domain.model.ConceptRelation;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
+import com.dati.semantic.domain.model.OntologyGraph;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +31,37 @@ class InspectMetricExecutorTest {
 
     private final DataSourceService sources = mock(DataSourceService.class);
     private final InspectMetricExecutor executor = new InspectMetricExecutor(new MetricTrendTime(sources));
+
+    @Test
+    void keepsTheInspectedMetricsConceptAndTagInALargePublishedGraph() {
+        var metric = structuredMetric();
+        var nodes = new ArrayList<OntologyGraph.Node>();
+        var tags = new ArrayList<OntologyGraph.MetricTag>();
+        tags.add(new OntologyGraph.MetricTag("another-subject", metric.metricId(), "node-0"));
+        for (int i = 0; i < OntologyGraph.TOOL_LIMIT; i++) {
+            nodes.add(new OntologyGraph.Node(metric.subjectId(), "node-" + i, "c" + i, "Other", null,
+                List.of(), "table", "id", null));
+            tags.add(new OntologyGraph.MetricTag(metric.subjectId(), "other-" + i, "node-0"));
+        }
+        var station = new OntologyGraph.Node(metric.subjectId(), "station", "station", "Station", null,
+            List.of(), "dim-1", "id", null);
+        var tag = new OntologyGraph.MetricTag(metric.subjectId(), metric.metricId(), station.id());
+        nodes.add(station);
+        tags.add(tag);
+        var linked = new OntologyGraph.Edge(metric.subjectId(), "linked", "node-0", station.id(),
+            "At station", ConceptRelation.Cardinality.MANY_TO_ONE, null, "join-1");
+        var outsideLimit = new OntologyGraph.Edge(metric.subjectId(), "excluded", "node-0", nodes.get(nodes.size() - 2).id(),
+            "Other", ConceptRelation.Cardinality.MANY_TO_ONE, null, "join-2");
+        var context = new ToolExecutionContext("svc", McpToolType.INSPECT_METRIC, new ToolConfig.QueryMetricConfig(),
+            new InspectMetricArgs(metric.code()), List.of(), List.of(metric), List.of(), null,
+            new OntologyGraph(nodes, List.of(linked, outsideLimit), tags));
+
+        var result = ((MetricInspection) executor.execute(context)).ontology();
+        assertThat(result.concepts()).hasSize(OntologyGraph.TOOL_LIMIT).contains(station);
+        assertThat(result.metricTags()).hasSize(OntologyGraph.TOOL_LIMIT).contains(tag)
+            .allMatch(item -> metric.subjectId().equals(item.subjectId()));
+        assertThat(result.relations()).containsExactly(linked);
+    }
 
     @Test
     void describesThePublishedFirstPassRule() {
