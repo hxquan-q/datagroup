@@ -453,3 +453,35 @@ for (const { width, locale, messages } of [
       });
   });
 }
+
+test("composing Chinese text does not submit or dismiss an alias", async (t) => {
+  const { page, errors, writes } = await fixture(t, 390, { locale: "zh" });
+  await page.goto(new URL("/subjects/assembly/settings", origin).href);
+  const aliases = page.getByRole("group", { name: zh.common.aliases, exact: true });
+  const add = aliases.getByRole("button", { name: zh.common.addAlias });
+  await add.press("Enter");
+  const input = aliases.getByRole("textbox", { name: zh.common.addAlias, exact: true });
+  await page.waitForFunction((el) => el === document.activeElement, await input.elementHandle());
+
+  await input.evaluate((el) => {
+    el.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.isComposing) document.body.dataset.composingEnter = "true";
+    });
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "质检", selectionStart: 2, selectionEnd: 2 });
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("body").getAttribute("data-composing-enter"), "true");
+  assert.ok(await input.isVisible());
+  assert.ok(await input.evaluate((el) => el === document.activeElement));
+
+  await cdp.send("Input.insertText", { text: "质检" });
+  assert.equal(await input.inputValue(), "质检");
+  await input.press("Enter");
+  const tag = aliases.getByText("质检", { exact: true });
+  await tag.waitFor();
+  assert.equal(await tag.count(), 1);
+  await page.waitForFunction((el) => el === document.activeElement, await add.elementHandle());
+  assert.deepEqual(errors, []);
+  assert.deepEqual(writes, []);
+});

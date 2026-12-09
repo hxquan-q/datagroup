@@ -100,6 +100,14 @@ async function finishAlias({ add, refocus }: { add: boolean; refocus?: boolean }
   }
 }
 
+function handleAliasKey(event: KeyboardEvent, add: boolean) {
+  // Enter/Escape while choosing IME candidates belong to the input method, not this editor.
+  if (event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  event.stopPropagation();
+  void finishAlias({ add, refocus: true });
+}
+
 function removeAlias(alias: string) {
   form.value.aliases = form.value.aliases.filter((item) => item !== alias);
 }
@@ -178,8 +186,8 @@ const authVisible = ref(false);
                 v-model="aliasInput"
                 :aria-label="t('common.addAlias')"
                 class="max-w-48"
-                @keydown.enter.prevent.stop="finishAlias({ add: true, refocus: true })"
-                @keydown.esc.prevent.stop="finishAlias({ add: false, refocus: true })"
+                @keydown.enter="handleAliasKey($event, true)"
+                @keydown.esc="handleAliasKey($event, false)"
                 @blur="finishAlias({ add: true })"
               />
               <Button
