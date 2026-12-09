@@ -21,7 +21,6 @@ import { normalizeError, notifyError } from "~/api/http";
 import { listPrompts } from "~/api/mcp-prompt";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
-import { publishedEndpointReference } from "~/components/mcp-service/clientConnection";
 import { connectionReturnToToolGuide } from "~/components/mcp-service/mcp-tool-discovery-route";
 import { resolveToolDraftAccess } from "~/components/mcp-service/tool-draft-access";
 import McpOverviewGuide from "~/components/mcp-service/McpOverviewGuide.vue";
@@ -34,11 +33,9 @@ import { useDetailTabs } from "~/composables/useWorkspaceRoute";
 import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
 import { useRecordVisit } from "~/composables/useRecentVisits";
 import { countDraftChanges } from "~/composables/useSubjectWorkbench";
-import { formatDateTime } from "~/composables/datetime";
 import { assistantAccess } from "~/api/assistantChat";
 import { useAuthStore } from "~/stores/auth";
 import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
-import type { InfoListItem } from "~/components/common/InfoList.vue";
 import type { SectionNavGroup } from "~/components/common/SectionNav.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 
@@ -148,47 +145,16 @@ const draftText = computed(() => {
     : t("mcpService.noDraftChanges");
 });
 
-const endpointReference = computed(() =>
-  connectionRead.value === "loaded" ? publishedEndpointReference(service.value) : undefined,
-);
-
 const headerFacts = computed<HeaderFact[]>(() => [
   { key: "version", label: t("mcpService.facts.activeVersion"), value: versionText.value },
   { key: "draft", label: t("mcpService.facts.draft"), value: draftText.value },
-  {
-    key: "endpoint",
-    label: t("mcpService.facts.endpoint"),
-    value: endpointReference.value ? "POST " + endpointReference.value : "–",
-    mono: true,
-  },
 ]);
-
-const overviewFacts = computed<InfoListItem[]>(() => [
-  {
-    key: "code",
-    label: t("mcpService.serviceCodeWithFormat"),
-    value: service.value?.code,
-    mono: true,
-    copyable: true,
-  },
-  {
-    key: "id",
-    label: t("mcpService.serviceId"),
-    value: service.value?.id,
-    mono: true,
-    copyable: true,
-  },
-  { key: "status", label: t("mcpService.status.label") },
-  { key: "version", label: t("mcpService.facts.activeVersion"), value: versionText.value },
-  { key: "draft", label: t("mcpService.overview.draftChanges") },
-  { key: "tools", label: t("mcpService.toolCount"), value: service.value?.tool_count ?? 0 },
-  { key: "prompts", label: t("mcpService.overview.promptCount"), value: promptCount.value },
-  {
-    key: "updated",
-    label: t("mcpService.overview.updatedAt"),
-    value: service.value?.updated_at ? formatDateTime(service.value.updated_at) : null,
-  },
-]);
+const availabilityId = "service-availability";
+const availabilityTo = computed(() => ({
+  path: `/mcp-services/${encodeURIComponent(serviceId)}/basic`,
+  query: route.query,
+  hash: "#" + availabilityId,
+}));
 
 const loadService = async () => {
   serviceReadController?.abort();
@@ -294,6 +260,20 @@ watch(
   },
   { immediate: true, flush: "post" },
 );
+watch(
+  () => [segment.value, route.hash, serviceRead.value],
+  async () => {
+    if (
+      segment.value !== "basic" ||
+      route.hash !== "#" + availabilityId ||
+      serviceRead.value !== "loaded"
+    )
+      return;
+    await nextTick();
+    document.getElementById(availabilityId)?.focus();
+  },
+  { immediate: true, flush: "post" },
+);
 onMounted(refreshAll);
 onBeforeUnmount(() => serviceReadController?.abort());
 </script>
@@ -314,45 +294,19 @@ onBeforeUnmount(() => serviceReadController?.abort());
       <template v-if="service" #meta>
         <HeaderFacts :items="headerFacts" />
       </template>
-
-      <template v-if="serviceEditable && (serviceRead === 'loaded' || statusChanging)" #actions>
-        <el-button
-          v-if="service?.status === 'PUBLISHED'"
-          round
-          :icon="PowerOff"
-          :loading="statusChanging"
-          @click="handleDisable"
-        >
-          {{ t("mcpService.disable") }}
-        </el-button>
-        <el-button
-          v-else-if="service?.status === 'DISABLED'"
-          round
-          :icon="Power"
-          :loading="statusChanging"
-          @click="handleEnable"
-        >
-          {{ t("mcpService.enable") }}
-        </el-button>
-      </template>
     </DetailPageShell>
 
     <div class="section-layout">
       <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
       <div class="detail-page-content min-w-0 pb-2">
-        <McpOverviewGuide
-          v-if="segment === 'overview'"
-          :service-id="serviceId"
-          :service="service"
-          :read="overviewRead"
-          :diff-failed="diffFailed"
-          :query="route.query"
-        />
-        <WorkspaceColumns
-          v-if="segment === 'overview'"
-          :columns="['minmax(0, 1fr)', 'minmax(0, 1fr)']"
-          :collapse="1024"
-        >
+        <div v-if="segment === 'overview'" class="mcp-overview">
+          <McpOverviewGuide
+            :service-id="serviceId"
+            :service="service"
+            :read="overviewRead"
+            :diff-failed="diffFailed"
+            :query="route.query"
+          />
           <McpAccessConfigCard
             :id="MCP_OVERVIEW_ANCHORS.connection"
             :service="service"
@@ -360,23 +314,11 @@ onBeforeUnmount(() => serviceReadController?.abort());
             :can-manage-service="serviceEditable"
             :releases-to="section('version', t('mcpService.tab.version')).to"
             :directory-to="directoryLocation"
+            :availability-to="availabilityTo"
             :tool-guide-return="connectionReturnToToolGuide(serviceId, route.query)"
             @retry="loadService"
           />
-          <WorkSurface
-            v-if="serviceRead === 'loaded' && service"
-            :title="t('mcpService.serviceInfo')"
-          >
-            <InfoList :items="overviewFacts">
-              <template #status>
-                <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
-                  {{ statusLabel(service.status) }}
-                </StatusBadge>
-              </template>
-              <template #draft>{{ draftText }}</template>
-            </InfoList>
-          </WorkSurface>
-        </WorkspaceColumns>
+        </div>
 
         <div v-else :class="{ 'scope-panel': segment === 'playground' }">
           <RouterView v-slot="{ Component }">
@@ -387,8 +329,56 @@ onBeforeUnmount(() => serviceReadController?.abort());
               :diff="diff"
               :diff-failed="diffFailed"
               :draft-access="toolDraftAccess"
+              v-bind="segment === 'basic' ? { serviceRead } : {}"
               @refresh="afterChange"
-            />
+              @retry="loadService"
+            >
+              <template v-if="segment === 'basic' && service" #availability>
+                <PageSection
+                  :id="availabilityId"
+                  tabindex="-1"
+                  :title="t('mcpService.configuration.availability')"
+                  :description="
+                    t(
+                      service.status === 'DISABLED'
+                        ? 'mcpService.configuration.resumeDescription'
+                        : service.status === 'PUBLISHED'
+                          ? 'mcpService.configuration.availabilityDescription'
+                          : 'mcpService.configuration.draftDescription',
+                    )
+                  "
+                >
+                  <template
+                    v-if="serviceEditable && (serviceRead === 'loaded' || statusChanging)"
+                    #actions
+                  >
+                    <el-button
+                      v-if="service.status === 'PUBLISHED'"
+                      round
+                      plain
+                      type="danger"
+                      :icon="PowerOff"
+                      :loading="statusChanging"
+                      @click="handleDisable"
+                    >
+                      {{ t("mcpService.disable") }}
+                    </el-button>
+                    <el-button
+                      v-else-if="service.status === 'DISABLED'"
+                      round
+                      :icon="Power"
+                      :loading="statusChanging"
+                      @click="handleEnable"
+                    >
+                      {{ t("mcpService.enable") }}
+                    </el-button>
+                  </template>
+                  <StatusBadge :tone="statusTone(service.status)" dot>
+                    {{ statusLabel(service.status) }}
+                  </StatusBadge>
+                </PageSection>
+              </template>
+            </component>
           </RouterView>
         </div>
       </div>
@@ -397,18 +387,10 @@ onBeforeUnmount(() => serviceReadController?.abort());
 </template>
 
 <style scoped>
-.overview-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--brand-link);
-  text-decoration: none;
+.mcp-overview {
+  display: grid;
+  gap: 24px;
 }
-
-.overview-link:hover {
-  text-decoration: underline;
-}
-
 @media (width < 768px) {
   .scope-panel {
     padding: 20px;

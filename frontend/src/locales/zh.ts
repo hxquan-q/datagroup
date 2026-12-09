@@ -1475,6 +1475,22 @@ export default {
   },
 
   mcpService: {
+    configuration: {
+      removeScope: "从服务范围移除 {name}",
+      basicDescription: "设置控制台中显示的服务名称和描述。",
+      codeHint: "可使用小写字母、数字、连字符或下划线。创建后不可修改。",
+      identity: "技术标识",
+      identityDescription: "集成或排查问题时，可使用这些标识定位服务。",
+      availability: "服务可用性",
+      availabilityDescription: "停用会暂停外部客户端访问，不会删除已发布版本。",
+      resumeDescription: "启用后，外部客户端可重新访问已发布版本。",
+      draftDescription: "服务版本发布并启用后，外部客户端才能访问。",
+      manageAvailability: "管理服务可用性",
+      view: "当前仅可查看。修改需要服务编辑权限。",
+      checking: "正在确认能否编辑此服务…",
+      unconfirmed: "无法确认编辑权限，当前仅展示只读信息。",
+      retryDescription: "请重试加载此服务的配置。",
+    },
     title: "MCP 服务",
     serviceName: "服务",
     serviceCode: "服务标识",
@@ -1563,6 +1579,7 @@ export default {
     emptyList: "暂无 MCP 服务",
     emptySearchResult: "无匹配的 MCP 服务",
     directory: {
+      filtersLabel: "服务筛选",
       subtitle: "查找供外部 Agent 使用的服务。通过「可管理」进行授权或删除。",
       endpoint: "端点地址",
       copyEndpoint: "复制 {name} 的端点地址",
