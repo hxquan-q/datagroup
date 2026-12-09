@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
+import { ref, computed, watch, nextTick, useId, onBeforeUnmount } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
@@ -7,9 +7,11 @@ import type { SubjectVO, CreateSubjectRequest, UpdateSubjectRequest } from "~/ap
 import type { DatasourceVO } from "~/api/datasource";
 import { createSubject, updateSubject } from "~/api/subject";
 import { listDataSources } from "~/api/datasource";
+import SubjectAliasEditor from "./SubjectAliasEditor.vue";
 import { notifyError } from "~/api/http";
 
 const { t } = useI18n();
+const aliasEditor = ref<InstanceType<typeof SubjectAliasEditor>>();
 
 interface Props {
   modelValue: boolean;
@@ -29,7 +31,8 @@ const submitting = ref(false);
 const datasources = ref<DatasourceVO[]>([]);
 const datasourceLoading = ref(false);
 
-const formData = ref<CreateSubjectRequest>({
+const formId = useId();
+const formData = ref<CreateSubjectRequest & { aliases: string[] }>({
   name: "",
   description: "",
   datasource_id: "",
@@ -142,43 +145,11 @@ function resetForm() {
   formRef.value?.clearValidate();
 }
 
-const newAlias = ref("");
-const newAliasInputVisible = ref(false);
-const newAliasInputRef = ref();
-
-const showNewAliasInput = () => {
-  newAliasInputVisible.value = true;
-  nextTick(() => {
-    newAliasInputRef.value?.focus();
-  });
-};
-
-const handleNewAliasConfirm = () => {
-  const value = newAlias.value.trim();
-  if (value && !formData.value.aliases?.includes(value)) {
-    if (!formData.value.aliases) {
-      formData.value.aliases = [];
-    }
-    formData.value.aliases.push(value);
-  }
-  newAlias.value = "";
-  newAliasInputVisible.value = false;
-};
-
-const removeAlias = (alias: string) => {
-  formData.value.aliases = formData.value.aliases?.filter((a) => a !== alias) || [];
-};
-
 const handleSubmit = async () => {
+  if (aliasEditor.value?.editing || submitting.value || !formRef.value) return;
+  submitting.value = true;
   try {
-    await formRef.value?.validate();
-  } catch {
-    return;
-  }
-
-  try {
-    submitting.value = true;
-
+    if (!(await formRef.value.validate().catch(() => false))) return;
     if (isEdit.value) {
       const updateData: UpdateSubjectRequest = {
         name: formData.value.name,
@@ -213,8 +184,19 @@ const handleCancel = () => {
     :title="isEdit ? t('subject.editTitle') : t('subject.createTitle')"
     width="min(560px, calc(100vw - 32px))"
     :close-on-click-modal="false"
+    :close-on-press-escape="!submitting"
+    :show-close="!submitting"
+    destroy-on-close
   >
-    <el-form ref="formRef" :model="formData" :rules="rules" label-position="top" @submit.prevent>
+    <el-form
+      :id="formId"
+      ref="formRef"
+      :disabled="submitting"
+      :model="formData"
+      :rules="rules"
+      label-position="top"
+      @submit.prevent="handleSubmit"
+    >
       <el-form-item :label="t('common.name')" prop="name">
         <el-input
           v-model="formData.name"
@@ -225,29 +207,13 @@ const handleCancel = () => {
       </el-form-item>
 
       <el-form-item :label="t('common.aliases')">
-        <div class="flex gap-2 flex-wrap">
-          <el-tag
-            v-for="alias in formData.aliases"
-            :key="alias"
-            closable
-            :disable-transitions="false"
-            @close="removeAlias(alias)"
-          >
-            {{ alias }}
-          </el-tag>
-          <el-input
-            v-if="newAliasInputVisible"
-            ref="newAliasInputRef"
-            v-model="newAlias"
-            class="w-20"
-            size="small"
-            @keyup.enter="handleNewAliasConfirm"
-            @blur="handleNewAliasConfirm"
-          />
-          <el-button v-else size="small" @click="showNewAliasInput">
-            + {{ t("common.aliases") }}
-          </el-button>
-        </div>
+        <fieldset
+          class="m-0 min-w-0 max-w-full border-0 p-0"
+          :disabled="submitting"
+          :aria-label="t('common.aliases')"
+        >
+          <SubjectAliasEditor ref="aliasEditor" v-model="formData.aliases" />
+        </fieldset>
       </el-form-item>
 
       <el-form-item :label="t('common.description')">
@@ -277,8 +243,8 @@ const handleCancel = () => {
     </el-form>
 
     <template #footer>
-      <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="submitting" @click="handleSubmit">
+      <el-button :disabled="submitting" @click="handleCancel">{{ t("common.cancel") }}</el-button>
+      <el-button type="primary" :loading="submitting" :form="formId" native-type="submit">
         {{ isEdit ? t("common.update") : t("common.create") }}
       </el-button>
     </template>
