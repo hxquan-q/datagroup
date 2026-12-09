@@ -103,9 +103,7 @@ public class McpServicePublishService {
         requireNoBlockers(subjectIds.stream().flatMap(id -> publishGate.inspectDraft(id).blockers().stream()).toList());
 
         var candidate = buildCurrentSnapshotContent(servicePO, scopes);
-        requireNoBlockers(candidate.getMetrics().stream()
-            .flatMap(metric -> SubjectPublishGate.permissionBindingIssue(metric, candidate.getRelations()).stream())
-            .toList());
+        requireNoBlockers(publishGate.inspectFrozenPermissionBindings(candidate));
         return doPublish(servicePO, releaseNote, candidate);
     }
 

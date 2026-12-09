@@ -39,6 +39,25 @@ public interface SubjectTableDAO extends JpaRepository<SubjectTablePO, String> {
             """)
     Page<TableInfoPO> findTablesBySubjectId(@Param("subjectId") String subjectId, Pageable pageable);
 
+    interface CatalogEntry {
+        String getSubjectId();
+        String getTableId();
+        String getDataSourceId();
+        String getSchemaName();
+        String getTableName();
+        String getColumnName();
+    }
+
+    @Query("""
+            SELECT st.subjectId AS subjectId, t.id AS tableId, t.dataSourceId AS dataSourceId,
+                   t.schema AS schemaName, t.name AS tableName, c.name AS columnName
+            FROM SubjectTablePO st
+            JOIN TableInfoPO t ON t.id = st.tableId
+            LEFT JOIN ColumnInfoPO c ON c.tableId = t.id
+            WHERE st.subjectId IN :subjectIds
+            """)
+    List<CatalogEntry> findCurrentCatalog(@Param("subjectIds") Collection<String> subjectIds);
+
     @Query("""
             SELECT ti FROM TableInfoPO ti
             WHERE ti.id IN (
