@@ -131,7 +131,7 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
         </template>
       </el-table-column>
       <!-- @vue-generic {TableColumnVO} -->
-      <el-table-column :label="t('column.sections.primaryKey')" width="80">
+      <el-table-column :label="t('column.sections.primaryKey')" width="104">
         <template #default="{ row }">{{
           row.primary_key == null
             ? "—"
@@ -139,7 +139,7 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
         }}</template>
       </el-table-column>
       <!-- @vue-generic {TableColumnVO} -->
-      <el-table-column :label="t('column.sections.uniqueKey')" width="80">
+      <el-table-column :label="t('column.sections.uniqueKey')" width="104">
         <template #default="{ row }">{{
           row.unique_key == null
             ? "—"
@@ -169,7 +169,7 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
       <!-- @vue-generic {TableColumnVO} -->
       <el-table-column prop="updated_at" :label="t('common.updatedAt')" width="168">
         <template #default="{ row }">
-          <span class="tabular-nums">{{
+          <span class="font-mono tabular-nums">{{
             row.updated_at ? formatDateTime(row.updated_at) : "—"
           }}</span>
         </template>

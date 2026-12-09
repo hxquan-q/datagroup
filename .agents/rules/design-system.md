@@ -177,7 +177,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 - Toolbar controls belong in `DataTableShell`'s `toolbar` slot so search/filter, table, and pagination read as one workbench surface.
 - Table surfaces are flat neutral panels with a 1px border and `12px` radius. Do not box a table inside another card.
 - Tables use quiet light-gray headers, horizontal row separators, compact action links, and no zebra striping.
-- Desktop: `14px` table body, data and field rows `40px` (`--table-row-min`), clickable list rows and single-row toolbars `44px` (`--list-row-height`), controls `30px / 26px`. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
+- Desktop: `14px` table body, data and desktop field and virtual tree rows `28px`, field table header `32px`, field text `12px` (`--table-row-min`), clickable list rows and single-row toolbars `44px` (`--list-row-height`), controls `30px / 26px`. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
 - Tables load with `v-loading`; cards and panels with `Skeleton`. A view-level empty state — a tab body or a collection grid — uses `Empty` (`components/ui/empty`) with contextual copy and at most one action that fixes the state; a single line inside a panel keeps `.surface-empty`.
 
 ### 6.5 Detail pages
@@ -240,7 +240,7 @@ For a **bounded master/detail workbench** (for example, subject metrics), use `M
 Use this layout where users pick one object from a large hierarchy and work on its children, as in `/datasources/:id/tables`: a tree on the left, the selected object's rows on the right. Size it with the `--workbench-*` tokens.
 
 - The tree is an object picker inside the page's single content surface, not a second sidebar (§6.5). It groups tables by schema, filters by name, comment and alias, virtualizes rows, and supports Arrow, Home, End, Enter and Space through `aria-activedescendant`. Below 768px it becomes a native select.
-- The workbench is one surface: `12px` radius, 1px border, no shadow. Tree column `300px`, content inset `24px`.
+- The workbench is one surface: `12px` radius, 1px border, no shadow. Tree column `300px`, desktop field panel inset `16px`.
 - Right panel title `17px` monospace; field rows `40px`. The right panel's title, search field, table header and first column share one left edge. Search fields and header controls share the control radius. Section switches use the shared underline.
 - Reuse `DatasourceTableTree` for a two-level picker loaded at once. Use `el-tree` for lazy loading, checkboxes or drag; `el-tree-v2` for thousands of nodes loaded at once.
 - The section switch (structure, governance, value matching) is a segmented control inside the right panel, not a second tab rail.

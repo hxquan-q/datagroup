@@ -572,6 +572,44 @@ function openValues(column: TableColumnVO) {
 /* Only the desktop workbench has a constrained height. On mobile, the
    responsive rows need to size the table so the footer follows their content. */
 @media (width >= 768px) {
+  .column-panel {
+    --workbench-inset: 16px;
+  }
+
+  .panel-head {
+    padding-block: 12px 4px;
+  }
+
+  .panel-toolbar {
+    gap: 8px;
+    padding-block: 8px;
+  }
+
+  .column-panel > .data-table-shell :deep(.console-list-table) {
+    --table-row-min: 28px;
+    --list-row-height: 28px;
+    --list-cell-size: 24px;
+    --ep-table-header-bg-color: var(--surface-subtle);
+  }
+
+  .column-panel :deep(.ep-table__header th.ep-table__cell) {
+    height: 32px;
+    padding-block: 0;
+  }
+
+  .column-panel :deep(.ep-table__body td.ep-table__cell) {
+    padding-block: 0;
+    font-size: var(--font-size-support);
+  }
+
+  .column-panel :deep(.ep-table__body tr:nth-child(even)) {
+    --ep-table-tr-bg-color: var(--surface-subtle);
+  }
+
+  .column-panel :deep(.ep-switch) {
+    height: 24px;
+  }
+
   .column-panel > .data-table-shell {
     flex: 1 1 0;
   }
@@ -585,11 +623,6 @@ function openValues(column: TableColumnVO) {
   .column-panel > .data-table-shell :deep(.ep-table) {
     height: 100%;
   }
-}
-
-.column-panel > .data-table-shell :deep(.console-list-table) {
-  --ep-table-header-bg-color: transparent;
-  --list-cell-size: calc(var(--workbench-row-height) - 12px);
 }
 
 .column-panel > .data-table-shell :deep(.ep-table__header th:first-child .cell),

@@ -113,7 +113,7 @@ The project follows an **enterprise data-console** style with SAP-style applicat
 | **Dark mode** | `useDark()` switches the shared palette on `html.dark`. Test both modes for contrast and focus visibility. |
 | **Page blocks** | Build page content from `PageSection`, `InfoList`, `FormActionBar`, `StatusBadge`, `ListIdentityCell` and `CopyButton` instead of hand-styled headings, fact grids, button rows and tags. |
 | **Accessibility** | Give icon-only buttons an accessible name. Destructive actions require confirmation. Do not introduce purely explanatory overlays. |
-| **Responsive** | Desktop: 30/26px controls, 40px data and field rows, 44px clickable list rows and single-row filter toolbar where controls fit. Check 1366×768. Preserve mobile touch targets, wrapping toolbars, and stacked rows below 768px. |
+| **Responsive** | Desktop: 30/26px controls, 40px data rows (28px for the desktop schema tree and field grid), 44px clickable list rows and single-row filter toolbar where controls fit. Check 1366×768. Preserve mobile touch targets, wrapping toolbars, and stacked rows below 768px. |
 
 - SAP-style controls use 8px corners. Object cards and work surfaces use 12px corners and a single flat outline. Keep status dots circular. No cards inside cards, decorative gradients or `bg-gradient-*`. Use shadow tokens, never Tailwind `shadow-*` utilities or literal shadows.
 - Tailwind 4 owns layout, spacing and typography; do not use `el-row`, `el-col` or `el-card` as the page skeleton. Reka UI owns new or rebuilt dialogs, drawers, popovers, dropdowns, tabs, tooltips and command palettes. Retain Element Plus for heavy data controls (tables, date pickers, tree, pagination, cascader); align its `--ep-*` theme with the shared tokens.

@@ -24,7 +24,7 @@ type TreeRow =
       setsize: number;
     };
 
-const ROW_HEIGHT = 40;
+const ROW_HEIGHT = 28;
 const rowHeightCss = `${ROW_HEIGHT}px`;
 
 const props = defineProps<{ tables: TableInfoVO[]; active?: string }>();
@@ -350,7 +350,7 @@ function selectFromMobile(event: Event) {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px 16px 8px;
+  padding: 12px 12px 8px;
 }
 
 .tree-search :deep(.ep-input__wrapper) {
@@ -392,7 +392,7 @@ function selectFromMobile(event: Event) {
   border-radius: var(--radius-control);
   color: var(--ep-text-color-regular);
   cursor: pointer;
-  font-size: var(--font-size-body);
+  font-size: var(--font-size-support);
   user-select: none;
 }
 
@@ -436,6 +436,7 @@ function selectFromMobile(event: Event) {
 }
 
 .tree-count {
+  font-family: var(--font-mono);
   flex: none;
   color: var(--ep-text-color-secondary);
   font-size: var(--font-size-support);
@@ -443,6 +444,7 @@ function selectFromMobile(event: Event) {
 }
 
 .tree-name {
+  font-family: var(--font-mono);
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -495,7 +497,7 @@ function selectFromMobile(event: Event) {
   .mobile-tree select {
     flex: 1;
     min-width: 0;
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 8px;
     border: 1px solid var(--stroke-default);
     border-radius: var(--radius-control);

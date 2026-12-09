@@ -133,3 +133,20 @@ for (const { mobile, locale, copy } of [
     }
   });
 }
+
+for (const section of ["structure", "governance", "values"]) {
+  test(`1366px desktop keeps ${section} field rows aligned with the compact tree`, async (t) => {
+    const { page, panel } = await fixture(t, false);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(
+      new URL(`/datasources/plant/tables?table=orders&section=${section}`, origin).href,
+    );
+    await panel.getByText("field_1", { exact: true }).waitFor();
+    const tree = await page.locator(".tree-row.is-table").first().boundingBox();
+    const header = await panel.locator(".ep-table__header tr").first().boundingBox();
+    const field = await panel.locator(".ep-table__body tr").first().boundingBox();
+    assert.equal(tree?.height, 28);
+    assert.equal(header?.height, 32);
+    assert.equal(field?.height, 28);
+  });
+}
