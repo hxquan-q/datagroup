@@ -10,6 +10,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { useDetailTabs, useQueryField } from "~/composables/useWorkspaceRoute";
 import PrebuiltToolList from "./PrebuiltToolList.vue";
 import CustomToolList from "./CustomToolList.vue";
+import McpToolDiscoveryGuide from "./McpToolDiscoveryGuide.vue";
 
 const { t } = useI18n();
 const props = defineProps<{ serviceId: string; service: McpServiceVO | null }>();
@@ -43,17 +44,21 @@ const subTabs = computed(() => [
   },
 ]);
 
-const liveStatus = computed(() => {
-  if (props.service?.status === "DRAFT") return t("mcpService.tool.catalog.notPublished");
-  if (props.service?.status === "DISABLED") return t("mcpService.tool.catalog.disabled");
+const liveVersion = computed(() => {
   const version = props.service?.active_version_number;
-  if (
-    props.service?.status === "PUBLISHED" &&
+  return props.service?.status === "PUBLISHED" &&
     typeof version === "number" &&
     Number.isSafeInteger(version) &&
     version > 0
-  ) {
-    return t("mcpService.tool.catalog.liveVersion", { version });
+    ? version
+    : null;
+});
+
+const liveStatus = computed(() => {
+  if (props.service?.status === "DRAFT") return t("mcpService.tool.catalog.notPublished");
+  if (props.service?.status === "DISABLED") return t("mcpService.tool.catalog.disabled");
+  if (liveVersion.value !== null) {
+    return t("mcpService.tool.catalog.liveVersion", { version: liveVersion.value });
   }
   return t("mcpService.tool.catalog.liveUnknown");
 });
@@ -108,6 +113,10 @@ onBeforeUnmount(() => controller?.abort());
         {{ t("mcpService.tool.catalog.viewScope") }}
       </RouterLink>
     </div>
+    <McpToolDiscoveryGuide
+      v-if="liveVersion !== null"
+      :connection-to="section('overview', t('mcpService.tab.overview')).to"
+    />
     <SegmentedTabs
       v-model="activeSubTab"
       :tabs="subTabs"
