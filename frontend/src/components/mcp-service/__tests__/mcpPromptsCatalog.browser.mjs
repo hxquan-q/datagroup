@@ -378,3 +378,61 @@ for (const [width, height, lang] of [
     assert.equal(await preview.isDisabled(), true);
   });
 }
+
+test("a parameter scan invalidates an in-flight preview and retains entered values", async (t) => {
+  const { page, i18n } = await open(t, {});
+  await page.goto(new URL(base + "/prompts/new", origin).href);
+  const scan = Promise.withResolvers();
+  const render = Promise.withResolvers();
+  const released = Promise.withResolvers();
+  t.after(() => {
+    scan.resolve();
+    render.resolve();
+  });
+  const requests = [];
+  await page.route("**/v1/template/extract", async (route) => {
+    await scan.promise;
+    await route.fulfill({ json: { variables: ["line", "station"] } });
+  });
+  await page.route("**/v1/template/preview", async (route) => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) {
+      await render.promise;
+      await route.fulfill({ json: { rendered: "Stale preview" } });
+      released.resolve();
+    } else {
+      await route.fulfill({ json: { rendered: "Updated preview" } });
+    }
+  });
+  await page
+    .getByRole("textbox", { name: i18n.mcpService.prompt.content, exact: true })
+    .fill("{{line}} / {{station}}");
+  await page.getByRole("button", { name: i18n.mcpService.tool.addParam, exact: true }).click();
+  await page.getByRole("textbox", { name: i18n.common.name, exact: true }).last().fill("line");
+  const scanning = page.waitForRequest((r) => new URL(r.url()).pathname === "/v1/template/extract");
+  await page.getByRole("button", { name: i18n.mcpService.tool.scanParams, exact: true }).click();
+  await scanning;
+  await page
+    .getByRole("button", { name: i18n.mcpService.prompt.previewRender, exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: i18n.mcpService.tool.previewTitle, exact: true });
+  const run = dialog.getByRole("button", { name: i18n.mcpService.tool.previewRun, exact: true });
+  await dialog.getByRole("textbox", { name: "line", exact: true }).fill("A1");
+  const rendering = page.waitForRequest(
+    (r) => new URL(r.url()).pathname === "/v1/template/preview",
+  );
+  await run.click();
+  await rendering;
+  scan.resolve();
+  await dialog.getByRole("textbox", { name: "station", exact: true }).waitFor();
+  assert.equal(await dialog.getByRole("textbox", { name: "line", exact: true }).inputValue(), "A1");
+  await run.click();
+  await dialog.getByText("Updated preview", { exact: true }).waitFor();
+  render.resolve();
+  await released.promise;
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  assert.equal(await dialog.locator("pre").innerText(), "Updated preview");
+  assert.deepEqual(requests[1].values, { line: "A1", station: null });
+});

@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -151,6 +152,23 @@ class TemplatePreviewControllerTest {
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rendered").value("SELECT * FROM tasks WHERE is_active = true"));
+    }
+
+    @Test
+    @DisplayName("SQL preview preserves false, numeric zero and null")
+    void previewDistinctSqlValues() throws Exception {
+        Map<String, Object> values = new HashMap<>();
+        values.put("active", false);
+        values.put("quantity", "0");
+        values.put("note", null);
+
+        mockMvc.perform(post("/v1/template/preview")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "mode", "SQL", "template", "SELECT {{active}}, {{quantity}}, {{note}}",
+                                "values", values))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rendered").value("SELECT false, 0, NULL"));
     }
 
     @Test
