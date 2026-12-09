@@ -1,17 +1,25 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { useQueryClient } from "@tanstack/vue-query";
+import { computed, onScopeDispose, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { notifyError } from "~/api/http";
+import { tableInfoKeys } from "~/api/query-keys";
 import { updateTable, type TableInfoVO } from "~/api/tableinfo";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 
 const props = defineProps<{ datasourceId: string }>();
-const emit = defineEmits<{ saved: [] }>();
 const { t } = useI18n();
+const queryClient = useQueryClient();
 const visible = ref(false);
-const saving = ref(false);
 const table = ref<(TableInfoVO & { aliases: string[] }) | null>(null);
+const pending = reactive(new Set<string>());
+const targetKey = (sourceId: string, tableId: string) => JSON.stringify([sourceId, tableId]);
+const saving = computed(
+  () => table.value !== null && pending.has(targetKey(props.datasourceId, table.value.id)),
+);
+let disposed = false;
+onScopeDispose(() => (disposed = true));
 const facts = computed<InfoListItem[]>(() => [
   {
     key: "name",
@@ -27,18 +35,40 @@ function open(target: TableInfoVO) {
   visible.value = true;
 }
 
+function closeDialog(done?: () => void) {
+  visible.value = false;
+  done?.();
+}
+
+watch(
+  () => props.datasourceId,
+  () => closeDialog(),
+  { flush: "sync" },
+);
+
 async function save() {
-  if (!table.value) return;
-  saving.value = true;
+  const draft = table.value;
+  if (!visible.value || !draft || saving.value) return;
+
+  const { datasourceId } = props;
+  const tableId = draft.id;
+  const key = targetKey(datasourceId, tableId);
+  const ownsDialog = () =>
+    !disposed && visible.value && table.value === draft && props.datasourceId === datasourceId;
+
+  pending.add(key);
   try {
-    await updateTable(props.datasourceId, table.value.id, table.value);
-    ElMessage.success(t("common.saveSuccess"));
-    visible.value = false;
-    emit("saved");
+    // The write and its cache refresh belong to the source captured at submission.
+    await updateTable(datasourceId, tableId, { ...draft, aliases: [...draft.aliases] });
+    void queryClient.invalidateQueries({ queryKey: tableInfoKeys.list(datasourceId), exact: true });
+    if (ownsDialog()) {
+      ElMessage.success(t("common.saveSuccess"));
+      closeDialog();
+    }
   } catch (error) {
-    notifyError(error, t("common.operationFailed"));
+    if (ownsDialog()) notifyError(error, t("common.operationFailed"));
   } finally {
-    saving.value = false;
+    pending.delete(key);
   }
 }
 
@@ -46,7 +76,7 @@ defineExpose({ open });
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="t('common.edit')" width="600px">
+  <el-dialog v-model="visible" :title="t('common.edit')" width="600px" :before-close="closeDialog">
     <template v-if="table">
       <InfoList layout="inline" class="mb-4" :items="facts" />
       <el-form :model="table" label-width="120px">
@@ -64,7 +94,7 @@ defineExpose({ open });
       </el-form>
     </template>
     <template #footer>
-      <el-button @click="visible = false">{{ t("common.cancel") }}</el-button>
+      <el-button @click="closeDialog()">{{ t("common.cancel") }}</el-button>
       <el-button type="primary" :loading="saving" @click="save">{{ t("common.save") }}</el-button>
     </template>
   </el-dialog>
