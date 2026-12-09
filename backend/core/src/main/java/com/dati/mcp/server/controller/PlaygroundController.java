@@ -43,7 +43,8 @@ public class PlaygroundController {
             : request.history().stream()
                 .map(entry -> Map.of("role", entry.role(), "content", entry.content()))
                 .collect(Collectors.toList());
-        PlaygroundChatService.PlaygroundResult result = playgroundChatService.chat(serviceId, history, request.message());
+        PlaygroundChatService.PlaygroundResult result = playgroundChatService.chat(serviceId, history, request.message(),
+            request.modelId(), request.reasoningEffort(), trace -> {}, delta -> {});
         List<PlaygroundChatResponse.ToolCallTrace> traces = result.toolCalls().stream()
             .map(trace -> new PlaygroundChatResponse.ToolCallTrace(
                 trace.name(), trace.arguments(), trace.success(), trace.resultPreview()))

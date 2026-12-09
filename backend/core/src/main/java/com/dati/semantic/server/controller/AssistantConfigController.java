@@ -152,6 +152,7 @@ public class AssistantConfigController {
     }
 
     @PutMapping("/providers/{id}")
+    @Transactional
     public IdResponse updateProvider(@PathVariable String id, @RequestBody ProviderRequest request) {
         requireAdmin();
         AssistantProviderPO po = providerDAO.findById(id)
@@ -172,6 +173,9 @@ public class AssistantConfigController {
         }
         if (request.enabled() != null) {
             po.setEnabled(request.enabled());
+            if (!request.enabled()) {
+                modelDAO.findByProviderIdAndDeletedFalse(id).forEach(model -> model.setIsDefault(false));
+            }
         }
         if (request.description() != null) {
             po.setDescription(request.description());
@@ -244,6 +248,7 @@ public class AssistantConfigController {
         if (request.enabled != null) {
             model.setEnabled(request.enabled);
             if (request.enabled) model.setChatCapable(true);
+            else model.setIsDefault(false);
         }
         if (request.reasoningEfforts != null) model.setReasoningEfforts(efforts);
         if (request.defaultSpecified) model.setDefaultReasoningEffort(defaultEffort);
@@ -253,11 +258,16 @@ public class AssistantConfigController {
     @PostMapping("/models")
     public IdResponse createModel(@RequestBody ModelRequest request) {
         requireAdmin();
+        if (request.provider_id() == null || request.provider_id().isBlank()
+                || request.model_name() == null || request.model_name().isBlank()) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "provider_id and model_name are required");
+        }
+        var provider = activeProvider(request.provider_id());
         AssistantModelPO po = new AssistantModelPO();
         po.setProviderId(request.provider_id());
         po.setModelName(request.model_name());
         po.setChatCapable(true);
-        boolean first = modelDAO.findByDeletedFalse().isEmpty();
+        boolean first = Boolean.TRUE.equals(provider.getEnabled()) && modelDAO.findByDeletedFalse().isEmpty();
         po.setIsDefault(first);
         return new IdResponse(modelDAO.save(po).getId());
     }
@@ -280,9 +290,10 @@ public class AssistantConfigController {
     public IdResponse setDefault(@PathVariable String id) {
         requireAdmin();
         var target = findModel(id);
-        var provider = providerDAO.findById(target.getProviderId())
-            .filter(p -> !Boolean.TRUE.equals(p.getDeleted()))
-            .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "provider not found"));
+        if (!Boolean.TRUE.equals(target.getEnabled())) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "model is disabled");
+        }
+        var provider = activeProvider(target.getProviderId());
         if (!Boolean.TRUE.equals(provider.getEnabled())) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "provider is disabled");
         }
@@ -296,6 +307,11 @@ public class AssistantConfigController {
         var model = findModel(id);
         model.setDeleted(true);
         modelDAO.save(model);
+    }
+
+    private AssistantProviderPO activeProvider(String id) {
+        return providerDAO.findById(id).filter(provider -> !Boolean.TRUE.equals(provider.getDeleted()))
+            .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "provider not found"));
     }
 
     private AssistantModelPO findModel(String id) {

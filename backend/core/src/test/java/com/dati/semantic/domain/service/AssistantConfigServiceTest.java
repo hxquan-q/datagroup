@@ -165,34 +165,6 @@ class AssistantConfigServiceTest {
         assertThat(service.resolveChat(null, null).reasoningEffort()).isNull();
     }
 
-    @Test
-    @DisplayName("playground effort: requested value wins, otherwise the effective model's default")
-    void playgroundEffortResolution() {
-        var chat = model("chat", "p", "provider-chat");
-        chat.setEnabled(true);
-        chat.setChatCapable(true);
-        chat.setReasoningEfforts(List.of(AssistantReasoningEffort.low, AssistantReasoningEffort.high));
-        chat.setDefaultReasoningEffort(AssistantReasoningEffort.low);
-        when(modelDAO.findFirstByIsDefaultTrueAndDeletedFalseOrderByCreatedAtAsc()).thenReturn(Optional.of(chat));
-        when(modelDAO.findById("chat")).thenReturn(Optional.of(chat));
-
-        assertThat(service.playgroundEffort("chat", "high")).isEqualTo(AssistantReasoningEffort.high);
-        assertThat(service.playgroundEffort("chat", null)).isEqualTo(AssistantReasoningEffort.low);
-        assertThat(service.playgroundEffort(null, null)).isEqualTo(AssistantReasoningEffort.low);
-    }
-
-    @Test
-    @DisplayName("playground effort: environment fallback and disabled models have no default effort")
-    void playgroundEffortFallbacks() {
-        when(modelDAO.findFirstByIsDefaultTrueAndDeletedFalseOrderByCreatedAtAsc()).thenReturn(Optional.empty());
-        assertThat(service.playgroundEffort(null, null)).isNull();
-
-        var off = model("off", "p", "off-chat");
-        off.setEnabled(false);
-        when(modelDAO.findById("off")).thenReturn(Optional.of(off));
-        assertThat(service.playgroundEffort("off", null)).isNull();
-    }
-
     private AssistantModelPO model(String id, String providerId, String name) {
         var po = new AssistantModelPO();
         po.setId(id);

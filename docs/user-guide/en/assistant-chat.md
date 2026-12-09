@@ -29,4 +29,5 @@ Click the ✨ **Platform Assistant** button in the top header, or press `⌘K` (
 Administrators open **Settings** at the bottom of the left navigation and pick **Providers** or **Behavior** under **Assistant**:
 
 - **Providers**: Manage OpenAI-compatible providers and their child models in unified provider cards—test connections, discover or add models, toggle availability, set the system default model, and configure `reasoning_effort` levels. Experience Chat and Platform Assistant share this catalog.
+  Disabling the default model or its provider clears the default selection. Chats using the default then use the deployment configuration. To restore the previous default, enable it and select it again. If a model you picked for a chat becomes unavailable, select another model.
 - **Behavior**: Use the switcher in the top-right corner of the card to configure **Experience Chat** and **Platform Assistant** independently—including the custom system prompt, timeout (seconds), quick commands, and governed MCP query switches.

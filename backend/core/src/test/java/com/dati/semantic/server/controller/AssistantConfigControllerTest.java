@@ -77,6 +77,50 @@ class AssistantConfigControllerTest {
     }
 
     @Test
+    void disabledModelCannotReplaceTheDefault() throws Exception {
+        model.setEnabled(false);
+        var provider = new AssistantProviderPO();
+        model.setProviderId("p");
+        when(providers.findById("p")).thenReturn(Optional.of(provider));
+        mvc.perform(post("/v1/assistant/admin/models/m1/default")).andExpect(status().isBadRequest());
+        assertThat(model.getIsDefault()).isFalse();
+    }
+
+    @Test
+    void disablingAProviderClearsItsModelDefault() throws Exception {
+        model.setIsDefault(true);
+        when(providers.findById("p")).thenReturn(Optional.of(new AssistantProviderPO()));
+        when(providers.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(models.findByProviderIdAndDeletedFalse("p")).thenReturn(List.of(model));
+        mvc.perform(put("/v1/assistant/admin/providers/p").contentType("application/json")
+                .content("{\"enabled\":false}"))
+            .andExpect(status().isOk());
+        assertThat(model.getIsDefault()).isFalse();
+    }
+
+    @Test
+    void disablingTheDefaultModelClearsItsDefaultFlag() throws Exception {
+        model.setIsDefault(true);
+        mvc.perform(patch("/v1/assistant/admin/models/m1").contentType("application/json")
+                .content("{\"enabled\":false}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.is_default").value(false));
+    }
+
+    @Test
+    void addingTheFirstModelToADisabledProviderKeepsItOutOfTheDefaultSlot() throws Exception {
+        var provider = new AssistantProviderPO();
+        provider.setEnabled(false);
+        when(providers.findById("p")).thenReturn(Optional.of(provider));
+        when(models.findByDeletedFalse()).thenReturn(List.of());
+        mvc.perform(post("/v1/assistant/admin/models").contentType("application/json")
+                .content("{\"provider_id\":\"p\",\"model_name\":\"chat\"}"))
+            .andExpect(status().isOk());
+        var saved = ArgumentCaptor.forClass(AssistantModelPO.class);
+        verify(models).save(saved.capture());
+        assertThat(saved.getValue().getIsDefault()).isFalse();
+    }
+
+    @Test
     void modelPatchValidatesTheResultAndDistinguishesNullFromOmission() throws Exception {
         mvc.perform(patch("/v1/assistant/admin/models/m1").contentType("application/json")
                 .content("""
