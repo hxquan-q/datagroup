@@ -1319,6 +1319,7 @@ export default {
 
     // Tree and table workbench
     treeLabel: "Table directory",
+    treeSearchPlaceholder: "Search table or schema.table",
     treeSummary: "Tables {tables} · Schemas {schemas}",
     treeMatches: "{count} matching tables",
     noMatch: "No matches",

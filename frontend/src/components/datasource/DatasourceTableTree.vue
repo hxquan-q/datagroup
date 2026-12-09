@@ -50,7 +50,8 @@ const groups = computed(() => {
 const searching = computed(() => keyword.value.trim().length > 0);
 
 function matches(table: TableInfoVO, text: string) {
-  return [table.name, table.description, ...(table.aliases ?? [])].some((value) =>
+  const qualifiedName = table.schema ? `${table.schema}.${table.name}` : table.name;
+  return [qualifiedName, table.description, ...(table.aliases ?? [])].some((value) =>
     value?.toLowerCase().includes(text),
   );
 }
@@ -242,8 +243,8 @@ function selectFromMobile(event: Event) {
       <el-input
         v-model="keyword"
         class="tree-search"
-        :placeholder="t('tableInfo.searchPlaceholder')"
-        :aria-label="t('tableInfo.searchPlaceholder')"
+        :placeholder="t('tableInfo.treeSearchPlaceholder')"
+        :aria-label="t('tableInfo.treeSearchPlaceholder')"
         clearable
       >
         <template #prefix><Search :size="15" :stroke-width="1.75" /></template>

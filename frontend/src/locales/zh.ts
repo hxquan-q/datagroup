@@ -1274,6 +1274,7 @@ export default {
 
     // 左树右表
     treeLabel: "表目录",
+    treeSearchPlaceholder: "搜索表名或 Schema.表名",
     treeSummary: "{tables} 张表 · {schemas} 个 Schema",
     treeMatches: "匹配 {count} 张表",
     noMatch: "没有匹配的结果",
