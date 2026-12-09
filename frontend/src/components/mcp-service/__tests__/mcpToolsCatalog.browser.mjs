@@ -597,3 +597,74 @@ test("a viewer or uncertain access is not offered an EDIT-only test or mutation"
     checkEffects(effects, 1);
   }
 });
+
+test("metric details survive omitted and null query examples and show a restored example", async (t) => {
+  const inspect = {
+    ...prebuiltInventory,
+    id: "INSPECT_METRIC",
+    tool_type: "INSPECT_METRIC",
+    name: "inspect_metric",
+  };
+  const { page, locale, effects } = await toolCatalog(t, {
+    mobile: false,
+    suffix: "/tools",
+    replies: [{ data: { prebuilt: [inspect], custom: [] } }],
+  });
+  const labels = locale.mcpService.tool;
+  const detail = locale.mcpService.toolTest;
+  const example = { tool: "query_metric", arguments: { metric: "yield" } };
+  const variants = [{ example }, { example: null }, {}, { example }];
+  let reads = 0;
+  await page.route("**/tools/INSPECT_METRIC/test", (route) => {
+    assert.deepEqual(route.request().postDataJSON(), { arguments: { metric: "yield" } });
+    return route.fulfill({
+      json: {
+        success: true,
+        execution_time_ms: 1,
+        data: {
+          type: "METRIC_INSPECTION",
+          metric: {
+            metric_id: "yield",
+            subject_id: "factory",
+            name: "First pass yield",
+            code: "FPY",
+            structured: true,
+          },
+          available_grains: ["day"],
+          filterable_fields: ["station_id"],
+          dimensions: [{ name: "Station", table_name: "stations", column: "id" }],
+          parameters: [{ name: "start_time", type: "String", required: true }],
+          join_paths: [],
+          join_rejections: [],
+          ...variants[reads++],
+        },
+      },
+    });
+  });
+  await page
+    .getByRole("button", { name: toolTitle(labels.actions.testNamed, labels.type.INSPECT_METRIC) })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder(detail.metricPlaceholder).fill("yield");
+  for (const variant of variants) {
+    const response = page.waitForResponse((r) => r.url().endsWith("/tools/INSPECT_METRIC/test"));
+    await dialog.getByRole("button", { name: detail.runTest }).click();
+    await response;
+    await dialog.getByText("First pass yield", { exact: true }).waitFor();
+    await dialog.getByText("Station", { exact: true }).waitFor();
+    await dialog.getByText("start_time", { exact: true }).waitFor();
+    const caption = dialog.getByText(detail.exampleInvocation, { exact: true });
+    if (variant.example) {
+      await caption.waitFor();
+      assert.deepEqual(
+        JSON.parse(await dialog.locator(".example-pre").innerText()),
+        example.arguments,
+      );
+    } else {
+      assert.equal(await caption.count(), 0);
+      assert.equal(await dialog.locator(".example-pre").count(), 0);
+    }
+  }
+  assert.equal(reads, variants.length);
+  assert.deepEqual(effects.errors, []);
+});

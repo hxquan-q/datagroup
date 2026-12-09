@@ -96,7 +96,7 @@ const grainLabels = computed(() => ({
       </el-table>
     </div>
 
-    <div class="detail-section">
+    <div v-if="data.example" class="detail-section">
       <div class="section-caption">{{ t("mcpService.toolTest.exampleInvocation") }}</div>
       <pre class="example-pre">{{ JSON.stringify(data.example.arguments, null, 2) }}</pre>
     </div>
