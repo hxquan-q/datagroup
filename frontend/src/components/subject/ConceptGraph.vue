@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Background, BaseEdge, Controls, Handle, MarkerType, Position, VueFlow } from "@xyflow/vue";
 import type { Edge, Node } from "@xyflow/vue";
@@ -26,7 +26,8 @@ const links = computed(() =>
 );
 const fields = new Map<string, string>();
 const { layoutFor } = useRelationGraphLayout((id) => [fields.get(id) ?? ""]);
-const nodes = ref<Node[]>([]);
+// VueFlow replaces the model array; keep node objects in the library's original type.
+const nodes = shallowRef<Node[]>([]);
 const nodePositions = computed(
   () => new Map(nodes.value.map(({ id, position }) => [id, position])),
 );
