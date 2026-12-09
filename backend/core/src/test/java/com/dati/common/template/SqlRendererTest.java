@@ -221,6 +221,22 @@ class SqlRendererTest {
         assertEquals("SELECT WHERE a=? OR b=?", r.sql());
     }
 
+    @Test
+    void whereConnectorsAllowMultilineAndParenthesizedPredicates() {
+        for (String predicate : List.of("aNd\n  (id={{id}})", "OR\t(id={{id}})", "or(id={{id}})")) {
+            var compiled = parser.parse("SELECT * FROM t {{#where}}" + predicate + "{{/where}}");
+            var params = Map.<String, Object>of("id", 7);
+            var prepared = renderer.render(compiled, params);
+            assertEquals("SELECT * FROM t WHERE (id=?)", prepared.sql());
+            assertEquals(7, prepared.bindings().getFirst().value());
+            assertEquals("SELECT * FROM t WHERE (id=7)", renderer.renderDisplay(compiled, params, Object::toString));
+        }
+        var identifier = parser.parse("{{#where}}order_id={{id}}{{/where}}");
+        assertEquals("WHERE order_id=?", renderer.render(identifier, Map.of("id", 7)).sql());
+        var skipped = parser.parse("SELECT 1{{#where}} OR {{#if id}}id={{id}}{{/if}}{{/where}}");
+        assertEquals("SELECT 1", renderer.render(skipped, Map.of()).sql());
+    }
+
     @Test @DisplayName("{{#where}} first token non-AND/OR → as-is")
     void testWhereNoPrefix() {
         PreparedSql r = renderer.render(parser.parse("SELECT {{#where}}d={{d}}{{/where}}"), Map.of("d", 5));

@@ -9,9 +9,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 @Component
 public class SqlRenderer {
+
+    private static final Pattern LEADING_CONNECTOR = Pattern.compile("(?i)^(?:AND|OR)(?:\\s+|(?=\\()|$)");
 
     /**
      * Internal marker for a bound placeholder. NUL cannot occur in a valid SQL
@@ -148,14 +151,6 @@ public class SqlRenderer {
         };
     }
 
-    private static String stripLeadingAndOr(String s) {
-        String upper = s.toUpperCase();
-        if (upper.startsWith("AND ")) return s.substring(4);
-        if (upper.startsWith("OR ")) return s.substring(3);
-        if (upper.equals("AND") || upper.equals("OR")) return "";
-        return s;
-    }
-
     private void renderIf(IfNode i, Map<String, Object> params,
                           StringBuilder sql, List<ParamBinding> bindings, Map<String, ParameterUse> usedParameters) {
         boolean present = TemplateUtils.isTruthy(params.get(i.condition()));
@@ -173,8 +168,9 @@ public class SqlRenderer {
         String trimmed = body.toString().strip();
         // 折叠因 {{#if}} 跳过产生的行间空行（换行+空白+换行 → 单换行）
         trimmed = trimmed.replaceAll("\n\\s*\n", "\n");
-        if (trimmed.isEmpty()) return;
-        sql.append("WHERE ").append(stripLeadingAndOr(trimmed));
+        String predicate = LEADING_CONNECTOR.matcher(trimmed).replaceFirst("");
+        if (predicate.isEmpty()) return;
+        sql.append("WHERE ").append(predicate);
         bindings.addAll(bodyBindings);
     }
 }
