@@ -12,6 +12,7 @@ import com.dati.mcp.server.pojo.MetricExecution;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.ToolTestData;
+import com.dati.permission.domain.model.RowPermissionChangedEvent;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.github.benmanes.caffeine.cache.AsyncCache;
@@ -181,6 +182,12 @@ public class ToolResultCache {
     @TransactionalEventListener(fallbackExecution = true)
     public void onDatasourceRefreshed(DatasourceRefreshedEvent event) {
         evict(scope -> scope.datasources().contains(event.datasourceId()));
+    }
+
+    /** Row policies and user attributes decide which rows and sample values a caller sees. */
+    @TransactionalEventListener(fallbackExecution = true)
+    public void onRowPermissionChanged(RowPermissionChangedEvent event) {
+        evict(scope -> true);
     }
 
     private void evict(Predicate<Scope> filter) {

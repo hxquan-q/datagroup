@@ -14,6 +14,7 @@ public record MetricInspection(
     List<JoinRejection> joinRejections,
     List<String> availableGrains,
     List<String> filterableFields,
+    List<String> groupableDimensions,
     ExampleCall example,
     OntologyGraph ontology
 ) implements ToolTestData {
@@ -21,7 +22,7 @@ public record MetricInspection(
                             List<JoinPath> joinPaths, List<JoinRejection> joinRejections,
                             List<String> availableGrains, List<String> filterableFields, ExampleCall example) {
         this(metric, dimensions, parameters, joinPaths, joinRejections, availableGrains,
-            filterableFields, example, OntologyGraph.EMPTY);
+            filterableFields, List.of(), example, OntologyGraph.EMPTY);
     }
 
     public record MetricDetail(

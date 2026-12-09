@@ -6,6 +6,7 @@ import { canManageSubject } from "~/api/permission";
 import { getDataScope, getMcpServiceDiff, listMcpServices } from "~/api/mcp-service";
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
 import { getMetric, listMetrics } from "~/api/metric";
+import { listConcepts } from "~/api/ontology";
 import { subjectKeys } from "~/api/query-keys";
 import { getSubject, getSubjectTables, getTermsBySubject } from "~/api/subject";
 import type { PageResponse } from "~/api/types";
@@ -164,18 +165,27 @@ export function useSubjectEditAccess(subjectId: MaybeRefOrGetter<string>) {
   return { query, editable };
 }
 
+/** Reads each asset total from a one-item page of its list. */
+export async function loadSubjectCounts(subjectId: string, signal?: AbortSignal) {
+  const [tables, metrics, terms, concepts] = await Promise.all([
+    getSubjectTables(subjectId, 1, 1, undefined, signal),
+    listMetrics(subjectId, 1, 1, undefined, signal),
+    getTermsBySubject(subjectId, 1, 1, undefined, signal),
+    listConcepts(subjectId, 1, 1, signal),
+  ]);
+  return {
+    tables: tables.total,
+    metrics: metrics.total,
+    terms: terms.total,
+    concepts: concepts.total,
+  };
+}
+
 export function useSubjectCounts(subjectId: MaybeRefOrGetter<string>) {
   const id = subjectIdOf(subjectId);
   return useQuery({
     queryKey: computed(() => subjectKeys.counts(id.value)),
-    queryFn: async ({ signal }) => {
-      const [tables, metrics, terms] = await Promise.all([
-        getSubjectTables(id.value, 1, 1, undefined, signal),
-        listMetrics(id.value, 1, 1, undefined, signal),
-        getTermsBySubject(id.value, 1, 1, undefined, signal),
-      ]);
-      return { tables: tables.total, metrics: metrics.total, terms: terms.total };
-    },
+    queryFn: ({ signal }) => loadSubjectCounts(id.value, signal),
   });
 }
 

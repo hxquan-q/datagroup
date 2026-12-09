@@ -462,6 +462,7 @@ export default {
       joinDescription: "Inspect saved join paths and limitations for cross-table dimensions.",
       noReportedIssues: "No issues reported",
       listLabel: "Metric list",
+      searchLabel: "Search metrics",
       dbtImport: "Import dbt",
       notFound: "This metric does not exist or was deleted.",
       emptyHint: "No metrics yet. Create one or import dbt YAML from the list.",
@@ -998,7 +999,7 @@ export default {
     createTitle: "Create Metric",
     editTitle: "Edit Metric",
     createButton: "New Metric",
-    searchPlaceholder: "Search metric code or name...",
+    searchPlaceholder: "Name or code…",
     emptyList: "No governed metrics yet",
     sectionBasic: "Basic Info",
     sectionExecution: "SQL & Parameters",
@@ -1368,6 +1369,7 @@ export default {
 
     // Tree and table workbench
     treeLabel: "Table directory",
+    treeSearchPlaceholder: "Search table or schema.table",
     treeSummary: "Tables {tables} · Schemas {schemas}",
     treeMatches: "{count} matching tables",
     noMatch: "No matches",
@@ -1397,6 +1399,13 @@ export default {
 
     // Actions
     editTitle: "Edit Column",
+    viewDescription: "Read field description",
+    viewDescriptionFor: "Read description for {name}",
+    descriptionLinkUnavailable: "Description link unavailable",
+    descriptionLinkUnavailableHint:
+      "This description is not available in the current table. You can keep browsing its fields.",
+    clearDescriptionLink: "Clear description link",
+    noDescription: "No description provided",
 
     // Form
     enterDescription: "Enter column description",
@@ -1422,7 +1431,9 @@ export default {
     newValueTag: "New",
     synonyms: "Synonyms",
     synonymPlaceholder: "Synonym",
+    retryLookup: "Retry",
     noValues: 'No values yet, click "Extract from Database" or add manually',
+    savingValueChanges: "Saving values. Editing is paused.",
     noValueSearchResult: "No matching value, click Add to create one",
     valueRequired: "Please enter a value",
     valueDuplicate: "Value already exists",
@@ -1430,6 +1441,7 @@ export default {
     synonymDuplicate: "Synonym already exists",
     finishDraftBeforeSave: "Please confirm or cancel the draft row first",
     finishDraftBeforeAction: "Please confirm or cancel the draft row before continuing",
+    discardValueChanges: "Discard unsaved changes to these values?",
     saveBeforeExtract: "Please save current changes before extraction",
 
     // Extract Confirm Dialog
@@ -1655,6 +1667,25 @@ export default {
       draft: "Draft",
       endpoint: "Endpoint",
     },
+    overviewGuide: {
+      title: "Next step",
+      loading: "Checking the service details…",
+      unconfirmed:
+        "The service status could not be confirmed. No next step is suggested from this overview.",
+      draft:
+        "This service is not live yet. Review the saved draft release check; opening it does not run checks or publish.",
+      published:
+        "A release is active. Open its client setup, or review the draft and previous versions separately.",
+      publishedUnconfirmed:
+        "The service is marked published, but a live version or endpoint could not be confirmed. Review its release details before connecting.",
+      disabled:
+        "External access is disabled. You can review published history or check the draft without enabling the service.",
+      diffUnknown:
+        "Draft changes could not be read. That is not a release result and does not mean there are no changes.",
+      connection: "View client setup",
+      check: "Review release check",
+      history: "View version history",
+    },
     overview: {
       draftChanges: "Draft changes",
       promptCount: "Prompts",
@@ -1740,9 +1771,29 @@ export default {
       hintNext: "Publishing makes this live v{version}",
       hintNextDisabled: "Publishes v{version}; the service stays disabled until enabled",
       historyTitle: "Version history",
+      historyDuplicate:
+        "Some entries share a version number. Use the release note, date, and snapshot ID to select the exact entry.",
+      historyActive: "Active snapshot",
+      historySnapshotId: "Snapshot ID",
+      historyEmptyNote: "No release note",
+      historyRestoreTitle: "Restore snapshot v{version}?",
+      historyRestoreLabel: "Restore v{version}, snapshot {id}",
+      historyRestoreAction: "Restore this snapshot",
+      historyRestoreDescription:
+        "This replaces unpublished draft changes and makes a new version from this exact snapshot. The original snapshot stays in history.",
+      historyRestoreDisabled:
+        "This replaces unpublished draft changes and creates a new version from this exact snapshot. The service stays disabled.",
+      historyMissing:
+        "This snapshot is no longer in the current history. Close this dialog to select another entry.",
+      historyNowActive: "This exact snapshot is already active.",
+      historyRefresh: "Refresh history",
+      historyRefreshing: "Refreshing history…",
+      historyRefreshBeforeRetry:
+        "Refresh history to check the active version before retrying this snapshot.",
+      historyRestoring: "Restoring snapshot…",
       publishedAt: "Published",
       actions: "Actions",
-      rollbackNote: "Rolling back replaces the draft and creates a new live version.",
+      rollbackNote: "Restoring a snapshot replaces the draft and creates a new version.",
       checkTitle: "Release check",
       checkSubtitle: "Against the saved draft",
       checkFailed: "The release check could not be loaded. The server still checks on publish.",
@@ -1929,6 +1980,16 @@ export default {
       addCustom: "New Custom Tool",
       editCustom: "Edit Custom Tool",
       searchPlaceholder: "Search tool name or description...",
+      filters: {
+        search: "Search draft tools",
+        activation: "Filter by draft activation",
+        all: "Any draft status",
+        enabled: "Enabled in draft",
+        disabled: "Disabled in draft",
+        clear: "Clear filters",
+        summary: "Showing {count} of {total} draft tools",
+        emptyHint: "Try another keyword or clear the draft activation filter.",
+      },
       totalCount: "{count} tools total",
       matchCount: "{count} matched",
       emptySearch: "No matching tools found",

@@ -53,7 +53,9 @@ public enum McpToolType {
         "Query Metric",
         "Execute a published governed metric by ID, code, name, or alias. Use search_semantics then inspect_metric. "
             + "MySQL trends support day, ISO week (starts Monday), or month as advertised by the metric. "
-            + "Pass an explicit half-open window [start_time, end_time) in arguments when using time_grain.",
+            + "Pass an explicit half-open window [start_time, end_time) in arguments when using time_grain. "
+            + "In the result, metric.grain describes the metric definition; time_grain is the applied calendar bucket "
+            + "or null when the query does not apply one. Use execution.results[].columns for the database's actual column labels.",
         QueryMetricArgs.class,
         "{\"readOnlyHint\":true}",
         true
@@ -77,7 +79,9 @@ public enum McpToolType {
     INSPECT_METRIC(
         "inspect_metric",
         "Inspect Metric",
-        "Inspect a published governed metric before querying: measure expression, fact table, allowed dimensions with table/column mappings, time field, confirmed join paths, parameters, and a copyable query_metric example. Use this after search_semantics when unsure about metric parameters or dimensions.",
+        "Inspect a published governed metric before querying: measure expression, fact table, allowed dimensions with table/column mappings, time field, confirmed join paths, parameters, and a copyable query_metric example. "
+            + "For structured metrics, groupable_dimensions lists grouping choices without time buckets. When time_grain is set, bucket_start is reserved. "
+            + "Grouping names that differ only by case may be used individually, not together. Use filterable_fields for filters in arguments.",
         InspectMetricArgs.class,
         "{\"readOnlyHint\":true}",
         true

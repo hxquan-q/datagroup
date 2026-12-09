@@ -18,4 +18,6 @@ public class McpServiceVO extends BaseResourceVO {
 
     private Integer activeVersionNumber;
 
+    private String activeVersionId;
+
 }

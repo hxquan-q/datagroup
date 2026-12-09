@@ -14,6 +14,8 @@ export function confirmValueMatchingToggle(column: Pick<TableColumnVO, "extract_
   const { t } = i18n.global;
   return ElMessageBox.confirm(t("column.disableValueMatchingConfirm"), t("common.warning"), {
     type: "warning",
+    // Start focus on the dialog, not on the action that removes extracted values.
+    autofocus: false,
     confirmButtonText: t("common.confirm"),
     cancelButtonText: t("common.cancel"),
   }).then(() => true);

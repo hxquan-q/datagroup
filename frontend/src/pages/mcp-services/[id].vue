@@ -4,11 +4,11 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { ChevronRight, Power, PowerOff } from "@lucide/vue";
+import { Power, PowerOff } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
 import {
@@ -22,6 +22,12 @@ import { listPrompts } from "~/api/mcp-prompt";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
 import { publishedEndpointReference } from "~/components/mcp-service/clientConnection";
+import McpOverviewGuide from "~/components/mcp-service/McpOverviewGuide.vue";
+import {
+  MCP_OVERVIEW_ANCHORS,
+  focusMcpOverviewDestination,
+  type McpOverviewRead,
+} from "~/components/mcp-service/mcp-overview-destinations";
 import { useDetailTabs } from "~/composables/useWorkspaceRoute";
 import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
 import { useRecordVisit } from "~/composables/useRecentVisits";
@@ -53,6 +59,10 @@ const serviceRead = ref<"loading" | "loaded" | "failed" | "inaccessible">("loadi
 let serviceReadController: AbortController | undefined;
 const service = ref<McpServiceVO | null>(null);
 useRecordVisit("mcp-service", serviceId, () => service.value?.name);
+const overviewRead = computed<McpOverviewRead>(() => {
+  if (serviceRead.value === "loading") return "loading";
+  return serviceRead.value === "loaded" && service.value ? "ready" : "failed";
+});
 const diff = ref<McpServiceDiffVO | null>(null);
 /** The last diff request failed; the release tab shows that instead of waiting. */
 const diffFailed = ref(false);
@@ -171,8 +181,6 @@ const overviewFacts = computed<InfoListItem[]>(() => [
   },
 ]);
 
-const versionPath = computed(() => `/mcp-services/${encodeURIComponent(serviceId)}/version`);
-
 const loadService = async () => {
   serviceReadController?.abort();
   const controller = new AbortController();
@@ -268,6 +276,15 @@ const handleEnable = async () => {
   }
 };
 
+watch(
+  () => [segment.value, route.hash, overviewRead.value],
+  async () => {
+    if (segment.value !== "overview" || overviewRead.value !== "ready") return;
+    await nextTick();
+    focusMcpOverviewDestination(route.hash, ["connection"]);
+  },
+  { immediate: true, flush: "post" },
+);
 onMounted(refreshAll);
 onBeforeUnmount(() => serviceReadController?.abort());
 </script>
@@ -314,12 +331,21 @@ onBeforeUnmount(() => serviceReadController?.abort());
     <div class="section-layout">
       <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
       <div class="detail-page-content min-w-0 pb-2">
+        <McpOverviewGuide
+          v-if="segment === 'overview'"
+          :service-id="serviceId"
+          :service="service"
+          :read="overviewRead"
+          :diff-failed="diffFailed"
+          :query="route.query"
+        />
         <WorkspaceColumns
           v-if="segment === 'overview'"
-          :columns="['minmax(0, 1.45fr)', 'minmax(0, 1fr)']"
-          :collapse="680"
+          :columns="['minmax(0, 1fr)', 'minmax(0, 1fr)']"
+          :collapse="1024"
         >
           <McpAccessConfigCard
+            :id="MCP_OVERVIEW_ANCHORS.connection"
             :service="service"
             :service-read="connectionRead"
             :can-manage-service="serviceEditable"
@@ -337,12 +363,7 @@ onBeforeUnmount(() => serviceReadController?.abort());
                   {{ statusLabel(service.status) }}
                 </StatusBadge>
               </template>
-              <template #draft>
-                <RouterLink :to="versionPath" class="overview-link">
-                  {{ draftText }}
-                  <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
-                </RouterLink>
-              </template>
+              <template #draft>{{ draftText }}</template>
             </InfoList>
           </WorkSurface>
         </WorkspaceColumns>
