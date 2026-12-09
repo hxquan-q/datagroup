@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -86,6 +87,47 @@ class McpUsageCollectorTest {
         assertThat(logsCaptor.getValue()).hasSize(2)
             .allSatisfy(log -> assertThat(log.getCreatedAt()).isBetween(before, recorded));
         assertThat(collector.getBufferedLogCount()).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("Should retry an unpersisted daily total without duplicating the invocation log")
+    void shouldRetryUnwrittenDailyTotal() {
+        collector.record("svc-1", "tools/call", "execute_sql", null, null, null, false, 50L, "Failed");
+        when(dailyStatDAO.save(any(McpUsageDailyStatPO.class)))
+            .thenThrow(new DataIntegrityViolationException("Insert rejected"))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        collector.flush();
+        collector.flush();
+        collector.flush();
+
+        ArgumentCaptor<McpUsageDailyStatPO> stats = ArgumentCaptor.forClass(McpUsageDailyStatPO.class);
+        verify(dailyStatDAO, times(2)).save(stats.capture());
+        assertThat(stats.getAllValues()).allSatisfy(row -> {
+            assertThat(row.getTotalCalls()).isOne();
+            assertThat(row.getFailedCalls()).isOne();
+            assertThat(row.getTotalDurationMs()).isEqualTo(50L);
+        });
+        verify(logDAO).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("Should apply a retained delta to the row inserted by another collector")
+    void shouldUpdateCompetingInsertOnRetry() {
+        collector.record("svc-1", "tools/call", "execute_sql", null, null, null, true, 45L, null);
+        when(dailyStatDAO.incrementStat(eq("svc-1"), eq("execute_sql"), anyString(),
+            eq(1L), eq(1L), eq(0L), eq(45L), eq(45L))).thenReturn(0, 1);
+        when(dailyStatDAO.save(any(McpUsageDailyStatPO.class)))
+            .thenThrow(new DataIntegrityViolationException("Duplicate daily stat"));
+
+        collector.flush();
+        collector.flush();
+        collector.flush();
+
+        verify(dailyStatDAO, times(2)).incrementStat(eq("svc-1"), eq("execute_sql"), anyString(),
+            eq(1L), eq(1L), eq(0L), eq(45L), eq(45L));
+        verify(dailyStatDAO).save(any(McpUsageDailyStatPO.class));
+        verify(logDAO).saveAll(any());
     }
 
     @Test

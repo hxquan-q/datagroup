@@ -5,6 +5,7 @@ import com.dati.mcp.repository.dao.McpUsageDailyStatDAO;
 import com.dati.mcp.repository.po.McpInvocationLogPO;
 import com.dati.mcp.repository.po.McpUsageDailyStatPO;
 import com.dati.mcp.server.pojo.McpUsageStatsVO;
+import com.dati.permission.domain.model.Permission;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,10 +24,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -47,6 +51,15 @@ class McpUsageServiceTest {
     @BeforeEach
     void setUp() {
         usageService = new McpUsageService(logDAO, dailyStatDAO, 15, permissionService);
+    }
+
+    @Test
+    @DisplayName("Should require service view permission before reading usage statistics")
+    void shouldCheckPermissionBeforeReadingStats() {
+        var denied = new SecurityException("Access denied");
+        doThrow(denied).when(permissionService).requireMcpService("svc-1", Permission.VIEW);
+        assertThatThrownBy(() -> usageService.getUsageStats("svc-1", 15)).isSameAs(denied);
+        verifyNoInteractions(dailyStatDAO);
     }
 
     @Test

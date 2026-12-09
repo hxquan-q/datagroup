@@ -242,15 +242,7 @@ public class McpUsageCollector {
                     newRow.setFailedCalls(delta.failed());
                     newRow.setTotalDurationMs(delta.duration());
                     newRow.setMaxDurationMs(delta.maxDuration());
-                    try {
-                        dailyStatDAO.save(newRow);
-                    } catch (Exception ex) {
-                        // In case of concurrent insert race, fallback to increment
-                        dailyStatDAO.incrementStat(
-                            key.serviceId(), key.toolName(), key.statDate(),
-                            delta.total(), delta.success(), delta.failed(), delta.duration(), delta.maxDuration()
-                        );
-                    }
+                    dailyStatDAO.save(newRow);
                 }
                 if (stale) {
                     accumulators.remove(key, accumulator);
