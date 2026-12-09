@@ -1,13 +1,17 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.common.template.PreparedSql.ParameterUse;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.server.pojo.BatchExecution;
+import com.dati.mcp.server.pojo.MetricExecution;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.TableListData;
 import com.dati.mcp.server.pojo.ToolTestData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -61,6 +65,22 @@ class ToolResultCacheTest {
         assertEquals(2, cache.stats().get("metricHistorical").missCount());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"_date", "_now"})
+    void clockDependentMetricResultsAreNotReused(String clockInput) {
+        var args = Map.<String, Object>of("metric", "clock_metric", "arguments", Map.of("end_time", "2020-01-01"));
+        var calls = new AtomicInteger();
+        Supplier<ToolTestData> read = () -> new MetricExecution(null, Map.of(), List.of(),
+            new SqlExecution("select 1", List.of(StatementResult.select(
+                List.of("value"), List.of(List.of(calls.incrementAndGet())), false)), null,
+                Map.of(clockInput, ParameterUse.VALUE)));
+        var earlier = run("svc", "u1", McpToolType.QUERY_METRIC, args, read);
+        var later = run("svc", "u1", McpToolType.QUERY_METRIC, args, read);
+        assertNotSame(earlier, later);
+        assertEquals(2, calls.get());
+        assertEquals(0, cache.stats().get("metricHistorical").hitCount());
+    }
+
     @Test
     void sqlNormalizationCannotCrossDataSourceOrPermissionScope() {
         var first = new ToolResultCache.Scope("svc", 1, "alice", "scope-a", Set.of("sub"), Set.of("ds1"));
@@ -88,6 +108,20 @@ class ToolResultCacheTest {
         cache.onDatasourceRefreshed(new com.dati.datasource.domain.service.DatasourceRefreshedEvent("ds1"));
         assertNotSame(second, selectResult(first, SQL_ARGS, 3));
         assertSame(originalUnrelated, selectResult(unrelated, SQL_ARGS, 3));
+    }
+
+    @Test
+    @DisplayName("Row permission changes evict every cached result")
+    void rowPermissionChangeEvictsEverything() {
+        var first = new ToolResultCache.Scope("svc1", 1, "alice", "scope-a", Set.of("sub1"), Set.of("ds1"));
+        var other = new ToolResultCache.Scope("svc2", 1, "bob", "scope-b", Set.of("sub2"), Set.of("ds2"));
+        var original = selectResult(first, SQL_ARGS, 1);
+        var originalOther = selectResult(other, SQL_ARGS, 1);
+
+        cache.onRowPermissionChanged(new com.dati.permission.domain.model.RowPermissionChangedEvent());
+
+        assertNotSame(original, selectResult(first, SQL_ARGS, 2));
+        assertNotSame(originalOther, selectResult(other, SQL_ARGS, 2));
     }
 
     private ToolTestData selectResult(ToolResultCache.Scope scope, Map<String, Object> arguments, int value) {

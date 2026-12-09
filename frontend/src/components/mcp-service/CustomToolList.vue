@@ -4,11 +4,13 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { Coins as Coin } from "@lucide/vue";
-import { Pencil, Plus, Search, Trash2 } from "@lucide/vue";
+import { Pencil, Plus, Trash2 } from "@lucide/vue";
 import type { McpToolVO } from "~/api/mcp-tool";
 import { updateTool, deleteCustomTool } from "~/api/mcp-tool";
 import { notifyError } from "~/api/http";
-import { useQueryState } from "~/composables/useWorkspaceRoute";
+import McpDraftToolFilterBar from "./McpDraftToolFilterBar.vue";
+import McpDraftToolNoMatches from "./McpDraftToolNoMatches.vue";
+import { useDraftToolFilters } from "./mcp-draft-tool-filter";
 import { getDataScope } from "~/api/mcp-service";
 import McpToolCatalogCard from "./McpToolCatalogCard.vue";
 import McpToolCardActions from "./McpToolCardActions.vue";
@@ -23,7 +25,7 @@ const router = useRouter();
 const props = defineProps<{ tools: McpToolVO[]; serviceId: string; editable: boolean }>();
 const emit = defineEmits<{ (e: "refresh"): void }>();
 
-const { q: searchQuery } = useQueryState("tool", { q: "" });
+const { search, activation, isFiltered, filteredTools } = useDraftToolFilters(() => props.tools);
 const dsNameMap = ref<Record<string, string>>({});
 const testVisible = ref(false);
 const testingTool = ref<McpToolVO | null>(null);
@@ -50,17 +52,6 @@ onMounted(async () => {
   } catch {
     // Display names only; without them the tool card shows the raw data source ID.
   }
-});
-
-const filteredTools = computed(() => {
-  const q = searchQuery.value.toLowerCase();
-  if (!q) return props.tools;
-  return props.tools.filter(
-    (t) =>
-      t.name.toLowerCase().includes(q) ||
-      (t.title || "").toLowerCase().includes(q) ||
-      (t.description || "").toLowerCase().includes(q),
-  );
 });
 
 const handleToggle = async (tool: McpToolVO) => {
@@ -106,21 +97,12 @@ const handleDelete = async (tool: McpToolVO) => {
 <template>
   <div class="flex flex-col gap-3">
     <ConsoleToolbar>
-      <div class="toolbar-fields">
-        <el-input
-          v-model="searchQuery"
-          :placeholder="t('mcpService.tool.searchPlaceholder')"
-          clearable
-          class="search-input"
-          :prefix-icon="Search"
-        />
-        <span class="text-xs text-[var(--ep-text-color-secondary)]">
-          {{ t("mcpService.tool.totalCount", { count: props.tools.length }) }}
-          <template v-if="searchQuery"
-            >，{{ t("mcpService.tool.matchCount", { count: filteredTools.length }) }}</template
-          >
-        </span>
-      </div>
+      <McpDraftToolFilterBar
+        v-model:search="search"
+        v-model:activation="activation"
+        :matches="filteredTools.length"
+        :total="tools.length"
+      />
       <template v-if="editable" #actions>
         <el-button :icon="Plus" @click="openEditor('new')">
           {{ t("mcpService.tool.addCustom") }}
@@ -128,10 +110,7 @@ const handleDelete = async (tool: McpToolVO) => {
       </template>
     </ConsoleToolbar>
 
-    <el-empty
-      v-if="filteredTools.length === 0 && searchQuery"
-      :description="t('mcpService.tool.emptySearch')"
-    />
+    <McpDraftToolNoMatches v-if="isFiltered && filteredTools.length === 0" />
     <el-empty
       v-else-if="filteredTools.length === 0"
       :description="t('mcpService.tool.emptyCustom')"
@@ -216,10 +195,3 @@ const handleDelete = async (tool: McpToolVO) => {
     />
   </div>
 </template>
-
-<style scoped>
-.search-input {
-  flex: 1 1 180px;
-  min-width: 0;
-}
-</style>

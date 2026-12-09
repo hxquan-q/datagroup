@@ -3,6 +3,9 @@ import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
+import McpDraftToolFilterBar from "./McpDraftToolFilterBar.vue";
+import McpDraftToolNoMatches from "./McpDraftToolNoMatches.vue";
+import { useDraftToolFilters } from "./mcp-draft-tool-filter";
 import type { McpToolVO, SqlPolicy } from "~/api/mcp-tool";
 import { notifyError } from "~/api/http";
 import { updateTool } from "~/api/mcp-tool";
@@ -32,10 +35,15 @@ const GROUP_ORDER = [
   { key: "write", types: ["UPDATE_TABLE_INFO", "UPDATE_COLUMN_INFO", "UPSERT_TERM"] },
 ];
 
+const { search, activation, isFiltered, filteredTools } = useDraftToolFilters(
+  () => props.tools,
+  (tool) => toolTypeLabel(tool.tool_type),
+);
+
 const groupedTools = computed(() =>
   GROUP_ORDER.map((group) => ({
     key: group.key,
-    tools: props.tools.filter((tool) => group.types.includes(tool.tool_type)),
+    tools: filteredTools.value.filter((tool) => group.types.includes(tool.tool_type)),
   })).filter((group) => group.tools.length),
 );
 
@@ -162,14 +170,21 @@ const toolTypeLabel = (status: string) => {
 </script>
 
 <template>
-  <ConsoleToolbar class="mb-3">
-    <span class="text-xs text-[var(--ep-text-color-secondary)]">
-      {{ t("mcpService.tool.writeEnabledCount", { count: writeToolCount }) }}
-    </span>
+  <ConsoleToolbar class="mb-2">
+    <McpDraftToolFilterBar
+      v-model:search="search"
+      v-model:activation="activation"
+      :matches="filteredTools.length"
+      :total="tools.length"
+    />
     <template v-if="editable" #actions>
       <el-button @click="applyReadOnlyPreset">{{ t("mcpService.tool.readOnlyPreset") }}</el-button>
     </template>
   </ConsoleToolbar>
+  <p class="mb-3 text-xs text-[var(--ink-secondary)]">
+    {{ t("mcpService.tool.writeEnabledCount", { count: writeToolCount }) }}
+  </p>
+  <McpDraftToolNoMatches v-if="isFiltered && filteredTools.length === 0" />
 
   <PageSection
     v-for="group in groupedTools"

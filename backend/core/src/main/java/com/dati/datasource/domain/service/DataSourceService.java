@@ -21,6 +21,7 @@ import com.dati.db.Table;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.permission.domain.service.RowPolicyService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -45,18 +46,20 @@ public class DataSourceService {
     private final PermissionService permissionService;
     private final UserGroupService userGroupService;
     private final TableService tableService;
+    private final RowPolicyService rowPolicyService;
     private final ApplicationEventPublisher events;
 
     public DataSourceService(DataSourceDAO dataSourceDAO, TableInfoDAO tableInfoDAO,
                              JdbcMetaService jdbcMetaService, PermissionService permissionService,
                              UserGroupService userGroupService, TableService tableService,
-                             ApplicationEventPublisher events) {
+                             RowPolicyService rowPolicyService, ApplicationEventPublisher events) {
         this.dataSourceDAO = dataSourceDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.jdbcMetaService = jdbcMetaService;
         this.permissionService = permissionService;
         this.userGroupService = userGroupService;
         this.tableService = tableService;
+        this.rowPolicyService = rowPolicyService;
         this.events = events;
     }
 
@@ -216,6 +219,7 @@ public class DataSourceService {
 
         dataSourceDAO.deleteById(id);
         permissionService.onResourceDeleted(ResourceType.DATA_SOURCE, id);
+        rowPolicyService.onDataSourceDeleted(id);
         events.publishEvent(new DatasourceRefreshedEvent(id));
     }
 

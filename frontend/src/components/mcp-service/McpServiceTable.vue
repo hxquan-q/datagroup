@@ -34,7 +34,12 @@ const columns = computed(() => getMcpListColumns(width.value));
     <ul v-if="mobile" class="min-w-0" :aria-label="t('mcpService.title')">
       <li v-for="service in data" :key="service.id" class="mcp-mobile-row">
         <div class="min-w-0">
-          <ListIdentityCell :label="service.name" :identifier="service.code" :to="to(service.id)" />
+          <ListIdentityCell
+            class="mcp-directory-identity"
+            :label="service.name"
+            :identifier="service.code"
+            :to="to(service.id)"
+          />
           <div class="mcp-mobile-meta">
             <McpDirectoryStatus :status="service.status" :version="service.active_version_number" />
             <span v-if="service.tool_count != null">{{
@@ -55,18 +60,20 @@ const columns = computed(() => getMcpListColumns(width.value));
         <McpDirectoryActions
           v-if="manageable"
           :name="service.name"
-          :destination="to(service.id)"
-          :manageable="manageable"
           @authorize="emit('authorize', service)"
           @delete="emit('delete', service)"
         />
       </li>
     </ul>
     <el-table v-else :data="data" row-key="id" class="console-list-table w-full">
-      <!-- @vue-generic {McpServiceVO} -->
       <el-table-column :label="t('mcpService.serviceName')" min-width="210">
         <template #default="{ row }">
-          <ListIdentityCell :label="row.name" :identifier="row.code" :to="to(row.id)" />
+          <ListIdentityCell
+            class="mcp-directory-identity"
+            :label="row.name"
+            :identifier="row.code"
+            :to="to(row.id)"
+          />
         </template>
       </el-table-column>
       <el-table-column :label="t('mcpService.status.label')" min-width="130">
@@ -105,7 +112,6 @@ const columns = computed(() => getMcpListColumns(width.value));
       <el-table-column v-if="columns.showMetadata" :label="t('common.updatedAt')" min-width="155">
         <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
       </el-table-column>
-      <!-- @vue-generic {McpServiceVO} -->
       <el-table-column
         v-if="manageable"
         class-name="console-action-column"
@@ -117,8 +123,6 @@ const columns = computed(() => getMcpListColumns(width.value));
         <template #default="{ row }">
           <McpDirectoryActions
             :name="row.name"
-            :destination="to(row.id)"
-            :manageable="manageable"
             @authorize="emit('authorize', row)"
             @delete="emit('delete', row)"
           />
@@ -142,6 +146,19 @@ const columns = computed(() => getMcpListColumns(width.value));
 }
 .mcp-mobile-row :deep(.identity-link) {
   font-weight: 600;
+}
+.mcp-directory-identity :deep(.identity-link:focus-visible) {
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--focus-ring);
+}
+.mcp-directory-identity :deep(.identity-link),
+.mcp-directory-identity :deep(.identity-meta > .font-mono) {
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+.mcp-directory-identity :deep(.identity-meta > .copy-button) {
+  flex-shrink: 0;
 }
 .mcp-mobile-row :deep(.copy-button) {
   min-width: 28px;

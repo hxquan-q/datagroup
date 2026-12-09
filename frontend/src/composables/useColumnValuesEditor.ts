@@ -1,4 +1,12 @@
-import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  reactive,
+  ref,
+  watch,
+  type ComponentPublicInstance,
+} from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { InputInstance } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -9,14 +17,14 @@ import {
   type ColumnValueVO,
   type TableColumnVO,
 } from "~/api/column";
-import { notifyError } from "~/api/http";
+import { normalizeError, notifyError, resolveErrorMessage } from "~/api/error";
 import { useSystemStore } from "~/stores/system";
 
 export type EditableColumnValue = ColumnValueVO & {
   _isDraft?: boolean;
 };
 
-/** 字段取值弹窗的编辑状态：分页加载、草稿行、同义词、抽取与保存。 */
+/** Editable column values, synonyms and drafts for the active table and column. */
 export function useColumnValuesEditor(datasourceId: () => string, tableId: () => string) {
   const { t } = useI18n();
   const systemStore = useSystemStore();
@@ -25,6 +33,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   const valuesDialogVisible = ref(false);
   const columnValues = ref<EditableColumnValue[]>([]);
   const valuesLoading = ref(false);
+  const valuesLoadError = ref<string>();
   const valueSearchKeyword = ref("");
   const valuesPage = ref(1);
   const valuesPageSize = ref(10);
@@ -37,10 +46,20 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   // 抽取确认弹框
   const extractDialogVisible = ref(false);
   const draftValue = ref<EditableColumnValue | null>(null);
-  const extractingValues = ref(false);
-  const savingValues = ref(false);
-  const valuesQuerySeq = ref(0);
-  const searchDebounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
+  const pendingExtractions = reactive(new Set<string>());
+  const pendingSaves = reactive(new Set<string>());
+  const targetKey = (source: string, table: string, column: string) =>
+    JSON.stringify([source, table, column]);
+  const currentTarget = computed(() => {
+    const column = currentColumn.value?.id;
+    return column ? targetKey(datasourceId(), tableId(), column) : "";
+  });
+  const extractingValues = computed(() => pendingExtractions.has(currentTarget.value));
+  const savingValues = computed(() => pendingSaves.has(currentTarget.value));
+  let editorVersion = 0;
+  let activeValuesLookup: AbortController | undefined;
+  let searchDebounceTimer: ReturnType<typeof setTimeout> | undefined;
+  let searchPending = false;
   const draftValueInputRef = ref<InputInstance>();
   const setDraftValueInputRef = (el: Element | ComponentPublicInstance | null) => {
     draftValueInputRef.value = (el as InputInstance | null) ?? undefined;
@@ -68,7 +87,9 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     }
 
     rows.push(...createdValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
-    rows.push(...columnValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
+    if (!valuesLoadError.value) {
+      rows.push(...columnValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
+    }
     return rows;
   });
 
@@ -97,6 +118,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     valuesPage.value = 1;
     valuesPageSize.value = 10;
     valuesTotal.value = 0;
+    valuesLoadError.value = undefined;
     valueSearchKeyword.value = "";
     columnValues.value = [];
     draftValue.value = null;
@@ -105,25 +127,52 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     createdValues.value = [];
   };
 
-  const loadValues = async () => {
-    if (!currentColumn.value?.id) return;
+  const clearScheduledSearch = () => {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = undefined;
+  };
 
-    const queryId = ++valuesQuerySeq.value;
+  const cancelValuesLookup = () => {
+    const lookup = activeValuesLookup;
+    activeValuesLookup = undefined;
+    lookup?.abort();
+    valuesLoading.value = false;
+  };
+
+  const stopValueReads = () => {
+    clearScheduledSearch();
+    cancelValuesLookup();
+  };
+
+  const loadValues = async (openOnSuccess = false) => {
+    const column = currentColumn.value?.id;
+    if (!column || (!openOnSuccess && !valuesDialogVisible.value)) return;
+
+    clearScheduledSearch();
+    searchPending = false;
+    activeValuesLookup?.abort();
+    const lookup = new AbortController();
+    activeValuesLookup = lookup;
+    const source = datasourceId();
+    const table = tableId();
+    const page = valuesPage.value;
+    const size = valuesPageSize.value;
+    const keyword = valueSearchKeyword.value || undefined;
+    const isCurrentLookup = () =>
+      activeValuesLookup === lookup &&
+      datasourceId() === source &&
+      tableId() === table &&
+      currentColumn.value?.id === column;
+
     valuesLoading.value = true;
     try {
-      const resp = await getColumnValues(
-        datasourceId(),
-        tableId(),
-        currentColumn.value.id,
-        valuesPage.value,
-        valuesPageSize.value,
-        valueSearchKeyword.value || undefined,
-      );
-      if (queryId !== valuesQuerySeq.value) return;
+      const resp = await getColumnValues(source, table, column, page, size, keyword, lookup.signal);
+      if (!isCurrentLookup()) return;
 
+      valuesLoadError.value = undefined;
       valuesTotal.value = resp.total ?? 0;
-      valuesPage.value = resp.page ?? valuesPage.value;
-      valuesPageSize.value = resp.size ?? valuesPageSize.value;
+      valuesPage.value = resp.page ?? page;
+      valuesPageSize.value = resp.size ?? size;
 
       columnValues.value = (resp.data || [])
         .filter((item) => !pendingDeletedIds.value.has(item.id))
@@ -132,16 +181,50 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
           return cloneEditableValue(dirty ?? item);
         });
 
-      valuesDialogVisible.value = true;
+      if (openOnSuccess) valuesDialogVisible.value = true;
     } catch (error) {
+      if (!isCurrentLookup()) return;
+      const apiError = normalizeError(error);
+      if (apiError.kind === "canceled" || apiError.handled) return;
       console.error("Failed to load column values:", error);
-      notifyError(error, t("common.loadFailed"));
+      if (openOnSuccess) {
+        notifyError(apiError, t("common.loadFailed"));
+      } else {
+        valuesLoadError.value = resolveErrorMessage(apiError, t("common.loadFailed"));
+      }
     } finally {
-      if (queryId === valuesQuerySeq.value) {
+      if (activeValuesLookup === lookup) {
+        activeValuesLookup = undefined;
         valuesLoading.value = false;
       }
     }
   };
+
+  function retryValueLookup() {
+    if (!valuesLoadError.value || valuesLoading.value || hasDraftRow.value) return;
+    if (searchPending) valuesPage.value = 1;
+    void loadValues();
+  }
+
+  function captureValuesSession() {
+    const column = currentColumn.value?.id;
+    if (!valuesDialogVisible.value || !column) return;
+    const source = datasourceId();
+    const table = tableId();
+    const version = editorVersion;
+    return {
+      source,
+      table,
+      column,
+      key: targetKey(source, table, column),
+      isCurrent: () =>
+        valuesDialogVisible.value &&
+        editorVersion === version &&
+        datasourceId() === source &&
+        tableId() === table &&
+        currentColumn.value?.id === column,
+    };
+  }
 
   // ========== 值抽取相关 ==========
 
@@ -157,39 +240,43 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
 
   const handleConfirmExtract = async (overwrite: boolean) => {
     extractDialogVisible.value = false;
+    const session = captureValuesSession();
+    if (!session || pendingExtractions.has(session.key)) return;
 
-    if (!currentColumn.value?.id) return;
+    pendingExtractions.add(session.key);
+    try {
+      if (overwrite) {
+        try {
+          await ElMessageBox.confirm(t("column.extractOverwriteConfirm"), t("common.warning"), {
+            type: "warning",
+            autofocus: false,
+            confirmButtonText: t("common.confirm"),
+            cancelButtonText: t("common.cancel"),
+          });
+        } catch {
+          return;
+        }
+      }
 
-    // 覆盖操作需要二次确认
-    if (overwrite) {
-      try {
-        await ElMessageBox.confirm(t("column.extractOverwriteConfirm"), t("common.warning"), {
-          type: "warning",
-        });
-      } catch {
+      if (!session.isCurrent()) return;
+      if (hasUnsavedValueChanges.value) {
+        ElMessage.warning(t("column.saveBeforeExtract"));
         return;
       }
-    }
-
-    try {
-      extractingValues.value = true;
-      await extractColumnValues(datasourceId(), tableId(), currentColumn.value.id, overwrite);
-      ElMessage.success(t("column.extractSuccess"));
-      valuesPage.value = 1;
-      await loadValues();
+      await extractColumnValues(session.source, session.table, session.column, overwrite);
+      if (session.isCurrent()) {
+        ElMessage.success(t("column.extractSuccess"));
+        valuesPage.value = 1;
+        await loadValues();
+      }
     } catch (error) {
-      console.error("Failed to extract column values:", error);
-      notifyError(error, t("column.extractFailed"));
+      if (session.isCurrent()) {
+        console.error("Failed to extract column values:", error);
+        notifyError(error, t("column.extractFailed"));
+      }
     } finally {
-      extractingValues.value = false;
+      pendingExtractions.delete(session.key);
     }
-  };
-
-  const handleOpenValuesDialog = async () => {
-    if (!currentColumn.value?.id) return;
-
-    resetValueDialogState();
-    await loadValues();
   };
 
   // ========== 值列表管理 ==========
@@ -229,6 +316,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const handleAddDraftValue = () => {
+    if (savingValues.value) return;
     if (draftValue.value) {
       focusDraftValueInput();
       return;
@@ -246,6 +334,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const handleConfirmDraftValue = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     if (!row._isDraft) return;
 
     const validationError = validateColumnValue(row.value, row);
@@ -268,6 +357,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const handleDeleteValue = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     if (row._isDraft) {
       handleCancelDraftValue();
       return;
@@ -287,6 +377,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
 
   // 同义词编辑
   const handleSynonymConfirm = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     const normalizedInput = row._synonymInput?.trim() ?? "";
     if (!normalizedInput) {
       row._editing = false;
@@ -320,43 +411,52 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const showSynonymInput = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     row._editing = true;
     row._synonymInput = "";
   };
 
   const removeSynonym = (row: EditableColumnValue, syn: string) => {
+    if (savingValues.value) return;
     if (!row.synonyms) return;
     row.synonyms = row.synonyms.filter((s) => s !== syn);
     markDirtyValue(row);
   };
 
   const handleSaveValues = async () => {
-    if (!currentColumn.value?.id || savingValues.value) return;
+    const session = captureValuesSession();
+    if (!session || pendingSaves.has(session.key)) return;
     if (hasDraftRow.value) {
       ElMessage.warning(t("column.finishDraftBeforeSave"));
       focusDraftValueInput();
       return;
     }
 
+    const changedValues = [...dirtyValueMap.value.values(), ...createdValues.value].map(
+      cloneEditableValue,
+    );
+    const deletedIds = [...pendingDeletedIds.value];
+    pendingSaves.add(session.key);
     try {
-      savingValues.value = true;
-      const changedValues = [...Array.from(dirtyValueMap.value.values()), ...createdValues.value];
       await saveColumnValues(
-        datasourceId(),
-        tableId(),
-        currentColumn.value.id,
+        session.source,
+        session.table,
+        session.column,
         changedValues,
-        Array.from(pendingDeletedIds.value),
+        deletedIds,
       );
-
-      ElMessage.success(t("common.saveSuccess"));
-      valuesDialogVisible.value = false;
-      resetValueDialogState();
+      if (session.isCurrent()) {
+        ElMessage.success(t("common.saveSuccess"));
+        valuesDialogVisible.value = false;
+        resetValueDialogState();
+      }
     } catch (error) {
-      console.error("Failed to save column values:", error);
-      notifyError(error, t("common.operationFailed"));
+      if (session.isCurrent()) {
+        console.error("Failed to save column values:", error);
+        notifyError(error, t("common.operationFailed"));
+      }
     } finally {
-      savingValues.value = false;
+      pendingSaves.delete(session.key);
     }
   };
 
@@ -366,7 +466,8 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
       focusDraftValueInput();
       return;
     }
-    valuesPage.value = nextPage;
+    // The pending filter starts at page one, regardless of the previous result set's pager.
+    valuesPage.value = searchPending ? 1 : nextPage;
     await loadValues();
   };
 
@@ -381,34 +482,67 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     await loadValues();
   };
 
-  watch(valueSearchKeyword, () => {
+  watch([valueSearchKeyword, hasDraftRow], ([keyword, drafting], [previousKeyword]) => {
     if (!valuesDialogVisible.value) return;
-    if (searchDebounceTimer.value) {
-      clearTimeout(searchDebounceTimer.value);
+    if (keyword !== previousKeyword) {
+      stopValueReads();
+      searchPending = true;
     }
-    searchDebounceTimer.value = setTimeout(() => {
-      if (hasDraftRow.value) return;
+    if (drafting) {
+      clearScheduledSearch();
+      return;
+    }
+    if (!searchPending) return;
+
+    clearScheduledSearch();
+    searchDebounceTimer = setTimeout(() => {
+      searchDebounceTimer = undefined;
+      if (!valuesDialogVisible.value || hasDraftRow.value || !searchPending) return;
       valuesPage.value = 1;
-      loadValues();
+      void loadValues();
     }, 300);
   });
 
+  watch(
+    valuesDialogVisible,
+    (visible) => {
+      if (!visible) {
+        editorVersion++;
+        searchPending = false;
+        stopValueReads();
+        extractDialogVisible.value = false;
+      }
+    },
+    { flush: "sync" },
+  );
+
+  watch([datasourceId, tableId], () => {
+    stopValueReads();
+    valuesDialogVisible.value = false;
+    extractDialogVisible.value = false;
+  });
+
   onBeforeUnmount(() => {
-    if (searchDebounceTimer.value) {
-      clearTimeout(searchDebounceTimer.value);
-      searchDebounceTimer.value = null;
-    }
+    editorVersion++;
+    stopValueReads();
   });
 
   async function open(column: TableColumnVO) {
+    if (!column.id) return;
+    editorVersion++;
+    stopValueReads();
+    valuesDialogVisible.value = false;
     currentColumn.value = { ...column, aliases: column.aliases || [] };
-    await handleOpenValuesDialog();
+    resetValueDialogState();
+    await loadValues(true);
   }
 
   return {
     currentColumn,
     valuesDialogVisible,
     valuesLoading,
+    valuesLoadError,
+    retryValueLookup,
     valueSearchKeyword,
     valuesPage,
     valuesPageSize,
@@ -420,6 +554,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     sampleLimit: computed(() => systemStore.columnValueSampleLimit),
     tableMaxHeight,
     hasDraftRow,
+    hasUnsavedValueChanges,
     displayedColumnValues,
     setDraftValueInputRef,
     open,

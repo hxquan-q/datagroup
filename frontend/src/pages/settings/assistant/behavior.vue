@@ -238,7 +238,7 @@ async function saveBehavior() {
               }}</label>
               <p
                 id="assistant-commands-help"
-                class="m-0 mt-0.5 text-sm leading-snug text-[var(--ep-text-color-secondary)]"
+                class="m-0 mt-0.5 text-body leading-snug text-[var(--ep-text-color-secondary)]"
               >
                 {{ settingsT("commandsHelp") }}
               </p>
@@ -257,7 +257,7 @@ async function saveBehavior() {
               }}</label>
               <p
                 id="assistant-mcp-help"
-                class="m-0 mt-0.5 text-sm leading-snug text-[var(--ep-text-color-secondary)]"
+                class="m-0 mt-0.5 text-body leading-snug text-[var(--ep-text-color-secondary)]"
               >
                 {{ settingsT("governedMcpHelp") }}
               </p>

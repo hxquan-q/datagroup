@@ -17,6 +17,12 @@ public final class SemanticMetricSearch {
 
     public static List<SemanticCatalog.SemanticMetric> search(List<McpServiceSnapshot.MetricDraft> metrics,
                                                               List<String> rawKeywords, int maxResults) {
+        return search(metrics, rawKeywords, maxResults, true);
+    }
+
+    public static List<SemanticCatalog.SemanticMetric> search(List<McpServiceSnapshot.MetricDraft> metrics,
+                                                              List<String> rawKeywords, int maxResults,
+                                                              boolean metricQueryAvailable) {
         List<String> keywords = rawKeywords == null ? List.of() : rawKeywords.stream()
             .map(keyword -> keyword == null ? "" : keyword.toLowerCase(Locale.ROOT).trim())
             .filter(keyword -> !keyword.isEmpty())
@@ -25,7 +31,7 @@ public final class SemanticMetricSearch {
             .filter(metric -> keywords.isEmpty() || keywords.stream().anyMatch(keyword -> matches(metric, keyword)))
             .sorted(Comparator.comparing(McpServiceSnapshot.MetricDraft::code))
             .limit(maxResults)
-            .map(SemanticMetricSearch::toSemanticMetric)
+            .map(metric -> toSemanticMetric(metric, metricQueryAvailable))
             .toList();
     }
 
@@ -40,11 +46,12 @@ public final class SemanticMetricSearch {
         return value != null && value.toLowerCase(Locale.ROOT).contains(keyword);
     }
 
-    private static SemanticCatalog.SemanticMetric toSemanticMetric(McpServiceSnapshot.MetricDraft metric) {
+    private static SemanticCatalog.SemanticMetric toSemanticMetric(McpServiceSnapshot.MetricDraft metric,
+                                                                    boolean metricQueryAvailable) {
         return new SemanticCatalog.SemanticMetric(
             metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.description(),
             metric.aliases(), metric.owner(), metric.grain(), metric.timeField(), metric.timeZone(),
-            metric.allowedDimensions(), metric.parameters(), metric.revision(), callExample(metric));
+            metric.allowedDimensions(), metric.parameters(), metric.revision(), metricQueryAvailable ? callExample(metric) : null);
     }
 
     private static SemanticCatalog.MetricCallExample callExample(McpServiceSnapshot.MetricDraft metric) {

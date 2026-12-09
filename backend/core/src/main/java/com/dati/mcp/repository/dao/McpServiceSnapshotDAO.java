@@ -12,7 +12,9 @@ public interface McpServiceSnapshotDAO extends JpaRepository<McpServiceSnapshotP
 
     List<McpServiceSnapshotPO> findAllByServiceIdOrderByVersionNumberDesc(String serviceId);
 
-    Optional<McpServiceSnapshotPO> findByServiceIdAndVersionNumber(String serviceId, Integer versionNumber);
+    List<McpServiceSnapshotPO> findTop2ByServiceIdAndVersionNumber(String serviceId, Integer versionNumber);
+
+    Optional<McpServiceSnapshotPO> findByIdAndServiceIdAndVersionNumber(String id, String serviceId, Integer versionNumber);
 
     @Query("SELECT MAX(s.versionNumber) FROM McpServiceSnapshotPO s WHERE s.serviceId = :serviceId")
     Integer findMaxVersionNumberByServiceId(@Param("serviceId") String serviceId);

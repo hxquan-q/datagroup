@@ -49,7 +49,7 @@ public class SearchSemanticsExecutor implements ToolExecutor {
     public ToolTestData execute(ToolExecutionContext ctx) {
         SearchSemanticsArgs args = ctx.args(SearchSemanticsArgs.class);
         List<SemanticCatalog.SemanticMetric> metrics = SemanticMetricSearch.search(
-            ctx.metrics(), args.keywords(), MAX_RESULTS);
+            ctx.metrics(), args.keywords(), MAX_RESULTS, ctx.metricQueryAvailable());
         List<DataSourceDef> matchedTables = searchMatchedTables(ctx, args.keywords());
         List<McpServiceSnapshot.TableRelationDraft> relations = ctx.relations().stream()
             .filter(relation -> TableRelationSearch.relevant(relation, args.keywords(), matchedTables))

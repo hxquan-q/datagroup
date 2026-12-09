@@ -4,7 +4,7 @@ import { useMediaQuery } from "@vueuse/core";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
 import { ArrowUpRight, Plus, RefreshCw } from "@lucide/vue";
 import { allPages, notifyError } from "~/api/http";
 import {
@@ -26,6 +26,8 @@ import { useConcepts } from "~/components/subject/useConcepts";
 import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
+import { Skeleton } from "~/components/ui/skeleton";
+import { confirm } from "~/composables/confirm";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
@@ -175,15 +177,14 @@ function saved(_id: string, conceptId: string) {
 }
 async function remove(kind: "concept" | "relation", id: string) {
   const subjectId = props.subjectId;
-  const confirm = await ElMessageBox.confirm(
-    t(kind === "concept" ? "ontology.deleteConceptConfirm" : "ontology.deleteRelationConfirm"),
-    t("common.delete"),
-    { type: "warning" },
-  ).then(
-    () => true,
-    () => false,
-  );
-  if (!confirm) return;
+  const confirmed = await confirm({
+    title: t(
+      kind === "concept" ? "ontology.deleteConceptConfirm" : "ontology.deleteRelationConfirm",
+    ),
+    confirmText: t("common.delete"),
+    tone: "danger",
+  });
+  if (!confirmed) return;
   try {
     await (kind === "concept" ? deleteConcept : deleteConceptRelation)(subjectId, id);
     ElMessage.success(t("common.deleteSuccess"));
@@ -219,7 +220,9 @@ async function remove(kind: "concept" | "relation", id: string) {
       <div v-if="failed" role="status" class="text-[var(--ink-secondary)]">
         {{ t("ontology.loadFailed") }}
       </div>
-      <el-skeleton v-if="loading && !concepts.length" :rows="4" animated />
+      <div v-if="loading && !concepts.length" class="flex flex-col gap-3" aria-busy="true">
+        <Skeleton v-for="row in 4" :key="row" class="h-4 w-full" />
+      </div>
       <Empty v-else-if="!concepts.length" class="py-6">
         <EmptyHeader>
           <EmptyDescription>{{ t("ontology.empty") }}</EmptyDescription>
@@ -228,11 +231,12 @@ async function remove(kind: "concept" | "relation", id: string) {
 
       <template v-else>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <el-radio-group v-model="view" size="small" :aria-label="t('ontology.title')">
-            <el-radio-button v-for="tab in tabs" :key="tab.key" :value="tab.key">
-              {{ tab.label }}
-            </el-radio-button>
-          </el-radio-group>
+          <SegmentedTabs
+            v-model="view"
+            :tabs="tabs"
+            class="concept-view-tabs"
+            :aria-label="t('ontology.title')"
+          />
           <div v-if="view === 'graph' && desktop && focus" class="flex items-center gap-2">
             <el-button link @click="focus = ''">{{ t("ontology.resetFocus") }}</el-button>
             <el-button link type="primary" @click="choose(focus)">{{
@@ -273,9 +277,7 @@ async function remove(kind: "concept" | "relation", id: string) {
                     @click="choose(item.id)"
                   >
                     <span class="truncate" :title="item.name">{{ item.name }}</span>
-                    <code class="truncate text-xs text-[var(--ink-secondary)]" :title="item.code">{{
-                      item.code
-                    }}</code>
+                    <span class="concept-item-code" :title="item.code">{{ item.code }}</span>
                   </button>
                 </li>
               </ul>
@@ -402,10 +404,14 @@ async function remove(kind: "concept" | "relation", id: string) {
                         query: { ...route.query, table_relation: item.table_relation_id },
                       }"
                     >
-                      <ArrowUpRight :size="14" class="shrink-0" /><span
-                        class="break-all font-mono"
-                        >{{ physicalRelationName(item.table_relation_id) }}</span
-                      >
+                      <ArrowUpRight
+                        :size="16"
+                        :stroke-width="1.75"
+                        aria-hidden="true"
+                        class="shrink-0"
+                      /><span class="break-all font-mono">{{
+                        physicalRelationName(item.table_relation_id)
+                      }}</span>
                     </RouterLink>
                   </div>
                   <div class="entity-actions">
@@ -452,6 +458,9 @@ async function remove(kind: "concept" | "relation", id: string) {
 <style scoped>
 .ontology-workbench {
   container-type: inline-size;
+}
+.concept-view-tabs {
+  width: auto;
 }
 .concept-detail :deep(.page-section-title) {
   overflow-wrap: anywhere;
@@ -520,6 +529,20 @@ async function remove(kind: "concept" | "relation", id: string) {
   background: var(--ep-color-primary-light-9);
   font-weight: 600;
 }
+/* Drawn inside the item, so the scrolling list does not clip the focus ring. */
+.concept-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.concept-item-code {
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-support);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .concept-item[aria-current="true"],
 .concept-link {
   color: var(--ep-color-primary);
@@ -534,5 +557,6 @@ async function remove(kind: "concept" | "relation", id: string) {
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);
   background: var(--surface-default);
+  color: var(--ink-primary);
 }
 </style>

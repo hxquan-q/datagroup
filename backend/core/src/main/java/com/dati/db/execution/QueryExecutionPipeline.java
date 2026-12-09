@@ -5,9 +5,12 @@ import com.dati.datasource.domain.model.DataSource;
 import com.dati.db.DbType;
 import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
+import com.dati.db.JdbcFailures;
 import com.dati.db.analysis.SqlAnalysisResult;
+import com.dati.db.rewrite.SqlPlaceholderCounter;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.service.ExplainGuardrail;
+import com.dati.mcp.domain.service.RowPolicyEnforcer;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.server.pojo.StatementResult;
 import net.sf.jsqlparser.statement.select.Select;
@@ -31,13 +34,15 @@ public class QueryExecutionPipeline {
     private final int timeoutSeconds;
     private final long maxScanRows;
     private final QueryTableRules tableRules;
+    private final RowPolicyEnforcer rowPolicies;
 
     public QueryExecutionPipeline(
         @Value("${dati.query-guardrails.max-rows:500}") int maxRows,
         @Value("${dati.query-guardrails.max-result-bytes:2097152}") int maxBytes,
         @Value("${dati.query-guardrails.timeout-seconds:15}") int timeoutSeconds,
         @Value("${dati.query-guardrails.max-scan-rows:500000}") long maxScanRows,
-        QueryTableRules tableRules
+        QueryTableRules tableRules,
+        RowPolicyEnforcer rowPolicies
     ) {
         if (maxRows < 1 || maxRows == Integer.MAX_VALUE || maxBytes < 1 || timeoutSeconds < 1 || maxScanRows < 1) {
             throw new IllegalArgumentException("Invalid query guardrail configuration");
@@ -47,6 +52,7 @@ public class QueryExecutionPipeline {
         this.timeoutSeconds = timeoutSeconds;
         this.maxScanRows = maxScanRows;
         this.tableRules = tableRules;
+        this.rowPolicies = rowPolicies;
     }
 
     public static SqlAnalysisResult validateReadOnlySql(String sql) {
@@ -85,12 +91,17 @@ public class QueryExecutionPipeline {
             McpAuditTrail.blocked("BLOCKED_TIME_WINDOW", e.getMessage());
             throw e;
         }
+        String filteredSql = rowPolicies.enforce(sql, parsed.analysis(), source.getId(),
+            source.getDefaultSchema(), source.getType(), SqlPlaceholderCounter.count(sql));
+        if (!filteredSql.equals(sql)) {
+            parsed = QueryAst.parse(filteredSql);
+        }
         int rows = rowLimit(rowLimit);
         int seconds = timeout > 0 ? Math.min(timeout, timeoutSeconds) : timeoutSeconds;
         long scans = scanLimit <= 0 ? maxScanRows : Math.min(scanLimit, maxScanRows);
         var budget = new QueryResultBudget(maxBytes);
         var selects = parsed.statements().stream().map(Select.class::cast).toList();
-        try (var connection = HikariPoolManager.getQueryConnection(source.getId(), new JdbcConnector(source))) {
+        try (var connection = openReadOnlyConnection(source.getId(), new JdbcConnector(source))) {
             boolean postgres = source.getType() == DbType.POSTGRESQL;
             if (postgres) connection.setAutoCommit(false);
             for (Select select : selects) {
@@ -127,7 +138,19 @@ public class QueryExecutionPipeline {
                 McpAuditTrail.blocked("TIMEOUT", "Query exceeded its execution timeout");
                 throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR, "Query exceeded its execution timeout");
             }
+            if (JdbcFailures.isConnectionFailure(e)) {
+                throw new ToolExecuteException(ToolError.DATA_SOURCE_UNAVAILABLE);
+            }
             throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR, e.getMessage());
+        }
+    }
+
+    /** Opens a read-only session; acquisition failures are reported without exposing driver connection details. */
+    public static Connection openReadOnlyConnection(String sourceId, JdbcConnector connector) {
+        try {
+            return HikariPoolManager.getQueryConnection(sourceId, connector);
+        } catch (SQLException e) {
+            throw new ToolExecuteException(ToolError.DATA_SOURCE_UNAVAILABLE);
         }
     }
 
