@@ -2,6 +2,11 @@ import type { MetricVO } from "~/api/metric";
 
 export type MetricDimensionRow = { name: string; field: string; description: string };
 
+export function metricDefinitionKind(metric: MetricVO) {
+  if (metric.numerator_expression && metric.denominator_expression) return "ratio";
+  return metric.measure_expression ? "measure" : "sql";
+}
+
 export function metricDimensionRows(
   metric: Pick<MetricVO, "allowed_dimensions" | "dimension_mappings" | "fact_schema">,
 ): MetricDimensionRow[] {

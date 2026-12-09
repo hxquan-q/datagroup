@@ -465,6 +465,7 @@ export default {
       evidenceView: "检查与发布",
       selectHint: "从指标目录选择一个指标，查看定义、维度和发布检查。",
       jumpToDetail: "查看所选指标",
+      backToList: "返回指标列表",
       moreActions: "更多指标操作",
       unmappedDimension: "没有显式字段映射",
       joinDescription: "按当前保存的指标定义查看跨表维度的连接路径与限制。",
