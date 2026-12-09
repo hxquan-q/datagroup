@@ -162,7 +162,8 @@ watch(
 
 <style scoped>
 .concept-canvas {
-  height: 460px;
+  flex: 1 1 0;
+  min-height: 180px;
   overflow: hidden;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);

@@ -235,9 +235,3 @@ const authVisible = ref(false);
 
   <AuthDialog v-model:visible="authVisible" resource-type="SUBJECT" :resource-id="subjectId" />
 </template>
-
-<style scoped>
-.settings-column {
-  max-width: 760px;
-}
-</style>

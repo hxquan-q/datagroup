@@ -270,7 +270,10 @@ async function runValidations() {
     <!-- List sections sit in a panel on phones; the others bring their own surfaces. -->
     <div
       data-section-workspace-view
-      :class="SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel'"
+      :class="[
+        SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel',
+        { 'fill-section': ['settings', 'impact', 'concepts', 'validation'].includes(segment) },
+      ]"
     >
       <RouterView v-slot="{ Component }">
         <component
@@ -289,6 +292,34 @@ async function runValidations() {
 .surface-tab {
   display: flex;
   flex-direction: column;
+}
+
+@media (width >= 768px) {
+  .fill-section {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100%;
+  }
+  .fill-section > :first-child {
+    flex: 1 0 auto;
+    min-inline-size: 0;
+  }
+  .fill-section:has(.quality-workspace) {
+    block-size: 100%;
+  }
+  .fill-section:has(.quality-workspace) > :first-child {
+    flex: 1 1 auto;
+    min-block-size: 0;
+  }
+}
+
+.fill-section:has(> .concepts-relations-view) {
+  block-size: 100%;
+}
+
+.fill-section > .concepts-relations-view {
+  flex: 1 1 0;
+  min-block-size: 0;
 }
 
 @media (width < 768px) {

@@ -20,7 +20,7 @@ defineEmits<{ refresh: [] }>();
 </script>
 
 <template>
-  <div class="min-w-0 space-y-3">
+  <div class="validation-page min-w-0 space-y-3">
     <Button v-if="backToImpact" variant="ghost" size="sm" as-child>
       <RouterLink :to="backToImpact">
         <ArrowLeft class="size-4" aria-hidden="true" />
@@ -36,3 +36,15 @@ defineEmits<{ refresh: [] }>();
     <ValidationCaseList :key="subjectId" :subject-id="subjectId" @refresh="$emit('refresh')" />
   </div>
 </template>
+
+<style scoped>
+@media (width >= 768px) and (height >= 30rem) {
+  .validation-page {
+    display: flex;
+    flex-direction: column;
+  }
+  .validation-page > a {
+    align-self: flex-start;
+  }
+}
+</style>

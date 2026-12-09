@@ -210,7 +210,13 @@ async function remove(kind: "concept" | "relation", id: string) {
 </script>
 
 <template>
-  <div class="ontology-workbench" :class="{ 'concepts-detail-view': view === 'detail' }">
+  <div
+    class="ontology-workbench"
+    :class="{
+      'concepts-detail-view': view === 'detail',
+      'concepts-relations-view': view === 'graph',
+    }"
+  >
     <PageSection :title="t('ontology.title')">
       <template #actions>
         <el-button
@@ -246,21 +252,6 @@ async function remove(kind: "concept" | "relation", id: string) {
       </Empty>
 
       <template v-else>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <SegmentedTabs
-            v-model="view"
-            :tabs="tabs"
-            class="concept-view-tabs"
-            :aria-label="t('ontology.title')"
-          />
-          <div v-if="view === 'graph' && desktop && focus" class="flex items-center gap-2">
-            <el-button link @click="focus = ''">{{ t("ontology.resetFocus") }}</el-button>
-            <el-button link type="primary" @click="choose(focus)">{{
-              t("ontology.openDetail")
-            }}</el-button>
-          </div>
-        </div>
-
         <ConceptGraph
           v-if="view === 'graph' && desktop"
           :concepts="concepts"
@@ -442,7 +433,29 @@ async function remove(kind: "concept" | "relation", id: string) {
           </template>
           <template #detail-body><RenderDetail /></template>
         </MasterDetailWorkspace>
-        <RenderDetail v-else-if="!desktop" />
+        <div
+          v-else-if="!desktop"
+          class="relations-list"
+          role="region"
+          :aria-label="t('ontology.relations')"
+          tabindex="0"
+        >
+          <RenderDetail />
+        </div>
+        <div class="concept-view-footer flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <SegmentedTabs
+            v-model="view"
+            :tabs="tabs"
+            class="concept-view-tabs"
+            :aria-label="t('ontology.title')"
+          />
+          <div v-if="view === 'graph' && desktop && focus" class="flex items-center gap-2">
+            <el-button link @click="focus = ''">{{ t("ontology.resetFocus") }}</el-button>
+            <el-button link type="primary" @click="choose(focus)">{{
+              t("ontology.openDetail")
+            }}</el-button>
+          </div>
+        </div>
       </template>
     </div>
 
@@ -484,6 +497,14 @@ async function remove(kind: "concept" | "relation", id: string) {
   gap: 12px;
 }
 
+.relations-list {
+  flex: 1 1 0;
+  min-block-size: 6rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.concepts-relations-view,
 .concepts-detail-view {
   flex: 1 1 auto;
   min-block-size: 0;

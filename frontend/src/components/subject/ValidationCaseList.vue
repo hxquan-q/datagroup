@@ -411,7 +411,7 @@ const detailFacts = computed<InfoListItem[]>(() => {
         }}
       </Button>
     </template>
-    <div ref="root" class="min-w-0 space-y-3">
+    <div ref="root" data-catalog-page class="quality-results min-w-0 space-y-3">
       <dl v-if="!list.isPending.value && (!list.isError.value || stale)" class="quality-summary">
         <div>
           <dt>{{ t("validation.workbench.filters.PASS") }}</dt>
@@ -439,6 +439,8 @@ const detailFacts = computed<InfoListItem[]>(() => {
 
       <DataTableShell
         catalog
+        :viewport-label="t('validation.title')"
+        :viewport-key="JSON.stringify(filters)"
         :total="total"
         :page="page"
         :page-size="filters.size"
@@ -744,6 +746,18 @@ const detailFacts = computed<InfoListItem[]>(() => {
 </template>
 
 <style scoped>
+@media (width >= 768px) and (height >= 30rem) {
+  .quality-workspace,
+  .quality-results {
+    display: flex;
+    flex: 1 1 0;
+    min-block-size: 0;
+    flex-direction: column;
+  }
+  .quality-results > .data-table-shell {
+    min-block-size: 10rem;
+  }
+}
 .quality-workspace :deep(.page-section-header) {
   flex-wrap: wrap;
 }

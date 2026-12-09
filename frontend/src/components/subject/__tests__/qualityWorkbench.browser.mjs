@@ -875,3 +875,53 @@ test("release viewers may inspect and return, but cannot trigger subject-wide or
   assert.equal(await runAll.count(), 0);
   assert.deepEqual(f.writes, []);
 });
+
+test("subject work surfaces fill a large desktop lane with a short data set", async (t) => {
+  const { page, open, openImpact, row } = await fixture(t);
+  await page.setViewportSize({ width: 1864, height: 983 });
+  const lane = page.locator(".section-workspace-content");
+  async function expectAtBottom(selector) {
+    const bounds = await lane.boundingBox();
+    const box = await page.locator(selector).boundingBox();
+    assert.ok(box && Math.abs(box.y + box.height - bounds.y - bounds.height) <= 12, selector);
+    return box;
+  }
+  await open();
+  await row().waitFor();
+  await expectAtBottom(".data-table-footer");
+  await openImpact();
+  const panels = page.locator(".impact-workspace .workspace-columns-grid > *");
+  await panels.nth(1).waitFor();
+  await expectAtBottom(".impact-workspace .workspace-columns-grid > :first-child");
+  await expectAtBottom(".impact-workspace .workspace-columns-grid > :last-child");
+  await page.goto(new URL("/subjects/quality/settings", origin).href);
+  await page.locator(".settings-column input").first().waitFor();
+  const form = await expectAtBottom(".settings-column");
+  assert.ok((await lane.boundingBox()).width - form.width <= 16);
+});
+
+test("a long validation page scrolls independently above its pagination", async (t) => {
+  const { page, open } = await fixture(t);
+  const dense = Array.from({ length: 51 }, (_, index) => ({
+    ...baseCase,
+    id: "case-" + index,
+    name: "Inspection " + index,
+  }));
+  await page.route("**/v1/subjects/quality/validation-cases?**", (route) =>
+    route.fulfill({ json: responsePage(dense, dense.length) }),
+  );
+  await open("?case_size=50");
+  const body = page.locator(".quality-results [data-catalog-content]");
+  await body.getByText("Inspection 0", { exact: true }).waitFor();
+  const footer = page.locator(".quality-results .data-table-footer");
+  const start = await footer.boundingBox();
+  await body.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  assert.ok(await body.evaluate((el) => el.scrollTop > 0));
+  assert.equal((await footer.boundingBox()).y, start.y);
+  await footer.locator(".btn-next").click();
+  await body.getByText("Inspection 50", { exact: true }).waitFor();
+  assert.equal(await body.evaluate((el) => el.scrollTop), 0);
+  assert.equal((await footer.boundingBox()).y, start.y);
+});

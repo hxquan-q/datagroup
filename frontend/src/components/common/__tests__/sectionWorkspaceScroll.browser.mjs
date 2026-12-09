@@ -535,8 +535,14 @@ test("concepts use the available desktop height with separate list and detail sc
     const end = (selector) => document.querySelector(selector)?.getBoundingClientRect().bottom;
     const list = end('[data-master-detail-pane="list"]');
     const detail = end('[data-master-detail-pane="detail"]');
+    const footer = document.querySelector(".concept-view-footer")?.getBoundingClientRect();
     const content = end("[data-section-bounded-content]");
-    return Math.abs(list - detail) <= 1 && Math.abs(detail - content) < 16;
+    return (
+      footer &&
+      Math.abs(list - detail) <= 1 &&
+      Math.abs(detail - footer.top) < 16 &&
+      Math.abs(footer.bottom - content) < 16
+    );
   });
   await catalog.evaluate((el) => (el.scrollTop = 100));
   assert.ok((await scrollOf(catalog)) > 0);
@@ -544,6 +550,21 @@ test("concepts use the available desktop height with separate list and detail sc
   await detail.evaluate((el) => (el.scrollTop = 120));
   assert.ok((await scrollOf(detail)) > 0);
   assert.equal(await scrollOf(page.locator("[data-section-bounded-content]")), 0);
+  await page.getByRole("tab", { name: en.ontology.graph }).click();
+  const canvas = page.locator(".concept-canvas");
+  await canvas.locator(".vue-flow__node").first().waitFor();
+  const small = await canvas.boundingBox();
+  await page.setViewportSize({ width: 1864, height: 983 });
+  await page.waitForFunction((oldHeight) => {
+    const graph = document.querySelector(".concept-canvas").getBoundingClientRect();
+    const tabs = document.querySelector(".concept-view-footer").getBoundingClientRect();
+    const lane = document.querySelector(".section-workspace-content").getBoundingClientRect();
+    return (
+      graph.height > oldHeight + 150 &&
+      Math.abs(graph.bottom - tabs.top) < 16 &&
+      Math.abs(tabs.bottom - lane.bottom) < 16
+    );
+  }, small.height);
   check();
 });
 

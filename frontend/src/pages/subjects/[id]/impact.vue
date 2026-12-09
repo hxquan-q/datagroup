@@ -365,7 +365,21 @@ const draftText = (entry: SubjectService) => {
 
 <style scoped>
 .impact-workspace {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  container-type: inline-size;
+}
+@container (width >= 900px) {
+  .impact-workspace > .workspace-columns {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .impact-workspace :deep(.workspace-columns-grid) {
+    flex: 1;
+    align-items: stretch;
+  }
 }
 .impact-check-content {
   display: grid;
