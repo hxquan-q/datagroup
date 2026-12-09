@@ -2,12 +2,9 @@
 
 ## TC-SYS-001 获取系统配置
 **级别：** P1
-**前置：** 无
+**前置：** 已准备可登录的测试账号。
 
-1. 获取系统配置（GET /v1/system/config）
-2. 验证返回结果：
-   - 状态码 200
-   - 响应体非空
-   - 包含系统配置相关的字段（如 `chinook.e2e.system.expected_config_keys` 中的键）
-   - 每个配置项的值合理（非 null、非异常值）
-3. 无需认证即可访问（如果该接口不需要认证）
+1. 不携带凭据请求 `GET /v1/system/config`，确认状态码为 401、错误码为 `AUTH009`，响应头包含 `WWW-Authenticate: Bearer`。
+2. 使用测试账号登录，携带 Bearer token 再次请求同一接口，确认状态码为 200，响应体包含 `chinook.e2e.system.expected_config_keys` 列出的字段。
+3. 检查 `column_value_sample_limit` 和 `column_value_length_limit` 都是正整数。
+4. 核对 `supported_database_types` 中的类型、显示名称、默认端口和 JDBC 地址模板。MySQL 和 MariaDB 的默认端口为 3306，PostgreSQL 为 5432，ClickHouse 为 8123，Doris 为 9030。每个类型只出现一次，模板端口与该类型的默认端口一致。

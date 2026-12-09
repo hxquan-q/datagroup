@@ -356,4 +356,4 @@ chinook:
 
     # ---- 系统配置测试 ----
     system:
-      expected_config_keys: ["column-value-sample-limit"]
+      expected_config_keys: ["column_value_sample_limit", "column_value_length_limit", "supported_database_types"]
