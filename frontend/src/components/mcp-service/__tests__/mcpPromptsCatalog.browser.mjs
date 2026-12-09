@@ -216,6 +216,25 @@ test("an editor can filter, navigate, cancel deletion and toggle the existing dr
   await search.fill("Synthetic");
   await page.waitForURL((url) => url.searchParams.get("prompt_q") === "Synthetic");
   const add = area.getByRole("link", { name: labels.addPrompt });
+  const contrast = await add.evaluate((el) => {
+    const luminance = (rgb) =>
+      rgb
+        .match(/[\d.]+/g)
+        .slice(0, 3)
+        .map(Number)
+        .reduce((sum, channel, i) => {
+          const v = channel / 255;
+          return (
+            sum +
+            [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+          );
+        }, 0);
+    const style = getComputedStyle(el);
+    const a = luminance(style.color),
+      b = luminance(style.backgroundColor);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });
+  assert.ok(contrast >= 4.5, `Create prompt contrast: ${contrast}`);
   await add.press("Enter");
   await page.waitForURL(
     (url) =>

@@ -88,7 +88,8 @@ function syncSettings(value: NetworkAccessSettings) {
   accessScope.value = value.access_scope;
 }
 
-onMounted(async () => {
+async function loadSettings() {
+  loading.value = true;
   try {
     const { admin } = await networkAdminAccess();
     if (!admin) {
@@ -107,7 +108,8 @@ onMounted(async () => {
   } finally {
     loading.value = false;
   }
-});
+}
+onMounted(loadSettings);
 
 async function save() {
   if (!dirty.value || saving.value || checking.value) return;
@@ -191,6 +193,9 @@ async function check() {
             <el-button type="primary" native-type="submit" :disabled="!dirty" :loading="saving">
               {{ t("common.save") }}
             </el-button>
+            <el-button v-if="dirty" @click="syncSettings(settings)">{{
+              t("common.discard")
+            }}</el-button>
           </FormActionBar>
         </el-form>
       </PageSection>
@@ -313,6 +318,7 @@ async function check() {
       <EmptyHeader>
         <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
       </EmptyHeader>
+      <el-button @click="loadSettings">{{ t("common.refresh") }}</el-button>
     </Empty>
   </div>
 </template>

@@ -1512,6 +1512,7 @@ export default {
   playground: {
     history: "History",
     noHistory: "No saved conversations",
+    deleteNamed: "Delete conversation {name}",
     deleteSession: "Delete",
     modelPicker: "Model",
     defaultModel: "Default model",

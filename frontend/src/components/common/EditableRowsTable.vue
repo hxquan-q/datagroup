@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T">
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { Trash2 } from "@lucide/vue";
 
@@ -24,13 +24,18 @@ const emit = defineEmits<{ remove: [index: number] }>();
 defineSlots<Record<string, (scope: { row: T; index: number }) => unknown>>();
 
 const { t } = useI18n();
+const table = useTemplateRef<HTMLElement>("table");
+function focusLastRow() {
+  table.value?.querySelector<HTMLInputElement>(".rows-line:last-child input")?.focus();
+}
+defineExpose({ focusLastRow });
 const template = computed(
   () => `${props.columns.map((column) => column.width || "minmax(0, 1fr)").join(" ")} 40px`,
 );
 </script>
 
 <template>
-  <div class="rows-table" :style="{ '--rows-template': template }">
+  <div ref="table" class="rows-table" :style="{ '--rows-template': template }">
     <div class="rows-line rows-head" aria-hidden="true">
       <span v-for="column in columns" :key="column.key" :class="{ center: column.center }">
         {{ column.label }}
@@ -44,6 +49,7 @@ const template = computed(
         class="rows-cell"
         :class="{ center: column.center }"
       >
+        <span class="rows-mobile-label" aria-hidden="true">{{ column.label }}</span>
         <slot :name="column.key" :row="row" :index="index" />
       </div>
       <el-button
@@ -95,7 +101,22 @@ const template = computed(
   border-bottom: 1px solid var(--stroke-default);
 }
 
+.rows-mobile-label {
+  display: none;
+}
+
 @media (width < 768px) {
+  .rows-cell {
+    display: grid;
+    justify-content: stretch;
+    gap: 4px;
+  }
+
+  .rows-mobile-label {
+    display: block;
+    color: var(--ink-secondary);
+    font-size: var(--font-size-support);
+  }
   .rows-line {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
@@ -104,10 +125,6 @@ const template = computed(
 
   .rows-head {
     display: none;
-  }
-
-  .center {
-    justify-content: flex-start;
   }
 }
 </style>

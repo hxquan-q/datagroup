@@ -367,10 +367,22 @@ for (const dims of [
       } else {
         assert.ok(listBox.scrollRange > 0);
         await list.focus();
+        await list.evaluate((node) => {
+          node.addEventListener(
+            "scrollend",
+            () => {
+              node.dataset.scrollComplete = "true";
+            },
+            { once: true },
+          );
+        });
         await page.keyboard.press("End");
         await page.waitForFunction(() => {
           const pane = document.querySelector("[data-master-detail-body='list']");
-          return pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 2;
+          return (
+            pane.dataset.scrollComplete === "true" &&
+            pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 2
+          );
         });
         const scrolled = await measurePanes(page);
         assert.equal(scrolled.roots[0].footerTop, listBox.footerTop);
@@ -388,14 +400,6 @@ for (const dims of [
         await page.getByText("Dimension 32", { exact: true }).waitFor();
         const tabs = page.locator("[data-master-detail-pane='detail'] [data-master-detail-footer]");
         await tabs.getByRole("tab", { name: labels.definitionView }).waitFor();
-        if (!dims.mobile)
-          await list.evaluate((node) => {
-            // Stop native End's final easing frames at a measurable nonzero offset.
-            node.scrollTo({
-              top: Math.floor((node.scrollHeight - node.clientHeight) / 2),
-              behavior: "instant",
-            });
-          });
         const both = await measurePanes(page);
         if (!dims.mobile) assert.ok(both.roots[0].scrollTop > 0);
         assert.ok(both.roots[1].scrollRange > 0);

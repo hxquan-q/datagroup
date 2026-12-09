@@ -2,7 +2,8 @@
 import ConversationPane from "~/components/layouts/ConversationPane.vue";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { Check, ChevronDown, Copy, FlaskConical, History, RotateCcw, Trash2 } from "@lucide/vue";
+import { Check, ChevronDown, FlaskConical, History, RotateCcw, Trash2 } from "@lucide/vue";
+import { confirm } from "~/composables/confirm";
 import { notifyError } from "~/api/http";
 import { isCanceledError } from "~/api/error";
 import { listAssistantCapabilities, type AssistantCapabilities } from "~/api/assistantChat";
@@ -157,12 +158,20 @@ async function handleRestore(sessionId: string) {
   }
 }
 
-async function handleDeleteSession(sessionId: string, event: Event) {
-  event.stopPropagation();
+async function handleDeleteSession(session: PlaygroundSessionVO) {
   if (sending.value || restoring.value) return;
+  const serviceId = props.serviceId;
+  const sessionId = session.id;
+  const accepted = await confirm({
+    title: t("common.confirmDelete", { name: session.title }),
+    confirmText: t("common.delete"),
+    tone: "danger",
+  });
+  if (!accepted || disposed || props.serviceId !== serviceId || sending.value || restoring.value)
+    return;
   try {
     await knownWorkspaces.get(sessionId)?.pendingSave;
-    await deletePlaygroundSession(props.serviceId, sessionId);
+    await deletePlaygroundSession(serviceId, sessionId);
     knownWorkspaces.delete(sessionId);
     if (workspace.id === sessionId) workspace = createWorkspace();
     void refreshSessions();
@@ -299,19 +308,6 @@ function handleReset() {
   workspace = createWorkspace();
 }
 
-const copiedTurnId = ref(0);
-async function handleCopy(turn: ChatTurn) {
-  try {
-    await navigator.clipboard.writeText(turn.content);
-    copiedTurnId.value = turn.id;
-    window.setTimeout(() => {
-      if (copiedTurnId.value === turn.id) copiedTurnId.value = 0;
-    }, 1500);
-  } catch {
-    /* clipboard unavailable */
-  }
-}
-
 function handleRetry(turnIdx: number) {
   if (sending.value || restoring.value) return;
   // Resend the closest preceding user message, dropping everything after it.
@@ -345,19 +341,22 @@ function handleRetry(turnIdx: number) {
           >
             {{ t("playground.noHistory") }}
           </p>
-          <div
-            v-for="session in sessions"
-            :key="session.id"
-            class="flex items-center gap-1 rounded-md px-2 py-1.5 cursor-pointer hover:bg-[var(--ep-fill-color-light)]"
-            @click="handleRestore(session.id)"
-          >
-            <span class="flex-1 min-w-0 truncate text-body">{{ session.title }}</span>
+          <div v-for="session in sessions" :key="session.id" class="flex items-center gap-1">
             <button
               type="button"
-              class="p-0.5 text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-color-danger)] cursor-pointer"
-              :aria-label="t('playground.deleteSession')"
+              class="min-h-9 min-w-0 flex-1 truncate rounded-md px-2 text-start text-body hover:bg-muted focus-visible:outline-ring"
+              :title="session.title"
+              :disabled="sending"
+              @click="handleRestore(session.id)"
+            >
+              {{ session.title }}
+            </button>
+            <button
+              type="button"
+              class="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-color-danger)] cursor-pointer"
+              :aria-label="t('playground.deleteNamed', { name: session.title })"
               :disabled="sending || restoring"
-              @click="handleDeleteSession(session.id, $event)"
+              @click="handleDeleteSession(session)"
             >
               <Trash2 :size="12" />
             </button>
@@ -447,15 +446,7 @@ function handleRetry(turnIdx: number) {
                   v-if="turn.content && turn.stats"
                   class="mt-2 flex items-center gap-1 text-muted-foreground"
                 >
-                  <button
-                    type="button"
-                    class="p-1 rounded hover:text-foreground cursor-pointer"
-                    :aria-label="t('playground.copy')"
-                    @click="handleCopy(turn)"
-                  >
-                    <Check v-if="copiedTurnId === turn.id" :size="13" />
-                    <Copy v-else :size="13" />
-                  </button>
+                  <CopyButton :text="turn.content" :label="t('playground.copy')" />
                   <button
                     type="button"
                     class="p-1 rounded hover:text-foreground cursor-pointer"

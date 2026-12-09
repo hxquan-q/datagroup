@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { confirm } from "~/composables/confirm";
 import { computed, onMounted, ref } from "vue";
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from "element-plus";
+import { ElMessage, type FormInstance, type FormRules } from "element-plus";
 import { Plus, Copy as DocumentCopy } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { formatDateTime } from "~/composables/datetime";
@@ -21,6 +22,7 @@ const { t } = useI18n();
 const authStore = useAuthStore();
 
 const loading = ref(false);
+const loadFailed = ref(false);
 const keys = ref<ApiKey[]>([]);
 const listRoute = useListRoute();
 const keyword = ref(listRoute.initial.keyword);
@@ -79,10 +81,11 @@ async function loadKeys() {
   loading.value = true;
   try {
     keys.value = await listApiKeys();
+    loadFailed.value = false;
     const lastPage = Math.max(1, Math.ceil(matchedKeys.value.length / pageSize.value));
     if (page.value > lastPage) changePage(lastPage);
   } catch (error) {
-    console.error("Failed to load API keys:", error);
+    loadFailed.value = true;
     notifyError(error, t("common.loadFailed"));
   } finally {
     loading.value = false;
@@ -121,16 +124,13 @@ async function submitCreate() {
 }
 
 async function removeKey(key: ApiKey) {
+  const accepted = await confirm({
+    title: t("apiKeys.deleteConfirm", { name: key.name }),
+    confirmText: t("common.delete"),
+    tone: "danger",
+  });
+  if (!accepted) return;
   try {
-    await ElMessageBox.confirm(
-      t("apiKeys.deleteConfirm", { name: key.name }),
-      t("apiKeys.deleteTitle"),
-      {
-        type: "warning",
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-      },
-    );
     await deleteApiKey(key.id);
     ElMessage.success(t("apiKeys.deleted"));
     await loadKeys();
@@ -179,7 +179,19 @@ onMounted(loadKeys);
         {{ t("apiKeys.create") }}
       </el-button>
     </template>
-    <el-table :data="visibleKeys" class="console-responsive-table console-list-table w-full">
+    <div
+      v-if="loadFailed"
+      class="flex flex-wrap items-center justify-between gap-2 p-3"
+      role="status"
+    >
+      {{ t("common.loadFailed") }}
+      <el-button :loading="loading" @click="loadKeys">{{ t("common.refresh") }}</el-button>
+    </div>
+    <el-table
+      v-if="!loadFailed || visibleKeys.length"
+      :data="visibleKeys"
+      class="console-responsive-table console-list-table w-full"
+    >
       <el-table-column prop="name" :label="t('apiKeys.name')" min-width="160">
         <template #default="{ row }">
           <span class="font-medium text-[var(--ep-text-color-primary)]" :title="row.name">{{

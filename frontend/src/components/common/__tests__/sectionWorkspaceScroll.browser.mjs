@@ -531,16 +531,13 @@ test("concepts use the available desktop height with separate list and detail sc
   const catalog = page.locator('[data-master-detail-body="list"]');
   await catalog.getByRole("button").first().waitFor();
   const detail = page.locator('[data-master-detail-body="detail"]');
-  const measurements = await page.evaluate(() => {
-    const end = (selector) => document.querySelector(selector).getBoundingClientRect().bottom;
-    return [
-      end('[data-master-detail-pane="list"]'),
-      end('[data-master-detail-pane="detail"]'),
-      end("[data-section-bounded-content]"),
-    ];
+  await page.waitForFunction(() => {
+    const end = (selector) => document.querySelector(selector)?.getBoundingClientRect().bottom;
+    const list = end('[data-master-detail-pane="list"]');
+    const detail = end('[data-master-detail-pane="detail"]');
+    const content = end("[data-section-bounded-content]");
+    return Math.abs(list - detail) <= 1 && Math.abs(detail - content) < 16;
   });
-  assert.ok(Math.abs(measurements[0] - measurements[1]) <= 1);
-  assert.ok(Math.abs(measurements[1] - measurements[2]) < 16);
   await catalog.evaluate((el) => (el.scrollTop = 100));
   assert.ok((await scrollOf(catalog)) > 0);
   assert.equal(await scrollOf(detail), 0);
@@ -583,5 +580,115 @@ test("compact concepts preserve the filter and keyboard focus when returning fro
   await item.waitFor();
   assert.equal(await filter.inputValue(), "repair");
   assert.ok(await item.evaluate((el) => el === document.activeElement));
+  check();
+});
+
+test("API key list recovers locally and cancel leaves the listed key intact", async (t) => {
+  const { page, open, check } = await fixture(t, { width: 1366, height: 768 });
+  let reads = 0;
+  await page.route("**/v1/auth/api-keys", (route) => {
+    assert.equal(route.request().method(), "GET");
+    return ++reads === 1
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({ json: [apiKeys[0]] });
+  });
+  await open(settingsRoute);
+  const error = page.getByRole("status").filter({ hasText: en.common.loadFailed });
+  await error.getByRole("button", { name: en.common.refresh }).click();
+  const row = page.getByRole("row").filter({ hasText: apiKeys[0].name });
+  await row.getByRole("button", { name: en.common.delete }).press("Enter");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: en.common.cancel })
+    .press("Enter");
+  await row.waitFor();
+  assert.equal(reads, 2);
+  assert.equal(await page.getByText(en.common.operationFailed, { exact: true }).count(), 0);
+  check();
+});
+
+test("network settings recover from a failed read and discard the address draft", async (t) => {
+  const { page, open, check } = await fixture(t, { width: 390, height: 844 });
+  let reads = 0;
+  await page.route("**/v1/system/network-access", (route) => {
+    assert.equal(route.request().method(), "GET");
+    return ++reads === 1
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({
+          json: {
+            public_base_url: "https://service.example",
+            access_scope: "LOCAL",
+            listen_address: "127.0.0.1",
+            listen_port: 8085,
+            interfaces: [],
+          },
+        });
+  });
+  await open("/settings/network-access");
+  await page.getByRole("button", { name: en.common.refresh, exact: true }).click();
+  const address = page.getByLabel(en.networkAccess.baseUrl, { exact: true });
+  await address.fill("https://draft.example");
+  await page.getByRole("button", { name: en.common.discard, exact: true }).click();
+  assert.equal(await address.inputValue(), "https://service.example");
+  assert.equal(reads, 2);
+  check();
+});
+
+test("dictionary suggestions belong to the selected file and current instructions", async (t) => {
+  const { page, open, check } = await fixture(t, { width: 390, height: 844 });
+  const resume = Promise.withResolvers();
+  t.after(() => resume.resolve());
+  let reads = 0;
+  await page.route("**/v1/subjects/quality/semantic-assistant/preview", async (route) => {
+    const guidance = route.request().postDataJSON().instructions;
+    if (++reads === 1) {
+      await resume.promise;
+    }
+    await route.fulfill({
+      json: {
+        llm_configured: true,
+        items: [
+          {
+            type: "column_description",
+            target_key: "orders.amount",
+            target: {},
+            field: "description",
+            current_value: "",
+            suggested_value: guidance,
+            evidence: null,
+            question: null,
+            status: "ready",
+            issues: [],
+          },
+        ],
+      },
+    });
+  });
+  await open("/subjects/quality/dictionary");
+  const input = page.getByRole("textbox").last();
+  const generate = page.getByRole("button", { name: en.assistant.generate });
+  await input.fill("Original wording");
+  await Promise.all([page.waitForRequest("**/semantic-assistant/preview"), generate.click()]);
+  await input.fill("Updated wording");
+  resume.resolve();
+  await page.locator(".dictionary-form button[type=submit]:enabled:not(.is-loading)").waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: en.assistant.apply, exact: true }).count(),
+    0,
+  );
+  await generate.click();
+  await page.getByText("Updated wording", { exact: true }).last().waitFor();
+  assert.equal(await page.getByText("Original wording", { exact: true }).count(), 0);
+  await input.fill("Third wording");
+  assert.equal(
+    await page.getByRole("button", { name: en.assistant.apply, exact: true }).count(),
+    0,
+  );
+  const file = page.locator("input[type=file]");
+  await file.setInputFiles({ name: "wrong.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+  await page.getByText(en.assistant.invalidDictionary, { exact: true }).waitFor();
+  assert.ok(await generate.isDisabled());
+  await page.getByRole("button", { name: en.common.remove, exact: true }).click();
+  assert.ok(await generate.isEnabled());
   check();
 });

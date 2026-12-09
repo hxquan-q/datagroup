@@ -1456,6 +1456,7 @@ export default {
   playground: {
     history: "历史",
     noHistory: "暂无历史会话",
+    deleteNamed: "删除会话「{name}」",
     deleteSession: "删除",
     modelPicker: "模型",
     defaultModel: "默认模型",

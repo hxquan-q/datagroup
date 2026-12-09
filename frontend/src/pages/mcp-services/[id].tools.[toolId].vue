@@ -4,7 +4,7 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, type FormInstance, type FormRules } from "element-plus";
@@ -185,8 +185,11 @@ async function scanParams() {
   }
 }
 
-function addParam() {
+const parameterTable = useTemplateRef<{ focusLastRow(): void }>("parameterTable");
+async function addParam() {
   form.value.parameters.push({ name: "", type: "String", required: false, description: "" });
+  await nextTick();
+  parameterTable.value?.focusLastRow();
 }
 
 function removeParam(index: number) {
@@ -367,6 +370,7 @@ async function save() {
           </el-button>
         </template>
         <EditableRowsTable
+          ref="parameterTable"
           :rows="form.parameters"
           :columns="paramColumns"
           :empty-text="t('mcpService.tool.noParams')"

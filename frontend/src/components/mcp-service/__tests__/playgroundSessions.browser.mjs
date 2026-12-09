@@ -180,9 +180,9 @@ test("a slow history load cannot replace a more recently selected session", asyn
     },
   });
   await page.getByRole("button", { name: en.playground.history, exact: true }).click();
-  await page.getByText("Old saved draft", { exact: true }).click();
+  await page.getByRole("button", { name: "Old saved draft", exact: true }).press("Enter");
   await started.promise;
-  await page.getByText("Recent saved draft", { exact: true }).click();
+  await page.getByRole("button", { name: "Recent saved draft", exact: true }).press("Enter");
   await page.getByText("Loaded recent", { exact: true }).waitFor();
   slow.resolve();
   await finished.promise;
@@ -190,4 +190,32 @@ test("a slow history load cannot replace a more recently selected session", asyn
   const body = await latestSave.promise;
   assert.equal(body.session_id, "recent");
   assert.equal(JSON.parse(body.transcript)[0].content, "Loaded recent");
+});
+
+test("canceling deletion keeps the named session available to restore", async (t) => {
+  const { page } = await fixture(t, {
+    list: (json) => json([{ id: "saved", title: "Saved draft" }]),
+    read: (json) =>
+      json({
+        id: "saved",
+        transcript: JSON.stringify([{ role: "assistant", content: "Retained answer" }]),
+      }),
+  });
+  let deletes = 0;
+  page.on("request", (request) => {
+    if (request.method() === "DELETE") deletes++;
+  });
+  await page.getByRole("button", { name: en.playground.history, exact: true }).click();
+  await page
+    .getByRole("button", { name: en.playground.deleteNamed.replace("{name}", "Saved draft") })
+    .click();
+  const confirm = page.getByRole("alertdialog");
+  await confirm.getByRole("button", { name: en.common.cancel }).press("Enter");
+  await confirm.waitFor({ state: "hidden" });
+  const restore = page.getByRole("button", { name: "Saved draft", exact: true });
+  if (!(await restore.isVisible()))
+    await page.getByRole("button", { name: en.playground.history, exact: true }).click();
+  await restore.press("Enter");
+  await page.getByText("Retained answer", { exact: true }).waitFor();
+  assert.equal(deletes, 0);
 });

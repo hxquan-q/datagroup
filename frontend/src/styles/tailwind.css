@@ -5,6 +5,10 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
+  a {
+    color: var(--brand-link);
+  }
+
   [data-slot="card"] {
     --radius-xl: var(--radius-card);
   }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { UploadFile } from "element-plus";
 import { Upload } from "@lucide/vue";
@@ -23,18 +23,30 @@ const applying = ref<AssistantDraftItem>();
 const modelMissing = ref(false);
 const invalidFile = ref(false);
 
+function clearFile() {
+  file.value = undefined;
+  invalidFile.value = false;
+}
+
 function selectFile(upload: UploadFile) {
   const selected = upload.raw;
   invalidFile.value = Boolean(selected && !selected.name.toLowerCase().endsWith(".xlsx"));
   file.value = invalidFile.value ? undefined : selected;
+}
+watch([file, instructions, invalidFile], () => {
   items.value = [];
   previewed.value = false;
-}
+  modelMissing.value = false;
+});
 
 async function preview() {
+  if (loading.value || applying.value || invalidFile.value) return;
+  const source = file.value;
+  const context = instructions.value;
   loading.value = true;
   try {
-    const result = await dictionary.preview(file.value, instructions.value);
+    const result = await dictionary.preview(source, context);
+    if (file.value !== source || instructions.value !== context) return;
     items.value = result.items;
     modelMissing.value = !result.llm_configured;
     previewed.value = true;
@@ -72,19 +84,27 @@ async function apply(item: AssistantDraftItem) {
             </el-button>
           </el-upload>
           <span v-if="file" class="dictionary-file" :title="file.name">{{ file.name }}</span>
+          <el-button
+            v-if="file || invalidFile"
+            link
+            :disabled="loading || !!applying"
+            @click="clearFile"
+          >
+            {{ t("common.remove") }}
+          </el-button>
         </div>
         <p v-if="invalidFile" role="alert" class="text-[var(--ep-color-danger)]">
           {{ t("assistant.invalidDictionary") }}
         </p>
         <label class="flex flex-col gap-2">
           {{ t("assistant.instructions") }}
-          <el-input v-model="instructions" type="textarea" :rows="3" />
+          <el-input v-model="instructions" :disabled="!!applying" type="textarea" :rows="3" />
         </label>
         <el-button
           class="self-start"
           native-type="submit"
           :loading="loading"
-          :disabled="!!applying || (!file && !instructions.trim())"
+          :disabled="invalidFile || !!applying || (!file && !instructions.trim())"
           >{{ t("assistant.generate") }}</el-button
         >
       </form>

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { Lock, User } from "@lucide/vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, type InputInstance } from "element-plus";
 import { notifyError } from "~/api/http";
 import { useAuthStore } from "~/stores/auth";
 
@@ -14,8 +14,14 @@ const form = ref({
   password: "",
 });
 
+const nameInput = useTemplateRef<InputInstance>("nameInput");
+const passwordInput = useTemplateRef<InputInstance>("passwordInput");
+
 async function handleLogin() {
+  if (authStore.loading) return;
   if (!form.value.name || !form.value.password) {
+    const missing = !form.value.name ? nameInput : passwordInput;
+    missing.value?.focus();
     ElMessage.warning(t("auth.inputUsernamePassword"));
     return;
   }
@@ -38,7 +44,9 @@ async function handleLogin() {
       <el-form :model="form" label-position="top" size="large" @submit.prevent="handleLogin">
         <el-form-item :label="t('common.username')">
           <el-input
+            ref="nameInput"
             v-model="form.name"
+            autocomplete="username"
             :placeholder="t('common.placeholder.name')"
             :prefix-icon="User"
           />
@@ -46,7 +54,9 @@ async function handleLogin() {
 
         <el-form-item :label="t('common.password')">
           <el-input
+            ref="passwordInput"
             v-model="form.password"
+            autocomplete="current-password"
             type="password"
             :placeholder="t('common.placeholder.password')"
             :prefix-icon="Lock"

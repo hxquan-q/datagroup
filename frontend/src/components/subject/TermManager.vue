@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { confirm } from "~/composables/confirm";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { useEventBus } from "@vueuse/core";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import type { FormInstance, FormRules } from "element-plus";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
 import { Link2, Plus, Search } from "@lucide/vue";
 import { useTableDensity } from "~/composables/responsiveTable";
 import { useI18n } from "vue-i18n";
@@ -389,16 +390,13 @@ const handleSubmitTerm = async () => {
 };
 
 const handleDeleteTerm = async (term: TermVO) => {
+  const accepted = await confirm({
+    title: t("subject.removeTermConfirm", { name: term.name }),
+    confirmText: t("common.delete"),
+    tone: "danger",
+  });
+  if (!accepted) return;
   try {
-    await ElMessageBox.confirm(
-      t("subject.removeTermConfirm", { name: term.name }),
-      t("common.warning"),
-      {
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      },
-    );
     await deleteTerm(term.id);
     ElMessage.success(t("subject.deleteTermSuccess"));
     emit("refresh");
@@ -576,12 +574,13 @@ const handleSubmitRelation = async () => {
 };
 
 const handleRemoveRelation = async (termId: string, relation: TermRelationVO) => {
+  const accepted = await confirm({
+    title: t("subject.removeRelationConfirm"),
+    confirmText: t("common.delete"),
+    tone: "danger",
+  });
+  if (!accepted) return;
   try {
-    await ElMessageBox.confirm(t("subject.removeRelationConfirm"), t("common.warning"), {
-      confirmButtonText: t("common.confirm"),
-      cancelButtonText: t("common.cancel"),
-      type: "warning",
-    });
     await unlinkTermRelation(termId, relation.id);
     ElMessage.success(t("subject.removeRelationSuccess"));
     await loadTerms();
