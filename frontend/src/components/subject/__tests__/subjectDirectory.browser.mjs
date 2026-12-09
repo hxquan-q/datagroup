@@ -1,0 +1,341 @@
+// Run against a loopback production preview using node --test.
+import assert from "node:assert/strict";
+import path from "node:path";
+import { mkdir } from "node:fs/promises";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import en from "../../../locales/en.ts";
+import zh from "../../../locales/zh.ts";
+
+const origin = new URL(process.env.SUBJECT_DIRECTORY_ORIGIN || "http://127.0.0.1:5173");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+const shots = process.env.SUBJECT_DIRECTORY_SHOTS;
+const baseline = Boolean(process.env.SUBJECT_DIRECTORY_BEFORE);
+const inspection = {
+  id: "topic-inspection",
+  name: "Production inspection",
+  aliases: ["First-pass quality", "FPY", "long alternate name for the quality inspection domain"],
+  datasource_id: "source-a",
+  datasource_name: "Manufacturing analytics",
+  table_count: 8,
+  description: "Inspection runs, pass rates and station-level measurements.",
+  created_user_name: "Quality Engineering",
+  updated_at: "2026-11-26T08:20:00Z",
+};
+const stock = {
+  ...inspection,
+  id: "topic-stock",
+  name: "Supplier stock",
+  aliases: ["Inventory availability"],
+  table_count: 0,
+  description: "Open inventory and supplier lead times.",
+};
+const routine = {
+  ...stock,
+  id: "topic-routine",
+  name: "Assembly routines",
+  table_count: null,
+  aliases: ["Line processes"],
+};
+const subjects = [
+  inspection,
+  stock,
+  routine,
+  ...Array.from({ length: 9 }, (_, index) => ({
+    ...inspection,
+    id: `topic-${index + 4}`,
+    name:
+      index === 0
+        ? "这是用于检查手机表格裁切的很长的主题名称与更多供应链信息"
+        : `Business topic ${index + 4}`,
+    table_count: index,
+    aliases: index % 2 ? ["Industry alias"] : [],
+  })),
+];
+
+let browser;
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.SUBJECT_DIRECTORY_CHROMIUM });
+  if (shots) await mkdir(shots, { recursive: true });
+});
+after(() => browser?.close());
+
+async function fixture(t, { width = 1440, mobile = false, blank = false, fail = false } = {}) {
+  const context = await browser.newContext({
+    viewport: { width, height: mobile ? 844 : 900 },
+    colorScheme: mobile ? "dark" : "light",
+    reducedMotion: "reduce",
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(13000);
+  const messages = mobile ? zh : en;
+  const queries = [];
+  const permissions = [];
+  const writes = [];
+  const errors = [];
+  const removed = new Set();
+  let failNext = fail;
+  await page.addInitScript(
+    (lang) => {
+      localStorage.setItem("locale", lang);
+      localStorage.setItem("access_token", "synthetic");
+    },
+    mobile ? "zh" : "en",
+  );
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const method = req.method();
+    if (url.origin !== origin.origin) return route.abort();
+    if (!url.pathname.startsWith("/v1/")) return route.continue();
+    const json = (data) => route.fulfill({ json: data });
+    if (!["GET", "HEAD"].includes(method)) writes.push([method, url.pathname]);
+    if (url.pathname === "/v1/subjects" && method === "GET") {
+      const q = url.searchParams.get("keyword") ?? "";
+      const p = Number(url.searchParams.get("page")) || 1;
+      const size = Number(url.searchParams.get("size")) || 10;
+      queries.push({ q, p, size });
+      await new Promise((resolve) => setTimeout(resolve, q ? 480 : 95));
+      if (failNext) {
+        failNext = false;
+        return route.fulfill({ status: 503, json: {} });
+      }
+      const results = blank
+        ? []
+        : subjects.filter(
+            (entry) =>
+              !removed.has(entry.id) &&
+              (entry.id.toLowerCase().startsWith(q.toLowerCase()) ||
+                [entry.name, ...entry.aliases].some((text) =>
+                  text.toLowerCase().includes(q.toLowerCase()),
+                )),
+          );
+      return json({
+        data: results.slice((p - 1) * size, p * size),
+        total: results.length,
+        page: p,
+        size,
+      });
+    }
+    if (url.pathname.startsWith("/v1/acls/SUBJECT/")) {
+      const id = url.pathname.split("/").at(-1);
+      permissions.push([method, id]);
+      if (method === "HEAD") {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        if (id === stock.id) return route.fulfill({ status: 403, contentType: "application/json" });
+        if (id === routine.id) return route.fulfill({ status: 200, contentType: "text/html" });
+        return route.fulfill({ status: 200, contentType: "application/json" });
+      }
+      return json([]);
+    }
+    if (method === "DELETE" && url.pathname === "/v1/subjects/" + inspection.id) {
+      removed.add(inspection.id);
+      return json({ id: inspection.id });
+    }
+    if (url.pathname === "/v1/subjects/" + inspection.id) return json(inspection);
+    if (url.pathname === "/v1/auth/me") return json({ id: "tester", name: "Tester" });
+    if (url.pathname === "/v1/data-sources") {
+      return json({ data: [{ id: "source-a", name: "Manufacturing analytics" }], total: 1 });
+    }
+    if (url.pathname.endsWith("/tables") || url.pathname.endsWith("/metrics")) {
+      return json({ data: [], total: 0 });
+    }
+    return json({});
+  });
+
+  return {
+    page,
+    queries,
+    permissions,
+    writes,
+    errors,
+    messages,
+    forceFailure: () => {
+      failNext = true;
+    },
+    open: (query = "") => page.goto(new URL("/subjects" + query, origin).href),
+    topic: (row = inspection) => page.getByRole("link", { name: row.name, exact: true }),
+    menu: (row = inspection) =>
+      page.getByRole("button", {
+        name: messages.subject.directory.rowActions.replace("{name}", row.name),
+        exact: true,
+      }),
+  };
+}
+
+async function capture(page, name) {
+  if (!shots) return;
+  await page.locator(".ep-loading-mask:visible").first().waitFor({ state: "hidden" });
+  await page.screenshot({
+    path: path.join(shots, `subject-directory-${baseline ? "before" : "after"}-${name}.png`),
+    animations: "disabled",
+  });
+}
+
+for (const config of [{ width: 1440 }, { width: 1024 }, { width: 390, mobile: true }]) {
+  test(`topic layout and native links at ${config.width}px`, async (t) => {
+    const { page, open, topic, menu, messages, permissions, errors, writes } = await fixture(
+      t,
+      config,
+    );
+    await open();
+    await page.getByText(inspection.name, { exact: true }).first().waitFor();
+    await capture(page, String(config.width));
+    if (baseline) return;
+    assert.equal(await topic().getAttribute("href"), "/subjects/topic-inspection");
+    assert.equal(
+      await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth),
+      true,
+    );
+    assert.equal(
+      await page.locator("html").evaluate((el) => el.classList.contains("dark")),
+      Boolean(config.mobile),
+    );
+    assert.deepEqual(permissions, []);
+    if (config.mobile) {
+      assert.equal(await page.getByRole("table").count(), 0);
+      await page.getByText(messages.subject.directory.countUnknown, { exact: true }).waitFor();
+      assert.ok((await menu().boundingBox()).height >= 44);
+      await page.getByRole("button", { name: messages.subject.createButton }).click();
+      const dialog = page.getByRole("dialog", { name: messages.subject.createTitle });
+      await dialog.waitFor();
+      assert.ok((await dialog.boundingBox()).width >= 330);
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    } else {
+      await page
+        .getByRole("columnheader", { name: messages.subject.directory.linkedTables })
+        .waitFor();
+      assert.equal(
+        await page.getByRole("columnheader", { name: messages.common.createdBy }).count(),
+        config.width >= 1440 ? 1 : 0,
+      );
+    }
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  });
+}
+
+if (!baseline) {
+  test("server alias search and pagination persist through topic navigation", async (t) => {
+    const { page, open, topic, queries, messages } = await fixture(t);
+    await open("?page=500");
+    await page.waitForURL((url) => url.searchParams.get("page") === "2");
+    await page.getByRole("link", { name: "Business topic 12" }).waitFor();
+    const pager = page.locator(".ep-pager");
+    await pager.getByText("1", { exact: true }).click();
+    await topic().waitFor();
+    await page.goBack();
+    await page.getByRole("link", { name: "Business topic 12" }).waitFor();
+    const search = page.getByRole("searchbox", { name: messages.subject.searchPlaceholder });
+    await search.fill("missing");
+    await search.press("Enter");
+    await page.getByRole("status", { name: messages.subject.directory.loading }).waitFor();
+    assert.equal(await topic().count(), 0);
+    await search.fill("First-pass quality");
+    await search.press("Enter");
+    await topic().waitFor();
+    assert.deepEqual(queries.at(-1), { q: "First-pass quality", p: 1, size: 10 });
+    await search.fill("unsubmitted draft");
+    assert.equal(
+      new URL(await topic().getAttribute("href"), origin).searchParams.get("q"),
+      "First-pass quality",
+    );
+    await topic().click();
+    await page.getByRole("heading", { name: inspection.name }).waitFor();
+    await page
+      .getByRole("navigation", { name: messages.common.breadcrumbs })
+      .getByRole("link", { name: messages.subject.title, exact: true })
+      .click();
+    await topic().waitFor();
+    assert.equal(await search.inputValue(), "First-pass quality");
+    await search.fill("missing");
+    await search.press("Enter");
+    await page.getByRole("heading", { name: messages.common.noSearchResults }).waitFor();
+    await page.getByRole("button", { name: messages.common.clearSearch }).last().click();
+    await topic().waitFor();
+    assert.equal(new URL(page.url()).search, "");
+  });
+
+  test("only server-confirmed edit access exposes actions, including in cards", async (t) => {
+    const { page, open, topic, menu, messages, permissions, writes } = await fixture(t);
+    await open();
+    await topic().waitFor();
+    await menu(stock).press("Enter");
+    await page.getByText(messages.subject.directory.access.denied, { exact: true }).waitFor();
+    assert.equal(await page.getByRole("menuitem", { name: messages.common.edit }).count(), 0);
+    await page.keyboard.press("Escape");
+    assert.equal(await menu(stock).evaluate((el) => document.activeElement === el), true);
+    await menu(routine).click();
+    await page.getByText(messages.subject.directory.access.error, { exact: true }).waitFor();
+    assert.equal(await page.getByRole("menuitem", { name: messages.common.delete }).count(), 0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: messages.common.viewCards }).click();
+    await topic().waitFor();
+    const card = page.getByRole("article").filter({ has: topic() });
+    await card.waitFor();
+    await card.getByText("8 linked tables", { exact: true }).waitFor();
+    await capture(page, "cards-1440");
+    await menu().click();
+    await page.getByRole("menuitem", { name: messages.common.edit }).click();
+    const edit = page.getByRole("dialog", { name: messages.subject.editTitle });
+    await edit.waitFor();
+    assert.equal(await edit.getByRole("textbox").first().inputValue(), inspection.name);
+    await page.keyboard.press("Escape");
+    await edit.waitFor({ state: "hidden" });
+    await menu().click();
+    await page.getByRole("menuitem", { name: messages.permission.button }).click();
+    const auth = page.getByRole("dialog", { name: messages.permission.title });
+    await auth.waitFor();
+    await auth.getByText(messages.permission.empty, { exact: true }).waitFor();
+    assert.deepEqual(permissions.slice(0, 5), [
+      ["HEAD", stock.id],
+      ["HEAD", routine.id],
+      ["HEAD", inspection.id],
+      ["HEAD", inspection.id],
+      ["GET", inspection.id],
+    ]);
+    await page.keyboard.press("Escape");
+    await auth.waitFor({ state: "hidden" });
+    await menu().click();
+    await page.getByRole("menuitem", { name: messages.common.delete }).click();
+    const confirm = page.getByRole("alertdialog", { name: messages.subject.directory.deleteTitle });
+    await confirm.getByRole("button", { name: messages.common.cancel }).click();
+    assert.deepEqual(writes, []);
+    await menu().click();
+    await page.getByRole("menuitem", { name: messages.common.delete }).click();
+    await confirm.getByRole("button", { name: messages.common.delete }).click();
+    await topic().waitFor({ state: "hidden" });
+    assert.deepEqual(writes, [["DELETE", "/v1/subjects/" + inspection.id]]);
+  });
+
+  test("initial failure, stale refresh and genuine empty are distinct", async (t) => {
+    const failed = await fixture(t, { fail: true });
+    await failed.open();
+    const labels = failed.messages.subject.directory;
+    await failed.page.getByRole("heading", { name: labels.loadFailed }).waitFor();
+    await failed.page.getByRole("button", { name: labels.retry }).click();
+    await failed.topic().waitFor();
+    failed.forceFailure();
+    await failed.page
+      .getByRole("button", { name: failed.messages.common.refresh, exact: true })
+      .click();
+    await failed.page.getByText(labels.stale, { exact: true }).waitFor();
+    await failed.topic().waitFor();
+    await failed.page.getByRole("button", { name: labels.retry }).click();
+    await failed.page.getByText(labels.stale, { exact: true }).waitFor({ state: "hidden" });
+    const empty = await fixture(t, { blank: true });
+    await empty.open();
+    await empty.page
+      .getByRole("heading", { name: empty.messages.subject.noSubject, exact: true })
+      .waitFor();
+    assert.equal(
+      await empty.page.getByText(empty.messages.common.noSearchResults, { exact: true }).count(),
+      0,
+    );
+    await capture(empty.page, "empty-1440");
+  });
+}

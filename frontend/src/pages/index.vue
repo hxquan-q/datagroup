@@ -90,7 +90,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 </script>
 
 <template>
-  <div class="workbench-page">
+  <div class="workspace-page workbench-page">
     <header class="workbench-heading">
       <div class="workbench-heading-main">
         <h1>{{ t("workbench.title") }}</h1>
@@ -272,15 +272,6 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 </template>
 
 <style scoped>
-.workbench-page {
-  display: flex;
-  width: min(var(--xiaoai-page-max), 100%);
-  flex-direction: column;
-  gap: 24px;
-  margin: 0 auto;
-  padding: 24px;
-}
-
 .workbench-heading {
   display: flex;
   align-items: flex-start;
@@ -454,7 +445,6 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
 .attention-more {
   align-self: flex-start;
-  margin-top: 8px;
   padding: 0;
   border: 0;
   background: none;
@@ -474,10 +464,6 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 }
 
 @media (width < 768px) {
-  .workbench-page {
-    padding: 20px;
-  }
-
   .workbench-heading {
     flex-direction: column;
   }

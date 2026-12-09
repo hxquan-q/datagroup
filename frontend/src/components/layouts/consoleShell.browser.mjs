@@ -1,0 +1,246 @@
+// Run: node --test src/components/layouts/consoleShell.browser.mjs (loopback Vite preview)
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import en from "../../locales/en.ts";
+import zh from "../../locales/zh.ts";
+
+const origin = new URL(process.env.CONSOLE_URL || "http://127.0.0.1:5173");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+const beforeChange = Boolean(process.env.CONSOLE_BEFORE);
+const shots = process.env.CONSOLE_SHOTS;
+const result = (data) => ({ data, total: data.length, total_pages: 1 });
+const source = {
+  id: "factory",
+  name: "Factory warehouse",
+  type: "MYSQL",
+  status: "ACTIVE",
+  host: "warehouse.local",
+  port: 3306,
+};
+const subject = {
+  id: "quality",
+  name: "Factory quality and production steering",
+  data_source_id: source.id,
+};
+const metric = {
+  id: "fpy",
+  name: "First pass yield before final inspection",
+  code: "first_pass_yield",
+  subject_id: subject.id,
+};
+const service = {
+  id: "mcp",
+  code: "quality",
+  name: "Manufacturing analytics",
+  status: "PUBLISHED",
+  active_version_number: 4,
+  endpoint_path: "/quality/mcp",
+  tool_count: 4,
+};
+let browser;
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.CONSOLE_CHROMIUM });
+  if (shots) await mkdir(shots, { recursive: true });
+});
+after(() => browser?.close());
+
+async function fixture(
+  t,
+  viewport,
+  { dark = false, lang = "en", username = "Manufacturing Team · Quality Engineering" } = {},
+) {
+  const context = await browser.newContext({
+    viewport,
+    colorScheme: dark ? "dark" : "light",
+    reducedMotion: "reduce",
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript((language) => {
+    localStorage.setItem("access_token", "synthetic");
+    localStorage.setItem("locale", language);
+  }, lang);
+  await page.route("**/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    const json = (data) => route.fulfill({ json: data });
+    switch (url.pathname) {
+      case "/v1/auth/me":
+        return json({ id: "fixture", name: username, display_name: username });
+      case "/v1/system/config":
+        return json({});
+      case "/v1/dashboard/overview":
+        return json({
+          data_sources: { total: 1 },
+          subjects: { total: 1 },
+          mcp_services: { total: 1 },
+        });
+      case "/v1/mcp-services/mcp/snapshots":
+        return json([
+          {
+            id: "snapshot",
+            service_id: "mcp",
+            version_number: 4,
+            created_at: "2025-09-01T12:00:00Z",
+          },
+        ]);
+      case "/v1/mcp-services/mcp/stats":
+        return json({ today_calls: 24, daily_trend: [{ failed_calls: 1 }], avg_latency_ms: 200 });
+      case "/v1/data-sources":
+        return json(result([source]));
+      case "/v1/data-sources/factory":
+        return json(source);
+      case "/v1/subjects":
+        return json(result([subject]));
+      case "/v1/subjects/quality":
+        return json(subject);
+      case "/v1/subjects/quality/publish-check":
+        return json({ blockers: [], warnings: [] });
+      case "/v1/subjects/quality/metrics":
+        return json(result([metric]));
+      case "/v1/metrics/fpy":
+        return json(metric);
+      case "/v1/mcp-services":
+        return json(result([service]));
+      case "/v1/mcp-services/mcp":
+        return json(service);
+      case "/v1/mcp-services/mcp/diff":
+        return json({ has_changes: false, modified_components: [], active_version_number: 4 });
+      case "/v1/mcp-services/mcp/data-scope":
+        return json({ items: [] });
+      case "/v1/mcp-services/mcp/prompts":
+        return json([]);
+      case "/v1/mcp-services/mcp/versions":
+        return json(result([]));
+      case "/v1/assistant/access":
+        return json({ admin: false });
+      case "/v1/assistant/capabilities":
+        return json({ models: [], commands_enabled: false, mcp_enabled: true });
+      case "/v1/assistant/sessions":
+        return json([{ id: "x", title: "Fixture chat", updated_at: "2025-09-01T12:00:00Z" }]);
+      default:
+        return json(result([]));
+    }
+  });
+  const go = async (url) => {
+    await page.goto(new URL(url, origin).href, { waitUntil: "domcontentloaded" });
+    await page.locator("main").waitFor();
+  };
+  return { page, context, go, errors, i18n: lang === "zh" ? zh : en };
+}
+
+async function capture(page, name) {
+  if (!shots) return;
+  await page.screenshot({
+    path: path.join(shots, `console-${beforeChange ? "before" : "after"}-${name}.png`),
+    animations: "disabled",
+  });
+}
+
+async function fits(page) {
+  assert.equal(await page.locator("body").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+  assert.equal(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+}
+
+test("1440 shell preserves route state and grouped app navigation", async (t) => {
+  const { page, go, errors, i18n } = await fixture(t, { width: 1440, height: 900 });
+  await go("/");
+  await page.getByRole("heading", { name: i18n.workbench.title, level: 1 }).waitFor();
+  await page.getByRole("link", { name: service.name, exact: true }).first().waitFor();
+
+  await capture(page, "workbench-1440");
+  if (beforeChange) return;
+  const nav = page.getByRole("navigation", { name: i18n.layout.side.workspace });
+  const collapse = page.getByRole("button", { name: i18n.layout.side.collapse });
+  await collapse.click();
+  await page.getByRole("button", { name: i18n.layout.side.expand }).waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: i18n.layout.side.expand }).click();
+  const datasourceLink = nav.getByRole("link", { name: i18n.layout.side.dataSources });
+  await datasourceLink.click();
+  await page.waitForURL(/\/datasources$/);
+  assert.equal(await datasourceLink.getAttribute("aria-current"), "page");
+  await fits(page);
+  await go("/subjects/quality/metrics");
+  assert.equal(
+    await nav.getByRole("link", { name: i18n.layout.side.subjects }).getAttribute("aria-current"),
+    "location",
+  );
+  await page.getByRole("heading", { name: metric.name, exact: true }).waitFor();
+  await capture(page, "metric-1440");
+  await go("/subjects/quality/metrics/fpy");
+  await page.getByRole("heading", { name: metric.name, level: 1 }).waitFor();
+  await page.getByRole("button", { name: i18n.layout.header.moreBreadcrumbs }).click();
+  await page.getByRole("menuitem", { name: subject.name }).waitFor();
+  await page.keyboard.press("Escape");
+  await fits(page);
+  assert.deepEqual(errors, []);
+});
+
+test("1024 rail leaves content room and header menus work by keyboard", async (t) => {
+  const { page, go, i18n, errors } = await fixture(t, { width: 1024, height: 768 });
+  await go("/mcp-services/mcp");
+  await page.getByRole("heading", { name: service.name, level: 1 }).waitFor();
+  await page.locator(".ep-loading-mask:visible").first().waitFor({ state: "hidden" });
+  await capture(page, "mcp-1024");
+  if (beforeChange) return;
+  assert.equal(await page.locator(".brand-name").isVisible(), false);
+  const menu = page.getByRole("button", { name: i18n.layout.header.accountMenu });
+  await menu.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: i18n.apiKeys.title }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await menu.evaluate((el) => el === document.activeElement), true);
+  await fits(page);
+  assert.deepEqual(errors, []);
+});
+
+test("390 dark mobile uses one modal navigation with focus restoration and no overflow", async (t) => {
+  const { page, go, errors, i18n } = await fixture(
+    t,
+    { width: 390, height: 844 },
+    { lang: "zh", dark: true },
+  );
+  await go("/datasources");
+  await page.getByRole("heading", { level: 1, name: i18n.datasource.title }).waitFor();
+  await page.getByText(source.name, { exact: true }).first().waitFor();
+  await capture(page, "datasource-390");
+  if (beforeChange) return;
+  const trigger = page.getByRole("button", { name: i18n.layout.side.openNavigation });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", { name: i18n.layout.side.workspace });
+  await sheet.waitFor();
+  const settings = await sheet.getByRole("link", { name: i18n.layout.side.settings }).boundingBox();
+  assert.ok(settings && settings.y + settings.height <= 844);
+  assert.equal(
+    await page
+      .locator(".app-header")
+      .evaluate((el) => Math.round(el.getBoundingClientRect().height)),
+    56,
+  );
+  await capture(page, "navigation-390");
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(await trigger.evaluate((el) => el === document.activeElement), true);
+  await trigger.click();
+  await sheet.getByRole("link", { name: i18n.layout.side.mcpServices }).click();
+  await page.waitForURL(/\/mcp-services$/);
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(await page.locator("html").evaluate((el) => el.classList.contains("dark")), true);
+  await fits(page);
+  await go("/chat?session=x");
+  await trigger.click();
+  const ask = sheet.getByRole("link", { name: i18n.layout.side.askData });
+  assert.equal(await ask.getAttribute("href"), "/chat?session=x");
+  await ask.click();
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(new URL(page.url()).searchParams.get("session"), "x");
+  await fits(page);
+  assert.deepEqual(errors, []);
+});

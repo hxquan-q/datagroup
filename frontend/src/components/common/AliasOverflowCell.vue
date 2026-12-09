@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useElementSize } from "@vueuse/core";
 
 const props = withDefaults(
   defineProps<{
@@ -20,25 +21,71 @@ const props = withDefaults(
 const emit = defineEmits<{ (e: "edit"): void }>();
 const { t } = useI18n();
 
-const visibleAliases = computed(() => props.aliases.slice(0, props.maxVisible));
-const hiddenCount = computed(() => Math.max(props.aliases.length - props.maxVisible, 0));
+/** Text width a cut-off chip keeps visible, about four characters; shorter aliases show whole. */
+const READABLE_CHIP_TEXT = 48;
 
 const rowRef = ref<HTMLElement>();
+const { width: rowWidth } = useElementSize(rowRef);
+/** Chips shown in the row: up to `maxVisible`, fewer when the row is too narrow to read them. */
+const shownCount = ref(props.maxVisible);
 const anyTruncated = ref(false);
 
-async function measureTruncation() {
-  await nextTick();
-  const tags = rowRef.value?.querySelectorAll(".semantic-alias-tag") ?? [];
-  anyTruncated.value = [...tags].some((tag) => {
-    const content = tag.querySelector(".ep-tag__content") ?? tag;
-    return content.scrollWidth > content.clientWidth + 1;
-  });
+const visibleAliases = computed(() => props.aliases.slice(0, shownCount.value));
+const hiddenCount = computed(() => Math.max(props.aliases.length - shownCount.value, 0));
+const showDetail = computed(() => hiddenCount.value > 0 || anyTruncated.value);
+
+let fitRun = 0;
+
+/**
+ * Starts from `maxVisible` chips and drops the last one while any chip shows less than its whole
+ * alias and less than READABLE_CHIP_TEXT; the first chip always stays. Measures again after
+ * the detail control appears, since it takes room from the chips.
+ */
+async function fitChips() {
+  const run = ++fitRun;
+  shownCount.value = Math.min(props.maxVisible, props.aliases.length);
+  anyTruncated.value = false;
+  for (;;) {
+    await nextTick();
+    if (run !== fitRun) return;
+    const tags = [...(rowRef.value?.querySelectorAll(".semantic-alias-tag") ?? [])];
+    const contents = tags.map((tag) => tag.querySelector(".ep-tag__content") ?? tag);
+    const cramped = contents.some(
+      (content) => content.clientWidth + 1 < Math.min(content.scrollWidth, READABLE_CHIP_TEXT),
+    );
+    if (cramped && shownCount.value > 1) {
+      shownCount.value -= 1;
+      continue;
+    }
+    const truncated = contents.some((content) => content.scrollWidth > content.clientWidth + 1);
+    if (truncated && !anyTruncated.value) {
+      anyTruncated.value = true;
+      continue;
+    }
+    return;
+  }
 }
 
-onMounted(measureTruncation);
-watch(visibleAliases, measureTruncation);
+/** The detail card stays mounted while open; a refit that would unmount it waits until it closes. */
+const detailOpen = ref(false);
+let refitOnClose = false;
 
-const showDetail = computed(() => hiddenCount.value > 0 || anyTruncated.value);
+function refit() {
+  if (detailOpen.value) {
+    refitOnClose = true;
+    return;
+  }
+  void fitChips();
+}
+
+onMounted(fitChips);
+watch([() => props.aliases, () => props.maxVisible, rowWidth], refit);
+watch(detailOpen, (open) => {
+  if (!open && refitOnClose) {
+    refitOnClose = false;
+    void fitChips();
+  }
+});
 </script>
 
 <template>
@@ -54,7 +101,13 @@ const showDetail = computed(() => hiddenCount.value > 0 || anyTruncated.value);
       {{ alias }}
     </el-tag>
 
-    <el-popover v-if="showDetail" trigger="click" placement="bottom" :width="300">
+    <el-popover
+      v-if="showDetail"
+      v-model:visible="detailOpen"
+      trigger="click"
+      placement="bottom"
+      :width="300"
+    >
       <template #reference>
         <el-button size="small" class="semantic-overflow-button">
           {{ hiddenCount > 0 ? `+${hiddenCount}` : t("common.detail") }}
