@@ -1,0 +1,236 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import en from "../../../locales/en.ts";
+import zh from "../../../locales/zh.ts";
+
+const origin = new URL(process.env.MCP_CATALOG_ORIGIN || "http://127.0.0.1:5173");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+const beforeChanges = process.env.MCP_TOOL_CATALOG_BEFORE === "1";
+const shots = process.env.MCP_CATALOG_SHOTS;
+const base = "/mcp-services/qa-tools";
+let browser;
+
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.MCP_CATALOG_CHROMIUM });
+  if (shots) await mkdir(shots, { recursive: true });
+});
+after(() => browser?.close());
+
+const boardTool = {
+  id: "tool-warehouse",
+  tool_type: "PARAMETERIZED_SQL",
+  name: "read_fixture_inventory",
+  title: "Fixture inventory reader",
+  description: "Synthetic catalog description",
+  enabled: false,
+  config: null,
+};
+
+async function toolCatalog(
+  t,
+  { mobile, replies = [], suffix = "/tools?kind=custom&tool_q=Inventory" },
+) {
+  const context = await browser.newContext({
+    viewport: { width: mobile ? 390 : 1440, height: 900 },
+    colorScheme: mobile ? "dark" : "light",
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  const locale = mobile ? zh : en;
+  const effects = { catalogReads: 0, external: [], writes: [], errors: [] };
+  page.on("pageerror", (error) => effects.errors.push(error.message));
+  await page.addInitScript(
+    (lang) => {
+      localStorage.setItem("access_token", "browser-fixture");
+      localStorage.setItem("locale", lang);
+    },
+    mobile ? "zh" : "en",
+  );
+
+  await context.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin.origin) {
+      effects.external.push(url.origin);
+      return route.abort();
+    }
+    if (!url.pathname.startsWith("/v1/")) return route.continue();
+    const method = route.request().method();
+    if (!["GET", "HEAD"].includes(method)) effects.writes.push(method + " " + url.pathname);
+    const api = "/v1" + base;
+    if (url.pathname === api + "/tools") {
+      const reply = replies[effects.catalogReads++];
+      if (reply?.wait) await reply.wait;
+      if (reply?.status)
+        return route.fulfill({
+          status: reply.status,
+          json: { message: "Synthetic tool read failure" },
+        });
+      return route.fulfill({ json: reply?.data ?? { prebuilt: [], custom: [boardTool] } });
+    }
+    const data = {
+      "/v1/auth/me": { id: "tester", name: "Tester" },
+      "/v1/system/config": {},
+      "/v1/assistant/access": { admin: false },
+      [api]: {
+        id: "qa-tools",
+        name: "Fixture warehouse",
+        code: "warehouse_demo",
+        status: "PUBLISHED",
+        active_version_number: 4,
+        tool_count: replies[0]?.data
+          ? replies[0].data.prebuilt.length + replies[0].data.custom.length
+          : 1,
+        endpoint_path: "/warehouse_demo/mcp",
+      },
+      [api + "/diff"]: { has_changes: true, modified_components: ["TOOLS"] },
+      [api + "/prompts"]: [],
+      [api + "/data-scope"]: { items: [], resolved_data_sources: [] },
+    };
+    return route.fulfill({ json: data[url.pathname] ?? {} });
+  });
+  await page.goto(new URL(base + suffix, origin).href);
+  await page.getByRole("heading", { name: "Fixture warehouse" }).waitFor();
+  return { page, locale, effects };
+}
+
+function checkEffects(effects, count) {
+  assert.deepEqual(effects, { catalogReads: count, external: [], writes: [], errors: [] });
+}
+
+for (const mobile of [false, true]) {
+  const viewport = mobile ? "390 Chinese dark" : "1440 English light";
+
+  test(
+    "tool availability is distinct from loading and recovered draft entries at " + viewport,
+    async (t) => {
+      let release;
+      const wait = new Promise((resolve) => {
+        release = resolve;
+      });
+      const { page, locale, effects } = await toolCatalog(t, {
+        mobile,
+        replies: [{ status: 503, wait }],
+      });
+      const labels = locale.mcpService.tool;
+      const search = page.getByPlaceholder(labels.searchPlaceholder);
+      if (beforeChanges) {
+        release();
+        await page.getByText(labels.emptySearch, { exact: true }).waitFor();
+        await page.locator(".el-loading-mask").first().waitFor({ state: "hidden" });
+        assert.equal(await page.getByRole("button", { name: labels.addCustom }).count(), 1);
+      } else {
+        const state = labels.catalog;
+        await page.getByRole("status").filter({ hasText: state.loading }).waitFor();
+        assert.equal(await page.getByText(labels.emptySearch, { exact: true }).count(), 0);
+        assert.equal(await page.getByRole("button", { name: labels.addCustom }).count(), 0);
+        release();
+        await page.getByRole("heading", { name: state.failed }).waitFor();
+        assert.equal(await page.getByText(labels.emptySearch, { exact: true }).count(), 0);
+      }
+      if (shots)
+        await page.screenshot({
+          path: path.join(
+            shots,
+            `mcp-tool-catalog-${beforeChanges ? "before" : "after"}-failure-${mobile ? "390" : "1440"}.png`,
+          ),
+        });
+      if (beforeChanges) return checkEffects(effects, 1);
+
+      const retry = page.getByRole("button", { name: labels.catalog.retry });
+      await retry.press("Enter");
+      await page.getByText(boardTool.title, { exact: true }).waitFor();
+      assert.equal(await search.inputValue(), "Inventory");
+      assert.equal(new URL(page.url()).searchParams.get("kind"), "custom");
+      assert.equal(new URL(page.url()).searchParams.get("tool_q"), "Inventory");
+      assert.ok(
+        await page
+          .getByRole("region", { name: labels.catalog.title })
+          .evaluate((el) => el.contains(document.activeElement)),
+      );
+      assert.equal(
+        await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth),
+        true,
+      );
+      checkEffects(effects, 2);
+    },
+  );
+
+  test(
+    "successful empty results never invent a published tool or a subject assignment at " + viewport,
+    { skip: beforeChanges },
+    async (t) => {
+      const { page, locale, effects } = await toolCatalog(t, {
+        mobile,
+        suffix: "/tools",
+        replies: [{ data: { prebuilt: [], custom: [] } }],
+      });
+      const state = locale.mcpService.tool.catalog;
+      await page.getByRole("heading", { name: state.emptyPrebuilt }).waitFor();
+      await page.getByText(state.draftNotice, { exact: true }).waitFor();
+      await page.getByText(state.liveVersion.replace("{version}", "4"), { exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", { name: state.retry }).count(), 0);
+      assert.equal(
+        await page.getByRole("button", { name: locale.mcpService.tool.readOnlyPreset }).count(),
+        0,
+      );
+      if (shots)
+        await page.screenshot({
+          path: path.join(shots, `mcp-tool-catalog-after-empty-${mobile ? "390" : "1440"}.png`),
+        });
+      checkEffects(effects, 1);
+    },
+  );
+}
+
+test(
+  "successful empty custom configuration remains actionable without pretending to be a failure",
+  { skip: beforeChanges },
+  async (t) => {
+    const { page, locale, effects } = await toolCatalog(t, {
+      mobile: true,
+      suffix: "/tools?kind=custom",
+      replies: [
+        {
+          data: {
+            prebuilt: [
+              {
+                ...boardTool,
+                id: "LIST_TABLES",
+                tool_type: "LIST_TABLES",
+                name: "list_tables_and_terms",
+              },
+            ],
+            custom: [],
+          },
+        },
+      ],
+    });
+    const labels = locale.mcpService.tool;
+    await page.getByText(labels.emptyCustom, { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: labels.catalog.retry }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: labels.addCustom }).count(), 1);
+    checkEffects(effects, 1);
+  },
+);
+
+test(
+  "unavailable directory offers no mutation or automatic retries after denied read",
+  { skip: beforeChanges },
+  async (t) => {
+    const { page, locale, effects } = await toolCatalog(t, {
+      mobile: false,
+      replies: [{ status: 403 }],
+    });
+    const labels = locale.mcpService.tool;
+    await page.getByRole("heading", { name: labels.catalog.inaccessible }).waitFor();
+    assert.equal(await page.getByRole("button", { name: labels.catalog.retry }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: labels.addCustom }).count(), 0);
+    assert.equal(await page.getByText(labels.emptySearch, { exact: true }).count(), 0);
+    checkEffects(effects, 1);
+  },
+);
