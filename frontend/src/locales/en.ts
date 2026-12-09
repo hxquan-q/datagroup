@@ -1280,9 +1280,28 @@ export default {
         "Set {env} in the environment that launches your client to an API key belonging to a user with View access to this service. Keep the secret out of config files and chat.",
       mergeHint: "Merge into your existing config; keep other server entries.",
       clientDocs: "{client} docs",
-      verifyTitle: "Verify without running SQL",
-      verifyHint:
-        "Restart your client, open /mcp, find {code} and inspect its tools. The list reflects the published snapshot; an empty list does not mean the connection failed.",
+      configureTab: "Configure client",
+      verifyTab: "Verify published access",
+      verifyTitle: "External connection check",
+      snapshot: "Published v{version}",
+      needsEndpoint:
+        "Choose the trusted service origin used by your external agent to prepare its check.",
+      needsVersion:
+        "No active version number is available. Check the published release before verifying.",
+      unsafeEndpoint:
+        "This endpoint cannot be included in a portable command. Check its host, port and proxy path in the deployment.",
+      prepareTitle: "Prepare the agent’s environment",
+      prepareHint:
+        "On the machine that runs the agent, set {env} to its own API key and save this Python 3 script. Never paste the key into this page.",
+      downloadVerifier: "Download verifier",
+      runTitle: "Run the check locally",
+      runHint:
+        "From the download directory, confirm the endpoint belongs to your deployment, then run:",
+      localTerminal: "Local terminal",
+      copyCommand: "Copy verification command",
+      resultTitle: "Read the terminal result.",
+      resultHint:
+        "PASS confirms the key, published version and tool catalog. It neither executes SQL nor checks metric values or row access. This console does not receive the result.",
       copyEndpoint: "Copy service endpoint",
       copyConfig: "Copy MCP config",
       publishBeforeUse:

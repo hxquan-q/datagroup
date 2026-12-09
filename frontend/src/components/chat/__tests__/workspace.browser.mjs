@@ -19,7 +19,12 @@ after(() => browser?.close());
 async function workspace(
   t,
   viewport,
-  { dark = false, locale = "en", services = [{ id: "sales", name: "Sales service" }] } = {},
+  {
+    dark = false,
+    locale = "en",
+    services = [{ id: "sales", name: "Sales service" }],
+    sessionDetail,
+  } = {},
 ) {
   const context = await browser.newContext({ viewport, colorScheme: dark ? "dark" : "light" });
   t.after(() => context.close());
@@ -70,6 +75,10 @@ async function workspace(
         return json({ total: services.length, data: services });
       case "/v1/assistant/sessions":
         return json(route.request().method() === "POST" ? session : [session]);
+      case "/v1/assistant/sessions/qa-session":
+        return sessionDetail
+          ? json(await sessionDetail(session))
+          : route.fulfill({ status: 404, json: {} });
       case "/v1/assistant/chat": {
         const request = route.request().postDataJSON();
         requests.push(request);
@@ -93,7 +102,9 @@ async function workspace(
         return route.fulfill({ status: 404, json: {} });
     }
   });
-  await page.goto(new URL("/chat", origin).href, { waitUntil: "domcontentloaded" });
+  await page.goto(new URL(sessionDetail ? "/chat?c=qa-session" : "/chat", origin).href, {
+    waitUntil: "domcontentloaded",
+  });
   await page
     .getByRole("button", {
       name: locale === "zh" ? zh.assistantChat.requestOptions : "Request options",
@@ -182,4 +193,45 @@ test("the Chinese workspace handles long session names and an empty published se
   await page.locator("#chat-history").waitFor({ state: "hidden" });
   if (shots) await page.screenshot({ path: path.join(shots, "ask-mobile-zh.png") });
   assert.deepEqual(errors, []);
+});
+
+test("a running conversation reopened from another tab recovers without submitting or losing the next question", async (t) => {
+  let finished = false;
+  let reads = 0;
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      sessionDetail: (conversation) => {
+        reads++;
+        return {
+          conversation,
+          turns: [
+            {
+              id: "turn",
+              message: "Check the latest published metric.",
+              reply: finished ? "Finished in the other tab." : null,
+              status: finished ? "SUCCEEDED" : "RUNNING",
+              proposals: [],
+              artifacts: { sources: [], results: [], queries: [] },
+            },
+          ],
+        };
+      },
+    },
+  );
+  await page.getByText("Check the latest published metric.", { exact: true }).waitFor();
+  const message = page.locator('textarea[name="message"]');
+  await message.fill("Compare it with last quarter.");
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  assert.equal(await send.isDisabled(), true, "the server cannot accept a second turn yet");
+  await message.press("Enter");
+  assert.equal(await message.inputValue(), "Compare it with last quarter.");
+  assert.deepEqual(requests, []);
+  assert.equal(await page.getByRole("button", { name: "Stop", exact: true }).count(), 0);
+  finished = true;
+  await page.getByText("Finished in the other tab.", { exact: true }).waitFor({ timeout: 10000 });
+  assert.equal(await send.isEnabled(), true);
+  assert.equal(await message.inputValue(), "Compare it with last quarter.");
+  assert.ok(reads >= 2);
 });

@@ -35,6 +35,7 @@ import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatHistory from "~/components/chat/ChatHistory.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
 import type { ChatArtifact } from "~/components/chat/rich/chatArtifact";
+import { useRunningConversation } from "~/composables/useRunningConversation";
 import { useAssistantChat } from "~/composables/useAssistantChat";
 import { useAuthStore } from "~/stores/auth";
 import { assistantReportPlainText } from "~/components/assistant/assistantReport";
@@ -156,6 +157,31 @@ const {
   },
 });
 const switching = computed(() => requestedId.value !== current.value && !busy.value);
+const runningConversation = computed(() =>
+  !busy.value && !loading.value && !switching.value && turns.value.at(-1)?.status === "RUNNING"
+    ? current.value
+    : undefined,
+);
+const { failed: followFailed, retry: retryFollow } = useRunningConversation(
+  runningConversation,
+  (detail) => {
+    // Historical GETs carry query references; keep in-memory rows only for the same immutable reply.
+    const priorResults = new Map(
+      turns.value
+        .filter((turn) => turn.reply_id)
+        .map((turn) => [turn.reply_id, turn.artifacts.results]),
+    );
+    turns.value = detail.turns.map((turn) => {
+      const saved = turn.reply_id ? priorResults.get(turn.reply_id) : undefined;
+      return !turn.artifacts.results.length && saved?.length
+        ? { ...turn, artifacts: { ...turn.artifacts, results: saved } }
+        : turn;
+    });
+    currentTitle.value = detail.conversation.title;
+    if (notice.value === "busyElsewhere") notice.value = "";
+    void queryClient.invalidateQueries({ queryKey: assistantChatKeys.histories(auth.user?.id) });
+  },
+);
 const unavailable = computed(() => switching.value && loadFailed.value);
 const welcome = computed(
   () =>
@@ -279,7 +305,7 @@ async function retry(turn: AssistantTurn) {
     )
       return;
   }
-  if (current.value === id) {
+  if (current.value === id && !runningConversation.value) {
     clearPreview();
     await send(true, turn.message, turn.id);
   }
@@ -292,7 +318,7 @@ function openEditor(turn: AssistantTurn) {
 }
 
 function resend() {
-  if (!editTarget.value) return;
+  if (!editTarget.value || runningConversation.value) return;
   editorOpen.value = false;
   clearPreview();
   void send(false, editedText.value, editTarget.value.id);
@@ -427,7 +453,8 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           :trace="trace"
           :draft="draft"
           :in-flight="inFlight"
-          :notice="notice"
+          :notice="runningConversation ? 'busyElsewhere' : notice"
+          :turns-locked="!!runningConversation"
           :proposal-busy="proposalBusy"
           :conflicts="conflicts"
           :rerunning="rerunning"
@@ -446,6 +473,16 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
         />
         <div class="composer-region" :class="{ 'is-welcome': welcome }">
           <div class="chat-composer">
+            <div
+              v-if="runningConversation && followFailed"
+              role="status"
+              class="flex items-center gap-2 text-xs"
+            >
+              {{ t("common.loadFailed") }}
+              <Button type="button" size="sm" variant="link" @click="retryFollow">{{
+                t("common.refresh")
+              }}</Button>
+            </div>
             <div v-if="welcome" class="mb-5 space-y-2">
               <h2 class="text-[length:var(--font-size-page)] leading-tight font-semibold">
                 {{ t("assistantChat.welcome") }}
@@ -463,9 +500,9 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
             <ChatComposer
               :key="composerRevision"
               :busy="busy"
-              :loading="loading || switching"
+              :loading="loading || switching || !!runningConversation"
               :input="input"
-              @send="send(false, $event)"
+              @send="!runningConversation && send(false, $event)"
               @stop="stop"
             >
               <template #textarea>

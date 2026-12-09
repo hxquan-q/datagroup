@@ -38,6 +38,7 @@ interface Props {
   rerunResults: Record<string, AssistantResult[]>;
   contentClass?: string;
   fullPage?: boolean;
+  turnsLocked?: boolean;
   trace?: { reasoning: string; tools: AssistantToolEvent[] };
   feedbackPending?: Set<string>;
   queriesDisabled?: boolean;
@@ -95,7 +96,7 @@ watch(
         :full-page="fullPage"
         :latest="!busy && index === displayedTurns.length - 1"
         :process-open="index === displayedTurns.length - 1 ? liveProcessOpen : undefined"
-        :busy="busy || turn.status === 'RUNNING'"
+        :busy="busy || turnsLocked || turn.status === 'RUNNING'"
         :feedback-pending="!!turn.reply_id && feedbackPending?.has(turn.reply_id)"
         :queries-disabled="queriesDisabled"
         @decide="(proposal, action) => emit('decide', proposal, action)"
