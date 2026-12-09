@@ -180,6 +180,54 @@ class SubjectPublishGateTest {
         assertThat(gate.inspectDraft("subject-1").blockers()).isEmpty();
     }
 
+    @Test
+    void permissionDimensionRequiresSafeJoinButOptionalDimensionDoesNotBlockPublication() {
+        var fact = scopedTable("fact", "warehouse", "quality", "events");
+        var station = scopedTable("station", "warehouse", "quality", "station");
+        var metric = structuredMetric();
+        metric.setSubjectId("subject-1");
+        metric.setDimensionMappings(List.of(dimension("plant", null, "station", "line_code")));
+        metric.setAllowedDimensions(List.of("plant"));
+        scope(fact, station);
+        when(metrics.findBySubjectId("subject-1")).thenReturn(List.of(metric));
+        when(columns.findByTableIdIn(anyList())).thenReturn(List.of(
+            column("fact", "station_id"), column("fact", "backup_station_id"), column("fact", "plant_id"),
+            column("station", "id"), column("station", "legacy_id"), column("station", "line_code")));
+
+        var relation = new TableRelationPO();
+        relation.setId("station-path");
+        relation.setSubjectId("subject-1");
+        relation.setFactTableId("fact");
+        relation.setFactColumn("station_id");
+        relation.setDimensionTableId("station");
+        relation.setDimensionColumn("id");
+        relation.setCardinality("ONE_TO_MANY");
+        var backup = new TableRelationPO();
+        backup.setId("backup-path");
+        backup.setSubjectId("subject-1");
+        backup.setFactTableId("fact");
+        backup.setFactColumn("backup_station_id");
+        backup.setDimensionTableId("station");
+        backup.setDimensionColumn("legacy_id");
+        backup.setCardinality("MANY_TO_ONE");
+        when(relations.findBySubjectId("subject-1")).thenReturn(
+            List.of(), List.of(), List.of(relation), List.of(relation, backup), List.of(relation), List.of());
+
+        assertThat(gate.inspectDraft("subject-1").blockers()).isEmpty();
+        metric.setPermissionDimension("plant");
+        assertThat(gate.inspectDraft("subject-1").blockers()).extracting(SubjectPublishGate.Issue::code)
+            .containsExactly("METRIC_PERMISSION_BINDING_INVALID");
+        assertThat(gate.inspectDraft("subject-1").blockers()).extracting(SubjectPublishGate.Issue::resourceId)
+            .containsExactly("quality-metric");
+
+        relation.setCardinality("MANY_TO_ONE");
+        assertThat(gate.inspectDraft("subject-1").blockers()).extracting(SubjectPublishGate.Issue::code)
+            .containsExactly("METRIC_PERMISSION_BINDING_INVALID");
+        assertThat(gate.inspectDraft("subject-1").blockers()).isEmpty();
+        metric.setDimensionMappings(List.of(dimension("plant", null, "events", "plant_id")));
+        assertThat(gate.inspectDraft("subject-1").blockers()).isEmpty();
+    }
+
     private void scope(TableInfoPO... tablesInScope) {
         var ids = java.util.Arrays.stream(tablesInScope).map(TableInfoPO::getId).toList();
         when(subjectTables.findBySubjectId("subject-1")).thenReturn(ids.stream().map(id -> {
@@ -277,7 +325,9 @@ class SubjectPublishGateTest {
         when(subjectTables.findBySubjectId("subject-1")).thenReturn(List.of(linked));
         when(relations.findBySubjectId("subject-1")).thenReturn(List.of(relation));
         when(metrics.findBySubjectId("subject-1")).thenReturn(List.of(bad));
-        when(validations.publishBlockingMessages(List.of("subject-1"))).thenReturn(List.of("Case did not pass"));
+        when(validations.publishValidationIssues(List.of("subject-1"))).thenReturn(List.of(
+            new ValidationCaseService.PublishValidationIssue("case-1", ValidationCaseService.PublishValidationKind.FAILED,
+                "Case did not pass")));
 
         var report = gate.inspectDraft("subject-1");
 

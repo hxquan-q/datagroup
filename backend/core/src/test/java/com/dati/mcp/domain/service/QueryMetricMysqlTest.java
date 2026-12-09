@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.TestFixtures;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.db.execution.QueryTableRules;
@@ -101,7 +102,7 @@ class QueryMetricMysqlTest {
         var columnTime = new MetricTrendTime(sources);
         var sqlExecutor = new ParameterizedSqlExecutor(new ScopeValidator(mock(SubjectDAO.class)), sources,
             new HandlebarsStyleParser(), new SqlRenderer(), new SystemVariableResolver(),
-                    new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(mock(TableInfoDAO.class))));
+                    new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(mock(TableInfoDAO.class)), TestFixtures.noRowPolicies()));
         var executor = new QueryMetricExecutor(sqlExecutor, grants, mock(PermissionService.class), columnTime);
         var scope = new McpServiceDataScope();
         scope.setScopeType(McpDataScopeType.DATA_SOURCE);

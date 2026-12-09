@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Scheduler;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.SQLExceptionOverride;
 import lombok.extern.slf4j.Slf4j;
 
 import java.sql.Connection;
@@ -19,6 +20,14 @@ public class HikariPoolManager {
     // avoid instantiation
     private HikariPoolManager() {
     }
+
+    private static final SQLExceptionOverride QUERY_FAILURE_POLICY = new SQLExceptionOverride() {
+        @java.lang.Override
+        public SQLExceptionOverride.Override adjudicate(SQLException failure) {
+            return JdbcFailures.isConnectionFailure(failure) ? SQLExceptionOverride.Override.MUST_EVICT
+                : SQLExceptionOverride.Override.CONTINUE_EVICT;
+        }
+    };
 
     private static final Map<JdbcConnector, HikariDataSource> POOLS = new ConcurrentHashMap<>();
     private static final Cache<QueryPoolKey, HikariDataSource> QUERY_POOLS = Caffeine.newBuilder()
@@ -93,6 +102,7 @@ public class HikariPoolManager {
             return QUERY_POOLS.get(new QueryPoolKey(dataSourceId, connector), key -> {
                 HikariConfig config = buildConfig(key.connector());
                 config.setReadOnly(true);
+                config.setExceptionOverride(QUERY_FAILURE_POLICY);
                 config.setMaximumPoolSize(8);
                 config.setInitializationFailTimeout(-1);
                 return new HikariDataSource(config);

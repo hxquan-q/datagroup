@@ -203,14 +203,18 @@ class McpServiceServiceTest {
     void updateMcpService_shouldUpdateSuccessfully() {
         // given
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(testServicePO));
-        when(mcpServiceDAO.save(any(McpServicePO.class))).thenReturn(testServicePO);
+        var changes = new McpService();
+        changes.setName("Renamed service");
+        changes.setDescription("Updated draft description");
+        changes.setUpdatedBy("draft-editor");
 
         // when
-        mcpServiceService.updateMcpService(TestFixtures.TEST_MCP_SERVICE_ID, testService);
+        mcpServiceService.updateMcpService(TestFixtures.TEST_MCP_SERVICE_ID, changes);
 
         // then
-        verify(mcpServiceDAO).findById(TestFixtures.TEST_MCP_SERVICE_ID);
-        verify(mcpServiceDAO).save(any(McpServicePO.class));
+        assertThat(testServicePO.getName()).isEqualTo("Renamed service");
+        assertThat(testServicePO.getDescription()).isEqualTo("Updated draft description");
+        assertThat(testServicePO.getUpdatedBy()).isEqualTo("draft-editor");
     }
 
     @Test
@@ -530,8 +534,8 @@ class McpServiceServiceTest {
 
             mcpServiceService.updateMcpService(TestFixtures.TEST_MCP_SERVICE_ID, update);
 
-            // 确认 save 的 PO 中 code 未被修改
-            verify(mcpServiceDAO).save(argThat(po -> "original-code".equals(po.getCode())));
+            assertThat(existingPO.getCode()).isEqualTo("original-code");
+            assertThat(existingPO.getName()).isEqualTo("New Name");
         }
     }
 

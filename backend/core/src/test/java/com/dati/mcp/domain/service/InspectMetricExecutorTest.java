@@ -86,6 +86,7 @@ class InspectMetricExecutorTest {
         assertThat(result.joinPaths()).extracting(MetricInspection.JoinPath::dimensionTable).containsExactly("t_mes_station");
         assertThat(result.joinRejections()).isEmpty();
         assertThat(result.filterableFields()).contains("station");
+        assertThat(result.groupableDimensions()).containsExactly("station");
         assertThat(result.example().arguments()).containsEntry("dimensions", List.of("station"));
     }
 
@@ -104,6 +105,7 @@ class InspectMetricExecutorTest {
             assertThat(rejection.code()).isEqualTo(MetricInspection.JoinRejectionCode.AMBIGUOUS_ONE_HOP);
             assertThat(rejection.candidates()).hasSize(2);
         });
+        assertThat(result.groupableDimensions()).isEmpty();
         assertThat(result.example().arguments()).doesNotContainKey("dimensions");
     }
 
