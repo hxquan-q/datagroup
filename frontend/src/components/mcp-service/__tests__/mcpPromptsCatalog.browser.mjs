@@ -306,3 +306,75 @@ for (const [width, height, lang] of [
     assert.ok(state.reads >= 2);
   });
 }
+
+for (const [width, height, lang] of [
+  [1366, 768, "en"],
+  [390, 844, "zh"],
+]) {
+  test(`prompt previews accept static text and server variables without custom parameters at ${width}px`, async (t) => {
+    const { page, i18n } = await open(t, { width, height, lang });
+    const requests = [];
+    await page.route("**/v1/template/preview", (route) => {
+      const request = route.request().postDataJSON();
+      requests.push(request);
+      return route.fulfill({
+        json: {
+          rendered: request.template
+            .replaceAll("{{_date}}", "2026-12-10")
+            .replaceAll("{{line}}", request.values.line ?? ""),
+        },
+      });
+    });
+    await page.goto(new URL(base + "/prompts/new", origin).href);
+    const text = page.getByRole("textbox", { name: i18n.mcpService.prompt.content, exact: true });
+    const preview = page.getByRole("button", {
+      name: i18n.mcpService.prompt.previewRender,
+      exact: true,
+    });
+    const dialog = page.getByRole("dialog", {
+      name: i18n.mcpService.tool.previewTitle,
+      exact: true,
+    });
+    const run = dialog.getByRole("button", { name: i18n.mcpService.tool.previewRun, exact: true });
+    await text.waitFor();
+    assert.equal(await preview.isDisabled(), true);
+    for (const body of ["Inspection summary", "Inspection date: {{_date}}"]) {
+      await text.fill(body);
+      await page.waitForFunction((el) => el.textContent.length > 0, await text.elementHandle());
+      assert.equal(await preview.isEnabled(), true);
+      await preview.click();
+      if (width === 390) assert.equal(Math.round((await dialog.boundingBox()).width), width);
+      await run.press("Enter");
+      await dialog
+        .locator("pre")
+        .getByText(body.replaceAll("{{_date}}", "2026-12-10"), { exact: true })
+        .waitFor();
+      assert.deepEqual(requests.at(-1), { template: body, mode: "TEXT", values: {} });
+      if (process.env.MCP_PREVIEW_SHOTS && body.includes("{{_date}}"))
+        await page.screenshot({
+          path: process.env.MCP_PREVIEW_SHOTS + "/prompt-" + width + ".png",
+          animations: "disabled",
+        });
+      await dialog.getByRole("button", { name: i18n.common.cancel, exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+    }
+    await text.fill("Line: {{line}}");
+    await page.getByRole("button", { name: i18n.mcpService.tool.addParam, exact: true }).click();
+    await page.getByRole("textbox", { name: i18n.common.name, exact: true }).last().fill("line");
+    await preview.click();
+    await run.click();
+    await page.getByText(i18n.mcpService.tool.previewEmptyValues, { exact: true }).waitFor();
+    assert.equal(requests.length, 2);
+    await dialog.getByPlaceholder(i18n.mcpService.tool.previewParamPlaceholder).fill("A1");
+    await run.click();
+    await dialog.locator("pre").getByText("Line: A1", { exact: true }).waitFor();
+    assert.deepEqual(requests.at(-1), {
+      mode: "TEXT",
+      template: "Line: {{line}}",
+      values: { line: "A1" },
+    });
+    await dialog.getByRole("button", { name: i18n.common.cancel, exact: true }).click();
+    await text.fill("  ");
+    assert.equal(await preview.isDisabled(), true);
+  });
+}

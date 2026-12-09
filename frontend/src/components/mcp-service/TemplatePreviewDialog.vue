@@ -37,7 +37,7 @@ watch(
 
 const doPreview = async () => {
   const hasValue = Object.values(previewValues).some((v) => v !== "" && v !== null);
-  if (!hasValue) {
+  if (!hasValue && (props.mode === "SQL" || props.parameters.length > 0)) {
     ElMessage.warning(t("mcpService.tool.previewEmptyValues"));
     return;
   }
@@ -77,7 +77,6 @@ const resultRef = ref<HTMLElement>();
     @update:model-value="emit('update:modelValue', $event)"
     :title="t('mcpService.tool.previewTitle')"
     width="600px"
-    class="max-[620px]:!w-[92vw]"
     :close-on-click-modal="false"
     append-to-body
   >

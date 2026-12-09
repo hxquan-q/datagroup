@@ -232,7 +232,7 @@ async function save() {
           <el-button
             round
             size="small"
-            :disabled="!form.parameters.length"
+            :disabled="!form.content.trim()"
             @click="previewVisible = true"
           >
             {{ t("mcpService.prompt.previewRender") }}
