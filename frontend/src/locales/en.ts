@@ -1411,6 +1411,9 @@ export default {
     // Search
     searchPlaceholder: "Search by column name or description...",
     emptyList: "No columns yet",
+    refreshFailed: "Could not refresh fields",
+    staleAfterRefresh: "Showing the last loaded fields for this table.",
+    retryLoadingFields: "Retry loading fields",
 
     // Actions
     editTitle: "Edit Column",

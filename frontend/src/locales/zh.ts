@@ -1360,6 +1360,9 @@ export default {
     // 搜索
     searchPlaceholder: "搜索列名或描述",
     emptyList: "暂无列",
+    refreshFailed: "无法刷新字段",
+    staleAfterRefresh: "下方显示这张表上一次成功加载的字段。",
+    retryLoadingFields: "重试加载字段",
 
     // 操作
     editTitle: "编辑列信息",

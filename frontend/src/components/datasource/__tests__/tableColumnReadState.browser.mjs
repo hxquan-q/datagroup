@@ -83,6 +83,9 @@ async function fixture(
     filter: panel.getByRole("textbox", { name: en.column.searchPlaceholder }),
     field: panel.getByRole("button", { name: fieldName, exact: true }),
     denied: panel.getByText(en.common.noPermission, { exact: true }),
+    setStatus(nextStatus) {
+      status = nextStatus;
+    },
     async refresh(nextStatus) {
       status = nextStatus;
       const response = page.waitForResponse(
@@ -255,6 +258,54 @@ for (const mobile of [true, false]) {
       assert.ok(dimensions.height > dimensions.lineHeight * 1.5);
     } else {
       assert.equal(dimensions.whiteSpace, "nowrap");
+    }
+  });
+}
+
+for (const mobile of [true, false]) {
+  test(`${mobile ? "390px touch" : "1440px keyboard"} identifies still-visible fields as stale after a failed refresh and supports a local retry`, async (t) => {
+    const { page, panel, filter, field, denied, refresh, setStatus } = await fixture(t, mobile);
+    await field.waitFor();
+    await filter.fill("inventory");
+    await refresh(503);
+    await panel
+      .getByRole("status")
+      .getByText(/Failed to load/)
+      .waitFor({
+        state: "attached",
+      });
+
+    assert.equal(
+      await field.isVisible(),
+      true,
+      "Keep the last successful rows on a transient failure",
+    );
+    assert.equal(await filter.inputValue(), "inventory");
+    assert.equal(await denied.count(), 0);
+    assert.equal(await panel.getByText(en.column.emptyList, { exact: true }).count(), 0);
+
+    const warning = panel.getByText("Could not refresh fields", { exact: true });
+    await warning.waitFor();
+    const retry = panel.getByRole("button", { name: "Retry loading fields", exact: true });
+    const retries = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith(source)) retries.push([request.method(), pathname]);
+    });
+    const reloaded = page.waitForResponse(
+      (resp) => new URL(resp.url()).pathname === columns && resp.status() === 200,
+    );
+    setStatus(200);
+    if (mobile) await retry.tap();
+    else await retry.press("Enter");
+    await reloaded;
+    await warning.waitFor({ state: "hidden" });
+    assert.equal(await filter.inputValue(), "inventory");
+    assert.equal(await field.isVisible(), true);
+    assert.deepEqual(retries, [["GET", columns]]);
+    if (!mobile) {
+      const input = await filter.elementHandle();
+      await page.waitForFunction((search) => document.activeElement === search, input);
     }
   });
 }
