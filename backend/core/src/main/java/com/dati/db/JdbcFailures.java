@@ -7,6 +7,9 @@ import lombok.extern.slf4j.Slf4j;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.sql.SQLException;
+import java.sql.SQLNonTransientConnectionException;
+import java.sql.SQLRecoverableException;
+import java.sql.SQLTransientConnectionException;
 import java.sql.SQLTimeoutException;
 import java.util.ArrayList;
 import java.util.List;
@@ -72,6 +75,20 @@ public final class JdbcFailures {
         // while the full stack goes to the log so uncovered cases stay diagnosable.
         log.warn("Unclassified JDBC failure for {}", JdbcUrl.redact(connector.jdbcUrl()), exception);
         return new DatiException(ErrorCode.DS_CONNECTION_FAILED, conciseMessage(exception));
+    }
+
+    /** Recognizes lost JDBC sessions without classifying ordinary statement failures as connectivity errors. */
+    public static boolean isConnectionFailure(SQLException failure) {
+        for (Throwable cause : failure) {
+            if (cause instanceof SQLNonTransientConnectionException || cause instanceof SQLTransientConnectionException
+                || cause instanceof SQLRecoverableException) {
+                return true;
+            }
+            if (cause instanceof SQLException sql && sql.getSQLState() != null && sql.getSQLState().startsWith("08")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isDriverMissing(String text) {

@@ -86,6 +86,7 @@ class InspectMetricExecutorTest {
         assertThat(result.joinPaths()).extracting(MetricInspection.JoinPath::dimensionTable).containsExactly("t_mes_station");
         assertThat(result.joinRejections()).isEmpty();
         assertThat(result.filterableFields()).contains("station");
+        assertThat(result.groupableDimensions()).containsExactly("station");
         assertThat(result.example().arguments()).containsEntry("dimensions", List.of("station"));
     }
 
@@ -104,6 +105,7 @@ class InspectMetricExecutorTest {
             assertThat(rejection.code()).isEqualTo(MetricInspection.JoinRejectionCode.AMBIGUOUS_ONE_HOP);
             assertThat(rejection.candidates()).hasSize(2);
         });
+        assertThat(result.groupableDimensions()).isEmpty();
         assertThat(result.example().arguments()).doesNotContainKey("dimensions");
     }
 
@@ -212,6 +214,31 @@ class InspectMetricExecutorTest {
         MetricInspection result = (MetricInspection) executor.execute(ctx("sinter_pass_count"));
         assertThat(result.availableGrains()).isEmpty();
         assertThat(result.example().arguments()).doesNotContainKey("time_grain");
+    }
+
+    @Test
+    void keepsOrdinaryBucketNamedGroupingOutOfTrendExample() {
+        sourceType(DbType.MYSQL);
+        var definition = new com.dati.semantic.domain.model.Metric();
+        definition.setId("metric-labels");
+        definition.setSubjectId("subject-1");
+        definition.setDataSourceId("ds-1");
+        definition.setCode("label_count");
+        definition.setMeasureExpression("COUNT(*)");
+        definition.setFactTableName("events");
+        definition.setTimeField("occurred_at");
+        definition.setAllowedDimensions(List.of("metric_value", "bucket_start"));
+        definition.setDimensionMappings(List.of(
+            new MetricDimension("metric_value", null, "events", "status", null),
+            new MetricDimension("bucket_start", null, "events", "scheduled_at", null)));
+        var metric = com.dati.mcp.repository.mapper.McpServiceSnapshotMapper.toMetricDraft(definition);
+        var result = (MetricInspection) executor.execute(new ToolExecutionContext(
+            "svc-1", McpToolType.INSPECT_METRIC, new ToolConfig.QueryMetricConfig(),
+            new InspectMetricArgs("label_count"), List.of(), List.of(metric), List.of()));
+
+        assertThat(result.groupableDimensions()).containsExactly("bucket_start");
+        assertThat(result.filterableFields()).contains("metric_value", "bucket_start");
+        assertThat(result.example().arguments()).containsEntry("time_grain", "day").doesNotContainKey("dimensions");
     }
 
     private void sourceType(DbType type) {

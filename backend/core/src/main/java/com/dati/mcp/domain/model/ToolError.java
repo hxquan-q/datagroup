@@ -10,10 +10,14 @@ public enum ToolError {
     PARAM_INVALID         ("PARAM_ERROR",       "Invalid parameter: {0}"),
     ENTITY_NOT_FOUND       ("PARAM_ERROR",       "Table/column/term not found: {0}"),
     DATA_SOURCE_NOT_FOUND ("PARAM_ERROR",       "Data source not found: {0}"),
+    DATA_SOURCE_UNAVAILABLE ("DATA_SOURCE_UNAVAILABLE",
+        "The data source is unavailable. Ask the data source owner to check its availability and connection settings, then retry the same request."),
     // Scope errors carry the complete, resource-specific message supplied by the caller.
     SCOPE_VIOLATION       ("SCOPE_ERROR",       "{0}"),
     SQL_POLICY_VIOLATION  ("PERMISSION_DENIED", "SQL operation not allowed by policy: {0}"),
     ROW_PERMISSION_DENIED ("PERMISSION_DENIED", "Access denied: no permitted values for dimension {0}"),
+    ROW_POLICY_WRITE_UNSUPPORTED ("PERMISSION_DENIED", "Write to row-protected table is not allowed: {0}"),
+    ROW_POLICY_ENFORCEMENT_FAILED ("PERMISSION_DENIED", "Row-level policy could not be applied: {0}"),
     SQL_EXECUTION_ERROR   ("SQL_ERROR",         "SQL execution failed: {0}"),
     TIME_ZONE_UNAVAILABLE ("TIME_ZONE_UNAVAILABLE", "[TIME_ZONE_UNAVAILABLE] MySQL cannot resolve metric time zone {0}; ask a database administrator to load the MySQL time zone tables or configure a supported fixed offset"),
     SCAN_LIMIT_EXCEEDED   ("SQL_ERROR",         "{0}");

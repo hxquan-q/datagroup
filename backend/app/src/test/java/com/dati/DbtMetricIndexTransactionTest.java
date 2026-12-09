@@ -2,22 +2,42 @@ package com.dati;
 
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
+import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.SemanticEntityType;
+import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.service.DbtImportService;
 import com.dati.semantic.domain.service.MetricService;
+import com.dati.semantic.domain.service.TableRelationService;
+import com.dati.semantic.repository.dao.MetricDAO;
+import com.dati.semantic.repository.dao.SubjectDAO;
+import com.dati.semantic.repository.dao.SubjectTableDAO;
+import com.dati.semantic.repository.dao.TableRelationDAO;
+import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.search.SemanticSearchEngine;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:dbt-index;MODE=MySQL;DB_CLOSE_DELAY=-1")
 @ActiveProfiles("test")
@@ -33,6 +53,7 @@ class DbtMetricIndexTransactionTest {
           - {name: stations_total, type: simple, type_params: {measure: station_count}}
         """;
 
+    @Autowired private ApplicationContext context;
     @Autowired private DbtImportService imports;
     @Autowired private MetricService metrics;
     @Autowired private SemanticSearchEngine search;
@@ -82,11 +103,44 @@ class DbtMetricIndexTransactionTest {
             assertThat(hits("uncommitted")).isZero();
             assertThat(hits("stations_total")).isOne();
 
+            assertRaceDoesNotOverwrite(committed.getId(), transaction);
             metrics.deleteMetric(committed.getId());
             assertThat(hits("stations_total")).isZero();
         } finally {
             RequestContext.clear();
         }
+    }
+
+    private void assertRaceDoesNotOverwrite(String metricId, TransactionTemplate importerTransaction) {
+        var editorTransaction = new TransactionTemplate(transactions);
+        editorTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        EntityManager actual = context.getBean(EntityManager.class);
+        EntityManager checkpoint = mock(EntityManager.class);
+        doAnswer(invocation -> {
+            editorTransaction.executeWithoutResult(ignored -> {
+                var edit = new Metric();
+                edit.setName("Concurrent manual edit");
+                metrics.updateMetric(metricId, edit);
+            });
+            actual.refresh(invocation.getArgument(0), LockModeType.PESSIMISTIC_WRITE);
+            return null;
+        }).when(checkpoint).refresh(any(MetricPO.class), eq(LockModeType.PESSIMISTIC_WRITE));
+
+        var guardedImport = new DbtImportService(context.getBean(SubjectDAO.class),
+            context.getBean(SubjectTableDAO.class), context.getBean(ColumnInfoDAO.class),
+            context.getBean(MetricDAO.class), context.getBean(TableRelationDAO.class),
+            context.getBean(PermissionService.class), metrics, context.getBean(TableRelationService.class), checkpoint);
+        String yaml = YAML.replace("name: stations_total", "name: stations_total, label: Stale YAML label");
+        var preview = imports.preview(SUBJECT, yaml);
+        importerTransaction.executeWithoutResult(status -> {
+            assertThatThrownBy(() -> guardedImport.apply(SUBJECT, yaml, preview.token(), List.of("metric:stations_total")))
+                .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode())
+                .isEqualTo(ErrorCode.SM_DBT_PREVIEW_STALE));
+            status.setRollbackOnly();
+        });
+        assertThat(metrics.getMetricsBySubjectIds(List.of(SUBJECT))).singleElement()
+            .satisfies(metric -> assertThat(metric.getName()).isEqualTo("Concurrent manual edit"));
+        assertThat(hits("stale")).isZero();
     }
 
     private void apply(String yaml) {

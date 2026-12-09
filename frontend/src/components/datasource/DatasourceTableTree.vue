@@ -50,7 +50,8 @@ const groups = computed(() => {
 const searching = computed(() => keyword.value.trim().length > 0);
 
 function matches(table: TableInfoVO, text: string) {
-  return [table.name, table.description, ...(table.aliases ?? [])].some((value) =>
+  const qualifiedName = table.schema ? `${table.schema}.${table.name}` : table.name;
+  return [qualifiedName, table.description, ...(table.aliases ?? [])].some((value) =>
     value?.toLowerCase().includes(text),
   );
 }
@@ -65,6 +66,12 @@ const visibleGroups = computed(() => {
 
 const matchCount = computed(() =>
   visibleGroups.value.reduce((sum, group) => sum + group.tables.length, 0),
+);
+// Filtering the picker narrows the options, not the table currently open.
+const mobileSelection = computed(() =>
+  visibleGroups.value.some((group) => group.tables.some((table) => table.id === props.active))
+    ? (props.active ?? "")
+    : "",
 );
 
 const rows = computed<TreeRow[]>(() =>
@@ -187,6 +194,12 @@ function activeRowIndex() {
   return rows.value.findIndex((row) => row.kind === "table" && row.key === props.active);
 }
 
+function focusTree() {
+  // Entering a single-select tree starts at its visible selection, not at a schema header.
+  const selected = activeRowIndex();
+  focusRow(selected >= 0 ? selected : 0);
+}
+
 // 把选中的表滚进可视区并作为键盘起点；选中的表在折叠的分组里时先展开该分组
 async function syncToActive() {
   let index = activeRowIndex();
@@ -225,7 +238,7 @@ watch(keyword, () => {
 function selectFromMobile(event: Event) {
   const select = event.target as HTMLSelectElement;
   const tableId = select.value;
-  select.value = props.active ?? "";
+  select.value = mobileSelection.value;
   if (tableId) emit("select", tableId);
 }
 </script>
@@ -236,8 +249,8 @@ function selectFromMobile(event: Event) {
       <el-input
         v-model="keyword"
         class="tree-search"
-        :placeholder="t('tableInfo.searchPlaceholder')"
-        :aria-label="t('tableInfo.searchPlaceholder')"
+        :placeholder="t('tableInfo.treeSearchPlaceholder')"
+        :aria-label="t('tableInfo.treeSearchPlaceholder')"
         clearable
       >
         <template #prefix><Search :size="15" :stroke-width="1.75" /></template>
@@ -260,7 +273,7 @@ function selectFromMobile(event: Event) {
       :aria-label="t('tableInfo.treeLabel')"
       :aria-activedescendant="activeDescendant"
       @keydown="handleKeydown"
-      @focus="focusedIndex < 0 && focusRow(0)"
+      @focus="focusTree"
     >
       <div v-bind="wrapperProps">
         <div
@@ -313,8 +326,9 @@ function selectFromMobile(event: Event) {
 
     <label class="mobile-tree">
       <span>{{ t("tableInfo.selectTable") }}</span>
-      <select :value="active" @change="selectFromMobile">
-        <optgroup v-for="group in groups" :key="group.schema" :label="group.schema">
+      <select :value="mobileSelection" :disabled="!matchCount" @change="selectFromMobile">
+        <option value="" disabled>{{ t("tableInfo.selectTable") }}</option>
+        <optgroup v-for="group in visibleGroups" :key="group.schema" :label="group.schema">
           <option v-for="table in group.tables" :key="table.id" :value="table.id">
             {{ table.name }}
           </option>
@@ -457,10 +471,16 @@ function selectFromMobile(event: Event) {
 }
 
 @media (width < 768px) {
-  .tree-head,
-  .tree-scroll,
-  .tree-empty {
+  .tree-head {
+    padding: 10px 12px 0;
+  }
+
+  .tree-scroll {
     display: none;
+  }
+
+  .tree-empty {
+    padding: 4px 12px 0;
   }
 
   .mobile-tree {

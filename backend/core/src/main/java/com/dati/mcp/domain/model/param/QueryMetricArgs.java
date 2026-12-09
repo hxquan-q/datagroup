@@ -21,11 +21,11 @@ public record QueryMetricArgs(
     @JsonPropertyDescription("Metric ID, stable code, business name, or alias from search_semantics")
     String metric,
 
-    @JsonPropertyDescription("Metric-specific parameter and filter values keyed by name. Only the parameters and filterable_fields returned by inspect_metric are accepted; copy inspect_metric's example. Structured time windows use start_time inclusive and end_time exclusive.")
+    @JsonPropertyDescription("Metric-specific parameter and filter values keyed by name. Only the parameters and filterable_fields returned by inspect_metric are accepted; copy inspect_metric's example. Structured time windows use start_time inclusive and end_time exclusive. For an open-ended window omit the unused bound instead of passing a blank string.")
     Map<String, Object> arguments,
 
     @Size(max = 20, message = "must contain at most 20 items")
-    @JsonPropertyDescription("Optional grouping dimensions. Every dimension must be allowed by the published metric definition")
+    @JsonPropertyDescription("Optional grouping dimensions. For structured metrics use inspect_metric.groupable_dimensions; metric_value is a fixed output column, and bucket_start is reserved when time_grain is set. Omit dimensions for an aggregate without dimension grouping.")
     List<String> dimensions,
 
     @JsonProperty("time_grain")

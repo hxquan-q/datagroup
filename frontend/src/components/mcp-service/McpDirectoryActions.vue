@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { ArrowUpRight, Ellipsis, Shield, Trash2 } from "@lucide/vue";
+import { Ellipsis, Shield, Trash2 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import type { RouteLocationRaw } from "vue-router";
 import { Button } from "~/components/ui/button";
 import {
   DropdownMenu,
@@ -11,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 
-defineProps<{ destination: RouteLocationRaw; name: string; manageable: boolean }>();
+defineProps<{ name: string }>();
 const emit = defineEmits<{ authorize: []; delete: [] }>();
 const { t } = useI18n();
 </script>
@@ -30,20 +29,13 @@ const { t } = useI18n();
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      <DropdownMenuItem as-child>
-        <RouterLink :to="destination"
-          ><ArrowUpRight aria-hidden="true" />{{ t("common.detail") }}</RouterLink
-        >
-      </DropdownMenuItem>
-      <template v-if="manageable">
-        <DropdownMenuItem @select="emit('authorize')"
-          ><Shield aria-hidden="true" />{{ t("permission.button") }}</DropdownMenuItem
-        >
-        <DropdownMenuSeparator />
-        <DropdownMenuItem class="text-destructive" @select="emit('delete')"
-          ><Trash2 aria-hidden="true" />{{ t("common.delete") }}</DropdownMenuItem
-        >
-      </template>
+      <DropdownMenuItem @select="emit('authorize')"
+        ><Shield aria-hidden="true" />{{ t("permission.button") }}</DropdownMenuItem
+      >
+      <DropdownMenuSeparator />
+      <DropdownMenuItem class="text-destructive" @select="emit('delete')"
+        ><Trash2 aria-hidden="true" />{{ t("common.delete") }}</DropdownMenuItem
+      >
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

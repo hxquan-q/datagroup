@@ -122,8 +122,9 @@ public class QueryMetricExecutor implements ToolExecutor {
         if (metric.permissionDimension() != null && argumentsWithDefaults.containsKey(metric.permissionDimension())) {
             parameters.put(metric.permissionDimension(), argumentsWithDefaults.get(metric.permissionDimension()));
         }
-        if (!args.dimensions().isEmpty()) {
-            parameters.put("dimensions", args.dimensions());
+        List<String> dimensions = structured ? StructuredMetricSqlBuilder.projectedDimensions(args) : args.dimensions();
+        if (!dimensions.isEmpty()) {
+            parameters.put("dimensions", dimensions);
         }
 
         ToolConfig.ParamSqlConfig config = new ToolConfig.ParamSqlConfig();
@@ -157,13 +158,13 @@ public class QueryMetricExecutor implements ToolExecutor {
         MetricExecution.MetricInfo info = new MetricExecution.MetricInfo(
             metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.owner(),
             metric.grain(), metric.timeField(), metric.timeZone(), metric.allowedDimensions(), metric.revision());
-        return new MetricExecution(info, parameters, args.dimensions(), execution,
-            replayArguments(metric, args, parameters, execution.usedParameters(), temporalWindow));
+        return new MetricExecution(info, parameters, dimensions, execution, args.timeGrain(),
+            replayArguments(metric, args, parameters, execution.usedParameters(), temporalWindow, dimensions));
     }
 
     private QueryMetricArgs replayArguments(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs args,
                                              Map<String, Object> executed, Map<String, ParameterUse> used,
-                                             boolean temporalWindow) {
+                                             boolean temporalWindow, List<String> dimensions) {
         Set<String> required = new HashSet<>(used.keySet());
         metric.parameters().stream().filter(MetricParameter::isRequired)
             .map(MetricParameter::getName).forEach(required::add);
@@ -193,7 +194,7 @@ public class QueryMetricExecutor implements ToolExecutor {
             }
             replay.put(name, value);
         }
-        return new QueryMetricArgs(metric.metricId(), replay, args.dimensions(), args.timeGrain(), args.orderBy(), args.limit());
+        return new QueryMetricArgs(metric.metricId(), replay, dimensions, args.timeGrain(), args.orderBy(), args.limit());
     }
 
     private boolean requiredTimeBound(String name, boolean temporalWindow) {
