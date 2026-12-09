@@ -103,6 +103,24 @@ class SearchSemanticsExecutorTest {
     }
 
     @Test
+    void exactPublishedNameRanksAboveDescriptionOnlyMatchesBeforeApplyingTheLimit() {
+        var partial = searchMetric("a_summary", "Summary report", "Review total");
+        var exact = searchMetric("z_review", "Review total", null);
+
+        assertThat(SemanticMetricSearch.search(List.of(partial, exact), List.of(" REVIEW TOTAL "), 1))
+            .extracting(SemanticCatalog.SemanticMetric::code).containsExactly("z_review");
+        assertThat(SemanticMetricSearch.search(List.of(exact, partial), List.of("review"), 2))
+            .extracting(SemanticCatalog.SemanticMetric::code).containsExactly("a_summary", "z_review");
+        assertThat(SemanticMetricSearch.search(List.of(exact, partial), List.of(), 1))
+            .extracting(SemanticCatalog.SemanticMetric::code).containsExactly("a_summary");
+    }
+
+    private static McpServiceSnapshot.MetricDraft searchMetric(String code, String name, String description) {
+        return new McpServiceSnapshot.MetricDraft("id-" + code, "subject-1", "ds-1",
+            code, name, description, List.of(), "owner", null, null, null, List.of(), null, List.of(), 30, 1000, 1);
+    }
+
+    @Test
     @DisplayName("empty keywords list the published metric catalog")
     void emptyKeywordsListCatalog() {
         ToolExecutionContext ctx = new ToolExecutionContext(

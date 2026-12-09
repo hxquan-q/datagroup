@@ -36,10 +36,23 @@ public final class SemanticMetricSearch {
             .toList();
         return metrics.stream()
             .filter(metric -> keywords.isEmpty() || keywords.stream().anyMatch(keyword -> matches(metric, keyword)))
-            .sorted(Comparator.comparing(McpServiceSnapshot.MetricDraft::code))
+            .map(metric -> new RankedMetric(metric, keywords.stream().anyMatch(keyword -> exactMatch(metric, keyword))))
+            .sorted(Comparator.comparing(RankedMetric::exact).reversed().thenComparing(hit -> hit.metric().code()))
             .limit(maxResults)
-            .map(metric -> toSemanticMetric(metric, metricQueryAvailable))
+            .map(hit -> toSemanticMetric(hit.metric(), metricQueryAvailable))
             .toList();
+    }
+
+    private record RankedMetric(McpServiceSnapshot.MetricDraft metric, boolean exact) {}
+
+    private static boolean exactMatch(McpServiceSnapshot.MetricDraft metric, String keyword) {
+        return equalsKeyword(metric.code(), keyword)
+            || equalsKeyword(metric.name(), keyword)
+            || metric.aliases().stream().anyMatch(alias -> equalsKeyword(alias, keyword));
+    }
+
+    private static boolean equalsKeyword(String value, String keyword) {
+        return value != null && value.toLowerCase(Locale.ROOT).trim().equals(keyword);
     }
 
     private static boolean matches(McpServiceSnapshot.MetricDraft metric, String keyword) {
