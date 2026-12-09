@@ -135,7 +135,7 @@ export interface MetricInspection extends MetricJoinPlan {
   }[];
   available_grains: ("day" | "week" | "month")[];
   filterable_fields: string[];
-  example: { tool: string; arguments: Record<string, any> };
+  example?: { tool: string; arguments: Record<string, unknown> } | null;
 }
 
 export interface MetricExecution {
