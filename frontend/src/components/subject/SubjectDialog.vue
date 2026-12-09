@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, useId, onBeforeUnmount } from "vue";
+import { ref, computed, watch, nextTick, useId } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
 import type { SubjectVO, CreateSubjectRequest, UpdateSubjectRequest } from "~/api/subject";
-import type { DatasourceVO } from "~/api/datasource";
+import { useQuery } from "@tanstack/vue-query";
+import { refDebounced } from "@vueuse/core";
+import { datasourceKeys } from "~/api/query-keys";
 import { createSubject, updateSubject } from "~/api/subject";
 import { listDataSources } from "~/api/datasource";
 import SubjectAliasEditor from "./SubjectAliasEditor.vue";
@@ -28,8 +30,6 @@ const emit = defineEmits<Emits>();
 
 const formRef = ref<FormInstance>();
 const submitting = ref(false);
-const datasources = ref<DatasourceVO[]>([]);
-const datasourceLoading = ref(false);
 
 const formId = useId();
 const formData = ref<CreateSubjectRequest & { aliases: string[] }>({
@@ -45,6 +45,32 @@ const visible = computed({
 });
 
 const isEdit = computed(() => !!props.subject);
+
+const search = ref("");
+const keyword = refDebounced(search, 300);
+const searchPending = computed(() => search.value !== keyword.value);
+const sources = useQuery({
+  queryKey: computed(() => datasourceKeys.list(1, 20, keyword.value)),
+  queryFn: ({ queryKey: [, , { page, size, keyword }], signal }) =>
+    listDataSources(page, size, keyword || undefined, signal),
+  enabled: computed(() => visible.value && !isEdit.value && !searchPending.value),
+  meta: { inlineError: true },
+  staleTime: 0,
+});
+const searchFailed = computed(() => !searchPending.value && sources.isError.value);
+const datasources = computed(() =>
+  searchPending.value || searchFailed.value ? [] : (sources.data.value?.data ?? []),
+);
+function retryOnEnter(event: KeyboardEvent) {
+  if (!searchFailed.value || event.isComposing) return;
+  event.preventDefault();
+  event.stopPropagation();
+  void sources.refetch();
+}
+
+function searchDatasources(value: string) {
+  search.value = value.trim();
+}
 
 const rules = computed<FormRules>(() => ({
   name: [
@@ -79,7 +105,8 @@ watch(
 
 watch(
   () => props.modelValue,
-  async (newVal) => {
+  (newVal) => {
+    search.value = "";
     if (newVal) {
       if (!props.subject) {
         resetForm();
@@ -87,53 +114,9 @@ watch(
       nextTick(() => {
         formRef.value?.clearValidate();
       });
-      await loadDatasources();
     }
   },
 );
-
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-
-async function loadDatasources(keyword?: string) {
-  try {
-    datasourceLoading.value = true;
-    const response = await listDataSources(1, 20, keyword || undefined);
-    const list = response.data || [];
-
-    if (formData.value.datasource_id) {
-      const exists = list.some((ds) => ds.id === formData.value.datasource_id);
-      if (!exists) {
-        const selectedName = props.subject?.datasource_name || formData.value.datasource_id;
-        list.unshift({
-          id: formData.value.datasource_id,
-          name: selectedName,
-          type: "",
-          jdbc_url: "",
-          username: "",
-          created_at: "",
-          updated_at: "",
-        });
-      }
-    }
-    datasources.value = list;
-  } catch (error) {
-    console.error("Failed to load datasources:", error);
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    datasourceLoading.value = false;
-  }
-}
-
-function onSearchDatasources(query: string) {
-  if (searchTimer) clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    loadDatasources(query.trim());
-  }, 300);
-}
-
-onBeforeUnmount(() => {
-  if (searchTimer) clearTimeout(searchTimer);
-});
 
 function resetForm() {
   formData.value = {
@@ -231,13 +214,39 @@ const handleCancel = () => {
           v-model="formData.datasource_id"
           :placeholder="t('subject.selectDatasource')"
           :disabled="isEdit"
-          :loading="datasourceLoading"
+          :loading="!isEdit && (searchPending || sources.isFetching.value)"
+          :debounce="0"
+          :no-data-text="
+            t(
+              searchFailed
+                ? 'common.loadFailed'
+                : search
+                  ? 'common.noSearchResults'
+                  : 'datasource.emptyList',
+            )
+          "
           filterable
           remote
-          :remote-method="onSearchDatasources"
+          :remote-method="searchDatasources"
           class="w-full"
+          @keydown.enter.capture="retryOnEnter"
         >
-          <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
+          <el-option
+            v-if="subject"
+            :value="subject.datasource_id"
+            :label="subject.datasource_name || subject.datasource_id"
+          />
+          <template v-else>
+            <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
+          </template>
+          <template v-if="searchFailed" #empty>
+            <div class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm" role="status">
+              {{ t("datasource.catalog.loadFailed") }}
+              <el-button class="max-md:min-h-11" @mousedown.prevent @click.stop="sources.refetch()">
+                {{ t("common.refresh") }}
+              </el-button>
+            </div>
+          </template>
         </el-select>
       </el-form-item>
     </el-form>

@@ -453,3 +453,114 @@ test("creating a subject keeps composed aliases and retries the same draft", asy
   assert.equal(bodies[0].datasource_id, "qa");
   assert.deepEqual(errors, []);
 });
+
+for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
+  test(`subject data source search keeps only the latest results at ${config.width}px`, async (t) => {
+    const { page, open, messages, errors } = await fixture(t, config);
+    const slow = Promise.withResolvers();
+    const released = Promise.withResolvers();
+    t.after(() => slow.resolve());
+    await page.route("**/v1/data-sources?**", async (route) => {
+      const term = new URL(route.request().url()).searchParams.get("keyword");
+      if (term === "old") await slow.promise;
+      await route.fulfill({
+        json: {
+          total: 1,
+          total_pages: 1,
+          data: [
+            {
+              id: term || "initial",
+              name:
+                term === "old"
+                  ? "Old warehouse"
+                  : term === "new"
+                    ? "New warehouse"
+                    : "Initial warehouse",
+            },
+          ],
+        },
+      });
+      if (term === "old") released.resolve();
+    });
+    await open();
+    await page.getByRole("button", { name: messages.subject.createButton }).click();
+    const dialog = page.getByRole("dialog", { name: messages.subject.createTitle });
+    const picker = dialog.getByRole("combobox");
+    await picker.click();
+    const first = page.waitForRequest(
+      (req) => new URL(req.url()).searchParams.get("keyword") === "old",
+    );
+    await picker.fill("old");
+    await first;
+    await picker.fill("new");
+    const current = page.getByRole("option", { name: "New warehouse", exact: true });
+    try {
+      await current.waitFor();
+    } finally {
+      slow.resolve();
+    }
+    await released.promise;
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    assert.equal(await current.isVisible(), true);
+    assert.equal(await page.getByRole("option", { name: "Old warehouse", exact: true }).count(), 0);
+    await capture(page, "source-search-latest-" + config.width);
+    await current.click();
+    assert.equal(await dialog.getByText("New warehouse", { exact: true }).isVisible(), true);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("a failed data source lookup retries the same search without losing the topic draft", async (t) => {
+  const { page, open, menu, messages, errors, writes } = await fixture(t, {
+    width: 390,
+    mobile: true,
+  });
+  let attempts = 0;
+  const reads = [];
+  await page.route("**/v1/data-sources?**", (route) => {
+    const term = new URL(route.request().url()).searchParams.get("keyword");
+    reads.push(term);
+    if (term === "ledger" && ++attempts <= 2) return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({
+      json: { data: [{ id: "ledger-id", name: "Ledger warehouse" }], total: 1, total_pages: 1 },
+    });
+  });
+  await open();
+  await page.getByRole("button", { name: messages.subject.createButton }).click();
+  const dialog = page.getByRole("dialog", { name: messages.subject.createTitle });
+  const name = dialog.getByPlaceholder(messages.common.placeholder.name);
+  await name.fill("Quarterly ledger");
+  const picker = dialog.getByRole("combobox");
+  await picker.click();
+  await picker.fill("ledger");
+  const retry = page
+    .getByRole("status")
+    .filter({ hasText: messages.datasource.catalog.loadFailed })
+    .getByRole("button", { name: messages.common.refresh, exact: true });
+  await retry.waitFor();
+  assert.equal(await page.getByRole("option", { name: "Ledger warehouse" }).count(), 0);
+  const repeated = page.waitForResponse(
+    (r) => new URL(r.url()).searchParams.get("keyword") === "ledger" && r.status() === 503,
+  );
+  await picker.press("Enter");
+  await repeated;
+  await retry.waitFor();
+  await capture(page, "source-search-retry");
+  await retry.click();
+  await page.getByRole("option", { name: "Ledger warehouse" }).click();
+  assert.equal(await name.inputValue(), "Quarterly ledger");
+  assert.equal(attempts, 3);
+  await dialog.getByRole("button", { name: messages.common.cancel, exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  const beforeEdit = reads.length;
+  await menu().click();
+  await page.getByRole("menuitem", { name: messages.common.edit }).click();
+  const edit = page.getByRole("dialog", { name: messages.subject.editTitle });
+  await edit.getByText(inspection.datasource_name, { exact: true }).waitFor();
+  assert.equal(await edit.getByRole("combobox").isDisabled(), true);
+  assert.equal(reads.length, beforeEdit);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
