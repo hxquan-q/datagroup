@@ -31,7 +31,7 @@ The product uses one consistent shell for authenticated pages:
 
 Rules:
 
-- The application frame uses the installed Element Plus Container/Aside/Main and its native Scrollbar in navigation lists ([Container](https://element-plus.org/en-US/component/container.html), [Scrollbar](https://element-plus.org/en-US/component/scrollbar.html)). Route links, workspace slots and spacing tokens stay local. The mobile dialog uses the existing shadcn-vue/Reka Sheet.
+- `AppShell` supplies the production app frame using Element Plus Container/Main; its main landmark and `resetContent({ preserveAnchor })` keep routing out of the layout. Fill `#header`, `#navigation`, the default route body and optional `#auxiliary`; `rail` is visual and `contentPaused` makes only the body inactive. The rail uses the installed Element Plus Aside and its native Scrollbar ([Container](https://element-plus.org/en-US/component/container.html), [Scrollbar](https://element-plus.org/en-US/component/scrollbar.html)). Route links and workspace spacing tokens stay local; the mobile dialog comes from the existing shadcn-vue/Reka Sheet.
 - Keep the header and app navigation frames fixed, full height regardless of links. A short desktop does not collapse groups or turn links into a flyout. Only a navigation list whose links exceed the available height scrolls; its header and footer stay fixed. Ordinary content scrolls in `.app-main`; a bounded workspace uses its own body instead.
 - An open Platform Assistant has fixed controls and paged history. Its full conversation is an explicit content view: reading it suspends scrolling and keyboard interaction in the page underneath until the user returns to the workspace. Do not put two vertical reading panes side by side.
 - Sidebar width is `216px` expanded and `72px` collapsed. Persist the collapsed state.
@@ -183,6 +183,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 ### 6.5 Detail pages
 
 - Start with a flat breadcrumb/title/action header directly on the canvas. Do not wrap it in a card.
+- MCP service, subject and settings routes mount `WorkspaceShell`: `#header` or `catalogTitle` reuses the existing heading, `#navigation` supplies authorized links, and the default slot gives the active section its one body. When the resource is unavailable, set `ready=false` and render `#state` without a navigation or phantom scrollbar.
 - Sections are links in a grouped `SectionNav` (11rem column) beside the content inside `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. On desktop the full list sits beside the body and its frame reaches the viewport bottom; overflowing links have their own contained list scroll only. Below 768px opening navigation displays the same plain links in a full-height sheet. The workspace header and navigation do not move with `[data-section-scroll]`.
 - `SegmentedTabs` is for in-panel switches: a gray pill track with a white active thumb (`--shadow-segment`); it supports arrow-key navigation.
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.

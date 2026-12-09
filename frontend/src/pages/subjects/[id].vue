@@ -15,7 +15,7 @@ import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import { runSubjectValidations } from "~/api/validation-case";
 import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
 import type { SectionNavGroup } from "~/components/common/SectionNav.vue";
-import SectionWorkspace from "~/components/common/SectionWorkspace.vue";
+import WorkspaceShell from "~/components/common/WorkspaceShell.vue";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
@@ -92,7 +92,7 @@ const breadcrumbs = computed(() => [
   { label: t("subject.title"), to: listLocation.value },
   { label: subject.value?.name ?? t("subjectWorkspace.detail.title") },
 ]);
-const workspace = ref<HTMLElement>();
+const workspace = ref<InstanceType<typeof WorkspaceShell>>();
 
 async function retryDetail(event: MouseEvent) {
   const trigger = event.currentTarget;
@@ -102,7 +102,7 @@ async function retryDetail(event: MouseEvent) {
   if (!fromKeyboard || result.isError || subjectId.value !== id) return;
   await nextTick();
   if (document.activeElement === trigger || document.activeElement === document.body) {
-    workspace.value?.querySelector<HTMLElement>('h1[tabindex="-1"]')?.focus();
+    workspace.value?.focusHeading();
   }
 }
 
@@ -185,97 +185,104 @@ async function runValidations() {
 </script>
 
 <template>
-  <div ref="workspace" class="workspace-page sectioned-workspace flex-1">
-    <DetailPageShell
-      :breadcrumbs="breadcrumbs"
-      :title="subject?.name ?? t('subjectWorkspace.detail.title')"
-      :description="subject?.description || undefined"
-      focusable-title
-    >
-      <template v-if="subject" #meta>
-        <HeaderFacts :items="headerFacts" />
-      </template>
-      <template v-if="subject && validationEditable" #actions>
-        <el-button
-          type="primary"
-          round
-          :loading="running"
-          :disabled="!validationSummary?.enabled"
-          @click="runValidations"
-        >
-          {{ t("subjectWorkspace.runValidation") }}
-        </el-button>
-      </template>
-    </DetailPageShell>
-
-    <WorkSurface
-      v-if="!subject && !detail.isError.value"
-      as="div"
-      role="status"
-      :aria-label="t('subjectWorkspace.detail.loading')"
-    >
-      <Skeleton class="h-4 w-32 motion-reduce:animate-none" aria-hidden="true" />
-      <Skeleton class="h-4 w-full max-w-84 motion-reduce:animate-none" aria-hidden="true" />
-      <Skeleton class="h-4 w-2/3 max-w-56 motion-reduce:animate-none" aria-hidden="true" />
-    </WorkSurface>
-    <WorkSurface v-else-if="!subject" as="div">
-      <CollectionFeedback
-        kind="error"
-        announce
-        :title="
-          t(inaccessible ? 'subjectWorkspace.detail.unavailable' : 'subjectWorkspace.detail.failed')
-        "
-        :description="
-          t(
-            inaccessible
-              ? 'subjectWorkspace.detail.unavailableHint'
-              : 'subjectWorkspace.detail.failedHint',
-          )
-        "
+  <WorkspaceShell
+    ref="workspace"
+    :ready="Boolean(subject)"
+    content-class="detail-page-content pb-2"
+  >
+    <template #header>
+      <DetailPageShell
+        :breadcrumbs="breadcrumbs"
+        :title="subject?.name ?? t('subjectWorkspace.detail.title')"
+        :description="subject?.description || undefined"
+        focusable-title
       >
-        <div class="flex flex-wrap items-center justify-center gap-2">
-          <Button
-            v-if="!inaccessible"
-            type="button"
-            variant="outline"
-            :disabled="detail.isFetching.value"
-            @click="retryDetail"
+        <template v-if="subject" #meta>
+          <HeaderFacts :items="headerFacts" />
+        </template>
+        <template v-if="subject && validationEditable" #actions>
+          <el-button
+            type="primary"
+            round
+            :loading="running"
+            :disabled="!validationSummary?.enabled"
+            @click="runValidations"
           >
-            {{ t("subjectWorkspace.detail.retry") }}
-          </Button>
-          <Button as-child variant="ghost">
-            <RouterLink :to="listLocation">{{ t("subjectWorkspace.detail.back") }}</RouterLink>
-          </Button>
-        </div>
-      </CollectionFeedback>
-    </WorkSurface>
-    <SectionWorkspace v-else content-class="detail-page-content pb-2">
-      <template #navigation>
-        <SectionNav
-          :groups="sections"
-          :active="segment"
-          :label="t('subjectWorkspace.sectionsLabel')"
-        />
-      </template>
-      <template #default>
-        <!-- List sections sit in a panel on phones; the others bring their own surfaces. -->
-        <div
-          data-section-workspace-view
-          :class="SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel'"
+            {{ t("subjectWorkspace.runValidation") }}
+          </el-button>
+        </template>
+      </DetailPageShell>
+    </template>
+    <template #state>
+      <WorkSurface
+        v-if="!subject && !detail.isError.value"
+        as="div"
+        role="status"
+        :aria-label="t('subjectWorkspace.detail.loading')"
+      >
+        <Skeleton class="h-4 w-32 motion-reduce:animate-none" aria-hidden="true" />
+        <Skeleton class="h-4 w-full max-w-84 motion-reduce:animate-none" aria-hidden="true" />
+        <Skeleton class="h-4 w-2/3 max-w-56 motion-reduce:animate-none" aria-hidden="true" />
+      </WorkSurface>
+      <WorkSurface v-else-if="!subject" as="div">
+        <CollectionFeedback
+          kind="error"
+          announce
+          :title="
+            t(
+              inaccessible
+                ? 'subjectWorkspace.detail.unavailable'
+                : 'subjectWorkspace.detail.failed',
+            )
+          "
+          :description="
+            t(
+              inaccessible
+                ? 'subjectWorkspace.detail.unavailableHint'
+                : 'subjectWorkspace.detail.failedHint',
+            )
+          "
         >
-          <RouterView v-slot="{ Component }">
-            <component
-              :is="Component"
-              :key="segment === 'validation' ? `validation-${runCount}` : segment"
-              :subject-id="subjectId"
-              :datasource-id="subject?.datasource_id"
-              @refresh="refresh"
-            />
-          </RouterView>
-        </div>
-      </template>
-    </SectionWorkspace>
-  </div>
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <Button
+              v-if="!inaccessible"
+              type="button"
+              variant="outline"
+              :disabled="detail.isFetching.value"
+              @click="retryDetail"
+            >
+              {{ t("subjectWorkspace.detail.retry") }}
+            </Button>
+            <Button as-child variant="ghost">
+              <RouterLink :to="listLocation">{{ t("subjectWorkspace.detail.back") }}</RouterLink>
+            </Button>
+          </div>
+        </CollectionFeedback>
+      </WorkSurface>
+    </template>
+    <template #navigation>
+      <SectionNav
+        :groups="sections"
+        :active="segment"
+        :label="t('subjectWorkspace.sectionsLabel')"
+      />
+    </template>
+    <!-- List sections sit in a panel on phones; the others bring their own surfaces. -->
+    <div
+      data-section-workspace-view
+      :class="SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel'"
+    >
+      <RouterView v-slot="{ Component }">
+        <component
+          :is="Component"
+          :key="segment === 'validation' ? `validation-${runCount}` : segment"
+          :subject-id="subjectId"
+          :datasource-id="subject?.datasource_id"
+          @refresh="refresh"
+        />
+      </RouterView>
+    </div>
+  </WorkspaceShell>
 </template>
 
 <style scoped>

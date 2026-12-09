@@ -37,7 +37,7 @@ import { assistantAccess } from "~/api/assistantChat";
 import { useAuthStore } from "~/stores/auth";
 import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
 import type { SectionNavGroup } from "~/components/common/SectionNav.vue";
-import SectionWorkspace from "~/components/common/SectionWorkspace.vue";
+import WorkspaceShell from "~/components/common/WorkspaceShell.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 
 import { mcpDirectoryLocation } from "~/utils/mcp-directory";
@@ -280,113 +280,110 @@ onBeforeUnmount(() => serviceReadController?.abort());
 </script>
 
 <template>
-  <div class="workspace-page sectioned-workspace flex-1">
-    <DetailPageShell
-      :breadcrumbs="breadcrumbs"
-      :title="service?.name || serviceId"
-      :description="service?.description || undefined"
-    >
-      <template #badges>
-        <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
-          {{ statusLabel(service.status) }}
-        </StatusBadge>
-      </template>
+  <WorkspaceShell content-class="detail-page-content pb-2">
+    <template #header>
+      <DetailPageShell
+        :breadcrumbs="breadcrumbs"
+        :title="service?.name || serviceId"
+        :description="service?.description || undefined"
+      >
+        <template #badges>
+          <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
+            {{ statusLabel(service.status) }}
+          </StatusBadge>
+        </template>
 
-      <template v-if="service" #meta>
-        <HeaderFacts :items="headerFacts" />
-      </template>
-    </DetailPageShell>
+        <template v-if="service" #meta>
+          <HeaderFacts :items="headerFacts" />
+        </template>
+      </DetailPageShell>
+    </template>
+    <template #navigation>
+      <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
+    </template>
+    <div v-if="segment === 'overview'" class="mcp-overview">
+      <McpOverviewGuide
+        :service-id="serviceId"
+        :service="service"
+        :read="overviewRead"
+        :diff-failed="diffFailed"
+        :query="route.query"
+      />
+      <McpAccessConfigCard
+        :id="MCP_OVERVIEW_ANCHORS.connection"
+        :service="service"
+        :service-read="connectionRead"
+        :can-manage-service="serviceEditable"
+        :releases-to="section('version', t('mcpService.tab.version')).to"
+        :directory-to="directoryLocation"
+        :availability-to="availabilityTo"
+        :tool-guide-return="connectionReturnToToolGuide(serviceId, route.query)"
+        @retry="loadService"
+      />
+    </div>
 
-    <SectionWorkspace content-class="detail-page-content pb-2">
-      <template #navigation>
-        <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
-      </template>
-      <template #default>
-        <div v-if="segment === 'overview'" class="mcp-overview">
-          <McpOverviewGuide
-            :service-id="serviceId"
-            :service="service"
-            :read="overviewRead"
-            :diff-failed="diffFailed"
-            :query="route.query"
-          />
-          <McpAccessConfigCard
-            :id="MCP_OVERVIEW_ANCHORS.connection"
-            :service="service"
-            :service-read="connectionRead"
-            :can-manage-service="serviceEditable"
-            :releases-to="section('version', t('mcpService.tab.version')).to"
-            :directory-to="directoryLocation"
-            :availability-to="availabilityTo"
-            :tool-guide-return="connectionReturnToToolGuide(serviceId, route.query)"
-            @retry="loadService"
-          />
-        </div>
-
-        <div v-else :class="{ 'scope-panel': segment === 'playground' }">
-          <RouterView v-slot="{ Component }">
-            <component
-              :is="Component"
-              :service-id="serviceId"
-              :service="service"
-              :diff="diff"
-              :diff-failed="diffFailed"
-              :draft-access="toolDraftAccess"
-              v-bind="segment === 'basic' ? { serviceRead } : {}"
-              @refresh="afterChange"
-              @retry="loadService"
+    <div v-else :class="{ 'scope-panel': segment === 'playground' }">
+      <RouterView v-slot="{ Component }">
+        <component
+          :is="Component"
+          :service-id="serviceId"
+          :service="service"
+          :diff="diff"
+          :diff-failed="diffFailed"
+          :draft-access="toolDraftAccess"
+          v-bind="segment === 'basic' ? { serviceRead } : {}"
+          @refresh="afterChange"
+          @retry="loadService"
+        >
+          <template v-if="segment === 'basic' && service" #availability>
+            <PageSection
+              :id="availabilityId"
+              tabindex="-1"
+              :title="t('mcpService.configuration.availability')"
+              :description="
+                t(
+                  service.status === 'DISABLED'
+                    ? 'mcpService.configuration.resumeDescription'
+                    : service.status === 'PUBLISHED'
+                      ? 'mcpService.configuration.availabilityDescription'
+                      : 'mcpService.configuration.draftDescription',
+                )
+              "
             >
-              <template v-if="segment === 'basic' && service" #availability>
-                <PageSection
-                  :id="availabilityId"
-                  tabindex="-1"
-                  :title="t('mcpService.configuration.availability')"
-                  :description="
-                    t(
-                      service.status === 'DISABLED'
-                        ? 'mcpService.configuration.resumeDescription'
-                        : service.status === 'PUBLISHED'
-                          ? 'mcpService.configuration.availabilityDescription'
-                          : 'mcpService.configuration.draftDescription',
-                    )
-                  "
+              <template
+                v-if="serviceEditable && (serviceRead === 'loaded' || statusChanging)"
+                #actions
+              >
+                <el-button
+                  v-if="service.status === 'PUBLISHED'"
+                  round
+                  plain
+                  type="danger"
+                  :icon="PowerOff"
+                  :loading="statusChanging"
+                  @click="handleDisable"
                 >
-                  <template
-                    v-if="serviceEditable && (serviceRead === 'loaded' || statusChanging)"
-                    #actions
-                  >
-                    <el-button
-                      v-if="service.status === 'PUBLISHED'"
-                      round
-                      plain
-                      type="danger"
-                      :icon="PowerOff"
-                      :loading="statusChanging"
-                      @click="handleDisable"
-                    >
-                      {{ t("mcpService.disable") }}
-                    </el-button>
-                    <el-button
-                      v-else-if="service.status === 'DISABLED'"
-                      round
-                      :icon="Power"
-                      :loading="statusChanging"
-                      @click="handleEnable"
-                    >
-                      {{ t("mcpService.enable") }}
-                    </el-button>
-                  </template>
-                  <StatusBadge :tone="statusTone(service.status)" dot>
-                    {{ statusLabel(service.status) }}
-                  </StatusBadge>
-                </PageSection>
+                  {{ t("mcpService.disable") }}
+                </el-button>
+                <el-button
+                  v-else-if="service.status === 'DISABLED'"
+                  round
+                  :icon="Power"
+                  :loading="statusChanging"
+                  @click="handleEnable"
+                >
+                  {{ t("mcpService.enable") }}
+                </el-button>
               </template>
-            </component>
-          </RouterView>
-        </div>
-      </template>
-    </SectionWorkspace>
-  </div>
+              <StatusBadge :tone="statusTone(service.status)" dot>
+                {{ statusLabel(service.status) }}
+              </StatusBadge>
+            </PageSection>
+          </template>
+        </component>
+      </RouterView>
+    </div>
+  </WorkspaceShell>
 </template>
 
 <style scoped>

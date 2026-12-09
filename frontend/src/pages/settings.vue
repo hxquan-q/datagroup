@@ -6,7 +6,7 @@ import { definePage } from "vue-router/experimental";
 import { assistantAccess } from "~/api/assistantChat";
 import { networkAdminAccess } from "~/api/network-access";
 import type { SectionNavGroup, SectionNavItem } from "~/components/common/SectionNav.vue";
-import SectionWorkspace from "~/components/common/SectionWorkspace.vue";
+import WorkspaceShell from "~/components/common/WorkspaceShell.vue";
 import { useAuthStore } from "~/stores/auth";
 
 // API keys are every user's own; the other sections are for administrators.
@@ -66,12 +66,10 @@ const active = computed(
 </script>
 
 <template>
-  <ListPageShell :title="t('settings.nav.title')" class="sectioned-workspace">
-    <SectionWorkspace>
-      <template #navigation>
-        <SectionNav :groups="groups" :active="active" :label="t('settings.nav.title')" />
-      </template>
-      <RouterView />
-    </SectionWorkspace>
-  </ListPageShell>
+  <WorkspaceShell :catalog-title="t('settings.nav.title')">
+    <template #navigation>
+      <SectionNav :groups="groups" :active="active" :label="t('settings.nav.title')" />
+    </template>
+    <RouterView />
+  </WorkspaceShell>
 </template>
