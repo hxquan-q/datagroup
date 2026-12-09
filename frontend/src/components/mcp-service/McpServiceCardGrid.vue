@@ -1,22 +1,27 @@
 <script setup lang="ts">
-import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQueries } from "@tanstack/vue-query";
-import { ArrowUpRight, Server } from "@lucide/vue";
+import { ArrowUpRight } from "@lucide/vue";
+import type { RouteLocationRaw } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { getMcpUsageStats, type McpUsageStatsVO } from "~/api/mcp-usage";
 import { mcpUsageKeys } from "~/api/query-keys";
+import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
+import { Skeleton } from "~/components/ui/skeleton";
 import SparklineChart from "~/components/common/SparklineChart.vue";
-import type { StatusTone } from "~/components/common/StatusBadge.vue";
+import McpDirectoryActions from "./McpDirectoryActions.vue";
+import McpDirectoryStatus from "./McpDirectoryStatus.vue";
 import { toTrendSparkPoints } from "~/utils/usage-stats";
 
 const props = defineProps<{
   services: McpServiceVO[];
-  hasFilter?: boolean;
+  to: (id: string) => RouteLocationRaw;
+  manageable: boolean;
 }>();
 
 const emit = defineEmits<{
-  detail: [service: McpServiceVO];
+  authorize: [service: McpServiceVO];
+  delete: [service: McpServiceVO];
 }>();
 
 const { t } = useI18n();
@@ -30,6 +35,7 @@ const statsQueries = useQueries({
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         getMcpUsageStats(service.id, TREND_DAYS, signal),
       staleTime: 60_000,
+      meta: { inlineError: true },
     })),
 });
 
@@ -44,61 +50,47 @@ function isStatsPending(index: number): boolean {
 function trendPoints(index: number) {
   return toTrendSparkPoints(statsOf(index), TREND_DAYS);
 }
-
-function statusLabel(status: string): string {
-  switch (status) {
-    case "DRAFT":
-      return t("mcpService.status.draft");
-    case "PUBLISHED":
-      return t("mcpService.status.published");
-    case "DISABLED":
-      return t("mcpService.status.disabled");
-    default:
-      return status;
-  }
-}
-
-function statusTone(status: string): StatusTone {
-  if (status === "PUBLISHED") return "success";
-  if (status === "DISABLED") return "warning";
-  return "neutral";
-}
-
-function endpointText(service: McpServiceVO): string {
-  return service.endpoint_path || service.description || service.code;
-}
-
-const emptyDescription = computed(() =>
-  props.hasFilter ? t("mcpService.emptySearchResult") : t("mcpService.emptyList"),
-);
 </script>
 
 <template>
-  <ResourceCardGrid :count="services.length" :empty="emptyDescription">
-    <article
-      v-for="(service, index) in services"
-      :key="service.id"
-      class="resource-card"
-      role="button"
-      tabindex="0"
-      @click="emit('detail', service)"
-      @keydown.enter="emit('detail', service)"
-      @keydown.space.prevent="emit('detail', service)"
-    >
-      <div class="card-topline">
-        <span class="card-icon"><Server :size="20" :stroke-width="1.75" /></span>
-        <span class="card-arrow" aria-hidden="true">
-          <ArrowUpRight :size="17" :stroke-width="1.75" />
-        </span>
+  <ResourceCardGrid :count="services.length" class="mcp-directory-cards">
+    <article v-for="(service, index) in services" :key="service.id" class="resource-card mcp-card">
+      <div class="mcp-card-heading">
+        <h2 class="card-name">
+          <RouterLink :to="to(service.id)" :title="service.name" class="mcp-card-name">
+            {{ service.name }}
+          </RouterLink>
+        </h2>
+        <McpDirectoryActions
+          v-if="manageable"
+          :name="service.name"
+          :destination="to(service.id)"
+          :manageable="manageable"
+          @authorize="emit('authorize', service)"
+          @delete="emit('delete', service)"
+        />
+        <ArrowUpRight v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
       </div>
+      <p class="mcp-card-code font-mono">{{ service.code }}</p>
+      <McpDirectoryStatus :status="service.status" :version="service.active_version_number" />
 
       <div class="card-stat-row card-stat-row--split">
         <div class="card-count-block" :title="t('mcpService.stats.scopeNote')">
           <div class="card-count">
-            <span v-if="isStatsPending(index)" class="count-skeleton"></span>
-            <template v-else>{{ statsOf(index)?.total_calls ?? 0 }}</template>
+            <Skeleton
+              v-if="isStatsPending(index)"
+              class="h-6 w-12"
+              :aria-label="t('mcpService.directory.loadingUsage')"
+            />
+            <template v-else-if="statsOf(index)">{{ statsOf(index)?.total_calls }}</template>
+            <span v-else class="mcp-card-unavailable">{{
+              t("mcpService.directory.usageUnavailable")
+            }}</span>
           </div>
           <div class="card-count-label">{{ t("mcpService.cardCallsLabel") }}</div>
+          <p v-if="statsOf(index)?.success_rate != null" class="card-count-label">
+            {{ t("mcpService.stats.successRate") }} {{ Math.round(statsOf(index)!.success_rate) }}%
+          </p>
         </div>
         <div v-if="!isStatsPending(index) && trendPoints(index).length" class="card-sparkline-wrap">
           <div
@@ -112,22 +104,22 @@ const emptyDescription = computed(() =>
               :height="42"
             />
           </div>
-          <div @click.stop @keydown.enter.stop @keydown.space.stop>
-            <el-popover placement="bottom-end" :width="230" trigger="click">
-              <template #reference>
-                <button
-                  type="button"
-                  class="card-trend-caption"
-                  :aria-label="`${service.name}: ${t('mcpService.stats.trendTitle')}`"
-                >
-                  {{ t("mcpService.cardTrendCaption") }}
-                </button>
-              </template>
-              <div
-                class="card-trend-table-wrap"
-                tabindex="0"
+          <Popover>
+            <PopoverTrigger as-child>
+              <button
+                type="button"
+                class="card-trend-caption"
                 :aria-label="`${service.name}: ${t('mcpService.stats.trendTitle')}`"
               >
+                {{ t("mcpService.cardTrendCaption") }}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              class="w-56 p-2"
+              :aria-label="`${service.name}: ${t('mcpService.stats.trendTitle')}`"
+            >
+              <div class="card-trend-table-wrap" tabindex="0">
                 <table class="card-trend-table">
                   <thead>
                     <tr>
@@ -143,38 +135,67 @@ const emptyDescription = computed(() =>
                   </tbody>
                 </table>
               </div>
-            </el-popover>
-          </div>
+            </PopoverContent>
+          </Popover>
         </div>
       </div>
-
-      <h3 class="card-name" :title="service.name">{{ service.name }}</h3>
-      <p class="card-desc">
-        <span class="card-summary font-mono" :title="endpointText(service)">{{
-          endpointText(service)
-        }}</span>
-        <span class="card-meta card-meta--row">
-          <StatusBadge :tone="statusTone(service.status)" dot>
-            {{ statusLabel(service.status) }}
-          </StatusBadge>
-          <span v-if="statsOf(index)">
-            {{ t("mcpService.stats.successRate") }}
-            {{ Math.round(statsOf(index)?.success_rate ?? 0) }}%
-          </span>
-        </span>
-      </p>
     </article>
   </ResourceCardGrid>
 </template>
 
 <style scoped>
-.card-meta.card-meta--row {
-  display: flex;
-  align-items: center;
-  gap: 4px 12px;
-  margin-top: 8px;
+.mcp-card {
+  min-width: 0;
+  min-height: 158px;
+  padding: 16px;
+  cursor: default;
 }
-
+.mcp-card:hover {
+  transform: none;
+}
+.mcp-card-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mcp-card-heading > svg {
+  flex: none;
+  margin-inline-end: 4px;
+  color: var(--ink-secondary);
+}
+.mcp-card-heading .card-name {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-size-body);
+}
+.mcp-card-name {
+  display: block;
+  overflow: hidden;
+  color: var(--brand-link);
+  text-overflow: ellipsis;
+}
+.mcp-card-name:hover {
+  text-decoration: underline;
+}
+.mcp-card-name:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.mcp-card-code {
+  overflow: hidden;
+  margin-block: 2px 8px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcp-card-unavailable {
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  letter-spacing: normal;
+}
 .card-sparkline-wrap {
   width: 112px;
   flex: 0 0 112px;
@@ -243,13 +264,5 @@ const emptyDescription = computed(() =>
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 1.2;
-}
-
-.count-skeleton {
-  display: inline-block;
-  width: 54px;
-  height: 28px;
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
 }
 </style>

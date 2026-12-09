@@ -14,7 +14,9 @@ import { createPrompt, listPrompts, updatePrompt } from "~/api/mcp-prompt";
 import { getMcpService } from "~/api/mcp-service";
 import { extractTemplateVariables } from "~/api/template-preview";
 import { notifyError } from "~/api/http";
-import { useDirtySnapshot, workspaceListLocation } from "~/composables/useWorkspaceRoute";
+import { useDirtySnapshot } from "~/composables/useWorkspaceRoute";
+
+import { mcpDirectoryLocation } from "~/utils/mcp-directory";
 
 const { t } = useI18n();
 const route = useRoute("/mcp-services/[id].prompts.[promptId]");
@@ -62,7 +64,7 @@ const title = computed(() =>
     : t("mcpService.prompt.addPrompt"),
 );
 const breadcrumbs = computed(() => [
-  { label: t("mcpService.title"), to: workspaceListLocation("/mcp-services", route.query) },
+  { label: t("mcpService.title"), to: mcpDirectoryLocation(route.query) },
   {
     label: serviceName.value || serviceId.value,
     to: { path: servicePath.value, query: route.query },

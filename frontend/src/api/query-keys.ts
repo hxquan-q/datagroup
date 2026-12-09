@@ -1,3 +1,5 @@
+import type { McpDirectoryQuery } from "~/utils/mcp-directory";
+
 export const datasourceKeys = {
   all: ["datasources"] as const,
   lists: () => [...datasourceKeys.all, "list"] as const,
@@ -12,6 +14,11 @@ export const tableInfoKeys = {
     [...tableInfoKeys.list(datasourceId), tableId] as const,
   columns: (datasourceId: string, tableId: string) =>
     [...tableInfoKeys.table(datasourceId, tableId), "columns"] as const,
+};
+
+export const mcpDirectoryKeys = {
+  all: ["mcp-directory"] as const,
+  list: (filters: McpDirectoryQuery) => [...mcpDirectoryKeys.all, filters] as const,
 };
 
 export const mcpUsageKeys = {

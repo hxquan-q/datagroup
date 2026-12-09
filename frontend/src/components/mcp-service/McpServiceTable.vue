@@ -1,146 +1,166 @@
 <script setup lang="ts">
+import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { useElementSize, useMediaQuery } from "@vueuse/core";
+import type { RouteLocationRaw } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { formatDateTime } from "~/composables/datetime";
-import { useTableDensity } from "~/composables/responsiveTable";
-import { useI18n } from "vue-i18n";
-import { useElementSize } from "@vueuse/core";
-import { computed, ref } from "vue";
+import CopyButton from "~/components/common/CopyButton.vue";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
-import ListRowActions from "~/components/common/ListRowActions.vue";
-import type { StatusTone } from "~/components/common/StatusBadge.vue";
+import McpDirectoryActions from "./McpDirectoryActions.vue";
+import McpDirectoryStatus from "./McpDirectoryStatus.vue";
 import { getMcpListColumns } from "~/utils/mcp-list-columns";
 
-const { t } = useI18n();
-const { compactActions } = useTableDensity();
-const tableContainer = ref<HTMLElement>();
-const { width: tableWidth } = useElementSize(tableContainer);
-const columns = computed(() => getMcpListColumns(tableWidth.value));
-
-interface Props {
+defineProps<{
   data: McpServiceVO[];
-  hasFilter?: boolean;
-}
+  to: (id: string) => RouteLocationRaw;
+  manageable: boolean;
+}>();
 
-interface Emits {
-  (e: "detail", service: McpServiceVO): void;
-  (e: "delete", service: McpServiceVO): void;
-  (e: "authorize", service: McpServiceVO): void;
-}
+const emit = defineEmits<{
+  authorize: [service: McpServiceVO];
+  delete: [service: McpServiceVO];
+}>();
 
-const props = defineProps<Props>();
-defineEmits<Emits>();
-
-const statusTone = (status: string): StatusTone => {
-  if (status === "PUBLISHED") return "success";
-  if (status === "DISABLED") return "warning";
-  return "neutral";
-};
-
-const statusLabel = (status: string) => {
-  switch (status) {
-    case "DRAFT":
-      return t("mcpService.status.draft");
-    case "PUBLISHED":
-      return t("mcpService.status.published");
-    case "DISABLED":
-      return t("mcpService.status.disabled");
-    default:
-      return status;
-  }
-};
+const { t } = useI18n();
+const mobile = useMediaQuery("(width < 768px)");
+const container = ref<HTMLElement>();
+const { width } = useElementSize(container);
+const columns = computed(() => getMcpListColumns(width.value));
 </script>
 
 <template>
-  <div ref="tableContainer" class="min-h-0 min-w-0 flex-1">
-    <el-table :data="data" class="console-responsive-table console-list-table w-full">
-      <!-- @vue-generic {McpServiceVO} -->
-      <el-table-column prop="name" :label="t('mcpService.serviceName')" min-width="230">
-        <template #default="{ row }">
-          <ListIdentityCell :label="row.name" :identifier="row.code" @open="$emit('detail', row)" />
-        </template>
-      </el-table-column>
-      <el-table-column prop="status" :label="t('mcpService.status.label')" width="108">
-        <template #default="{ row }">
-          <StatusBadge :tone="statusTone(row.status)" dot>
-            {{ statusLabel(row.status) }}
-          </StatusBadge>
-        </template>
-      </el-table-column>
-      <el-table-column prop="endpoint_path" :label="t('mcpService.endpointPath')" min-width="196">
-        <template #default="{ row }">
-          <div class="flex min-w-0 items-center gap-1">
-            <ListCellText :value="row.endpoint_path || null" mono />
+  <div ref="container" class="min-w-0">
+    <ul v-if="mobile" class="min-w-0" :aria-label="t('mcpService.title')">
+      <li v-for="service in data" :key="service.id" class="mcp-mobile-row">
+        <div class="min-w-0">
+          <ListIdentityCell :label="service.name" :identifier="service.code" :to="to(service.id)" />
+          <div class="mcp-mobile-meta">
+            <McpDirectoryStatus :status="service.status" :version="service.active_version_number" />
+            <span v-if="service.tool_count != null">{{
+              t("mcpService.directory.toolTotal", { count: service.tool_count })
+            }}</span>
+          </div>
+          <div
+            v-if="service.status === 'PUBLISHED' && service.endpoint_path"
+            class="mcp-mobile-path"
+          >
+            <ListCellText :value="service.endpoint_path" mono />
             <CopyButton
-              v-if="row.endpoint_path"
-              :text="row.endpoint_path"
-              :label="`${t('mcpService.accessConfig.copyEndpoint')}: ${row.endpoint_path}`"
+              :text="service.endpoint_path"
+              :label="t('mcpService.directory.copyEndpoint', { name: service.name })"
             />
           </div>
+        </div>
+        <McpDirectoryActions
+          v-if="manageable"
+          :name="service.name"
+          :destination="to(service.id)"
+          :manageable="manageable"
+          @authorize="emit('authorize', service)"
+          @delete="emit('delete', service)"
+        />
+      </li>
+    </ul>
+    <el-table v-else :data="data" row-key="id" class="console-list-table w-full">
+      <!-- @vue-generic {McpServiceVO} -->
+      <el-table-column :label="t('mcpService.serviceName')" min-width="210">
+        <template #default="{ row }">
+          <ListIdentityCell :label="row.name" :identifier="row.code" :to="to(row.id)" />
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('mcpService.status.label')" min-width="130">
+        <template #default="{ row }">
+          <McpDirectoryStatus :status="row.status" :version="row.active_version_number" />
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('mcpService.directory.endpoint')" min-width="205">
+        <template #default="{ row }">
+          <div
+            v-if="row.status === 'PUBLISHED' && row.endpoint_path"
+            class="flex min-w-0 items-center gap-1"
+          >
+            <ListCellText :value="row.endpoint_path" mono />
+            <CopyButton
+              :text="row.endpoint_path"
+              :label="t('mcpService.directory.copyEndpoint', { name: row.name })"
+            />
+          </div>
+          <ListCellText v-else :value="null" />
         </template>
       </el-table-column>
       <el-table-column
         v-if="columns.showToolCount"
-        prop="tool_count"
-        :label="t('mcpService.toolCount')"
-        min-width="65"
+        :label="t('mcpService.directory.configuredTools')"
+        min-width="118"
         align="right"
       >
         <template #default="{ row }">
-          <span class="font-mono">{{ row.tool_count ?? 0 }}</span>
+          <span class="tabular-nums">{{ row.tool_count ?? "—" }}</span>
         </template>
       </el-table-column>
-      <el-table-column
-        v-if="columns.showMetadata"
-        prop="description"
-        :label="t('common.description')"
-        min-width="120"
-      >
-        <template #default="{ row }">
-          <ListCellText :value="row.description" />
-        </template>
+      <el-table-column v-if="columns.showMetadata" :label="t('common.createdBy')" min-width="122">
+        <template #default="{ row }"><ListCellText :value="row.created_user_name" /></template>
       </el-table-column>
-      <el-table-column
-        v-if="columns.showMetadata"
-        prop="created_user_name"
-        :label="t('common.createdBy')"
-        min-width="90"
-      />
-      <el-table-column
-        v-if="columns.showMetadata"
-        prop="updated_at"
-        :label="t('common.updatedAt')"
-        min-width="160"
-      >
-        <template #default="{ row }">
-          {{ formatDateTime(row.updated_at) }}
-        </template>
+      <el-table-column v-if="columns.showMetadata" :label="t('common.updatedAt')" min-width="155">
+        <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
       </el-table-column>
       <!-- @vue-generic {McpServiceVO} -->
       <el-table-column
+        v-if="manageable"
         class-name="console-action-column"
         :label="t('common.actions')"
-        :width="compactActions ? 76 : 124"
+        :width="72"
         fixed="right"
         align="right"
       >
         <template #default="{ row }">
-          <ListRowActions
-            :actions="[
-              { label: t('common.detail'), run: () => $emit('detail', row), inline: true },
-              { label: t('permission.button'), run: () => $emit('authorize', row) },
-              { label: t('common.delete'), run: () => $emit('delete', row), danger: true },
-            ]"
+          <McpDirectoryActions
+            :name="row.name"
+            :destination="to(row.id)"
+            :manageable="manageable"
+            @authorize="emit('authorize', row)"
+            @delete="emit('delete', row)"
           />
         </template>
       </el-table-column>
-
-      <template #empty>
-        <el-empty
-          :description="
-            props.hasFilter ? t('mcpService.emptySearchResult') : t('mcpService.emptyList')
-          "
-        />
-      </template>
     </el-table>
   </div>
 </template>
+
+<style scoped>
+.mcp-mobile-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+}
+.mcp-mobile-row + .mcp-mobile-row {
+  border-block-start: 1px solid var(--stroke-default);
+}
+.mcp-mobile-row :deep(.identity-link) {
+  font-weight: 600;
+}
+.mcp-mobile-row :deep(.copy-button) {
+  min-width: 28px;
+  min-height: 28px;
+}
+.mcp-mobile-meta,
+.mcp-mobile-path {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+.mcp-mobile-meta {
+  margin-block-start: 4px;
+}
+.mcp-mobile-path {
+  flex-wrap: nowrap;
+}
+</style>
