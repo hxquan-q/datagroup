@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import { ref, computed, onScopeDispose, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import type { DatasourceVO, DataSourcePayload } from "~/api/datasource";
@@ -28,6 +28,16 @@ const emit = defineEmits<Emits>();
 const formRef = ref();
 const submitting = ref(false);
 const testing = ref(false);
+const verified = ref(false);
+let probe: AbortController | undefined;
+
+function cancelProbe() {
+  probe?.abort();
+  probe = undefined;
+  testing.value = false;
+}
+
+onScopeDispose(cancelProbe);
 /** 最近一次测试连接/保存失败的原因，常驻在弹窗内，避免 toast 一闪而过。 */
 const errorMessage = ref("");
 
@@ -80,12 +90,6 @@ watch(
   { immediate: true },
 );
 
-watch(visible, (open) => {
-  if (open) {
-    errorMessage.value = "";
-  }
-});
-
 // 重置表单
 function resetForm() {
   formData.value = {
@@ -100,42 +104,50 @@ function resetForm() {
   errorMessage.value = "";
 }
 
-// 连接相关字段变更后，旧的失败原因已失效
+// Connection feedback belongs to the visible dialog and its current connection fields.
 watch(
-  () => ({
-    url: formData.value.jdbc_url,
-    user: formData.value.username,
-    pass: formData.value.password,
-    type: formData.value.type,
-  }),
+  [
+    visible,
+    () => props.datasource?.id,
+    () => formData.value.jdbc_url,
+    () => formData.value.username,
+    () => formData.value.password,
+    () => formData.value.type,
+  ],
   () => {
+    cancelProbe();
+    verified.value = false;
     errorMessage.value = "";
   },
+  { flush: "sync" },
 );
 
-// 测试连接
-const handleTestConnection = async () => {
-  const valid = await formRef.value?.validateConnectionFields?.();
-  if (!valid) return;
+async function handleTestConnection() {
+  if (!visible.value || testing.value || submitting.value) return;
+  const controller = new AbortController();
+  probe = controller;
+  testing.value = true;
+  verified.value = false;
+  errorMessage.value = "";
+  const ownsProbe = () => probe === controller && !controller.signal.aborted && visible.value;
 
   try {
-    testing.value = true;
-    errorMessage.value = "";
-    const result = await testConnection(connectionPayload());
-
-    if (result) {
-      ElMessage.success(t("datasource.testSuccess"));
-    }
+    const valid = await formRef.value?.validateConnectionFields?.();
+    if (!valid || !ownsProbe()) return;
+    const result = await testConnection(connectionPayload(), controller.signal);
+    if (!ownsProbe()) return;
+    if (result === true) verified.value = true;
+    else errorMessage.value = t("datasource.testFailed");
   } catch (error) {
-    console.error("Failed to test connection:", error);
-    showError(error, t("datasource.testFailed"));
+    if (ownsProbe()) showError(error, t("datasource.testFailed"));
   } finally {
-    testing.value = false;
+    if (probe === controller) cancelProbe();
   }
-};
+}
 
 // 提交表单
 const handleSubmit = async () => {
+  cancelProbe();
   const valid = await formRef.value?.validate?.();
   if (!valid) return;
 
@@ -177,11 +189,15 @@ const handleCancel = () => {
       {{ errorMessage }}
     </p>
 
+    <p v-else-if="verified" role="status" class="mb-4 text-sm text-[var(--ep-color-success)]">
+      {{ t("datasource.testSuccess") }}
+    </p>
+
     <DatasourceForm ref="formRef" v-model="formData" :is-edit="isEdit" />
 
     <template #footer>
       <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
-      <el-button :loading="testing" @click="handleTestConnection">
+      <el-button :loading="testing" :disabled="submitting" @click="handleTestConnection">
         {{ t("common.testConnection") }}
       </el-button>
       <el-button type="primary" :loading="submitting" @click="handleSubmit">

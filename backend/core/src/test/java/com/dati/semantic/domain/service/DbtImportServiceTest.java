@@ -14,6 +14,9 @@ import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectPO;
+import com.dati.semantic.repository.po.TableRelationPO;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -68,6 +71,7 @@ class DbtImportServiceTest {
         """;
 
     @Mock SubjectDAO subjects;
+    @Mock EntityManager persistence;
     @Mock SubjectTableDAO tables;
     @Mock ColumnInfoDAO columns;
     @Mock MetricDAO metrics;
@@ -121,6 +125,7 @@ class DbtImportServiceTest {
         existing.setFirstPassDedup(new com.dati.semantic.domain.model.FirstPassDedup(
             List.of("barcode"), List.of("occurred_at", "id"), null));
         when(metrics.findBySubjectId("sub")).thenReturn(List.of(existing));
+        when(metrics.findById("existing")).thenReturn(Optional.of(existing));
         var preview = service.preview("sub", YAML);
         assertThat(preview.items()).filteredOn(item -> item.id().equals("metric:sales_total")).singleElement()
             .satisfies(item -> {
@@ -132,13 +137,60 @@ class DbtImportServiceTest {
             });
         service.apply("sub", YAML, preview.token(), List.of("metric:sales_total"));
         var patch = org.mockito.ArgumentCaptor.forClass(Metric.class);
-        verify(metricService).updateMetric(eq("existing"), patch.capture());
+        var order = org.mockito.Mockito.inOrder(persistence, metricService);
+        order.verify(persistence).refresh(existing, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(metricService).updateMetric(eq("existing"), patch.capture());
         assertThat(patch.getValue().getTimeout()).isNull();
         assertThat(patch.getValue().getMaxRows()).isNull();
         assertThat(patch.getValue().getNumeratorExpression()).isEmpty();
         assertThat(patch.getValue().getFirstPassDedup()).isNotNull();
         assertThat(patch.getValue().getFirstPassDedup().isEmpty()).isTrue();
         verifyNoInteractions(relationService);
+    }
+
+    @Test
+    void rejectsEntireBatchWhenMetricChangesAfterTheApplyPlanWasRead() {
+        var existing = existingMetric();
+        when(metrics.findBySubjectId("sub")).thenReturn(List.of(existing));
+        when(metrics.findById("existing")).thenReturn(Optional.of(existing));
+        var preview = service.preview("sub", YAML);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            existing.setRevision(3);
+            return null;
+        }).when(persistence).refresh(existing, LockModeType.PESSIMISTIC_WRITE);
+
+        assertThatThrownBy(() -> service.apply("sub", YAML, preview.token(), List.of("metric:orders_count", "metric:sales_total")))
+            .isInstanceOf(DatiException.class).hasMessageContaining("DBT_PREVIEW_STALE");
+        verifyNoInteractions(metricService, relationService);
+    }
+
+    @Test
+    void rejectsAnExistingRelationDeletedAfterPlanningBeforeCreatingAnySelectedMetric() {
+        var relation = new TableRelationPO();
+        relation.setId("existing-relation");
+        relation.setFactTableId("fact");
+        relation.setDimensionTableId("dim");
+        relation.setFactColumn("customer_id");
+        relation.setDimensionColumn("id");
+        when(relations.findBySubjectId("sub")).thenReturn(List.of(relation));
+        when(relations.findById("existing-relation")).thenReturn(Optional.of(relation));
+        var preview = service.preview("sub", YAML);
+        org.mockito.Mockito.doThrow(jakarta.persistence.EntityNotFoundException.class)
+            .when(persistence).refresh(relation, LockModeType.PESSIMISTIC_WRITE);
+
+        assertThatThrownBy(() -> service.apply("sub", YAML, preview.token(),
+            List.of("metric:orders_count", "relation:sales:customer:customers")))
+            .isInstanceOf(DatiException.class).hasMessageContaining("DBT_PREVIEW_STALE");
+        verifyNoInteractions(metricService, relationService);
+    }
+
+    private static MetricPO existingMetric() {
+        var existing = new MetricPO();
+        existing.setId("existing");
+        existing.setCode("sales_total");
+        existing.setName("Sales Total");
+        existing.setRevision(2);
+        return existing;
     }
 
     @Test

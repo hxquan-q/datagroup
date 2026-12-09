@@ -1,5 +1,7 @@
 package com.dati.datasource.domain.service;
 
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.PageReq;
 import com.dati.config.ColumnValueConfig;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
@@ -8,6 +10,8 @@ import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.ColumnValuePO;
 import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.search.SemanticSearchEngine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,6 +48,8 @@ class ColumnValueServiceTest {
     private SemanticSearchEngine semanticIndexService;
     @Mock
     private com.dati.permission.domain.service.PermissionService permissionService;
+    @Mock
+    private RowPolicyService rowPolicyService;
 
     private ColumnValueService service;
     private ColumnInfoPO column;
@@ -55,7 +61,7 @@ class ColumnValueServiceTest {
         config.setColumnValueSampleLimit(1000);
         config.setColumnValueLengthLimit(256);
         service = new ColumnValueService(columnInfoDAO, tableInfoDAO, columnValueDAO,
-            jdbcMetaService, semanticIndexService, config, permissionService);
+            jdbcMetaService, semanticIndexService, config, permissionService, rowPolicyService);
 
         column = new ColumnInfoPO();
         column.setId("col1");
@@ -161,6 +167,38 @@ class ColumnValueServiceTest {
         assertThat(page.getContent().getFirst().getValue()).isEqualTo("L1");
         assertThat(page.getContent().getFirst().getSynonyms()).containsExactly("l-one");
         verifyNoInteractions(semanticIndexService);
+    }
+
+    @Test
+    @DisplayName("getValues returns an empty page for a row-protected table without EDIT permission")
+    void getValuesHidesProtectedTableWithoutEdit() {
+        stubPath();
+        table.setSchema("public");
+        when(rowPolicyService.hasEnabledPolicy("ds1", "public", "mes_inspection")).thenReturn(true);
+        lenient().doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+            .when(permissionService).requireDataSource("ds1", Permission.EDIT);
+
+        Page<ColumnValueService.ValueItem> page = service.getValues("ds1", "table1", "col1", new PageReq(), null);
+
+        assertThat(page.getContent()).isEmpty();
+        verify(columnValueDAO, never()).searchByColumnId(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("getValues returns values of a row-protected table to users who can EDIT the data source")
+    void getValuesShowsProtectedTableWithEdit() {
+        stubPath();
+        table.setSchema("public");
+        when(rowPolicyService.hasEnabledPolicy("ds1", "public", "mes_inspection")).thenReturn(true);
+        ColumnValuePO po = new ColumnValuePO();
+        po.setId("v1");
+        po.setValue("L1");
+        when(columnValueDAO.searchByColumnId(eq("col1"), isNull(), any()))
+            .thenReturn(new PageImpl<>(List.of(po)));
+
+        Page<ColumnValueService.ValueItem> page = service.getValues("ds1", "table1", "col1", new PageReq(), null);
+
+        assertThat(page.getContent()).extracting(ColumnValueService.ValueItem::getValue).containsExactly("L1");
     }
 
     @Test
