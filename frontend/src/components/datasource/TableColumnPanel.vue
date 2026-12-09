@@ -105,6 +105,15 @@ const filteredColumns = computed(() => {
 const pagedColumns = computed(() =>
   filteredColumns.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
 );
+const descriptionPage = computed(() => {
+  const field = descriptionField.value;
+  if (!field || section.value === "values") return;
+
+  const index = filteredColumns.value.findIndex(
+    (column) => (column.id ?? column.name) === field && Boolean(column.description?.trim()),
+  );
+  return index < 0 ? undefined : Math.floor(index / PAGE_SIZE) + 1;
+});
 // 加载中不给空状态文案，避免“暂无列”透过 loading 遮罩露出来
 const emptyText = computed(() => {
   if (columnsQuery.isPending.value) return "";
@@ -135,6 +144,19 @@ watch(filteredColumns, (list) => {
   if (page.value > lastPage) page.value = lastPage;
 });
 
+// The reader attaches to a rendered field row. Resolve a shared URL against
+// this table's already loaded fields before trying to open an off-page row.
+watch(
+  descriptionPage,
+  (target) => {
+    if (target !== undefined) page.value = target;
+  },
+  { immediate: true, flush: "post" },
+);
+
+function refreshColumns() {
+  return queryClient.invalidateQueries({
+    queryKey: tableInfoKeys.table(props.datasourceId, props.table.id),
 type MetadataTarget = { datasourceId: string; tableId: string; session: number };
 let session = 0;
 let metadataReturn:
