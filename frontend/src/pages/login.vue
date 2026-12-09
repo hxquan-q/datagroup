@@ -1,38 +1,45 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef } from "vue";
+import { useForm } from "vee-validate";
+import { z } from "zod";
+import { nextTick, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { Eye, EyeOff, LoaderCircle } from "@lucide/vue";
 import { Button } from "~/components/ui/button";
+import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "~/components/ui/form";
+import { toTypedSchema } from "~/lib/form-schema";
 import { Input } from "~/components/ui/input";
 import { normalizeError, resolveErrorMessage } from "~/api/error";
 import { useAuthStore } from "~/stores/auth";
 
 const { t } = useI18n();
 const auth = useAuthStore();
-const name = ref("");
-const password = ref("");
-const submitted = ref(false);
+const schema = z.object({
+  username: z.string().min(1, t("common.required", { name: t("common.username") })),
+  password: z.string().min(1, t("common.required", { name: t("common.password") })),
+});
+const { handleSubmit, isSubmitting } = useForm({
+  validationSchema: toTypedSchema(schema),
+  initialValues: { username: "", password: "" },
+});
 const rejected = ref("");
 const revealed = ref(false);
 const form = useTemplateRef<HTMLFormElement>("form");
-const missingName = computed(() => submitted.value && !name.value);
-const missingPassword = computed(() => submitted.value && !password.value);
 
-async function signIn() {
-  if (auth.loading) return;
-  submitted.value = true;
-  rejected.value = "";
-  if (missingName.value || missingPassword.value) {
+const signIn = handleSubmit(
+  async (values) => {
+    if (auth.loading) return;
+    rejected.value = "";
+    try {
+      await auth.login(values.username, values.password);
+    } catch (error) {
+      rejected.value = resolveErrorMessage(normalizeError(error), t("auth.loginFailed"));
+    }
+  },
+  async () => {
     await nextTick();
     form.value?.querySelector<HTMLInputElement>("input[aria-invalid=true]")?.focus();
-    return;
-  }
-  try {
-    await auth.login(name.value, password.value);
-  } catch (error) {
-    rejected.value = resolveErrorMessage(normalizeError(error), t("auth.loginFailed"));
-  }
-}
+  },
+);
 </script>
 
 <template>
@@ -44,55 +51,53 @@ async function signIn() {
       <p class="mt-1 text-sm text-muted-foreground">{{ t("home.consoleLabel") }}</p>
     </header>
     <form ref="form" novalidate class="grid gap-4" @submit.prevent="signIn" @input="rejected = ''">
-      <div class="grid gap-1.5">
-        <label for="login-name">{{ t("common.username") }}</label>
-        <Input
-          id="login-name"
-          v-model="name"
-          name="username"
-          autocomplete="username"
-          required
-          class="h-11 md:h-10"
-          :aria-invalid="missingName"
-          :aria-describedby="missingName ? 'name-error' : undefined"
-        />
-        <p v-if="missingName" id="name-error" class="text-xs text-status-danger">
-          {{ t("common.required", { name: t("common.username") }) }}
-        </p>
-      </div>
-      <div class="grid gap-1.5">
-        <label for="login-secret">{{ t("common.password") }}</label>
-        <div class="relative">
-          <Input
-            id="login-secret"
-            v-model="password"
-            name="password"
-            autocomplete="current-password"
-            required
-            :type="revealed ? 'text' : 'password'"
-            class="h-11 pr-12 md:h-10"
-            :aria-invalid="missingPassword"
-            :aria-describedby="missingPassword ? 'secret-error' : undefined"
-          />
-          <Button
-            variant="ghost"
-            type="button"
-            size="icon"
-            class="absolute inset-y-0 right-0 h-full w-11"
-            :aria-label="t('auth.showPassword')"
-            :title="t('auth.showPassword')"
-            :aria-pressed="revealed"
-            @click="revealed = !revealed"
-          >
-            <component :is="revealed ? EyeOff : Eye" aria-hidden="true" />
-          </Button>
-        </div>
-        <p v-if="missingPassword" id="secret-error" class="text-xs text-status-danger">
-          {{ t("common.required", { name: t("common.password") }) }}
-        </p>
-      </div>
+      <FormField v-slot="{ componentField }" name="username">
+        <FormItem>
+          <FormLabel>{{ t("common.username") }}</FormLabel>
+          <FormControl>
+            <Input
+              v-bind="componentField"
+              name="username"
+              autocomplete="username"
+              required
+              class="h-11 md:h-10"
+            />
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      </FormField>
+      <FormField v-slot="{ componentField }" name="password">
+        <FormItem>
+          <FormLabel>{{ t("common.password") }}</FormLabel>
+          <div class="relative">
+            <FormControl>
+              <Input
+                v-bind="componentField"
+                name="password"
+                autocomplete="current-password"
+                required
+                :type="revealed ? 'text' : 'password'"
+                class="h-11 pr-12 md:h-10"
+              />
+            </FormControl>
+            <Button
+              variant="ghost"
+              type="button"
+              size="icon"
+              class="absolute inset-y-0 right-0 h-full w-11"
+              :aria-label="t('auth.showPassword')"
+              :title="t('auth.showPassword')"
+              :aria-pressed="revealed"
+              @click="revealed = !revealed"
+            >
+              <component :is="revealed ? EyeOff : Eye" aria-hidden="true" />
+            </Button>
+          </div>
+          <FormMessage />
+        </FormItem>
+      </FormField>
       <p v-if="rejected" role="alert" class="text-sm text-status-danger">{{ rejected }}</p>
-      <Button type="submit" class="mt-1 h-11 w-full" :disabled="auth.loading">
+      <Button type="submit" class="mt-1 h-11 w-full" :disabled="isSubmitting || auth.loading">
         <LoaderCircle v-if="auth.loading" class="animate-spin" aria-hidden="true" />{{
           t("auth.login")
         }}
