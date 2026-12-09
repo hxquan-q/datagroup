@@ -180,6 +180,10 @@ public enum McpToolType {
         return this != PARAMETERIZED_SQL;
     }
 
+    public boolean returnsMetricCallExamples() {
+        return this == INSPECT_METRIC || this == SEARCH_SEMANTICS || this == SEARCH_METADATA;
+    }
+
     public boolean isGovernanceOnly() {
         return this == UPDATE_TABLE_INFO || this == UPDATE_COLUMN_INFO || this == UPSERT_TERM;
     }

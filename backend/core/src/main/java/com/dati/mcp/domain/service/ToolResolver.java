@@ -7,6 +7,7 @@ import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.repository.dao.McpCustomToolDAO;
 import com.dati.mcp.repository.dao.McpPrebuiltToolConfigDAO;
+import com.dati.mcp.repository.po.McpPrebuiltToolConfigPO;
 import com.dati.mcp.repository.mapper.McpCustomToolMapper;
 import com.dati.mcp.repository.mapper.McpPrebuiltToolConfigMapper;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,11 @@ public class ToolResolver {
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    boolean isPrebuiltEnabled(String serviceId, McpToolType type) {
+        return prebuiltDAO.findByServiceIdAndToolType(serviceId, type)
+            .map(McpPrebuiltToolConfigPO::getEnabled).orElse(type.isDefaultEnabled());
     }
 
     private ResolvedTool resolvePrebuilt(String serviceId, String toolId, McpToolType toolType) {

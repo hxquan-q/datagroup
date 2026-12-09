@@ -5,6 +5,9 @@ import com.dati.mcp.audit.McpAuditTrail;
 import com.dati.mcp.domain.model.ToolConfig.ExecuteSqlConfig;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
+import com.dati.mcp.repository.dao.McpCustomToolDAO;
+import com.dati.mcp.repository.dao.McpPrebuiltToolConfigDAO;
+import com.dati.mcp.repository.po.McpPrebuiltToolConfigPO;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.ToolTestData;
 import com.dati.mcp.server.pojo.ToolTestRequest;
@@ -18,11 +21,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -175,8 +180,9 @@ class McpToolTestServiceTest {
         verify(relationSnapshotService).buildRelationDrafts(eq(List.of()), any());
     }
 
-    @Test
-    void consoleMetricTestsReadTheDraftDefinition() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void consoleMetricTestsReadTheDraftDefinition(boolean queryEnabled) {
         var subject = new com.dati.mcp.repository.po.McpServiceDataScopePO();
         subject.setScopeType(com.dati.mcp.domain.model.McpDataScopeType.SUBJECT);
         subject.setReferenceId("subject-1");
@@ -194,9 +200,14 @@ class McpToolTestServiceTest {
         when(ontology.buildSnapshot(List.of("subject-1"))).thenReturn(
             new OntologyGraph(List.of(node), List.of(), List.of()));
         when(metricService.getMetricsBySubjectIds(List.of("subject-1"))).thenReturn(List.of(draft));
-        when(toolResolver.resolve("svc", "INSPECT_METRIC")).thenReturn(new ToolResolver.ResolvedTool(
-            McpToolType.INSPECT_METRIC, true, McpToolType.INSPECT_METRIC.getDefaultConfig(), true));
-        var preview = new McpToolTestService(toolResolver, scopeDAO, List.of(new InspectMetricExecutor(mock(MetricTrendTime.class))),
+        var configs = mock(McpPrebuiltToolConfigDAO.class);
+        var query = new McpPrebuiltToolConfigPO();
+        query.setToolType(McpToolType.QUERY_METRIC);
+        query.setEnabled(queryEnabled);
+        when(configs.findByServiceIdAndToolType(eq("svc"), any())).thenAnswer(call ->
+            call.getArgument(1) == McpToolType.QUERY_METRIC ? Optional.of(query) : Optional.empty());
+        var resolver = new ToolResolver(configs, mock(McpCustomToolDAO.class));
+        var preview = new McpToolTestService(resolver, scopeDAO, List.of(new InspectMetricExecutor(mock(MetricTrendTime.class))),
             new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, 30));
 
         var result = preview.test("svc", "INSPECT_METRIC", new ToolTestRequest(Map.of("metric", "m1")));
@@ -205,5 +216,6 @@ class McpToolTestServiceTest {
         var inspection = (MetricInspection) result.data();
         assertThat(inspection.metric().name()).isEqualTo("Edited draft metric");
         assertThat(inspection.ontology().concepts()).containsExactly(node);
+        assertThat(inspection.example() != null).isEqualTo(queryEnabled);
     }
 }
