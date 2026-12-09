@@ -14,12 +14,14 @@ const props = defineProps<{
   tableId: string;
   tableName: string;
   section: string;
+  descriptionField: string;
   rows: TableColumnVO[];
   emptyText: string;
 }>();
 const emit = defineEmits<{
   openMetadata: [column: TableColumnVO];
   openValues: [column: TableColumnVO];
+  toggleDescription: [column: TableColumnVO, open: boolean];
 }>();
 
 const { t } = useI18n();
@@ -123,6 +125,8 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
             :description="row.description"
             :column-name="row.name"
             :table-name="tableName"
+            :open="descriptionField === (row.id ?? row.name)"
+            @update:open="emit('toggleDescription', row, $event)"
           />
         </template>
       </el-table-column>
@@ -157,6 +161,8 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
             :description="row.description"
             :column-name="row.name"
             :table-name="tableName"
+            :open="descriptionField === (row.id ?? row.name)"
+            @update:open="emit('toggleDescription', row, $event)"
           />
         </template>
       </el-table-column>
