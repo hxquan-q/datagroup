@@ -1,3 +1,4 @@
+import type { components } from "~/api/openapi.types";
 import type { BaseResourceVO, IdResponse, PageResponse } from "~/api/types.ts";
 import { del, get, post, put } from "./http";
 
@@ -7,6 +8,7 @@ export interface McpServiceVO extends BaseResourceVO {
   endpoint_path: string;
   tool_count: number;
   active_version_number?: number;
+  active_version_id?: string | null;
 }
 
 export interface McpServiceDiffVO {
@@ -180,12 +182,14 @@ export function getMcpServiceSnapshots(
   );
 }
 
+export type McpRollbackRequest = components["schemas"]["RollbackRequest"];
+
 export function rollbackMcpService(
   id: string,
-  body: { target_version_number: number; release_note?: string },
+  body: McpRollbackRequest,
   signal?: AbortSignal,
 ): Promise<IdResponse> {
-  return post<IdResponse, { target_version_number: number; release_note?: string }>(
+  return post<IdResponse, McpRollbackRequest>(
     `/v1/mcp-services/${encodeURIComponent(id)}/rollback`,
     body,
     signal,

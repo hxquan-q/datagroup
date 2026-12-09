@@ -23,7 +23,6 @@ const props = defineProps<{
 const emit = defineEmits<{ sync: []; edit: []; remove: [] }>();
 
 const { t } = useI18n();
-const queryClient = useQueryClient();
 const columnsQuery = useTableColumns(
   () => props.datasourceId,
   () => props.table.id,
@@ -469,6 +468,21 @@ function openValues(column: TableColumnVO) {
 
 @media (width < 768px) {
   .panel-head {
+    flex-wrap: wrap;
+  }
+
+  .panel-title {
+    display: grid;
+    width: 100%;
+    gap: 4px;
+  }
+
+  .panel-title-name {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .panel-actions {
     flex-wrap: wrap;
   }
 

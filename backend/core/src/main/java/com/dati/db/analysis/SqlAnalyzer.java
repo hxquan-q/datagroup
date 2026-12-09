@@ -2,6 +2,7 @@ package com.dati.db.analysis;
 
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.parser.TokenMgrException;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Commit;
 import net.sf.jsqlparser.statement.DescribeStatement;
@@ -20,7 +21,9 @@ import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.drop.Drop;
 import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.merge.Merge;
+import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.statement.select.WithItem;
 import net.sf.jsqlparser.statement.show.ShowIndexStatement;
 import net.sf.jsqlparser.statement.show.ShowTablesStatement;
 import net.sf.jsqlparser.statement.truncate.Truncate;
@@ -64,11 +67,11 @@ public final class SqlAnalyzer {
         try {
             Statements stmts = CCJSqlParserUtil.parseStatements(sql);
             return new ParsedSql(analyzeStatements(stmts), stmts.stream().filter(Objects::nonNull).toList());
-        } catch (JSQLParserException e) {
+        } catch (JSQLParserException | TokenMgrException e) {
             try {
                 Statement stmt = CCJSqlParserUtil.parse(sql);
                 return new ParsedSql(analyzeSingleStatement(stmt), List.of());
-            } catch (JSQLParserException ex) {
+            } catch (JSQLParserException | TokenMgrException ex) {
                 if (containsBeginOrStart(sql)) {
                     return new ParsedSql(transactionPreScan(sql), List.of());
                 }
@@ -109,9 +112,8 @@ public final class SqlAnalyzer {
             try {
                 Statement stmt = CCJSqlParserUtil.parse(trimmed);
                 statements.add(analyzeStatement(stmt));
-            } catch (JSQLParserException e) {
-                statements.add(new SqlAnalysisResult.StatementAnalysis(
-                        SqlOperationType.OTHER, Set.of(), Set.of()));
+            } catch (JSQLParserException | TokenMgrException e) {
+                statements.add(unanalyzable());
             }
         }
 
@@ -131,13 +133,32 @@ public final class SqlAnalyzer {
     }
 
     private static SqlAnalysisResult.StatementAnalysis analyzeStatement(Statement stmt) {
+        if (hasDataModifyingCte(stmt)) {
+            return unanalyzable();
+        }
+
         SqlOperationType type = detectOperationType(stmt);
 
         SchemaAwareTableFinder finder = new SchemaAwareTableFinder();
-        finder.extract(stmt);
+        if (!finder.extract(stmt)) {
+            return unanalyzable();
+        }
 
         Set<TableRef> referenced = new LinkedHashSet<>(finder.getTableRefs());
         Set<TableRef> created = new LinkedHashSet<>();
+
+        if (stmt instanceof DescribeStatement describe) {
+            TableRef target = toTableRef(describe.getTable());
+            if (target != null) {
+                referenced.add(target);
+            }
+        }
+        if (stmt instanceof ExplainStatement explain) {
+            TableRef target = toTableRef(explain.getTable());
+            if (target != null) {
+                referenced.add(target);
+            }
+        }
 
         if (stmt instanceof CreateTable createTable) {
             TableRef target = toTableRef(createTable.getTable());
@@ -167,6 +188,24 @@ public final class SqlAnalyzer {
 
     private static SqlAnalysisResult emptyResult() {
         return new SqlAnalysisResult(List.of());
+    }
+
+    /** A statement whose table references cannot be enumerated is denied downstream. */
+    private static SqlAnalysisResult.StatementAnalysis unanalyzable() {
+        return new SqlAnalysisResult.StatementAnalysis(SqlOperationType.OTHER, Set.of(), Set.of());
+    }
+
+    /** CTEs whose body is not a SELECT write data while the outer statement looks like a SELECT. */
+    private static boolean hasDataModifyingCte(Statement stmt) {
+        if (!(stmt instanceof Select select) || select.getWithItemsList() == null) {
+            return false;
+        }
+        for (WithItem<?> item : select.getWithItemsList()) {
+            if (!(item.getParenthesedStatement() instanceof ParenthesedSelect)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static SqlOperationType detectOperationType(Statement stmt) {
@@ -207,14 +246,46 @@ public final class SqlAnalyzer {
     private static class SchemaAwareTableFinder extends TablesNamesFinder<Void> {
 
         private final Set<TableRef> refs = new LinkedHashSet<>();
+        private List<WithItem<?>> withItems = List.of();
+        private boolean recursiveWith;
         private Set<String> cteNames = Set.of();
 
-        void extract(Statement stmt) {
+        /**
+         * Returns false when TablesNamesFinder cannot walk a SELECT; the caller then
+         * treats the statement as unanalyzable instead of trusting partial refs.
+         * Non-SELECT statements legitimately have no table references to enumerate.
+         */
+        boolean extract(Statement stmt) {
             refs.clear();
-            cteNames = collectCteNames(stmt);
+            withItems = topLevelWithItems(stmt);
+            recursiveWith = withItems.stream().anyMatch(WithItem::isRecursive);
+            cteNames = cteNames(withItems);
             try {
                 getTables(stmt);
-            } catch (UnsupportedOperationException ignored) {
+                return true;
+            } catch (UnsupportedOperationException e) {
+                return !(stmt instanceof Select);
+            } catch (ClassCastException e) {
+                return false;
+            }
+        }
+
+        /**
+         * Inside the body of a top-level CTE only the CTEs declared before it, plus itself under
+         * RECURSIVE, are in scope; a name matching a later CTE refers to a real table.
+         */
+        @Override
+        public <S> Void visit(WithItem<?> item, S context) {
+            int position = indexOf(item);
+            if (position < 0) {
+                return super.visit(item, context);
+            }
+            Set<String> enclosing = cteNames;
+            cteNames = cteNames(withItems.subList(0, recursiveWith ? position + 1 : position));
+            try {
+                return super.visit(item, context);
+            } finally {
+                cteNames = enclosing;
             }
         }
 
@@ -232,21 +303,30 @@ public final class SqlAnalyzer {
             return Set.copyOf(refs);
         }
 
-        private static Set<String> collectCteNames(Statement stmt) {
-            if (stmt instanceof Select sel) {
-                var withItems = sel.getWithItemsList();
-                if (withItems != null && !withItems.isEmpty()) {
-                    Set<String> names = new LinkedHashSet<>();
-                    for (var item : withItems) {
-                        String alias = item.getAliasName();
-                        if (alias != null) {
-                            names.add(alias);
-                        }
-                    }
-                    return names;
+        private int indexOf(WithItem<?> item) {
+            for (int i = 0; i < withItems.size(); i++) {
+                if (withItems.get(i) == item) {
+                    return i;
                 }
             }
-            return Set.of();
+            return -1;
+        }
+
+        private static List<WithItem<?>> topLevelWithItems(Statement stmt) {
+            if (stmt instanceof Select sel && sel.getWithItemsList() != null) {
+                return List.copyOf(sel.getWithItemsList());
+            }
+            return List.of();
+        }
+
+        private static Set<String> cteNames(List<WithItem<?>> items) {
+            Set<String> names = new LinkedHashSet<>();
+            for (WithItem<?> item : items) {
+                if (item.getAliasName() != null) {
+                    names.add(item.getAliasName());
+                }
+            }
+            return names;
         }
     }
 }

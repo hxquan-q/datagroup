@@ -12,7 +12,7 @@ import { computed, onScopeDispose, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { notifyError } from "~/api/http";
-import { datasourceKeys, tableInfoKeys } from "~/api/query-keys";
+import { datasourceKeys } from "~/api/query-keys";
 import { deleteTable, type TableInfoVO } from "~/api/tableinfo";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useDatasourceDetail, useDatasourceTables } from "~/composables/useDatasourceTables";
@@ -84,10 +84,6 @@ function selectTable(tableId: string) {
 
 function refresh() {
   return queryClient.invalidateQueries({ queryKey: datasourceKeys.detail(datasourceId.value) });
-}
-
-function refreshTables() {
-  return queryClient.invalidateQueries({ queryKey: tableInfoKeys.list(datasourceId.value) });
 }
 
 function openSync() {
@@ -220,11 +216,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
     </section>
 
     <SyncColumnsDialog ref="syncDialog" :datasource-id="datasourceId" />
-    <TableMetadataDialog
-      ref="metadataDialog"
-      :datasource-id="datasourceId"
-      @saved="refreshTables"
-    />
+    <TableMetadataDialog ref="metadataDialog" :datasource-id="datasourceId" />
     <AddTablesDialog
       :key="datasourceId"
       ref="addDialog"

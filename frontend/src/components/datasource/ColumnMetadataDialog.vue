@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { useQueryClient } from "@tanstack/vue-query";
+import { computed, onScopeDispose, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { saveColumnMetadata, type TableColumnVO } from "~/api/column";
 import { notifyError } from "~/api/http";
+import { relationColumnKeys, tableInfoKeys } from "~/api/query-keys";
 import { confirmValueMatchingToggle, isValueMatchingSupported } from "~/composables/valueMatching";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 
@@ -18,11 +20,22 @@ const emit = defineEmits<{
   closed: [session: number];
 }>();
 const { t } = useI18n();
+const queryClient = useQueryClient();
 const visible = ref(false);
-const saving = ref(false);
 let openedSession = 0;
+let closedSession = 0;
 const column = ref<(TableColumnVO & { aliases: string[] }) | null>(null);
 const detailContext = ref<{ datasourceName: string; tableName: string }>();
+const pending = reactive(new Set<string>());
+const targetKey = (sourceId: string, tableId: string, columnId: string) =>
+  JSON.stringify([sourceId, tableId, columnId]);
+const saving = computed(() =>
+  Boolean(
+    column.value?.id && pending.has(targetKey(props.datasourceId, props.tableId, column.value.id)),
+  ),
+);
+let disposed = false;
+onScopeDispose(() => (disposed = true));
 const facts = computed<InfoListItem[]>(() => [
   {
     key: "source",
@@ -54,20 +67,46 @@ function open(target: TableColumnVO, session: number) {
   visible.value = true;
 }
 
+function closeDialog(done?: () => void) {
+  closedSession = openedSession;
+  visible.value = false;
+  done?.();
+}
+
+watch([() => props.datasourceId, () => props.tableId], () => closeDialog(), { flush: "sync" });
+
 async function save() {
-  if (!column.value) return;
+  const draft = column.value;
+  if (!visible.value || !draft?.id || saving.value) return;
+
   const { datasourceId, tableId } = props;
   const session = openedSession;
-  saving.value = true;
+  const key = targetKey(datasourceId, tableId, draft.id);
+  const ownsDialog = () =>
+    !disposed &&
+    visible.value &&
+    column.value === draft &&
+    props.datasourceId === datasourceId &&
+    props.tableId === tableId;
+
+  pending.add(key);
   try {
-    await saveColumnMetadata(datasourceId, tableId, column.value);
-    ElMessage.success(t("common.saveSuccess"));
-    visible.value = false;
-    emit("saved", { datasourceId, tableId, session });
+    // The write and its cache refresh belong to the field captured at submission.
+    await saveColumnMetadata(datasourceId, tableId, { ...draft, aliases: [...draft.aliases] });
+    void queryClient.invalidateQueries({
+      queryKey: tableInfoKeys.columns(datasourceId, tableId),
+      exact: true,
+    });
+    void queryClient.invalidateQueries(relationColumnKeys.forTable(tableId));
+    if (ownsDialog()) {
+      ElMessage.success(t("common.saveSuccess"));
+      emit("saved", { datasourceId, tableId, session });
+      closeDialog();
+    }
   } catch (error) {
-    notifyError(error, t("common.operationFailed"));
+    if (ownsDialog()) notifyError(error, t("common.operationFailed"));
   } finally {
-    saving.value = false;
+    pending.delete(key);
   }
 }
 
@@ -79,7 +118,8 @@ defineExpose({ open });
     v-model="visible"
     :title="t('column.editTitle')"
     width="600px"
-    @closed="emit('closed', openedSession)"
+    :before-close="closeDialog"
+    @closed="emit('closed', closedSession)"
   >
     <template v-if="column">
       <InfoList class="mb-4" :items="facts" />
@@ -108,8 +148,10 @@ defineExpose({ open });
       </el-form>
     </template>
     <template #footer>
-      <el-button @click="visible = false">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="saving" @click="save">{{ t("common.save") }}</el-button>
+      <el-button @click="closeDialog()">{{ t("common.cancel") }}</el-button>
+      <el-button type="primary" :disabled="!column?.id" :loading="saving" @click="save">{{
+        t("common.save")
+      }}</el-button>
     </template>
   </el-dialog>
 </template>

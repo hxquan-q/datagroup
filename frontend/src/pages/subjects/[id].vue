@@ -26,7 +26,7 @@ import {
 } from "~/composables/useSubjectWorkbench";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
-const SURFACE_TABS = ["overview", "metrics", "impact", "settings"];
+const SURFACE_TABS = ["overview", "metrics", "concepts", "dictionary", "impact", "settings"];
 
 const { t } = useI18n();
 const route = useRoute("/subjects/[id]");
@@ -56,7 +56,7 @@ const sections = computed<SectionNavGroup[]>(() => [
       section("tables", t("subjectWorkspace.assets.tables"), counts.data.value?.tables),
       section("metrics", t("subjectWorkspace.assets.metrics"), counts.data.value?.metrics),
       section("terms", t("subjectWorkspace.assets.terms"), counts.data.value?.terms),
-      section("concepts", t("subjectWorkspace.assets.concepts")),
+      section("concepts", t("subjectWorkspace.assets.concepts"), counts.data.value?.concepts),
       section("dictionary", t("subjectWorkspace.assets.dictionary")),
     ],
   },
@@ -156,10 +156,7 @@ async function runValidations() {
 </script>
 
 <template>
-  <div
-    v-loading="detail.isPending.value"
-    class="subject-workspace flex flex-1 flex-col gap-4 p-5 md:gap-6 md:p-6"
-  >
+  <div v-loading="detail.isPending.value" class="workspace-page flex-1">
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
       :title="subject?.name || subjectId"
@@ -206,11 +203,6 @@ async function runValidations() {
 </template>
 
 <style scoped>
-.subject-workspace {
-  width: min(var(--xiaoai-page-max), 100%);
-  margin: 0 auto;
-}
-
 .surface-tab {
   display: flex;
   flex-direction: column;

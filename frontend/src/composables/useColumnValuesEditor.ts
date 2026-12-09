@@ -17,7 +17,7 @@ import {
   type ColumnValueVO,
   type TableColumnVO,
 } from "~/api/column";
-import { notifyError } from "~/api/http";
+import { normalizeError, notifyError, resolveErrorMessage } from "~/api/error";
 import { useSystemStore } from "~/stores/system";
 
 export type EditableColumnValue = ColumnValueVO & {
@@ -33,6 +33,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   const valuesDialogVisible = ref(false);
   const columnValues = ref<EditableColumnValue[]>([]);
   const valuesLoading = ref(false);
+  const valuesLoadError = ref<string>();
   const valueSearchKeyword = ref("");
   const valuesPage = ref(1);
   const valuesPageSize = ref(10);
@@ -86,7 +87,9 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     }
 
     rows.push(...createdValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
-    rows.push(...columnValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
+    if (!valuesLoadError.value) {
+      rows.push(...columnValues.value.filter((item) => !pendingDeletedIds.value.has(item.id)));
+    }
     return rows;
   });
 
@@ -115,6 +118,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     valuesPage.value = 1;
     valuesPageSize.value = 10;
     valuesTotal.value = 0;
+    valuesLoadError.value = undefined;
     valueSearchKeyword.value = "";
     columnValues.value = [];
     draftValue.value = null;
@@ -165,6 +169,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
       const resp = await getColumnValues(source, table, column, page, size, keyword, lookup.signal);
       if (!isCurrentLookup()) return;
 
+      valuesLoadError.value = undefined;
       valuesTotal.value = resp.total ?? 0;
       valuesPage.value = resp.page ?? page;
       valuesPageSize.value = resp.size ?? size;
@@ -179,8 +184,14 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
       if (openOnSuccess) valuesDialogVisible.value = true;
     } catch (error) {
       if (!isCurrentLookup()) return;
+      const apiError = normalizeError(error);
+      if (apiError.kind === "canceled" || apiError.handled) return;
       console.error("Failed to load column values:", error);
-      notifyError(error, t("common.loadFailed"));
+      if (openOnSuccess) {
+        notifyError(apiError, t("common.loadFailed"));
+      } else {
+        valuesLoadError.value = resolveErrorMessage(apiError, t("common.loadFailed"));
+      }
     } finally {
       if (activeValuesLookup === lookup) {
         activeValuesLookup = undefined;
@@ -188,6 +199,12 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
       }
     }
   };
+
+  function retryValueLookup() {
+    if (!valuesLoadError.value || valuesLoading.value || hasDraftRow.value) return;
+    if (searchPending) valuesPage.value = 1;
+    void loadValues();
+  }
 
   function captureValuesSession() {
     const column = currentColumn.value?.id;
@@ -299,6 +316,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const handleAddDraftValue = () => {
+    if (savingValues.value) return;
     if (draftValue.value) {
       focusDraftValueInput();
       return;
@@ -316,6 +334,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const handleConfirmDraftValue = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     if (!row._isDraft) return;
 
     const validationError = validateColumnValue(row.value, row);
@@ -338,6 +357,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const handleDeleteValue = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     if (row._isDraft) {
       handleCancelDraftValue();
       return;
@@ -357,6 +377,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
 
   // 同义词编辑
   const handleSynonymConfirm = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     const normalizedInput = row._synonymInput?.trim() ?? "";
     if (!normalizedInput) {
       row._editing = false;
@@ -390,11 +411,13 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const showSynonymInput = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     row._editing = true;
     row._synonymInput = "";
   };
 
   const removeSynonym = (row: EditableColumnValue, syn: string) => {
+    if (savingValues.value) return;
     if (!row.synonyms) return;
     row.synonyms = row.synonyms.filter((s) => s !== syn);
     markDirtyValue(row);
@@ -443,7 +466,8 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
       focusDraftValueInput();
       return;
     }
-    valuesPage.value = nextPage;
+    // The pending filter starts at page one, regardless of the previous result set's pager.
+    valuesPage.value = searchPending ? 1 : nextPage;
     await loadValues();
   };
 
@@ -517,6 +541,8 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     currentColumn,
     valuesDialogVisible,
     valuesLoading,
+    valuesLoadError,
+    retryValueLookup,
     valueSearchKeyword,
     valuesPage,
     valuesPageSize,
@@ -528,6 +554,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     sampleLimit: computed(() => systemStore.columnValueSampleLimit),
     tableMaxHeight,
     hasDraftRow,
+    hasUnsavedValueChanges,
     displayedColumnValues,
     setDraftValueInputRef,
     open,

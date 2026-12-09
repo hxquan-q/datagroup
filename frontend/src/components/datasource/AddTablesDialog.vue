@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { X } from "@lucide/vue";
 import { ElMessage } from "element-plus";
 import { ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { normalizeError, resolveErrorMessage } from "~/api/error";
+import TableSelectionQueue from "~/components/common/TableSelectionQueue.vue";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import {
@@ -52,6 +52,11 @@ const {
   () => props.datasourceId,
   () => props.defaultSchema,
 );
+
+function removeQueued(key: string) {
+  const item = queue.value.get(key);
+  if (item) remove(item);
+}
 
 function setOpen(value: boolean) {
   if (!submitting.value) visible.value = value;
@@ -194,35 +199,14 @@ defineExpose({
             </ul>
           </div>
         </section>
-        <section
-          class="min-w-0 space-y-2 sm:border-l sm:border-border sm:pl-4"
-          :aria-label="t('tableInfo.selectedTables')"
-        >
-          <h3 class="text-sm font-semibold" aria-live="polite">
-            {{ t("tableInfo.importQueue", { count: selected.length }) }}
-          </h3>
-          <p class="text-xs text-muted-foreground">{{ t("tableInfo.importQueueHint") }}</p>
-          <p v-if="!selected.length" class="py-2 text-sm text-muted-foreground">
-            {{ t("tableInfo.emptySelected") }}
-          </p>
-          <ul v-else class="max-h-36 divide-y divide-border overflow-y-auto sm:max-h-72">
-            <li v-for="item in selected" :key="tableKey(item)" class="flex items-center gap-2 py-1">
-              <span
-                class="min-w-0 flex-1 truncate font-mono text-xs"
-                :title="item.schema + '.' + item.name"
-                >{{ item.schema }}.{{ item.name }}</span
-              >
-              <Button
-                variant="ghost"
-                size="icon"
-                :disabled="submitting"
-                :aria-label="t('tableInfo.removeQueued', { name: item.schema + '.' + item.name })"
-                @click="remove(item)"
-                ><X aria-hidden="true"
-              /></Button>
-            </li>
-          </ul>
-        </section>
+        <TableSelectionQueue
+          :items="
+            selected.map((item) => ({ key: tableKey(item), label: item.schema + '.' + item.name }))
+          "
+          :hint="t('tableInfo.importQueueHint')"
+          :disabled="submitting"
+          @remove="removeQueued"
+        />
       </div>
       <p v-if="failure" role="alert" class="text-sm text-destructive">{{ failure }}</p>
       <DialogFooter>

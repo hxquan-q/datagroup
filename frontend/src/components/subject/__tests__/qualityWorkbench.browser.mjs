@@ -1,0 +1,773 @@
+// Run using node --test against a loopback Vite preview.
+import assert from "node:assert/strict";
+import path from "node:path";
+import { mkdir } from "node:fs/promises";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import en from "../../../locales/en.ts";
+import zh from "../../../locales/zh.ts";
+
+const origin = new URL(process.env.QUALITY_ORIGIN || "http://127.0.0.1:5173");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+const baseline = Boolean(process.env.QUALITY_BEFORE);
+const shots = process.env.QUALITY_SHOTS;
+const preflightBefore = Boolean(process.env.PREFLIGHT_BEFORE);
+const topic = {
+  id: "quality",
+  name: "Production quality",
+  datasource_id: "factory",
+  datasource_name: "Operations warehouse",
+};
+const metric = {
+  id: "m1",
+  subject_id: "quality",
+  name: "Reject count",
+  code: "reject_count",
+  data_source_id: "factory",
+  revision: 4,
+  fact_schema: "prod",
+  fact_table_name: "rejects",
+  time_field: "rejected_at",
+  measure_expression: "COUNT(*)",
+  sql_template: "SELECT 1",
+  dimension_mappings: [
+    { name: "line", table_name: "rejects", column: "line_code" },
+    { name: "plant", schema: "ref", table_name: "plants", column: "plant_id" },
+    { name: "missing", schema: "ref", table_name: "retired_line_map", column: "id" },
+  ],
+};
+const tables = [
+  { id: "default-table", name: "an_unrelated_table", schema: "prod", datasource_id: "factory" },
+  { id: "reject-table", name: "rejects", schema: "prod", datasource_id: "factory" },
+  { id: "archive-table", name: "rejects", schema: "archive", datasource_id: "factory" },
+  { id: "plants-table", name: "plants", schema: "ref", datasource_id: "factory" },
+];
+const baseCase = {
+  id: "rejects",
+  subject_id: "quality",
+  name: "Reject count matches target",
+  owner: "Quality engineering",
+  metric_id: "m1",
+  question: "How many rejects occurred on the pilot line this week?",
+  enabled: true,
+  assertion_type: "ROW_COUNT",
+  last_status: "FAIL",
+  last_message: "Expected 0 rows; got 3",
+  last_run_at: "2026-12-07T14:00:00Z",
+  last_duration_ms: 195,
+  last_metric_revision: 3,
+  expected_value: "0",
+  arguments: { line: "pilot" },
+  last_evidence: {
+    returned_rows: 3,
+    truncated: false,
+    columns: ["plant", "reject_count"],
+    sample_rows: [["pilot", 3]],
+    sql_fingerprint: "c10a",
+  },
+};
+const restricted = {
+  ...baseCase,
+  id: "restricted",
+  name: "Restricted pass-rate sample",
+  last_status: "FAIL",
+  last_message: "RESTRICTED_SYNTHETIC_VALUE",
+  last_evidence: { result_redacted: true, sample_rows: ["NEVER_DISPLAY_SYNTHETIC_SAMPLE"] },
+};
+const records = [
+  baseCase,
+  {
+    ...baseCase,
+    id: "runtime",
+    name: "Upstream source availability",
+    last_status: "ERROR",
+    last_message: "Quality source unavailable",
+    last_evidence: { error: "Quality source unavailable" },
+  },
+  {
+    ...baseCase,
+    id: "pass",
+    name: "Shipped units within limits",
+    last_status: "PASS",
+    last_message: "Expected count matched",
+  },
+  {
+    ...baseCase,
+    id: "pending",
+    name: "New pilot-line check",
+    last_status: null,
+    last_message: null,
+    last_evidence: null,
+  },
+  restricted,
+  {
+    ...baseCase,
+    id: "disabled",
+    name: "Retired check",
+    enabled: false,
+    last_status: "FAIL",
+    last_message: "Old scenario",
+  },
+];
+let browser;
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.QUALITY_CHROMIUM });
+  if (shots) await mkdir(shots, { recursive: true });
+});
+after(() => browser?.close());
+
+const responsePage = (data, size) => ({
+  data: data.slice(0, size),
+  total: data.length,
+  total_pages: Math.ceil(data.length / size),
+  page: 1,
+  size,
+});
+async function fixture(
+  t,
+  {
+    mobile = false,
+    viewer = false,
+    blank = false,
+    failed = false,
+    runFailure = false,
+    tableFailure = false,
+    tableDenied = false,
+    redacted = false,
+    preflight = false,
+    preflightFailure = false,
+    preflightWarnings = false,
+    typedPreflight = false,
+    qualityDenied = false,
+    qualityOffline = false,
+  } = {},
+) {
+  const context = await browser.newContext({
+    viewport: { width: mobile ? 390 : 1440, height: mobile ? 844 : 900 },
+    colorScheme: mobile ? "dark" : "light",
+    reducedMotion: "reduce",
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(12500);
+  const locale = mobile ? zh : en;
+  await page.addInitScript(
+    (lang) => {
+      localStorage.setItem("locale", lang);
+      localStorage.setItem("access_token", "fixture");
+    },
+    mobile ? "zh" : "en",
+  );
+  const rows = blank ? [] : records.map((row) => ({ ...row }));
+  let savedMetric = { ...metric };
+  if (typedPreflight)
+    rows.push({
+      ...baseCase,
+      id: "foreign-case",
+      subject_id: "different",
+      name: "Other subject fixture",
+    });
+  if (redacted)
+    rows[0].last_evidence = {
+      ...rows[0].last_evidence,
+      sample_rows_redacted: true,
+      sample_rows: [["NEVER_DISPLAY_SYNTHETIC_SAMPLE", 3]],
+    };
+  const errors = [],
+    reads = [],
+    writes = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/*", async (route) => {
+    const req = route.request(),
+      url = new URL(req.url()),
+      method = req.method();
+    if (url.origin !== origin.origin) return route.abort();
+    if (!url.pathname.startsWith("/v1/")) return route.continue();
+    const json = (data) => route.fulfill({ json: data });
+    if (url.pathname === "/v1/auth/me") return json({ id: "tester", name: "Tester" });
+    if (url.pathname === "/v1/subjects/quality") return json(topic);
+    if (url.pathname === "/v1/acls/SUBJECT/quality" && method === "HEAD")
+      return route.fulfill({ status: viewer ? 403 : 200, contentType: "application/json" });
+    if (url.pathname === "/v1/subjects/quality/publish-check") {
+      reads.push(url.pathname);
+      if (preflightFailure)
+        return route.fulfill({ status: 503, json: { message: "Synthetic preflight unavailable" } });
+      if (preflightWarnings)
+        return json({
+          blockers: [],
+          warnings: [{ code: "TIME_WINDOW_MISSING", message: "One optional check" }],
+        });
+      if (typedPreflight) {
+        // Current Spring/H2 contract (#174): stale appears as a blocker plus a warning with the same real ID.
+        const issue = (code, resource_id) => ({
+          code,
+          resource_id,
+          message: "Do not inspect message text",
+        });
+        return json({
+          blockers: [
+            ...(rows[0]?.last_status === "PASS" ? [] : [issue("VALIDATION_FAILED", "rejects")]),
+            issue("VALIDATION_FAILED", "pass"),
+            issue("VALIDATION_FAILED", "restricted"),
+            issue("VALIDATION_FAILED", "foreign-case"),
+            issue("VALIDATION_FAILED", "missing-case"),
+            issue("VALIDATION_ACCESS_REQUIRED", null),
+          ],
+          warnings: [issue("VALIDATION_STALE", "pass")],
+        });
+      }
+      if (!preflight) return json({ blockers: [], warnings: [] });
+      return json({
+        blockers: [
+          ...(rows[0]?.last_status === "PASS"
+            ? []
+            : [
+                {
+                  code: "VALIDATION_FAILED",
+                  resource_id: null,
+                  message: "rejects: latest validation did not pass",
+                },
+              ]),
+          {
+            code: "VALIDATION_FAILED",
+            resource_id: null,
+            message: "shipped: metric changed after validation",
+          },
+          {
+            code: "VALIDATION_ACCESS_REQUIRED",
+            resource_id: null,
+            message: "A validation requires access to its metric data source",
+          },
+        ],
+        warnings: [
+          {
+            code: "VALIDATION_STALE",
+            resource_id: null,
+            message: "shipped: metric changed after validation",
+          },
+        ],
+      });
+    }
+    if (url.pathname === "/v1/mcp-services")
+      return json(
+        responsePage(
+          [
+            {
+              id: "qc-review",
+              name: "Production Quality Review for International Pilot Lines",
+              code: "quality-review",
+              status: "PUBLISHED",
+              active_version_number: 2,
+            },
+          ],
+          100,
+        ),
+      );
+    if (url.pathname === "/v1/mcp-services/qc-review/data-scope")
+      return json({ items: [{ scope_type: "SUBJECT", reference_id: "quality" }] });
+    if (url.pathname === "/v1/mcp-services/qc-review/diff")
+      return json({ active_version_number: 2, modified_metrics: ["reject_count"] });
+    if (url.pathname === "/v1/subjects/quality/validation-cases" && method === "GET") {
+      await new Promise((r) => setTimeout(r, 110));
+      if (qualityOffline)
+        return route.fulfill({
+          status: 503,
+          json: { message: "Synthetic quality connection unavailable" },
+        });
+      if (qualityDenied)
+        return route.fulfill({
+          status: 403,
+          json: { message: "Synthetic validation list denied" },
+        });
+      if (failed)
+        return route.fulfill({ status: 503, json: { message: "Synthetic offline quality query" } });
+      return json(responsePage(rows, Number(url.searchParams.get("size")) || 20));
+    }
+    if (url.pathname === "/v1/subjects/quality/metrics")
+      return json(responsePage([savedMetric], 100));
+    if (url.pathname === "/v1/metrics/m1" && method === "GET") return json(savedMetric);
+    if (url.pathname === "/v1/metrics/m1" && method === "PUT") {
+      const patch = req.postDataJSON();
+      writes.push(["PUT", url.pathname, patch]);
+      savedMetric = { ...savedMetric, ...patch, revision: savedMetric.revision + 1 };
+      return json({ id: "m1" });
+    }
+    if (url.pathname === "/v1/data-sources/factory")
+      return json({
+        id: "factory",
+        name: "Operations warehouse",
+        type: "MYSQL",
+        default_schema: "prod",
+      });
+    if (url.pathname === "/v1/data-sources/factory/tables") {
+      if (tableDenied)
+        return route.fulfill({ status: 403, json: { message: "Fixture table catalog denied" } });
+      if (tableFailure) {
+        tableFailure = false;
+        return route.fulfill({ status: 503, json: { message: "Temporary table outage" } });
+      }
+      return json(responsePage(tables, 100));
+    }
+    if (url.pathname === "/v1/data-sources/factory/tables/reject-table/columns")
+      return json(
+        responsePage([{ id: "source-date", name: "rejected_at", column_type: "TIMESTAMP" }], 100),
+      );
+    if (url.pathname === "/v1/validation-cases/rejects/run" && method === "POST") {
+      writes.push(["POST", url.pathname]);
+      if (runFailure) {
+        runFailure = false;
+        return route.fulfill({ status: 503, json: { message: "Temporary synthetic failure" } });
+      }
+      const row = rows.find((entry) => entry.id === "rejects");
+      Object.assign(row, {
+        last_status: "PASS",
+        last_message: "Expected 0 rows; got 0",
+        last_metric_revision: savedMetric.revision,
+        last_run_at: "2026-12-08T17:00:00Z",
+        last_evidence: { ...row.last_evidence, returned_rows: 0, sample_rows: [] },
+      });
+      return json(row);
+    }
+    if (method !== "GET" && method !== "HEAD") writes.push([method, url.pathname]);
+    return json({ data: [], total: 0 });
+  });
+  return {
+    page,
+    locale,
+    errors,
+    writes,
+    reads,
+    allowPreflight: () => {
+      preflightFailure = false;
+    },
+    openImpact: (query = "") => page.goto(new URL("/subjects/quality/impact" + query, origin).href),
+    allowReads: () => {
+      failed = false;
+      qualityOffline = false;
+    },
+    open: (query = "") => page.goto(new URL("/subjects/quality/validation" + query, origin).href),
+    row: (item = baseCase) => page.getByRole("button", { name: item.name, exact: true }),
+    sheet: (item = baseCase) => page.getByRole("dialog", { name: item.name, exact: true }),
+  };
+}
+
+async function capture(page, name) {
+  if (!shots) return;
+  await page.locator(".ep-loading-mask:visible").first().waitFor({ state: "hidden" });
+  await page.screenshot({
+    path: path.join(shots, `quality-${baseline ? "before" : "after"}-${name}.png`),
+    animations: "disabled",
+  });
+}
+for (const mobile of [false, true]) {
+  test(`quality list and evidence at ${mobile ? 390 : 1440}px`, async (t) => {
+    const f = await fixture(t, { mobile });
+    const { page, row, sheet, locale } = f;
+    await f.open();
+    await row().waitFor();
+    await capture(page, `list-${mobile ? 390 : 1440}`);
+    await row().press("Enter");
+    await sheet().waitFor();
+    if (!baseline)
+      await sheet()
+        .getByRole("link", {
+          name: locale.validation.evidenceView.openTableNamed.replace("{name}", "prod.rejects"),
+        })
+        .waitFor();
+    await capture(page, `detail-${mobile ? 390 : 1440}`);
+    if (baseline) return;
+    assert.equal(await sheet().evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+    await sheet().getByText(baseCase.last_message, { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await sheet().waitFor({ state: "hidden" });
+    assert.equal(await row().evaluate((el) => document.activeElement === el), true);
+    await row(restricted).click();
+    await sheet(restricted).waitFor();
+    await sheet(restricted)
+      .getByText(locale.validation.workbench.filters.RESTRICTED, { exact: true })
+      .waitFor();
+    assert.equal(
+      await page.getByText(/RESTRICTED_SYNTHETIC_VALUE|NEVER_DISPLAY_SYNTHETIC_SAMPLE/).count(),
+      0,
+    );
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(f.errors, []);
+  });
+}
+if (!baseline) {
+  test("failed rerun retains previous evidence; successful retry updates it without dropping the issue filter", async (t) => {
+    const f = await fixture(t, { runFailure: true });
+    const { page, locale, row, sheet } = f;
+    await f.open("?case_status=ISSUES&q=topic-index");
+    await row().click();
+    const panel = sheet();
+    await panel.waitFor();
+    const run = panel.getByRole("button", {
+      name: locale.validation.recheck.runAgain,
+      exact: true,
+    });
+    await run.click();
+    await panel.getByText("Temporary synthetic failure", { exact: true }).waitFor();
+    await panel.getByText(baseCase.last_message, { exact: true }).waitFor();
+    await run.click();
+    await panel.getByText("Expected 0 rows; got 0", { exact: true }).waitFor();
+    await panel.getByText(locale.validation.workbench.filters.PASS, { exact: true }).waitFor();
+    const query = new URL(page.url()).searchParams;
+    assert.equal(query.get("case_status"), "ISSUES");
+    assert.equal(query.get("case_selected"), "rejects");
+    assert.equal(query.get("q"), "topic-index");
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    assert.equal(await row().count(), 0);
+    assert.equal(f.writes.length, 2);
+  });
+
+  test("initial API failures are retryable and empty/viewer states do not imply success or write access", async (t) => {
+    const f = await fixture(t, { viewer: true, failed: true, blank: true });
+    const l = f.locale.validation.workbench;
+    await f.open();
+    await f.page.getByRole("heading", { name: l.loadFailed }).waitFor();
+    f.allowReads();
+    await f.page.getByRole("button", { name: l.retry, exact: true }).click();
+    await f.page.getByRole("heading", { name: f.locale.validation.emptyList }).waitFor();
+    await f.page.getByText(f.locale.subject.linkedTables.readOnly, { exact: true }).waitFor();
+    assert.equal(
+      await f.page
+        .getByRole("button", { name: f.locale.validation.createButton, exact: true })
+        .count(),
+      0,
+    );
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+if (!baseline) {
+  for (const mobile of [false, true]) {
+    test(`source mapping and result columns remain distinct at ${mobile ? 390 : 1440}px; return restores filters and evidence`, async (t) => {
+      const f = await fixture(t, { mobile });
+      const { page, sheet, locale } = f;
+      const labels = locale.validation.evidenceView;
+      await f.open("?case_status=ISSUES&case_q=reject&case_selected=rejects&q=topics");
+      const panel = sheet();
+      const output = panel.getByRole("region", { name: labels.output, exact: true });
+      const source = panel.getByRole("region", { name: labels.sources, exact: true });
+      await output.getByRole("columnheader", { name: "reject_count", exact: true }).waitFor();
+      await source.getByText("rejected_at", { exact: true }).waitFor();
+      await source.getByText("plant_id", { exact: true }).waitFor();
+      await source
+        .getByText(labels.revised.replace("{run}", "3").replace("{current}", "4"))
+        .waitFor();
+      assert.equal(await output.getByText("rejected_at").count(), 0);
+      assert.equal(await source.getByRole("link", { name: /retired_line_map/ }).count(), 0);
+      const link = source.getByRole("link", {
+        name: labels.openTableNamed.replace("{name}", "prod.rejects"),
+      });
+      await link.press("Enter");
+      await page.waitForURL("**/datasources/factory/tables?table=reject-table");
+      await page.getByText("rejected_at", { exact: true }).waitFor();
+      await page.goBack();
+      await panel.waitFor();
+      assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
+        case_status: "ISSUES",
+        case_q: "reject",
+        case_selected: "rejects",
+        q: "topics",
+      });
+      assert.equal(
+        await panel.evaluate((element) => element.scrollWidth <= element.clientWidth),
+        true,
+      );
+      assert.deepEqual(f.errors, []);
+    });
+  }
+
+  test("table link retry is genuine and redacted samples stay absent from raw evidence", async (t) => {
+    const f = await fixture(t, { tableFailure: true, redacted: true });
+    const labels = f.locale.validation.evidenceView;
+    await f.open("?case_selected=rejects");
+    const panel = f.sheet();
+    await panel.getByText(labels.redacted, { exact: true }).waitFor();
+    await panel.getByText(labels.raw, { exact: true }).click();
+    assert.equal(await panel.getByText(/NEVER_DISPLAY_SYNTHETIC_SAMPLE/).count(), 0);
+    assert.equal(
+      await panel
+        .getByRole("link", { name: labels.openTableNamed.replace("{name}", "prod.rejects") })
+        .count(),
+      0,
+    );
+    await panel.getByRole("button", { name: labels.retryTables, exact: true }).click();
+    await panel
+      .getByRole("link", { name: labels.openTableNamed.replace("{name}", "prod.rejects") })
+      .waitFor();
+  });
+
+  test("metadata denial keeps declared fields but never claims a reachable table link", async (t) => {
+    const f = await fixture(t, { tableDenied: true });
+    const labels = f.locale.validation.evidenceView;
+    await f.open("?case_selected=rejects");
+    const panel = f.sheet();
+    await panel.getByText(labels.tableUnavailable, { exact: true }).waitFor();
+    await panel.getByText("rejected_at", { exact: true }).waitFor();
+    assert.equal(
+      await panel
+        .getByRole("link", { name: labels.openTableNamed.replace("{name}", "prod.rejects") })
+        .count(),
+      0,
+    );
+  });
+}
+
+if (!baseline) {
+  for (const mobile of [false, true]) {
+    test(`fail → keyboard edit → discard or save → manual retry and pass at ${mobile ? 390 : 1440}px`, async (t) => {
+      const f = await fixture(t, { mobile, runFailure: true });
+      const { page, sheet, locale } = f;
+      const copy = locale.validation.recheck;
+      const detail = sheet();
+      const edit = detail.getByRole("link", { name: copy.editMetric, exact: true });
+      const openEditor = async () => {
+        await edit.press("Enter");
+        await page.waitForURL("**/subjects/quality/metrics/m1?**");
+        await page.getByText(copy.returnHint, { exact: true }).waitFor();
+        const input = page.getByLabel(locale.common.name, { exact: true });
+        await input.waitFor();
+        return input;
+      };
+      function checkQuery() {
+        assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
+          case_status: "ISSUES",
+          case_q: "reject",
+          case_selected: "rejects",
+          case_size: "20",
+          q: "topics",
+        });
+      }
+      await f.open("?case_status=ISSUES&case_q=reject&case_selected=rejects&case_size=20&q=topics");
+      await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
+      const name = await openEditor();
+      await name.fill("Unsaved synthetic edit");
+      await page.getByRole("button", { name: locale.common.cancel, exact: true }).press("Enter");
+      const confirm = page.getByRole("dialog", { name: locale.common.unsavedChanges });
+      await confirm.waitFor();
+      await page.keyboard.press("Escape");
+      await confirm.waitFor({ state: "hidden" });
+      assert.equal(await name.inputValue(), "Unsaved synthetic edit");
+      await page.getByRole("button", { name: locale.common.cancel, exact: true }).press("Enter");
+      await confirm
+        .getByRole("button", { name: locale.common.discard, exact: true })
+        .press("Enter");
+      await detail.waitFor();
+      checkQuery();
+      assert.deepEqual(f.writes, []);
+
+      await openEditor();
+      await page
+        .getByRole("tab", { name: locale.metric.editor.calculationTab, exact: true })
+        .press("Enter");
+      const measure = page.locator("#metric-field-measure");
+      await measure.fill("COUNT(defect_id)");
+      await capture(page, `recheck-editor-${mobile ? 390 : 1440}`);
+      await page.getByRole("button", { name: locale.common.save, exact: true }).press("Enter");
+      await detail.waitFor();
+      checkQuery();
+      await detail.getByText(copy.changed, { exact: true }).waitFor();
+      await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
+      assert.equal(f.writes.length, 1);
+      assert.deepEqual(f.writes[0].slice(0, 2), ["PUT", "/v1/metrics/m1"]);
+      assert.equal(f.writes[0][2].measure_expression, "COUNT(defect_id)");
+      const rerun = detail.getByRole("button", { name: copy.runAgain, exact: true });
+      assert.equal(
+        await detail
+          .getByRole("heading", { name: baseCase.name, exact: true })
+          .evaluate((el) => el.contains(document.activeElement)),
+        true,
+      );
+      await page.keyboard.press("Tab");
+      assert.equal(await rerun.evaluate((el) => document.activeElement === el), true);
+      await page.keyboard.press("Enter");
+      await detail.getByText("Temporary synthetic failure", { exact: true }).waitFor();
+      await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
+      await rerun.press("Enter");
+      await detail.getByText(locale.validation.workbench.filters.PASS, { exact: true }).waitFor();
+      await detail
+        .getByText(locale.validation.evidenceView.returned.replace("{count}", "0"), { exact: true })
+        .waitFor();
+      await detail.getByText(copy.changed, { exact: true }).waitFor({ state: "hidden" });
+      await capture(page, `recheck-passed-${mobile ? 390 : 1440}`);
+      checkQuery();
+      assert.equal(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+      assert.deepEqual(f.writes.slice(1), [
+        ["POST", "/v1/validation-cases/rejects/run"],
+        ["POST", "/v1/validation-cases/rejects/run"],
+      ]);
+      assert.deepEqual(f.errors, []);
+    });
+  }
+
+  test("view-only users may examine a definition but receive no edit or rerun control", async (t) => {
+    const f = await fixture(t, { viewer: true });
+    const labels = f.locale.validation;
+    await f.open("?case_selected=rejects");
+    const detail = f.sheet();
+    await detail.waitFor();
+    await detail.getByRole("link", { name: labels.evidenceView.openMetric, exact: true }).waitFor();
+    assert.equal(
+      await detail.getByRole("link", { name: labels.recheck.editMetric, exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await detail.getByRole("button", { name: labels.recheck.runAgain, exact: true }).count(),
+      0,
+    );
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+for (const mobile of [false, true]) {
+  test(`release preflight distinguishes causes and returns from the authorized quality list at ${mobile ? 390 : 1440}px`, async (t) => {
+    const f = await fixture(t, { mobile, preflight: true, viewer: true });
+    const { page, locale } = f;
+    const impact = locale.subjectWorkspace.impact;
+    const action = impact.preflight;
+    await f.openImpact("?q=topic-catalog&case_selected=rejects&case_status=PASS");
+    const service = page.getByRole("link", {
+      name: "Production Quality Review for International Pilot Lines",
+      exact: true,
+    });
+    await service.waitFor();
+    if (preflightBefore) {
+      await capture(page, `preflight-before-${mobile ? 390 : 1440}`);
+      return;
+    }
+    const stale = page.getByRole("button", { name: new RegExp(action.reasons.outdated.title) });
+    await stale.press("Enter");
+    await page.getByText(action.reasons.outdated.description, { exact: true }).waitFor();
+    await page.getByRole("button", { name: new RegExp(action.reasons.notPassing.title) }).waitFor();
+    await page
+      .getByRole("button", { name: new RegExp(action.reasons.accessRequired.title) })
+      .waitFor();
+    await capture(page, `release-preflight-${mobile ? 390 : 1440}`);
+    await page.getByRole("link", { name: action.openQuality, exact: true }).press("Enter");
+    await f.row().waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("case_selected"), null);
+    assert.equal(new URL(page.url()).searchParams.get("case_status"), null);
+    assert.equal(await f.sheet().count(), 0);
+    await page.getByRole("link", { name: action.back, exact: true }).press("Enter");
+    await page.getByText(action.reasons.outdated.description, { exact: true }).waitFor();
+    assert.equal(await stale.getAttribute("aria-expanded"), "true");
+    assert.equal(new URL(page.url()).searchParams.get("q"), "topic-catalog");
+    assert.equal(new URL(page.url()).searchParams.get("quality_from"), null);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      true,
+    );
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(f.errors, []);
+  });
+}
+
+if (!preflightBefore) {
+  test("release preflight never guesses a case; permission or failed preflight cannot act as verified success", async (t) => {
+    const f = await fixture(t, { preflight: true, preflightFailure: true, qualityDenied: true });
+    const action = f.locale.subjectWorkspace.impact.preflight;
+    await f.openImpact();
+    const retry = f.page.getByRole("button", { name: action.retry, exact: true });
+    await retry.waitFor();
+    assert.equal(
+      await f.page.getByRole("link", { name: action.openQuality, exact: true }).count(),
+      0,
+    );
+    f.allowPreflight();
+    await retry.press("Enter");
+    await f.page.getByText(action.qualityUnavailable, { exact: true }).waitFor();
+    assert.equal(
+      await f.page.getByRole("link", { name: action.openQuality, exact: true }).count(),
+      0,
+    );
+    assert.deepEqual(f.writes, []);
+  });
+
+  test("warning-only release checks are not labeled clear and use an explicit read-only refresh", async (t) => {
+    const f = await fixture(t, { preflightWarnings: true });
+    const action = f.locale.subjectWorkspace.impact.preflight;
+    await f.openImpact();
+    await f.page.getByText(action.withWarnings, { exact: true }).waitFor();
+    const prev = f.reads.length;
+    await Promise.all([
+      f.page.waitForResponse((response) => response.url().includes("/publish-check")),
+      f.page.getByRole("button", { name: action.refresh, exact: true }).press("Enter"),
+    ]);
+    assert.equal(f.reads.length, prev + 1);
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+for (const mobile of [false, true]) {
+  test(`release preflight opens only the verified case from a typed report at ${mobile ? 390 : 1440}px`, async (t) => {
+    const f = await fixture(t, { mobile, viewer: true, typedPreflight: true });
+    const { page, locale } = f;
+    const action = locale.subjectWorkspace.impact.preflight;
+    await f.openImpact("?q=topic-catalog");
+    const visible = page.getByRole("link", {
+      name: action.openCase.replace("{name}", baseCase.name),
+      exact: true,
+    });
+    await visible.waitFor();
+    assert.equal(
+      await page
+        .locator(
+          "a[href*='case_selected=restricted'], a[href*='case_selected=foreign-case'], a[href*='case_selected=missing-case']",
+        )
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page.getByRole("link", { name: action.openQuality, exact: true }).count(),
+      1,
+    );
+    const stale = page.getByRole("button", { name: new RegExp(action.reasons.outdated.title) });
+    await stale.press("Enter");
+    const staleLink = page.getByRole("link", {
+      name: action.openCase.replace("{name}", "Shipped units within limits"),
+      exact: true,
+    });
+    await staleLink.waitFor();
+    assert.ok((await staleLink.getAttribute("href")).includes("case_selected=pass"));
+    await capture(page, `release-typed-${mobile ? 390 : 1440}`);
+    await page
+      .getByRole("button", { name: new RegExp(action.reasons.notPassing.title) })
+      .press("Enter");
+    await visible.press("Enter");
+    const detail = f.sheet();
+    await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("case_selected"), "rejects");
+    assert.equal(
+      await detail
+        .getByRole("link", { name: locale.validation.recheck.editMetric, exact: true })
+        .count(),
+      0,
+    );
+    await page.keyboard.press("Escape");
+    await detail.waitFor({ state: "hidden" });
+    assert.equal(await page.getByText("Other subject fixture", { exact: true }).count(), 0);
+    await page.getByRole("link", { name: action.back, exact: true }).press("Enter");
+    await visible.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("case_selected"), null);
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+test("release preflight restores exact evidence links only after a transient subject-list read recovers", async (t) => {
+  const f = await fixture(t, { typedPreflight: true, viewer: true, qualityOffline: true });
+  const copy = f.locale.subjectWorkspace.impact.preflight;
+  await f.openImpact();
+  const retry = f.page.getByRole("button", { name: copy.retryQuality, exact: true });
+  await retry.waitFor();
+  assert.equal(await f.page.locator("a[href*='case_selected=']").count(), 0);
+  f.allowReads();
+  await retry.press("Enter");
+  await f.page
+    .getByRole("link", { name: copy.openCase.replace("{name}", baseCase.name), exact: true })
+    .waitFor();
+  assert.deepEqual(f.writes, []);
+});

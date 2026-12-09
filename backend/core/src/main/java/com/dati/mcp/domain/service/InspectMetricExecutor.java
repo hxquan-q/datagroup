@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.domain.model.McpResolvedTable;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.param.InspectMetricArgs;
@@ -13,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Component
 public class InspectMetricExecutor implements ToolExecutor {
@@ -74,6 +76,14 @@ public class InspectMetricExecutor implements ToolExecutor {
             StructuredMetricSqlBuilder.isStructured(metric), metric.measureExpression(), metric.numeratorExpression(),
             metric.denominatorExpression(), metric.permissionDimension(), metric.factSchema(), metric.factTableName(),
             metric.revision(), metric.firstPassDedup());
+    }
+
+    public record PermissionBinding(McpResolvedTable fact, McpResolvedTable dimension, String column) {}
+
+    /** Resolves a mandatory row filter under the same join rules as metric queries. */
+    public static Optional<PermissionBinding> resolvePermissionBinding(McpServiceSnapshot.MetricDraft metric,
+                                                                       List<McpServiceSnapshot.TableRelationDraft> relations) {
+        return StructuredMetricSqlBuilder.resolvePermissionBinding(metric, relations);
     }
 
     public static MetricInspection.JoinPlan inspectJoins(McpServiceSnapshot.MetricDraft metric,
