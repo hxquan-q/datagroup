@@ -6,6 +6,7 @@ import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
 import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
+import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.mcp.domain.model.McpDataScopeType;
 import com.dati.mcp.domain.model.McpService;
 import com.dati.mcp.domain.model.McpServiceDataScope;
@@ -69,6 +70,7 @@ class McpFrozenValidationPublicationTest {
     @Autowired private UserRepository users;
     @Autowired private ApiKeyService keys;
     @Autowired private McpServiceService services;
+    @Autowired private DataSourceService sources;
     @Autowired private MetricService metrics;
     @Autowired private ValidationCaseService validations;
     @Autowired private PlatformTransactionManager transactions;
@@ -147,6 +149,28 @@ class McpFrozenValidationPublicationTest {
             assertThat(client.listTools(null).meta()).containsEntry(
                 "datagroup/publishedService", Map.of("code", CODE, "version", 2));
             assertThat(query(client)).isEqualTo(60);
+
+            http.perform(put("/v1/metrics/" + draft.metricId()).header(HttpHeaders.AUTHORIZATION, auth)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"Next inspected weight definition\"}"))
+                .andExpect(status().isOk());
+            passWith(auth, draft.caseId(), "60");
+            checkReady(auth);
+            var removalPending = new AtomicBoolean(true);
+            doAnswer(invocation -> {
+                if (removalPending.getAndSet(false)) {
+                    transaction.executeWithoutResult(ignored -> sources.deleteDataSource(SOURCE));
+                }
+                return invocation.callRealMethod();
+            }).when(tools).listTools(draft.serviceId());
+
+            attempt(auth, draft.serviceId(), "Source removed during publication")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MS021"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("data source is no longer available")));
+            assertThat(removalPending).isFalse();
+            assertThat(active(draft.serviceId())).isEqualTo(valid);
+            assertThat(history(draft.serviceId())).isEqualTo(after);
+            assertThat(client.listTools(null).meta()).containsEntry(
+                "datagroup/publishedService", Map.of("code", CODE, "version", 2));
         }
     }
 
