@@ -7,5 +7,5 @@ defineEmits<{ refresh: [] }>();
 </script>
 
 <template>
-  <ValidationCaseList :subject-id="subjectId" @refresh="$emit('refresh')" />
+  <ValidationCaseList :key="subjectId" :subject-id="subjectId" @refresh="$emit('refresh')" />
 </template>

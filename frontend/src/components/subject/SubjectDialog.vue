@@ -211,10 +211,10 @@ const handleCancel = () => {
   <el-dialog
     v-model="visible"
     :title="isEdit ? t('subject.editTitle') : t('subject.createTitle')"
-    width="35%"
+    width="min(560px, calc(100vw - 32px))"
     :close-on-click-modal="false"
   >
-    <el-form ref="formRef" :model="formData" :rules="rules" label-width="120px" @submit.prevent>
+    <el-form ref="formRef" :model="formData" :rules="rules" label-position="top" @submit.prevent>
       <el-form-item :label="t('common.name')" prop="name">
         <el-input
           v-model="formData.name"

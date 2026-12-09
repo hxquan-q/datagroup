@@ -9,6 +9,7 @@ defineEmits<{ refresh: [] }>();
 <template>
   <TableRelationList
     v-if="datasourceId"
+    :key="subjectId"
     :subject-id="subjectId"
     :datasource-id="datasourceId"
     @refresh="$emit('refresh')"

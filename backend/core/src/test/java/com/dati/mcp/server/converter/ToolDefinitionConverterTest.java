@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ToolDefinitionConverterTest {
 
     private final ToolDefinitionConverter converter = new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
-        new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null));
+        new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null, null));
 
     @Test
     @DisplayName("converts prebuilt and custom tools with deterministic order")

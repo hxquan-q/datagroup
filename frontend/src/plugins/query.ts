@@ -6,7 +6,8 @@ import { i18n } from "~/plugins/i18n";
 export function createXiaoaiQueryClient(): QueryClient {
   return new QueryClient({
     queryCache: new QueryCache({
-      onError: (error) => {
+      onError: (error, query) => {
+        if (query.meta?.inlineError) return;
         notifyError(error, i18n.global.t("common.loadFailed"));
       },
     }),
