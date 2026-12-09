@@ -12,6 +12,7 @@ import com.dati.datasource.repository.po.ColumnValuePO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.domain.SemanticEntityType;
 import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
@@ -44,6 +45,7 @@ public class ColumnValueService {
     private final SemanticSearchEngine semanticIndexService;
     private final ColumnValueConfig columnValueConfig;
     private final PermissionService permissionService;
+    private final RowPolicyService rowPolicyService;
 
     public ColumnValueService(
             ColumnInfoDAO columnInfoDAO,
@@ -52,7 +54,8 @@ public class ColumnValueService {
             JdbcMetaService jdbcMetaService,
             SemanticSearchEngine semanticIndexService,
             ColumnValueConfig columnValueConfig,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            RowPolicyService rowPolicyService) {
         this.columnInfoDAO = columnInfoDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.columnValueDAO = columnValueDAO;
@@ -60,6 +63,7 @@ public class ColumnValueService {
         this.semanticIndexService = semanticIndexService;
         this.columnValueConfig = columnValueConfig;
         this.permissionService = permissionService;
+        this.rowPolicyService = rowPolicyService;
     }
 
     @Transactional(rollbackFor = SQLException.class)
@@ -149,6 +153,10 @@ public class ColumnValueService {
                                      PageReq pageReq, String keyword) {
         ColumnPath path = requireColumnInPath(datasourceId, tableId, columnId);
         permissionService.requireDataSource(path.table().getDataSourceId(), Permission.VIEW);
+        if (rowPolicyService.hasEnabledPolicy(datasourceId, path.table().getSchema(),
+                path.table().getName()) && !canEdit(datasourceId)) {
+            return Page.empty(pageReq.toPageRequest());
+        }
 
         return columnValueDAO.searchByColumnId(columnId,
             keyword == null || keyword.isBlank() ? null : keyword, pageReq.toPageRequest())
@@ -192,6 +200,18 @@ public class ColumnValueService {
         item.setValue(po.getValue());
         item.setSynonyms(po.getSynonyms() == null ? new ArrayList<>() : new ArrayList<>(po.getSynonyms()));
         return item;
+    }
+
+    private boolean canEdit(String datasourceId) {
+        try {
+            permissionService.requireDataSource(datasourceId, Permission.EDIT);
+            return true;
+        } catch (DatiException e) {
+            if (e.getCode() == ErrorCode.PERMISSION_DENIED) {
+                return false;
+            }
+            throw e;
+        }
     }
 
     private ColumnPath requireColumnInPath(String datasourceId, String tableId, String columnId) {
