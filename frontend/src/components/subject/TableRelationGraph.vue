@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { RotateCcw, Search, Sparkles } from "@lucide/vue";
 import { Background, BaseEdge, Controls, MiniMap, VueFlow } from "@xyflow/vue";
 import "@xyflow/vue/dist/style.css";
-import type { TableRelationRecommendationVO } from "~/api/table-relation";
+import type { TableRelationRecommendationVO, TableRelationVO } from "~/api/table-relation";
 import RelationTableNode from "./RelationTableNode.vue";
 import { routedEdgePath } from "./relationGraphLayout";
 import {
@@ -14,9 +14,10 @@ import {
   type TableNodeData,
 } from "./useRelationGraph";
 
-const props = defineProps<RelationGraphProps>();
+const props = defineProps<RelationGraphProps & { editable: boolean }>();
 const emit = defineEmits<{
   confirm: [item: TableRelationRecommendationVO];
+  edit: [relation: TableRelationVO];
   batchConfirm: [items: TableRelationRecommendationVO[]];
 }>();
 const { t, te } = useI18n();
@@ -63,10 +64,24 @@ function evidenceLabel(code: string) {
   return t(`relation.evidenceLabels.${code}`);
 }
 
+function edit(edge: GraphEdge) {
+  const relation = props.relations.find(
+    (row) =>
+      row.fact_table_id === edge.factTableId &&
+      row.fact_column === edge.factColumn &&
+      row.dimension_table_id === edge.dimensionTableId &&
+      row.dimension_column === edge.dimensionColumn,
+  );
+  if (props.editable && relation) emit("edit", relation);
+}
+function cardinalityLabel(value: string) {
+  return te(`ontology.cardinalities.${value}`) ? t(`ontology.cardinalities.${value}`) : value;
+}
 function confirm(edge: GraphEdge) {
-  if (edge.recommendation) emit("confirm", edge.recommendation);
+  if (props.editable && edge.recommendation) emit("confirm", edge.recommendation);
 }
 function confirmBatch() {
+  if (!props.editable) return;
   emit(
     "batchConfirm",
     batchEdges.value.map((edge) => edge.recommendation!),
@@ -76,7 +91,7 @@ function confirmBatch() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4" v-loading="loading ?? false">
+  <div v-loading="loading ?? false" class="flex flex-col gap-4">
     <div
       class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] px-4 py-3"
     >
@@ -246,17 +261,19 @@ function confirmBatch() {
                 {{ t("relation.cardinality") }}
               </div>
               <el-select
-                v-if="selectedEdge.recommendation"
+                v-if="editable && selectedEdge.recommendation"
                 v-model="selectedEdge.recommendation.cardinality"
                 size="small"
                 class="mt-1 w-full"
                 ><el-option
                   v-for="item in ['MANY_TO_ONE', 'ONE_TO_ONE', 'ONE_TO_MANY', 'MANY_TO_MANY']"
                   :key="item"
-                  :label="item"
+                  :label="cardinalityLabel(item)"
                   :value="item"
               /></el-select>
-              <el-tag v-else size="small" class="mt-1">{{ selectedEdge.cardinality }}</el-tag>
+              <el-tag v-else size="small" class="mt-1">{{
+                cardinalityLabel(selectedEdge.cardinality)
+              }}</el-tag>
             </div>
             <div v-if="selectedEdge.confidence" class="flex gap-4 text-xs">
               <span
@@ -278,15 +295,22 @@ function confirmBatch() {
               >
             </div>
           </div>
-          <div v-if="selectedEdge.recommendation" class="mt-5 flex flex-col gap-2">
+          <div v-if="editable && selectedEdge.recommendation" class="mt-5 flex flex-col gap-2">
             <el-button plain @click="confirm(selectedEdge)">{{ t("relation.confirm") }}</el-button>
             <el-button @click="toggleBatch(selectedEdge)">{{
               batchKeys.has(selectedEdge.key) ? t("relation.removeBatch") : t("relation.addBatch")
             }}</el-button>
           </div>
+          <el-button
+            v-else-if="editable && selectedEdge.kind === 'confirmed'"
+            class="mt-3"
+            @click="edit(selectedEdge)"
+          >
+            {{ t("common.edit") }}
+          </el-button>
         </template>
         <el-empty v-else :description="t('relation.selectEdgeTip')" :image-size="86" />
-        <div class="mt-5 border-t border-[var(--ep-border-color-lighter)] pt-4">
+        <div v-if="editable" class="mt-5 border-t border-[var(--ep-border-color-lighter)] pt-4">
           <div class="mb-2 text-xs text-[var(--ep-text-color-secondary)]">
             {{ t("relation.batchTray", { count: batchEdges.length }) }}
           </div>
