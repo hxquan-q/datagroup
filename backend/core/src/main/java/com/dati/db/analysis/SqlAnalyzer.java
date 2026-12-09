@@ -246,6 +246,8 @@ public final class SqlAnalyzer {
     private static class SchemaAwareTableFinder extends TablesNamesFinder<Void> {
 
         private final Set<TableRef> refs = new LinkedHashSet<>();
+        private List<WithItem<?>> withItems = List.of();
+        private boolean recursiveWith;
         private Set<String> cteNames = Set.of();
 
         /**
@@ -255,7 +257,9 @@ public final class SqlAnalyzer {
          */
         boolean extract(Statement stmt) {
             refs.clear();
-            cteNames = collectCteNames(stmt);
+            withItems = topLevelWithItems(stmt);
+            recursiveWith = withItems.stream().anyMatch(WithItem::isRecursive);
+            cteNames = cteNames(withItems);
             try {
                 getTables(stmt);
                 return true;
@@ -263,6 +267,25 @@ public final class SqlAnalyzer {
                 return !(stmt instanceof Select);
             } catch (ClassCastException e) {
                 return false;
+            }
+        }
+
+        /**
+         * Inside the body of a non-recursive top-level CTE only the CTEs declared before it
+         * are in scope, so a name matching itself or a later CTE refers to a real table.
+         */
+        @Override
+        public <S> Void visit(WithItem<?> item, S context) {
+            int position = indexOf(item);
+            if (position < 0 || recursiveWith) {
+                return super.visit(item, context);
+            }
+            Set<String> enclosing = cteNames;
+            cteNames = cteNames(withItems.subList(0, position));
+            try {
+                return super.visit(item, context);
+            } finally {
+                cteNames = enclosing;
             }
         }
 
@@ -280,21 +303,30 @@ public final class SqlAnalyzer {
             return Set.copyOf(refs);
         }
 
-        private static Set<String> collectCteNames(Statement stmt) {
-            if (stmt instanceof Select sel) {
-                var withItems = sel.getWithItemsList();
-                if (withItems != null && !withItems.isEmpty()) {
-                    Set<String> names = new LinkedHashSet<>();
-                    for (var item : withItems) {
-                        String alias = item.getAliasName();
-                        if (alias != null) {
-                            names.add(alias);
-                        }
-                    }
-                    return names;
+        private int indexOf(WithItem<?> item) {
+            for (int i = 0; i < withItems.size(); i++) {
+                if (withItems.get(i) == item) {
+                    return i;
                 }
             }
-            return Set.of();
+            return -1;
+        }
+
+        private static List<WithItem<?>> topLevelWithItems(Statement stmt) {
+            if (stmt instanceof Select sel && sel.getWithItemsList() != null) {
+                return List.copyOf(sel.getWithItemsList());
+            }
+            return List.of();
+        }
+
+        private static Set<String> cteNames(List<WithItem<?>> items) {
+            Set<String> names = new LinkedHashSet<>();
+            for (WithItem<?> item : items) {
+                if (item.getAliasName() != null) {
+                    names.add(item.getAliasName());
+                }
+            }
+            return names;
         }
     }
 }

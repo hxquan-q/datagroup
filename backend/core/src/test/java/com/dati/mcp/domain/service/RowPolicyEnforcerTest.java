@@ -75,6 +75,19 @@ class RowPolicyEnforcerTest {
     }
 
     @Test
+    @DisplayName("filters a protected table read inside a CTE of the same name")
+    void filtersProtectedTableShadowedByCte() {
+        when(rowPolicyService.findEnabled("ds-1"))
+                .thenReturn(List.of(policy("public", "orders", "tenant_id = _attr.org")));
+        when(userAttributeService.resolveUserAttributes("u-1"))
+                .thenReturn(List.of(attribute("org", "acme")));
+
+        String sql = "WITH orders AS (SELECT * FROM orders) SELECT id FROM orders";
+
+        assertThat(enforce(sql, "public", 0)).contains("tenant_id = 'acme'");
+    }
+
+    @Test
     @DisplayName("leaves unprotected tables untouched")
     void leavesUnprotectedTablesUntouched() {
         when(rowPolicyService.findEnabled("ds-1"))
