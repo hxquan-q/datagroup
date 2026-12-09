@@ -191,7 +191,11 @@ async function restore() {
 </script>
 
 <template>
-  <WorkSurface :id="MCP_OVERVIEW_ANCHORS.history" :title="t('mcpService.release.historyTitle')">
+  <WorkSurface
+    density="compact"
+    :id="MCP_OVERVIEW_ANCHORS.history"
+    :title="t('mcpService.release.historyTitle')"
+  >
     <div v-if="loading" v-loading="true" class="min-h-20" />
     <div v-else-if="loadFailed" class="flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-(--ink-secondary)">{{ failure || t("common.loadFailed") }}</p>

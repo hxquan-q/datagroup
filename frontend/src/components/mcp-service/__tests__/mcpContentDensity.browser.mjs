@@ -1,0 +1,312 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import en from "../../../locales/en.ts";
+
+const origin = new URL(process.env.MCP_DENSITY_ORIGIN || "http://127.0.0.1:5188");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+const captures = process.env.MCP_DENSITY_SHOTS;
+const beforeChanges = process.env.MCP_DENSITY_BEFORE === "1";
+const base = "/mcp-services/density";
+const api = "/v1" + base;
+const subject = {
+  id: "assembly",
+  name: "Assembly quality tracking and incoming inspection indicators",
+  description: "A synthetic workspace for line operators and quality engineers.",
+  aliases: ["Assembly", "Quality report"],
+  datasource_id: "source-1",
+  datasource_name: "Synthetic Factory",
+  updated_at: "2026-12-08T09:00:00Z",
+};
+const service = {
+  id: "density",
+  code: "manufacturing_quality_inspection_and_traceability",
+  name: "Manufacturing quality inspection and traceability",
+  description: "A synthetic service for assembly inspection trends and quality checks.",
+  status: "PUBLISHED",
+  active_version_number: 7,
+  endpoint_path:
+    "https://mcp.example.invalid/assembly/reports/manufacturing_quality_inspection_and_traceability/mcp",
+  tool_count: 3,
+  updated_at: "2026-12-08T09:00:00Z",
+};
+const listed = (data) => ({ data, total: data.length, total_pages: 1 });
+const routes = {
+  basics: [base + "/basic", en.mcpService.tab.basic],
+  access: [base + "#connection", en.mcpService.accessConfig.title],
+  scope: [base + "/scope", subject.name],
+  release: [base + "/version", en.mcpService.release.changesTitle],
+  history: [base + "/version", en.mcpService.release.historyTitle],
+  playground: [base + "/playground", en.playground.placeholder],
+  subject: ["/subjects/assembly/settings", en.subject.nameAliasesDescription],
+  network: ["/settings/network-access", en.networkAccess.advertisedAddress],
+};
+let browser;
+before(async () => {
+  browser = await chromium.launch({
+    executablePath: process.env.MCP_DENSITY_CHROMIUM,
+    args: ["--disable-dev-shm-usage"],
+  });
+  if (captures) await mkdir(captures, { recursive: true });
+});
+after(() => browser?.close());
+
+async function fixture(t, width, { changes = true, relative = false } = {}) {
+  const context = await browser.newContext({
+    viewport: { width, height: 844 },
+    colorScheme: width === 390 ? "dark" : "light",
+    reducedMotion: "reduce",
+    hasTouch: width === 390,
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  const writes = [];
+  let current = {
+    ...service,
+    endpoint_path: relative ? "/" + service.code + "/mcp" : service.endpoint_path,
+  };
+  let currentSubject = { ...subject };
+  let network = {
+    access_scope: "LOCAL",
+    public_base_url: "",
+    listen_address: "127.0.0.1",
+    listen_port: 8085,
+    interfaces: [{ name: "loopback", address: "127.0.0.1", family: "IPv4", kind: "LOOPBACK" }],
+  };
+  await page.addInitScript(() => {
+    localStorage.setItem("access_token", "local-browser-fixture");
+    localStorage.setItem("locale", "en");
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin.origin || url.pathname.endsWith("/mcp")) return route.abort();
+    if (!url.pathname.startsWith("/v1/")) return route.continue();
+    const method = request.method();
+    const requestPath = url.pathname;
+    const json = (data) => route.fulfill({ json: data });
+    if (method === "PUT") {
+      const body = request.postDataJSON();
+      writes.push([requestPath, body]);
+      if (requestPath === api) {
+        current = { ...current, ...body };
+        return json({ id: current.id });
+      }
+      if (requestPath === "/v1/subjects/assembly") {
+        currentSubject = { ...currentSubject, ...body };
+        return json({ id: currentSubject.id });
+      }
+      if (requestPath === "/v1/system/network-access") {
+        network = { ...network, ...body };
+        return json(network);
+      }
+    }
+    if (!["GET", "HEAD"].includes(method)) return route.fulfill({ status: 405, json: {} });
+    if (
+      /^\/v1\/subjects\/assembly\/(tables|metrics|terms|concepts|validation-cases)$/.test(
+        requestPath,
+      )
+    )
+      return json(listed([]));
+    if (requestPath.endsWith("/publish-check")) return json({ blockers: [], warnings: [] });
+    if (requestPath.endsWith("/access") && requestPath !== api + "/access")
+      return json({ admin: true });
+    if (requestPath.startsWith("/v1/acls/")) return json([]);
+    if (requestPath.endsWith("/stats"))
+      return json({ total_calls: 2, success_rate: 100, daily_trend: [] });
+    switch (requestPath) {
+      case "/v1/auth/me":
+        return json({ id: "editor", name: "Local editor" });
+      case "/v1/system/config":
+        return json({});
+      case "/v1/system/network-access":
+        return json(network);
+      case "/v1/assistant/capabilities":
+        return json({ models: [], commands_enabled: false, mcp_enabled: true });
+      case "/v1/mcp-services":
+        return json(listed([current]));
+      case "/v1/subjects":
+        return json(listed([currentSubject]));
+      case "/v1/subjects/assembly":
+        return json(currentSubject);
+      case api:
+        return json(current);
+      case api + "/diff":
+        return json({
+          has_changes: changes,
+          active_version_number: 7,
+          modified_components: changes ? ["BASIC_INFO"] : [],
+        });
+      case api + "/data-scope":
+        return json({
+          items: [
+            {
+              id: "fixture-scope",
+              scope_type: "SUBJECT",
+              reference_id: "assembly",
+              reference_name: subject.name,
+            },
+          ],
+          resolved_data_sources: [],
+        });
+      case api + "/snapshots":
+        return json([
+          {
+            id: "v7",
+            service_id: "density",
+            version_number: 7,
+            release_note: "Published verified inspection scope",
+            created_at: "2026-12-08T09:00:00Z",
+          },
+          {
+            id: "v6",
+            service_id: "density",
+            version_number: 6,
+            release_note: "",
+            created_at: "2026-12-07T09:00:00Z",
+          },
+        ]);
+      case api + "/tools":
+        return json({ prebuilt: [], custom: [] });
+      case api + "/prompts":
+      case api + "/playground/sessions":
+        return json([]);
+      default:
+        return route.fulfill({ status: 404, json: {} });
+    }
+  });
+  return { page, errors, writes };
+}
+
+for (const width of [1440, 1024, 390]) {
+  test("inspects local content surfaces at " + width, { timeout: 130000 }, async (t) => {
+    const { page, errors, writes } = await fixture(t, width);
+    const boxes = {};
+    const destinations = process.env.MCP_DENSITY_ROUTES?.split(",") ?? Object.keys(routes);
+    for (const key of destinations) {
+      const [url, anchor] = routes[key];
+      await page.goto(new URL(url, origin).href);
+      const marker =
+        key === "playground"
+          ? page.getByPlaceholder(anchor)
+          : key === "scope"
+            ? page.getByText(anchor, { exact: true }).last()
+            : page.getByRole("heading", { name: anchor, exact: true }).last();
+      await marker.waitFor();
+      if (key === "access")
+        await page.getByText(service.endpoint_path, { exact: true }).first().waitFor();
+      if (key === "release" || key === "history")
+        await page.getByText("Published verified inspection scope", { exact: true }).waitFor();
+      if (!beforeChanges && key === "playground" && width === 390) {
+        const composer = await marker.boundingBox();
+        assert.ok(
+          composer && composer.y + composer.height <= 844,
+          "the empty playground keeps the composer in view",
+        );
+      }
+      if (["history", "access"].includes(key)) await marker.scrollIntoViewIfNeeded();
+      if (captures)
+        await page.screenshot({
+          path: path.join(captures, width + "-" + key + ".png"),
+          animations: "disabled",
+        });
+
+      boxes[key] = await page.evaluate(() => {
+        const round = Math.round;
+        const list = (s) =>
+          [...document.querySelectorAll(s)]
+            .filter((el) => el.getClientRects().length)
+            .slice(0, 12)
+            .map((el) => {
+              const rect = el.getBoundingClientRect();
+              const css = getComputedStyle(el);
+              return {
+                label: (el.innerText ?? "").trim().replace(/\s+/g, " ").slice(0, 42),
+                w: round(rect.width),
+                h: round(rect.height),
+                top: round(rect.top),
+                pad: css.paddingBlockStart,
+                min: css.minHeight,
+              };
+            });
+        return {
+          pageWidth: document.documentElement.clientWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          mainWidth: document.querySelector(".app-main")?.clientWidth ?? 0,
+          mainScrollWidth: document.querySelector(".app-main")?.scrollWidth ?? 0,
+          headings: list(".app-main h2, .app-main h3"),
+          frames: list(".app-main .work-surface, .app-main .scope-panel"),
+          settings: list(".app-main .page-section"),
+          inputs: list(".app-main input, .app-main textarea, .app-main [contenteditable]"),
+        };
+      });
+      assert.ok(boxes[key].scrollWidth <= boxes[key].pageWidth + 1, "document overflow at " + key);
+      if (!beforeChanges)
+        assert.ok(
+          boxes[key].mainScrollWidth <= boxes[key].mainWidth + 1,
+          "workspace overflow at " + key,
+        );
+    }
+    assert.deepEqual(errors, []);
+    assert.deepEqual(writes, [], "capture never changes data");
+    if (captures)
+      await writeFile(path.join(captures, width + "-dom.json"), JSON.stringify(boxes, null, 2));
+  });
+}
+
+test(
+  "the compact basics form still saves the same draft payload",
+  { skip: beforeChanges },
+  async (t) => {
+    const { page, errors, writes } = await fixture(t, 390);
+    await page.goto(new URL(base + "/basic", origin).href);
+    const name = page.getByRole("textbox", { name: en.common.name, exact: true });
+    await name.fill("Reviewed inspection service");
+    await page.getByRole("button", { name: en.common.save, exact: true }).click();
+    await page.getByRole("heading", { name: "Reviewed inspection service", exact: true }).waitFor();
+    assert.deepEqual(writes, [
+      [
+        api,
+        {
+          name: "Reviewed inspection service",
+          description: service.description,
+        },
+      ],
+    ]);
+    assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  "empty release controls compact without changing draft actions",
+  { skip: beforeChanges },
+  async (t) => {
+    const { page, errors, writes } = await fixture(t, 390, { changes: false, relative: true });
+    await page.goto(new URL(base + "/version", origin).href);
+    const comparison = page.getByText(en.mcpService.release.noChanges.replace("{version}", "7"), {
+      exact: true,
+    });
+    await comparison.waitFor();
+    assert.equal(await page.getByPlaceholder(en.mcpService.releaseNotePlaceholder).count(), 0);
+    assert.ok(
+      await page.getByRole("button", { name: en.mcpService.release.publishNew }).isDisabled(),
+    );
+
+    await page.goto(new URL(base + "#mcp-service-client-setup", origin).href);
+    await page.getByLabel(en.mcpService.accessConfig.externalOrigin).waitFor();
+    const main = page.locator(".app-main");
+    assert.equal(await main.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+    await page
+      .getByRole("tab", { name: en.mcpService.accessConfig.verifyTab, exact: true })
+      .press("Enter");
+    assert.equal(await main.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  },
+);

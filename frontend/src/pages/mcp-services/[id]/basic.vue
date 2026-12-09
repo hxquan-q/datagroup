@@ -119,7 +119,7 @@ async function save() {
 </script>
 
 <template>
-  <WorkSurface>
+  <WorkSurface density="compact">
     <PageSection
       :title="t('mcpService.tab.basic')"
       :description="t('mcpService.configuration.basicDescription')"
@@ -170,6 +170,7 @@ async function save() {
             v-model:name="form.name"
             v-model:description="form.description"
             :disabled="saving"
+            compact
           />
           <FormActionBar :dirty="isDirty" :updated-at="service.updated_at ?? null">
             <el-button

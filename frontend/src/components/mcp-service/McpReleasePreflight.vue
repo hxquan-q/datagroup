@@ -162,6 +162,7 @@ const serviceAction = (line: ReleaseIssueLine) =>
 
 <template>
   <WorkSurface
+    density="compact"
     :id="MCP_RELEASE_QUALITY_ANCHOR.slice(1)"
     tabindex="-1"
     :title="t('mcpService.release.checkTitle')"

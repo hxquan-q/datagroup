@@ -82,7 +82,7 @@ const blockedMessage = computed(() => {
 </script>
 
 <template>
-  <WorkSurface :title="t('mcpService.accessConfig.title')">
+  <WorkSurface density="compact" :title="t('mcpService.accessConfig.title')">
     <template v-if="serviceRead === 'loaded' && connection.state === 'ready'" #actions>
       <RouterLink
         to="/settings/api-keys"
@@ -376,9 +376,10 @@ const blockedMessage = computed(() => {
 .access-stack {
   display: grid;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 .access-body {
-  gap: 16px;
+  gap: 12px;
 }
 .access-row {
   display: flex;
@@ -398,6 +399,7 @@ const blockedMessage = computed(() => {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 .access-hint.text-destructive {
   color: var(--color-destructive);
@@ -425,6 +427,7 @@ const blockedMessage = computed(() => {
   border-bottom: 1px solid var(--ep-border-color-lighter);
 }
 .access-code {
+  max-width: 100%;
   overflow-x: auto;
   margin: 0;
   padding: 10px 12px;
@@ -443,7 +446,7 @@ const blockedMessage = computed(() => {
   padding-inline-start: 32px;
 }
 .access-steps li + li {
-  margin-top: 16px;
+  margin-top: 12px;
 }
 .access-steps li::before {
   content: counter(step);
