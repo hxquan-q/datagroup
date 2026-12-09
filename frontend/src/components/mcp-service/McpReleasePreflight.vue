@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { ChevronDown, RefreshCw } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -22,8 +22,10 @@ const props = defineProps<{
   checking: boolean;
   failed: boolean;
   activeVersion?: number;
+  retryingSubjects: boolean;
+  requiresFullRefresh: boolean;
 }>();
-defineEmits<{ refresh: [] }>();
+const emit = defineEmits<{ refresh: []; retryFailed: [] }>();
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
@@ -40,6 +42,7 @@ const status = computed<{ tone: StatusTone; text: string }>(() => {
   if (!report) return { tone: "neutral", text: txt("unknown") };
   if (!report.complete) return { tone: "warning", text: txt("partial") };
   if (report.blockers) return { tone: "danger", text: quantity(report.blockers, "blockers") };
+  if (props.requiresFullRefresh) return { tone: "warning", text: txt("needsCompletePreflight") };
   if (report.warnings) return { tone: "warning", text: txt("withWarnings") };
   return { tone: "success", text: txt("noBlockers") };
 });
@@ -49,12 +52,47 @@ const firstSubject = computed(
     props.report?.subjects.find((subject) => !subject.check)?.id ??
     props.report?.subjects[0]?.id,
 );
+const fallbackSubject = ref<string>();
+watch(
+  [() => props.serviceId, () => props.report],
+  ([service, report], previous) => {
+    if (service !== previous?.[0]) fallbackSubject.value = undefined;
+    if (!report?.subjects.some((subject) => subject.id === fallbackSubject.value))
+      fallbackSubject.value = firstSubject.value;
+  },
+  { immediate: true },
+);
 const selectedSubject = computed(() => {
   const wanted = route.query.mcp_release_subject;
   if (wanted === "none") return;
-  return props.report?.subjects.find((subject) => subject.id === wanted)?.id ?? firstSubject.value;
+  return (
+    props.report?.subjects.find((subject) => subject.id === wanted)?.id ?? fallbackSubject.value
+  );
 });
 const actionable = computed(() => Boolean(props.report) && !props.checking && !props.failed);
+const missing = computed(
+  () => props.report?.subjects.filter((subject) => !subject.check).length ?? 0,
+);
+let retryInvoker: HTMLElement | undefined;
+function retryFailed(event: MouseEvent) {
+  if (props.retryingSubjects || props.checking || props.failed) return;
+  const control = event.currentTarget;
+  retryInvoker = control instanceof HTMLElement ? control : undefined;
+  emit("retryFailed");
+}
+watch(
+  () => props.retryingSubjects,
+  async (running, previous) => {
+    if (running || !previous || !retryInvoker) return;
+    const invoker = retryInvoker;
+    retryInvoker = undefined;
+    await nextTick();
+    if (!invoker.isConnected && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>("#mcp-release-preflight [data-release-refresh]")?.focus();
+    }
+  },
+);
+
 let restoredService = "";
 watch(
   [
@@ -87,7 +125,11 @@ function selectSubject(id: string, open: boolean) {
 }
 function subjectStatus(subject: ScopedReleaseSubject): { tone: StatusTone; text: string } {
   const data = subject.check;
-  if (!data) return { tone: "neutral", text: txt("subjectUnknown") };
+  if (!data)
+    return {
+      tone: "neutral",
+      text: txt(props.retryingSubjects ? "checkingSubject" : "subjectUnknown"),
+    };
   if (data.blockers.length)
     return { tone: "danger", text: quantity(data.blockers.length, "blockers") };
   if (data.warnings.length)
@@ -119,6 +161,7 @@ const serviceAction = (line: ReleaseIssueLine) =>
         size="sm"
         variant="outline"
         :disabled="checking"
+        data-release-refresh
         @click="$emit('refresh')"
       >
         <RefreshCw class="size-4 shrink-0" aria-hidden="true" />
@@ -138,9 +181,36 @@ const serviceAction = (line: ReleaseIssueLine) =>
         <span v-if="failed" class="release-status-copy">{{
           txt(report ? "refreshFailed" : "checkFailed")
         }}</span>
+        <span v-else-if="retryingSubjects" class="release-status-copy">
+          {{ txt("retryingFailed") }}
+        </span>
         <span v-else-if="report && !report.complete" class="release-status-copy">
           {{ t("mcpService.release.workbench.partialHelp", { count: report.blockers }) }}
         </span>
+        <span v-else-if="requiresFullRefresh && !checking" class="release-status-copy">
+          {{ txt("retrySucceeded") }}
+        </span>
+      </div>
+      <div v-if="actionable && missing" class="release-local-retry">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          :aria-disabled="retryingSubjects || undefined"
+          :aria-busy="retryingSubjects || undefined"
+          @click="retryFailed"
+        >
+          <RefreshCw
+            class="size-4 shrink-0"
+            :class="{ 'animate-spin': retryingSubjects }"
+            aria-hidden="true"
+          />
+          {{
+            retryingSubjects
+              ? txt("retryingFailed")
+              : t("mcpService.release.workbench.retryFailed", { count: missing })
+          }}
+        </Button>
       </div>
       <template v-if="report">
         <p v-if="activeVersion" class="release-preflight-note">
@@ -166,7 +236,7 @@ const serviceAction = (line: ReleaseIssueLine) =>
                 </CollapsibleTrigger>
                 <CollapsibleContent class="release-group-content">
                   <p v-if="!subject.check" class="release-preflight-note">
-                    {{ txt("subjectUnknownHelp") }}
+                    {{ txt(retryingSubjects ? "checkingSubject" : "subjectUnknownHelp") }}
                   </p>
                   <template v-else>
                     <ul class="release-group-issues">
