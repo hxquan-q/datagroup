@@ -1,12 +1,22 @@
 <script setup lang="ts">
-import { useTemplateRef, watch } from "vue";
+import { provide, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
+import { claimSectionWorkspaceBodies } from "./sectionWorkspaceBodies";
 
 defineProps<{ contentClass?: string }>();
 const { t } = useI18n();
 const route = useRoute();
 const content = useTemplateRef<HTMLElement>("content");
+const claims = ref(0);
+provide(claimSectionWorkspaceBodies, () => {
+  claims.value++;
+  let active = true;
+  return () => {
+    if (active) claims.value--;
+    active = false;
+  };
+});
 
 // History traversal can clear a heading's focus after the route renders. Recover only an
 // explicit anchor inside this workspace while focus is still in the document background.
@@ -40,10 +50,11 @@ watch(
       ref="content"
       class="section-workspace-content"
       :class="contentClass"
-      data-section-scroll
-      role="region"
-      :aria-label="t('common.workspaceSectionContent')"
-      tabindex="0"
+      :data-section-scroll="claims === 0 || undefined"
+      :data-section-bounded-content="claims > 0 || undefined"
+      :role="claims === 0 ? 'region' : undefined"
+      :aria-label="claims === 0 ? t('common.workspaceSectionContent') : undefined"
+      :tabindex="claims === 0 ? 0 : undefined"
     >
       <slot />
     </div>

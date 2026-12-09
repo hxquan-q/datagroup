@@ -259,7 +259,10 @@ async function runValidations() {
       </template>
       <template #default>
         <!-- List sections sit in a panel on phones; the others bring their own surfaces. -->
-        <div :class="SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel'">
+        <div
+          data-section-workspace-view
+          :class="SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel'"
+        >
           <RouterView v-slot="{ Component }">
             <component
               :is="Component"
