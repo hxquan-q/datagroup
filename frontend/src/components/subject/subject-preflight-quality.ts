@@ -2,6 +2,8 @@ import type { LocationQuery } from "vue-router";
 import type { PublishCheck, PublishIssue, ValidationCaseVO } from "~/api/validation-case";
 import { checkState } from "./validation-workbench-state";
 
+export const PREFLIGHT_QUALITY_ANCHOR = "#release-quality";
+
 export const QUALITY_REASONS = ["notPassing", "outdated", "accessRequired"] as const;
 export type QualityReason = (typeof QUALITY_REASONS)[number];
 
@@ -142,5 +144,9 @@ export function returnToReleaseImpact(subjectId: string, query: LocationQuery) {
     "case_selected",
   ])
     delete context[key];
-  return { path: `/subjects/${encodeURIComponent(subjectId)}/impact`, query: context };
+  return {
+    path: `/subjects/${encodeURIComponent(subjectId)}/impact`,
+    query: context,
+    hash: PREFLIGHT_QUALITY_ANCHOR,
+  };
 }

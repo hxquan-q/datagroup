@@ -771,3 +771,107 @@ test("release preflight restores exact evidence links only after a transient sub
     .waitFor();
   assert.deepEqual(f.writes, []);
 });
+
+for (const mobile of [false, true]) {
+  test(`release → verified evidence → save → explicit retry → refreshed release at ${mobile ? 390 : 1440}px`, async (t) => {
+    const f = await fixture(t, { mobile, typedPreflight: true, runFailure: true });
+    const { page, locale } = f;
+    const impact = locale.subjectWorkspace.impact.preflight;
+    const recheck = locale.validation.recheck;
+    const issueLink = page.getByRole("link", {
+      name: impact.openCase.replace("{name}", baseCase.name),
+      exact: true,
+    });
+    const reason = page.getByRole("button", { name: new RegExp(impact.reasons.notPassing.title) });
+    const otherReason = page.getByRole("button", {
+      name: new RegExp(impact.reasons.outdated.title),
+    });
+    await f.openImpact("?q=topic-catalog&impact_reason=notPassing");
+    await issueLink.waitFor();
+    const initialReports = f.reads.length;
+    await issueLink.press("Enter");
+    const detail = f.sheet();
+    await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
+    await detail.getByRole("link", { name: recheck.editMetric, exact: true }).press("Enter");
+    await page.getByText(recheck.returnHint, { exact: true }).waitFor();
+    await page
+      .getByRole("tab", { name: locale.metric.editor.calculationTab, exact: true })
+      .press("Enter");
+    await page.locator("#metric-field-measure").fill("COUNT(failed_defect_id)");
+    await page.getByRole("button", { name: locale.common.save, exact: true }).press("Enter");
+    await detail.getByText(recheck.changed, { exact: true }).waitFor();
+    await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
+    assert.equal(f.writes.length, 1);
+    assert.equal(f.writes[0][2].measure_expression, "COUNT(failed_defect_id)");
+    const rerun = detail.getByRole("button", { name: recheck.runAgain, exact: true });
+    await rerun.press("Enter");
+    await detail.getByText("Temporary synthetic failure", { exact: true }).waitFor();
+    await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
+    await rerun.press("Enter");
+    await detail.getByText(locale.validation.workbench.filters.PASS, { exact: true }).waitFor();
+    const beforeReturn = f.reads.length;
+    assert.equal(beforeReturn, initialReports);
+    const back = detail.getByRole("link", { name: impact.back, exact: true });
+    await back.press("Enter");
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("data-preflight-selected") === "true",
+    );
+    await page
+      .getByText(locale.mcpService.release.blockers.replace("{count}", "5"), { exact: true })
+      .waitFor();
+    assert.equal(await reason.getAttribute("aria-expanded"), "true");
+    assert.equal(await otherReason.getAttribute("aria-expanded"), "false");
+    assert.equal(await reason.evaluate((element) => element === document.activeElement), true);
+    assert.equal(await issueLink.count(), 0);
+    assert.ok(f.reads.length > beforeReturn);
+    assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
+      q: "topic-catalog",
+      impact_reason: "notPassing",
+    });
+    assert.equal(new URL(page.url()).hash, "#release-quality");
+    assert.deepEqual(
+      f.writes.map((entry) => entry.slice(0, 2)),
+      [
+        ["PUT", "/v1/metrics/m1"],
+        ["POST", "/v1/validation-cases/rejects/run"],
+        ["POST", "/v1/validation-cases/rejects/run"],
+      ],
+    );
+    await capture(page, `release-refreshed-${mobile ? 390 : 1440}`);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      true,
+    );
+    assert.deepEqual(f.errors, []);
+  });
+}
+
+test("release viewers may inspect and return, but cannot trigger subject-wide or individual runs", async (t) => {
+  const f = await fixture(t, { viewer: true, typedPreflight: true });
+  const { page, locale } = f;
+  const impact = locale.subjectWorkspace.impact.preflight;
+  await f.openImpact();
+  const runAll = page.getByRole("button", {
+    name: locale.subjectWorkspace.runValidation,
+    exact: true,
+  });
+  const evidence = page.getByRole("link", {
+    name: impact.openCase.replace("{name}", baseCase.name),
+    exact: true,
+  });
+  await evidence.waitFor();
+  assert.equal(await runAll.count(), 0);
+  await evidence.press("Enter");
+  const detail = f.sheet();
+  await detail.getByRole("link", { name: impact.back, exact: true }).waitFor();
+  assert.equal(
+    await detail
+      .getByRole("button", { name: locale.validation.recheck.runAgain, exact: true })
+      .count(),
+    0,
+  );
+  await detail.getByRole("link", { name: impact.back, exact: true }).press("Enter");
+  await evidence.waitFor();
+  assert.equal(await runAll.count(), 0);
+  assert.deepEqual(f.writes, []);
+});

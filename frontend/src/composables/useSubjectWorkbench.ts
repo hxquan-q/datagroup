@@ -1,6 +1,8 @@
 import { computed, toValue, type MaybeRefOrGetter } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { allPages } from "~/api/http";
+import { normalizeError } from "~/api/error";
+import { canManageSubject } from "~/api/permission";
 import { getDataScope, getMcpServiceDiff, listMcpServices } from "~/api/mcp-service";
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
 import { getMetric, listMetrics } from "~/api/metric";
@@ -139,6 +141,28 @@ export function useSubjectDetail(subjectId: MaybeRefOrGetter<string>) {
     queryKey: computed(() => subjectKeys.detail(id.value)),
     queryFn: ({ signal }) => getSubject(id.value, signal),
   });
+}
+
+/** Reuse the EDIT-gated probe for controls. The mutation still checks authorization. */
+export function useSubjectEditAccess(subjectId: MaybeRefOrGetter<string>) {
+  const id = subjectIdOf(subjectId);
+  const query = useQuery({
+    queryKey: computed(() => subjectKeys.tableAccess(id.value)),
+    queryFn: async ({ signal, queryKey: [, subject] }) => {
+      try {
+        return (await canManageSubject(subject, signal)) ? "editor" : "unknown";
+      } catch (error) {
+        if (normalizeError(error).status === 403) return "viewer";
+        throw error;
+      }
+    },
+    meta: { inlineError: true },
+    staleTime: 0,
+  });
+  const editable = computed(
+    () => query.data.value === "editor" && !query.isFetching.value && !query.isError.value,
+  );
+  return { query, editable };
 }
 
 /** Reads each asset total from a one-item page of its list. */

@@ -21,6 +21,7 @@ import {
   summarizeValidations,
   useSubjectCounts,
   useSubjectDetail,
+  useSubjectEditAccess,
   useSubjectServices,
   useSubjectValidations,
 } from "~/composables/useSubjectWorkbench";
@@ -36,6 +37,7 @@ const subjectId = computed(() => route.params.id);
 const detail = useSubjectDetail(subjectId);
 const counts = useSubjectCounts(subjectId);
 const validations = useSubjectValidations(subjectId);
+const { editable: validationEditable } = useSubjectEditAccess(subjectId);
 const services = useSubjectServices(subjectId);
 const subject = computed(() => detail.data.value);
 useRecordVisit("subject", subjectId, () => subject.value?.name);
@@ -84,7 +86,11 @@ const breadcrumbs = computed(() => [
 ]);
 
 const validationSummary = computed(() =>
-  validations.data.value ? summarizeValidations(validations.data.value) : null,
+  validations.data.value
+    ? summarizeValidations(
+        validations.data.value.filter((item) => item.subject_id === subjectId.value),
+      )
+    : null,
 );
 
 const headerFacts = computed<HeaderFact[]>(() => {
@@ -133,9 +139,11 @@ const running = ref(false);
 const runCount = ref(0);
 
 async function runValidations() {
+  if (!validationEditable.value || !validationSummary.value?.enabled || running.value) return;
+  const subject = subjectId.value;
   running.value = true;
   try {
-    const summary = await runSubjectValidations(subjectId.value);
+    const summary = await runSubjectValidations(subject);
     const failed = summary.fail + summary.error;
     ElMessage({
       type: failed ? "warning" : "success",
@@ -165,7 +173,7 @@ async function runValidations() {
       <template #meta>
         <HeaderFacts :items="headerFacts" />
       </template>
-      <template #actions>
+      <template v-if="validationEditable" #actions>
         <el-button
           type="primary"
           round

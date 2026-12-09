@@ -5,7 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
 import { ElMessage } from "element-plus";
-import { CircleAlert, Pencil, Play, Plus, RefreshCw } from "@lucide/vue";
+import { ArrowLeft, CircleAlert, Pencil, Play, Plus, RefreshCw } from "@lucide/vue";
 import { listMetrics } from "~/api/metric";
 import type { ValidationCaseVO } from "~/api/validation-case";
 import {
@@ -15,7 +15,6 @@ import {
 } from "~/api/validation-case";
 import { allPages } from "~/api/http";
 import { normalizeError, resolveErrorMessage } from "~/api/error";
-import { canManageSubject } from "~/api/permission";
 import { subjectKeys } from "~/api/query-keys";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
@@ -24,6 +23,8 @@ import ListToolbar from "~/components/common/ListToolbar.vue";
 import ListRowActions from "~/components/common/ListRowActions.vue";
 import ValidationEvidence from "./ValidationEvidence.vue";
 import { editMetricFromCheck } from "./validation-recheck-route";
+import { returnToReleaseImpact } from "./subject-preflight-quality";
+import { useSubjectEditAccess } from "~/composables/useSubjectWorkbench";
 import { Button } from "~/components/ui/button";
 import {
   Select,
@@ -75,23 +76,8 @@ const metricsQuery = useQuery({
     allPages((page) => listMetrics(subjectId, page, 100, undefined, signal)),
   meta: { inlineError: true },
 });
-const access = useQuery({
-  queryKey: computed(() => subjectKeys.tableAccess(props.subjectId)),
-  queryFn: async ({ signal, queryKey: [, subjectId] }) => {
-    try {
-      return (await canManageSubject(subjectId, signal)) ? "editor" : "unknown";
-    } catch (error) {
-      if (normalizeError(error).status === 403) return "viewer";
-      throw error;
-    }
-  },
-  meta: { inlineError: true },
-  staleTime: 0,
-});
-
-const editable = computed(
-  () => access.data.value === "editor" && !access.isFetching.value && !access.isError.value,
-);
+const { query: access, editable } = useSubjectEditAccess(() => props.subjectId);
+const backToImpact = computed(() => returnToReleaseImpact(props.subjectId, route.query));
 const accessLabel = computed(() => {
   if (access.isPending.value || access.isFetching.value)
     return "subject.linkedTables.checkingAccess";
@@ -682,6 +668,18 @@ const detailFacts = computed<InfoListItem[]>(() => {
                 >{{ t("validation.recheck.editCheck") }}</Button
               >
             </div>
+            <Button
+              v-if="backToImpact && !running"
+              size="sm"
+              variant="ghost"
+              class="justify-self-start"
+              as-child
+            >
+              <RouterLink :to="backToImpact">
+                <ArrowLeft class="size-4" aria-hidden="true" />
+                {{ t("subjectWorkspace.impact.preflight.back") }}
+              </RouterLink>
+            </Button>
             <p v-if="runProblem" class="text-sm text-destructive" role="alert">{{ runProblem }}</p>
             <div v-if="isMetricStale(detailCase)" class="quality-problem" role="status">
               <CircleAlert class="size-4" aria-hidden="true" />
