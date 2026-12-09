@@ -10,6 +10,8 @@ public enum ToolError {
     PARAM_INVALID         ("PARAM_ERROR",       "Invalid parameter: {0}"),
     ENTITY_NOT_FOUND       ("PARAM_ERROR",       "Table/column/term not found: {0}"),
     DATA_SOURCE_NOT_FOUND ("PARAM_ERROR",       "Data source not found: {0}"),
+    DATA_SOURCE_UNAVAILABLE ("DATA_SOURCE_UNAVAILABLE",
+        "The data source is unavailable. Ask the data source owner to check its availability and connection settings, then retry the same request."),
     // Scope errors carry the complete, resource-specific message supplied by the caller.
     SCOPE_VIOLATION       ("SCOPE_ERROR",       "{0}"),
     SQL_POLICY_VIOLATION  ("PERMISSION_DENIED", "SQL operation not allowed by policy: {0}"),

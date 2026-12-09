@@ -7,6 +7,7 @@ import io.modelcontextprotocol.spec.McpSchema;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Converts ToolTestData (XIAOAI internal result) into MCP {@link McpSchema.CallToolResult}.
@@ -26,6 +27,7 @@ public class ToolResultConverter {
 
     public McpSchema.CallToolResult toError(ToolExecuteException e) {
         return McpSchema.CallToolResult.builder(List.of(McpSchema.TextContent.builder(e.getMessage()).build()))
+            .meta(Map.of("datagroup/errorCode", e.getToolError().name()))
             .isError(true)
             .build();
     }

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.net.ConnectException;
 import java.net.UnknownHostException;
 import java.sql.SQLException;
+import java.sql.SQLNonTransientConnectionException;
 import java.sql.SQLTimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,6 +20,16 @@ class JdbcFailuresTest {
             new JdbcConnector("jdbc:mysql://db.internal:3306/shop", "root", "secret");
     private static final JdbcConnector POSTGRES =
             new JdbcConnector("jdbc:postgresql://pg.internal:5432/app", "postgres", "secret");
+
+    @Test
+    void distinguishesConnectionFailureFromStatementFailure() {
+        assertThat(JdbcFailures.isConnectionFailure(new SQLException("server closed connection", "08006"))).isTrue();
+        var wrapped = new SQLException("driver wrapper");
+        wrapped.setNextException(new SQLNonTransientConnectionException("database unavailable", "90121"));
+        assertThat(JdbcFailures.isConnectionFailure(wrapped)).isTrue();
+        assertThat(JdbcFailures.isConnectionFailure(new SQLException("invalid statement", "42601"))).isFalse();
+        assertThat(JdbcFailures.isConnectionFailure(new SQLTimeoutException("statement timeout", "57014"))).isFalse();
+    }
 
     @Test
     @DisplayName("wrong credentials become DS014 naming the user")

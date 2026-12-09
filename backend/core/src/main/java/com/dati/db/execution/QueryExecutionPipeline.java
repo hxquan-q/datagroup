@@ -5,6 +5,7 @@ import com.dati.datasource.domain.model.DataSource;
 import com.dati.db.DbType;
 import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
+import com.dati.db.JdbcFailures;
 import com.dati.db.analysis.SqlAnalysisResult;
 import com.dati.db.rewrite.SqlPlaceholderCounter;
 import com.dati.mcp.domain.model.ToolError;
@@ -100,7 +101,7 @@ public class QueryExecutionPipeline {
         long scans = scanLimit <= 0 ? maxScanRows : Math.min(scanLimit, maxScanRows);
         var budget = new QueryResultBudget(maxBytes);
         var selects = parsed.statements().stream().map(Select.class::cast).toList();
-        try (var connection = HikariPoolManager.getQueryConnection(source.getId(), new JdbcConnector(source))) {
+        try (var connection = openReadOnlyConnection(source.getId(), new JdbcConnector(source))) {
             boolean postgres = source.getType() == DbType.POSTGRESQL;
             if (postgres) connection.setAutoCommit(false);
             for (Select select : selects) {
@@ -137,7 +138,19 @@ public class QueryExecutionPipeline {
                 McpAuditTrail.blocked("TIMEOUT", "Query exceeded its execution timeout");
                 throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR, "Query exceeded its execution timeout");
             }
+            if (JdbcFailures.isConnectionFailure(e)) {
+                throw new ToolExecuteException(ToolError.DATA_SOURCE_UNAVAILABLE);
+            }
             throw new ToolExecuteException(ToolError.SQL_EXECUTION_ERROR, e.getMessage());
+        }
+    }
+
+    /** Opens a read-only session; acquisition failures are reported without exposing driver connection details. */
+    public static Connection openReadOnlyConnection(String sourceId, JdbcConnector connector) {
+        try {
+            return HikariPoolManager.getQueryConnection(sourceId, connector);
+        } catch (SQLException e) {
+            throw new ToolExecuteException(ToolError.DATA_SOURCE_UNAVAILABLE);
         }
     }
 

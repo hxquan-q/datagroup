@@ -63,6 +63,8 @@ class ToolResultConverterTest {
         assertTrue(result.isError());
         McpSchema.TextContent text = (McpSchema.TextContent) result.content().getFirst();
         assertTrue(text.text().contains("table not in scope"));
+        assertEquals(Map.of("datagroup/errorCode", "SCOPE_VIOLATION"), result.meta());
+        assertNull(result.structuredContent());
     }
 
     @Test

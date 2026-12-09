@@ -18,7 +18,9 @@ import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.spec.McpSchema;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,12 +39,14 @@ import static org.assertj.core.api.Assertions.assertThat;
     "server.address=127.0.0.1", "spring.datasource.url=jdbc:h2:mem:mcp-metric-input-meta;MODE=MySQL;DB_CLOSE_DELAY=-1"
 })
 @ActiveProfiles("test")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class McpMetricInputRecoveryTest {
     private static final String CODE = "metric-input-fixture";
     private static final String METRIC = "inspection_count";
     private static final String SUBJECT = "metric-input-subject";
     private static final String SOURCE = "metric-input-source";
     private static final String DATA_URL = "jdbc:h2:mem:mcp-metric-input-data";
+    private static final String EXISTING_DATA_URL = DATA_URL + ";IFEXISTS=TRUE";
     private static final String READER = "fixture_reader";
 
     @Value("${local.server.port}") private int port;
@@ -53,21 +57,23 @@ class McpMetricInputRecoveryTest {
     @Autowired private McpServicePublishService publisher;
     @Autowired private MetricService metrics;
 
-    @Test
-    void sdkDistinguishesInvalidMetricInputsFromAValidEmptyWindowAndCanRetry() throws Exception {
+    private String apiKey;
+
+    @BeforeAll
+    void publishMetricFixture() throws Exception {
         var actor = new User();
         actor.setName("metric-input-owner");
         actor.setDisplayName("Local metric operator");
         actor.setId(users.save(UserMapper.toUserPO(actor, "unused")).getId());
-        String apiKey = keys.create(actor.getId(), "loopback metric input", null).plaintext();
+        apiKey = keys.create(actor.getId(), "loopback metric input", null).plaintext();
         prepareMetadata(actor.getId());
         prepareReadOnlySource();
         publishFixture(actor);
+    }
 
-        var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
-            .endpoint("/" + CODE + "/mcp").openConnectionOnStartup(false)
-            .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + apiKey)).build();
-        try (var client = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(10)).build()) {
+    @Test
+    void sdkDistinguishesInvalidMetricInputsFromAValidEmptyWindowAndCanRetry() {
+        try (var client = connectMcp()) {
             assertThat(client.initialize().meta()).containsEntry(
                 "datagroup/publishedService", Map.of("code", CODE, "version", 1));
             var tools = client.listTools(null);
@@ -106,6 +112,49 @@ class McpMetricInputRecoveryTest {
         }
     }
 
+    @Test
+    void sdkCanRetryTheSameValidQueryAfterTheDataSourceRestarts() throws Exception {
+        try (var client = connectMcp()) {
+            var expectedVersion = Map.of("code", CODE, "version", 1);
+            assertThat(client.initialize().meta()).containsEntry("datagroup/publishedService", expectedVersion);
+            // Resolve a cold query independently of the successful windows used in other tests.
+            Map<String, Object> arguments = Map.of("start_time", "2026-05-05", "end_time", "2026-05-15");
+            try (var admin = DriverManager.getConnection(EXISTING_DATA_URL, "sa", "");
+                 var statement = admin.createStatement()) {
+                statement.execute("SHUTDOWN");
+            }
+            try {
+                var offline = query(client, List.of("plant"), arguments);
+                assertToolError(offline, "data source is unavailable", "retry the same request");
+                assertThat(offline.meta()).containsEntry("datagroup/errorCode", "DATA_SOURCE_UNAVAILABLE");
+                assertThat(offline.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+                    text -> assertThat(text.text()).doesNotContain("HikariPool", "jdbc:", "fixture_reader",
+                        "inspect_metric", "DB_CLOSE_ON_EXIT", "2026-05-05"));
+                assertThat(offline.structuredContent()).isNull();
+                var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", METRIC)));
+                assertThat(inspection.isError()).isFalse();
+            } finally {
+                prepareReadOnlySource();
+            }
+
+            var retried = query(client, List.of("plant"), arguments);
+            assertThat(retried.isError()).isFalse();
+            var rows = select(retried);
+            assertThat(rows.path("success").asBoolean()).isTrue();
+            assertThat(rows.path("rows").size()).isEqualTo(1);
+            assertThat(rows.path("rows").path(0).path(0).asText()).isEqualTo("NORTH");
+            assertThat(rows.path("rows").path(0).path(1).asInt()).isEqualTo(1);
+            assertThat(client.listTools(null).meta()).containsEntry("datagroup/publishedService", expectedVersion);
+        }
+    }
+
+    private McpSyncClient connectMcp() {
+        var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
+            .endpoint("/" + CODE + "/mcp").openConnectionOnStartup(false)
+            .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + apiKey)).build();
+        return McpClient.sync(transport).requestTimeout(Duration.ofSeconds(25)).build();
+    }
+
     private static McpSchema.CallToolResult query(McpSyncClient client, List<String> dimensions, Map<String, Object> arguments) {
         return client.callTool(new McpSchema.CallToolRequest("query_metric",
             Map.of("metric", METRIC, "dimensions", dimensions, "arguments", arguments)));
@@ -136,7 +185,7 @@ class McpMetricInputRecoveryTest {
         jdbc.update("""
             insert into data_source (id, name, jdbc_url, type, user_name, default_schema, created_by, created_at, updated_at)
             values (?, 'Synthetic inspections', ?, 'UNKNOWN', ?, 'factory', ?, current_timestamp, current_timestamp)
-            """, SOURCE, DATA_URL, READER, owner);
+            """, SOURCE, EXISTING_DATA_URL, READER, owner);
         jdbc.update("""
             insert into subject (id, datasource_id, name, created_by, created_at, updated_at)
             values (?, ?, 'Quality fixture', ?, current_timestamp, current_timestamp)
