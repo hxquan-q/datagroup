@@ -485,3 +485,70 @@ test("composing Chinese text does not submit or dismiss an alias", async (t) => 
   assert.deepEqual(errors, []);
   assert.deepEqual(writes, []);
 });
+
+for (const [width, locale, labels] of [
+  [1366, "en", en],
+  [390, "zh", zh],
+]) {
+  test(`alias removal names its target and continues keyboard editing at ${width}px`, async (t) => {
+    const { page, errors, writes } = await fixture(t, width, { locale });
+    await page.goto(new URL(routes.subject[0], origin).href);
+    const editor = page.getByRole("region", { name: labels.subject.nameAliasesDescription });
+    const aliases = editor.getByRole("group", { name: labels.common.aliases, exact: true });
+    const add = aliases.getByRole("button", { name: labels.common.addAlias });
+    const remove = (alias) =>
+      aliases.getByRole("button", {
+        name: labels.common.removeAlias.replace("{alias}", alias),
+        exact: true,
+      });
+    const focused = async (button) =>
+      assert.equal(await button.evaluate((el) => document.activeElement === el), true);
+    const addValue = async (text) => {
+      await add.press("Enter");
+      const input = aliases.getByRole("textbox", { name: labels.common.addAlias, exact: true });
+      await input.fill(text);
+      await input.press("Enter");
+    };
+
+    await addValue("Shift Quality");
+    await editor.getByRole("textbox", { name: labels.common.name, exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await focused(remove("Assembly"));
+    await page.keyboard.press("Tab");
+    await focused(remove("Quality report"));
+    await page.keyboard.press("Enter");
+    await focused(remove("Shift Quality"));
+    await page.keyboard.press("Space");
+    await focused(remove("Assembly"));
+    await page.keyboard.press("Enter");
+    await focused(add);
+    assert.equal(await aliases.getByRole("button").count(), 1);
+    assert.deepEqual(writes, []);
+
+    await addValue("Saved alias");
+    assert.deepEqual(writes, []);
+    const save = editor.getByRole("button", { name: labels.common.save, exact: true });
+    await save.click();
+    await page.waitForFunction(
+      (el) => el.disabled && el.getAttribute("aria-busy") === "false",
+      await save.elementHandle(),
+    );
+    const read = page.waitForResponse(
+      (r) =>
+        r.request().method() === "GET" &&
+        new URL(r.url()).pathname === "/v1/subjects/assembly" &&
+        r.ok(),
+    );
+    await page.reload();
+    assert.deepEqual((await (await read).json()).aliases, ["Saved alias"]);
+    await remove("Saved alias").waitFor();
+    assert.equal(await aliases.getByRole("button").count(), 2);
+    assert.deepEqual(writes, [
+      [
+        "/v1/subjects/assembly",
+        { name: subject.name, description: subject.description, aliases: ["Saved alias"] },
+      ],
+    ]);
+    assert.deepEqual(errors, []);
+  });
+}
