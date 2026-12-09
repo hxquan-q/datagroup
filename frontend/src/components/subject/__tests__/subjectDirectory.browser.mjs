@@ -346,6 +346,7 @@ for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
     const slow = Promise.withResolvers();
     t.after(() => slow.resolve());
     await page.route("**/v1/data-sources?**", async (route) => {
+      assert.equal(route.request().method(), "GET");
       const term = new URL(route.request().url()).searchParams.get("keyword");
       if (term === "old") await slow.promise;
       await route.fulfill({
@@ -404,6 +405,7 @@ for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
     const { page, open, messages, writes, errors } = await fixture(t, config);
     const terms = [];
     await page.route("**/v1/data-sources?**", (route) => {
+      assert.equal(route.request().method(), "GET");
       const keyword = new URL(route.request().url()).searchParams.get("keyword");
       if (keyword) terms.push(keyword);
       const data = keyword === "ledger" ? [{ id: "ledger-id", name: "Ledger warehouse" }] : [];
