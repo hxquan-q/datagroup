@@ -850,3 +850,20 @@ test("a slow next term page keeps its footer and never edits a previous-page row
   await page.getByText(terms[10].name, { exact: true }).waitFor();
   assert.equal(await page.locator(".section-catalog .ep-table[inert]").count(), 0);
 });
+
+test("a failed term page keeps navigation back to the loaded page", async (t) => {
+  const { page, open } = await fixture(t, { width: 1366, height: 768 });
+  await page.route("**/v1/subjects/quality/terms?**", (route) => {
+    if (new URL(route.request().url()).searchParams.get("page") === "2")
+      return route.fulfill({ status: 503, json: { message: "Page unavailable" } });
+    return route.fulfill({
+      json: { data: terms.slice(0, 10), total: terms.length, total_pages: 2 },
+    });
+  });
+  await open(subjectRoute);
+  const footer = page.locator(".data-table-footer");
+  await footer.locator(".btn-next").click();
+  await page.getByRole("status").filter({ hasText: "Page unavailable" }).waitFor();
+  await footer.locator(".btn-prev").click();
+  await page.getByText(terms[0].name, { exact: true }).waitFor();
+});

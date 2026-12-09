@@ -56,7 +56,14 @@ const directory = useQuery({
   meta: { inlineError: true },
 });
 const termList = computed(() => directory.data.value?.data ?? []);
-const total = computed(() => directory.data.value?.total ?? 0);
+const lastCount = ref<{ subjectId: string; q: string; total: number }>();
+const total = computed(() => {
+  const known = lastCount.value;
+  return (
+    directory.data.value?.total ??
+    (known?.subjectId === props.subjectId && known.q === filters.value.q ? known.total : 0)
+  );
+});
 const loading = directory.isFetching;
 const refreshTerms = () =>
   client.invalidateQueries({ queryKey: subjectKeys.termLists(props.subjectId) });
@@ -64,6 +71,7 @@ watch(
   [directory.data, loading, directory.isError, filters],
   ([data, fetching, failed, query]) => {
     if (!data || fetching || failed || directory.isPlaceholderData.value) return;
+    lastCount.value = { subjectId: props.subjectId, q: query.q, total: data.total };
     const lastPage = maxCatalogPage(data.total, query.size);
     if (query.page > lastPage) void navigate({ ...query, page: lastPage }, true);
   },
