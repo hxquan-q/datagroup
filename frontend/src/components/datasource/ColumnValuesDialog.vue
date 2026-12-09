@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { Search } from "@lucide/vue";
+import type { ButtonInstance } from "element-plus";
+import { nextTick, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { useColumnValuesEditor } from "~/composables/useColumnValuesEditor";
 import Empty from "~/components/ui/empty/Empty.vue";
@@ -42,6 +44,15 @@ const {
   () => props.datasourceId,
   () => props.tableId,
 );
+
+const manualAddButton = useTemplateRef<ButtonInstance>("manualAddButton");
+
+function cancelDraft() {
+  handleCancelDraftValue();
+  void nextTick(() => {
+    if (valuesDialogVisible.value) manualAddButton.value?.ref?.focus();
+  });
+}
 
 function beforeCloseValuesDialog(done: () => void) {
   valuesDialogVisible.value = false;
@@ -87,6 +98,7 @@ defineExpose({ open });
             {{ t("column.extractButton") }}
           </el-button>
           <el-button
+            ref="manualAddButton"
             :disabled="valuesLoading || savingValues || extractingValues"
             @click="handleAddDraftValue"
           >
@@ -128,7 +140,7 @@ defineExpose({ open });
                   v-model="row.value"
                   :placeholder="t('column.enterValue')"
                   @keyup.enter="handleConfirmDraftValue(row)"
-                  @keyup.esc="handleCancelDraftValue"
+                  @keydown.esc.stop.prevent="cancelDraft"
                 />
                 <ListCellText v-else :value="row.value" />
               </div>
@@ -181,7 +193,7 @@ defineExpose({ open });
                   <el-button link type="primary" @click="handleConfirmDraftValue(row)">
                     {{ t("common.confirm") }}
                   </el-button>
-                  <el-button link @click="handleCancelDraftValue">
+                  <el-button link @click="cancelDraft">
                     {{ t("common.cancel") }}
                   </el-button>
                 </template>
