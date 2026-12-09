@@ -20,6 +20,9 @@ import com.dati.mcp.server.converter.PromptDefinitionConverter;
 import com.dati.mcp.server.converter.ToolResultConverter;
 import com.dati.mcp.server.resolver.SnapshotToolResolver;
 import com.dati.mcp.repository.po.McpServicePO;
+import com.dati.common.template.HandlebarsStyleParser;
+import com.dati.common.template.TextRenderer;
+import com.dati.mcp.domain.service.SystemVariableResolver;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,7 +58,9 @@ class McpProtocolHandlerTest {
             new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
                 new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null, null)),
             new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(executor)),
-            new ToolResultConverter(), new PromptDefinitionConverter(), new com.dati.mcp.domain.service.ToolResultCache(),
+            new ToolResultConverter(),
+            new PromptDefinitionConverter(new HandlebarsStyleParser(), new TextRenderer(), new SystemVariableResolver()),
+            new com.dati.mcp.domain.service.ToolResultCache(),
             org.mockito.Mockito.mock(com.dati.permission.domain.service.PermissionService.class),
             org.mockito.Mockito.mock(com.dati.permission.repository.dao.UserDataGrantDAO.class),
             new com.dati.mcp.audit.McpAuditTrail(null, 30), new McpServiceInstructions(dataSources));

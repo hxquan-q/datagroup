@@ -5,6 +5,7 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
 import com.dati.common.template.CompiledTemplate;
+import com.dati.common.template.HandlebarsStyleParser;
 import com.dati.common.template.TemplateParseException;
 import com.dati.common.template.TemplateParser;
 import com.dati.mcp.domain.model.McpPrompt;
@@ -166,16 +167,49 @@ class McpPromptServiceTest {
         assertThat(result).isEqualTo(TestFixtures.TEST_MCP_PROMPT_ID);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"  "})
+    void creatingAPromptRequiresContent(String content) {
+        testPrompt.setContent(content);
+        assertThat(assertThrows(DatiException.class, () ->
+            promptService.createPrompt(TestFixtures.TEST_MCP_SERVICE_ID, testPrompt)).getCode())
+            .isEqualTo(ErrorCode.INVALID_PARAMETER);
+    }
+
     @Test
-    @DisplayName("null content does not throw")
-    void createPrompt_nullContent_allowed() {
-        when(promptDAO.existsByServiceIdAndName(TestFixtures.TEST_MCP_SERVICE_ID, "analyze_table")).thenReturn(false);
+    void scannedPromptParametersExcludeServerSuppliedValues() {
+        var service = new McpPromptService(promptDAO, new HandlebarsStyleParser(), permissionService);
+        testPrompt.setContent("Report {{table}} on {{_date}}");
+        when(promptDAO.save(any(McpPromptPO.class))).thenReturn(testPromptPO);
+        assertThat(service.createPrompt(testPrompt.getServiceId(), testPrompt)).isEqualTo(testPromptPO.getId());
+    }
+
+    @Test
+    void editingOnlyParametersValidatesThemAgainstTheStoredTemplate() {
+        when(promptDAO.findByServiceIdAndId(testPrompt.getServiceId(), testPrompt.getId()))
+            .thenReturn(Optional.of(testPromptPO));
+        var service = new McpPromptService(promptDAO, new HandlebarsStyleParser(), permissionService);
         testPrompt.setContent(null);
         testPrompt.setParameters(List.of());
-        when(promptDAO.save(any(McpPromptPO.class))).thenReturn(testPromptPO);
+        assertThat(assertThrows(DatiException.class, () -> service.updatePrompt(testPrompt, null)).getCode())
+            .isEqualTo(ErrorCode.MS_PROMPT_ARG_MISMATCH);
+        assertThat(testPromptPO.getParameters()).contains("table");
+    }
 
-        String result = promptService.createPrompt(TestFixtures.TEST_MCP_SERVICE_ID, testPrompt);
-        assertThat(result).isEqualTo(TestFixtures.TEST_MCP_PROMPT_ID);
+    @Test
+    void rejectsInvalidParameterDefinitions() {
+        var service = new McpPromptService(promptDAO, new HandlebarsStyleParser(), permissionService);
+        var table = TestFixtures.createTestPromptParameter("table", "Table", true);
+        var duplicate = TestFixtures.createTestPromptParameter("table", "Optional table", false);
+        var unnamed = TestFixtures.createTestPromptParameter(" ", "Empty", false);
+        var reserved = TestFixtures.createTestPromptParameter("_date", "Date", true);
+        for (var invalid : java.util.Arrays.asList(duplicate, unnamed, reserved, null)) {
+            testPrompt.setParameters(java.util.Arrays.asList(table, invalid));
+            assertThat(assertThrows(DatiException.class, () ->
+                service.createPrompt(TestFixtures.TEST_MCP_SERVICE_ID, testPrompt)).getCode())
+                .isEqualTo(ErrorCode.MS_PROMPT_ARG_MISMATCH);
+        }
     }
 
     @Test

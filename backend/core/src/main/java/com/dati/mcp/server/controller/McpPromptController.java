@@ -6,6 +6,7 @@ import com.dati.mcp.domain.service.McpPromptService;
 import com.dati.mcp.server.assembler.McpPromptAssembler;
 import com.dati.mcp.server.pojo.McpPromptRequest;
 import com.dati.mcp.server.pojo.McpPromptVO;
+import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,14 +31,14 @@ public class McpPromptController {
     }
 
     @PostMapping
-    public IdResponse createPrompt(@PathVariable String serviceId, @RequestBody McpPromptRequest request) {
+    public IdResponse createPrompt(@PathVariable String serviceId, @Valid @RequestBody McpPromptRequest request) {
         McpPrompt prompt = promptAssembler.toModel(request);
         return new IdResponse(promptService.createPrompt(serviceId, prompt));
     }
 
     @PutMapping("/{promptId}")
     public IdResponse updatePrompt(@PathVariable String serviceId, @PathVariable String promptId,
-                                    @RequestBody McpPromptRequest request) {
+                                    @Valid @RequestBody McpPromptRequest request) {
         McpPrompt prompt = promptAssembler.toModel(request);
         prompt.setId(promptId);
         prompt.setServiceId(serviceId);
