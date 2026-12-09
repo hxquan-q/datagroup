@@ -15,9 +15,15 @@ const props = defineProps<{
   tableId: string;
   tableName: string;
 }>();
+const emit = defineEmits<{
+  saved: [target: { datasourceId: string; tableId: string; session: number }];
+  closed: [session: number];
+}>();
 const { t } = useI18n();
 const queryClient = useQueryClient();
 const visible = ref(false);
+let openedSession = 0;
+let closedSession = 0;
 const column = ref<(TableColumnVO & { aliases: string[] }) | null>(null);
 const detailContext = ref<{ datasourceName: string; tableName: string }>();
 const pending = reactive(new Set<string>());
@@ -54,13 +60,15 @@ const facts = computed<InfoListItem[]>(() => [
   },
 ]);
 
-function open(target: TableColumnVO) {
+function open(target: TableColumnVO, session: number) {
+  openedSession = session;
   detailContext.value = { datasourceName: props.datasourceName, tableName: props.tableName };
   column.value = { ...target, aliases: [...(target.aliases ?? [])] };
   visible.value = true;
 }
 
 function closeDialog(done?: () => void) {
+  closedSession = openedSession;
   visible.value = false;
   done?.();
 }
@@ -72,6 +80,7 @@ async function save() {
   if (!visible.value || !draft?.id || saving.value) return;
 
   const { datasourceId, tableId } = props;
+  const session = openedSession;
   const key = targetKey(datasourceId, tableId, draft.id);
   const ownsDialog = () =>
     !disposed &&
@@ -91,6 +100,7 @@ async function save() {
     void queryClient.invalidateQueries(relationColumnKeys.forTable(tableId));
     if (ownsDialog()) {
       ElMessage.success(t("common.saveSuccess"));
+      emit("saved", { datasourceId, tableId, session });
       closeDialog();
     }
   } catch (error) {
@@ -109,6 +119,7 @@ defineExpose({ open });
     :title="t('column.editTitle')"
     width="600px"
     :before-close="closeDialog"
+    @closed="emit('closed', closedSession)"
   >
     <template v-if="column">
       <InfoList class="mb-4" :items="facts" />
