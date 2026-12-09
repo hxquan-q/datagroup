@@ -70,6 +70,8 @@ class McpMetricInputRecoveryTest {
     private static final String DATA_URL = "jdbc:h2:mem:mcp-metric-input-data";
     private static final String EXISTING_DATA_URL = DATA_URL + ";IFEXISTS=TRUE";
     private static final String READER = "fixture_reader";
+    private static final String END_ONLY_METRIC = "completion_end_only";
+    private static final String END_GROUP_METRIC = "completion_by_end_label";
 
     @Value("${local.server.port}") private int port;
     @Autowired private JdbcTemplate jdbc;
@@ -136,6 +138,62 @@ class McpMetricInputRecoveryTest {
             var unbounded = query(client, List.of("plant"), Map.of());
             assertThat(unbounded.isError()).isFalse();
             assertThat(select(unbounded).path("rows").path(0).path(1).asInt()).isEqualTo(3);
+        }
+    }
+
+    @Test
+    void sdkDistinguishesTheEndDateBusinessFilterFromAnActualWindowBound() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var cutoff = Map.<String, Object>of("end_time", "2026-05-07");
+
+            var businessDimension = query(client, END_GROUP_METRIC, List.of("plant"), cutoff);
+            assertThat(businessDimension.isError()).isFalse();
+            assertThat(select(businessDimension).path("rows").toString())
+                .as("an end-date dimension selects this date without also excluding it").isEqualTo("[[\"NORTH\",1]]");
+            var freeStart = query(client, END_GROUP_METRIC, List.of("plant"), Map.of("start_time", "2026-05-07"));
+            assertThat(freeStart.isError()).isFalse();
+            assertThat(select(freeStart).path("rows").toString()).isEqualTo("[[\"NORTH\",2]]");
+            var both = query(client, END_GROUP_METRIC, List.of("plant"),
+                Map.of("start_time", "2026-05-07", "end_time", "2026-05-07"));
+            assertThat(both.isError()).isFalse();
+            assertThat(select(both).path("rows")).isEqualTo(select(businessDimension).path("rows"));
+            var typo = query(client, END_GROUP_METRIC, List.of("plant"), Map.of("deadline_typo", "2026-05-07"));
+            assertToolError(typo, "end_time (dimension filter)", "start_time (window start, inclusive)");
+            assertThat(typo.meta()).containsEntry("datagroup/errorCode", "PARAM_INVALID");
+            var limited = query(client, END_ONLY_METRIC, List.of("plant"), cutoff);
+            assertThat(limited.isError()).isFalse();
+            assertThat(select(limited).path("rows").toString()).isEqualTo("[[\"NORTH\",1]]");
+
+            var inspected = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", END_GROUP_METRIC)));
+            assertThat(inspected.isError()).isFalse();
+            var details = JsonUtils.parseJson(JsonUtils.toJson(inspected.structuredContent()));
+            assertThat(details.path("filterable_fields").toString()).contains("\"start_time\"", "\"end_time\"");
+            assertThat(details.path("dimensions").path(1).path("name").asText()).isEqualTo("end_time");
+            assertThat(details.path("available_grains").size()).isZero();
+
+            var search = client.callTool(new McpSchema.CallToolRequest("search_semantics", Map.of("keywords", List.of(END_ONLY_METRIC))));
+            assertThat(search.isError()).isFalse();
+            var hit = JsonUtils.parseJson(JsonUtils.toJson(search.structuredContent())).path("metrics").path(0);
+            var example = hit.path("call_example");
+            assertThat(example.path("metric").asText()).isEqualTo(hit.path("metric_id").asText());
+            assertThat(example.path("arguments").path("end_time").asText()).isEqualTo("2026-05-07");
+            assertThat(example.path("arguments").has("start_time")).isFalse();
+            var copied = client.callTool(new McpSchema.CallToolRequest("query_metric", JsonUtils.toMap(example.toString())));
+            assertThat(copied.isError()).isFalse();
+            assertThat(select(copied).path("rows").toString()).isEqualTo("[[1]]");
+            var copyResult = JsonUtils.parseJson(JsonUtils.toJson(copied.structuredContent()));
+            assertThat(copyResult.path("time_grain").isNull()).isTrue();
+            assertThat(copyResult.has("applied_defaults")).isFalse();
+
+            var suggested = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", END_ONLY_METRIC)));
+            assertThat(suggested.isError()).isFalse();
+            var inspectExample = JsonUtils.parseJson(JsonUtils.toJson(suggested.structuredContent()))
+                .path("example").path("arguments");
+            assertThat(inspectExample.path("arguments")).isEqualTo(example.path("arguments"));
+            assertThat(client.callTool(new McpSchema.CallToolRequest("query_metric",
+                JsonUtils.toMap(inspectExample.toString()))).isError()).isFalse();
+            assertToolError(query(client, END_ONLY_METRIC, List.of("plant"), Map.of()), "Missing required parameter: end_time");
         }
     }
 
@@ -799,6 +857,20 @@ class McpMetricInputRecoveryTest {
             var outcome = new MetricDimension("outcome", "factory", "inspections", "outcome_code", "Inspection outcome");
             metric.setDimensionMappings(List.of(plant, outcome));
             metrics.createMetric(SUBJECT, metric);
+            metric.setCode(END_ONLY_METRIC);
+            metric.setName("Completions before the requested day");
+            metric.setParameters(List.of(new MetricParameter("end_time", "DateTime", true, "2026-05-07", "Exclusive cutoff")));
+            metrics.createMetric(SUBJECT, metric);
+
+            metric.setCode(END_GROUP_METRIC);
+            metric.setName("Completions grouped by end date");
+            metric.setParameters(List.of());
+            metric.setAllowedDimensions(List.of("plant", "end_time"));
+            metric.setDimensionMappings(List.of(plant,
+                new MetricDimension("end_time", "factory", "inspections", "completed_on", "End date group")));
+            metrics.createMetric(SUBJECT, metric);
+
+            metric.setDimensionMappings(List.of(plant, outcome));
             metric.setCode(GROUP_METRIC);
             metric.setName("Inspections with a retired grouping");
             metric.setAllowedDimensions(List.of("retired_group", "plant"));

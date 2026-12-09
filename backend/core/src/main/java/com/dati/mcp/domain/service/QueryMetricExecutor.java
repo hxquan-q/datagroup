@@ -279,8 +279,10 @@ public class QueryMetricExecutor implements ToolExecutor {
         if (structured) {
             StructuredMetricSqlBuilder.dimensionMappings(metric).keySet()
                 .forEach(name -> accepted.put(name, "dimension filter"));
-            if (metric.timeField() != null && !metric.timeField().isBlank()) {
+            if (StructuredMetricSqlBuilder.hasImplicitTimeBound(metric, StructuredMetricSqlBuilder.START_TIME)) {
                 accepted.put(StructuredMetricSqlBuilder.START_TIME, "window start, inclusive");
+            }
+            if (StructuredMetricSqlBuilder.hasImplicitTimeBound(metric, StructuredMetricSqlBuilder.END_TIME)) {
                 accepted.put(StructuredMetricSqlBuilder.END_TIME, "window end, exclusive");
             }
         } else if (metric.sqlTemplate() != null) {

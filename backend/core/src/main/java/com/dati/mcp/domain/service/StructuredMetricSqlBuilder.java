@@ -80,8 +80,16 @@ final class StructuredMetricSqlBuilder {
     }
 
     static boolean hasTimeWindow(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
-        return metric.timeField() != null && !metric.timeField().isBlank() && !hasWindowConflict(metric)
-            && (arguments.get(START_TIME) != null || arguments.get(END_TIME) != null);
+        return !hasPermissionWindowConflict(metric) && (
+            (arguments.get(START_TIME) != null && hasImplicitTimeBound(metric, START_TIME))
+                || (arguments.get(END_TIME) != null && hasImplicitTimeBound(metric, END_TIME)));
+    }
+
+    /** A mapped business dimension uses its own filter; permission-bound names retain their existing contract. */
+    static boolean hasImplicitTimeBound(McpServiceSnapshot.MetricDraft metric, String name) {
+        return metric.timeField() != null && !metric.timeField().isBlank()
+            && (hasPermissionWindowConflict(metric)
+                || metric.dimensionMappings().stream().noneMatch(dimension -> name.equals(dimension.getName())));
     }
 
     static void applyTimeWindow(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Map<String, Object> arguments,
@@ -94,8 +102,8 @@ final class StructuredMetricSqlBuilder {
         }
         boolean trend = query.timeGrain() != null;
         Map<String, Object> supplied = trend ? query.arguments() : arguments;
-        Object startValue = supplied.get(START_TIME);
-        Object endValue = supplied.get(END_TIME);
+        Object startValue = hasImplicitTimeBound(metric, START_TIME) ? supplied.get(START_TIME) : null;
+        Object endValue = hasImplicitTimeBound(metric, END_TIME) ? supplied.get(END_TIME) : null;
         LocalDateTime start = trend || startValue != null ? windowBound(startValue, START_TIME, zone, timestamp) : null;
         LocalDateTime end = trend || endValue != null ? windowBound(endValue, END_TIME, zone, timestamp) : null;
         if (start != null && end != null && !start.isBefore(end)) {
@@ -135,9 +143,12 @@ final class StructuredMetricSqlBuilder {
     }
 
     private static boolean hasWindowConflict(McpServiceSnapshot.MetricDraft metric) {
-        return START_TIME.equals(metric.permissionDimension()) || END_TIME.equals(metric.permissionDimension())
-            || metric.dimensionMappings().stream().filter(Objects::nonNull)
-                .anyMatch(d -> START_TIME.equals(d.getName()) || END_TIME.equals(d.getName()));
+        return hasPermissionWindowConflict(metric)
+            || metric.dimensionMappings().stream().anyMatch(d -> START_TIME.equals(d.getName()) || END_TIME.equals(d.getName()));
+    }
+
+    private static boolean hasPermissionWindowConflict(McpServiceSnapshot.MetricDraft metric) {
+        return START_TIME.equals(metric.permissionDimension()) || END_TIME.equals(metric.permissionDimension());
     }
 
     private static ZoneId timeZone(McpServiceSnapshot.MetricDraft metric) {
@@ -266,16 +277,17 @@ final class StructuredMetricSqlBuilder {
             sql.append('\n').append(join);
         }
 
-        boolean hasTimeFilter = metric.timeField() != null && !metric.timeField().isBlank();
+        boolean hasStartBound = hasImplicitTimeBound(metric, START_TIME);
+        boolean hasEndBound = hasImplicitTimeBound(metric, END_TIME);
         boolean hasDimensionFilter = mappings.keySet().stream().anyMatch(name -> arguments.get(name) != null);
-        if (hasTimeFilter || hasDimensionFilter) {
+        if (hasStartBound || hasEndBound || hasDimensionFilter) {
             validateIdentifier(metric.timeField(), "time field");
             sql.append("\n{{#where}}\n");
-            if (hasTimeFilter) {
+            if (hasStartBound || hasEndBound) {
                 String timeColumn = "f." + metric.timeField();
                 String timeValue = timestamp ? unixTimestamp(timeColumn) : timeColumn;
-                sql.append("{{#if start_time}}AND ").append(timeValue).append(" >= {{start_time}}{{/if}}\n");
-                sql.append("{{#if end_time}}AND ").append(timeValue).append(" < {{end_time}}{{/if}}\n");
+                if (hasStartBound) sql.append("{{#if start_time}}AND ").append(timeValue).append(" >= {{start_time}}{{/if}}\n");
+                if (hasEndBound) sql.append("{{#if end_time}}AND ").append(timeValue).append(" < {{end_time}}{{/if}}\n");
             }
             for (Map.Entry<String, MetricDimension> entry : mappings.entrySet()) {
                 if (arguments.get(entry.getKey()) == null) continue;
