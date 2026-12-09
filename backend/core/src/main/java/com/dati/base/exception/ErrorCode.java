@@ -55,7 +55,7 @@ public enum ErrorCode {
     SM_ASSISTANT_NOT_CONFIGURED("SM012", 400, "Assistant is not configured: set the model API key first"),
     SM_ASSISTANT_INVALID_DRAFT("SM013", 400, "Invalid assistant draft item: {0}"),
     SM_ASSISTANT_CONFLICT("SM014", 409, "Assistant conversation or proposal has changed"),
-    SM_GITOPS_INVALID_DOCUMENT("SM015", 400, "Invalid GitOps YAML document: missing metrics list or metric code"),
+    SM_GITOPS_INVALID_DOCUMENT("SM015", 400, "Invalid GitOps YAML document. Check the YAML syntax and the entries in the metrics, terms, or relations lists."),
     SM_GITOPS_AMBIGUOUS_KEY("SM016", 409, "GitOps import key is ambiguous in this subject: {0}"),
     SM_FIRST_PASS_DIALECT_UNSUPPORTED("SM017", 400, "First-pass deduplication requires MySQL 8+ or Doris"),
     SM_CONCEPT_NOT_FOUND("SM018", 404, "Concept not found: {0}"),

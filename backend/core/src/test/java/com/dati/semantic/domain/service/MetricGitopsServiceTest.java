@@ -1,6 +1,7 @@
 package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.Term;
@@ -14,6 +15,8 @@ import com.dati.semantic.repository.po.MetricPO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -29,6 +32,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -148,10 +152,22 @@ class MetricGitopsServiceTest {
     }
 
     @Test
-    @DisplayName("import rejects documents without a metrics list")
+    @DisplayName("import requires a supported section")
     void importRejectsInvalidDocument() {
         assertThatThrownBy(() -> gitopsService.importYaml("subject-1", "version: 1\nfoo: bar\n"))
             .isInstanceOf(DatiException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "metrics: [", "terms: []\nmetrics: {code: orders}", "metrics: []\nterms: null",
+        "relations: wrong\nterms: [{name: Orders}]"
+    })
+    void rejectsMalformedYamlOrSectionsBeforeApplyingEntries(String yaml) {
+        assertThatThrownBy(() -> gitopsService.importYaml("subject-1", yaml))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_GITOPS_INVALID_DOCUMENT));
+        verifyNoInteractions(metricService, termService, tableRelationService);
     }
 
     @Test

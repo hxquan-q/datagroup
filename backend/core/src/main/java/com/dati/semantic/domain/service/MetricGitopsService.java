@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.util.ArrayList;
@@ -94,48 +95,49 @@ public class MetricGitopsService {
             .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
         permissionService.requireCurrentUser(com.dati.permission.domain.model.ResourceType.SUBJECT,
             subjectId, com.dati.permission.domain.model.Permission.EDIT, importSubject.getCreatedBy());
-        Object parsed = YAMLMapper.shared().readValue(yaml, Object.class);
-        if (!(parsed instanceof Map<?, ?> doc)) {
+        Object parsed;
+        try {
+            parsed = YAMLMapper.shared().readValue(yaml, Object.class);
+        } catch (JacksonException e) {
             throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
         }
-        Object rawMetrics = doc.get("metrics");
-        Object rawTerms = doc.get("terms");
-        Object rawRelations = doc.get("relations");
-        if (!(rawMetrics instanceof List<?>) && !(rawTerms instanceof List<?>) && !(rawRelations instanceof List<?>)) {
+        if (!(parsed instanceof Map<?, ?> doc)
+            || !(doc.containsKey("metrics") || doc.containsKey("terms") || doc.containsKey("relations"))) {
             throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
         }
+        List<?> metrics = section(doc, "metrics");
+        List<?> terms = section(doc, "terms");
+        List<?> relations = section(doc, "relations");
         int created = 0;
         int updated = 0;
         List<String> codes = new ArrayList<>();
-        if (rawTerms instanceof List<?> termList) {
-            for (Object entry : termList) {
-                if (!(entry instanceof Map<?, ?> item) || item.get("name") == null) {
-                    throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
-                }
-                Term term = new Term();
-                term.setName(str(item.get("name")));
-                term.setDescription(str(item.get("description")));
-                term.setAliases(item.containsKey("aliases") ? strList(item.get("aliases")) : null);
-                codes.add("term:" + term.getName());
-                var matches = termDAO.findTop2BySubjectIdAndName(subjectId, term.getName());
-                if (matches.size() > 1) {
-                    throw new DatiException(ErrorCode.SM_GITOPS_AMBIGUOUS_KEY, term.getName());
-                }
-                if (!matches.isEmpty()) {
-                    termService.updateTerm(matches.getFirst().getId(), term);
-                    updated++;
-                } else {
-                    term.setSubjectId(subjectId);
-                    termService.createTerm(term);
-                    created++;
-                }
+        for (Object entry : terms) {
+            if (!(entry instanceof Map<?, ?> item) || item.get("name") == null) {
+                throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
+            }
+            Term term = new Term();
+            term.setName(str(item.get("name")));
+            term.setDescription(str(item.get("description")));
+            term.setAliases(item.containsKey("aliases") ? strList(item.get("aliases")) : null);
+            codes.add("term:" + term.getName());
+            var matches = termDAO.findTop2BySubjectIdAndName(subjectId, term.getName());
+            if (matches.size() > 1) {
+                throw new DatiException(ErrorCode.SM_GITOPS_AMBIGUOUS_KEY, term.getName());
+            }
+            if (!matches.isEmpty()) {
+                termService.updateTerm(matches.getFirst().getId(), term);
+                updated++;
+            } else {
+                term.setSubjectId(subjectId);
+                termService.createTerm(term);
+                created++;
             }
         }
-        if (rawRelations instanceof List<?> relationList && !relationList.isEmpty()) {
+        if (!relations.isEmpty()) {
             SubjectPO subject = subjectDAO.findById(subjectId)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
             List<TableRelationPO> existingRelations = tableRelationDAO.findBySubjectId(subjectId);
-            for (Object entry : relationList) {
+            for (Object entry : relations) {
                 if (!(entry instanceof Map<?, ?> item)) {
                     throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
                 }
@@ -164,7 +166,7 @@ public class MetricGitopsService {
                 }
             }
         }
-        for (Object entry : rawMetrics instanceof List<?> l ? l : List.of()) {
+        for (Object entry : metrics) {
             if (!(entry instanceof Map<?, ?> item)) {
                 throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
             }
@@ -189,6 +191,12 @@ public class MetricGitopsService {
             }
         }
         return new ImportResult(created, updated, codes);
+    }
+
+    private static List<?> section(Map<?, ?> document, String key) {
+        if (!document.containsKey(key)) return List.of();
+        if (document.get(key) instanceof List<?> entries) return entries;
+        throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
     }
 
     private Map<String, Object> toYamlEntry(Metric metric) {
