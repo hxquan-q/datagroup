@@ -4,8 +4,8 @@ import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 
 /**
- * The column rhythm of every collection card view: three across, two on narrower
- * screens, one on phones. The empty state replaces the grid instead of sitting in it.
+ * Card tracks follow their collection's available width, including when a dock
+ * narrows it. A short card keeps its own height; the empty state is not a card row.
  */
 defineProps<{
   /** Number of cards; an empty collection renders `empty` in the grid's place. */
@@ -16,38 +16,40 @@ defineProps<{
 </script>
 
 <template>
-  <Empty v-if="count === 0" class="resource-card-empty">
-    <EmptyHeader>
-      <EmptyDescription>{{ empty }}</EmptyDescription>
-    </EmptyHeader>
-  </Empty>
-  <div v-else class="resource-card-grid">
-    <slot />
+  <div class="resource-collection">
+    <Empty v-if="count === 0">
+      <EmptyHeader>
+        <EmptyDescription>{{ empty }}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+    <div v-else class="resource-card-grid">
+      <slot />
+    </div>
   </div>
 </template>
 
 <style scoped>
+.resource-collection {
+  min-inline-size: 0;
+  container: resource-cards / inline-size;
+}
+
 .resource-card-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+  align-items: start;
+  gap: var(--workspace-block-space);
 }
 
-/* The empty state keeps the height of a card row so the page does not collapse to one line. */
-.resource-card-empty {
-  min-height: 240px;
-}
-
-@media (width < 1100px) {
+@container resource-cards (width < 64rem) {
   .resource-card-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (width < 768px) {
+@container resource-cards (width < 40rem) {
   .resource-card-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
   }
 }
 </style>
