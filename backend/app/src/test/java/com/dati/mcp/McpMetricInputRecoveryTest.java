@@ -72,6 +72,9 @@ class McpMetricInputRecoveryTest {
     private static final String READER = "fixture_reader";
     private static final String END_ONLY_METRIC = "completion_end_only";
     private static final String END_GROUP_METRIC = "completion_by_end_label";
+    private static final String EXACT_SEARCH_CODE = "metric-exact-search-fixture";
+    private static final String EXACT_ALIAS_METRIC = "rank_z_approved_load";
+    private static final String EXACT_CODE_METRIC = "rank_zz_finished_load";
 
     @Value("${local.server.port}") private int port;
     @Autowired private JdbcTemplate jdbc;
@@ -562,6 +565,51 @@ class McpMetricInputRecoveryTest {
     }
 
     @Test
+    void sdkFindsExactPublishedAliasesAndCodesBeforePartialSearchHitsFillTheLimit() {
+        asOwner(this::publishExactSearchFixture);
+        try (var client = connectMcp(EXACT_SEARCH_CODE)) {
+            client.initialize();
+
+            var broad = client.callTool(new McpSchema.CallToolRequest("search_semantics",
+                Map.of("keywords", List.of("packing throughput"))));
+            assertThat(broad.isError()).isFalse();
+            var partial = JsonUtils.parseJson(JsonUtils.toJson(broad.structuredContent())).path("metrics");
+            assertThat(partial.size()).isEqualTo(20);
+            assertThat(partial.path(0).path("code").asText()).isEqualTo("rank_a_partial_01");
+            assertThat(partial.path(19).path("code").asText()).isEqualTo("rank_a_partial_20");
+
+            var narrowed = client.callTool(new McpSchema.CallToolRequest("search_semantics",
+                Map.of("keywords", List.of("packing throughput", "  APPROVED PACKING TOTAL  ",
+                    "RANK_ZZ_FINISHED_LOAD", "not a published phrase"))));
+            assertThat(narrowed.isError()).isFalse();
+            var ranked = JsonUtils.parseJson(JsonUtils.toJson(narrowed.structuredContent())).path("metrics");
+            assertThat(ranked.size()).isEqualTo(20);
+            var target = ranked.path(0);
+            assertThat(target.path("code").asText()).as("an exact alias must survive the discovery limit").isEqualTo(EXACT_ALIAS_METRIC);
+            assertThat(ranked.path(1).path("code").asText()).isEqualTo(EXACT_CODE_METRIC);
+            assertThat(ranked.path(2).path("code").asText()).isEqualTo("rank_a_partial_01");
+
+            String targetId = target.path("metric_id").asText();
+            assertThat(target.path("call_example").path("metric").asText()).isEqualTo(targetId);
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", targetId)));
+            assertThat(inspection.isError()).isFalse();
+            var definition = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            assertThat(definition.path("metric").path("metric_id").asText()).isEqualTo(targetId);
+            assertThat(definition.path("metric").path("code").asText()).isEqualTo(EXACT_ALIAS_METRIC);
+
+            var copied = client.callTool(new McpSchema.CallToolRequest("query_metric",
+                JsonUtils.toMap(target.path("call_example").toString())));
+            assertThat(copied.isError()).isFalse();
+            assertThat(select(copied).path("rows").toString()).isEqualTo("[[2]]");
+            var info = JsonUtils.parseJson(JsonUtils.toJson(copied.structuredContent()));
+            assertThat(info.path("applied_defaults").path("outcome").asText()).isEqualTo("PASS");
+            var corrected = query(client, targetId, List.of(), Map.of("outcome", "FAIL"));
+            assertThat(corrected.isError()).isFalse();
+            assertThat(select(corrected).path("rows").toString()).isEqualTo("[[1]]");
+        }
+    }
+
+    @Test
     void sdkKeepsDiscoveryAlignedWithThePublishedQueryTool() {
         var id = asOwner(() -> publishService(DISCOVERY_CODE, McpToolType.SEARCH_METADATA));
         try (var client = connectMcp(DISCOVERY_CODE)) {
@@ -926,6 +974,35 @@ class McpMetricInputRecoveryTest {
         } finally {
             RequestContext.clear();
         }
+    }
+
+    private String publishExactSearchFixture() {
+        var metric = new Metric();
+        metric.setFactSchema("factory");
+        metric.setFactTableName("inspections");
+        metric.setMeasureExpression("COUNT(*)");
+        metric.setPermissionDimension("plant");
+        metric.setAllowedDimensions(List.of("plant"));
+        metric.setDimensionMappings(List.of(
+            new MetricDimension("plant", "factory", "inspections", "plant_code", "Plant"),
+            new MetricDimension("outcome", "factory", "inspections", "outcome_code", "Inspection outcome")));
+        for (int i = 1; i <= 20; i++) {
+            metric.setCode("rank_a_partial_%02d".formatted(i));
+            metric.setName("Packing throughput variant " + i);
+            metrics.createMetric(SUBJECT, metric);
+        }
+
+        metric.setCode(EXACT_ALIAS_METRIC);
+        metric.setName("Approved loads");
+        metric.setAliases(List.of("approved packing total"));
+        metric.setParameters(List.of(new MetricParameter("outcome", "String", false, "PASS", "Inspection outcome")));
+        metrics.createMetric(SUBJECT, metric);
+        metric.setCode(EXACT_CODE_METRIC);
+        metric.setName("Finished loads");
+        metric.setAliases(List.of());
+        metric.setParameters(List.of());
+        metrics.createMetric(SUBJECT, metric);
+        return publishService(EXACT_SEARCH_CODE);
     }
 
     private String publishService(String code, McpToolType... additionalTools) {
