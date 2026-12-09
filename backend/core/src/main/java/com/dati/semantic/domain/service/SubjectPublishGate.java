@@ -134,7 +134,7 @@ public class SubjectPublishGate {
         var joins = subjectRelations.stream().filter(relation -> !invalidJoins.contains(relation.getId()))
             .collect(Collectors.toMap(TableRelationPO::getId, Function.identity()));
         var keys = ontologyRelations.isEmpty() || scopedTables.isEmpty() ? List.<TableForeignKeyPO>of()
-            : foreignKeys.findByTableIdIn(scopedTables.keySet());
+            : SingleColumnForeignKeys.select(foreignKeys.findByTableIdIn(scopedTables.keySet()), scopedTables.values());
         for (var relation : ontologyRelations) {
             var from = mappedConcepts.get(relation.getFromConceptId());
             var to = mappedConcepts.get(relation.getToConceptId());
@@ -279,7 +279,7 @@ public class SubjectPublishGate {
         TableInfoPO referencing = fromFk ? from : to;
         String referencingColumn = fromFk ? fromColumn : toColumn;
         if (columns.stream().anyMatch(column -> referencing.getId().equals(column.getTableId())
-            && referencingColumn.equals(column.getName()) && (column.isPrimaryKey() || column.isUniqueKey()))) {
+            && referencingColumn.equals(column.getName()) && column.isUniqueKey())) {
             return "ONE_TO_ONE".equals(join.getCardinality()) ? Cardinality.ONE_TO_ONE : null;
         }
         return fromFk ? Cardinality.MANY_TO_ONE : Cardinality.ONE_TO_MANY;
@@ -287,13 +287,9 @@ public class SubjectPublishGate {
 
     private static boolean hasForeignKey(List<TableForeignKeyPO> keys, TableInfoPO from, String fromColumn,
                                          TableInfoPO to, String toColumn) {
-        var candidates = keys.stream()
-            .filter(key -> from.getId().equals(key.getTableId())
-                && Objects.equals(to.getSchema(), key.getRefSchema()) && Objects.equals(to.getName(), key.getRefTable()))
-            .toList();
-        return candidates.stream().noneMatch(key -> key.getKeySeq() == null || key.getKeySeq() != 1)
-            && candidates.stream().anyMatch(key -> Objects.equals(fromColumn, key.getColumnName())
-                && Objects.equals(toColumn, key.getRefColumn()));
+        return keys.stream().anyMatch(key -> from.getId().equals(key.getTableId())
+            && Objects.equals(to.getSchema(), key.getRefSchema()) && Objects.equals(to.getName(), key.getRefTable())
+            && Objects.equals(fromColumn, key.getColumnName()) && Objects.equals(toColumn, key.getRefColumn()));
     }
 
     private static boolean hasExactColumn(Map<String, Set<String>> columns, String tableId, String column) {

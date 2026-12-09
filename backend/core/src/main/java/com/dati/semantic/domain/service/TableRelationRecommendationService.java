@@ -120,15 +120,8 @@ public class TableRelationRecommendationService {
                                                                  Map<String, List<ColumnInfoPO>> columnsByTable,
                                                                  boolean caseInsensitiveColumns) {
         List<String> tableIds = tables.stream().map(TableInfoPO::getId).toList();
-        Map<String, List<TableForeignKeyPO>> grouped = new HashMap<>();
-        for (TableForeignKeyPO key : tableForeignKeyDAO.findByTableIdIn(tableIds)) {
-            String group = key.getTableId() + "|" + (key.getName() == null || key.getName().isBlank() ? key.getColumnName() : key.getName());
-            grouped.computeIfAbsent(group, ignored -> new ArrayList<>()).add(key);
-        }
         List<TableRelationRecommendation> result = new ArrayList<>();
-        for (List<TableForeignKeyPO> rows : grouped.values()) {
-            if (rows.size() != 1) continue;
-            TableForeignKeyPO key = rows.getFirst();
+        for (var key : SingleColumnForeignKeys.select(tableForeignKeyDAO.findByTableIdIn(tableIds), tables)) {
             TableInfoPO factTable = tables.stream().filter(table -> table.getId().equals(key.getTableId())).findFirst().orElse(null);
             TableInfoPO dimensionTable = resolveReferencedTable(tables, key, caseInsensitiveColumns);
             if (factTable == null || dimensionTable == null || factTable.getId().equals(dimensionTable.getId())) continue;

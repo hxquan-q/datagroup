@@ -97,12 +97,29 @@ class SubjectPublishGateTest {
         fk.setRefColumn("id");
         when(subjectTables.findBySubjectId("subject-1")).thenReturn(List.of(stationConcept.getSubjectTable(), eventConcept.getSubjectTable()));
         when(tables.findAllById(List.of("station", "event"))).thenReturn(List.of(station, event));
+        var stationId = column("event", "station_id");
+        var eventId = column("event", "id");
         when(columns.findByTableIdIn(org.mockito.ArgumentMatchers.anyList()))
-            .thenReturn(List.of(column("station", "id"), column("event", "id"), column("event", "station_id")));
+            .thenReturn(List.of(column("station", "id"), eventId, stationId));
         when(concepts.findBySubjectId("subject-1")).thenReturn(List.of(stationConcept, eventConcept));
         when(conceptRelations.findBySubjectId("subject-1")).thenReturn(List.of(edge));
         when(relations.findBySubjectId("subject-1")).thenReturn(List.of(join));
-        when(foreignKeys.findByTableIdIn(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(fk), List.of(), List.of(fk));
+        fk.setName("event_station_fk");
+        var tenant = new TableForeignKeyPO();
+        tenant.setTableId(event.getId());
+        tenant.setName("event_tenant_station_fk");
+        tenant.setColumnName("tenant");
+        tenant.setRefTable("station");
+        tenant.setRefColumn("tenant");
+        var second = new TableForeignKeyPO();
+        second.setTableId(event.getId());
+        second.setName("event_tenant_station_fk");
+        second.setColumnName("station_id");
+        second.setRefTable("station");
+        second.setRefColumn("id");
+        second.setKeySeq((short) 2);
+        when(foreignKeys.findByTableIdIn(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(List.of(tenant, fk, second), List.of(tenant, second), List.of(fk));
 
         assertThat(gate.inspectDraft("subject-1").blockers()).extracting(SubjectPublishGate.Issue::code)
             .containsExactly("ONTOLOGY_CARDINALITY_CONFLICT");
@@ -111,6 +128,13 @@ class SubjectPublishGateTest {
         assertThat(uncertain.warnings()).extracting(SubjectPublishGate.Issue::code).containsExactly("ONTOLOGY_CARDINALITY_UNKNOWN");
         edge.setCardinality(Cardinality.ONE_TO_MANY);
         assertThat(gate.inspectDraft("subject-1").blockers()).isEmpty();
+
+        stationId.setPrimaryKey(true);
+        eventId.setPrimaryKey(true);
+        join.setCardinality("ONE_TO_ONE");
+        edge.setCardinality(Cardinality.ONE_TO_ONE);
+        assertThat(gate.inspectDraft("subject-1").blockers()).extracting(SubjectPublishGate.Issue::code)
+            .containsExactly("ONTOLOGY_CARDINALITY_CONFLICT");
     }
 
     @Test

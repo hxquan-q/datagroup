@@ -40,7 +40,7 @@ public class TableStructureSyncService {
             TableForeignKeyPO po = new TableForeignKeyPO();
             po.setDatasourceId(datasourceId);
             po.setTableId(tableId);
-            po.setName(key.name() == null || key.name().isBlank() ? tableName + "_" + key.column() + "_fk" : key.name());
+            po.setName(key.name());
             po.setColumnName(key.column());
             po.setRefSchema(key.refSchema());
             po.setRefTable(key.refTable());

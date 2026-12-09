@@ -289,7 +289,17 @@ class TableRelationRecommendationServiceTest {
         key.setRefTable("t_mo");
         key.setRefColumn("F_id");
         key.setKeySeq((short) 1);
-        when(tableForeignKeyDAO.findByTableIdIn(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of(key));
+        var tail = new TableForeignKeyPO();
+        tail.setTableId("fact-1");
+        tail.setName("partial_fk");
+        tail.setColumnName("FMoID");
+        tail.setRefSchema("mes");
+        tail.setRefTable("t_mo");
+        tail.setRefColumn("F_id");
+        tail.setKeySeq((short) 2);
+        when(tableForeignKeyDAO.findByTableIdIn(any())).thenReturn(List.of(tail), List.of(tail, key));
+        assertThat(service.recommendRelations("subject-1", 10))
+            .noneMatch(candidate -> "FOREIGN_KEY".equals(candidate.getSource()));
 
         List<TableRelationRecommendation> result = service.recommendRelations("subject-1", 10);
 
