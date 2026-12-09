@@ -77,11 +77,15 @@ async function fixture(t, mobile) {
       const response = page.waitForResponse(
         (reply) => new URL(reply.url()).pathname === fields && reply.status() === nextStatus,
       );
-      const refreshButton = page
-        .getByRole("button", { name: en.common.refresh, exact: true })
-        .first();
-      if (mobile) await refreshButton.tap();
-      else await refreshButton.press("Enter");
+      if (mobile) {
+        await page.getByRole("button", { name: en.common.actions, exact: true }).tap();
+        await page.getByRole("menuitem", { name: en.common.refresh, exact: true }).tap();
+      } else {
+        await page
+          .getByRole("button", { name: en.common.refresh, exact: true })
+          .first()
+          .press("Enter");
+      }
       await response;
     },
   };
