@@ -34,6 +34,11 @@ const assetStats = computed(() => [
     value: counts.data.value?.metrics,
   },
   { key: "terms", label: t("subjectWorkspace.assets.terms"), value: counts.data.value?.terms },
+  {
+    key: "concepts",
+    label: t("subjectWorkspace.assets.concepts"),
+    value: counts.data.value?.concepts,
+  },
 ]);
 
 const summary = computed(() =>
@@ -66,7 +71,7 @@ const validationFacts = computed<InfoListItem[]>(() => [
 
 <template>
   <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(0, 1fr)']" :collapse="640">
-    <WorkSurface :title="t('subjectWorkspace.tabs.assets')">
+    <WorkSurface :title="t('subjectWorkspace.tabs.assets')" class="asset-surface">
       <div class="asset-stats">
         <RouterLink
           v-for="stat in assetStats"
@@ -122,10 +127,20 @@ const validationFacts = computed<InfoListItem[]>(() => [
 </template>
 
 <style scoped>
+.asset-surface {
+  container-type: inline-size;
+}
+
 .asset-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+}
+
+@container (width < 340px) {
+  .asset-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .asset-stat {

@@ -109,6 +109,7 @@ public class McpServiceService {
         return po.getId();
     }
 
+    @Transactional
     public void updateMcpService(String id, McpService service) {
         McpServicePO po = mcpServiceDAO.findById(id)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, id));
@@ -122,7 +123,6 @@ public class McpServiceService {
         if (service.getUpdatedBy() != null) {
             po.setUpdatedBy(service.getUpdatedBy());
         }
-        mcpServiceDAO.save(po);
     }
 
     public McpService getMcpService(String id) {

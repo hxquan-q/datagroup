@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useQueryClient } from "@tanstack/vue-query";
 import { ElMessage } from "element-plus";
-import { ref } from "vue";
+import { onScopeDispose, reactive, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { saveColumnMetadata, type TableColumnVO } from "~/api/column";
 import { notifyError } from "~/api/http";
@@ -27,37 +27,75 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const queryClient = useQueryClient();
 
-// 开关切换后到列表重新取回之前，用本地值显示，避免开关先弹回旧状态
-const switchOverrides = ref(new Map<string, boolean>());
-const togglingIds = ref(new Set<string>());
+const switchOverrides = reactive(new Map<string, boolean>());
+const togglingKeys = reactive(new Set<string>());
+const targetKey = (source: string, table: string, column: string) =>
+  JSON.stringify([source, table, column]);
+const rowKey = (column: TableColumnVO) =>
+  targetKey(props.datasourceId, props.tableId, column.id ?? "");
+let viewRevision = 0;
+let disposed = false;
+watch([() => props.datasourceId, () => props.tableId, () => props.section], () => viewRevision++, {
+  flush: "sync",
+});
+onScopeDispose(() => (disposed = true));
 
 function switchValue(column: TableColumnVO) {
-  return switchOverrides.value.get(column.id ?? "") ?? Boolean(column.extract_value_enabled);
+  return switchOverrides.get(rowKey(column)) ?? Boolean(column.extract_value_enabled);
 }
 
-async function toggleValueMatching(column: TableColumnVO, enabled: boolean) {
-  if (!column.id) return;
+function togglePending(column: TableColumnVO) {
+  return togglingKeys.has(rowKey(column));
+}
+
+async function requestValueMatchingChange(column: TableColumnVO): Promise<false> {
+  if (!column.id || togglePending(column)) return false;
   const id = column.id;
-  // 请求途中可能切到别的表，失效和提示都要落在发起请求的那张表上
   const { datasourceId, tableId } = props;
-  switchOverrides.value.set(id, enabled);
-  togglingIds.value.add(id);
+  const revision = viewRevision;
+  const previous = switchValue(column);
+  const enabled = !previous;
+  const key = targetKey(datasourceId, tableId, id);
+  const ownsView = () => !disposed && revision === viewRevision;
+  togglingKeys.add(key);
+
   try {
+    const confirmed = await confirmValueMatchingToggle({ extract_value_enabled: previous }).catch(
+      () => false,
+    );
+    if (!confirmed || !ownsView()) return false;
+    const current = props.rows.find((row) => row.id === id);
+    if (
+      !current ||
+      !isValueMatchingSupported(current.column_type) ||
+      switchValue(current) !== previous
+    )
+      return false;
+
+    switchOverrides.set(key, enabled);
     await saveColumnMetadata(datasourceId, tableId, {
-      ...column,
-      aliases: [...(column.aliases ?? [])],
+      ...current,
+      aliases: [...(current.aliases ?? [])],
       extract_value_enabled: enabled,
     });
-    ElMessage.success(t(enabled ? "column.valueMatchingEnabled" : "column.valueMatchingDisabled"));
+    if (ownsView()) {
+      ElMessage.success(
+        t(enabled ? "column.valueMatchingEnabled" : "column.valueMatchingDisabled"),
+      );
+    }
     await queryClient.invalidateQueries({
-      queryKey: tableInfoKeys.table(datasourceId, tableId),
+      queryKey: tableInfoKeys.columns(datasourceId, tableId),
+      exact: true,
     });
   } catch (error) {
-    notifyError(error, t("common.operationFailed"));
+    if (ownsView()) notifyError(error, t("common.operationFailed"));
   } finally {
-    switchOverrides.value.delete(id);
-    togglingIds.value.delete(id);
+    switchOverrides.delete(key);
+    togglingKeys.delete(key);
   }
+
+  // The controlled model reflects this write; the switch has no separate change action.
+  return false;
 }
 </script>
 
@@ -66,14 +104,18 @@ async function toggleValueMatching(column: TableColumnVO, enabled: boolean) {
     <!-- @vue-generic {TableColumnVO} -->
     <el-table-column prop="name" :label="t('column.columnName')" min-width="180">
       <template #default="{ row }">
-        <ListIdentityCell :label="row.name" @open="emit('openMetadata', row)" />
+        <ListIdentityCell
+          :label="row.name"
+          wrap-label-on-mobile
+          @open="emit('openMetadata', row)"
+        />
       </template>
     </el-table-column>
     <template v-if="section === 'structure'">
       <!-- @vue-generic {TableColumnVO} -->
       <el-table-column prop="column_type" :label="t('column.type')" width="160">
         <template #default="{ row }">
-          <ListCellText :value="row.column_type" mono class="column-type" />
+          <ListCellText :value="row.column_type" mono wrap-on-mobile class="column-type" />
         </template>
       </el-table-column>
       <!-- @vue-generic {TableColumnVO} -->
@@ -139,13 +181,10 @@ async function toggleValueMatching(column: TableColumnVO, enabled: boolean) {
         <el-switch
           v-if="isValueMatchingSupported(row.column_type)"
           :model-value="switchValue(row)"
-          :loading="togglingIds.has(row.id ?? '')"
-          :disabled="togglingIds.has(row.id ?? '')"
+          :loading="togglePending(row)"
+          :disabled="!row.id || togglePending(row)"
           :aria-label="`${t('column.valueMatching')} ${row.name}`"
-          :before-change="
-            () => confirmValueMatchingToggle({ extract_value_enabled: switchValue(row) })
-          "
-          @change="(value: string | number | boolean) => toggleValueMatching(row, Boolean(value))"
+          :before-change="() => requestValueMatchingChange(row)"
         />
         <el-tooltip v-else :content="t('column.valueMatchingUnsupported')" placement="top">
           <span class="cursor-help text-[var(--ep-text-color-placeholder)]">—</span>

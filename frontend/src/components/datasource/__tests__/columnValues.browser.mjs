@@ -16,6 +16,7 @@ after(() => browser?.close());
 async function fixture(
   t,
   {
+    readValues,
     slow,
     failed = false,
     denyInitial = false,
@@ -24,6 +25,7 @@ async function fixture(
     seedBack = false,
     holdSave = false,
     failAlphaSaveOnce = false,
+    alphaSynonyms = [],
   } = {},
 ) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -126,13 +128,15 @@ async function fixture(
       size: Number(url.searchParams.get("size")),
     };
     calls.push(query);
+    const custom = readValues?.(query, calls);
+    if (custom) return route.fulfill({ status: custom.status ?? 200, json: custom.body });
     const data = {
       data: [
         ...(savedValues.get(table) ?? []),
         {
           id: table,
           value: `${table}-${query.keyword || (extractedTables.has(table) ? "extracted" : "all")}-${query.page}`,
-          synonyms: [],
+          synonyms: table === "alpha" ? alphaSynonyms : [],
         },
       ],
       total: 21,
@@ -282,6 +286,88 @@ async function fixture(
     writes,
   };
 }
+
+test("a successful empty filter is distinct from an unavailable lookup and retry preserves the keyword", async (t) => {
+  const error = "The value lookup service is temporarily unavailable";
+  const { calls, dialog, open, page, search } = await fixture(t, {
+    readValues: (query, reads) => {
+      if (query.keyword === "no-match") {
+        return { body: { data: [], page: query.page, size: query.size, total: 0 } };
+      }
+      if (
+        query.keyword === "flaky" &&
+        reads.filter((read) => read.keyword === "flaky").length === 1
+      ) {
+        return { status: 503, body: { message: error } };
+      }
+    },
+  });
+  await open("alpha");
+  const alpha = dialog("alpha");
+  await alpha.getByText("alpha-all-1", { exact: true }).waitFor();
+  const noMatches = alpha.getByText(en.column.noValueSearchResult, { exact: true });
+  const alert = alpha.getByRole("alert");
+  await search("alpha").fill("no-match");
+  await noMatches.waitFor();
+  assert.equal(await alert.count(), 0);
+  await search("alpha").fill("flaky");
+  await page.getByText(error, { exact: true }).waitFor();
+  assert.deepEqual(
+    {
+      filter: await search("alpha").inputValue(),
+      noMatches: await noMatches.isVisible(),
+      retry: await alert.getByRole("button", { name: "Retry", exact: true }).isVisible(),
+    },
+    { filter: "flaky", noMatches: false, retry: true },
+  );
+  await alert.getByRole("button", { name: "Retry", exact: true }).press("Enter");
+  await alpha.getByText("alpha-flaky-1", { exact: true }).waitFor();
+  assert.equal(await alert.count(), 0);
+  assert.deepEqual(
+    calls.map(({ keyword, page }) => [keyword, page]),
+    [
+      ["", 1],
+      ["no-match", 1],
+      ["flaky", 1],
+      ["flaky", 1],
+    ],
+  );
+});
+
+test("retrying an unavailable later page reloads its original page without showing stale results", async (t) => {
+  const error = "Page lookup did not respond";
+  const { calls, dialog, open, page } = await fixture(t, {
+    readValues: (query, reads) => {
+      if (query.page === 2 && reads.filter((read) => read.page === 2).length === 1)
+        return { status: 503, body: { message: error } };
+    },
+  });
+  await open("alpha");
+  const alpha = dialog("alpha");
+  await alpha.getByText("alpha-all-1", { exact: true }).waitFor();
+  await alpha.locator(".data-table-pagination").getByText("2", { exact: true }).click();
+  await page.getByText(error, { exact: true }).waitFor();
+  const alert = alpha.getByRole("alert");
+  assert.deepEqual(
+    {
+      staleRow: await alpha.getByText("alpha-all-1", { exact: true }).isVisible(),
+      pager: await alpha.locator(".data-table-pagination").isVisible(),
+      retry: await alert.getByRole("button", { name: "Retry", exact: true }).isVisible(),
+    },
+    { staleRow: false, pager: false, retry: true },
+  );
+  await alert.getByRole("button", { name: "Retry", exact: true }).click();
+  await alpha.getByText("alpha-all-2", { exact: true }).waitFor();
+  assert.equal(await alert.count(), 0);
+  assert.deepEqual(
+    calls.map(({ page, size }) => [page, size]),
+    [
+      [1, 10],
+      [2, 10],
+      [2, 10],
+    ],
+  );
+});
 
 test("cancelling a draft queries the newest deferred keyword exactly once", async (t) => {
   const { calls, dialog, open, page, search } = await fixture(t);
@@ -675,4 +761,82 @@ test("a current refusal retains the payload for a successful keyboard retry on t
     { table: "alpha", column: "alpha-status-id" },
   ]);
   assert.deepEqual(writes[0].body, writes[1].body);
+});
+
+test("an active save exposes an editing pause and never accepts an unsent inline change", async (t) => {
+  const { dialog, finishSave, page, startAlphaSave, writes } = await fixture(t, {
+    holdSave: true,
+    alphaSynonyms: ["Base alias"],
+  });
+  await startAlphaSave();
+  const alpha = dialog("alpha");
+  const row = alpha.getByRole("row").filter({
+    has: page.getByText("alpha-all-1", { exact: true }),
+  });
+  const addSynonym = row.getByRole("button", { name: /Add/ });
+  const enabled = await addSynonym.isEnabled();
+  const duringSave = {
+    synonymCanChange: enabled,
+    tagCanBeRemoved: await row.locator(".ep-tag__close").count(),
+    valueCanBeDeleted: await row
+      .getByRole("button", { name: en.common.delete, exact: true })
+      .isEnabled(),
+    editingPauseAnnounced: await alpha
+      .getByRole("status")
+      .filter({ hasText: "Saving values. Editing is paused." })
+      .isVisible(),
+  };
+  if (enabled) {
+    await addSynonym.click();
+    const input = row.getByPlaceholder(en.column.synonymPlaceholder);
+    await input.fill("Unsent synonym");
+    await input.press("Enter");
+    await row.getByText("Unsent synonym", { exact: true }).waitFor();
+  }
+  await finishSave();
+  await alpha.waitFor({ state: "hidden" });
+  assert.deepEqual(duringSave, {
+    synonymCanChange: false,
+    tagCanBeRemoved: 0,
+    valueCanBeDeleted: false,
+    editingPauseAnnounced: true,
+  });
+  assert.deepEqual(writes[0].body.values, [{ id: "", value: "Alpha-ready", synonyms: [] }]);
+});
+
+test("a failed save unlocks same-field editing, and the retry includes the later synonym", async (t) => {
+  const { dialog, finishSave, page, saveButton, startAlphaSave, writes } = await fixture(t, {
+    holdSave: true,
+    failAlphaSaveOnce: true,
+    alphaSynonyms: ["Base alias"],
+  });
+  await startAlphaSave();
+  await finishSave();
+  const alpha = dialog("alpha");
+  await page.getByText("Alpha value changes were refused", { exact: true }).waitFor();
+  assert.equal(
+    await alpha
+      .getByRole("status")
+      .filter({ hasText: "Saving values. Editing is paused." })
+      .count(),
+    0,
+  );
+  const row = alpha.getByRole("row").filter({
+    has: page.getByText("alpha-all-1", { exact: true }),
+  });
+  assert.equal(await row.locator(".ep-tag__close").count(), 1);
+  await row.getByRole("button", { name: /Add/ }).click();
+  const input = row.getByPlaceholder(en.column.synonymPlaceholder);
+  await input.fill("Retry synonym");
+  await input.press("Enter");
+  await row.getByText("Retry synonym", { exact: true }).waitFor();
+  await saveButton("alpha").press("Enter");
+  await alpha.waitFor({ state: "hidden" });
+  assert.deepEqual(writes[1].body, {
+    values: [
+      { id: "alpha", value: "alpha-all-1", synonyms: ["Base alias", "Retry synonym"] },
+      { id: "", value: "Alpha-ready", synonyms: [] },
+    ],
+    deleted_ids: [],
+  });
 });

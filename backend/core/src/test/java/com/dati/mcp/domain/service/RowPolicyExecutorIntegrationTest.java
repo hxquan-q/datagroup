@@ -1,0 +1,273 @@
+package com.dati.mcp.domain.service;
+
+import com.dati.auth.authentication.User;
+import com.dati.base.RequestContext;
+import com.dati.common.template.HandlebarsStyleParser;
+import com.dati.common.template.SqlRenderer;
+import com.dati.datasource.domain.model.DataSource;
+import com.dati.datasource.domain.service.DataSourceService;
+import com.dati.datasource.repository.dao.TableInfoDAO;
+import com.dati.db.DbType;
+import com.dati.db.HikariPoolManager;
+import com.dati.db.JdbcConnector;
+import com.dati.db.execution.QueryExecutionPipeline;
+import com.dati.db.execution.QueryTableRules;
+import com.dati.db.rewrite.jsqlparser.JsqlParserPolicyPredicateEngine;
+import com.dati.db.rewrite.jsqlparser.JsqlParserRewriteEngine;
+import com.dati.mcp.domain.model.McpDataScopeAccessMode;
+import com.dati.mcp.domain.model.McpDataScopeType;
+import com.dati.mcp.domain.model.McpServiceDataScope;
+import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.model.ToolConfig;
+import com.dati.mcp.domain.model.ToolError;
+import com.dati.mcp.domain.model.ToolParameter;
+import com.dati.mcp.domain.model.param.ExecuteSqlArgs;
+import com.dati.mcp.domain.model.param.GetSampleDataArgs;
+import com.dati.mcp.server.pojo.SampleData;
+import com.dati.mcp.server.pojo.SqlExecution;
+import com.dati.mcp.server.pojo.StatementResult;
+import com.dati.permission.domain.model.RowPolicy;
+import com.dati.permission.domain.model.UserAttributeDef;
+import com.dati.permission.domain.model.UserAttributeState;
+import com.dati.permission.domain.model.UserAttributeType;
+import com.dati.permission.domain.service.PermissionService;
+import com.dati.permission.domain.service.RowPolicyService;
+import com.dati.permission.domain.service.UserAttributeService;
+import com.dati.semantic.repository.dao.SubjectDAO;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Row policy enforcement through the query pipeline")
+class RowPolicyExecutorIntegrationTest {
+
+    private static final String DS_ID = "ds-1";
+    private static final String JDBC_URL =
+            "jdbc:h2:mem:row_policy_executor;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE";
+
+    @Mock
+    private DataSourceService dataSourceService;
+
+    @Mock
+    private RowPolicyService rowPolicyService;
+
+    @Mock
+    private UserAttributeService userAttributeService;
+
+    @Mock
+    private PermissionService permissionService;
+
+    private ExecuteSqlExecutor executeSqlExecutor;
+    private ParameterizedSqlExecutor parameterizedSqlExecutor;
+    private GetSampleDataExecutor getSampleDataExecutor;
+    private JdbcConnector connector;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        DataSource dataSource = new DataSource();
+        dataSource.setId(DS_ID);
+        dataSource.setType(DbType.UNKNOWN);
+        dataSource.setJdbcUrl(JDBC_URL);
+        dataSource.setUsername("sa");
+        dataSource.setPassword("");
+        dataSource.setDefaultSchema("public");
+        lenient().when(dataSourceService.getDataSourceInternal(DS_ID)).thenReturn(Optional.of(dataSource));
+        connector = new JdbcConnector(dataSource);
+
+        try (Connection connection = DriverManager.getConnection(JDBC_URL, "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("DROP ALL OBJECTS");
+            statement.execute("CREATE TABLE orders (id INT PRIMARY KEY, tenant_id VARCHAR(20))");
+            statement.execute("INSERT INTO orders VALUES (1, 'acme'), (2, 'beta')");
+        }
+
+        ScopeValidator scopeValidator = new ScopeValidator(mock(SubjectDAO.class));
+        RowPolicyEnforcer enforcer = new RowPolicyEnforcer(rowPolicyService, userAttributeService,
+                permissionService, new SystemVariableResolver(),
+                new JsqlParserPolicyPredicateEngine(), new JsqlParserRewriteEngine());
+        QueryExecutionPipeline pipeline = new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000,
+                new QueryTableRules(mock(TableInfoDAO.class)), enforcer);
+        executeSqlExecutor = new ExecuteSqlExecutor(scopeValidator, dataSourceService, pipeline);
+        parameterizedSqlExecutor = new ParameterizedSqlExecutor(scopeValidator, dataSourceService,
+                new HandlebarsStyleParser(), new SqlRenderer(), new SystemVariableResolver(), pipeline);
+        getSampleDataExecutor = new GetSampleDataExecutor(scopeValidator, dataSourceService, pipeline);
+
+        lenient().when(rowPolicyService.findEnabled(DS_ID))
+                .thenReturn(List.of(policy("public", "orders", "tenant_id = _attr.org")));
+        lenient().when(userAttributeService.resolveUserAttributes("u-acme"))
+                .thenReturn(List.of(attribute("org", "acme")));
+        lenient().when(userAttributeService.resolveUserAttributes("u-beta"))
+                .thenReturn(List.of(attribute("org", "beta")));
+        lenient().when(userAttributeService.resolveUserAttributes("u-none")).thenReturn(List.of());
+        lenient().when(permissionService.isAdmin(anyString())).thenReturn(false);
+        lenient().when(permissionService.isAdmin("root")).thenReturn(true);
+    }
+
+    @AfterEach
+    void tearDown() {
+        HikariPoolManager.close(connector);
+        RequestContext.clear();
+    }
+
+    @Test
+    @DisplayName("two users see different rows of the same table through execute_sql")
+    void twoUsersSeeDifferentRows() {
+        assertThat(tenants(executeSql("u-acme", "alice", "SELECT id, tenant_id FROM orders ORDER BY id")))
+                .containsExactly("acme");
+        assertThat(tenants(executeSql("u-beta", "bob", "SELECT id, tenant_id FROM orders ORDER BY id")))
+                .containsExactly("beta");
+    }
+
+    @Test
+    @DisplayName("joins and subqueries are filtered on every reference of the protected table")
+    void joinsAndSubqueriesAreFiltered() {
+        SqlExecution execution = executeSql("u-acme", "alice",
+                "SELECT a.tenant_id FROM orders a JOIN orders b ON a.id = b.id "
+                        + "WHERE a.id IN (SELECT id FROM orders) ORDER BY a.id");
+
+        assertThat(rows(execution)).extracting(row -> row.getFirst()).containsExactly("acme");
+    }
+
+    @Test
+    @DisplayName("a user without the referenced attribute sees no rows instead of all rows")
+    void missingAttributeReturnsNoRows() {
+        assertThat(rows(executeSql("u-none", "carol", "SELECT id, tenant_id FROM orders"))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("an administrator sees all rows")
+    void adminSeesAllRows() {
+        assertThat(rows(executeSql("root", "root", "SELECT id, tenant_id FROM orders ORDER BY id"))).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("without enabled policies the SQL runs unchanged")
+    void noPolicyKeepsAllRows() {
+        when(rowPolicyService.findEnabled(DS_ID)).thenReturn(List.of());
+
+        assertThat(rows(executeSql("u-acme", "alice", "SELECT id, tenant_id FROM orders ORDER BY id")))
+                .hasSize(2);
+    }
+
+    @Test
+    @DisplayName("parameterized SQL keeps its binding and applies the filter")
+    void parameterizedSqlAppliesFilter() {
+        ToolConfig.ParamSqlConfig config = new ToolConfig.ParamSqlConfig();
+        config.setDataSourceId(DS_ID);
+        config.setSqlTemplate("SELECT id, tenant_id FROM orders WHERE id = {{id}} ORDER BY id");
+        config.setParameters(List.of(new ToolParameter("id", "Number", true, null, null)));
+        RequestContext.setUser(user("u-acme", "alice"));
+
+        SqlExecution own = (SqlExecution) parameterizedSqlExecutor.execute(new ToolExecutionContext("svc-1",
+                McpToolType.PARAMETERIZED_SQL, config, Map.of("id", 1), scope()));
+        SqlExecution foreign = (SqlExecution) parameterizedSqlExecutor.execute(new ToolExecutionContext("svc-1",
+                McpToolType.PARAMETERIZED_SQL, config, Map.of("id", 2), scope()));
+
+        assertThat(tenants(own)).containsExactly("acme");
+        assertThat(own.bindings()).containsExactly(1);
+        assertThat(rows(foreign)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("get_sample_data only previews rows the caller may see")
+    void sampleDataIsFiltered() {
+        RequestContext.setUser(user("u-beta", "bob"));
+
+        SampleData sample = (SampleData) getSampleDataExecutor.execute(new ToolExecutionContext("svc-1",
+                McpToolType.GET_SAMPLE_DATA, null, new GetSampleDataArgs(DS_ID, "orders", List.of(), 10), scope()));
+
+        assertThat(sample.rows()).extracting(row -> row.get(1)).containsExactly("beta");
+    }
+
+    @Test
+    @DisplayName("writes to a protected table are rejected and leave data unchanged")
+    void writeToProtectedTableIsRejected() throws Exception {
+        ToolConfig.ExecuteSqlConfig config = new ToolConfig.ExecuteSqlConfig();
+        config.getSqlPolicy().setAllowDelete(true);
+        RequestContext.setUser(user("u-acme", "alice"));
+
+        assertThatThrownBy(() -> executeSqlExecutor.execute(new ToolExecutionContext("svc-1",
+                McpToolType.EXECUTE_SQL, config, new ExecuteSqlArgs(DS_ID, "DELETE FROM orders", null), scope())))
+                .isInstanceOfSatisfying(ToolExecuteException.class,
+                        error -> assertThat(error.getToolError()).isEqualTo(ToolError.SQL_POLICY_VIOLATION));
+
+        try (Connection connection = DriverManager.getConnection(JDBC_URL, "sa", "");
+             Statement statement = connection.createStatement();
+             ResultSet count = statement.executeQuery("SELECT COUNT(*) FROM orders")) {
+            count.next();
+            assertThat(count.getInt(1)).isEqualTo(2);
+        }
+    }
+
+    private SqlExecution executeSql(String userId, String userName, String sql) {
+        RequestContext.setUser(user(userId, userName));
+        ToolExecutionContext ctx = new ToolExecutionContext("svc-1", McpToolType.EXECUTE_SQL,
+                new ToolConfig.ExecuteSqlConfig(), new ExecuteSqlArgs(DS_ID, sql, null), scope());
+        return (SqlExecution) executeSqlExecutor.execute(ctx);
+    }
+
+    private static List<Object> tenants(SqlExecution execution) {
+        return rows(execution).stream().map(row -> row.get(1)).toList();
+    }
+
+    private static List<List<Object>> rows(SqlExecution execution) {
+        StatementResult result = execution.results().getFirst();
+        assertThat(result).isInstanceOf(StatementResult.SelectResult.class);
+        return ((StatementResult.SelectResult) result).rows();
+    }
+
+    private static List<McpServiceDataScope> scope() {
+        McpServiceDataScope scope = new McpServiceDataScope();
+        scope.setServiceId("svc-1");
+        scope.setScopeType(McpDataScopeType.DATA_SOURCE);
+        scope.setReferenceId(DS_ID);
+        scope.setAccessMode(McpDataScopeAccessMode.SCHEMA_SCOPE);
+        scope.setAllowedSchemas(List.of("public"));
+        return List.of(scope);
+    }
+
+    private static User user(String id, String name) {
+        User user = new User();
+        user.setId(id);
+        user.setName(name);
+        return user;
+    }
+
+    private static RowPolicy policy(String schema, String table, String predicate) {
+        RowPolicy policy = new RowPolicy();
+        policy.setDataSourceId(DS_ID);
+        policy.setSchema(schema);
+        policy.setTableName(table);
+        policy.setPredicate(predicate);
+        policy.setEnabled(true);
+        return policy;
+    }
+
+    private static UserAttributeState attribute(String key, String value) {
+        UserAttributeDef definition = new UserAttributeDef();
+        definition.setKey(key);
+        definition.setDisplayName(key);
+        definition.setType(UserAttributeType.STRING);
+        return new UserAttributeState(definition, value);
+    }
+}

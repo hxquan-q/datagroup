@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.TestFixtures;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.db.execution.QueryTableRules;
@@ -83,7 +84,7 @@ class ParameterizedSqlExecutorTest {
         // mocks are injected by MockitoExtension before this runs
         executor = new ParameterizedSqlExecutor(
             scopeValidator, dataSourceService, new HandlebarsStyleParser(), new SqlRenderer(),
-            new SystemVariableResolver(), new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(mock(TableInfoDAO.class))));
+            new SystemVariableResolver(), new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(mock(TableInfoDAO.class)), TestFixtures.noRowPolicies()));
     }
 
     @AfterEach

@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { useLocalStorage, useMediaQuery } from "@vueuse/core";
+import { computed } from "vue";
 import {
   Database,
   Layers,
@@ -11,273 +11,238 @@ import {
   Settings,
 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
+import { useRoute } from "vue-router";
+import { Separator } from "~/components/ui/separator";
+import { Button } from "~/components/ui/button";
+import { settingsNavigation, workspaceCurrent, workspaceNavigation } from "./workspaceNavigation";
 
-const { t } = useI18n();
-
-interface Props {
-  drawer?: boolean;
-}
-
-interface Emits {
-  (e: "navigate"): void;
-}
-
-const props = defineProps<Props>();
-const emit = defineEmits<Emits>();
-const route = useRoute();
-const collapsed = useLocalStorage("xiaoai.sidebar.collapsed", false);
-const tablet = useMediaQuery("(width < 1280px)");
-// Ask Data keeps the rail so its conversation history gets the room.
-const askData = computed(() => route.path === "/chat");
-const iconRail = computed(
-  () => !props.drawer && (tablet.value || collapsed.value || askData.value),
+const props = withDefaults(
+  defineProps<{ drawer?: boolean; rail?: boolean; canCollapse?: boolean; collapsed?: boolean }>(),
+  { drawer: false, rail: false, canCollapse: false, collapsed: false },
 );
+const emit = defineEmits<{ navigate: []; toggle: [] }>();
+const { t } = useI18n();
+const route = useRoute();
+const icons = {
+  askData: MessageSquareText,
+  overview: LayoutDashboard,
+  dataSources: Database,
+  subjects: Layers,
+  mcpServices: PlugZap,
+  settings: Settings,
+};
 
-const navItems = computed(() => [
-  {
-    path: "/chat",
-    // On Ask Data the link stays on the open conversation, so its unsent draft survives;
-    // the New chat button is what starts a fresh one.
-    to: askData.value ? route.fullPath : "/chat",
-    label: t("layout.side.askData"),
-    icon: MessageSquareText,
-  },
-  {
-    path: "/",
-    label: t("layout.side.overview"),
-    icon: LayoutDashboard,
-    exact: true,
-  },
-  {
-    path: "/datasources",
-    label: t("layout.side.dataSources"),
-    icon: Database,
-  },
-  {
-    path: "/subjects",
-    label: t("layout.side.subjects"),
-    icon: Layers,
-  },
-  {
-    path: "/mcp-services",
-    label: t("layout.side.mcpServices"),
-    icon: PlugZap,
-  },
-]);
-
-const settingsItem = computed(() => ({
-  path: "/settings",
-  label: t("layout.side.settings"),
-  icon: Settings,
-}));
-
-function isActive(path: string, exact = false) {
-  return exact ? route.path === path : route.path.startsWith(path);
-}
+const groups = computed(() =>
+  workspaceNavigation.map(({ key, entries }) => ({
+    key,
+    label: t(`layout.side.groups.${key}`),
+    items: entries.map((item) => ({
+      ...item,
+      // An active Ask Data link retains its current conversation and unsent input.
+      to:
+        item.path === "/chat" && workspaceCurrent(route.path, item.path)
+          ? route.fullPath
+          : item.path,
+      label: t(`layout.side.${item.key}`),
+    })),
+  })),
+);
+const current = (path: string) => workspaceCurrent(route.path, path);
+const collapseText = computed(() =>
+  t(props.collapsed ? "layout.side.expand" : "layout.side.collapse"),
+);
 </script>
 
 <template>
-  <aside class="app-sidebar" :class="{ 'is-collapsed': iconRail, 'is-drawer': drawer }">
-    <div class="sidebar-inner">
-      <div v-if="!drawer && !iconRail" class="sidebar-caption">
-        {{ t("layout.side.workspace") }}
-      </div>
-
-      <nav class="sidebar-nav" :aria-label="t('layout.side.workspace')">
-        <RouterLink
-          v-for="item in navItems"
-          :key="item.path"
-          :to="item.to ?? item.path"
-          class="sidebar-link"
-          :class="{ 'is-active': isActive(item.path, item.exact) }"
-          :title="iconRail ? item.label : undefined"
-          :aria-label="item.label"
-          @click="emit('navigate')"
+  <aside class="app-sidebar" :class="{ 'is-rail': rail, 'is-drawer': drawer }">
+    <nav class="sidebar-navigation" :aria-label="t('layout.side.workspace')">
+      <div class="sidebar-groups">
+        <div
+          v-for="group in groups"
+          :key="group.key"
+          class="sidebar-group"
+          role="group"
+          :aria-label="group.label"
         >
-          <span class="sidebar-icon">
-            <component :is="item.icon" :size="18" />
-          </span>
-          <span class="sidebar-label">{{ item.label }}</span>
-        </RouterLink>
-      </nav>
+          <p v-if="!rail" class="sidebar-caption" aria-hidden="true">{{ group.label }}</p>
+          <ul class="sidebar-links">
+            <li v-for="item in group.items" :key="item.path">
+              <RouterLink
+                :to="item.to"
+                class="sidebar-link"
+                :data-current="current(item.path)"
+                :aria-current="current(item.path)"
+                :title="rail ? item.label : undefined"
+                :aria-label="item.label"
+                @click="emit('navigate')"
+              >
+                <component
+                  :is="icons[item.key]"
+                  :size="17"
+                  :stroke-width="1.75"
+                  aria-hidden="true"
+                />
+                <span v-if="!rail" class="sidebar-label">{{ item.label }}</span>
+              </RouterLink>
+            </li>
+          </ul>
+        </div>
+      </div>
 
       <div class="sidebar-footer">
+        <Separator />
         <RouterLink
-          :to="settingsItem.path"
+          :to="settingsNavigation.path"
           class="sidebar-link"
-          :class="{ 'is-active': isActive(settingsItem.path) }"
-          :title="iconRail ? settingsItem.label : undefined"
-          :aria-label="settingsItem.label"
+          :data-current="current(settingsNavigation.path)"
+          :aria-current="current(settingsNavigation.path)"
+          :title="rail ? t('layout.side.settings') : undefined"
+          :aria-label="t('layout.side.settings')"
           @click="emit('navigate')"
         >
-          <span class="sidebar-icon">
-            <component :is="settingsItem.icon" :size="18" />
-          </span>
-          <span class="sidebar-label">{{ settingsItem.label }}</span>
+          <Settings :size="17" :stroke-width="1.75" aria-hidden="true" />
+          <span v-if="!rail" class="sidebar-label">{{ t("layout.side.settings") }}</span>
         </RouterLink>
-
-        <button
-          v-if="!drawer && !tablet && !askData"
+        <Button
+          v-if="canCollapse"
           type="button"
-          class="sidebar-collapse"
-          :aria-label="collapsed ? t('layout.side.expand') : t('layout.side.collapse')"
-          :title="collapsed ? t('layout.side.expand') : t('layout.side.collapse')"
-          @click="collapsed = !collapsed"
+          variant="ghost"
+          :size="rail ? 'icon' : 'default'"
+          class="sidebar-toggle"
+          :aria-label="collapseText"
+          :title="collapseText"
+          :aria-expanded="!rail"
+          @click="emit('toggle')"
         >
-          <PanelLeftOpen v-if="collapsed" :size="17" />
-          <PanelLeftClose v-else :size="17" />
-          <span v-if="!collapsed">{{ t("layout.side.collapse") }}</span>
-        </button>
+          <PanelLeftOpen v-if="rail" :size="16" :stroke-width="1.75" aria-hidden="true" />
+          <PanelLeftClose v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
+          <span v-if="!rail">{{ collapseText }}</span>
+        </Button>
       </div>
-    </div>
+    </nav>
   </aside>
 </template>
 
 <style scoped>
 .app-sidebar {
-  width: 216px;
+  display: flex;
+  width: var(--console-sidebar-size);
   flex: 0 0 auto;
   min-height: 0;
-  color: var(--xiaoai-side-text);
-  background: var(--xiaoai-side-bg);
-  border-right: 1px solid var(--xiaoai-side-border);
-  transition: width 180ms ease;
-}
-
-.app-sidebar.is-collapsed {
-  width: 72px;
-}
-
-.sidebar-inner {
-  height: 100%;
-  display: flex;
   flex-direction: column;
-  padding: 16px 10px 12px;
+  border-inline-end: 1px solid var(--stroke-default);
+  background: var(--surface-default);
+  color: var(--ink-secondary);
+  transition: width var(--xiaoai-motion);
 }
-
+.sidebar-navigation {
+  display: flex;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 10px;
+}
+.sidebar-groups {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+  overflow: auto;
+  padding: 2px;
+}
+.sidebar-group {
+  flex: 0 0 auto;
+  min-width: 0;
+}
 .sidebar-caption {
-  padding: 0 12px 10px;
-  color: var(--ink-muted);
+  padding: 4px 10px 6px;
+  color: var(--ink-secondary);
   font-size: var(--font-size-support);
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
 }
-
-.sidebar-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.sidebar-links {
+  display: grid;
+  gap: 2px;
 }
-
-.is-collapsed .sidebar-nav {
-  overflow-y: auto;
-}
-
-.is-collapsed .sidebar-link {
-  flex-shrink: 0;
-}
-
 .sidebar-link {
   position: relative;
   display: flex;
-  min-height: var(--list-row-height);
+  min-width: 0;
+  min-height: 40px;
   align-items: center;
   gap: 10px;
-  padding: 0 12px;
-  overflow: hidden;
-  border: 1px solid transparent;
+  padding-inline: 10px;
   border-radius: var(--radius-control);
   color: var(--ink-secondary);
   text-decoration: none;
-  transition: all var(--xiaoai-motion);
+  transition:
+    background-color var(--xiaoai-motion),
+    color var(--xiaoai-motion);
 }
-
+.sidebar-link :deep(svg) {
+  flex-shrink: 0;
+}
 .sidebar-link:hover {
-  border-color: transparent;
   background: var(--surface-subtle);
   color: var(--ink-primary);
 }
-
-.sidebar-link.is-active {
-  border-color: transparent;
-  background: var(--surface-subtle);
-  color: var(--ink-primary);
-  box-shadow: none;
+.sidebar-link[data-current] {
+  background: var(--brand-soft);
+  color: var(--brand-link);
 }
-
-.sidebar-icon {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: var(--radius-pill);
-  color: var(--ink-muted);
+.sidebar-link[data-current] .sidebar-label {
+  font-weight: 600;
 }
-
-.sidebar-link.is-active .sidebar-icon {
-  color: var(--ink-primary);
+.sidebar-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
-
 .sidebar-label {
+  min-width: 0;
   overflow: hidden;
   font-size: var(--font-size-body);
-  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.is-collapsed .sidebar-link {
-  justify-content: center;
-  padding: 0;
-}
-
-.is-collapsed .sidebar-label {
-  display: none;
-}
-
 .sidebar-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 12px;
+  display: grid;
+  flex-shrink: 0;
+  gap: 6px;
+  margin-block-start: auto;
 }
-
-.sidebar-collapse {
-  display: flex;
-  min-height: 38px;
-  align-items: center;
+.sidebar-toggle {
+  justify-self: stretch;
+  justify-content: flex-start;
+  padding-inline: 10px;
+}
+.is-rail .sidebar-navigation {
+  padding-inline: 6px;
+}
+.is-rail .sidebar-groups {
+  gap: 10px;
+}
+.is-rail .sidebar-group + .sidebar-group {
+  padding-block-start: 6px;
+  border-block-start: 1px solid var(--stroke-default);
+}
+.is-rail .sidebar-link {
   justify-content: center;
-  gap: 8px;
-  padding: 0 10px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-default);
-  color: var(--ink-secondary);
-  cursor: pointer;
-  font-size: var(--font-size-support);
-  font-weight: 500;
-  transition: all var(--xiaoai-motion);
+  padding-inline: 0;
 }
-
-.sidebar-collapse:hover {
-  border-color: var(--stroke-default);
-  background: var(--surface-subtle);
-  color: var(--ink-primary);
+.is-rail .sidebar-toggle {
+  justify-self: center;
 }
-
-.sidebar-collapse:focus-visible,
-.sidebar-link:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .app-sidebar.is-drawer {
   width: 100%;
-  height: 100%;
+  height: auto;
+  flex: 1 1 0;
   border: 0;
+}
+.is-drawer .sidebar-navigation {
+  padding: 4px 12px 12px;
+}
+.is-drawer .sidebar-link {
+  min-height: 44px;
 }
 </style>

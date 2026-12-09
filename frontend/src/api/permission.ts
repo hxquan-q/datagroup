@@ -1,4 +1,4 @@
-import { del, get, post } from "./http";
+import { del, get, http, post } from "./http";
 import type { AclEntry, GrantRequest, IdResponse } from "./types";
 
 export function listAcl(resourceType: string, resourceId: string): Promise<AclEntry[]> {
@@ -25,4 +25,25 @@ export function revokeAcl(
   return del<IdResponse>(
     `/v1/acls/${resourceType}/${encodeURIComponent(resourceId)}/${principalType}/${encodeURIComponent(principalId)}`,
   );
+}
+
+/** Checks the EDIT-gated ACL route without downloading the resource's grant list. */
+function canManage(
+  type: "SUBJECT" | "MCP_SERVICE",
+  id: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  return http.head<unknown, boolean>(`/v1/acls/${type}/${encodeURIComponent(id)}`, {
+    signal,
+    transformResponse: (_body, headers, status) =>
+      status === 200 && /^application\/json(?:\s*;|$)/i.test(String(headers.get("content-type"))),
+  });
+}
+
+export function canManageSubject(id: string, signal: AbortSignal) {
+  return canManage("SUBJECT", id, signal);
+}
+
+export function canManageMcpService(id: string, signal: AbortSignal) {
+  return canManage("MCP_SERVICE", id, signal);
 }

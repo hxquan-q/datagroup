@@ -14,9 +14,11 @@ import { createCustomTool, detectToolAnnotations, listTools, updateTool } from "
 import { getDataScope, getMcpService } from "~/api/mcp-service";
 import { extractTemplateVariables } from "~/api/template-preview";
 import { notifyError } from "~/api/http";
-import { useDirtySnapshot, workspaceListLocation } from "~/composables/useWorkspaceRoute";
+import { useDirtySnapshot } from "~/composables/useWorkspaceRoute";
 
 type TriState = "unset" | "true" | "false";
+
+import { mcpDirectoryLocation } from "~/utils/mcp-directory";
 
 const { t } = useI18n();
 const route = useRoute("/mcp-services/[id].tools.[toolId]");
@@ -99,7 +101,7 @@ const title = computed(() =>
     : t("mcpService.tool.addCustom"),
 );
 const breadcrumbs = computed(() => [
-  { label: t("mcpService.title"), to: workspaceListLocation("/mcp-services", route.query) },
+  { label: t("mcpService.title"), to: mcpDirectoryLocation(route.query) },
   {
     label: serviceName.value || serviceId.value,
     to: { path: servicePath.value, query: route.query },

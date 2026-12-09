@@ -14,8 +14,13 @@ const { start: resetLater } = useTimeoutFn(() => (copied.value = false), 1500, {
   immediate: false,
 });
 
-async function copy() {
-  if (await copyToClipboard(props.text)) {
+async function copy(event: MouseEvent) {
+  const button = event.currentTarget;
+  const dialog =
+    button instanceof HTMLElement
+      ? button.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]')
+      : null;
+  if (await copyToClipboard(props.text, dialog)) {
     copied.value = true;
     resetLater();
   } else {

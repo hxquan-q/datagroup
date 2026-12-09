@@ -25,6 +25,7 @@ import {
 } from "~/components/subject/metricEditorValidation";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import { useConcepts } from "~/components/subject/useConcepts";
+import { metricEditorQuery, returnToCheck } from "~/components/subject/validation-recheck-route";
 import { useDirtySnapshot, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
 type MetricForm = MetricPayload & { sql_template: string; dimension_mappings: MetricDimension[] };
@@ -36,10 +37,14 @@ const queryClient = useQueryClient();
 const subjectId = computed(() => route.params.id);
 const metricId = computed(() => route.params.metricId);
 const isEdit = computed(() => metricId.value !== "new");
-const backTo = computed(() => ({
-  path: `/subjects/${encodeURIComponent(subjectId.value)}/metrics`,
-  query: route.query,
-}));
+const checkReturn = computed(() => returnToCheck(subjectId.value, metricId.value, route.query));
+const backTo = computed(
+  () =>
+    checkReturn.value ?? {
+      path: `/subjects/${encodeURIComponent(subjectId.value)}/metrics`,
+      query: metricEditorQuery(route.query),
+    },
+);
 
 const loading = ref(true);
 const loadFailed = ref(false);
@@ -119,9 +124,12 @@ const breadcrumbs = computed(() => [
   { label: t("subject.title"), to: workspaceListLocation("/subjects", route.query) },
   {
     label: subjectName.value || subjectId.value,
-    to: { path: `/subjects/${encodeURIComponent(subjectId.value)}`, query: route.query },
+    to: {
+      path: `/subjects/${encodeURIComponent(subjectId.value)}`,
+      query: metricEditorQuery(route.query),
+    },
   },
-  { label: t("metric.title"), to: backTo.value },
+  { label: t(checkReturn.value ? "validation.title" : "metric.title"), to: backTo.value },
   { label: title.value },
 ]);
 const reviewFacts = computed<InfoListItem[]>(() => [
@@ -290,10 +298,15 @@ async function save() {
     }
     void queryClient.invalidateQueries({ queryKey: subjectKeys.subject(subjectKey) });
     if (route.path !== editorPath) return;
-    toast.success(t(edited ? "metric.updateSuccess" : "metric.createSuccess"));
+    // The quality sheet already shows revision/recheck state; avoid covering its mobile close button with a toast.
+    if (!checkReturn.value)
+      toast.success(t(edited ? "metric.updateSuccess" : "metric.createSuccess"));
     markClean();
     await nextTick();
-    const saved = { ...backTo.value, query: { ...route.query, metric: savedId } };
+    const saved = checkReturn.value ?? {
+      ...backTo.value,
+      query: { ...metricEditorQuery(route.query), metric: savedId },
+    };
     await (edited ? router.push(saved) : router.replace(saved));
   } catch (error) {
     if (route.path !== editorPath) return;
@@ -635,7 +648,8 @@ async function save() {
       </PageSection>
     </template>
     <template #footer-status>
-      <span v-if="!dirty">{{ t("metric.editor.draftStatus") }}</span>
+      <span v-if="checkReturn">{{ t("validation.recheck.returnHint") }}</span>
+      <span v-else-if="!dirty">{{ t("metric.editor.draftStatus") }}</span>
     </template>
   </EditorPageShell>
 </template>

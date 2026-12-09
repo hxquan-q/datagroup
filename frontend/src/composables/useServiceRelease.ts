@@ -1,4 +1,4 @@
-import { getDataScope, type McpServiceDiffVO } from "~/api/mcp-service";
+import { getDataScope, type DataScopeItem, type McpServiceDiffVO } from "~/api/mcp-service";
 import { listTools } from "~/api/mcp-tool";
 import { getSubjectPublishCheck, type PublishCheck } from "~/api/validation-case";
 
@@ -209,10 +209,37 @@ export function buildReleaseChecks(input: {
     .filter((row) => row.key !== "other" || row.lines.length);
 }
 
-export interface ServiceReleaseCheck {
-  subjectIds: string[];
+export interface ScopedReleaseSubject {
+  id: string;
+  name: string;
+  check: PublishCheck | null;
   rows: ReleaseCheckRow[];
+}
+
+export interface ServiceReleaseCheck {
+  /** Tenant scope metadata comes only from the selected service response. */
+  subjects: ScopedReleaseSubject[];
+  sources: { id: string; name: string }[];
+  serviceRows: ReleaseCheckRow[];
   blockers: number;
+  warnings: number;
+  complete: boolean;
+}
+
+export function uniqueServiceScope(
+  items: readonly DataScopeItem[],
+  type: DataScopeItem["scope_type"],
+) {
+  return [
+    ...new Map(
+      items
+        .filter((item) => item.scope_type === type && item.reference_id)
+        .map((item) => [
+          item.reference_id,
+          { id: item.reference_id, name: item.reference_name || item.reference_id },
+        ]),
+    ).values(),
+  ];
 }
 
 export async function loadServiceReleaseCheck(
@@ -224,23 +251,46 @@ export async function loadServiceReleaseCheck(
     listTools(serviceId, signal),
   ]);
   const items = scope.items ?? [];
-  const subjectIds = [
-    ...new Set(
-      items.filter((item) => item.scope_type === "SUBJECT").map((item) => item.reference_id),
-    ),
-  ];
   const subjects = await Promise.all(
-    subjectIds.map(async (subjectId) => ({
-      subjectId,
-      check: await getSubjectPublishCheck(subjectId, signal),
-    })),
+    uniqueServiceScope(items, "SUBJECT").map(async (subject): Promise<ScopedReleaseSubject> => {
+      try {
+        const check = await getSubjectPublishCheck(subject.id, signal);
+        if (!Array.isArray(check.blockers) || !Array.isArray(check.warnings)) {
+          return { ...subject, check: null, rows: [] };
+        }
+        return {
+          ...subject,
+          check,
+          rows: buildReleaseChecks({
+            scopeEmpty: false,
+            writeTools: 0,
+            subjects: [{ subjectId: subject.id, check }],
+          }).filter((row) => row.lines.length),
+        };
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        // A service reader may not be able to read every subject; preserve independent results.
+        return { ...subject, check: null, rows: [] };
+      }
+    }),
   );
-  const rows = buildReleaseChecks({
+  const serviceRows = buildReleaseChecks({
     scopeEmpty: items.length === 0,
     writeTools: tools.prebuilt.filter(
       (tool) => tool.enabled && WRITE_TOOL_TYPES.has(tool.tool_type),
     ).length,
+    subjects: [],
+  }).filter((row) => row.lines.length);
+  return {
     subjects,
-  });
-  return { subjectIds, rows, blockers: rows.reduce((sum, row) => sum + row.blockers, 0) };
+    sources: uniqueServiceScope(items, "DATA_SOURCE"),
+    serviceRows,
+    blockers:
+      serviceRows.reduce((sum, row) => sum + row.blockers, 0) +
+      subjects.reduce((sum, subject) => sum + (subject.check?.blockers.length ?? 0), 0),
+    warnings:
+      serviceRows.reduce((sum, row) => sum + row.warnings, 0) +
+      subjects.reduce((sum, subject) => sum + (subject.check?.warnings.length ?? 0), 0),
+    complete: subjects.every((subject) => subject.check !== null),
+  };
 }

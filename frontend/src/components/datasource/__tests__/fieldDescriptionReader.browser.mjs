@@ -40,7 +40,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function fixture(t, mobile, locale = mobile ? "zh" : "en") {
+async function fixture(t, mobile, locale = mobile ? "zh" : "en", clipboardMode = "modern") {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     isMobile: mobile,
@@ -88,6 +88,20 @@ async function fixture(t, mobile, locale = mobile ? "zh" : "en") {
     }
     return route.fulfill({ status: 404, json: {} });
   });
+  if (clipboardMode !== "modern") {
+    await page.addInitScript((mode) => {
+      Object.defineProperty(navigator.clipboard, "writeText", {
+        value: async () => {
+          throw new DOMException("Async clipboard rejected by browser", "NotAllowedError");
+        },
+      });
+      if (mode === "denied") {
+        const original = document.execCommand.bind(document);
+        document.execCommand = (command, ...args) =>
+          command.toLowerCase() === "copy" ? false : original(command, ...args);
+      }
+    }, clipboardMode);
+  }
   const section = mobile ? "governance" : "structure";
   await page.goto(
     new URL(`/datasources/plant/tables?table=inventory&section=${section}`, origin).href,
@@ -192,6 +206,42 @@ test("a blank description has an explicit empty state, while the existing editor
   );
   await page.keyboard.press("Escape");
   await editor.waitFor({ state: "hidden" });
+  assert.deepEqual(reads, [columns]);
+  assert.deepEqual(writes, []);
+});
+
+test("when async clipboard is rejected, the native fallback copies exact text from inside the touch reader", async (t) => {
+  const { page, panel, copy, labels, reads, writes } = await fixture(t, true, "zh", "fallback");
+  await panel.getByRole("button", { name: labels.open, exact: true }).tap();
+  const dialog = page.getByRole("dialog", { name: labels.reader, exact: true });
+  const button = dialog.getByRole("button", {
+    name: copy.common.copyNamed.replace("{name}", copy.column.description),
+    exact: true,
+  });
+  await button.tap();
+  await page.waitForFunction(
+    async (text) => (await navigator.clipboard.readText()) === text,
+    description,
+  );
+  assert.equal(await button.getAttribute("data-copied"), "true");
+  assert.equal(await button.evaluate((element) => document.activeElement === element), true);
+  assert.deepEqual(reads, [columns]);
+  assert.deepEqual(writes, []);
+});
+
+test("when both clipboard methods refuse, the reader remains open and reports the failure", async (t) => {
+  const { page, panel, copy, labels, reads, writes } = await fixture(t, false, "en", "denied");
+  await panel.getByRole("button", { name: labels.open, exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: labels.reader, exact: true });
+  const button = dialog.getByRole("button", {
+    name: copy.common.copyNamed.replace("{name}", copy.column.description),
+    exact: true,
+  });
+  await button.press("Enter");
+  await page.getByText(copy.common.copyFailed, { exact: true }).waitFor();
+  assert.equal(await button.getAttribute("data-copied"), null);
+  assert.equal(await button.evaluate((element) => document.activeElement === element), true);
+  assert.equal(await dialog.isVisible(), true);
   assert.deepEqual(reads, [columns]);
   assert.deepEqual(writes, []);
 });
