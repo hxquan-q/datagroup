@@ -16,7 +16,7 @@ after(() => browser?.close());
 
 async function open(
   t,
-  { width, height, lang = "en", count = 25, fail = false, external = false } = {},
+  { width, height, lang = "en", count = 25, fail = false, external = false, statsRead } = {},
 ) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -81,6 +81,8 @@ async function open(
         json: { data: records.slice(index, index + 10), total: records.length },
       });
     }
+    if (url.pathname === api + "/stats" && statsRead)
+      return interception.fulfill(await statsRead());
     const fixtures = {
       "/v1/auth/me": { id: "tester", name: "Tester" },
       "/v1/system/config": {},
@@ -280,5 +282,109 @@ for (const [width, height] of [
     assert.equal(reads.at(-1).tool_name, "fixture_tool_2");
     const toolbar = list.locator(".data-table-toolbar");
     assert.equal(await toolbar.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+  });
+}
+
+for (const [width, lang] of [
+  [1366, "en"],
+  [390, "zh"],
+]) {
+  test(`statistics distinguish loading, failure, stale totals and genuine zero at ${width}px`, async (t) => {
+    const pending = Promise.withResolvers();
+    t.after(() => pending.resolve());
+    let attempts = 0;
+    const { page, labels, reads } = await open(t, {
+      width,
+      height: width === 390 ? 844 : 768,
+      lang,
+      external: true,
+      statsRead: async () => {
+        attempts++;
+        if (attempts === 1) await pending.promise;
+        if ([1, 3, 6].includes(attempts)) return { status: 503, json: {} };
+        if (attempts === 5) return { status: 403, json: {} };
+        const total = attempts === 4 ? 0 : 17;
+        return {
+          json: {
+            total_calls: total,
+            today_calls: total,
+            success_rate: total ? 100 : 0,
+            avg_duration_ms: total ? 12 : 0,
+            daily_trend: total
+              ? [
+                  {
+                    date: "2026-12-09",
+                    total_calls: total,
+                    success_calls: total,
+                    failed_calls: 0,
+                    success_rate: 100,
+                    avg_duration_ms: 12,
+                  },
+                ]
+              : [],
+            tool_distribution: total
+              ? [
+                  {
+                    tool_name: "inspect_orders",
+                    call_count: total,
+                    success_rate: 100,
+                    percentage: 100,
+                  },
+                ]
+              : [],
+          },
+        };
+      },
+    });
+    const logs = page.getByRole("region", { name: labels.stats.logsTitle, exact: true });
+    await logs.getByText("fixture_tool_1", { exact: true }).waitFor();
+    try {
+      assert.equal(await page.locator(".metric-value").count(), 0);
+      assert.equal(await page.getByText(labels.stats.emptyStats, { exact: true }).count(), 0);
+    } finally {
+      pending.resolve();
+    }
+    const retry = page.getByRole("button", { name: labels.stats.retryStats, exact: true });
+    await retry.waitFor();
+    assert.equal(await page.locator(".metric-value").count(), 0);
+    assert.equal(await page.getByText(labels.stats.emptyStats, { exact: true }).count(), 0);
+    if (width === 390) assert.ok((await retry.boundingBox()).height >= 44);
+    const readsBefore = reads.length;
+    await retry.press("Enter");
+    const total = page.locator(".metric-value").first();
+    await total.waitFor();
+    assert.match(await total.innerText(), /17/);
+    assert.equal(reads.length, readsBefore);
+    await logs.getByRole("button", { name: labels.stats.refresh, exact: true }).click();
+    await page.getByText(labels.stats.staleStats, { exact: true }).waitFor();
+    assert.match(await total.innerText(), /17/);
+    await page
+      .getByText(labels.stats.scopeNote, { exact: true })
+      .evaluate((el) => el.scrollIntoView({ block: "start" }));
+    if (process.env.MCP_STATS_SCREENSHOTS)
+      await page.screenshot({
+        path: process.env.MCP_STATS_SCREENSHOTS + "/usage-" + width + ".png",
+        animations: "disabled",
+      });
+    await retry.press("Enter");
+    await retry.waitFor({ state: "hidden" });
+    assert.match(await total.innerText(), /^0/);
+    assert.equal(await page.getByText(labels.stats.emptyStats, { exact: true }).count(), 2);
+    assert.equal(attempts, 4);
+    await logs.getByRole("button", { name: labels.stats.refresh, exact: true }).click();
+    await page.getByText(labels.stats.statsFailed, { exact: true }).waitFor();
+    assert.equal(await total.count(), 0);
+    assert.equal(await page.getByText(labels.stats.emptyStats, { exact: true }).count(), 0);
+    const transientFailure = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === api + "/stats" && r.status() === 503,
+    );
+    await retry.press("Enter");
+    await transientFailure;
+    await page.getByText(labels.stats.statsFailed, { exact: true }).waitFor();
+    assert.equal(await total.count(), 0);
+    await retry.press("Enter");
+    await total.waitFor();
+    assert.match(await total.innerText(), /17/);
+    assert.equal(attempts, 7);
   });
 }
