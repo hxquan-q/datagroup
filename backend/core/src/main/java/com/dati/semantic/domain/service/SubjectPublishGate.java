@@ -194,7 +194,8 @@ public class SubjectPublishGate {
         }
         for (var validation : validations.publishValidationIssues(List.of(subjectId))) {
             switch (validation.kind()) {
-                case ACCESS_REQUIRED -> blockers.add(new Issue("VALIDATION_ACCESS_REQUIRED", null, validation.message()));
+                case ACCESS_REQUIRED, SOURCE_UNAVAILABLE ->
+                    blockers.add(new Issue("VALIDATION_ACCESS_REQUIRED", null, validation.message()));
                 case FAILED -> blockers.add(new Issue("VALIDATION_FAILED", validation.caseId(), validation.message()));
                 case STALE -> {
                     blockers.add(new Issue("VALIDATION_FAILED", validation.caseId(), validation.message()));
