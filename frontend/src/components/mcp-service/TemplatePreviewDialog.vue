@@ -21,8 +21,8 @@ const emit = defineEmits<{
 
 const booleanChoices = [
   { value: "", label: "mcpService.tool.annotationUnset" },
-  { value: true, label: "mcpService.tool.annotationYes" },
-  { value: false, label: "mcpService.tool.annotationNo" },
+  { value: "true", label: "mcpService.tool.annotationYes" },
+  { value: "false", label: "mcpService.tool.annotationNo" },
 ] as const;
 
 const previewValues = reactive<Record<string, any>>({});
@@ -108,7 +108,8 @@ const resultRef = ref<HTMLElement>();
           >
             <RadioGroup
               v-if="mode === 'SQL' && p.type === 'Boolean'"
-              v-model="previewValues[p.name]"
+              :model-value="String(previewValues[p.name] ?? '')"
+              @update:model-value="previewValues[p.name] = $event === '' ? '' : $event === 'true'"
               :aria-label="p.name"
               orientation="horizontal"
               class="flex flex-wrap items-center gap-x-4"
