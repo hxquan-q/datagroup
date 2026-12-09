@@ -407,6 +407,21 @@ function openValues(column: TableColumnVO) {
     flex-wrap: wrap;
   }
 
+  .panel-title {
+    display: grid;
+    width: 100%;
+    gap: 4px;
+  }
+
+  .panel-title-name {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .panel-actions {
+    flex-wrap: wrap;
+  }
+
   .panel-search {
     width: 100%;
   }
