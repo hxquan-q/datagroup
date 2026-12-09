@@ -124,13 +124,18 @@ async function formGeometry(page) {
   return await page.locator("form.ep-form:visible").evaluate((form) => {
     const items = [...form.querySelectorAll(".ep-form-item")];
     const positions = items.map((item) => {
-      const label = item.querySelector(".ep-form-item__label").getBoundingClientRect();
+      const textLabel = item.querySelector(".ep-form-item__label");
+      const label = textLabel.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(textLabel);
+      const textBottom = text.getBoundingClientRect().bottom;
       const input = item.querySelector(".ep-form-item__content").getBoundingClientRect();
       const row = item.getBoundingClientRect();
       return {
         className: item.className,
         x: Math.round(input.x),
         labelBottom: Math.round(label.bottom),
+        labelTextBottom: Math.round(textBottom),
         contentTop: Math.round(input.top),
         labelRight: Math.round(label.right),
         top: Math.round(row.top),
@@ -184,6 +189,10 @@ for (const width of [1440, 1024, 390])
       assert.equal(box.positions.length, expectedRows);
       assert.equal(box.buttons, 1);
       assert.equal(box.overflow, 0);
+      assert.ok(
+        box.positions.every((row) => row.labelTextBottom <= row.bottom + 1),
+        "wrapped label text stays wholly inside its own row",
+      );
       assert.ok(box.positions.every((row) => row.x === box.positions[0].x));
       assert.ok(
         box.positions.slice(1).every((row, index) => row.top >= box.positions[index].bottom - 1),

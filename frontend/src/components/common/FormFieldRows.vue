@@ -40,6 +40,17 @@ const formItemProps = computed<Pick<FormItemProps, "labelPosition" | "labelWidth
   border-block-start: 1px solid var(--stroke-default);
 }
 
+/* A translated label can wrap; reserve that text's actual height within its own row. */
+.form-field-rows--element-plus :deep(.ep-form-item--label-left .ep-form-item__label) {
+  display: block;
+  block-size: auto;
+  min-block-size: 32px;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  text-align: start;
+}
+
 /* Keep Element Plus' own message in the row's flow, even when the translated error wraps. */
 .form-field-rows--element-plus :deep(.ep-form-item__error) {
   position: static;
