@@ -105,8 +105,8 @@ class McpToolServiceTest {
 
         ToolsResult result = mcpToolService.listTools(TestFixtures.TEST_MCP_SERVICE_ID);
 
-        assertThat(result.prebuilt()).hasSize(12);
-        // Read tools + EXECUTE_SQL default enabled; metadata update tools default disabled
+        assertThat(result.prebuilt()).hasSize(13);
+        // Read tools + EXECUTE_SQL default enabled; object search and metadata update tools default disabled
         assertThat(result.prebuilt())
             .filteredOn(McpPrebuiltToolConfig::isEnabled)
             .extracting(McpPrebuiltToolConfig::getToolType)
@@ -117,7 +117,8 @@ class McpToolServiceTest {
         assertThat(result.prebuilt())
             .filteredOn(cfg -> !cfg.isEnabled())
             .extracting(McpPrebuiltToolConfig::getToolType)
-            .containsExactlyInAnyOrder(McpToolType.UPDATE_TABLE_INFO, McpToolType.UPDATE_COLUMN_INFO, McpToolType.UPSERT_TERM);
+            .containsExactlyInAnyOrder(McpToolType.SEARCH_OBJECTS, McpToolType.UPDATE_TABLE_INFO,
+                McpToolType.UPDATE_COLUMN_INFO, McpToolType.UPSERT_TERM);
     }
 
     @Test
@@ -135,7 +136,7 @@ class McpToolServiceTest {
 
         ToolsResult result = mcpToolService.listTools(TestFixtures.TEST_MCP_SERVICE_ID);
 
-        assertThat(result.prebuilt()).hasSize(12);
+        assertThat(result.prebuilt()).hasSize(13);
         assertThat(result.custom()).hasSize(1);
     }
 
@@ -467,7 +468,7 @@ class McpToolServiceTest {
 
         long result = mcpToolService.countToolsByServiceId(TestFixtures.TEST_MCP_SERVICE_ID);
 
-        assertThat(result).isEqualTo(14L);
+        assertThat(result).isEqualTo(15L);
     }
 
     // ── 全量替换（回滚恢复草稿用）──

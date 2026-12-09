@@ -71,6 +71,22 @@ class McpServiceInstructionsTest {
     }
 
     @Test
+    @DisplayName("points to search_objects for database object definitions before free SQL")
+    void objectSearchStep() {
+        var content = new SnapshotContent();
+        content.setPrebuiltTools(List.of(prebuilt(McpToolType.SEARCH_OBJECTS, true), prebuilt(McpToolType.EXECUTE_SQL, true)));
+
+        String text = instructions.build("Sales", null, content, List.of("search_objects", "execute_sql"), null);
+
+        assertThat(text).startsWith(String.join("\n",
+            "Read-only data service \"Sales\".",
+            "Call order:",
+            "1. Read view, stored procedure, function, trigger, and event definitions with search_objects when a report's logic lives in the database.",
+            "2. Only when no metric fits, write read-only SELECT statements with execute_sql.",
+            "Today is "));
+    }
+
+    @Test
     @DisplayName("keeps the closing punctuation of the service description")
     void keepsDescriptionPunctuation() {
         String text = instructions.build("Sales", " 销售问数（只读）。 ", new SnapshotContent(), List.of(), null);

@@ -85,6 +85,7 @@ Open **MCP Services** in the left navigation and click **New Service**:
      - Semantic retrieval: Metadata Search `search_tables_and_terms`, Table Schema `get_table_schema`, List Tables & Terms `list_tables_and_terms`, Semantic Search `search_semantics`
      - Metric query: Query Metric `query_metric`, Inspect Metric `inspect_metric`
      - SQL execution: Execute SQL `execute_sql`, Execute Query Batch `execute_query_batch`, Get Sample Data `get_sample_data`
+   - **Search Database Objects `search_objects`**: read-only, off by default, MySQL data sources only. Searches tables, views, stored procedures and functions, triggers, and events by name or comment and can return their full CREATE statements, which helps verify how a report procedure computes a figure. Tables and views follow the data scope; every procedure, trigger, and event of a data source in scope is visible, so enable it only when those definitions may be shown to callers;
    - **Metadata Write Tools**: Update Table Metadata `update_table_metadata`, Update Column Metadata `update_column_metadata`, and Upsert Business Term `upsert_business_term` are off by default. Enable them only when agents should write metadata back;
    - **Custom Parameterized Tools**: Write template-driven parameterized SQL using context variables like `{{user_id}}` to prevent unauthorized cross-tenant data access;
 4. **Publish**: Click **Publish**. After editing a published service, click **Publish Changes**. Click **Disable** to stop serving it.

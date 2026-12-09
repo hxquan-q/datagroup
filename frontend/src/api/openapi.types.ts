@@ -2015,7 +2015,7 @@ export interface components {
         };
         UpdateToolRequest: {
             /** @enum {string} */
-            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
             name?: string;
             title?: string;
             description?: string;
@@ -2449,7 +2449,7 @@ export interface components {
         };
         CreateCustomToolRequest: {
             /** @enum {string} */
-            tool_type: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            tool_type: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
             name?: string;
             title?: string;
             description: string;
@@ -2481,6 +2481,32 @@ export interface components {
             description?: string;
             tables?: components["schemas"]["TableDef"][];
         };
+        DbObject: {
+            schema?: string;
+            name?: string;
+            type?: string;
+            comment?: string;
+            parameters?: string;
+            returns?: string;
+            table?: string;
+            timing?: string;
+            schedule?: string;
+            status?: string;
+            ddl?: string;
+            error?: string;
+        };
+        DbObjectSearch: {
+            type: "DbObjectSearch";
+        } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
+            schema?: string;
+            objectType?: string;
+            detailLevel?: string;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            offset?: number;
+            objects?: components["schemas"]["DbObject"][];
+        });
         DimensionDetail: {
             name?: string;
             schema?: string;
@@ -2581,6 +2607,10 @@ export interface components {
             };
             dimensions?: string[];
             execution?: components["schemas"]["SqlExecution"];
+            timeGrain?: string;
+            appliedDefaults?: {
+                [key: string]: string;
+            };
         });
         MetricInfo: {
             metric_id?: string;
@@ -2605,6 +2635,7 @@ export interface components {
             joinRejections?: components["schemas"]["JoinRejection"][];
             availableGrains?: string[];
             filterableFields?: string[];
+            groupableDimensions?: string[];
             example?: components["schemas"]["ExampleCall"];
             ontology?: components["schemas"]["OntologyGraph"];
         });
@@ -2745,7 +2776,7 @@ export interface components {
             success?: boolean;
             /** Format: int64 */
             execution_time_ms?: number;
-            data?: components["schemas"]["BatchExecution"] | components["schemas"]["MetadataUpdateData"] | components["schemas"]["MetricExecution"] | components["schemas"]["MetricInspection"] | components["schemas"]["SampleData"] | components["schemas"]["SearchHit"] | components["schemas"]["SemanticCatalog"] | components["schemas"]["TableListData"] | components["schemas"]["TableMetadata"];
+            data?: components["schemas"]["BatchExecution"] | components["schemas"]["DbObjectSearch"] | components["schemas"]["MetadataUpdateData"] | components["schemas"]["MetricExecution"] | components["schemas"]["MetricInspection"] | components["schemas"]["SampleData"] | components["schemas"]["SearchHit"] | components["schemas"]["SemanticCatalog"] | components["schemas"]["TableListData"] | components["schemas"]["TableMetadata"];
             error?: components["schemas"]["ToolTestError"];
         };
         DetectAnnotationsRequest: {
@@ -2799,9 +2830,9 @@ export interface components {
         RollbackRequest: {
             /** Format: int32 */
             target_version_number: number;
-            release_note?: string;
             /** @description Exact snapshot ID from the history list. Required when multiple snapshots share the requested version number. */
             target_snapshot_id?: string;
+            release_note?: string;
         };
         PublishRequest: {
             release_note?: string;
@@ -3406,7 +3437,7 @@ export interface components {
         McpToolVO: {
             id?: string;
             /** @enum {string} */
-            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
             name?: string;
             title?: string;
             description?: string;

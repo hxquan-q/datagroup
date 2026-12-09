@@ -33,7 +33,8 @@ export type ToolTestData =
   | MetricExecution
   | MetricInspection
   | SampleData
-  | BatchExecution;
+  | BatchExecution
+  | DbObjectSearch;
 
 export interface SemanticCatalog {
   type: "SEMANTIC_CATALOG";
@@ -68,6 +69,35 @@ export interface SampleData {
 export interface BatchExecution {
   type: "BATCH_EXECUTION";
   steps: { sql: string; success: boolean; execution?: SqlExecution; error?: string }[];
+}
+
+/** One page of the database objects of a kind that match a search_objects call in one schema. */
+export interface DbObjectSearch {
+  type: "DB_OBJECT_SEARCH";
+  schema: string;
+  object_type: "table" | "view" | "routine" | "trigger" | "event";
+  detail_level: "names" | "summary" | "full_ddl";
+  /** Every match the service may see; more pages remain while offset + objects.length < total. */
+  total: number;
+  offset: number;
+  objects: DbObject[];
+}
+
+/** Fields beyond schema, name and type follow the detail level and the object kind. */
+export interface DbObject {
+  schema: string;
+  name: string;
+  type: "TABLE" | "VIEW" | "PROCEDURE" | "FUNCTION" | "TRIGGER" | "EVENT";
+  comment?: string;
+  parameters?: string;
+  returns?: string;
+  table?: string;
+  timing?: string;
+  schedule?: string;
+  status?: string;
+  ddl?: string;
+  /** Why ddl is missing at the full_ddl level. */
+  error?: string;
 }
 
 export interface MetricInspection extends MetricJoinPlan {

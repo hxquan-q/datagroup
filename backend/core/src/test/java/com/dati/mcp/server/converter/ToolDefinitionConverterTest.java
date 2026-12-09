@@ -66,6 +66,22 @@ class ToolDefinitionConverterTest {
     }
 
     @Test
+    @DisplayName("an enabled search_objects is published read-only between get_sample_data and execute_query_batch")
+    void searchObjectsPosition() {
+        var content = new McpServiceSnapshot.SnapshotContent();
+        content.setPrebuiltTools(List.of(
+            TestFixtures.createTestPrebuiltToolDraft(McpToolType.EXECUTE_QUERY_BATCH, true, new ToolConfig.ExecuteSqlConfig()),
+            TestFixtures.createTestPrebuiltToolDraft(McpToolType.SEARCH_OBJECTS, true, new ToolConfig.QueryMetricConfig()),
+            TestFixtures.createTestPrebuiltToolDraft(McpToolType.GET_SAMPLE_DATA, true, new ToolConfig.QueryMetricConfig())));
+        List<McpSchema.Tool> tools = converter.convert(content);
+
+        assertEquals(List.of("get_sample_data", "search_objects", "execute_query_batch"),
+            tools.stream().map(McpSchema.Tool::name).toList());
+        assertTrue(tools.get(1).annotations().readOnlyHint());
+        assertEquals(List.of("data_source_id", "object_type"), tools.get(1).inputSchema().get("required"));
+    }
+
+    @Test
     @DisplayName("list_tables_and_terms exposes empty inputSchema, readOnlyHint and fixed position after get_table_info")
     void listTablesPrebuiltSchemaAndAnnotations() {
         var content = new McpServiceSnapshot.SnapshotContent();

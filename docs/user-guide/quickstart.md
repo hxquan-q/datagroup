@@ -85,6 +85,7 @@ Agent 将自动查询 OpenAPI 接口契约，自动校验连接、批量同步�
      - 语义检索：元数据检索 `search_tables_and_terms`、表结构查询 `get_table_schema`、表与术语清单 `list_tables_and_terms`、语义检索 `search_semantics`
      - 指标查询：查询指标 `query_metric`、检查指标 `inspect_metric`
      - SQL 执行：SQL执行 `execute_sql`、批量执行查询 `execute_query_batch`、获取样例数据 `get_sample_data`
+   - **检索数据库对象 `search_objects`**：只读，默认关闭，仅支持 MySQL 数据源。按名称或注释检索表、视图、存储过程与函数、触发器、事件，可返回完整建表或建过程语句，适合在服务内复核报表存储过程的口径。表和视图受数据范围限制；数据范围内数据源的存储过程、触发器和事件全部可见，开启前请确认这些定义可以对调用方公开；
    - **元数据写入工具**：更新表元数据 `update_table_metadata`、更新列元数据 `update_column_metadata`、写入术语 `upsert_business_term` 默认关闭，需要让 Agent 回写元数据时再开启；
    - **自定义参数化工具**：编写基于模板引擎的参数化 SQL，使用 `{{user_id}}` 等上下文变量实现安全防越权查询；
 4. **发布服务**：确认无误后点击 **「发布」**；已发布的服务修改后点击 **「发布变更」**。暂不对外提供时可点击 **「停用」**。

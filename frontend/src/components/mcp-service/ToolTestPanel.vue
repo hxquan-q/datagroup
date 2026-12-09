@@ -116,6 +116,11 @@ const handleTestClick = async () => {
         ref="paramRef"
         :data-sources="dataSources"
       />
+      <SearchObjectsParams
+        v-else-if="tool.tool_type === 'SEARCH_OBJECTS'"
+        ref="paramRef"
+        :data-sources="dataSources"
+      />
       <ParameterizedSqlParams
         v-else-if="tool.tool_type === 'PARAMETERIZED_SQL'"
         :key="parameterKey"
