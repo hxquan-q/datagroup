@@ -239,7 +239,7 @@ for (const config of [{ width: 1440 }, { width: 1024 }, { width: 390, mobile: tr
   });
 }
 
-async function setOption(dialog, label, option) {
+async function openOptions(dialog, label) {
   const control = dialog.getByRole("combobox", { name: label, exact: true });
   const id = await control.getAttribute("id");
   await dialog.page().waitForFunction((key) => {
@@ -249,6 +249,10 @@ async function setOption(dialog, label, option) {
     );
   }, id);
   await control.press("ArrowDown");
+}
+
+async function setOption(dialog, label, option) {
+  await openOptions(dialog, label);
   await dialog.getByRole("option", { name: option }).click();
 }
 
@@ -270,8 +274,7 @@ if (!baseline) {
     await setOption(editor, locale.relation.dimensionColumn, /^id · bigint$/);
     await setOption(editor, locale.relation.factTable, "archive.orders_archive");
     await setOption(editor, locale.relation.factTable, "production.orders");
-    const fact = editor.getByRole("combobox", { name: locale.relation.factColumn, exact: true });
-    await fact.press("ArrowDown");
+    await openOptions(editor, locale.relation.factColumn);
     const field = editor.getByRole("option", { name: "customer_id · bigint", exact: true });
     await field.waitFor();
     await page.waitForTimeout(850);

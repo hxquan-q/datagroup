@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { MCP_OVERVIEW_ANCHORS } from "./mcp-overview-destinations";
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
@@ -190,7 +191,7 @@ async function restore() {
 </script>
 
 <template>
-  <WorkSurface :title="t('mcpService.release.historyTitle')">
+  <WorkSurface :id="MCP_OVERVIEW_ANCHORS.history" :title="t('mcpService.release.historyTitle')">
     <div v-if="loading" v-loading="true" class="min-h-20" />
     <div v-else-if="loadFailed" class="flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-(--ink-secondary)">{{ failure || t("common.loadFailed") }}</p>

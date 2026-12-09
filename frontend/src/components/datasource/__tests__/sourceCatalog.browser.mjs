@@ -166,7 +166,10 @@ for (const config of [{ vw: 1440 }, { vw: 1024, h: 768 }, { vw: 390, h: 844, mob
       await page.keyboard.press("Enter");
       await page.getByRole("menuitem", { name: i18n.common.edit }).waitFor();
       await page.keyboard.press("Escape");
-      assert.equal(await action.evaluate((el) => el === document.activeElement), true);
+      await page.waitForFunction(
+        (el) => el === document.activeElement,
+        await action.elementHandle(),
+      );
       await page.locator(".data-table-pagination").scrollIntoViewIfNeeded();
       await capture(page, "pagination-390");
     }

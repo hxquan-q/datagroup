@@ -167,10 +167,10 @@ test("1440 shell preserves route state and grouped app navigation", async (t) =>
   assert.equal(await datasourceLink.getAttribute("aria-current"), "page");
   await fits(page);
   await go("/subjects/quality/metrics");
-  assert.equal(
-    await nav.getByRole("link", { name: i18n.layout.side.subjects }).getAttribute("aria-current"),
-    "location",
-  );
+  await nav
+    .getByRole("link", { name: i18n.layout.side.subjects })
+    .and(page.locator('[aria-current="location"]'))
+    .waitFor();
   await page.getByRole("heading", { name: metric.name, exact: true }).waitFor();
   await capture(page, "metric-1440");
   await go("/subjects/quality/metrics/fpy");
