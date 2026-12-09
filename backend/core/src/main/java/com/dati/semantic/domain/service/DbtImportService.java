@@ -19,6 +19,9 @@ import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.TableRelationPO;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -47,6 +51,7 @@ public class DbtImportService {
     private final PermissionService permissions;
     private final MetricService metricService;
     private final TableRelationService relationService;
+    private final EntityManager persistence;
 
     public enum Kind { MODEL, METRIC, RELATION }
     public enum Status { BOUND, NEW, UPDATE, CONFLICT, UNBOUND, UNSUPPORTED }
@@ -69,7 +74,7 @@ public class DbtImportService {
     public Applied apply(String subjectId, String yaml, String token, List<String> selectedIds) {
         var drafts = plan(subjectId, yaml);
         if (!preview(subjectId, yaml, drafts).token().equals(token)) {
-            throw invalid("DBT_PREVIEW_STALE");
+            throw stalePreview();
         }
         if (selectedIds == null || selectedIds.isEmpty() || selectedIds.size() > MAX_SELECTION) {
             throw invalid("DBT_INVALID_SELECTION");
@@ -80,6 +85,7 @@ public class DbtImportService {
         if (selected.size() != selectedIds.size() || applicable.size() != selected.size()) {
             throw invalid("DBT_INVALID_SELECTION");
         }
+        lockExpectedRevisions(applicable);
         for (Draft draft : applicable) {
             String existingId = draft.item().existingId();
             if (draft.metric() != null) {
@@ -96,6 +102,34 @@ public class DbtImportService {
             }
         }
         return new Applied(applicable.stream().map(draft -> draft.item().id()).toList());
+    }
+
+    /** Locks selected updates in a fixed order and re-reads their revisions before any selected write. */
+    private void lockExpectedRevisions(List<Draft> applicable) {
+        var updates = applicable.stream()
+            .map(Draft::item)
+            .filter(item -> item.status() == Status.UPDATE)
+            .sorted(Comparator.comparing(Item::kind).thenComparing(Item::existingId))
+            .toList();
+        for (Item item : updates) {
+            try {
+                Integer revision;
+                if (item.kind() == Kind.METRIC) {
+                    var metric = metrics.findById(item.existingId()).orElseThrow(DbtImportService::stalePreview);
+                    persistence.refresh(metric, LockModeType.PESSIMISTIC_WRITE);
+                    revision = metric.getRevision();
+                } else {
+                    var relation = relations.findById(item.existingId()).orElseThrow(DbtImportService::stalePreview);
+                    persistence.refresh(relation, LockModeType.PESSIMISTIC_WRITE);
+                    revision = relation.getRevision();
+                }
+                if (!Objects.equals(revision, item.existingRevision())) {
+                    throw stalePreview();
+                }
+            } catch (EntityNotFoundException e) {
+                throw stalePreview();
+            }
+        }
     }
 
     private List<Draft> plan(String subjectId, String yaml) {
@@ -124,6 +158,10 @@ public class DbtImportService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static DatiException stalePreview() {
+        return invalid("DBT_PREVIEW_STALE");
     }
 
     static DatiException invalid(String reason) {
