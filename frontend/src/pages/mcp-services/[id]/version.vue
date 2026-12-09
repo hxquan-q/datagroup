@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -18,6 +18,10 @@ import { mcpReleaseKeys, subjectKeys, workbenchKeys } from "~/api/query-keys";
 import { runSubjectValidations, type ValidationRunSummary } from "~/api/validation-case";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { useRelativeDay } from "~/composables/datetime";
+import {
+  MCP_OVERVIEW_ANCHORS,
+  focusMcpOverviewDestination,
+} from "~/components/mcp-service/mcp-overview-destinations";
 import {
   buildDraftChanges,
   loadServiceReleaseCheck,
@@ -38,6 +42,14 @@ const emit = defineEmits<{ refresh: [] }>();
 
 const { t } = useI18n();
 const route = useRoute();
+watch(
+  () => route.hash,
+  async (hash) => {
+    await nextTick();
+    focusMcpOverviewDestination(hash, ["check", "history"]);
+  },
+  { immediate: true, flush: "post" },
+);
 const relativeDay = useRelativeDay();
 const queryClient = useQueryClient();
 const servicePath = computed(() => `/mcp-services/${encodeURIComponent(props.serviceId)}`);
@@ -340,6 +352,7 @@ const statusTone = computed<StatusTone>(() =>
     </WorkSurface>
 
     <WorkSurface
+      :id="MCP_OVERVIEW_ANCHORS.check"
       :title="t('mcpService.release.checkTitle')"
       :description="t('mcpService.release.checkSubtitle')"
     >
@@ -413,7 +426,7 @@ const statusTone = computed<StatusTone>(() =>
       </div>
     </WorkSurface>
 
-    <WorkSurface :title="t('mcpService.release.historyTitle')">
+    <WorkSurface :id="MCP_OVERVIEW_ANCHORS.history" :title="t('mcpService.release.historyTitle')">
       <div v-if="snapshots.isPending.value" v-loading="true" class="surface-placeholder" />
       <p v-else-if="snapshots.isError.value" class="surface-empty">
         {{ t("common.loadFailed") }}

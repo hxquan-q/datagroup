@@ -1337,6 +1337,25 @@ export default {
       draft: "Draft",
       endpoint: "Endpoint",
     },
+    overviewGuide: {
+      title: "Next step",
+      loading: "Checking the service details…",
+      unconfirmed:
+        "The service status could not be confirmed. No next step is suggested from this overview.",
+      draft:
+        "This service is not live yet. Review the saved draft release check; opening it does not run checks or publish.",
+      published:
+        "A release is active. Open its client setup, or review the draft and previous versions separately.",
+      publishedUnconfirmed:
+        "The service is marked published, but a live version or endpoint could not be confirmed. Review its release details before connecting.",
+      disabled:
+        "External access is disabled. You can review published history or check the draft without enabling the service.",
+      diffUnknown:
+        "Draft changes could not be read. That is not a release result and does not mean there are no changes.",
+      connection: "View client setup",
+      check: "Review release check",
+      history: "View version history",
+    },
     overview: {
       draftChanges: "Draft changes",
       promptCount: "Prompts",

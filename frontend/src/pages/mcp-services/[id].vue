@@ -4,11 +4,11 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { ChevronRight, Power, PowerOff } from "@lucide/vue";
+import { Power, PowerOff } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
 import {
@@ -21,6 +21,12 @@ import { notifyError } from "~/api/http";
 import { listPrompts } from "~/api/mcp-prompt";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
+import McpOverviewGuide from "~/components/mcp-service/McpOverviewGuide.vue";
+import {
+  MCP_OVERVIEW_ANCHORS,
+  focusMcpOverviewDestination,
+  type McpOverviewRead,
+} from "~/components/mcp-service/mcp-overview-destinations";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { useRecordVisit } from "~/composables/useRecentVisits";
 import { countDraftChanges } from "~/composables/useSubjectWorkbench";
@@ -44,9 +50,13 @@ const canReadAudit = computed(
 );
 
 const serviceId = route.params.id;
-const loading = ref(false);
+const loading = ref(true);
+const serviceReadFailed = ref(false);
 const service = ref<McpServiceVO | null>(null);
 useRecordVisit("mcp-service", serviceId, () => service.value?.name);
+const overviewRead = computed<McpOverviewRead>(() =>
+  loading.value ? "loading" : serviceReadFailed.value || !service.value ? "failed" : "ready",
+);
 const diff = ref<McpServiceDiffVO | null>(null);
 /** The last diff request failed; the release tab shows that instead of waiting. */
 const diffFailed = ref(false);
@@ -156,13 +166,13 @@ const overviewFacts = computed<InfoListItem[]>(() => [
   },
 ]);
 
-const versionPath = computed(() => `/mcp-services/${encodeURIComponent(serviceId)}/version`);
-
 const loadService = async () => {
   try {
     loading.value = true;
+    serviceReadFailed.value = false;
     service.value = await getMcpService(serviceId);
   } catch (error) {
+    serviceReadFailed.value = true;
     notifyError(error, t("common.loadFailed"));
   } finally {
     loading.value = false;
@@ -239,6 +249,15 @@ const handleEnable = async () => {
   }
 };
 
+watch(
+  () => [segment.value, route.hash, overviewRead.value],
+  async () => {
+    if (segment.value !== "overview" || overviewRead.value !== "ready") return;
+    await nextTick();
+    focusMcpOverviewDestination(route.hash, ["connection"]);
+  },
+  { immediate: true, flush: "post" },
+);
 onMounted(refreshAll);
 </script>
 
@@ -287,27 +306,34 @@ onMounted(refreshAll);
     <div class="section-layout">
       <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
       <div class="detail-page-content min-w-0 pb-2">
+        <McpOverviewGuide
+          v-if="segment === 'overview'"
+          :service-id="serviceId"
+          :service="service"
+          :read="overviewRead"
+          :diff-failed="diffFailed"
+          :query="route.query"
+        />
         <WorkspaceColumns
           v-if="segment === 'overview'"
           :columns="['minmax(0, 1fr)', 'minmax(0, 1fr)']"
           :collapse="1024"
         >
-          <WorkSurface :title="t('mcpService.serviceInfo')">
+          <WorkSurface v-if="overviewRead === 'ready'" :title="t('mcpService.serviceInfo')">
             <InfoList :items="overviewFacts">
               <template #status>
                 <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
                   {{ statusLabel(service.status) }}
                 </StatusBadge>
               </template>
-              <template #draft>
-                <RouterLink :to="versionPath" class="overview-link">
-                  {{ draftText }}
-                  <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
-                </RouterLink>
-              </template>
+              <template #draft>{{ draftText }}</template>
             </InfoList>
           </WorkSurface>
-          <McpAccessConfigCard :service="service" />
+          <McpAccessConfigCard
+            v-if="overviewRead === 'ready'"
+            :id="MCP_OVERVIEW_ANCHORS.connection"
+            :service="service"
+          />
         </WorkspaceColumns>
 
         <div v-else :class="{ 'scope-panel': segment === 'playground' }">
@@ -331,18 +357,6 @@ onMounted(refreshAll);
 .mcp-detail-page {
   width: min(var(--xiaoai-page-max), 100%);
   margin: 0 auto;
-}
-
-.overview-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--brand-link);
-  text-decoration: none;
-}
-
-.overview-link:hover {
-  text-decoration: underline;
 }
 
 @media (width < 768px) {

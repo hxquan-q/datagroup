@@ -1292,6 +1292,20 @@ export default {
       draft: "草稿",
       endpoint: "接口",
     },
+    overviewGuide: {
+      title: "下一步",
+      loading: "正在确认服务详情…",
+      unconfirmed: "暂时无法确认服务状态。总览不提供下一步建议。",
+      draft: "服务尚未上线。可以查看已保存草稿的发布检查；打开页面不会执行检查或发布。",
+      published: "已有生效版本。可查看客户端配置，也可单独查看草稿预检与历史版本。",
+      publishedUnconfirmed:
+        "服务标记为已发布，但暂未确认生效版本号或接入端点。接入前请先查看发布详情。",
+      disabled: "外部接入已停用。可以查看已发布历史或草稿预检，不会启用服务。",
+      diffUnknown: "草稿变更未能读取。这不是发布结果，也不代表没有变更。",
+      connection: "查看客户端配置",
+      check: "查看发布预检",
+      history: "查看版本历史",
+    },
     overview: {
       draftChanges: "草稿变更",
       promptCount: "Prompt 数",
