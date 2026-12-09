@@ -36,7 +36,9 @@ watch(
 );
 
 const doPreview = async () => {
-  const hasValue = Object.values(previewValues).some((v) => v !== "" && v !== null);
+  const hasValue = Object.values(previewValues).some(
+    (v) => v !== "" && v !== null && (props.mode === "TEXT" || v !== undefined),
+  );
   if (!hasValue && (props.mode === "SQL" || props.parameters.length > 0)) {
     ElMessage.warning(t("mcpService.tool.previewEmptyValues"));
     return;

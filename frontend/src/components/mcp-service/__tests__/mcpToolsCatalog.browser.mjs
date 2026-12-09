@@ -681,16 +681,17 @@ for (const mobile of [false, true]) {
       mobile,
       width: mobile ? 390 : 1366,
       height: mobile ? 844 : 768,
-      suffix: "/tools/" + boardTool.id,
-      replies: [
-        {
-          data: {
-            prebuilt: [],
-            custom: [{ ...boardTool, config: { sql_template: template, parameters } }],
-          },
-        },
-      ],
     });
+    await page.route("**/v1" + base + "/tools", (route) => {
+      assert.equal(route.request().method(), "GET");
+      return route.fulfill({
+        json: {
+          prebuilt: [],
+          custom: [{ ...boardTool, config: { sql_template: template, parameters } }],
+        },
+      });
+    });
+    await page.goto(new URL(base + "/tools/" + boardTool.id, origin).href);
     const requests = [];
     await page.route("**/v1/template/preview", (route) => {
       assert.equal(route.request().method(), "POST");
@@ -724,7 +725,14 @@ for (const mobile of [false, true]) {
         values: { active, quantity: "0", note: null },
       });
     }
+    await dialog.getByRole("spinbutton").fill("");
+    await run.click();
+    await page.getByText(labels.previewEmptyValues, { exact: true }).waitFor();
     assert.equal(requests.length, states.length);
+    await group.getByRole("radio", { name: labels.annotationNo, exact: true }).press("Space");
+    await run.click();
+    await dialog.locator("pre").getByText("Fixture preview 5", { exact: true }).waitFor();
+    assert.deepEqual(requests.at(-1).values, { active: false, quantity: null, note: null });
     assert.deepEqual(effects.writes, []);
     assert.deepEqual(effects.protocol, []);
     assert.deepEqual(effects.errors, []);
