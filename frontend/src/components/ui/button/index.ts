@@ -3,10 +3,10 @@ import { cva } from "class-variance-authority"
 
 export { default as Button } from "./Button.vue"
 
-// Console buttons: pill, no shadow, 30px / 26px on desktop and 32px / 24px on touch screens,
+// Console buttons: compact corners, no shadow, 30px / 26px on desktop and 32px / 24px on touch screens,
 // matching the Element Plus overrides in styles/index.scss.
 export const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-transparent font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border border-transparent font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -30,7 +30,7 @@ export const buttonVariants = cva(
       },
     },
     compoundVariants: [
-      // Link actions sit inline with text: no pill box, no padding.
+      // Link actions sit inline with text: no control frame, no padding.
       { variant: ["link", "link-destructive"], class: "h-auto border-0 px-0 md:h-auto" },
     ],
     defaultVariants: {

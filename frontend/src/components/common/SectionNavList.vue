@@ -144,8 +144,10 @@ watch(
 }
 
 .section-nav-link[aria-current="page"] {
-  background: var(--surface-subtle);
-  color: var(--ink-primary);
+  background: var(--brand-soft);
+  color: var(--brand-link);
+  border-inline-start: 3px solid var(--brand-link);
+  padding-inline-start: 5px;
   font-weight: 600;
 }
 

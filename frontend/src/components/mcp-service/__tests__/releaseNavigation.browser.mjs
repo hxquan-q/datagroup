@@ -130,7 +130,10 @@ for (const mobile of [false, true]) {
     const sections = page.getByRole("navigation", { name: mcp.sectionsLabel });
     if (mobile && !beforeChanges) {
       await sections.getByRole("button").press("Enter");
-      await page.getByRole("menuitem", { name: mcp.tab.version, exact: true }).press("Enter");
+      await page
+        .getByRole("dialog")
+        .getByRole("link", { name: mcp.tab.version, exact: true })
+        .press("Enter");
     } else {
       await sections.getByRole("link", { name: mcp.tab.version, exact: true }).press("Enter");
     }

@@ -183,7 +183,7 @@ function setLanguage(value: AppLang) {
   flex: 0 0 auto;
   align-items: center;
   border-block-end: 1px solid var(--stroke-default);
-  background: var(--surface-default);
+  background: var(--xiaoai-header-bg);
 }
 .header-brand-region {
   display: flex;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RovingFocusGroup, RovingFocusItem } from "reka-ui";
 import { useMediaQuery, useResizeObserver } from "@vueuse/core";
 import { onMounted, ref, watch } from "vue";
 import { getTabScrollLayout } from "~/utils/segmented-tab-scroll";
@@ -9,7 +10,9 @@ export interface SegmentedTabItem {
   badge?: number | string;
 }
 
-/** A pill switch for toolbars and in-panel views; page sections use SectionNav. */
+defineOptions({ inheritAttrs: false });
+
+/** A section switch for toolbars and in-panel views; page sections use SectionNav. */
 const props = defineProps<{ tabs: SegmentedTabItem[] }>();
 
 const activeKey = defineModel<string>({ required: true });
@@ -48,44 +51,33 @@ function revealActiveTab() {
 onMounted(revealActiveTab);
 watch([activeKey, () => props.tabs, phone], revealActiveTab, { flush: "post" });
 useResizeObserver(tablist, revealActiveTab);
-
-function handleKeydown(event: KeyboardEvent, index: number) {
-  let nextIndex: number | null = null;
-
-  if (event.key === "ArrowRight") nextIndex = (index + 1) % props.tabs.length;
-  if (event.key === "ArrowLeft") nextIndex = (index - 1 + props.tabs.length) % props.tabs.length;
-  if (event.key === "Home") nextIndex = 0;
-  if (event.key === "End") nextIndex = props.tabs.length - 1;
-  if (nextIndex === null || !props.tabs[nextIndex]) return;
-
-  event.preventDefault();
-  activeKey.value = props.tabs[nextIndex].key;
-
-  const tablist = (event.currentTarget as HTMLElement).closest('[role="tablist"]');
-  tablist
-    ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-    [nextIndex]?.focus({ preventScroll: true });
-}
 </script>
 
 <template>
-  <div ref="tablist" class="segmented-tabs" role="tablist">
-    <button
-      v-for="(tab, index) in tabs"
-      :key="tab.key"
-      type="button"
-      role="tab"
-      :aria-selected="activeKey === tab.key"
-      :tabindex="activeKey === tab.key ? 0 : -1"
-      class="segmented-tab"
-      :class="{ 'is-active': activeKey === tab.key }"
-      @click="activeKey = tab.key"
-      @keydown="handleKeydown($event, index)"
-    >
-      <span>{{ tab.label }}</span>
-      <span v-if="tab.badge !== undefined" class="segmented-tab-badge">{{ tab.badge }}</span>
-    </button>
-  </div>
+  <RovingFocusGroup as-child orientation="horizontal" :loop="true" :current-tab-stop-id="activeKey">
+    <div ref="tablist" v-bind="$attrs" class="segmented-tabs" role="tablist">
+      <RovingFocusItem
+        v-for="tab in tabs"
+        :key="tab.key"
+        as-child
+        :tab-stop-id="tab.key"
+        :active="activeKey === tab.key"
+      >
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="activeKey === tab.key"
+          class="segmented-tab"
+          :class="{ 'is-active': activeKey === tab.key }"
+          @focus="activeKey = tab.key"
+          @click="activeKey = tab.key"
+        >
+          <span>{{ tab.label }}</span>
+          <span v-if="tab.badge !== undefined" class="segmented-tab-badge">{{ tab.badge }}</span>
+        </button>
+      </RovingFocusItem>
+    </div>
+  </RovingFocusGroup>
 </template>
 
 <style scoped>
@@ -96,10 +88,9 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   min-width: 0;
   flex-wrap: nowrap;
   gap: 2px;
-  padding: 3px;
+  padding: 0 3px;
   overflow-x: auto;
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
+  border-block-end: 1px solid var(--stroke-default);
   scrollbar-width: none;
 }
 
@@ -121,7 +112,7 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   white-space: nowrap;
   min-height: 30px;
   padding: 0 14px;
-  border-radius: var(--radius-pill);
+  border-block-end: 2px solid transparent;
   transition:
     color var(--xiaoai-motion),
     background-color var(--xiaoai-motion),
@@ -133,14 +124,14 @@ function handleKeydown(event: KeyboardEvent, index: number) {
 }
 
 .segmented-tab.is-active {
-  background: var(--surface-default);
-  color: var(--ink-primary);
-  box-shadow: var(--shadow-segment);
+  border-block-end-color: var(--brand-link);
+  color: var(--brand-link);
+  font-weight: 600;
 }
 
 .segmented-tab:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .segmented-tab-badge {
@@ -170,7 +161,7 @@ function handleKeydown(event: KeyboardEvent, index: number) {
   }
 
   .segmented-tab {
-    min-height: 40px;
+    min-height: 44px;
     padding-inline: 12px;
     scroll-snap-align: start;
   }

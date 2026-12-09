@@ -45,7 +45,7 @@
   --destructive-foreground: var(--status-on-solid);
   --border: var(--ep-border-color);
   --input: var(--ep-border-color);
-  --ring: var(--ep-color-primary);
+  --ring: var(--focus-ring);
 }
 
 @theme inline {

@@ -134,9 +134,12 @@ defineExpose({ compact, focusList, focusDetail });
   min-block-size: 0;
   block-size: 100%;
   flex: 1 1 0;
-  grid-template-columns: minmax(11rem, 16rem) minmax(0, 1fr);
+  grid-template-columns: var(--object-list-track) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: 12px;
+  overflow: clip;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-panel);
+  background: var(--surface-default);
 }
 
 .master-detail--compact {
@@ -152,9 +155,10 @@ defineExpose({ compact, focusList, focusDetail });
     "body" minmax(0, 1fr)
     "foot" auto / minmax(0, 1fr);
   overflow: clip;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-panel);
-  background: var(--surface-default);
+}
+
+.master-detail:not(.master-detail--compact) [data-master-detail-pane="list"] {
+  border-inline-end: 1px solid var(--stroke-default);
 }
 
 .master-detail-header,

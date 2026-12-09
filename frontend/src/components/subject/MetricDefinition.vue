@@ -34,8 +34,7 @@ const mapping = computed<InfoListItem[]>(() => {
   const { fact_schema, fact_table_name, time_field, time_zone, grain } = props.metric;
   const factTable = [fact_schema, fact_table_name].filter(Boolean).join(".");
   const timeField = time_field ? [time_field, time_zone].filter(Boolean).join(" · ") : "";
-  // Empty values show the shared placeholder in body type, matching the other rows.
-  return [
+  const rows: InfoListItem[] = [
     {
       key: "factTable",
       label: t("metric.factTable"),
@@ -50,6 +49,7 @@ const mapping = computed<InfoListItem[]>(() => {
     },
     { key: "grain", label: t("metric.grain"), value: grain },
   ];
+  return rows.filter((row) => row.value != null && row.value !== "");
 });
 
 const dimensions = computed(() => metricDimensionRows(props.metric));
@@ -65,9 +65,9 @@ const dimensions = computed(() => metricDimensionRows(props.metric));
       </p>
     </div>
 
-    <div class="definition-section">
+    <div v-if="mapping.length" class="definition-section">
       <h3>{{ t("subjectWorkspace.metrics.mapping") }}</h3>
-      <InfoList :items="mapping" />
+      <InfoList layout="inline" :items="mapping" />
     </div>
 
     <div class="definition-section">

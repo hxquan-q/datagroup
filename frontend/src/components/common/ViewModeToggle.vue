@@ -45,7 +45,7 @@ const { t } = useI18n();
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface-subtle);
 }
 
@@ -56,7 +56,7 @@ const { t } = useI18n();
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ink-secondary);
   cursor: pointer;
@@ -71,9 +71,8 @@ const { t } = useI18n();
 }
 
 .view-toggle-btn.active {
-  background: var(--surface-default);
-  box-shadow: var(--shadow-segment);
-  color: var(--ink-primary);
+  background: var(--brand-soft);
+  color: var(--brand-link);
 }
 
 .view-toggle-btn:focus-visible {

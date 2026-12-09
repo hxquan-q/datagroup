@@ -81,7 +81,7 @@ body {
 
 .ep-button,
 .el-button {
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   font-weight: 500;
   transition: all var(--xiaoai-motion);
 }
@@ -264,7 +264,7 @@ code {
 .ep-tag,
 .el-tag {
   border-color: transparent;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--ep-fill-color-light);
   color: var(--ep-text-color-regular);
   font-weight: 500;
@@ -327,7 +327,7 @@ code {
 .semantic-overflow-button {
   height: 22px;
   padding: 0 7px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--ep-fill-color-light);
   color: var(--ep-text-color-regular);
   font-size: var(--font-size-support);
@@ -525,8 +525,13 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   }
 }
 
+/* Object headings share the same hierarchy across catalogs, editors and conversations. */
+:where(h1, h2, h3) {
+  color: var(--ink-heading);
+}
+
 /* ============ Cards, Surfaces and Summary Tables ============ */
-/* Collection pages: white object cards with a 24px radius and the card shadow. */
+/* Collection pages: flat object cards separated by a hairline. */
 .object-card {
   display: flex;
   min-width: 0;
@@ -552,14 +557,10 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   color: inherit;
   cursor: pointer;
   text-decoration: none;
-  transition:
-    transform var(--xiaoai-motion),
-    box-shadow var(--xiaoai-motion),
-    border-color var(--xiaoai-motion);
+  transition: border-color var(--xiaoai-motion);
 
   &:hover {
-    transform: translateY(-4px);
-    border-color: var(--stroke-strong);
+    border-color: var(--brand-link);
     box-shadow: var(--shadow-card-hover);
   }
 
@@ -587,7 +588,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   display: grid;
   padding: 4px;
   place-items: center;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   color: var(--ink-muted);
   transition:
     transform var(--xiaoai-motion),
@@ -669,7 +670,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   gap: 16px;
   padding: 24px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-panel);
   background: var(--surface-default);
 }
 

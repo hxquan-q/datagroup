@@ -2,7 +2,7 @@
 
 > **Project**: XIAOAI — Intelligent Data Q&A Platform
 > **Stack**: Vue 3 + TypeScript + Element Plus + TailwindCSS 4
-> **Visual direction**: enterprise data console — Apple-style surfaces on an SAP-style object skeleton
+> **Visual direction**: enterprise data console — SAP-style application frame with white working surfaces and compact object navigation
 
 XIAOAI is a professional data product, not a marketing site. Use a cool gray canvas, white surfaces, visible hierarchy, and one blue brand color. Light mode has no black blocks.
 
@@ -63,10 +63,10 @@ Light-mode values:
 
 | Role | Value |
 |---|---|
-| Canvas / card | `#f5f5f7` / `#ffffff` |
-| Text primary / secondary / muted | `#1d1d1f` / `#6e6e73` / `#86868b` |
-| Hairline / strong stroke | `#e8e8ed` / `#d2d2d7` |
-| Blue fill / link | `#0071e3` / `#0066cc` |
+| Navigation chrome / canvas | `#f5f6f7` / `#ffffff` |
+| Text primary / secondary / muted | `#223548` / `#475e75` / `#546a7f` |
+| Hairline / strong stroke | `#d9dfe5` / `#a9b5c1` |
+| Blue fill / link | `#0057d2` / `#0057d2` |
 | Status dots | `#34c759` / `#ff9500` / `#ff3b30` |
 
 ### 3.2 Element Plus tokens
@@ -83,9 +83,9 @@ Light-mode values:
 
 Rules:
 
-- Primary actions use `--ep-color-primary`; never introduce page-specific primary colors. One filled pill primary button per screen.
-- Links use `--brand-link`: `#0071e3` text on the `#f5f5f7` canvas is only 4.31:1.
-- `--ink-muted` is 3.62:1 on white; use it only for non-essential text such as placeholders and timestamps. Required secondary text uses `--ink-secondary`.
+- Primary actions use `--ep-color-primary`; never introduce page-specific primary colors. One filled primary button per screen.
+- Links, focus indicators and selected tabs use the theme-specific interaction blue.
+- Use `--ink-muted` for non-essential text such as placeholders and timestamps. Required secondary text uses `--ink-secondary`.
 - Vivid status colors appear only as small dots; status text uses the AA `--status-*` / `--ep-color-*` tokens.
 - Destructive actions use `--ep-color-danger` and require confirmation.
 - Status must not depend on color alone; pair color with a label or icon.
@@ -134,8 +134,8 @@ Spacing uses the Tailwind 4px scale. Typical values:
 
 Shape and elevation:
 
-- Three radii only: `--radius-pill` (999px) for buttons, chips and search fields; `--radius-card` (24px) for object cards; `--radius-control` / `--radius-panel` (12px) for work surfaces, inputs, tables and dialogs. In Tailwind `rounded-sm` maps to `--radius-control`, `rounded-md` / `rounded-lg` to `--radius-panel` and `rounded-xl` to `--radius-card`; ESLint rejects `rounded-2xl` and larger, which fall outside the scale.
-- Collection pages (home, service cards, subject and data source cards) use object cards: white, 24px radius, `--shadow-card`, `--shadow-card-hover` on hover.
+- Use 8px for controls, 12px for object cards, work surfaces and dialogs, and fully round ends for status dots and compact badges. In Tailwind `rounded-sm` maps to `--radius-control`, `rounded-md` / `rounded-lg` to `--radius-panel` and `rounded-xl` to `--radius-card`; ESLint rejects `rounded-2xl` and larger, which fall outside the scale.
+- Collection pages (home, service cards, subject and data source cards) use object cards: white, 12px radius and a single outline. Interactive cards highlight the border on hover.
 - Work pages (detail, editor, tree-and-table) use one work surface: 12px radius, 1px hairline, no shadow. Do not nest cards inside it.
 - Overlays use `--shadow-overlay`. Do not use Tailwind `shadow-*` utilities or literal shadows.
 - `components/ui` overlays take their z-index from Element Plus's counter when they open (`useOverlayZIndex` in `lib/overlay.ts`), so mixed Reka and Element Plus stacks layer in opening order. Do not give them `z-*` classes. Inside a Reka dialog, sheet or popover, Element Plus popper controls (date picker, cascader, tree select) need `:teleported="false"`: a teleported panel lands outside the Reka focus trap and, under a modal, cannot take clicks. Keep such controls out of scrolling containers there, which would clip the panel.
@@ -165,7 +165,7 @@ Shape and elevation:
 The home page is a governance workbench that answers "what needs me now" from live APIs. It is not a landing page and shows no product pitch or capability cards.
 
 1. Heading: `工作台` title, `HeaderFacts size="large"` with data source, subject and published service counts, and the last update time with a round refresh button on the right. No primary button.
-2. Four object cards on a `2fr / 1fr` `WorkspaceColumns` (one column below 1024px): **Needs attention** (metadata sync failures, failing or stale validations, other publish blockers, unpublished services and draft changes; a pill switch in the card's actions filters to objects the user created), **Recent releases**, **Service runtime · today** and **Recent visits** (per user, in `localStorage`).
+2. Four object cards on a `2fr / 1fr` `WorkspaceColumns` (one column below 1024px): **Needs attention** (metadata sync failures, failing or stale validations, other publish blockers, unpublished services and draft changes; a tab switch in the card's actions filters to objects the user created), **Recent releases**, **Service runtime · today** and **Recent visits** (per user, in `localStorage`).
 3. Attention rows are links: status dot, title, one-line detail with the object name, and a blue action with a chevron that opens the tab where the problem is fixed. Danger sorts before warning before setup hints.
 4. Card tables use `.summary-table`: `12px` headers on a hairline, `44px` rows, numbers right-aligned in tabular figures.
 
@@ -185,7 +185,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 - Start with a flat breadcrumb/title/action header directly on the canvas. Do not wrap it in a card.
 - MCP service, subject and settings routes mount `WorkspaceShell`: `#header` or `catalogTitle` reuses the existing heading, `#navigation` supplies authorized links, and the default slot gives the active section its one body. When the resource is unavailable, set `ready=false` and render `#state` without a navigation or phantom scrollbar.
 - Sections are links in a grouped `SectionNav` (11rem column) beside the content inside `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. On desktop the full list sits beside the body and its frame reaches the viewport bottom; overflowing links have their own contained list scroll only. Below 768px opening navigation displays the same plain links in a full-height sheet. The workspace header and navigation do not move with `[data-section-scroll]`.
-- `SegmentedTabs` is for in-panel switches: a gray pill track with a white active thumb (`--shadow-segment`); it supports arrow-key navigation.
+- `SegmentedTabs` is for in-panel switches: use the shared blue underline and Reka UI roving focus for arrow-key navigation.
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
 - MCP service detail sections: 概览; 服务配置 (基本信息, 数据范围, Tools, Prompts); 发布与运行 (验证调试, 发布与版本, 运行观测, 调用审计). `/mcp-services/:id` opens 概览. Publishing, release check and rollback live only on 发布与版本, which also owns the page's single primary button; enable/disable (`Power`/`PowerOff`) live in 基本信息 under service availability. Tool tests use `Play`.
@@ -241,7 +241,7 @@ Use this layout where users pick one object from a large hierarchy and work on i
 
 - The tree is an object picker inside the page's single content surface, not a second sidebar (§6.5). It groups tables by schema, filters by name, comment and alias, virtualizes rows, and supports Arrow, Home, End, Enter and Space through `aria-activedescendant`. Below 768px it becomes a native select.
 - The workbench is one surface: `12px` radius, 1px border, no shadow. Tree column `300px`, content inset `24px`.
-- Right panel title `17px` monospace; field rows `40px`. The right panel's title, search field, table header and first column share one left edge. Search fields and the section switch are pill-shaped, and header buttons use `round`.
+- Right panel title `17px` monospace; field rows `40px`. The right panel's title, search field, table header and first column share one left edge. Search fields and header controls share the control radius. Section switches use the shared underline.
 - Reuse `DatasourceTableTree` for a two-level picker loaded at once. Use `el-tree` for lazy loading, checkboxes or drag; `el-tree-v2` for thousands of nodes loaded at once.
 - The section switch (structure, governance, value matching) is a segmented control inside the right panel, not a second tab rail.
 - Columns the API cannot fill yet (nullable, semantic mapping, referenced by) stay hidden rather than showing placeholders.
@@ -256,7 +256,7 @@ Use this layout where users pick one object from a large hierarchy and work on i
 ## 8. Dark Mode
 
 - Test every page in light and dark mode.
-- Dark mode uses a near-black neutral canvas (`#0e0e10`), `#1a1a1c` surfaces, the same `#0071e3` fill and a brighter `#4ca6ff` link color.
+- Dark mode uses a near-black neutral canvas (`#161b22`), `#1a1a1c` surfaces, a `#0071e3` fill and a brighter `#4ca6ff` link color.
 - Avoid pure black cards and overly bright saturated backgrounds.
 - Verify foreground contrast on primary actions. Use elevation only for overlays in both themes.
 

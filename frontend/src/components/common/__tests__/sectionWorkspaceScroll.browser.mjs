@@ -506,3 +506,42 @@ if (!baseline) {
     });
   }
 }
+
+test("concepts use the available desktop height with separate list and detail scrolling", async (t) => {
+  const { page, open, content, check } = await fixture(t, { width: 1366, height: 768 });
+  const concepts = Array.from({ length: 35 }, (_, i) => ({
+    id: "concept-" + i,
+    code: "repair_" + i,
+    name: "Equipment repair " + i,
+    definition: "Maintenance record details.\n".repeat(45),
+    synonyms: [],
+    table_id: "repairs",
+    primary_key_column: "id",
+  }));
+  await page.route("**/v1/subjects/quality/concepts?**", (r) =>
+    r.fulfill({ json: paged(concepts) }),
+  );
+  for (const resource of ["relations", "concept-relations"]) {
+    await page.route("**/v1/subjects/quality/" + resource + "?**", (r) =>
+      r.fulfill({ json: paged() }),
+    );
+  }
+  await page.route("**/tables/repairs/relation-columns", (r) => r.fulfill({ json: [] }));
+  await open("/subjects/quality/concepts");
+  const catalog = page.locator(".concept-items");
+  await catalog.getByRole("button").first().waitFor();
+  const detail = page.locator(".concept-description");
+  const measurements = await page.evaluate(() => {
+    const end = (selector) => document.querySelector(selector).getBoundingClientRect().bottom;
+    return [end(".concept-panes nav"), end(".concept-description"), end("[data-section-scroll]")];
+  });
+  assert.ok(Math.abs(measurements[0] - measurements[1]) <= 1);
+  assert.ok(Math.abs(measurements[1] - measurements[2]) < 16);
+  await catalog.evaluate((el) => (el.scrollTop = 100));
+  assert.ok((await scrollOf(catalog)) > 0);
+  assert.equal(await scrollOf(detail), 0);
+  await detail.evaluate((el) => (el.scrollTop = 120));
+  assert.ok((await scrollOf(detail)) > 0);
+  assert.equal(await scrollOf(content), 0);
+  check();
+});

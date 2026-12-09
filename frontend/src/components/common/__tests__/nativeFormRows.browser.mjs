@@ -295,7 +295,15 @@ for (const width of [1440, 390])
       "Tab stays in the local form after cancelling the scope change",
     );
 
-    await save.click();
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === assistantApi &&
+          response.request().method() === "PUT" &&
+          response.ok(),
+      ),
+      save.click(),
+    ]);
     await page.waitForFunction((button) => button.disabled, await save.elementHandle());
     assert.deepEqual(writes, [
       [

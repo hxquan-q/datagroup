@@ -196,27 +196,29 @@ async function remove(kind: "concept" | "relation", id: string) {
 </script>
 
 <template>
-  <WorkSurface :title="t('ontology.title')" class="ontology-workbench">
-    <template #actions>
-      <el-button
-        :icon="RefreshCw"
-        :loading="loading"
-        :aria-label="t('common.refresh')"
-        :title="t('common.refresh')"
-        @click="refresh()"
-      />
-      <el-button
-        :icon="Plus"
-        :disabled="loading || failed || (createMode === 'relation' && !tableRelations.length)"
-        @click="drawer = { mode: createMode }"
-        >{{ createLabel }}</el-button
-      >
-      <el-button :disabled="loading || failed" @click="templateImportOpen = true">
-        {{ t("ontology.template.title") }}
-      </el-button>
-    </template>
+  <div class="ontology-workbench" :class="{ 'concepts-detail-view': view === 'detail' }">
+    <PageSection :title="t('ontology.title')">
+      <template #actions>
+        <el-button
+          :icon="RefreshCw"
+          :loading="loading"
+          :aria-label="t('common.refresh')"
+          :title="t('common.refresh')"
+          @click="refresh()"
+        />
+        <el-button
+          :icon="Plus"
+          :disabled="loading || failed || (createMode === 'relation' && !tableRelations.length)"
+          @click="drawer = { mode: createMode }"
+          >{{ createLabel }}</el-button
+        >
+        <el-button :disabled="loading || failed" @click="templateImportOpen = true">
+          {{ t("ontology.template.title") }}
+        </el-button>
+      </template>
+    </PageSection>
 
-    <div class="flex min-w-0 flex-col gap-4">
+    <div class="ontology-body">
       <div v-if="failed" role="status" class="text-[var(--ink-secondary)]">
         {{ t("ontology.loadFailed") }}
       </div>
@@ -254,8 +256,9 @@ async function remove(kind: "concept" | "relation", id: string) {
         />
         <WorkspaceColumns
           v-else
+          class="concept-panes"
           :columns="
-            view === 'detail' ? ['minmax(136px, 220px)', 'minmax(0, 1fr)'] : ['minmax(0, 1fr)']
+            view === 'detail' ? ['var(--object-list-track)', 'minmax(0, 1fr)'] : ['minmax(0, 1fr)']
           "
           :collapse="680"
           gap="16"
@@ -268,7 +271,7 @@ async function remove(kind: "concept" | "relation", id: string) {
                 :placeholder="t('ontology.filter')"
                 :aria-label="t('ontology.filter')"
               />
-              <ul v-if="visible.length" class="mt-2 max-h-96 overflow-auto">
+              <ul v-if="visible.length" class="concept-items">
                 <li v-for="item in visible" :key="item.id">
                   <button
                     type="button"
@@ -276,7 +279,7 @@ async function remove(kind: "concept" | "relation", id: string) {
                     :aria-current="item.id === selected ? 'true' : undefined"
                     @click="choose(item.id)"
                   >
-                    <span class="truncate" :title="item.name">{{ item.name }}</span>
+                    <span class="break-words" :title="item.name">{{ item.name }}</span>
                     <span class="concept-item-code" :title="item.code">{{ item.code }}</span>
                   </button>
                 </li>
@@ -299,7 +302,7 @@ async function remove(kind: "concept" | "relation", id: string) {
             </label>
           </nav>
 
-          <div v-if="active || view === 'graph'" class="min-w-0">
+          <div v-if="active || view === 'graph'" class="concept-description">
             <PageSection
               v-if="view === 'detail' && active"
               :level="3"
@@ -452,13 +455,71 @@ async function remove(kind: "concept" | "relation", id: string) {
       @close="drawer = undefined"
       @saved="saved"
     />
-  </WorkSurface>
+  </div>
 </template>
 
 <style scoped>
 .ontology-workbench {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
   container-type: inline-size;
 }
+
+.ontology-body {
+  display: flex;
+  min-block-size: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.concept-panes {
+  border-block: 1px solid var(--stroke-default);
+  background: var(--surface-default);
+}
+
+.concept-description,
+.concept-panes nav {
+  min-inline-size: 0;
+  padding: 12px;
+}
+
+.concept-items {
+  margin-block-start: 8px;
+}
+
+@container (width >= 680px) {
+  .concepts-detail-view .concept-panes {
+    flex: 1 1 auto;
+    min-block-size: 0;
+  }
+
+  .concepts-detail-view :deep(.workspace-columns-grid) {
+    block-size: 100%;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    column-gap: 0;
+  }
+
+  .concept-panes nav {
+    border-inline-end: 1px solid var(--stroke-default);
+    min-height: 0;
+  }
+
+  .concept-panes .concept-tree {
+    display: flex;
+    block-size: 100%;
+    flex-direction: column;
+  }
+
+  .concept-items,
+  .concept-description {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 .concept-view-tabs {
   width: auto;
 }

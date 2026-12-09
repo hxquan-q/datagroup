@@ -158,7 +158,10 @@ async function fixture(
     const nav = page.getByRole("navigation", { name: ui.mcpService.sectionsLabel });
     if (mobile) {
       await nav.getByRole("button").tap();
-      await page.getByRole("menuitem", { name: ui.mcpService.tab.basic, exact: true }).tap();
+      await page
+        .getByRole("dialog")
+        .getByRole("link", { name: ui.mcpService.tab.basic, exact: true })
+        .tap();
     } else {
       await nav.getByRole("link", { name: ui.mcpService.tab.basic, exact: true }).press("Enter");
     }

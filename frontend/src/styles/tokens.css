@@ -12,10 +12,10 @@
     "SFMono-Regular", "Cascadia Mono", "Cascadia Code", Consolas, "Liberation Mono", Menlo,
     monospace;
 
-  /* Three radii only: pill for actions/chips, 24 for object cards, 12 for work surfaces. */
-  --radius-control: 12px;
+  /* Controls use 8px corners; panels and collection cards share the 12px surface radius. */
+  --radius-control: 8px;
   --radius-panel: 12px;
-  --radius-card: 24px;
+  --radius-card: 12px;
   --radius-pill: 999px;
 }
 
@@ -38,29 +38,31 @@
 }
 
 html:root {
-  /* Surfaces — cool neutral canvas, white cards, no pure black in light mode. */
-  --surface-canvas: #f5f5f7;
+  /* White working surfaces and a grey application frame. */
+  --surface-canvas: #ffffff;
+  --surface-chrome: #f5f6f7;
   --surface-default: #ffffff;
-  --surface-subtle: #efeff2;
-  --stroke-default: #e8e8ed;
-  --stroke-strong: #d2d2d7;
+  --surface-subtle: #f5f6f7;
+  --stroke-default: #d9dfe5;
+  --stroke-strong: #a9b5c1;
 
-  /* Text — #86868b is 3.62:1 on white, so it is restricted to non-essential text. */
-  --ink-primary: #1d1d1f;
-  --ink-secondary: #6e6e73;
-  --ink-muted: #86868b;
+  /* Slate body and secondary text distinguish content from navigation. */
+  --ink-heading: #171c21;
+  --ink-primary: #223548;
+  --ink-secondary: #475e75;
+  --ink-muted: #546a7f;
 
-  /* One blue. Fill uses #0071e3 (4.70:1 with white), links use #0066cc. */
-  --brand-primary: #0071e3;
-  --brand-hover: #0077ed;
-  --brand-link: #0066cc;
+  /* Blue identifies actions, selections and keyboard focus. */
+  --brand-primary: #0057d2;
+  --brand-hover: #0040b0;
+  --brand-link: #0057d2;
   --brand-soft: color-mix(in srgb, var(--brand-primary) 8%, var(--surface-default));
   --brand-on-primary: #ffffff;
   --brand-light-3: color-mix(in srgb, var(--brand-primary) 60%, var(--surface-default));
   --brand-light-5: color-mix(in srgb, var(--brand-primary) 42%, var(--surface-default));
   --brand-light-7: color-mix(in srgb, var(--brand-primary) 26%, var(--surface-default));
   --brand-light-8: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-default));
-  --focus-ring: var(--brand-primary);
+  --focus-ring: var(--brand-link);
 
   /* Semantic text colors stay AA on white; dots carry the vivid system colors. */
   --status-success: #15803d;
@@ -94,12 +96,13 @@ html:root {
   --toolbar-height: 44px;
   /* Work pages: object navigation column, row height and content inset (design-system.md §6.8). */
   --workbench-tree-width: 300px;
+  --object-list-track: clamp(14rem, 32%, 25rem);
   --workbench-row-height: 40px;
   --workbench-inset: 24px;
 
-  --shadow-card: 0 4px 12px rgb(0 0 0 / 4%);
+  --shadow-card: none;
   --shadow-segment: 0 1px 3px rgb(0 0 0 / 8%);
-  --shadow-card-hover: 0 20px 40px rgb(0 0 0 / 8%);
+  --shadow-card-hover: none;
   --shadow-overlay: 0 20px 40px rgb(15 23 42 / 12%);
 
   --ep-font-family: var(--font-sans);
@@ -128,7 +131,7 @@ html:root {
   --ep-color-info-light-8: var(--stroke-default);
   --ep-color-info-light-9: var(--surface-subtle);
   --ep-text-color-primary: var(--ink-primary);
-  --ep-text-color-regular: var(--ink-secondary);
+  --ep-text-color-regular: var(--ink-primary);
   --ep-text-color-secondary: var(--ink-secondary);
   --ep-text-color-placeholder: var(--ink-muted);
   --ep-text-color-disabled: var(--ink-muted);
@@ -145,8 +148,8 @@ html:root {
   --ep-border-color-darker: var(--stroke-strong);
   --ep-border-radius-base: var(--radius-control);
   --ep-border-radius-small: var(--radius-control);
-  --ep-border-radius-round: var(--radius-pill);
-  --ep-box-shadow-light: var(--shadow-card);
+  --ep-border-radius-round: var(--radius-control);
+  --ep-box-shadow-light: var(--shadow-overlay);
   --ep-box-shadow: var(--shadow-overlay);
   --ep-box-shadow-dark: var(--shadow-overlay);
 
@@ -160,7 +163,7 @@ html:root {
   --xiaoai-side-text: var(--ink-secondary);
   --xiaoai-side-muted: var(--ink-muted);
   --xiaoai-side-border: var(--stroke-default);
-  --xiaoai-header-bg: var(--surface-default);
+  --xiaoai-header-bg: var(--surface-chrome);
   --xiaoai-header-border: var(--stroke-default);
   --xiaoai-surface-radius: var(--radius-panel);
   --xiaoai-surface-border: var(--stroke-default);
@@ -177,11 +180,13 @@ html:root {
 }
 
 html:root.dark {
-  --surface-canvas: #0e0e10;
+  --surface-canvas: #161b22;
+  --surface-chrome: #202730;
   --surface-default: #1a1a1c;
   --surface-subtle: #242427;
   --stroke-default: #2e2e31;
   --stroke-strong: #4a4a4f;
+  --ink-heading: #ffffff;
   --ink-primary: #f5f5f7;
   --ink-secondary: #b9b9be;
   --ink-muted: #8e8e93;
@@ -203,9 +208,9 @@ html:root.dark {
   --chart-amber: #c7a570;
   --chart-slate: #a0aec0;
   --chart-red: #d998a0;
-  --shadow-card: 0 4px 12px rgb(0 0 0 / 28%);
+  --shadow-card: none;
   --shadow-segment: 0 1px 2px rgb(0 0 0 / 40%);
-  --shadow-card-hover: 0 20px 40px rgb(0 0 0 / 42%);
+  --shadow-card-hover: none;
   --shadow-overlay: 0 20px 40px rgb(0 0 0 / 55%);
 }
 

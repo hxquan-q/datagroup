@@ -356,22 +356,21 @@ async function onDeleted(metricId: string) {
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
+  border-block-end: 1px solid var(--stroke-default);
 }
 
 .metric-view-tab {
   min-height: 32px;
   padding: 4px 12px;
-  border-radius: var(--radius-pill);
+  border-block-end: 2px solid transparent;
   color: var(--ink-secondary);
   font-size: var(--font-size-body);
 }
 
 .metric-view-tab[data-state="active"] {
-  background: var(--surface-default);
-  color: var(--ink-primary);
-  box-shadow: var(--shadow-segment);
+  border-block-end-color: var(--brand-link);
+  color: var(--brand-link);
+  font-weight: 600;
 }
 
 .metric-view-tab:focus-visible,

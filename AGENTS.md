@@ -95,7 +95,7 @@ src/
 
 ## Design System
 
-The project follows an **enterprise data-console** style with Apple-style surfaces on an SAP-style object skeleton: cool gray canvas, white surfaces, clear hierarchy and a single blue brand color. Light mode has no black blocks.
+The project follows an **enterprise data-console** style with SAP-style application chrome: a neutral navigation bar, white working surfaces, slate text and one blue for actions and selection. Light mode has no black blocks.
 
 **Key rules (always apply):**
 
@@ -105,7 +105,7 @@ The project follows an **enterprise data-console** style with Apple-style surfac
 | **Typography** | Page title `24px`, section title `17px`, body `14px`, supporting text `12px` (`--font-size-*`). Headings 600, body 400; Microsoft YaHei has no 500, so 500 never carries emphasis alone. System font stacks only; no CDN or bundled fonts. |
 | **Spacing** | Tailwind 4px base unit: `gap-1`=`4px`, `gap-2`=`8px`, `gap-4`=`16px`. |
 | **Page layout** | Fixed header + light collapsible sidebar (问数 first, 设置 at the bottom); only main content scrolls. List/detail pages use flat headings. Toolbar controls belong in `DataTableShell`'s toolbar slot; detail and settings pages list their sections in a grouped `SectionNav` beside the content, in-panel switches use `SegmentedTabs`; complex child-object edits open as nested routes with a breadcrumb, not dialogs; avoid nested page frames. |
-| **Buttons** | At most one filled pill primary action per visible viewport; use outlines, text, or icon buttons for supporting actions. Use compact links for table actions. |
+| **Buttons** | At most one filled primary action per visible viewport; use outlines, text, or icon buttons for supporting actions. Use compact links for table actions. |
 | **Icons** | Lucide Vue, 15–16px and 1.75 stroke for new or restyled icons. No colored backplates on ordinary icons or non-status labels; no structural emoji. |
 | **Loading** | Tables: `v-loading="loading"`. Cards and panels: `Skeleton` from `components/ui`. Buttons: `el-button` takes `:loading`; a `components/ui` Button is disabled and shows a spinning `LoaderCircle` before its label. |
 | **Empty states** | Use `Empty` from `components/ui/empty` with contextual copy via i18n `t('xxx.emptyList')`. |
@@ -115,7 +115,7 @@ The project follows an **enterprise data-console** style with Apple-style surfac
 | **Accessibility** | Give icon-only buttons an accessible name. Destructive actions require confirmation. Do not introduce purely explanatory overlays. |
 | **Responsive** | Desktop: 30/26px controls, 40px data and field rows, 44px clickable list rows and single-row filter toolbar where controls fit. Check 1366×768. Preserve mobile touch targets, wrapping toolbars, and stacked rows below 768px. |
 
-- Three radii only: `--radius-pill` (999px) for buttons, chips and search fields, `--radius-card` (24px) for object cards, `--radius-control` / `--radius-panel` (12px) for work surfaces, inputs, tables and dialogs. Collection pages use 24px object cards with `--shadow-card`; work pages use one 12px surface with a 1px hairline and no shadow. No cards inside cards, decorative gradients or `bg-gradient-*`. Use shadow tokens, never Tailwind `shadow-*` utilities or literal shadows.
+- SAP-style controls use 8px corners. Object cards and work surfaces use 12px corners and a single flat outline. Keep status dots circular. No cards inside cards, decorative gradients or `bg-gradient-*`. Use shadow tokens, never Tailwind `shadow-*` utilities or literal shadows.
 - Tailwind 4 owns layout, spacing and typography; do not use `el-row`, `el-col` or `el-card` as the page skeleton. Reka UI owns new or rebuilt dialogs, drawers, popovers, dropdowns, tabs, tooltips and command palettes. Retain Element Plus for heavy data controls (tables, date pickers, tree, pagination, cascader); align its `--ep-*` theme with the shared tokens.
 - CodeMirror, Vue Flow and ECharts must consume the shared palette and type system when themed, not introduce independent product skins.
 

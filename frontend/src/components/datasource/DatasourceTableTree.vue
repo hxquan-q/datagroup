@@ -354,7 +354,7 @@ function selectFromMobile(event: Event) {
 }
 
 .tree-search :deep(.ep-input__wrapper) {
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--ep-fill-color-light);
   box-shadow: none;
 }

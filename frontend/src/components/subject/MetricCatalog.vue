@@ -109,7 +109,6 @@ function selectItem(event: MouseEvent, id: string) {
   outline-offset: -2px;
 }
 
-.catalog-name,
 .catalog-code {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -117,6 +116,7 @@ function selectItem(event: MouseEvent, id: string) {
 }
 
 .catalog-name {
+  overflow-wrap: anywhere;
   font-size: var(--font-size-body);
 }
 

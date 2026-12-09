@@ -528,12 +528,12 @@ function openValues(column: TableColumnVO) {
 .panel-search {
   width: 260px;
   max-width: 100%;
-  --ep-input-border-radius: var(--radius-pill);
+  --ep-input-border-radius: var(--radius-control);
   --ep-input-height: 32px;
 }
 
 .panel-search :deep(.ep-input__wrapper) {
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--ep-fill-color-light);
   box-shadow: none;
 }
@@ -545,13 +545,10 @@ function openValues(column: TableColumnVO) {
 /* 分段控件与搜索框同高 32px，靠右放在同一行 */
 .panel-toolbar .segmented-tabs {
   width: auto;
-  padding: 2px;
-  border-radius: var(--radius-pill);
 }
 
 .panel-toolbar :deep(.segmented-tab) {
   min-height: 28px;
-  border-radius: var(--radius-pill);
 }
 
 .panel-hint {
