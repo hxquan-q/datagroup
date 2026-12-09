@@ -232,6 +232,7 @@ function openValues(column: TableColumnVO) {
       <TableColumnGrid
         :datasource-id="datasourceId"
         :table-id="table.id"
+        :table-name="qualifiedName"
         :section="section"
         :rows="pagedColumns"
         :empty-text="emptyText"

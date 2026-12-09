@@ -12,6 +12,7 @@ import { confirmValueMatchingToggle, isValueMatchingSupported } from "~/composab
 const props = defineProps<{
   datasourceId: string;
   tableId: string;
+  tableName: string;
   section: string;
   rows: TableColumnVO[];
   emptyText: string;
@@ -117,7 +118,13 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
       </el-table-column>
       <!-- @vue-generic {TableColumnVO} -->
       <el-table-column prop="description" :label="t('column.description')" min-width="200">
-        <template #default="{ row }"><ListCellText :value="row.description" /></template>
+        <template #default="{ row }">
+          <ColumnDescriptionCell
+            :description="row.description"
+            :column-name="row.name"
+            :table-name="tableName"
+          />
+        </template>
       </el-table-column>
       <!-- @vue-generic {TableColumnVO} -->
       <el-table-column :label="t('column.sections.primaryKey')" width="80">
@@ -145,7 +152,13 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
       </el-table-column>
       <!-- @vue-generic {TableColumnVO} -->
       <el-table-column prop="description" :label="t('column.description')" min-width="160">
-        <template #default="{ row }"><ListCellText :value="row.description" /></template>
+        <template #default="{ row }">
+          <ColumnDescriptionCell
+            :description="row.description"
+            :column-name="row.name"
+            :table-name="tableName"
+          />
+        </template>
       </el-table-column>
       <!-- @vue-generic {TableColumnVO} -->
       <el-table-column prop="updated_at" :label="t('common.updatedAt')" width="168">

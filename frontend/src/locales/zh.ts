@@ -1350,6 +1350,9 @@ export default {
 
     // 操作
     editTitle: "编辑列信息",
+    viewDescription: "查看字段说明",
+    viewDescriptionFor: "查看 {name} 的说明",
+    noDescription: "未填写说明",
 
     // 表单
     enterDescription: "请输入列描述",
