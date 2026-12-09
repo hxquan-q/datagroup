@@ -149,9 +149,10 @@ function openProvider(provider?: ProviderVO) {
 
 async function saveProvider() {
   if (saving.value || !formRef.value) return;
+  const valid = await formRef.value.validate().catch(() => false);
+  if (!valid || saving.value) return;
   saving.value = true;
   try {
-    if (!(await formRef.value.validate().catch(() => false))) return;
     const provider = editing.value;
     const { name, baseUrl, apiKey, description } = form.value;
     const fields = { name: name.trim(), base_url: baseUrl.trim(), description: description.trim() };
