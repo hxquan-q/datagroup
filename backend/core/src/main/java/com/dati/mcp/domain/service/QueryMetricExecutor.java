@@ -158,7 +158,7 @@ public class QueryMetricExecutor implements ToolExecutor {
         MetricExecution.MetricInfo info = new MetricExecution.MetricInfo(
             metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.owner(),
             metric.grain(), metric.timeField(), metric.timeZone(), metric.allowedDimensions(), metric.revision());
-        return new MetricExecution(info, parameters, dimensions, execution,
+        return new MetricExecution(info, parameters, dimensions, execution, args.timeGrain(),
             replayArguments(metric, args, parameters, execution.usedParameters(), temporalWindow, dimensions));
     }
 

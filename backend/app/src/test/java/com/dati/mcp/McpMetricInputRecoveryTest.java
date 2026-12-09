@@ -208,6 +208,44 @@ class McpMetricInputRecoveryTest {
         }
     }
 
+    @Test
+    void sdkDistinguishesDeclaredMetricGrainFromActualTimeBucketing() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            assertThat(inspected.path("metric").path("grain").asText()).isEqualTo("day");
+            assertThat(inspected.path("available_grains").size()).isZero();
+            assertThat(inspected.path("example").path("arguments").has("time_grain")).isFalse();
+
+            Map<String, Object> may = Map.of("start_time", "2026-05-01", "end_time", "2026-06-01");
+            var aggregate = client.callTool(new McpSchema.CallToolRequest("query_metric",
+                Map.of("metric", METRIC, "arguments", may)));
+            assertThat(aggregate.isError()).isFalse();
+            var result = JsonUtils.parseJson(JsonUtils.toJson(aggregate.structuredContent()));
+            assertThat(result.path("metric").path("grain").asText()).isEqualTo("day");
+            assertThat(select(aggregate).path("columns").toString()).isEqualTo("[\"metric_value\"]");
+            assertThat(select(aggregate).path("rows").toString()).isEqualTo("[[2]]");
+            assertThat(result.path("time_grain").isNull()).as("the aggregate has explicitly no applied time bucket").isTrue();
+            assertThat(aggregate.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+                text -> assertThat(JsonUtils.parseJson(text.text()).path("time_grain").isNull()).isTrue());
+
+            Map<String, Object> july = Map.of("start_time", "2026-07-01", "end_time", "2026-08-01");
+            var empty = query(client, List.of("plant"), july);
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(empty.structuredContent())).path("time_grain").isNull()).isTrue();
+
+            var unsupported = client.callTool(new McpSchema.CallToolRequest("query_metric",
+                Map.of("metric", METRIC, "time_grain", "day", "arguments", may)));
+            assertToolError(unsupported, "time_grain is only supported for MySQL data sources");
+            assertThat(unsupported.meta()).containsEntry("datagroup/errorCode", "PARAM_INVALID");
+            assertThat(unsupported.structuredContent()).isNull();
+        }
+    }
+
     private McpSyncClient connectMcp() {
         var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
             .endpoint("/" + CODE + "/mcp").openConnectionOnStartup(false)
@@ -286,6 +324,7 @@ class McpMetricInputRecoveryTest {
             metric.setFactTableName("inspections");
             metric.setMeasureExpression("COUNT(*)");
             metric.setTimeField("completed_on");
+            metric.setGrain("day");
             metric.setPermissionDimension("plant");
             metric.setAllowedDimensions(List.of("plant"));
             var plant = new MetricDimension();
