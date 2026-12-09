@@ -120,6 +120,10 @@ for (const mobile of [true, false]) {
     assert.equal(await error.count(), 0);
     assert.deepEqual(reads, { detail: 2, tables: 1, columns: [preferred.id] });
     assert.deepEqual(writes, []);
+    if (!mobile) {
+      const workbench = await columnPanel(page, preferred).elementHandle();
+      await page.waitForFunction((panel) => document.activeElement === panel, workbench);
+    }
   });
 }
 

@@ -8,7 +8,7 @@ import { Plus } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useEventBus } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { computed, onScopeDispose, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onScopeDispose, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { notifyError } from "~/api/http";
@@ -41,6 +41,18 @@ const noImportedTables = computed(() => tablesQuery.data.value?.length === 0);
 const syncDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("syncDialog");
 const metadataDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("metadataDialog");
 const addDialog = useTemplateRef<{ open: () => void }>("addDialog");
+const tablePanel = useTemplateRef<{ focus: () => void }>("tablePanel");
+
+async function retrySourceDetails(event: MouseEvent) {
+  const source = datasourceId.value;
+  const keyboard = event.detail === 0;
+  const { isSuccess } = await detailQuery.refetch();
+  if (!keyboard || !isSuccess) return;
+  await nextTick();
+  if (mounted && datasourceId.value === source && document.activeElement === document.body) {
+    tablePanel.value?.focus();
+  }
+}
 // 同步记录抽屉的开关记在地址栏里，工作台的“查看同步”带 ?syncLog=1 进来时直接打开
 const syncLogQuery = useQueryField("syncLog");
 const syncLogVisible = computed({
@@ -207,6 +219,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
         <div class="workbench-divider" aria-hidden="true" />
         <TableColumnPanel
           v-if="activeTable"
+          ref="tablePanel"
           :datasource-id="datasourceId"
           :datasource-name="datasource?.name || datasourceId"
           :table="activeTable"
@@ -224,7 +237,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
           <Button
             variant="outline"
             :disabled="detailQuery.isFetching.value"
-            @click="detailQuery.refetch()"
+            @click="retrySourceDetails"
           >
             {{ t("tableInfo.retrySourceDetails") }}
           </Button>

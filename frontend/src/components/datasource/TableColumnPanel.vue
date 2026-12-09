@@ -39,6 +39,11 @@ const columnSearch = useTemplateRef<InputInstance>("columnSearch");
 const valuesDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("values");
 const columnPanel = useTemplateRef<HTMLElement>("columnPanel");
 
+function focusPanel() {
+  columnPanel.value?.focus({ preventScroll: true });
+}
+defineExpose({ focus: focusPanel });
+
 const route = useRoute();
 const router = useRouter();
 const descriptionField = computed(() =>
@@ -57,7 +62,7 @@ async function clearUnavailableDescription() {
     ...locationWithoutDescription(),
     state: { [descriptionReturnKey]: null },
   });
-  columnPanel.value?.focus({ preventScroll: true });
+  focusPanel();
 }
 
 function toggleDescription(column: TableColumnVO, open: boolean) {
