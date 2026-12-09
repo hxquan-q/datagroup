@@ -51,6 +51,7 @@ export interface McpToolVO {
     | "QUERY_METRIC"
     | "INSPECT_METRIC"
     | "GET_SAMPLE_DATA"
+    | "SEARCH_OBJECTS"
     | "EXECUTE_QUERY_BATCH"
     | "EXECUTE_SQL"
     | "UPDATE_TABLE_INFO"

@@ -38,6 +38,8 @@ public class McpServiceInstructions {
         new Step("Answer with %s whenever a published metric fits; prefer it over SQL.", List.of(McpToolType.QUERY_METRIC)),
         new Step("Explore tables with %s.",
             List.of(McpToolType.LIST_TABLES, McpToolType.GET_TABLE_INFO, McpToolType.GET_SAMPLE_DATA)),
+        new Step("Read view, stored procedure, function, trigger, and event definitions with %s when a report's logic "
+            + "lives in the database.", List.of(McpToolType.SEARCH_OBJECTS)),
         new Step("Only when no metric fits, write read-only SELECT statements with %s.",
             List.of(McpToolType.EXECUTE_QUERY_BATCH, McpToolType.EXECUTE_SQL)));
 

@@ -143,6 +143,8 @@ declare module 'vue' {
     ScopePicker: typeof import('./components/mcp-service/ScopePicker.vue')['default']
     SearchHitResult: typeof import('./components/mcp-service/tool-test/results/SearchHitResult.vue')['default']
     SearchMetadataParams: typeof import('./components/mcp-service/tool-test/params/SearchMetadataParams.vue')['default']
+    SearchObjectsParams: typeof import('./components/mcp-service/tool-test/params/SearchObjectsParams.vue')['default']
+    SearchObjectsResult: typeof import('./components/mcp-service/tool-test/results/SearchObjectsResult.vue')['default']
     SectionNav: typeof import('./components/common/SectionNav.vue')['default']
     SegmentedTabs: typeof import('./components/common/SegmentedTabs.vue')['default']
     SemanticCatalogResult: typeof import('./components/mcp-service/tool-test/results/SemanticCatalogResult.vue')['default']

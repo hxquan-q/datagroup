@@ -15,5 +15,6 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
     @JsonSubTypes.Type(value = MetricInspection.class, name = "METRIC_INSPECTION"),
     @JsonSubTypes.Type(value = SampleData.class, name = "SAMPLE_DATA"),
     @JsonSubTypes.Type(value = BatchExecution.class, name = "BATCH_EXECUTION"),
+    @JsonSubTypes.Type(value = DbObjectSearch.class, name = "DB_OBJECT_SEARCH"),
 })
 public interface ToolTestData {}

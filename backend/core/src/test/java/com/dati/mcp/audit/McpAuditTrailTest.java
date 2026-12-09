@@ -42,7 +42,7 @@ class McpAuditTrailTest {
                 return new SqlExecution("select 2", List.of(), null);
             });
         var ctx = new ToolExecutionContext("service", McpToolType.EXECUTE_QUERY_BATCH, null,
-            new ExecuteQueryBatchArgs("source", List.of("select 1", "select restricted", "select 2")), List.of());
+            new ExecuteQueryBatchArgs("source", List.of("select 1", "select restricted", "select 2"), null), List.of());
         trail.record("service", 3, "MCP_HTTP", "execute_query_batch", Map.of("statements", List.of("select restricted")),
             () -> new ExecuteQueryBatchExecutor(delegate).execute(ctx));
         trail.flush();

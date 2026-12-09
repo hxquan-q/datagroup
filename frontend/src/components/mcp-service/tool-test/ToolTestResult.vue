@@ -14,6 +14,7 @@ import type {
   MetricInspection,
   SampleData,
   BatchExecution,
+  DbObjectSearch,
 } from "~/api/mcp-tool-test";
 
 const props = defineProps<{
@@ -117,6 +118,10 @@ const errorAdvice = computed(() => {
       <BatchExecutionResult
         v-else-if="response.data?.type === 'BATCH_EXECUTION'"
         :data="response.data as BatchExecution"
+      />
+      <SearchObjectsResult
+        v-else-if="response.data?.type === 'DB_OBJECT_SEARCH'"
+        :data="response.data as DbObjectSearch"
       />
     </template>
   </div>

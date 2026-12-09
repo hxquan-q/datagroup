@@ -1,9 +1,11 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.domain.model.param.ExecuteQueryBatchArgs;
 import com.dati.mcp.domain.model.param.ExecuteSqlArgs;
 import com.dati.mcp.domain.model.param.GetTableInfoArgs;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.domain.model.param.SearchMetadataArgs;
+import com.dati.mcp.domain.model.param.SearchObjectsArgs;
 import com.dati.mcp.domain.model.param.UpdateColumnInfoArgs;
 import com.dati.mcp.domain.model.param.UpdateTableInfoArgs;
 import com.dati.mcp.domain.model.param.UpsertTermArgs;
@@ -161,6 +163,35 @@ class McpParameterSchemaGeneratorTest {
         Map<String, Object> orderBy = map(props.get("order_by"));
         assertThat(orderBy.get("additionalProperties")).isEqualTo(false);
         assertThat(map(map(orderBy.get("properties")).get("direction")).get("enum")).isEqualTo(List.of("asc", "desc"));
+    }
+
+    @Test
+    @DisplayName("SEARCH_OBJECTS schema requires a data source and object type and lists the choices")
+    void searchObjectsSchema() {
+        Map<String, Object> schema = generator.generate(SearchObjectsArgs.class);
+        Map<String, Object> props = map(schema.get("properties"));
+
+        assertThat(schema.get("additionalProperties")).isEqualTo(false);
+        assertThat(schema.get("required")).isEqualTo(List.of("data_source_id", "object_type"));
+        assertThat(props.keySet()).containsExactlyInAnyOrder(
+            "data_source_id", "object_type", "pattern", "schema", "detail_level", "limit", "offset");
+        assertThat(map(props.get("object_type")).get("enum"))
+            .isEqualTo(List.of("table", "view", "routine", "trigger", "event"));
+        assertThat(map(props.get("detail_level")).get("enum")).isEqualTo(List.of("names", "summary", "full_ddl"));
+        assertThat(map(props.get("limit")).get("maximum")).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("EXECUTE_QUERY_BATCH params are one optional bind list per statement")
+    void executeQueryBatchSchema() {
+        Map<String, Object> schema = generator.generate(ExecuteQueryBatchArgs.class);
+        Map<String, Object> props = map(schema.get("properties"));
+
+        assertThat(schema.get("required")).isEqualTo(List.of("data_source_id", "statements"));
+        Map<String, Object> params = map(props.get("params"));
+        assertThat(params.get("type")).isEqualTo("array");
+        assertThat(map(params.get("items")).get("type")).isEqualTo("array");
+        assertThat((String) params.get("description")).contains("statements[i]");
     }
 
     @Test

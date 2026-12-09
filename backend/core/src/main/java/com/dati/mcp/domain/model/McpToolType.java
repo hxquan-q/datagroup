@@ -7,6 +7,7 @@ import com.dati.mcp.domain.model.param.GetSampleDataArgs;
 import com.dati.mcp.domain.model.param.InspectMetricArgs;
 import com.dati.mcp.domain.model.param.ListTablesArgs;
 import com.dati.mcp.domain.model.param.SearchMetadataArgs;
+import com.dati.mcp.domain.model.param.SearchObjectsArgs;
 import com.dati.mcp.domain.model.param.SearchSemanticsArgs;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.domain.model.param.UpdateColumnInfoArgs;
@@ -65,7 +66,7 @@ public enum McpToolType {
     EXECUTE_QUERY_BATCH(
         "execute_query_batch",
         "Execute Query Batch",
-        "Run up to 10 ordered read-only SELECT statements in one call. Use for multi-step attribution analysis: each statement is validated and executed independently with the same policy, scope, and execution-plan guardrails as execute_sql; per-step errors do not abort the batch. Statements take no ? placeholders or params; write values inline as literals. Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates.",
+        "Run up to 10 ordered read-only SELECT statements in one call. Use for multi-step attribution analysis: each statement is validated and executed independently with the same policy, scope, and execution-plan guardrails as execute_sql; per-step errors do not abort the batch. Prefer binding filter values with ? placeholders over inline literals: params[i] holds the values for statements[i] in order (params are not supported in a multi-statement entry). Join discipline: never aggregate across an unaggregated one-to-many join (rows multiply and sums/counts inflate). Pre-aggregate the many-side in a CTE at the join grain first, then join the aggregates.",
         ExecuteQueryBatchArgs.class,
         "{\"readOnlyHint\":true}",
         true
@@ -77,6 +78,18 @@ public enum McpToolType {
         GetSampleDataArgs.class,
         "{\"readOnlyHint\":true}",
         true
+    ),
+    SEARCH_OBJECTS(
+        "search_objects",
+        "Search Database Objects",
+        "Search the tables, views, stored procedures and functions, triggers, and events of a MySQL data source by name "
+            + "or comment, and read their summaries or full CREATE statements (detail_level full_ddl), including stored "
+            + "procedure bodies. Use it to read how a report procedure or view computes a figure before reproducing the "
+            + "logic in SQL. Tables and views are limited to the service data scope; system schemas are never searched. "
+            + "Results are paged: total counts every match, and offset fetches the next page.",
+        SearchObjectsArgs.class,
+        "{\"readOnlyHint\":true}",
+        false
     ),
     INSPECT_METRIC(
         "inspect_metric",
@@ -155,7 +168,7 @@ public enum McpToolType {
             case SEARCH_SEMANTICS -> new ToolConfig.SearchSemanticsConfig();
             case QUERY_METRIC -> new ToolConfig.QueryMetricConfig();
             case INSPECT_METRIC -> new ToolConfig.QueryMetricConfig();
-            case GET_SAMPLE_DATA -> new ToolConfig.QueryMetricConfig();
+            case GET_SAMPLE_DATA, SEARCH_OBJECTS -> new ToolConfig.QueryMetricConfig();
             case EXECUTE_QUERY_BATCH -> new ToolConfig.ExecuteSqlConfig();
             case EXECUTE_SQL -> new ToolConfig.ExecuteSqlConfig();
             case UPDATE_TABLE_INFO, UPDATE_COLUMN_INFO, UPSERT_TERM -> new ToolConfig.UpdateMetadataConfig();

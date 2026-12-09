@@ -31,7 +31,10 @@ const GROUP_ORDER = [
     types: ["SEARCH_METADATA", "SEARCH_SEMANTICS", "GET_TABLE_INFO", "LIST_TABLES"],
   },
   { key: "metric", types: ["QUERY_METRIC", "INSPECT_METRIC"] },
-  { key: "sql", types: ["EXECUTE_SQL", "EXECUTE_QUERY_BATCH", "GET_SAMPLE_DATA"] },
+  {
+    key: "sql",
+    types: ["EXECUTE_SQL", "EXECUTE_QUERY_BATCH", "GET_SAMPLE_DATA", "SEARCH_OBJECTS"],
+  },
   { key: "write", types: ["UPDATE_TABLE_INFO", "UPDATE_COLUMN_INFO", "UPSERT_TERM"] },
 ];
 
@@ -153,6 +156,8 @@ const toolTypeLabel = (status: string) => {
       return t("mcpService.tool.type.INSPECT_METRIC");
     case "GET_SAMPLE_DATA":
       return t("mcpService.tool.type.GET_SAMPLE_DATA");
+    case "SEARCH_OBJECTS":
+      return t("mcpService.tool.type.SEARCH_OBJECTS");
     case "EXECUTE_QUERY_BATCH":
       return t("mcpService.tool.type.EXECUTE_QUERY_BATCH");
     case "EXECUTE_SQL":
