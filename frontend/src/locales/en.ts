@@ -1650,9 +1650,29 @@ export default {
       hintNext: "Publishing makes this live v{version}",
       hintNextDisabled: "Publishes v{version}; the service stays disabled until enabled",
       historyTitle: "Version history",
+      historyDuplicate:
+        "Some entries share a version number. Use the release note, date, and snapshot ID to select the exact entry.",
+      historyActive: "Active snapshot",
+      historySnapshotId: "Snapshot ID",
+      historyEmptyNote: "No release note",
+      historyRestoreTitle: "Restore snapshot v{version}?",
+      historyRestoreLabel: "Restore v{version}, snapshot {id}",
+      historyRestoreAction: "Restore this snapshot",
+      historyRestoreDescription:
+        "This replaces unpublished draft changes and makes a new version from this exact snapshot. The original snapshot stays in history.",
+      historyRestoreDisabled:
+        "This replaces unpublished draft changes and creates a new version from this exact snapshot. The service stays disabled.",
+      historyMissing:
+        "This snapshot is no longer in the current history. Close this dialog to select another entry.",
+      historyNowActive: "This exact snapshot is already active.",
+      historyRefresh: "Refresh history",
+      historyRefreshing: "Refreshing history…",
+      historyRefreshBeforeRetry:
+        "Refresh history to check the active version before retrying this snapshot.",
+      historyRestoring: "Restoring snapshot…",
       publishedAt: "Published",
       actions: "Actions",
-      rollbackNote: "Rolling back replaces the draft and creates a new live version.",
+      rollbackNote: "Restoring a snapshot replaces the draft and creates a new version.",
       checkTitle: "Release check",
       checkSubtitle: "Against the saved draft",
       checkFailed: "The release check could not be loaded. The server still checks on publish.",

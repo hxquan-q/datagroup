@@ -2802,6 +2802,8 @@ export interface components {
             /** Format: int32 */
             target_version_number: number;
             release_note?: string;
+            /** @description Exact snapshot ID from the history list. Required when multiple snapshots share the requested version number. */
+            target_snapshot_id?: string;
         };
         PublishRequest: {
             release_note?: string;
@@ -3390,6 +3392,7 @@ export interface components {
             tool_count?: number;
             /** Format: int32 */
             active_version_number?: number;
+            active_version_id?: string;
         };
         PageResponseMcpServiceVO: {
             data?: components["schemas"]["McpServiceVO"][];
