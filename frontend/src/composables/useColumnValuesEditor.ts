@@ -58,6 +58,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   let editorVersion = 0;
   let activeValuesLookup: AbortController | undefined;
   let searchDebounceTimer: ReturnType<typeof setTimeout> | undefined;
+  let searchPending = false;
   const draftValueInputRef = ref<InputInstance>();
   const setDraftValueInputRef = (el: Element | ComponentPublicInstance | null) => {
     draftValueInputRef.value = (el as InputInstance | null) ?? undefined;
@@ -144,6 +145,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     if (!column || (!openOnSuccess && !valuesDialogVisible.value)) return;
 
     clearScheduledSearch();
+    searchPending = false;
     activeValuesLookup?.abort();
     const lookup = new AbortController();
     activeValuesLookup = lookup;
@@ -456,12 +458,22 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     await loadValues();
   };
 
-  watch(valueSearchKeyword, () => {
-    if (!valuesDialogVisible.value || hasDraftRow.value) return;
-    stopValueReads();
+  watch([valueSearchKeyword, hasDraftRow], ([keyword, drafting], [previousKeyword]) => {
+    if (!valuesDialogVisible.value) return;
+    if (keyword !== previousKeyword) {
+      stopValueReads();
+      searchPending = true;
+    }
+    if (drafting) {
+      clearScheduledSearch();
+      return;
+    }
+    if (!searchPending) return;
+
+    clearScheduledSearch();
     searchDebounceTimer = setTimeout(() => {
       searchDebounceTimer = undefined;
-      if (hasDraftRow.value) return;
+      if (!valuesDialogVisible.value || hasDraftRow.value || !searchPending) return;
       valuesPage.value = 1;
       void loadValues();
     }, 300);
@@ -472,6 +484,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     (visible) => {
       if (!visible) {
         editorVersion++;
+        searchPending = false;
         stopValueReads();
         extractDialogVisible.value = false;
       }

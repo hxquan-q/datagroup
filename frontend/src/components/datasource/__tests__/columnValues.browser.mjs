@@ -283,6 +283,86 @@ async function fixture(
   };
 }
 
+test("cancelling a draft queries the newest deferred keyword exactly once", async (t) => {
+  const { calls, dialog, open, page, search } = await fixture(t);
+  await open("alpha");
+  const alpha = dialog("alpha");
+  await alpha.getByText("alpha-all-1", { exact: true }).waitFor();
+  await alpha.getByRole("button", { name: en.column.manualAdd, exact: true }).click();
+  await alpha.getByPlaceholder(en.column.enterValue).fill("Draft to cancel");
+  await search("alpha").fill("old-filter");
+  await search("alpha").fill("latest-filter");
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  assert.deepEqual(
+    calls.map(({ keyword }) => keyword),
+    [""],
+  );
+
+  const draft = alpha.getByRole("row").filter({ has: page.getByPlaceholder(en.column.enterValue) });
+  await draft.getByRole("button", { name: en.common.cancel, exact: true }).click();
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 650)));
+  assert.deepEqual(
+    calls.map(({ keyword, page }) => [keyword, page]),
+    [
+      ["", 1],
+      ["latest-filter", 1],
+    ],
+  );
+  await alpha.getByText("alpha-latest-filter-1", { exact: true }).waitFor();
+  assert.equal(await search("alpha").inputValue(), "latest-filter");
+});
+
+test("confirming a draft applies its deferred filter without losing the staged value", async (t) => {
+  const { calls, dialog, open, page, search } = await fixture(t);
+  await open("alpha");
+  const alpha = dialog("alpha");
+  await alpha.getByText("alpha-all-1", { exact: true }).waitFor();
+  await alpha.getByRole("button", { name: en.column.manualAdd, exact: true }).click();
+  const draft = alpha.getByPlaceholder(en.column.enterValue);
+  await draft.fill("Keep my draft");
+  await search("alpha").fill("deferred-filter");
+  await draft.press("Enter");
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 650)));
+  assert.deepEqual(
+    calls.map(({ keyword }) => keyword),
+    ["", "deferred-filter"],
+  );
+  await alpha.getByText("alpha-deferred-filter-1", { exact: true }).waitFor();
+  await alpha.getByText("Keep my draft", { exact: true }).waitFor();
+});
+
+test("discarding an editor with a deferred filter never searches another table", async (t) => {
+  const { calls, dialog, open, page, search, switchToBeta } = await fixture(t);
+  await open("alpha");
+  const alpha = dialog("alpha");
+  await alpha.getByText("alpha-all-1", { exact: true }).waitFor();
+  await alpha.getByRole("button", { name: en.column.manualAdd, exact: true }).click();
+  await alpha.getByPlaceholder(en.column.enterValue).fill("Unsaved draft");
+  await search("alpha").fill("old-table-filter");
+  await alpha
+    .locator(".ep-dialog__footer")
+    .getByRole("button", { name: en.common.cancel, exact: true })
+    .click();
+  const warning = page.getByRole("alertdialog", { name: en.common.unsavedChanges });
+  const editorShell = page.locator(".values-dialog");
+  await Promise.race([editorShell.waitFor({ state: "hidden" }), warning.waitFor()]);
+  if (await warning.isVisible())
+    await warning.getByRole("button", { name: en.common.discard, exact: true }).click();
+  await editorShell.waitFor({ state: "hidden" });
+  await switchToBeta();
+  await open("beta");
+  await dialog("beta").getByText("beta-all-1", { exact: true }).waitFor();
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  assert.deepEqual(
+    calls.map(({ table, keyword }) => [table, keyword]),
+    [
+      ["alpha", ""],
+      ["beta", ""],
+    ],
+  );
+  assert.equal(await search("beta").inputValue(), "");
+});
+
 test("a dismissed value dialog stays closed after its slow search returns", async (t) => {
   const { calls, dialog, dismiss, finishSlow, open, requested, search } = await fixture(t, {
     slow: ({ keyword }) => keyword === "old",
