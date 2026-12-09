@@ -13,13 +13,14 @@ const props = defineProps<{
   busy: boolean;
   loading: boolean;
   failed: boolean;
+  retrying: boolean;
 }>();
 const search = defineModel<string>({ required: true });
 const emit = defineEmits<{
   create: [];
   select: [id: string];
   manage: [item: AssistantConversation, remove: boolean];
-  reload: [];
+  reload: [event: MouseEvent];
   close: [];
 }>();
 const { t } = useI18n();
@@ -89,12 +90,18 @@ const groups = computed(() => {
         :aria-label="t('assistantChat.search')"
       />
     </div>
-    <div class="min-h-0 flex-1 overflow-y-auto" :aria-busy="loading">
-      <div v-if="failed" class="space-y-1 px-2 text-xs">
-        <p role="status">{{ t("common.loadFailed") }}</p>
-        <Button type="button" variant="link" @click="emit('reload')">{{
-          t("common.refresh")
-        }}</Button>
+    <div class="min-h-0 flex-1 overflow-y-auto" :aria-busy="loading || retrying">
+      <div v-if="failed || retrying" class="space-y-1 px-2 text-xs">
+        <p role="status">{{ t(retrying ? "common.loading" : "common.loadFailed") }}</p>
+        <Button
+          type="button"
+          variant="link"
+          :aria-disabled="retrying || undefined"
+          class="aria-disabled:cursor-wait aria-disabled:opacity-60"
+          @click="!retrying && emit('reload', $event)"
+        >
+          {{ t("common.refresh") }}
+        </Button>
       </div>
       <div v-else-if="loading" class="space-y-3 px-2" role="status">
         <span class="sr-only">{{ t("common.loading") }}</span>

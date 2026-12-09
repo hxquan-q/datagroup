@@ -25,6 +25,7 @@ async function workspace(
     locale = "en",
     services = [{ id: "sales", name: "Sales service" }],
     sessionDetail,
+    sessionList,
     readOnly = false,
   } = {},
 ) {
@@ -86,7 +87,10 @@ async function workspace(
       case "/v1/mcp-services":
         return json({ total: services.length, data: services });
       case "/v1/assistant/sessions":
-        return json(route.request().method() === "POST" ? session : [session]);
+        if (sessionList && request.method() === "GET") {
+          return route.fulfill(await sessionList(session, url));
+        }
+        return json(request.method() === "POST" ? session : [session]);
       case "/v1/assistant/sessions/qa-session":
         return sessionDetail
           ? json(await sessionDetail(session))
@@ -363,3 +367,87 @@ for (const height of [430, 350]) {
     assert.deepEqual(errors, []);
   });
 }
+
+function deferred() {
+  let release;
+  const pending = new Promise((resolve) => (release = resolve));
+  return { pending, release };
+}
+
+for (const viewport of [
+  { width: 1440, height: 476 },
+  { width: 390, height: 430 },
+]) {
+  test(`keyboard history retry remains focused and returns to search at ${viewport.width}×${viewport.height}`, async (t) => {
+    const retryResult = deferred();
+    const retries = [];
+    const { page, blockedWrites, errors } = await workspace(t, viewport, {
+      sessionDetail: longConversation,
+      readOnly: true,
+      sessionList: async (session, url) => {
+        retries.push(url.searchParams.get("keyword"));
+        if (retries.length === 1) return { status: 503, json: {} };
+        await retryResult.pending;
+        return { json: [session] };
+      },
+    });
+    t.after(retryResult.release);
+    if (viewport.width === 390) {
+      const history = page.getByRole("button", { name: en.assistantChat.history, exact: true });
+      await history.focus();
+      await page.keyboard.press("Enter");
+    }
+    const rail = page.locator("#chat-history");
+    const retry = rail.getByRole("button", { name: en.common.refresh });
+    await retry.waitFor();
+    await retry.focus();
+    await page.keyboard.press("Enter");
+    await rail.getByRole("status").getByText(en.common.loading).waitFor();
+    assert.equal(await retry.evaluate((node) => document.activeElement === node), true);
+    assert.equal(await retry.getAttribute("aria-disabled"), "true");
+    await page.keyboard.press("Enter");
+
+    retryResult.release();
+    await rail.getByRole("button", { name: "Quarterly review", exact: true }).waitFor();
+    const search = rail.getByRole("searchbox", { name: en.assistantChat.search });
+    await search.waitFor();
+    assert.equal(await search.evaluate((node) => document.activeElement === node), true);
+    assert.deepEqual(retries, [null, null]);
+    assert.deepEqual(blockedWrites, []);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("a history retry never takes focus away from the conversation composer", async (t) => {
+  const retryResult = deferred();
+  let reads = 0;
+  const { page, blockedWrites, errors } = await workspace(
+    t,
+    { width: 1440, height: 476 },
+    {
+      sessionDetail: longConversation,
+      readOnly: true,
+      sessionList: async (session) => {
+        if (++reads === 1) return { status: 503, json: {} };
+        await retryResult.pending;
+        return { json: [session] };
+      },
+    },
+  );
+  t.after(retryResult.release);
+  const rail = page.locator("#chat-history");
+  const retry = rail.getByRole("button", { name: en.common.refresh });
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await rail.getByRole("status").getByText(en.common.loading).waitFor();
+  const composer = page.locator('textarea[name="message"]');
+  await composer.fill("Keep the next question.");
+  retryResult.release();
+  await rail.getByRole("button", { name: "Quarterly review", exact: true }).waitFor();
+  assert.equal(await composer.evaluate((node) => document.activeElement === node), true);
+  assert.equal(await composer.inputValue(), "Keep the next question.");
+  assert.equal(new URL(page.url()).searchParams.get("c"), "qa-session");
+  assert.equal(reads, 2);
+  assert.deepEqual(blockedWrites, []);
+  assert.deepEqual(errors, []);
+});

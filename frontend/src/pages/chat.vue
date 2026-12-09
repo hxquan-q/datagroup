@@ -59,6 +59,8 @@ const keyword = refDebounced(
 const historyOpen = ref(false);
 const compactHistory = useMediaQuery("(max-width: 960px)");
 const historyCollapsed = useLocalStorage("xiaoai.chat.history-collapsed", false);
+const historyRetry = shallowRef<{ term: string }>();
+const historyRetrying = computed(() => historyRetry.value?.term === keyword.value);
 const historyVisible = computed(() =>
   compactHistory.value ? historyOpen.value : !historyCollapsed.value,
 );
@@ -88,6 +90,7 @@ const history = useQuery({
   queryKey: computed(() => assistantChatKeys.history(auth.user?.id, keyword.value)),
   queryFn: ({ signal }) => listAssistantConversations(keyword.value || undefined, signal),
   enabled: computed(() => !!auth.user),
+  meta: { inlineError: true },
 });
 const capabilities = useQuery({
   queryKey: computed(() => assistantChatKeys.capabilities(auth.user?.id)),
@@ -286,6 +289,26 @@ async function closeHistory() {
   historyControl.value?.$el.focus();
 }
 
+async function reloadHistory(event: MouseEvent) {
+  const button = event.currentTarget;
+  const keyboard = event.detail === 0;
+  const term = search.value.trim();
+  const path = route.fullPath;
+  if (historyRetrying.value || term !== keyword.value) return;
+  const request = { term };
+  historyRetry.value = request;
+
+  const { isSuccess } = await history.refetch();
+  if (historyRetry.value !== request) return;
+  const sameView = () =>
+    historyVisible.value && route.fullPath === path && search.value.trim() === term;
+  const restoreFocus = isSuccess && keyboard && sameView() && document.activeElement === button;
+  historyRetry.value = undefined;
+  if (!restoreFocus) return;
+  await nextTick();
+  if (sameView() && document.activeElement === document.body) historyPanel.value?.focusSearch();
+}
+
 function laterTurns(turn: AssistantTurn) {
   const index = turns.value.findIndex(({ id }) => id === turn.id);
   return index < 0 ? 0 : turns.value.length - index - 1;
@@ -384,10 +407,11 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
         :busy="busy || loading"
         :loading="history.isPending.value"
         :failed="history.isError.value"
+        :retrying="historyRetrying"
         @create="startNew"
         @select="selectConversation"
         @manage="editConversation"
-        @reload="history.refetch()"
+        @reload="reloadHistory"
         @close="closeHistory"
         @keydown.esc.stop="closeHistory"
       />
