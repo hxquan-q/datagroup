@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { Search } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
-import { computed, ref, useTemplateRef, watch } from "vue";
+import type { InputInstance } from "element-plus";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { TableColumnVO } from "~/api/column";
+import { normalizeError } from "~/api/http";
 import { tableInfoKeys } from "~/api/query-keys";
 import type { TableInfoVO } from "~/api/tableinfo";
 import { formatDateTime } from "~/composables/datetime";
@@ -12,16 +14,23 @@ import { useQueryField } from "~/composables/useWorkspaceRoute";
 
 const PAGE_SIZE = 20;
 
-const props = defineProps<{ datasourceId: string; table: TableInfoVO; removing?: boolean }>();
+const props = defineProps<{
+  datasourceId: string;
+  datasourceName: string;
+  table: TableInfoVO;
+  removing?: boolean;
+}>();
 const emit = defineEmits<{ sync: []; edit: []; remove: [] }>();
 
 const { t } = useI18n();
-const queryClient = useQueryClient();
 const columnsQuery = useTableColumns(
   () => props.datasourceId,
   () => props.table.id,
 );
-const metadataDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("metadata");
+const metadataDialog = useTemplateRef<{
+  open: (column: TableColumnVO, session: number) => void;
+}>("metadata");
+const columnSearch = useTemplateRef<InputInstance>("columnSearch");
 const valuesDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("values");
 
 const sectionQuery = useQueryField("section");
@@ -38,7 +47,12 @@ const sections = computed(() => [
   { key: "values", label: t("column.valueMatching") },
 ]);
 
-const columns = computed(() => columnsQuery.data.value ?? []);
+// A completed access denial overrides the last successful list. Keep the normal
+// cached view during background refreshes and unrelated transient failures.
+const columnsDenied = computed(
+  () => columnsQuery.isError.value && normalizeError(columnsQuery.error.value).status === 403,
+);
+const columns = computed(() => (columnsDenied.value ? [] : (columnsQuery.data.value ?? [])));
 const primaryKeys = computed(() =>
   columns.value.filter((column) => column.primary_key).map((column) => column.name),
 );
@@ -81,14 +95,63 @@ watch(filteredColumns, (list) => {
   if (page.value > lastPage) page.value = lastPage;
 });
 
-function refreshColumns() {
-  return queryClient.invalidateQueries({
-    queryKey: tableInfoKeys.table(props.datasourceId, props.table.id),
+type MetadataTarget = { datasourceId: string; tableId: string; session: number };
+let session = 0;
+let metadataReturn:
+  | (MetadataTarget & {
+      columnId: string | undefined;
+      opener: Element | null;
+      closed: boolean;
+      refreshed: boolean;
+    })
+  | undefined;
+
+function restoreMetadataFocus() {
+  const target = metadataReturn;
+  if (!target?.closed || !target.refreshed) return;
+  metadataReturn = undefined;
+  if (
+    target.datasourceId !== props.datasourceId ||
+    target.tableId !== props.table.id ||
+    !target.columnId ||
+    pagedColumns.value.some((column) => column.id === target.columnId)
+  ) {
+    return;
+  }
+
+  // The default dialog focus return is correct while the original row survives.
+  // If it vanished, only move focus that was lost or left on its recycled element.
+  const active = document.activeElement;
+  if (active === document.body || active === target.opener) columnSearch.value?.focus();
+}
+
+async function refreshColumns(target: MetadataTarget) {
+  await queryClient.invalidateQueries({
+    queryKey: tableInfoKeys.table(target.datasourceId, target.tableId),
   });
+  await nextTick();
+  if (metadataReturn?.session !== target.session) return;
+  metadataReturn.refreshed = true;
+  restoreMetadataFocus();
+}
+
+function metadataClosed(closedSession: number) {
+  if (metadataReturn?.session !== closedSession) return;
+  metadataReturn.closed = true;
+  restoreMetadataFocus();
 }
 
 function openMetadata(column: TableColumnVO) {
-  metadataDialog.value?.open(column);
+  metadataReturn = {
+    datasourceId: props.datasourceId,
+    tableId: props.table.id,
+    session: ++session,
+    columnId: column.id,
+    opener: document.activeElement,
+    closed: false,
+    refreshed: false,
+  };
+  metadataDialog.value?.open(column, session);
 }
 
 function openValues(column: TableColumnVO) {
@@ -117,7 +180,9 @@ function openValues(column: TableColumnVO) {
     <dl class="workbench-row panel-facts">
       <div>
         <dt>{{ t("tableInfo.columnTotal") }}</dt>
-        <dd class="tabular-nums">{{ columnsQuery.data.value ? columns.length : "—" }}</dd>
+        <dd class="tabular-nums">
+          {{ !columnsDenied && columnsQuery.data.value ? columns.length : "—" }}
+        </dd>
       </div>
       <div>
         <dt>{{ t("column.sections.primaryKey") }}</dt>
@@ -133,6 +198,7 @@ function openValues(column: TableColumnVO) {
 
     <div class="workbench-row panel-toolbar">
       <el-input
+        ref="columnSearch"
         v-model="keyword"
         class="panel-search"
         :placeholder="t('column.searchPlaceholder')"
@@ -148,9 +214,9 @@ function openValues(column: TableColumnVO) {
     </p>
 
     <el-empty
-      v-if="columnsQuery.isError.value && !columnsQuery.data.value"
+      v-if="columnsDenied || (columnsQuery.isError.value && !columnsQuery.data.value)"
       class="panel-state"
-      :description="t('common.loadFailed')"
+      :description="t(columnsDenied ? 'common.noPermission' : 'common.loadFailed')"
     >
       <el-button round @click="columnsQuery.refetch()">{{ t("common.refresh") }}</el-button>
     </el-empty>
@@ -166,6 +232,7 @@ function openValues(column: TableColumnVO) {
       <TableColumnGrid
         :datasource-id="datasourceId"
         :table-id="table.id"
+        :table-name="qualifiedName"
         :section="section"
         :rows="pagedColumns"
         :empty-text="emptyText"
@@ -177,8 +244,11 @@ function openValues(column: TableColumnVO) {
     <ColumnMetadataDialog
       ref="metadata"
       :datasource-id="datasourceId"
+      :datasource-name="datasourceName"
       :table-id="table.id"
+      :table-name="qualifiedName"
       @saved="refreshColumns"
+      @closed="metadataClosed"
     />
     <ColumnValuesDialog ref="values" :datasource-id="datasourceId" :table-id="table.id" />
   </section>
@@ -333,23 +403,28 @@ function openValues(column: TableColumnVO) {
 }
 
 .column-panel > .data-table-shell {
-  flex: 1 1 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 
-/* The tables workbench is sized to the viewport, so its table fills the panel and scrolls
-   inside it. */
-.column-panel > .data-table-shell :deep(.data-table-body) {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: hidden;
-}
+/* Only the desktop workbench has a constrained height. On mobile, the
+   responsive rows need to size the table so the footer follows their content. */
+@media (width >= 768px) {
+  .column-panel > .data-table-shell {
+    flex: 1 1 0;
+  }
 
-.column-panel > .data-table-shell :deep(.ep-table) {
-  height: 100%;
+  .column-panel > .data-table-shell :deep(.data-table-body) {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .column-panel > .data-table-shell :deep(.ep-table) {
+    height: 100%;
+  }
 }
 
 .column-panel > .data-table-shell :deep(.console-list-table) {
@@ -394,6 +469,21 @@ function openValues(column: TableColumnVO) {
 
 @media (width < 768px) {
   .panel-head {
+    flex-wrap: wrap;
+  }
+
+  .panel-title {
+    display: grid;
+    width: 100%;
+    gap: 4px;
+  }
+
+  .panel-title-name {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .panel-actions {
     flex-wrap: wrap;
   }
 

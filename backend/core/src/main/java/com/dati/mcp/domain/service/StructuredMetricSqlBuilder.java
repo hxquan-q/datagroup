@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.domain.model.McpResolvedTable;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 final class StructuredMetricSqlBuilder {
@@ -354,6 +356,24 @@ final class StructuredMetricSqlBuilder {
         return metric.measureExpression();
     }
 
+    static Optional<InspectMetricExecutor.PermissionBinding> resolvePermissionBinding(McpServiceSnapshot.MetricDraft metric,
+                                                                                      List<McpServiceSnapshot.TableRelationDraft> relations) {
+        String name = metric.permissionDimension();
+        if (!isStructured(metric) || !isIdentifier(name) || !isIdentifier(metric.factTableName())) return Optional.empty();
+        var mapping = dimensionMappings(metric).get(name);
+        if (mapping == null || !isIdentifier(mapping.getTableName()) || !isIdentifier(mapping.getColumn())) {
+            return Optional.empty();
+        }
+        Endpoint fact = new Endpoint(metric.dataSourceId(), metric.factSchema(), metric.factTableName());
+        Endpoint dimension = dimensionEndpoint(metric, mapping);
+        if ((fact.schema() != null && !fact.schema().isBlank() && !isIdentifier(fact.schema()))
+            || (dimension.schema() != null && !dimension.schema().isBlank() && !isIdentifier(dimension.schema()))
+            || (!fact.matches(dimension) && resolveJoin(metric, fact, dimension, name, relations).rejection() != null)) {
+            return Optional.empty();
+        }
+        return Optional.of(new InspectMetricExecutor.PermissionBinding(fact.table(), dimension.table(), mapping.getColumn()));
+    }
+
     static JoinPlan inspectJoins(McpServiceSnapshot.MetricDraft metric, List<McpServiceSnapshot.TableRelationDraft> relations) {
         if (!isStructured(metric)) return new JoinPlan(List.of(), List.of());
         Endpoint fact = new Endpoint(metric.dataSourceId(), metric.factSchema(), metric.factTableName());
@@ -472,6 +492,10 @@ final class StructuredMetricSqlBuilder {
     }
 
     private record Endpoint(String dataSourceId, String schema, String tableName) {
+        McpResolvedTable table() {
+            return new McpResolvedTable(dataSourceId, schema, tableName);
+        }
+
         String key() {
             return lower(schema) + "|" + lower(tableName);
         }

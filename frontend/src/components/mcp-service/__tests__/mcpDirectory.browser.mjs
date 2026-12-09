@@ -43,6 +43,20 @@ const draft = {
   active_version_number: null,
   editable: true,
 };
+const longPrefix = "Manufacturing traceability and inspection for the";
+const longNorth = {
+  ...primary,
+  id: "line-north",
+  code: "manufacturing_traceability_and_inspection_north",
+  name: longPrefix + " North line",
+};
+const longSouth = {
+  ...longNorth,
+  id: "line-south",
+  code: "manufacturing_traceability_and_inspection_south",
+  name: longPrefix + " South line",
+  status: "DISABLED",
+};
 const rows = [
   primary,
   readOnly,
@@ -71,7 +85,7 @@ after(() => browser?.close());
 
 async function fixture(
   t,
-  { vw = 1440, h = 900, mobile = false, fail = false, empty = false } = {},
+  { vw = 1440, h = 900, mobile = false, fail = false, empty = false, longNames = false } = {},
 ) {
   const context = await browser.newContext({
     viewport: { width: vw, height: h },
@@ -86,6 +100,7 @@ async function fixture(
   const calls = [];
   const errors = [];
   const writes = [];
+  const blockedConnection = [];
   const acls = [];
   const removed = new Set();
   let failNext = fail;
@@ -100,7 +115,10 @@ async function fixture(
   await page.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
-    if (url.origin !== origin.origin) return route.abort();
+    if (url.origin !== origin.origin || url.pathname.endsWith("/mcp")) {
+      blockedConnection.push(url.pathname);
+      return route.abort();
+    }
     if (!url.pathname.startsWith("/v1/")) return route.continue();
     const json = (data) => route.fulfill({ json: data });
     if (req.method() !== "GET") writes.push([req.method(), url.pathname]);
@@ -122,7 +140,7 @@ async function fixture(
       }
       const found = empty
         ? []
-        : rows.filter(
+        : (longNames ? [longNorth, longSouth, draft] : rows).filter(
             (row) =>
               !removed.has(row.id) &&
               (!status || row.status === status) &&
@@ -138,6 +156,12 @@ async function fixture(
         total: found.length,
         total_pages: Math.ceil(found.length / size),
       });
+    }
+    if (longNames && url.pathname === "/v1/mcp-services/" + longNorth.id) {
+      return json(longNorth);
+    }
+    if (longNames && url.pathname === "/v1/mcp-services/" + longSouth.id) {
+      return json(longSouth);
     }
     if (url.pathname.startsWith("/v1/acls/")) {
       acls.push(url.pathname);
@@ -171,6 +195,7 @@ async function fixture(
     errors,
     calls,
     writes,
+    blockedConnection,
     acls,
     failNext: () => {
       failNext = true;
@@ -373,4 +398,130 @@ if (!baseline) {
     assert.deepEqual(failed.writes, []);
     assert.deepEqual(failed.errors, []);
   });
+}
+
+if (!baseline) {
+  for (const config of [{ vw: 1440 }, { vw: 390, h: 640, mobile: true }]) {
+    test(`identifies long names with the existing filters at ${config.vw}px`, async (t) => {
+      const { page, go, labels, calls, writes, blockedConnection, errors, menu, failNext } =
+        await fixture(t, {
+          ...config,
+          longNames: true,
+        });
+      await go("?manage=1&size=20");
+      const nameLink = (service) => page.getByRole("link", { name: service.name, exact: true });
+      await nameLink(longNorth).waitFor();
+      const identity = (service) =>
+        nameLink(service).evaluate((el) => {
+          const style = getComputedStyle(el);
+          return {
+            width: el.clientWidth,
+            overflow: el.scrollWidth - el.clientWidth,
+            wrap: style.whiteSpace,
+            lineHeight: parseFloat(style.lineHeight),
+            height: el.clientHeight,
+            right: el.getBoundingClientRect().right,
+            title: el.getAttribute("title"),
+          };
+        });
+      const north = await identity(longNorth);
+      const south = await identity(longSouth);
+      await capture(
+        page,
+        "short-" + config.vw + (process.env.MCP_DIRECTORY_SHORT_BEFORE ? "-before" : ""),
+      );
+      if (process.env.MCP_DIRECTORY_SHORT_BEFORE) {
+        assert.equal(north.wrap, "nowrap");
+        assert.ok(north.overflow > 100);
+        assert.ok(south.overflow > 100);
+        console.log("Short-screen old identity:", north, south);
+      } else {
+        for (const metrics of [north, south]) {
+          assert.equal(metrics.wrap, "normal");
+          assert.ok(metrics.height >= metrics.lineHeight * 1.9);
+          assert.ok(metrics.overflow <= 1);
+        }
+        for (const service of [longNorth, longSouth]) {
+          const code = page.getByText(service.code, { exact: true });
+          assert.ok(await code.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+        }
+      }
+      assert.ok(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth));
+      await page.getByText(labels.mcpService.status.draft, { exact: true }).waitFor();
+      await page.getByText(labels.mcpService.status.disabled, { exact: true }).waitFor();
+      await page.getByText(labels.mcpService.status.published, { exact: true }).waitFor();
+      const search = page.getByRole("searchbox", { name: labels.mcpService.searchPlaceholder });
+      await search.fill(longPrefix);
+      await search.press("Enter");
+      await page.waitForURL((url) => url.searchParams.get("q") === longPrefix);
+      await nameLink(longNorth).waitFor();
+      const statusFilter = page.getByRole("button", {
+        name: labels.mcpService.directory.statusFilter.replace(
+          "{status}",
+          labels.mcpService.status.all,
+        ),
+        exact: true,
+      });
+      await statusFilter.press("Enter");
+      await page
+        .getByRole("menuitemradio", { name: labels.mcpService.status.disabled })
+        .press("Enter");
+      await nameLink(longSouth).waitFor();
+      const selected = menu(longSouth);
+      await selected.press("Enter");
+      await page.getByRole("menuitem", { name: labels.permission.button, exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      if (!process.env.MCP_DIRECTORY_SHORT_BEFORE) {
+        await selected.press("Enter");
+        const items = page.getByRole("menuitem");
+        assert.deepEqual(
+          await items.allTextContents().then((text) => text.map((label) => label.trim())),
+          [labels.permission.button, labels.common.delete],
+        );
+        await page.keyboard.press("Escape");
+      }
+      assert.ok(await selected.evaluate((el) => el === document.activeElement));
+      failNext();
+      await page.getByRole("button", { name: labels.common.refresh, exact: true }).press("Enter");
+      await page.getByText(labels.mcpService.directory.stale, { exact: true }).waitFor();
+      const callsBeforeRetry = calls.length;
+      assert.equal(await menu(longSouth).count(), 0);
+      await page.getByRole("button", { name: labels.mcpService.directory.retry }).press("Enter");
+      await selected.waitFor();
+      assert.equal(calls.length, callsBeforeRetry + 1);
+      await nameLink(longSouth).press("Enter");
+      const isDetail = (url) => url.pathname === "/mcp-services/" + longSouth.id;
+      await page.waitForURL(isDetail);
+      await page.goBack();
+      await nameLink(longSouth).waitFor();
+      const restored = new URL(page.url()).searchParams;
+      assert.equal(restored.get("q"), longPrefix);
+      assert.equal(restored.get("status"), "DISABLED");
+      assert.equal(restored.get("size"), "20");
+      assert.equal(restored.get("manage"), "1");
+      assert.equal(await search.inputValue(), longPrefix);
+      assert.equal(await nameLink(longNorth).count(), 0);
+      if (!process.env.MCP_DIRECTORY_SHORT_BEFORE) {
+        await page
+          .getByRole("button", { name: labels.common.viewCards, exact: true })
+          .press("Enter");
+        const card = page.getByRole("article").filter({ has: nameLink(longSouth) });
+        await card.waitFor();
+        await menu(longSouth).waitFor();
+        const cardIdentity = await identity(longSouth);
+        assert.ok(cardIdentity.height >= cardIdentity.lineHeight * 1.9);
+        assert.equal(cardIdentity.wrap, "normal");
+        assert.ok(cardIdentity.overflow <= 1);
+        assert.ok(
+          await card
+            .getByText(longSouth.code, { exact: true })
+            .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        );
+        await capture(page, "short-cards-" + config.vw);
+      }
+      assert.deepEqual(writes, []);
+      assert.deepEqual(blockedConnection, []);
+      assert.deepEqual(errors, []);
+    });
+  }
 }
