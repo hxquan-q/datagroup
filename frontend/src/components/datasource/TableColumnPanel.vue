@@ -11,6 +11,7 @@ import { tableInfoKeys } from "~/api/query-keys";
 import type { TableInfoVO } from "~/api/tableinfo";
 import ColumnDescriptionCell from "~/components/datasource/ColumnDescriptionCell.vue";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import { Button } from "~/components/ui/button";
 import { formatDateTime } from "~/composables/datetime";
 import { useTableColumns } from "~/composables/useDatasourceTables";
 import { useQueryField } from "~/composables/useWorkspaceRoute";
@@ -99,6 +100,23 @@ const columnsDenied = computed(
   () => columnsQuery.isError.value && normalizeError(columnsQuery.error.value).status === 403,
 );
 const columns = computed(() => (columnsDenied.value ? [] : (columnsQuery.data.value ?? [])));
+const columnsRefreshFailed = computed(
+  () => columnsQuery.isError.value && !columnsDenied.value && columnsQuery.data.value !== undefined,
+);
+
+async function retryColumns() {
+  const { datasourceId, table } = props;
+  const { isSuccess } = await columnsQuery.refetch();
+  await nextTick();
+  if (
+    isSuccess &&
+    props.datasourceId === datasourceId &&
+    props.table.id === table.id &&
+    document.activeElement === document.body
+  ) {
+    columnSearch.value?.focus();
+  }
+}
 const linkedDescription = computed(() => {
   const field = descriptionField.value;
   if (!field) return;
@@ -320,6 +338,22 @@ function openValues(column: TableColumnVO) {
         >
           {{ t("column.clearDescriptionLink") }}
         </el-button>
+      </Alert>
+    </div>
+    <div v-if="columnsRefreshFailed" class="workbench-row mb-3">
+      <Alert role="group" :aria-label="t('column.refreshFailed')">
+        <Info aria-hidden="true" />
+        <AlertTitle>{{ t("column.refreshFailed") }}</AlertTitle>
+        <AlertDescription>{{ t("column.staleAfterRefresh") }}</AlertDescription>
+        <Button
+          variant="outline"
+          size="sm"
+          class="col-start-2 mt-2 justify-self-start"
+          :disabled="columnsQuery.isFetching.value"
+          @click="retryColumns"
+        >
+          {{ t("column.retryLoadingFields") }}
+        </Button>
       </Alert>
     </div>
     <!-- Keep the live region mounted outside the busy table, including during retries. -->
