@@ -185,3 +185,14 @@
 6. **通配符按字面匹配**：keyword=`%25`（即 `%`）返回 total=0；keyword=`_` 只返回 name/aliases 中真正含下划线的主题（即 `search_underscore`），不得返回全量
 7. 创建 3 个术语：一个 name 含 `search_keyword`，一个 aliases 含 `search_alias`，一个 name 含 `search_underscore`；同样验证分页 + name/aliases/`%`/`_` 搜索行为
 8. 删术语、删主题（不删数据源）
+
+---
+
+## TC-SEM-009 表关系跨 schema 导出和导入
+
+**前置：** 测试账号对临时主题有编辑权限。主题包含两张均有 `id` 列的表：schema `sales.ops` 下的 `orders` 和 schema `sales` 下的 `ops.orders`。在主题中建立前者指向后者的表关系。
+
+1. 请求 `GET /v1/subjects/{subjectId}/metrics/gitops-export`。核对该关系的 `fact_table` 和 `dimension_table` 均为 `sales.ops.orders`，`fact_schema` 为 `sales.ops`，`dimension_schema` 为 `sales`。
+2. 在另一包含这两张表的空白测试主题中，请求 `POST /v1/subjects/{subjectId}/metrics/gitops-import`，以 `application/x-yaml` 提交移除了两个 schema 字段的副本。确认返回 400 和 `SM015`，目标主题的关系列表仍为空。
+3. 提交原始导出文档，确认 `created=1`。读取目标主题的关系列表，核对事实表和维度表的 ID 分别对应原关系的两端。
+4. 再次提交原文档，确认 `updated=1`、`created=0`，目标主题仍只有一条关系。

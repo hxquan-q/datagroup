@@ -76,9 +76,9 @@ public class MetricGitopsService {
         List<Map<String, Object>> relationEntries = new ArrayList<>();
         for (TableRelation relation : tableRelationService.getRelations(subjectId, Pageable.unpaged()).getContent()) {
             Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("fact_table", tableNameOf(relation.getFactTableId()));
+            putTableReference(entry, "fact", relation.getFactTableId());
             put(entry, "fact_column", relation.getFactColumn());
-            entry.put("dimension_table", tableNameOf(relation.getDimensionTableId()));
+            putTableReference(entry, "dimension", relation.getDimensionTableId());
             put(entry, "dimension_column", relation.getDimensionColumn());
             put(entry, "cardinality", relation.getCardinality());
             put(entry, "owner", relation.getOwner());
@@ -134,17 +134,16 @@ public class MetricGitopsService {
             }
         }
         if (!relations.isEmpty()) {
-            SubjectPO subject = subjectDAO.findById(subjectId)
-                .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
+            List<TableInfoPO> tables = tableInfoDAO.findByDataSourceId(importSubject.getDatasourceId());
             List<TableRelationPO> existingRelations = tableRelationDAO.findBySubjectId(subjectId);
             for (Object entry : relations) {
                 if (!(entry instanceof Map<?, ?> item)) {
                     throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
                 }
                 TableRelation relation = new TableRelation();
-                relation.setFactTableId(tableIdOf(subject.getDatasourceId(), str(item.get("fact_table"))));
+                relation.setFactTableId(tableIdOf(tables, item, "fact"));
                 relation.setFactColumn(str(item.get("fact_column")));
-                relation.setDimensionTableId(tableIdOf(subject.getDatasourceId(), str(item.get("dimension_table"))));
+                relation.setDimensionTableId(tableIdOf(tables, item, "dimension"));
                 relation.setDimensionColumn(str(item.get("dimension_column")));
                 relation.setCardinality(str(item.get("cardinality")));
                 relation.setOwner(str(item.get("owner")));
@@ -315,38 +314,30 @@ public class MetricGitopsService {
         return metric;
     }
 
-    private String tableNameOf(String tableId) {
-        if (tableId == null) {
-            return null;
-        }
-        return tableInfoDAO.findById(tableId)
-            .map(table -> table.getSchema() == null || table.getSchema().isBlank()
-                ? table.getName() : table.getSchema() + "." + table.getName())
-            .orElse(tableId);
+    private void putTableReference(Map<String, Object> entry, String role, String tableId) {
+        TableInfoPO table = tableId == null ? null : tableInfoDAO.findById(tableId).orElse(null);
+        entry.put(role + "_table", table == null ? tableId : qualifiedTableName(table));
+        if (table != null) entry.put(role + "_schema", table.getSchema());
     }
 
-    private String tableIdOf(String dataSourceId, String reference) {
-        if (reference == null) {
-            return null;
-        }
-        String schema = null;
-        String name = reference;
-        int dot = reference.indexOf('.');
-        if (dot > 0) {
-            schema = reference.substring(0, dot);
-            name = reference.substring(dot + 1);
-        }
-        List<TableInfoPO> matches = new ArrayList<>();
-        for (TableInfoPO table : tableInfoDAO.findByDataSourceId(dataSourceId)) {
-            boolean nameMatches = reference.equals(table.getName()) || name.equals(table.getName());
-            boolean schemaMatches = schema == null || (table.getSchema() != null && schema.equals(table.getSchema()));
-            if (nameMatches && schemaMatches) {
-                matches.add(table);
-            }
-        }
-        if (matches.size() == 1) {
-            return matches.getFirst().getId();
-        }
+    private static String qualifiedTableName(TableInfoPO table) {
+        String schema = table.getSchema();
+        return schema == null || schema.isBlank() ? table.getName() : schema + "." + table.getName();
+    }
+
+    private static String tableIdOf(List<TableInfoPO> tables, Map<?, ?> entry, String role) {
+        String reference = str(entry.get(role + "_table"));
+        if (reference == null) throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
+        String schemaKey = role + "_schema";
+        boolean explicitSchema = entry.containsKey(schemaKey);
+        boolean allowBareName = !explicitSchema || reference.indexOf('.') < 0;
+        List<TableInfoPO> matches = tables.stream()
+            .filter(table -> !explicitSchema || java.util.Objects.equals(entry.get(schemaKey), table.getSchema()))
+            .filter(table -> reference.equals(qualifiedTableName(table))
+                || (allowBareName && reference.equals(table.getName())))
+            .limit(2)
+            .toList();
+        if (matches.size() == 1) return matches.getFirst().getId();
         throw new DatiException(ErrorCode.SM_GITOPS_INVALID_DOCUMENT);
     }
 

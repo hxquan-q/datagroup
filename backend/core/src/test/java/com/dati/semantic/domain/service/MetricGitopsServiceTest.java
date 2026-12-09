@@ -2,6 +2,8 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.semantic.domain.model.TableRelation;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.Term;
@@ -28,6 +30,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -251,5 +254,56 @@ class MetricGitopsServiceTest {
 
         assertThat(result.created()).isEqualTo(1);
         verify(tableRelationService).createRelation(eq("subject-1"), any());
+    }
+
+    @Test
+    void exportedRelationsDistinguishDotsInSchemaAndTableNames() {
+        var fact = table("fact", "sales.ops", "orders");
+        var dimension = table("dim", "sales", "ops.orders");
+        var other = table("other", "archive", "orders");
+        var relation = new TableRelation();
+        relation.setFactTableId("fact");
+        relation.setDimensionTableId("dim");
+        relation.setFactColumn("account_id");
+        relation.setDimensionColumn("id");
+        when(metricService.getMetrics(eq("subject-1"), any(), any())).thenReturn(new PageImpl<>(List.of()));
+        when(termService.getTermsBySubject(eq("subject-1"), any(), any())).thenReturn(new PageImpl<>(List.of()));
+        when(tableRelationService.getRelations(eq("subject-1"), any())).thenReturn(new PageImpl<>(List.of(relation)));
+        when(tableInfoDAO.findById("fact")).thenReturn(Optional.of(fact));
+        when(tableInfoDAO.findById("dim")).thenReturn(Optional.of(dimension));
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(other, dimension, fact));
+
+        gitopsService.importYaml("subject-1", gitopsService.exportYaml("subject-1"));
+        verify(tableRelationService).createRelation(eq("subject-1"), argThat(
+            item -> "fact".equals(item.getFactTableId()) && "dim".equals(item.getDimensionTableId())));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"orders", "ops.orders", "sales.ops.orders"})
+    void ambiguousReferencesWithoutSchemaLeaveRelationsUnchanged(String reference) {
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(
+            table("a", "sales.ops", "orders"), table("b", "sales", "ops.orders"), table("c", "ops", "orders")));
+        String yaml = "relations: [{fact_table: " + reference + ", dimension_table: ops.orders, dimension_schema: ops}]";
+        assertThatThrownBy(() -> gitopsService.importYaml("subject-1", yaml))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_GITOPS_INVALID_DOCUMENT));
+        verifyNoInteractions(tableRelationService);
+    }
+
+    @Test
+    void importsUniqueDottedTableNameWithoutSchema() {
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(
+            table("a", "sales", "ops.orders"), table("b", "archive", "customers")));
+        gitopsService.importYaml("subject-1", "relations: [{fact_table: ops.orders, dimension_table: customers}]");
+        verify(tableRelationService).createRelation(eq("subject-1"), argThat(
+            item -> "a".equals(item.getFactTableId()) && "b".equals(item.getDimensionTableId())));
+    }
+
+    private static TableInfoPO table(String id, String schema, String name) {
+        var table = new TableInfoPO();
+        table.setId(id);
+        table.setSchema(schema);
+        table.setName(name);
+        return table;
     }
 }
