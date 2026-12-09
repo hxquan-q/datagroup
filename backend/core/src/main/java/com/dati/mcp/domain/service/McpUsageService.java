@@ -47,6 +47,7 @@ public class McpUsageService {
      * Get usage statistics for a service over the last N days (default 15).
      */
     public McpUsageStatsVO getUsageStats(String serviceId, int days) {
+        permissionService.requireMcpService(serviceId, Permission.VIEW);
         int queryDays = days > 0 ? days : retentionDays;
         String sinceDate = LocalDate.now().minusDays(queryDays - 1L).toString();
         List<McpUsageDailyStatPO> dailyList = dailyStatDAO
