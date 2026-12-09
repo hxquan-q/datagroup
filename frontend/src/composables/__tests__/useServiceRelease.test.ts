@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { McpServiceDiffVO } from "~/api/mcp-service";
-import { buildDraftChanges, buildReleaseChecks } from "../useServiceRelease";
+import { buildDraftChanges, buildReleaseChecks, subjectIssuePath } from "../useServiceRelease";
 
 const unchanged: McpServiceDiffVO = {
   has_changes: false,
@@ -50,6 +50,51 @@ describe("buildDraftChanges", () => {
 });
 
 describe("buildReleaseChecks", () => {
+  it("keeps release blockers actionable with server details and an exact metric link", () => {
+    const rows = buildReleaseChecks({
+      scopeEmpty: false,
+      writeTools: 0,
+      subjects: [
+        {
+          subjectId: "plant/quality",
+          check: {
+            blockers: [
+              {
+                code: "METRIC_COLUMN_MISSING",
+                message: "Missing line_code in sales.lines",
+                resource_id: "first pass",
+              },
+              {
+                code: "METRIC_COLUMN_MISSING",
+                message: "Missing line_code in sales.lines",
+                resource_id: "total",
+              },
+              {
+                code: "FIRST_PASS_DEFINITION_INVALID",
+                message: "Invalid first-pass order",
+                resource_id: "first pass",
+              },
+            ],
+            warnings: [],
+          },
+        },
+      ],
+    });
+    const row = rows.find(({ key }) => key === "metrics");
+    expect(row?.blockers).toBe(3);
+    expect(rows.some(({ key }) => key === "other")).toBe(false);
+    expect(row?.lines.map(({ message }) => message)).toEqual([
+      "Missing line_code in sales.lines",
+      "Missing line_code in sales.lines",
+      "Invalid first-pass order",
+    ]);
+    const line = row?.lines[0];
+    expect(subjectIssuePath(line!.subjectId!, line!.code, line!.resourceId)).toBe(
+      "/subjects/plant%2Fquality/metrics/first%20pass",
+    );
+    expect(subjectIssuePath("plant", "METRIC_TABLE_AMBIGUOUS")).toBe("/subjects/plant/metrics");
+  });
+
   it("counts stale validations once and keeps warnings from blocking", () => {
     const rows = buildReleaseChecks({
       scopeEmpty: false,

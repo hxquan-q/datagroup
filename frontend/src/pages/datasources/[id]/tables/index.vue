@@ -8,9 +8,9 @@ import { History, Plus, RefreshCw as Refresh } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useEventBus } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { computed, useTemplateRef, watch } from "vue";
+import { computed, onScopeDispose, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { notifyError } from "~/api/http";
 import { datasourceKeys, relationColumnKeys, tableInfoKeys } from "~/api/query-keys";
 import { deleteTable, type TableInfoVO } from "~/api/tableinfo";
@@ -22,6 +22,10 @@ import { useRecordVisit } from "~/composables/useRecentVisits";
 const { t } = useI18n();
 const queryClient = useQueryClient();
 const route = useRoute("/datasources/[id]/tables/");
+const router = useRouter();
+const removing = ref(false);
+let mounted = true;
+onScopeDispose(() => (mounted = false));
 const datasourceId = computed(() => route.params.id);
 const detailQuery = useDatasourceDetail(() => datasourceId.value);
 const tablesQuery = useDatasourceTables(() => datasourceId.value);
@@ -105,26 +109,37 @@ function openAdd() {
 
 async function removeTable() {
   const table = activeTable.value;
-  if (!table) return;
+  if (!table || removing.value) return;
+  const source = datasourceId.value;
+  const path = route.path;
+  const currentView = () => mounted && router.currentRoute.value.path === path;
   const name = table.schema ? `${table.schema}.${table.name}` : table.name;
+
+  removing.value = true;
   try {
-    await ElMessageBox.confirm(t("tableInfo.removeConfirm", { name }), t("common.warning"), {
-      confirmButtonText: t("common.confirm"),
-      cancelButtonText: t("common.cancel"),
-      type: "warning",
-    });
-  } catch {
-    return;
-  }
-  try {
-    await deleteTable(datasourceId.value, table.id);
+    try {
+      await ElMessageBox.confirm(t("tableInfo.removeConfirm", { name }), t("common.warning"), {
+        confirmButtonText: t("common.confirm"),
+        cancelButtonText: t("common.cancel"),
+        type: "warning",
+      });
+    } catch {
+      return;
+    }
+    if (!currentView()) return;
+
+    await deleteTable(source, table.id);
     ElMessage.success(t("tableInfo.removeSuccess"));
-    const list = orderedTables.value;
-    const index = list.findIndex((item) => item.id === table.id);
-    selectTable((list[index + 1] ?? list[index - 1])?.id ?? "");
-    await refresh();
+    if (currentView() && activeTable.value?.id === table.id) {
+      const list = orderedTables.value;
+      const index = list.findIndex((item) => item.id === table.id);
+      selectTable((list[index + 1] ?? list[index - 1])?.id ?? "");
+    }
+    await queryClient.invalidateQueries({ queryKey: datasourceKeys.detail(source) });
   } catch (error) {
     notifyError(error, t("tableInfo.removeFailed"));
+  } finally {
+    removing.value = false;
   }
 }
 
@@ -194,6 +209,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
           v-if="activeTable"
           :datasource-id="datasourceId"
           :table="activeTable"
+          :removing="removing"
           @sync="openSync"
           @edit="openMetadata"
           @remove="removeTable"

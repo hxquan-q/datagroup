@@ -57,7 +57,7 @@ const lineText = (line: ReleaseIssueLine) =>
 
 /** Issues without a dedicated subject tab land on this tab, so they get no fix link. */
 const fixLink = (line: ReleaseIssueLine) => {
-  const path = subjectIssuePath(props.subjectId, line.code);
+  const path = subjectIssuePath(props.subjectId, line.code, line.resourceId);
   return path.endsWith("/impact") ? undefined : { path, query: route.query };
 };
 

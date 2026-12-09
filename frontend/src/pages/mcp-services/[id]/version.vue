@@ -239,7 +239,7 @@ const lineText = (line: ReleaseIssueLine) =>
 const lineLink = (line: ReleaseIssueLine) => {
   if (line.code === "SCOPE_EMPTY") return serviceTabLink("scope");
   if (line.code === "WRITE_TOOLS_ENABLED") return serviceTabLink("tools");
-  return line.subjectId ? subjectIssuePath(line.subjectId, line.code) : undefined;
+  return line.subjectId ? subjectIssuePath(line.subjectId, line.code, line.resourceId) : undefined;
 };
 
 const validationLink = computed(() =>

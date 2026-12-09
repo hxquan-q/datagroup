@@ -12,7 +12,7 @@ import { useQueryField } from "~/composables/useWorkspaceRoute";
 
 const PAGE_SIZE = 20;
 
-const props = defineProps<{ datasourceId: string; table: TableInfoVO }>();
+const props = defineProps<{ datasourceId: string; table: TableInfoVO; removing?: boolean }>();
 const emit = defineEmits<{ sync: []; edit: []; remove: [] }>();
 
 const { t } = useI18n();
@@ -108,7 +108,7 @@ function openValues(column: TableColumnVO) {
       <div class="panel-actions">
         <el-button round @click="emit('sync')">{{ t("tableInfo.syncColumns") }}</el-button>
         <el-button round @click="emit('edit')">{{ t("common.edit") }}</el-button>
-        <el-button round class="panel-remove" @click="emit('remove')">
+        <el-button round class="panel-remove" :disabled="removing" @click="emit('remove')">
           {{ t("common.remove") }}
         </el-button>
       </div>

@@ -120,6 +120,56 @@ class McpServicePublishServiceTest {
     private McpServicePO testServicePO;
 
     @Test
+    void diffRequiresVisibilityOfRemovedPublishedSubjectsForSemanticDetails() {
+        String serviceId = testServicePO.getId();
+        testServicePO.setStatus(McpServiceStatus.PUBLISHED);
+        testServicePO.setActiveVersionId("active");
+        testServicePO.setActiveVersionNumber(1);
+
+        var scope = new McpServiceDataScope();
+        scope.setServiceId(serviceId);
+        scope.setScopeType(McpDataScopeType.SUBJECT);
+        scope.setReferenceId("retired-subject");
+        var oldMetric = new McpServiceSnapshot.MetricDraft("old-metric", "retired-subject", "warehouse",
+            "retired_quality", "Previous yield", "", List.of(), null, null, null, null, List.of(),
+            "SELECT 1", List.of(), 30, 100, 1);
+        var active = new McpServiceSnapshot.SnapshotContent();
+        var info = new McpServiceSnapshot.ServiceInfo();
+        info.setName(testServicePO.getName());
+        info.setDescription(testServicePO.getDescription());
+        active.setServiceInfo(info);
+        active.setDataScopes(List.of(McpServiceSnapshotMapper.toDataScopeDraft(scope)));
+        active.setMetrics(List.of(oldMetric));
+        var station = new OntologyGraph.Node("retired-subject", "station", "station", "Station",
+            null, List.of(), "stations", "id", null);
+        active.setOntology(new OntologyGraph(List.of(station), List.of(), List.of()));
+        var po = new McpServiceSnapshotPO();
+        po.setId("active");
+        po.setServiceId(serviceId);
+        po.setVersionNumber(1);
+        po.setSnapshotContent(JsonUtils.toJson(active));
+
+        when(mcpServiceDAO.findById(serviceId)).thenReturn(Optional.of(testServicePO));
+        when(snapshotDAO.findById("active")).thenReturn(Optional.of(po));
+        when(dataScopeService.getDataScope(serviceId)).thenReturn(List.of());
+        when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(List.of(), List.of()));
+        org.mockito.Mockito.lenient().doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+            .doThrow(new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, "retired-subject"))
+            .doNothing().when(permissionService).requireSubject("retired-subject", Permission.VIEW);
+
+        for (int i = 0; i < 2; i++) {
+            var restricted = publishService.getDiff(serviceId);
+            assertThat(restricted.isDataScopeChanged()).isTrue();
+            assertThat(restricted.getDeletedMetrics()).isEmpty();
+            assertThat(restricted.getModifiedComponents()).doesNotContain("METRICS", "TABLE_RELATIONS", "ONTOLOGY");
+        }
+
+        var allowed = publishService.getDiff(serviceId);
+        assertThat(allowed.getDeletedMetrics()).containsExactly("retired_quality");
+        assertThat(allowed.getModifiedComponents()).contains("METRICS", "ONTOLOGY");
+    }
+
+    @Test
     void assistantExternalMcpAndPlaygroundUseThePublishedMetricAcrossVersionChanges() {
         String serviceId = testServicePO.getId();
         String subjectId = "quality";
