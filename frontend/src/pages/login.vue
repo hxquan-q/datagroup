@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useForm } from "vee-validate";
 import { z } from "zod";
-import { nextTick, ref, useTemplateRef } from "vue";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { Eye, EyeOff, LoaderCircle } from "@lucide/vue";
 import { Button } from "~/components/ui/button";
@@ -13,12 +13,16 @@ import { useAuthStore } from "~/stores/auth";
 
 const { t } = useI18n();
 const auth = useAuthStore();
-const schema = z.object({
-  username: z.string().min(1, t("common.required", { name: t("common.username") })),
-  password: z.string().min(1, t("common.required", { name: t("common.password") })),
-});
+const validationSchema = computed(() =>
+  toTypedSchema(
+    z.object({
+      username: z.string().min(1, t("common.required", { name: t("common.username") })),
+      password: z.string().min(1, t("common.required", { name: t("common.password") })),
+    }),
+  ),
+);
 const { handleSubmit, isSubmitting } = useForm({
-  validationSchema: toTypedSchema(schema),
+  validationSchema,
   initialValues: { username: "", password: "" },
 });
 const rejected = ref("");
@@ -51,10 +55,10 @@ const signIn = handleSubmit(
       <p class="mt-1 text-sm text-muted-foreground">{{ t("home.consoleLabel") }}</p>
     </header>
     <form ref="form" novalidate class="grid gap-4" @submit.prevent="signIn" @input="rejected = ''">
-      <FormField v-slot="{ componentField }" name="username">
+      <FormField v-slot="{ componentField, errorMessage }" name="username">
         <FormItem>
           <FormLabel>{{ t("common.username") }}</FormLabel>
-          <FormControl>
+          <FormControl :aria-describedby="errorMessage ? 'account-error' : undefined">
             <Input
               v-bind="componentField"
               name="username"
@@ -63,14 +67,14 @@ const signIn = handleSubmit(
               class="h-11 md:h-10"
             />
           </FormControl>
-          <FormMessage />
+          <FormMessage id="account-error" />
         </FormItem>
       </FormField>
-      <FormField v-slot="{ componentField }" name="password">
+      <FormField v-slot="{ componentField, errorMessage }" name="password">
         <FormItem>
           <FormLabel>{{ t("common.password") }}</FormLabel>
           <div class="relative">
-            <FormControl>
+            <FormControl :aria-describedby="errorMessage ? 'secret-error' : undefined">
               <Input
                 v-bind="componentField"
                 name="password"
@@ -93,7 +97,7 @@ const signIn = handleSubmit(
               <component :is="revealed ? EyeOff : Eye" aria-hidden="true" />
             </Button>
           </div>
-          <FormMessage />
+          <FormMessage id="secret-error" />
         </FormItem>
       </FormField>
       <p v-if="rejected" role="alert" class="text-sm text-status-danger">{{ rejected }}</p>
