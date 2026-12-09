@@ -694,6 +694,21 @@ class DataSourceServiceTest {
     }
 
     @Test
+    void renamesACredentiallessDataSourceWithoutProbingOrChangingItsConnection() throws SQLException {
+        testDataSourcePO.setEncryptedPassword(null);
+        when(dataSourceDAO.findById(TestFixtures.TEST_DATASOURCE_ID)).thenReturn(Optional.of(testDataSourcePO));
+        var edit = new DataSource();
+        edit.setName("Renamed");
+
+        dataSourceService.updateDataSource(TestFixtures.TEST_DATASOURCE_ID, edit);
+
+        verify(dataSourceDAO).save(testDataSourcePO);
+        verify(jdbcMetaService, never()).resolveCurrentSchema(any(), any());
+        assertThat(testDataSourcePO.getName()).isEqualTo("Renamed");
+        assertThat(testDataSourcePO.getEncryptedPassword()).isNull();
+    }
+
+    @Test
     @DisplayName("Update data source - probe failure (SQLException): no modify, no save")
     void updateDataSource_shouldNotSave_whenDetectionThrowsSQLException() throws SQLException {
         testDataSource.setJdbcUrl("jdbc:mysql://new-host:3306/db");
