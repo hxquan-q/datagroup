@@ -6,12 +6,14 @@ meta:
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useQueryClient } from "@tanstack/vue-query";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, type FormInstance, type FormRules } from "element-plus";
 import { Plus } from "@lucide/vue";
 import type { McpPromptVO, PromptParameter } from "~/api/mcp-prompt";
 import { createPrompt, listPrompts, updatePrompt } from "~/api/mcp-prompt";
 import { getMcpService } from "~/api/mcp-service";
+import { mcpPromptKeys } from "~/api/query-keys";
 import { extractTemplateVariables } from "~/api/template-preview";
 import { notifyError } from "~/api/http";
 import { useDirtySnapshot } from "~/composables/useWorkspaceRoute";
@@ -21,6 +23,7 @@ import { mcpDirectoryLocation } from "~/utils/mcp-directory";
 const { t } = useI18n();
 const route = useRoute("/mcp-services/[id].prompts.[promptId]");
 const router = useRouter();
+const queryClient = useQueryClient();
 const serviceId = computed(() => route.params.id);
 const promptId = computed(() => route.params.promptId);
 const isEdit = computed(() => promptId.value !== "new");
@@ -164,6 +167,7 @@ async function save() {
     }
     markClean();
     ElMessage.success(t("common.saveSuccess"));
+    void queryClient.invalidateQueries({ queryKey: mcpPromptKeys.list(serviceId.value) });
     await nextTick();
     // A created prompt replaces the blank /new entry so Back does not reopen an empty form.
     await (savedPrompt.value ? router.push(backTo.value) : router.replace(backTo.value));
