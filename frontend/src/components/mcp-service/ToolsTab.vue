@@ -12,16 +12,34 @@ import { useDetailTabs, useQueryField } from "~/composables/useWorkspaceRoute";
 import PrebuiltToolList from "./PrebuiltToolList.vue";
 import CustomToolList from "./CustomToolList.vue";
 import McpToolDiscoveryGuide from "./McpToolDiscoveryGuide.vue";
+import type { ToolDraftAccess } from "./tool-draft-access";
 import { MCP_TOOL_DISCOVERY_ANCHOR, toolGuideConnectionLocation } from "./mcp-tool-discovery-route";
 
 const { t } = useI18n();
 const route = useRoute();
-const props = defineProps<{ serviceId: string; service: McpServiceVO | null }>();
+const props = defineProps<{
+  serviceId: string;
+  service: McpServiceVO | null;
+  draftAccess: ToolDraftAccess;
+}>();
 const emit = defineEmits<{ refresh: [] }>();
 
 const state = ref<"loading" | "loaded" | "failed" | "inaccessible">("loading");
 const tools = ref<ToolsResponse>();
 const panel = ref<HTMLElement>();
+const editable = computed(() => props.draftAccess === "edit");
+const accessNotice = computed(() => {
+  switch (props.draftAccess) {
+    case "checking":
+      return t("mcpService.tool.actions.checking");
+    case "view":
+      return t("mcpService.tool.actions.readOnly");
+    case "unconfirmed":
+      return t("mcpService.tool.actions.unconfirmed");
+    default:
+      return "";
+  }
+});
 let controller: AbortController | undefined;
 
 // The route owns the mode and the custom tool's filter independently of request state.
@@ -135,6 +153,9 @@ onBeforeUnmount(() => controller?.abort());
       class="tool-catalog-tabs"
       :aria-label="t('mcpService.tab.tools')"
     />
+    <p v-if="state === 'loaded' && accessNotice" class="tool-catalog-access" role="status">
+      {{ accessNotice }}
+    </p>
     <div ref="panel" tabindex="-1" class="tool-catalog-panel">
       <p role="status" class="sr-only">
         {{
@@ -182,6 +203,7 @@ onBeforeUnmount(() => controller?.abort());
             v-if="tools.prebuilt.length"
             :tools="tools.prebuilt"
             :service-id="serviceId"
+            :editable="editable"
             @refresh="handleListRefresh"
           />
           <CollectionFeedback
@@ -195,6 +217,7 @@ onBeforeUnmount(() => controller?.abort());
           v-else
           :tools="tools.custom"
           :service-id="serviceId"
+          :editable="editable"
           @refresh="handleListRefresh"
         />
       </template>
@@ -226,6 +249,11 @@ onBeforeUnmount(() => controller?.abort());
 .tool-catalog-panel {
   min-width: 0;
   outline-offset: 4px;
+}
+.tool-catalog-access {
+  margin: 0 0 12px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
 }
 .tool-catalog-loading {
   margin: 0;
