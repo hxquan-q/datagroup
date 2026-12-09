@@ -266,3 +266,153 @@ test("anonymous direct routes lead to the separate authentication shell", async 
   assert.equal(await page.locator("[data-app-shell], .app-sidebar, #main-content").count(), 0);
   assert.deepEqual(errors, []);
 });
+
+for (const mobile of [false, true]) {
+  const viewport = mobile ? { width: 390, height: 640 } : { width: 1366, height: 768 };
+  const options = { dark: mobile, lang: mobile ? "zh" : "en" };
+
+  test(`sign-in keeps missing fields and server errors actionable at ${viewport.width}px`, async (t) => {
+    const { page, i18n } = await fixture(t, viewport, { ...options, authenticated: false });
+    let attempts = 0;
+    await page.route("**/v1/auth/login", (route) => {
+      attempts++;
+      if (attempts === 1)
+        return route.fulfill({ status: 401, json: { message: "Fixture sign-in rejected" } });
+      return route.fulfill({ json: { token: "synthetic" } });
+    });
+    await page.goto(new URL("/login", origin).href);
+    const submit = page.getByRole("button", { name: i18n.auth.login, exact: true });
+    const account = page.getByLabel(i18n.common.username, { exact: true });
+    const secret = page.locator('input[autocomplete="current-password"]');
+    await submit.waitFor();
+    await capture(page, "login-" + viewport.width);
+    if (beforeChange) return;
+    assert.ok(
+      (await submit.boundingBox()).y + (await submit.boundingBox()).height <= viewport.height,
+    );
+    await submit.click();
+    await page.waitForFunction(
+      (el) => document.activeElement === el,
+      await account.elementHandle(),
+    );
+    assert.equal(await account.getAttribute("aria-invalid"), "true");
+    assert.equal(
+      await account.evaluate(
+        (el) => document.getElementById(el.getAttribute("aria-describedby"))?.textContent,
+      ),
+      i18n.common.required.replace("{name}", i18n.common.username),
+    );
+    assert.equal(attempts, 0);
+    await account.fill("fixture-user");
+    await account.press("Enter");
+    await page.waitForFunction((el) => document.activeElement === el, await secret.elementHandle());
+    await secret.fill("fixture-input");
+    await secret.press("Enter");
+    await page.getByRole("alert").filter({ hasText: "Fixture sign-in rejected" }).waitFor();
+    assert.equal(attempts, 1);
+    assert.equal(await account.inputValue(), "fixture-user");
+    assert.equal(await secret.inputValue(), "fixture-input");
+    const reveal = page.getByRole("button", { name: i18n.auth.showPassword });
+    await reveal.click();
+    assert.equal(await secret.getAttribute("type"), "text");
+    await reveal.click();
+    assert.equal(await secret.getAttribute("type"), "password");
+    await secret.fill("updated-input");
+    await secret.press("Enter");
+    await page.getByRole("heading", { name: i18n.workbench.title, level: 1 }).waitFor();
+    assert.equal(attempts, 2);
+  });
+
+  test(`workbench attention can be collapsed by keyboard at ${viewport.width}px`, async (t) => {
+    const { page, go, i18n } = await fixture(t, viewport, options);
+    let rows = Array.from({ length: 8 }, (_, i) => ({
+      ...service,
+      id: "draft-" + i,
+      name: "Fixture service " + i,
+      created_by: i ? "fixture" : "other",
+      status: "DRAFT",
+      active_version_number: null,
+    }));
+    await page.route("**/v1/mcp-services?**", (route) =>
+      route.fulfill({
+        json: result(
+          new URL(route.request().url()).searchParams.get("status") === "PUBLISHED" ? [] : rows,
+        ),
+      }),
+    );
+    await go("/");
+    const list = page.locator(".attention-list");
+    const toggle = page.locator(".attention-more");
+    await toggle.waitFor();
+    await capture(page, "attention-" + viewport.width);
+    if (beforeChange) return;
+    assert.equal(await list.getByRole("link").count(), 6);
+    await toggle.focus();
+    await toggle.press("Enter");
+    assert.equal(await list.getByRole("link").count(), 8);
+    assert.equal(await toggle.count(), 1);
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    assert.equal(await toggle.getAttribute("aria-controls"), await list.getAttribute("id"));
+    assert.equal(await toggle.evaluate((el) => document.activeElement === el), true);
+    await capture(page, "expanded-" + viewport.width);
+    await toggle.press("Space");
+    assert.equal(await list.getByRole("link").count(), 6);
+    await toggle.press("Enter");
+    await page.getByRole("tab", { name: new RegExp(i18n.workbench.attention.mine) }).focus();
+    assert.equal(await list.getByRole("link").count(), 6);
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    rows = rows.slice(1, 7);
+    await page.getByRole("button", { name: i18n.common.refresh }).click();
+    await toggle.waitFor({ state: "hidden" });
+    assert.equal(await list.getByRole("link").count(), 6);
+  });
+
+  test(`API key creation validates the submitted name at ${viewport.width}px`, async (t) => {
+    const { page, go, i18n } = await fixture(t, viewport, options);
+    const requests = [];
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/v1/auth/api-keys", async (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: [] });
+      requests.push(route.request().postDataJSON());
+      await gate;
+      return route.fulfill({ json: { id: "demo", key: "fixture-display-only" } });
+    });
+    await go("/settings/api-keys");
+    await page.getByRole("button", { name: i18n.apiKeys.create }).click();
+    const dialog = page.getByRole("dialog", { name: i18n.apiKeys.create });
+    const name = dialog.getByRole("textbox", { name: i18n.apiKeys.name });
+    const submit = dialog.getByRole("button", { name: i18n.common.confirm });
+    await name.waitFor();
+    if (beforeChange) {
+      await capture(page, "api-key-" + viewport.width);
+      return;
+    }
+    await name.fill("   ");
+    await submit.click();
+    try {
+      await dialog
+        .getByText(i18n.common.required.replace("{name}", i18n.apiKeys.name))
+        .waitFor({ timeout: 2500 });
+      assert.deepEqual(requests, []);
+      await capture(page, "api-key-" + viewport.width);
+      const bounds = await dialog.boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= viewport.width);
+      await name.fill("  Team Alpha  ");
+      await name.press("Enter");
+      await name.press("Enter");
+    } finally {
+      release();
+    }
+    const created = page.getByRole("dialog", { name: i18n.apiKeys.createdTitle });
+    await created.waitFor();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].name, "Team Alpha");
+    assert.equal(
+      await created.getByRole("textbox", { name: i18n.apiKeys.key }).inputValue(),
+      "fixture-display-only",
+    );
+  });
+}

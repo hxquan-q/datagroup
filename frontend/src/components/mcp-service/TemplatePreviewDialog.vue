@@ -19,7 +19,7 @@ const emit = defineEmits<{
 }>();
 
 const previewValues = reactive<Record<string, any>>({});
-const result = ref("");
+const result = ref<string | null>(null);
 const loading = ref(false);
 
 watch(
@@ -30,14 +30,14 @@ watch(
       props.parameters.forEach((p) => {
         if (p.name) previewValues[p.name] = "";
       });
-      result.value = "";
+      result.value = null;
     }
   },
 );
 
 const doPreview = async () => {
   const hasValue = Object.values(previewValues).some((v) => v !== "" && v !== null);
-  if (!hasValue) {
+  if (!hasValue && (props.mode === "SQL" || props.parameters.length > 0)) {
     ElMessage.warning(t("mcpService.tool.previewEmptyValues"));
     return;
   }
@@ -77,7 +77,6 @@ const resultRef = ref<HTMLElement>();
     @update:model-value="emit('update:modelValue', $event)"
     :title="t('mcpService.tool.previewTitle')"
     width="600px"
-    class="max-[620px]:!w-[92vw]"
     :close-on-click-modal="false"
     append-to-body
   >
@@ -108,19 +107,24 @@ const resultRef = ref<HTMLElement>();
         </el-form>
 
         <!-- Rendered result -->
-        <div ref="resultRef" v-if="result" aria-live="polite">
+        <div ref="resultRef" v-if="result !== null" aria-live="polite">
           <div class="mb-1.5 flex items-center justify-between gap-3">
             <span class="text-xs text-[var(--ep-text-color-secondary)]">
               {{ t("mcpService.tool.previewTextResult") }}
             </span>
             <CopyButton
+              v-if="result"
               :text="result"
               :label="t('common.copyNamed', { name: t('mcpService.tool.previewTextResult') })"
             />
           </div>
           <pre
+            v-if="result"
             class="m-0 max-h-60 overflow-y-auto whitespace-pre-wrap break-all rounded-[var(--radius-control)] border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-lighter)] px-4 py-3 font-mono text-xs leading-relaxed text-[var(--ep-text-color-regular)]"
             >{{ result }}</pre>
+          <p v-else class="text-sm text-muted-foreground">
+            {{ t("mcpService.tool.previewEmptyResult") }}
+          </p>
         </div>
       </div>
     </div>

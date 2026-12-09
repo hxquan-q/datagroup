@@ -96,25 +96,24 @@ function openCreate() {
 }
 
 async function submitCreate() {
-  if (!formRef.value) return;
-  await formRef.value.validate(async (valid) => {
+  if (creating.value || !formRef.value) return;
+  creating.value = true;
+  createForm.value.name = createForm.value.name.trim();
+  try {
+    const valid = await formRef.value.validate().catch(() => false);
     if (!valid) return;
-    creating.value = true;
-    try {
-      const expiresInDays =
-        createForm.value.expiresInDays === NEVER_EXPIRES
-          ? undefined
-          : createForm.value.expiresInDays;
-      createdKey.value = await createApiKey(createForm.value.name.trim(), expiresInDays);
-      dialogVisible.value = false;
-      await loadKeys();
-    } catch (error: any) {
-      console.error("Failed to create API key:", error);
-      notifyError(error, t("common.operationFailed"));
-    } finally {
-      creating.value = false;
-    }
-  });
+    const { name, expiresInDays } = createForm.value;
+    createdKey.value = await createApiKey(
+      name,
+      expiresInDays === NEVER_EXPIRES ? undefined : expiresInDays,
+    );
+    dialogVisible.value = false;
+    await loadKeys();
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  } finally {
+    creating.value = false;
+  }
 }
 
 async function removeKey(key: ApiKey) {
@@ -269,6 +268,7 @@ onMounted(loadKeys);
     destroy-on-close
   >
     <el-form
+      id="api-key-create-form"
       ref="formRef"
       :model="createForm"
       :rules="rules"
@@ -298,7 +298,7 @@ onMounted(loadKeys);
 
     <template #footer>
       <el-button @click="dialogVisible = false">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="creating" @click="submitCreate">
+      <el-button type="primary" native-type="submit" form="api-key-create-form" :loading="creating">
         {{ t("common.confirm") }}
       </el-button>
     </template>
@@ -313,10 +313,19 @@ onMounted(loadKeys);
     <p class="mb-4 text-sm text-[var(--ep-color-warning)]">{{ t("apiKeys.showOnceWarning") }}</p>
 
     <div class="space-y-3">
-      <label class="block text-xs font-medium text-[var(--ep-text-color-secondary)]">
+      <label
+        for="created-api-key"
+        class="block text-xs font-medium text-[var(--ep-text-color-secondary)]"
+      >
         {{ t("apiKeys.key") }}
       </label>
-      <el-input :model-value="createdKey?.key" readonly size="large" class="font-mono">
+      <el-input
+        id="created-api-key"
+        :model-value="createdKey?.key"
+        readonly
+        size="large"
+        class="font-mono"
+      >
         <template #append>
           <el-button type="primary" :icon="DocumentCopy" @click="copyText(createdKey?.key || '')">
             {{ t("common.copy") }}
