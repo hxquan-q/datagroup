@@ -1272,6 +1272,7 @@ export default {
     synonymDuplicate: "同义词已存在",
     finishDraftBeforeSave: "请先确认或取消新建行",
     finishDraftBeforeAction: "请先确认或取消新建行后再继续",
+    discardValueChanges: "要放弃对这些值的未保存修改吗？",
     saveBeforeExtract: "请先保存当前改动，再执行抽取",
 
     // 抽取确认框

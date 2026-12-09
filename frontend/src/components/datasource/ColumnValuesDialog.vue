@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Search } from "@lucide/vue";
 import type { ButtonInstance } from "element-plus";
-import { nextTick, useTemplateRef } from "vue";
+import { nextTick, onBeforeUnmount, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
+import { confirm } from "~/composables/confirm";
 import { useColumnValuesEditor } from "~/composables/useColumnValuesEditor";
 import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
@@ -25,6 +26,7 @@ const {
   sampleLimit,
   tableMaxHeight,
   hasDraftRow,
+  hasUnsavedValueChanges,
   displayedColumnValues,
   setDraftValueInputRef,
   open,
@@ -54,9 +56,40 @@ function cancelDraft() {
   });
 }
 
-function beforeCloseValuesDialog(done: () => void) {
+let discardPending = false;
+let disposed = false;
+onBeforeUnmount(() => (disposed = true));
+
+async function closeValuesDialog(done?: () => void) {
+  if (disposed || !valuesDialogVisible.value || discardPending) return;
+  if (hasUnsavedValueChanges.value && !savingValues.value) {
+    const { datasourceId, tableId } = props;
+    const column = currentColumn.value;
+    const ownsDialog = () =>
+      !disposed &&
+      valuesDialogVisible.value &&
+      props.datasourceId === datasourceId &&
+      props.tableId === tableId &&
+      currentColumn.value === column;
+    discardPending = true;
+    try {
+      // Open the nested confirmation after the initiating dismissal event has finished.
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+      if (!ownsDialog()) return;
+      const confirmed = await confirm({
+        title: t("common.unsavedChanges"),
+        description: t("column.discardValueChanges"),
+        confirmText: t("common.discard"),
+        tone: "danger",
+      });
+      if (!confirmed || !ownsDialog()) return;
+    } finally {
+      discardPending = false;
+    }
+  }
+
   valuesDialogVisible.value = false;
-  done();
+  done?.();
 }
 
 defineExpose({ open });
@@ -72,7 +105,7 @@ defineExpose({ open });
     "
     width="780px"
     :close-on-click-modal="false"
-    :before-close="beforeCloseValuesDialog"
+    :before-close="closeValuesDialog"
     class="values-dialog"
   >
     <div class="values-dialog-content">
@@ -217,7 +250,7 @@ defineExpose({ open });
     </div>
 
     <template #footer>
-      <el-button :disabled="savingValues || extractingValues" @click="valuesDialogVisible = false">
+      <el-button :disabled="savingValues || extractingValues" @click="closeValuesDialog()">
         {{ t("common.cancel") }}
       </el-button>
       <el-button type="primary" :loading="savingValues" @click="handleSaveValues">

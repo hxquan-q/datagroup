@@ -515,6 +515,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     sampleLimit: computed(() => systemStore.columnValueSampleLimit),
     tableMaxHeight,
     hasDraftRow,
+    hasUnsavedValueChanges,
     displayedColumnValues,
     setDraftValueInputRef,
     open,

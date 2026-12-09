@@ -68,11 +68,17 @@ async function fixture(t, { failFirstWrite = false } = {}) {
     return route.fulfill({ status: 404, json: {} });
   });
   await page.goto(new URL("/datasources/plant/tables?table=orders&section=values", origin).href);
-  await page.getByRole("button", { name: en.column.manageValues, exact: true }).click();
+  const manage = page.getByRole("button", { name: en.column.manageValues, exact: true });
   const dialog = page.getByRole("dialog", {
     name: en.column.manageValuesTitle.replace("{columnName}", "order_status"),
   });
-  await dialog.getByText("Existing", { exact: true }).waitFor();
+  async function openEditor() {
+    await manage.click();
+    await dialog.getByText("Existing", { exact: true }).waitFor();
+  }
+  await openEditor();
+  const discardWarning = page.getByRole("alertdialog", { name: en.common.unsavedChanges });
+  const editorShell = page.locator(".values-dialog");
   const add = dialog.getByRole("button", { name: en.column.manualAdd, exact: true });
   const draft = dialog.getByPlaceholder(en.column.enterValue);
   const save = dialog.getByRole("button", { name: en.common.save, exact: true });
@@ -81,11 +87,23 @@ async function fixture(t, { failFirstWrite = false } = {}) {
     await draft.fill(value);
     await draft.press("Enter");
   }
-  return { add, dialog, draft, page, save, stage, writes };
+  return {
+    add,
+    dialog,
+    discardWarning,
+    draft,
+    editorShell,
+    openEditor,
+    page,
+    save,
+    stage,
+    writes,
+  };
 }
 
 test("Escape cancels only the invalid draft and returns focus without discarding previous values", async (t) => {
-  const { add, dialog, draft, page, stage, writes } = await fixture(t);
+  const { add, dialog, discardWarning, draft, editorShell, openEditor, page, stage, writes } =
+    await fixture(t);
   await stage("Ready");
   await dialog.getByText("Ready", { exact: true }).waitFor();
   await stage("  ready  ");
@@ -102,8 +120,13 @@ test("Escape cancels only the invalid draft and returns focus without discarding
   assert.deepEqual(writes, []);
 
   await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
+  await discardWarning.waitFor();
+  assert.equal(await editorShell.isVisible(), true);
+  await discardWarning.getByRole("button", { name: en.common.discard, exact: true }).click();
+  await editorShell.waitFor({ state: "hidden" });
   assert.deepEqual(writes, []);
+  await openEditor();
+  assert.equal(await dialog.getByText("Ready", { exact: true }).count(), 0);
 });
 
 test("a real save refusal retains validated values for a keyboard retry", async (t) => {
@@ -118,4 +141,33 @@ test("a real save refusal retains validated values for a keyboard retry", async 
   await dialog.waitFor({ state: "hidden" });
   const expected = { values: [{ id: "", value: "Ready", synonyms: [] }], deleted_ids: [] };
   assert.deepEqual(writes, [expected, expected]);
+});
+
+test("cancelling the discard warning preserves a failed save and its retry payload", async (t) => {
+  const { dialog, discardWarning, editorShell, page, save, stage, writes } = await fixture(t, {
+    failFirstWrite: true,
+  });
+  await stage("Ready");
+  await save.press("Enter");
+  await page.getByText(refusal, { exact: true }).waitFor();
+  await dialog.getByRole("button", { name: en.common.cancel, exact: true }).click();
+  await discardWarning.waitFor();
+  assert.equal(await editorShell.isVisible(), true);
+  await page.keyboard.press("Escape");
+  await discardWarning.waitFor({ state: "hidden" });
+  await dialog.getByText("Ready", { exact: true }).waitFor();
+  assert.equal(writes.length, 1);
+  await save.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(writes[0], writes[1]);
+});
+
+test("Escape closes a clean value editor without asking to discard anything", async (t) => {
+  const { dialog, discardWarning, openEditor, page, writes } = await fixture(t);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await discardWarning.isVisible(), false);
+  assert.deepEqual(writes, []);
+  await openEditor();
+  assert.equal(await dialog.isVisible(), true);
 });

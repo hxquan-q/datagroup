@@ -1317,6 +1317,7 @@ export default {
     synonymDuplicate: "Synonym already exists",
     finishDraftBeforeSave: "Please confirm or cancel the draft row first",
     finishDraftBeforeAction: "Please confirm or cancel the draft row before continuing",
+    discardValueChanges: "Discard unsaved changes to these values?",
     saveBeforeExtract: "Please save current changes before extraction",
 
     // Extract Confirm Dialog
