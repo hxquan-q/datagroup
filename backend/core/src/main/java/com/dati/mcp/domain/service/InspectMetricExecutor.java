@@ -121,6 +121,8 @@ public class InspectMetricExecutor implements ToolExecutor {
             invocation.put("limit", 100);
             arguments.put(StructuredMetricSqlBuilder.START_TIME, "2026-01-05");
             arguments.put(StructuredMetricSqlBuilder.END_TIME, "2026-02-09");
+        } else if (!SemanticMetricSearch.completeExampleWindow(metric, arguments)) {
+            return null;
         }
         if (!arguments.isEmpty()) {
             invocation.put("arguments", arguments);

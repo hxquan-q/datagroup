@@ -63,6 +63,8 @@ class McpMetricInputRecoveryTest {
     private static final String CASE_METRIC = "inspection_case_labels";
     private static final String DEFAULT_METRIC = "inspection_default_outcome";
     private static final String REQUIRED_WINDOW_METRIC = "inspection_required_window";
+    private static final String COATING_WINDOW_METRIC = "coating_review_window";
+    private static final String PACKING_WINDOW_METRIC = "packing_review_window";
     private static final String SUBJECT = "metric-input-subject";
     private static final String SOURCE = "metric-input-source";
     private static final String DATA_URL = "jdbc:h2:mem:mcp-metric-input-data";
@@ -460,6 +462,48 @@ class McpMetricInputRecoveryTest {
     }
 
     @Test
+    void sdkCopiesRunnableTimeWindowsFromMultiKeywordDiscoveryForSameNamedMetrics() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var search = client.callTool(new McpSchema.CallToolRequest("search_semantics",
+                Map.of("keywords", List.of("  COATING LOT ", "Packing lot", "no matching phrase"))));
+            assertThat(search.isError()).isFalse();
+            var found = JsonUtils.parseJson(JsonUtils.toJson(search.structuredContent())).path("metrics");
+            assertThat(found.size()).isEqualTo(2);
+            assertThat(found.path(0).path("code").asText()).isEqualTo(COATING_WINDOW_METRIC);
+            assertThat(found.path(1).path("code").asText()).isEqualTo(PACKING_WINDOW_METRIC);
+            assertThat(found.path(0).path("name").asText()).isEqualTo(found.path(1).path("name").asText());
+            assertThat(found.path(0).path("metric_id").asText()).isNotEqualTo(found.path(1).path("metric_id").asText());
+
+            for (int i = 0; i < found.size(); i++) {
+                var metric = found.path(i);
+                var example = metric.path("call_example");
+                assertThat(example.path("metric").asText()).isEqualTo(metric.path("metric_id").asText());
+                var copied = client.callTool(new McpSchema.CallToolRequest("query_metric", JsonUtils.toMap(example.toString())));
+                assertThat(copied.isError()).as("discovery example for %s; error code: %s", metric.path("code").asText(),
+                    copied.meta() == null ? null : copied.meta().get("datagroup/errorCode")).isFalse();
+                assertThat(select(copied).path("columns").toString()).isEqualTo("[\"metric_value\"]");
+                assertThat(select(copied).path("rows").path(0).path(0).asInt()).isEqualTo(i + 1);
+                var result = JsonUtils.parseJson(JsonUtils.toJson(copied.structuredContent()));
+                assertThat(result.path("metric").path("metric_id").asText()).isEqualTo(example.path("metric").asText());
+                assertThat(result.path("time_grain").isNull()).isTrue();
+                assertThat(result.has("applied_defaults")).isFalse();
+                assertThat(example.path("arguments").path("start_time").asText()).isEqualTo(i == 0 ? "2026-05-07" : "2026-05-01");
+                assertThat(example.path("arguments").path("end_time").asText()).isEqualTo(i == 0 ? "2026-05-08" : "2026-06-01");
+
+                var inspected = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", example.path("metric").asText())));
+                assertThat(inspected.isError()).isFalse();
+                var inspectExample = JsonUtils.parseJson(JsonUtils.toJson(inspected.structuredContent()))
+                    .path("example").path("arguments");
+                assertThat(inspectExample.path("metric").asText()).isEqualTo(example.path("metric").asText());
+                assertThat(inspectExample.path("arguments")).isEqualTo(example.path("arguments"));
+                assertThat(client.callTool(new McpSchema.CallToolRequest("query_metric",
+                    JsonUtils.toMap(inspectExample.toString()))).isError()).isFalse();
+            }
+        }
+    }
+
+    @Test
     void sdkKeepsDiscoveryAlignedWithThePublishedQueryTool() {
         var id = asOwner(() -> publishService(DISCOVERY_CODE, McpToolType.SEARCH_METADATA));
         try (var client = connectMcp(DISCOVERY_CODE)) {
@@ -788,6 +832,21 @@ class McpMetricInputRecoveryTest {
             metric.setName("Inspections within an explicitly requested window");
             metric.setParameters(List.of(
                 new MetricParameter("start_time", "DateTime", true, "2026-05-07", "Window start"),
+                new MetricParameter("end_time", "DateTime", true, "2026-06-01", "Exclusive window end")));
+            metrics.createMetric(SUBJECT, metric);
+
+            metric.setCode(COATING_WINDOW_METRIC);
+            metric.setName("Reviewed units");
+            metric.setAliases(List.of("coating lot"));
+            metric.setParameters(List.of(
+                new MetricParameter("start_time", "DateTime", true, "2026-05-07", "Window start"),
+                new MetricParameter("end_time", "DateTime", true, null, "Exclusive window end")));
+            metrics.createMetric(SUBJECT, metric);
+
+            metric.setCode(PACKING_WINDOW_METRIC);
+            metric.setAliases(List.of("packing lot"));
+            metric.setParameters(List.of(
+                new MetricParameter("start_time", "DateTime", true, "2026-05-01", "Window start"),
                 new MetricParameter("end_time", "DateTime", true, "2026-06-01", "Exclusive window end")));
             metrics.createMetric(SUBJECT, metric);
 
