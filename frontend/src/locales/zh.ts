@@ -227,6 +227,7 @@ export default {
   },
   common: {
     workspaceSectionContent: "工作区栏目内容",
+    sectionNavigationDescription: "进入当前工作区的任一功能区。",
     clearSearch: "清除搜索",
     tableRange: "第 {first}–{last} 项，共 {total} 项",
     loading: "加载中...",

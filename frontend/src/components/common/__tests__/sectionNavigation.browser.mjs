@@ -153,25 +153,18 @@ test("mobile exposes every subject group with a touch target and keyboard route 
   await noOverflow(page);
   await trigger.focus();
   await page.keyboard.press("Enter");
-  const menu = page.getByRole("menu");
+  const menu = page.locator("[data-section-navigation-sheet]");
   await menu.waitFor();
-  assert.equal(await menu.getByRole("menuitem").count(), 10);
-  const active = menu.getByRole("menuitem", { name: labels.tabs.overview });
+  assert.equal(await menu.getByRole("link").count(), 10);
+  const active = menu.getByRole("link", { name: labels.tabs.overview });
   assert.equal(await active.getAttribute("aria-current"), "page");
-  await page.waitForFunction(() => {
-    const placed = document.querySelector('[role="menu"][data-state="open"]');
-    const bounds = placed?.getBoundingClientRect();
-    return bounds && bounds.width > 0 && bounds.x >= 0 && bounds.y >= 0;
-  });
   const bounds = await menu.boundingBox();
-  assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 668, JSON.stringify(bounds));
-  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 391, JSON.stringify(bounds));
-  assert.ok(Math.abs(bounds.width - triggerBounds.width) <= 1, JSON.stringify(bounds));
-  const release = menu.getByRole("menuitem", { name: labels.tabs.impact });
+  assert.ok(Math.abs(bounds.y) <= 1 && Math.abs(bounds.height - 667) <= 1, JSON.stringify(bounds));
+  assert.ok(Math.abs(bounds.x) <= 1 && Math.abs(bounds.width - 390) <= 1, JSON.stringify(bounds));
+  const release = menu.getByRole("link", { name: labels.tabs.impact });
   assert.equal(await release.getAttribute("href"), "/subjects/quality/impact" + contextQuery);
   await capture(page, "subject-menu-390");
-  await page.keyboard.press("End");
-  await page.keyboard.press("ArrowUp");
+  await release.focus();
   assert.equal(await release.evaluate((el) => el === document.activeElement), true);
   await page.keyboard.press("Enter");
   await at("/subjects/quality/impact" + contextQuery);
@@ -181,7 +174,7 @@ test("mobile exposes every subject group with a touch target and keyboard route 
   });
   await newTrigger.waitFor();
   await newTrigger.tap();
-  await page.getByRole("menu").getByRole("menuitem", { name: labels.tabs.impact }).waitFor();
+  await menu.getByRole("link", { name: labels.tabs.impact }).waitFor();
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
   await page.waitForFunction(
@@ -191,7 +184,7 @@ test("mobile exposes every subject group with a touch target and keyboard route 
   await page.goBack();
   await trigger.waitFor();
   await trigger.tap();
-  await menu.getByRole("menuitem", { name: labels.tabs.impact }).tap();
+  await menu.getByRole("link", { name: labels.tabs.impact }).tap();
   await at("/subjects/quality/impact" + contextQuery);
   await newTrigger.waitFor();
   await noOverflow(page);
@@ -234,12 +227,12 @@ if (!beforeFix) {
         name: `${i18n.settings.nav.title} ${i18n.settings.nav.apiKeys}`,
       });
       await trigger.tap();
-      const menu = page.getByRole("menu");
-      await menu.getByRole("menuitem", { name: i18n.settings.nav.apiKeys }).waitFor();
-      const adminSection = menu.getByRole("menuitem", { name: i18n.settings.nav.networkAccess });
+      const menu = page.locator("[data-section-navigation-sheet]");
+      await menu.getByRole("link", { name: i18n.settings.nav.apiKeys }).waitFor();
+      const adminSection = menu.getByRole("link", { name: i18n.settings.nav.networkAccess });
       if (admin) await adminSection.waitFor();
       else assert.equal(await adminSection.count(), 0);
-      assert.equal(await menu.getByRole("menuitem").count(), admin ? 4 : 1);
+      assert.equal(await menu.getByRole("link").count(), admin ? 4 : 1);
       assert.deepEqual(errors, []);
       assert.deepEqual(writes, []);
     });
@@ -252,11 +245,11 @@ if (!beforeFix) {
     await page.getByRole("heading", { name: service.name }).waitFor();
     const nav = page.getByRole("navigation", { name: labels.sectionsLabel });
     await nav.getByRole("button", { name: `${labels.sectionsLabel} ${labels.tab.overview}` }).tap();
-    const menu = page.getByRole("menu");
-    await menu.getByRole("menuitem", { name: labels.tab.version }).waitFor();
-    assert.equal(await menu.getByRole("menuitem", { name: labels.tab.audit }).count(), 0);
+    const menu = page.locator("[data-section-navigation-sheet]");
+    await menu.getByRole("link", { name: labels.tab.version }).waitFor();
+    assert.equal(await menu.getByRole("link", { name: labels.tab.audit }).count(), 0);
     assert.equal(
-      await menu.getByRole("menuitem", { name: labels.tab.overview }).getAttribute("aria-current"),
+      await menu.getByRole("link", { name: labels.tab.overview }).getAttribute("aria-current"),
       "page",
     );
     await capture(page, "mcp-menu-390");

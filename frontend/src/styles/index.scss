@@ -422,6 +422,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 .sectioned-workspace:has(> .section-layout) {
   block-size: 100%;
   min-block-size: 0;
+  padding-block-end: 0;
 }
 
 .sectioned-workspace > :not(.section-layout) {

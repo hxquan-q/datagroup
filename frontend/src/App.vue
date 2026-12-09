@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { useLocalStorage, useMediaQuery } from "@vueuse/core";
-import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  provide,
+  ref,
+  shallowRef,
+  watch,
+  type ComponentPublicInstance,
+} from "vue";
 import { Menu } from "@lucide/vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -53,7 +61,7 @@ const rail = computed(
   () => !isPhone.value && (compactDesktop.value || collapsed.value || isAskDataPage.value),
 );
 const canCollapse = computed(() => !compactDesktop.value && !isAskDataPage.value);
-const mainRef = ref<HTMLElement>();
+const mainRef = ref<ComponentPublicInstance>();
 provide(workspaceBreadcrumbs, shallowRef([]));
 
 watch(
@@ -62,10 +70,11 @@ watch(
     navigationOpen.value = false;
     assistantReading.value = false;
     await nextTick();
-    mainRef.value?.scrollTo({ top: 0 });
+    const main = mainRef.value?.$el as HTMLElement | undefined;
+    main?.scrollTo({ top: 0 });
     // A section deep link positions its own heading once the target has rendered.
     if (!route.hash) {
-      mainRef.value?.querySelector<HTMLElement>("[data-section-scroll]")?.scrollTo({ top: 0 });
+      main?.querySelector<HTMLElement>("[data-section-scroll]")?.scrollTo({ top: 0 });
     }
   },
 );
@@ -95,8 +104,9 @@ watch(
         class="skip-link"
         >{{ t("common.skipToContent") }}</a
       >
-      <div
+      <el-container
         v-responsive-table
+        direction="vertical"
         class="app-shell"
         :class="{ 'console-rail': rail, 'assistant-content-active': assistantOwnsContent }"
       >
@@ -132,7 +142,7 @@ watch(
             <BaseSide drawer @navigate="navigationOpen = false" />
           </SheetContent>
         </Sheet>
-        <div class="app-body">
+        <el-container class="app-body" direction="horizontal">
           <BaseSide
             v-if="!isPhone"
             :rail="rail"
@@ -140,7 +150,7 @@ watch(
             :collapsed="collapsed"
             @toggle="collapsed = !collapsed"
           />
-          <main
+          <el-main
             id="main-content"
             ref="mainRef"
             tabindex="-1"
@@ -148,7 +158,7 @@ watch(
             :inert="assistantOwnsContent || undefined"
           >
             <RouterView :key="'id' in route.params ? route.params.id : ''" />
-          </main>
+          </el-main>
           <AssistantDock
             v-if="assistantAvailable"
             v-model:open="dock.open.value"
@@ -158,8 +168,8 @@ watch(
             :max-width="dock.limit.value"
             @resize="dock.resize"
           />
-        </div>
-      </div>
+        </el-container>
+      </el-container>
     </template>
     <Toaster :theme="isDark ? 'dark' : 'light'" position="top-center" close-button rich-colors />
     <ConfirmDialogHost />
@@ -187,7 +197,8 @@ watch(
   --console-sidebar-size: var(--console-sidebar-rail);
 }
 
-.app-main {
+.app-main.ep-main {
+  padding: 0;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -197,7 +208,7 @@ watch(
   outline: none;
 }
 /* Section workspaces provide their own content lane; the outer landmark never scrolls too. */
-.app-main:has(> .sectioned-workspace > .section-layout) {
+.app-main.ep-main:has(> .sectioned-workspace > .section-layout) {
   overflow: clip;
 }
 

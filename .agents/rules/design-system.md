@@ -31,7 +31,8 @@ The product uses one consistent shell for authenticated pages:
 
 Rules:
 
-- Keep app headers and docked navigation in the viewport. Navigation never gains its own vertical scroll region. Ordinary content scrolls in `.app-main`; a bounded workspace takes the remaining height and names one body region that scrolls instead. Short viewports collapse navigation into grouped menus rather than adding a page scrollbar.
+- The application frame uses the installed Element Plus Container/Aside/Main and its native Scrollbar in navigation lists ([Container](https://element-plus.org/en-US/component/container.html), [Scrollbar](https://element-plus.org/en-US/component/scrollbar.html)). Route links, workspace slots and spacing tokens stay local. The mobile dialog uses the existing shadcn-vue/Reka Sheet.
+- Keep the header and app navigation frames fixed, full height regardless of links. A short desktop does not collapse groups or turn links into a flyout. Only a navigation list whose links exceed the available height scrolls; its header and footer stay fixed. Ordinary content scrolls in `.app-main`; a bounded workspace uses its own body instead.
 - An open Platform Assistant has fixed controls and paged history. Its full conversation is an explicit content view: reading it suspends scrolling and keyboard interaction in the page underneath until the user returns to the workspace. Do not put two vertical reading panes side by side.
 - Sidebar width is `216px` expanded and `72px` collapsed. Persist the collapsed state.
 - Sidebar navigation uses Lucide icons. Labels are hidden when collapsed; every item keeps a `title`.
@@ -182,7 +183,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 ### 6.5 Detail pages
 
 - Start with a flat breadcrumb/title/action header directly on the canvas. Do not wrap it in a card.
-- Sections are links in a grouped `SectionNav` (11rem column) beside the content inside `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. Below 768px the grouped menu sits above the content; on short desktops the same menu replaces the long link list in its fixed column. At every width the header and section navigation stay fixed while `[data-section-scroll]` is the only vertically scrollable body.
+- Sections are links in a grouped `SectionNav` (11rem column) beside the content inside `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. On desktop the full list sits beside the body and its frame reaches the viewport bottom; overflowing links have their own contained list scroll only. Below 768px opening navigation displays the same plain links in a full-height sheet. The workspace header and navigation do not move with `[data-section-scroll]`.
 - `SegmentedTabs` is for in-panel switches: a gray pill track with a white active thumb (`--shadow-segment`); it supports arrow-key navigation.
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
