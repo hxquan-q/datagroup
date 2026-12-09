@@ -50,7 +50,12 @@ after(() => browser?.close());
 async function fixture(
   t,
   viewport,
-  { dark = false, lang = "en", username = "Manufacturing Team · Quality Engineering" } = {},
+  {
+    dark = false,
+    lang = "en",
+    username = "Manufacturing Team · Quality Engineering",
+    authenticated = true,
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport,
@@ -62,10 +67,13 @@ async function fixture(
   page.setDefaultTimeout(12000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.addInitScript((language) => {
-    localStorage.setItem("access_token", "synthetic");
-    localStorage.setItem("locale", language);
-  }, lang);
+  await page.addInitScript(
+    ({ language, loggedIn }) => {
+      if (loggedIn) localStorage.setItem("access_token", "synthetic");
+      localStorage.setItem("locale", language);
+    },
+    { language: lang, loggedIn: authenticated },
+  );
   await page.route("**/v1/**", async (route) => {
     const url = new URL(route.request().url());
     const json = (data) => route.fulfill({ json: data });
@@ -155,6 +163,7 @@ test("1440 shell preserves route state and grouped app navigation", async (t) =>
 
   await capture(page, "workbench-1440");
   if (beforeChange) return;
+  assert.equal(await page.locator("[data-app-shell] > .app-body > main#main-content").count(), 1);
   const nav = page.getByRole("navigation", { name: i18n.layout.side.workspace });
   const collapse = page.getByRole("button", { name: i18n.layout.side.collapse });
   await collapse.click();
@@ -242,5 +251,18 @@ test("390 dark mobile uses one modal navigation with focus restoration and no ov
   await sheet.waitFor({ state: "hidden" });
   assert.equal(new URL(page.url()).searchParams.get("session"), "x");
   await fits(page);
+  assert.deepEqual(errors, []);
+});
+
+test("anonymous direct routes lead to the separate authentication shell", async (t) => {
+  const { page, errors, i18n } = await fixture(
+    t,
+    { width: 390, height: 844 },
+    { authenticated: false },
+  );
+  await page.goto(new URL("/mcp-services/mcp/version", origin).href);
+  await page.waitForURL(new URL("/login", origin).href);
+  await page.getByRole("heading", { name: i18n.auth.loginTitle }).waitFor();
+  assert.equal(await page.locator("[data-app-shell], .app-sidebar, #main-content").count(), 0);
   assert.deepEqual(errors, []);
 });

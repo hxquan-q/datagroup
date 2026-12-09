@@ -1,20 +1,13 @@
 <script setup lang="ts">
 import { useLocalStorage, useMediaQuery } from "@vueuse/core";
-import {
-  computed,
-  nextTick,
-  provide,
-  ref,
-  shallowRef,
-  watch,
-  type ComponentPublicInstance,
-} from "vue";
+import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
 import { Menu } from "@lucide/vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import elementEn from "element-plus/es/locale/lang/en";
 import elementZhCn from "element-plus/es/locale/lang/zh-cn";
 import AssistantDock from "~/components/assistant/AssistantDock.vue";
+import AppShell from "~/components/layouts/AppShell.vue";
 import BaseHeader from "~/components/layouts/BaseHeader.vue";
 import BaseSide from "~/components/layouts/BaseSide.vue";
 import ConfirmDialogHost from "~/components/common/ConfirmDialogHost.vue";
@@ -32,7 +25,6 @@ import { isDark } from "~/composables/dark";
 import { useSystemStore } from "~/stores/system";
 import { useAuthStore } from "~/stores/auth";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
-import { responsiveTable as vResponsiveTable } from "~/composables/responsiveTable";
 import { useAssistantDock } from "~/composables/useAssistantDock";
 
 const systemStore = useSystemStore();
@@ -61,7 +53,7 @@ const rail = computed(
   () => !isPhone.value && (compactDesktop.value || collapsed.value || isAskDataPage.value),
 );
 const canCollapse = computed(() => !compactDesktop.value && !isAskDataPage.value);
-const mainRef = ref<ComponentPublicInstance>();
+const shell = ref<InstanceType<typeof AppShell>>();
 provide(workspaceBreadcrumbs, shallowRef([]));
 
 watch(
@@ -70,12 +62,8 @@ watch(
     navigationOpen.value = false;
     assistantReading.value = false;
     await nextTick();
-    const main = mainRef.value?.$el as HTMLElement | undefined;
-    main?.scrollTo({ top: 0 });
-    // A section deep link positions its own heading once the target has rendered.
-    if (!route.hash) {
-      main?.querySelector<HTMLElement>("[data-section-scroll]")?.scrollTo({ top: 0 });
-    }
+    // An explicit hash inside a workspace moves its own target after it renders.
+    shell.value?.resetContent({ preserveAnchor: Boolean(route.hash) });
   },
 );
 
@@ -104,45 +92,42 @@ watch(
         class="skip-link"
         >{{ t("common.skipToContent") }}</a
       >
-      <el-container
-        v-responsive-table
-        direction="vertical"
-        class="app-shell"
-        :class="{ 'console-rail': rail, 'assistant-content-active': assistantOwnsContent }"
-      >
-        <Sheet v-model:open="navigationOpen">
-          <BaseHeader
-            :mobile-navigation="isPhone"
-            :rail="rail"
-            :assistant-available="assistantAvailable"
-            :assistant-open="dock.open.value"
-            @toggle-assistant="dock.toggle"
-          >
-            <template #navigation-trigger>
-              <SheetTrigger v-if="isPhone" as-child>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  class="min-h-10 min-w-10"
-                  :aria-label="t('layout.side.openNavigation')"
-                >
-                  <Menu :size="19" :stroke-width="1.75" aria-hidden="true" />
-                </Button>
-              </SheetTrigger>
-            </template>
-          </BaseHeader>
-          <SheetContent v-if="isPhone" side="left" class="gap-0">
-            <SheetHeader class="border-b border-border px-5 pb-3 pt-5">
-              <SheetTitle>{{ t("layout.side.workspace") }}</SheetTitle>
-              <SheetDescription class="sr-only">{{
-                t("layout.side.drawerDescription")
-              }}</SheetDescription>
-            </SheetHeader>
-            <BaseSide drawer @navigate="navigationOpen = false" />
-          </SheetContent>
-        </Sheet>
-        <el-container class="app-body" direction="horizontal">
+      <AppShell ref="shell" :rail="rail" :content-paused="assistantOwnsContent">
+        <template #header>
+          <Sheet v-model:open="navigationOpen">
+            <BaseHeader
+              :mobile-navigation="isPhone"
+              :rail="rail"
+              :assistant-available="assistantAvailable"
+              :assistant-open="dock.open.value"
+              @toggle-assistant="dock.toggle"
+            >
+              <template #navigation-trigger>
+                <SheetTrigger v-if="isPhone" as-child>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    class="min-h-10 min-w-10"
+                    :aria-label="t('layout.side.openNavigation')"
+                  >
+                    <Menu :size="19" :stroke-width="1.75" aria-hidden="true" />
+                  </Button>
+                </SheetTrigger>
+              </template>
+            </BaseHeader>
+            <SheetContent v-if="isPhone" side="left" class="gap-0">
+              <SheetHeader class="border-b border-border px-5 pb-3 pt-5">
+                <SheetTitle>{{ t("layout.side.workspace") }}</SheetTitle>
+                <SheetDescription class="sr-only">{{
+                  t("layout.side.drawerDescription")
+                }}</SheetDescription>
+              </SheetHeader>
+              <BaseSide drawer @navigate="navigationOpen = false" />
+            </SheetContent>
+          </Sheet>
+        </template>
+        <template #navigation>
           <BaseSide
             v-if="!isPhone"
             :rail="rail"
@@ -150,15 +135,9 @@ watch(
             :collapsed="collapsed"
             @toggle="collapsed = !collapsed"
           />
-          <el-main
-            id="main-content"
-            ref="mainRef"
-            tabindex="-1"
-            class="app-main"
-            :inert="assistantOwnsContent || undefined"
-          >
-            <RouterView :key="'id' in route.params ? route.params.id : ''" />
-          </el-main>
+        </template>
+        <RouterView :key="'id' in route.params ? route.params.id : ''" />
+        <template #auxiliary>
           <AssistantDock
             v-if="assistantAvailable"
             v-model:open="dock.open.value"
@@ -168,55 +147,10 @@ watch(
             :max-width="dock.limit.value"
             @resize="dock.resize"
           />
-        </el-container>
-      </el-container>
+        </template>
+      </AppShell>
     </template>
     <Toaster :theme="isDark ? 'dark' : 'light'" position="top-center" close-button rich-colors />
     <ConfirmDialogHost />
   </el-config-provider>
 </template>
-
-<style>
-.app-shell {
-  --console-sidebar-size: var(--console-sidebar-expanded);
-  display: flex;
-  height: 100dvh;
-  flex-direction: column;
-  overflow: clip;
-  background: var(--xiaoai-canvas);
-}
-
-.app-body {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  overflow: clip;
-}
-
-.app-shell.console-rail {
-  --console-sidebar-size: var(--console-sidebar-rail);
-}
-
-.app-main.ep-main {
-  padding: 0;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  background: var(--xiaoai-canvas);
-  outline: none;
-}
-/* Section workspaces provide their own content lane; the outer landmark never scrolls too. */
-.app-main.ep-main:has(> .sectioned-workspace > .section-layout) {
-  overflow: clip;
-}
-
-/* Keep the current page's position while the assistant is the only active reading pane. */
-.assistant-content-active .app-main:not(:has(> .sectioned-workspace > .section-layout)),
-.assistant-content-active .section-workspace-content,
-.assistant-content-active [data-catalog-content],
-.assistant-content-active [data-master-detail-body] {
-  overflow-y: hidden;
-}
-</style>
