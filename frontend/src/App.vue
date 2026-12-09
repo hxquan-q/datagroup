@@ -57,6 +57,10 @@ watch(
     navigationOpen.value = false;
     await nextTick();
     mainRef.value?.scrollTo({ top: 0 });
+    // A section deep link positions its own heading once the target has rendered.
+    if (!route.hash) {
+      mainRef.value?.querySelector<HTMLElement>("[data-section-scroll]")?.scrollTo({ top: 0 });
+    }
   },
 );
 

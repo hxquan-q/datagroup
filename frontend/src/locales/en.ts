@@ -229,6 +229,7 @@ export default {
     },
   },
   common: {
+    workspaceSectionContent: "Workspace section content",
     clearSearch: "Clear search",
     tableRange: "{first}–{last} of {total}",
     loading: "Loading...",

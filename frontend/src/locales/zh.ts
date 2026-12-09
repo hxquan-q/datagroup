@@ -226,6 +226,7 @@ export default {
     },
   },
   common: {
+    workspaceSectionContent: "工作区栏目内容",
     clearSearch: "清除搜索",
     tableRange: "第 {first}–{last} 项，共 {total} 项",
     loading: "加载中...",

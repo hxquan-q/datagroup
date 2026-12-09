@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Check, ChevronDown } from "@lucide/vue";
 import { useMediaQuery } from "@vueuse/core";
-import { computed } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { Button } from "~/components/ui/button";
 import {
@@ -39,10 +39,24 @@ const compact = useMediaQuery("(width < 768px)");
 const activeItem = computed(() =>
   props.groups.flatMap((group) => group.items).find((item) => item.key === props.active),
 );
+const navigation = useTemplateRef<HTMLElement>("navigation");
+watch(
+  [navigation, () => activeItem.value?.key, compact],
+  ([container, key, isCompact]) => {
+    if (!container || !key || isCompact || container.scrollHeight <= container.clientHeight) return;
+    const current = container.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+    if (!current) return;
+    const viewport = container.getBoundingClientRect();
+    if (current.top < viewport.top) container.scrollTop -= viewport.top - current.top;
+    else if (current.bottom > viewport.bottom)
+      container.scrollTop += current.bottom - viewport.bottom;
+  },
+  { flush: "post" },
+);
 </script>
 
 <template>
-  <nav class="section-nav" :aria-label="label">
+  <nav ref="navigation" class="section-nav" :aria-label="label">
     <DropdownMenu v-if="compact">
       <DropdownMenuTrigger as-child>
         <Button class="section-nav-trigger" type="button" variant="outline">

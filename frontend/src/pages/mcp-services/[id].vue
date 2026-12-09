@@ -37,6 +37,7 @@ import { assistantAccess } from "~/api/assistantChat";
 import { useAuthStore } from "~/stores/auth";
 import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
 import type { SectionNavGroup } from "~/components/common/SectionNav.vue";
+import SectionWorkspace from "~/components/common/SectionWorkspace.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 
 import { mcpDirectoryLocation } from "~/utils/mcp-directory";
@@ -279,7 +280,7 @@ onBeforeUnmount(() => serviceReadController?.abort());
 </script>
 
 <template>
-  <div class="workspace-page flex-1">
+  <div class="workspace-page sectioned-workspace flex-1">
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
       :title="service?.name || serviceId"
@@ -296,9 +297,11 @@ onBeforeUnmount(() => serviceReadController?.abort());
       </template>
     </DetailPageShell>
 
-    <div class="section-layout">
-      <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
-      <div class="detail-page-content min-w-0 pb-2">
+    <SectionWorkspace content-class="detail-page-content pb-2">
+      <template #navigation>
+        <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
+      </template>
+      <template #default>
         <div v-if="segment === 'overview'" class="mcp-overview">
           <McpOverviewGuide
             :service-id="serviceId"
@@ -381,8 +384,8 @@ onBeforeUnmount(() => serviceReadController?.abort());
             </component>
           </RouterView>
         </div>
-      </div>
-    </div>
+      </template>
+    </SectionWorkspace>
   </div>
 </template>
 
