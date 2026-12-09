@@ -47,9 +47,21 @@ before(async () => {
   if (shots) await mkdir(shots, { recursive: true });
 });
 after(() => browser?.close());
-async function fixture(t, { mobile = false, extra = "", issueInitiallyFails = false } = {}) {
+async function fixture(
+  t,
+  {
+    mobile = false,
+    width = mobile ? 390 : 1440,
+    height = mobile ? 844 : 900,
+    extra = "",
+    issueInitiallyFails = false,
+    count = 2,
+    dimensions = false,
+  } = {},
+) {
   const context = await browser.newContext({
-    viewport: mobile ? { width: 390, height: 844 } : { width: 1366, height: 900 },
+    viewport: { width, height },
+    reducedMotion: "reduce",
     colorScheme: mobile ? "dark" : "light",
   });
   t.after(() => context.close());
@@ -57,6 +69,24 @@ async function fixture(t, { mobile = false, extra = "", issueInitiallyFails = fa
   page.setDefaultTimeout(12000);
   const hits = [];
   const errors = [];
+  const writes = [];
+  const large = {
+    ...first,
+    allowed_dimensions: Array.from(
+      { length: 32 },
+      (_, i) => "Dimension " + String(i + 1).padStart(2, "0"),
+    ),
+  };
+  const rows = [
+    dimensions ? large : first,
+    second,
+    ...Array.from({ length: Math.max(0, count - 2) }, (_, i) => ({
+      ...first,
+      id: "sample-" + (i + 3),
+      code: "sample_" + (i + 3),
+      name: "Synthetic metric " + String(i + 3).padStart(2, "0"),
+    })),
+  ].slice(0, count);
   let fail = issueInitiallyFails;
   const locale = mobile ? zh : en;
   await page.addInitScript(
@@ -67,10 +97,17 @@ async function fixture(t, { mobile = false, extra = "", issueInitiallyFails = fa
     mobile ? "zh" : "en",
   );
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("**/v1/**", async (route) => {
-    const url = new URL(route.request().url());
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin.origin || url.pathname.endsWith("/mcp")) return route.abort();
+    if (!url.pathname.startsWith("/v1/")) return route.continue();
     const json = (data) => route.fulfill({ json: data });
     hits.push(url.pathname + url.search);
+    if (!["GET", "HEAD"].includes(request.method())) {
+      writes.push([request.method(), url.pathname]);
+      return route.fulfill({ status: 405, json: {} });
+    }
     switch (url.pathname) {
       case "/v1/auth/me":
         return json({ id: "tester", name: "Tester" });
@@ -91,16 +128,19 @@ async function fixture(t, { mobile = false, extra = "", issueInitiallyFails = fa
       case "/v1/subjects/quality/metrics": {
         const kw = url.searchParams.get("keyword");
         await new Promise((resolve) => setTimeout(resolve, 180));
-        return json(
-          results(
-            [first, second].filter(
-              (metric) => !kw || metric.name.toLowerCase().includes(kw.toLowerCase()),
-            ),
-          ),
+        const page = Number(url.searchParams.get("page")) || 1;
+        const size = Number(url.searchParams.get("size")) || 20;
+        const found = rows.filter(
+          (metric) => !kw || metric.name.toLowerCase().includes(kw.toLowerCase()),
         );
+        return json({
+          data: found.slice((page - 1) * size, page * size),
+          total: found.length,
+          total_pages: Math.ceil(found.length / size),
+        });
       }
       case "/v1/metrics/fpy":
-        return json(first);
+        return json(dimensions ? large : first);
       case "/v1/metrics/rework":
         await new Promise((resolve) => setTimeout(resolve, 500));
         return json(second);
@@ -125,15 +165,17 @@ async function fixture(t, { mobile = false, extra = "", issueInitiallyFails = fa
           ],
           warnings: [],
         });
-      default:
-        return json({});
+      default: {
+        const sample = rows.find((row) => url.pathname === "/v1/metrics/" + row.id);
+        return json(sample ?? {});
+      }
     }
   });
   await page.goto(new URL("/subjects/quality/metrics" + extra, origin).href, {
     waitUntil: "domcontentloaded",
   });
-  await page.getByRole("region", { name: locale.subjectWorkspace.metrics.detailLabel }).waitFor();
-  return { page, errors, hits, locale };
+  await page.locator("[data-master-detail-workspace]").waitFor();
+  return { page, errors, hits, locale, writes };
 }
 
 test("desktop: a metric's actual dimension mappings and scoped publish evidence are distinct", async (t) => {
@@ -146,10 +188,19 @@ test("desktop: a metric's actual dimension mappings and scoped publish evidence 
   await page.getByRole("button", { name: locale.metric.joinPlan }).click();
   await page.getByRole("dialog").waitFor();
   await page.keyboard.press("Escape");
-  assert.equal(await page.getByRole("dialog").count(), 0);
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   if (shots) await page.screenshot({ path: path.join(shots, "metric-definition-desktop.png") });
-  await page.getByRole("tab", { name: labels.evidenceView }).click();
+  const footer = page.locator("[data-master-detail-pane='detail'] [data-master-detail-footer]");
+  const definitionTab = footer.getByRole("tab", { name: labels.definitionView });
+  const evidenceTab = footer.getByRole("tab", { name: labels.evidenceView });
+  await definitionTab.focus();
+  await page.keyboard.press("ArrowRight");
   await page.getByText(locale.mcpService.release.checkFailed).waitFor();
+  assert.equal(await evidenceTab.getAttribute("aria-selected"), "true");
+  assert.equal(
+    await evidenceTab.getAttribute("aria-controls"),
+    await page.getByRole("tabpanel").getAttribute("id"),
+  );
   await page.getByRole("button", { name: labels.retry }).click();
   await page.getByText("Column line.station_code is missing.", { exact: true }).waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, "metric-evidence-desktop.png") });
@@ -161,33 +212,64 @@ test("desktop: a metric's actual dimension mappings and scoped publish evidence 
     0,
   );
   await page.getByRole("heading", { name: second.name }).waitFor();
+  const listFooter = page.locator("[data-master-detail-pane='list'] [data-master-detail-footer]");
+  await listFooter.getByRole("button", { name: labels.dbtImport }).click();
+  const importDialog = page.getByRole("dialog", { name: locale.dbtImport.title });
+  await importDialog.waitFor();
+  await page.keyboard.press("Escape");
+  await importDialog.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
 });
 
-test("mobile: search updates the server and offers a fast jump to the selected detail", async (t) => {
-  const { page, hits, errors, locale } = await fixture(t, { mobile: true });
+test("mobile: search stays in the list, detail opens intentionally, and Back restores the selected row", async (t) => {
+  const { page, hits, errors, locale, writes } = await fixture(t, { mobile: true });
   const labels = locale.subjectWorkspace.metrics;
-  await page.getByRole("heading", { name: first.name }).waitFor();
+  const list = page.getByRole("region", { name: labels.listLabel, exact: true });
+  await list.getByRole("button", { name: /First pass yield/ }).waitFor();
+  assert.equal(
+    await page.getByRole("region", { name: labels.detailLabel, exact: true }).count(),
+    0,
+  );
   const input = page.getByRole("searchbox", { name: locale.metric.searchPlaceholder, exact: true });
   await input.fill("NoSuchMetric");
   await input.press("Enter");
   await page.getByText(locale.subjectWorkspace.noMatches, { exact: true }).waitFor();
-  assert.equal(await page.getByRole("heading", { name: first.name }).count(), 0);
   await input.fill("rew");
   await input.press("Enter");
-  await page.getByRole("heading", { name: second.name }).waitFor();
+  const choice = list.getByRole("button", { name: /Rework rate/ });
+  await choice.waitFor();
   assert.ok(hits.some((hit) => hit.includes("keyword=rew")));
+  assert.equal(new URL(page.url()).searchParams.get("metric"), null);
+  await choice.press("Enter");
+  await page.getByRole("heading", { name: second.name }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("metric"), "rework");
-  await page.getByRole("button", { name: labels.jumpToDetail }).click();
-  assert.equal(
-    await page
-      .getByRole("region", { name: labels.detailLabel })
-      .evaluate((element) => element === document.activeElement),
-    true,
+  assert.equal(await list.count(), 0);
+  const back = page.getByRole("button", { name: labels.backToList });
+  assert.ok(await back.evaluate((el) => el === document.activeElement));
+  const panel = page.getByRole("region", { name: labels.detailLabel, exact: true });
+  const footer = page.locator("[data-master-detail-pane='detail'] [data-master-detail-footer]");
+  const panelRect = await panel.boundingBox();
+  const footerRect = await footer.boundingBox();
+  assert.ok(panelRect.y + panelRect.height <= footerRect.y + 1);
+  assert.ok(footerRect.y + footerRect.height <= 844);
+  if (shots) await page.screenshot({ path: path.join(shots, "metric-definition-mobile.png") });
+
+  await back.press("Enter");
+  await choice.waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("metric"), null);
+  assert.equal(await input.inputValue(), "rew");
+  await page.waitForFunction(
+    (node) => node === document.activeElement,
+    await choice.elementHandle(),
   );
+  await choice.press("Enter");
+  await page.getByRole("heading", { name: second.name }).waitFor();
+  await page.goBack();
+  await choice.waitFor();
+  assert.equal(await input.inputValue(), "rew");
   assert.equal(await page.locator("html").evaluate((el) => el.classList.contains("dark")), true);
   assert.equal(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
-  if (shots) await page.screenshot({ path: path.join(shots, "metric-definition-mobile.png") });
+  assert.deepEqual(writes, []);
   assert.deepEqual(errors, []);
 });
 
@@ -199,3 +281,139 @@ test("deleted and cross-subject deep links do not expose actions or show foreign
     assert.equal(await page.getByRole("button", { name: locale.common.edit }).count(), 0);
   }
 });
+
+async function measurePanes(page) {
+  return await page.evaluate(() => {
+    const roots = ["list", "detail"].map((name) => {
+      const pane = document.querySelector(`[data-master-detail-pane="${name}"]`);
+      const body = pane.querySelector("[data-master-detail-body]");
+      const footer = pane.querySelector("[data-master-detail-footer]");
+      return {
+        visible: Boolean(pane.getClientRects().length),
+        bodyTop: Math.round(body.getBoundingClientRect().top),
+        bodyBottom: Math.round(body.getBoundingClientRect().bottom),
+        footerTop: footer ? Math.round(footer.getBoundingClientRect().top) : null,
+        footerBottom: footer ? Math.round(footer.getBoundingClientRect().bottom) : null,
+        scrollRange: body.scrollHeight - body.clientHeight,
+        scrollTop: body.scrollTop,
+      };
+    });
+    const main = document.querySelector(".app-main");
+    const section = document.querySelector("[data-section-bounded-content]");
+    return {
+      roots,
+      mainRange: main.scrollHeight - main.clientHeight,
+      sectionRange: section.scrollHeight - section.clientHeight,
+      widthOverflow: main.scrollWidth - main.clientWidth,
+    };
+  });
+}
+
+for (const dims of [
+  { width: 1440, height: 900 },
+  { width: 1024, height: 780 },
+  { width: 1440, height: 565 },
+  { width: 390, height: 844, mobile: true },
+]) {
+  test(`bounded metric list, definition, and true bottom tabs at ${dims.width}×${dims.height}`, async (t) => {
+    const marks = [];
+    for (const count of [0, 5, 35]) {
+      const { page, locale, errors, writes } = await fixture(t, {
+        ...dims,
+        count,
+        dimensions: count === 35,
+      });
+      const labels = locale.subjectWorkspace.metrics;
+      const list = page.getByRole("region", { name: labels.listLabel, exact: true });
+      const detail = page.getByRole("region", { name: labels.detailLabel, exact: true });
+      const listFooter = page.locator(
+        "[data-master-detail-pane='list'] [data-master-detail-footer]",
+      );
+      await listFooter.getByRole("button", { name: locale.metric.createButton }).waitFor();
+      if (count === 0) {
+        await list.getByText(locale.metric.emptyList, { exact: true }).waitFor();
+        assert.equal(await page.getByRole("tab").count(), 0);
+      } else {
+        await list.getByRole("button", { name: /First pass yield/ }).waitFor();
+        if (!dims.mobile) await page.getByRole("heading", { name: first.name }).waitFor();
+      }
+      const initial = await measurePanes(page);
+      marks.push(initial);
+      assert.equal(initial.mainRange, 0);
+      assert.equal(initial.sectionRange, 0);
+      assert.equal(initial.widthOverflow, 0);
+      const [listBox, detailBox] = initial.roots;
+      assert.ok(listBox.visible);
+      assert.equal(detailBox.visible, !dims.mobile);
+      assert.ok(listBox.bodyBottom <= listBox.footerTop + 1);
+      assert.ok(listBox.footerBottom <= dims.height);
+      if (count <= 5) {
+        if (count === 0 || dims.height >= 700) assert.equal(listBox.scrollRange, 0);
+        else if (listBox.scrollRange > 0) {
+          const last = await list
+            .getByRole("button", { name: /Synthetic metric 05/ })
+            .boundingBox();
+          assert.ok(
+            last.y + last.height > listBox.bodyBottom,
+            "short windows scroll only when rows need more space",
+          );
+        }
+      } else {
+        assert.ok(listBox.scrollRange > 0);
+        await list.focus();
+        await page.keyboard.press("End");
+        await page.waitForFunction(() => {
+          const pane = document.querySelector("[data-master-detail-body='list']");
+          return pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 2;
+        });
+        const scrolled = await measurePanes(page);
+        assert.equal(scrolled.roots[0].footerTop, listBox.footerTop);
+        assert.equal(scrolled.roots[1].scrollTop, 0, "list scrolling does not move detail");
+        if (dims.mobile) {
+          const selection = list.getByRole("button", { name: /Synthetic metric 20/ });
+          await selection.click();
+          await page.getByRole("heading", { name: "Synthetic metric 20", exact: true }).waitFor();
+          await page.getByRole("button", { name: labels.backToList }).click();
+          await selection.waitFor();
+          assert.ok((await measurePanes(page)).roots[0].scrollTop > 0);
+          assert.ok(await selection.evaluate((el) => el === document.activeElement));
+          await list.getByRole("button", { name: /First pass yield/ }).click();
+        }
+        await page.getByText("Dimension 32", { exact: true }).waitFor();
+        const tabs = page.locator("[data-master-detail-pane='detail'] [data-master-detail-footer]");
+        await tabs.getByRole("tab", { name: labels.definitionView }).waitFor();
+        if (!dims.mobile)
+          await list.evaluate((node) => {
+            // Stop native End's final easing frames at a measurable nonzero offset.
+            node.scrollTo({
+              top: Math.floor((node.scrollHeight - node.clientHeight) / 2),
+              behavior: "instant",
+            });
+          });
+        const both = await measurePanes(page);
+        if (!dims.mobile) assert.ok(both.roots[0].scrollTop > 0);
+        assert.ok(both.roots[1].scrollRange > 0);
+        assert.ok(both.roots[1].footerBottom <= dims.height);
+        assert.ok(both.roots[1].bodyBottom <= both.roots[1].footerTop + 1);
+        await detail.focus();
+        await page.keyboard.press("End");
+        await page.waitForFunction(() => {
+          const pane = document.querySelector("[data-master-detail-body='detail']");
+          return pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 2;
+        });
+        const detailEnd = await measurePanes(page);
+        assert.equal(detailEnd.roots[1].footerTop, both.roots[1].footerTop);
+        assert.ok(Math.abs(detailEnd.roots[0].scrollTop - both.roots[0].scrollTop) <= 1);
+        const last = await page.getByText("Dimension 32", { exact: true }).boundingBox();
+        assert.ok(last.y + last.height <= detailEnd.roots[1].footerTop + 1);
+        if (shots)
+          await page.screenshot({
+            path: path.join(shots, `metric-pane-${dims.width}x${dims.height}-overflow.png`),
+          });
+      }
+      assert.deepEqual(errors, []);
+      assert.deepEqual(writes, []);
+    }
+    assert.equal(marks[1].roots[0].footerBottom, marks[2].roots[0].footerBottom);
+  });
+}

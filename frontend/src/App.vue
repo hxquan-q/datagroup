@@ -215,7 +215,8 @@ watch(
 /* Keep the current page's position while the assistant is the only active reading pane. */
 .assistant-content-active .app-main:not(:has(> .sectioned-workspace > .section-layout)),
 .assistant-content-active .section-workspace-content,
-.assistant-content-active [data-catalog-content] {
+.assistant-content-active [data-catalog-content],
+.assistant-content-active [data-master-detail-body] {
   overflow-y: hidden;
 }
 </style>

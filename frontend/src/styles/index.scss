@@ -447,6 +447,20 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   scrollbar-gutter: stable;
 }
 
+/* An explicit master/detail owns its body regions instead of a third vertical scroll. */
+.section-workspace-content[data-section-bounded-content] {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+}
+
+.section-workspace-content[data-section-bounded-content] > [data-section-workspace-view] {
+  display: flex;
+  flex: 1 1 0;
+  min-block-size: 0;
+  flex-direction: column;
+}
+
 .section-workspace-content:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;

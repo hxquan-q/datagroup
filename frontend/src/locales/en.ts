@@ -470,6 +470,7 @@ export default {
       evidenceView: "Checks & releases",
       selectHint: "Choose a metric to see its definition, dimensions and release checks.",
       jumpToDetail: "Jump to selected metric",
+      backToList: "Back to metric list",
       moreActions: "More metric actions",
       unmappedDimension: "No explicit field mapping",
       joinDescription: "Inspect saved join paths and limitations for cross-table dimensions.",

@@ -223,6 +223,8 @@ The component writes one static `@container` query per width, because a query co
 
 **Content height.** Panels follow their content: a short panel beside a tall one ends where its content ends, and no panel stretches to the bottom of the viewport. Use the shared section workspace scroll region or `.app-main` on ordinary pages. Chat, the metric/subject/tool editors and the datasource tables workbench are app-style screens with their own viewport height; they keep their internal scrolling.
 
+For a **bounded master/detail workbench** (for example, subject metrics), use `MasterDetailWorkspace` instead of the natural-height grid. Its list and detail headers, filters, tabs, and action footers do not scroll. Only its two named body regions do; the shared `SectionWorkspace` delegates vertical ownership and does not become a third scrollbar. At narrow content widths show either the list or the selected detail, and retain the data flow, return route, and focus. Do not use this pattern for ordinary single-content pages.
+
 ### 6.7 Semantic chips and overflow
 
 - Alias chips use `.semantic-alias-tag`: neutral gray fill, neutral border, non-monospace text.
