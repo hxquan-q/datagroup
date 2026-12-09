@@ -88,23 +88,36 @@ public final class SemanticMetricSearch {
             ? new SemanticCatalog.MetricCallExample(metric.metricId(), arguments, List.of()) : null;
     }
 
-    /** Keeps a copyable structured date window without replacing author-supplied suggestions. */
+    /** Keeps a copyable date window, accounting for defaults without making them explicit arguments. */
     static boolean completeExampleWindow(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
-        if (!StructuredMetricSqlBuilder.isStructured(metric)
-            || !StructuredMetricSqlBuilder.hasTimeWindow(metric, arguments)
-            || arguments.get(START_TIME) == null || arguments.get(END_TIME) == null
-            || validExampleWindow(metric, arguments)) {
+        if (!StructuredMetricSqlBuilder.isStructured(metric)) return true;
+        var effective = new LinkedHashMap<>(arguments);
+        for (MetricParameter parameter : metric.parameters()) {
+            String name = parameter.getName();
+            if ((START_TIME.equals(name) || END_TIME.equals(name)) && !name.equals(metric.permissionDimension())
+                && !parameter.isRequired() && parameter.getDefaultValue() != null
+                && StructuredMetricSqlBuilder.hasImplicitTimeBound(metric, name)) {
+                effective.putIfAbsent(name, parameter.getDefaultValue());
+            }
+        }
+        if (!StructuredMetricSqlBuilder.hasTimeWindow(metric, effective)
+            || effective.get(START_TIME) == null || effective.get(END_TIME) == null
+            || validExampleWindow(metric, effective)) {
             return true;
         }
         boolean hasStart = hasSuggestedValue(metric, START_TIME);
         boolean hasEnd = hasSuggestedValue(metric, END_TIME);
-        if (hasStart == hasEnd || !(arguments.get(hasStart ? START_TIME : END_TIME) instanceof String anchor)) {
+        String generatedBound = hasStart ? END_TIME : START_TIME;
+        if (hasStart == hasEnd || !arguments.containsKey(generatedBound)
+            || !(effective.get(hasStart ? START_TIME : END_TIME) instanceof String anchor)) {
             return false;
         }
         try {
             String adjacentDate = LocalDate.parse(anchor.strip()).plusDays(hasStart ? 1 : -1).toString();
-            arguments.put(hasStart ? END_TIME : START_TIME, adjacentDate);
-            return validExampleWindow(metric, arguments);
+            effective.put(generatedBound, adjacentDate);
+            if (!validExampleWindow(metric, effective)) return false;
+            arguments.put(generatedBound, adjacentDate);
+            return true;
         } catch (DateTimeException invalidCalendarDate) {
             return false;
         }
