@@ -45,11 +45,24 @@ const views = computed(() => [
   { key: "configure", label: t("mcpService.accessConfig.configureTab") },
   { key: "verify", label: t("mcpService.accessConfig.verifyTab") },
 ]);
-const verification = computed(() => publishedVerification(props.service, externalOrigin.value));
+const httpMode = ref("probe");
+const httpModes = computed(() => [
+  { key: "probe", label: t("mcpService.accessConfig.probeHttp") },
+  { key: "authenticated", label: t("mcpService.accessConfig.authenticateHttp") },
+]);
+const verification = computed(() =>
+  publishedVerification(props.service, externalOrigin.value, httpMode.value === "authenticated"),
+);
+watch(
+  [() => props.service?.id, () => props.service?.endpoint_path, externalOrigin, view],
+  () => {
+    httpMode.value = "probe";
+  },
+  { flush: "sync" },
+);
 const prerequisiteHints = computed(() => ({
   needsEndpoint: t("mcpService.accessConfig.needsEndpoint"),
   needsVersion: t("mcpService.accessConfig.needsVersion"),
-  remoteHttp: t("mcpService.accessConfig.verifyHttpHint"),
   unsafeEndpoint: t("mcpService.accessConfig.unsafeEndpoint"),
 }));
 const verifierUrl = import.meta.env.BASE_URL + "datagroup-verify.py";
@@ -61,8 +74,12 @@ const active = computed(
 );
 const clientTabs = clients.map(({ key, label }) => ({ key, label }));
 const connection = computed(() => resolveConnection(props.service, externalOrigin.value));
+const remoteHttp = computed(
+  () => connection.value.state === "ready" && connection.value.remoteHttp,
+);
+const probeOnly = computed(() => remoteHttp.value && httpMode.value === "probe");
 const snippet = computed(() => clientConfig(connection.value, active.value.key));
-watch([connection, selected, view], () => (copyFeedback.value = null));
+watch([connection, selected, view, httpMode], () => (copyFeedback.value = null));
 const needsOrigin = computed(
   () =>
     props.service?.status === "PUBLISHED" &&
@@ -301,10 +318,27 @@ const blockedMessage = computed(() => {
               {{ prerequisiteHints[verification.state] }}
             </p>
             <template v-else>
+              <template v-if="remoteHttp">
+                <SegmentedTabs
+                  v-model="httpMode"
+                  :tabs="httpModes"
+                  class="access-switch"
+                  :aria-label="t('mcpService.accessConfig.verifyTitle')"
+                />
+                <p class="access-hint" role="status">
+                  {{
+                    t(
+                      httpMode === "probe"
+                        ? "mcpService.accessConfig.verifyHttpHint"
+                        : "mcpService.accessConfig.httpHint",
+                    )
+                  }}
+                </p>
+              </template>
               <ol class="access-steps">
                 <li>
                   <h4 class="access-label">{{ t("mcpService.accessConfig.prepareTitle") }}</h4>
-                  <p class="access-hint">
+                  <p v-if="!probeOnly" class="access-hint">
                     {{ t("mcpService.accessConfig.prepareHint", { env: tokenEnv }) }}
                   </p>
                   <Button as-child variant="outline" class="mt-2 w-fit">
@@ -337,7 +371,13 @@ const blockedMessage = computed(() => {
               </ol>
               <p class="access-hint access-boundary">
                 <strong>{{ t("mcpService.accessConfig.resultTitle") }}</strong>
-                {{ t("mcpService.accessConfig.resultHint") }}
+                {{
+                  t(
+                    probeOnly
+                      ? "mcpService.accessConfig.probeResult"
+                      : "mcpService.accessConfig.resultHint",
+                  )
+                }}
               </p>
             </template>
           </section>

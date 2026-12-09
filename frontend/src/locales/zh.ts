@@ -1543,7 +1543,12 @@ export default {
       manageApiKeysNewTab: "管理 API Key（在新标签页打开）",
       clientTitle: "客户端配置",
       httpHint: "HTTP 会明文传输 API Key、请求和结果。传输敏感数据时请使用 HTTPS 或加密隧道。",
-      verifyHttpHint: "验证脚本支持 HTTPS 或本机隧道地址。可在「客户端配置」中复制 HTTP 端点。",
+      probeHttp: "检查连通性",
+      authenticateHttp: "使用 API Key 完整验证",
+      verifyHttpHint:
+        "在运行 MCP 客户端的机器上下载并运行脚本。连通性检查只发送匿名请求，无需设置 API Key。",
+      probeResult:
+        "REACHABLE 表示地址可达并返回了认证要求。要核对密钥权限、发布版本和工具目录，切换到「使用 API Key 完整验证」。",
       externalOrigin: "外部访问地址",
       originHint:
         "服务器仅提供路径 {path}。请输入该 Agent 能访问的服务域名，不要填写管理后台地址，除非两者相同。",

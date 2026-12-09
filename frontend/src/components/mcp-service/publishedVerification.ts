@@ -3,16 +3,19 @@ import { resolveConnection } from "./clientConnection";
 
 type Service = Pick<McpServiceVO, "code" | "endpoint_path" | "status" | "active_version_number">;
 type Verification =
-  | { state: "needsEndpoint" | "needsVersion" | "unsafeEndpoint" | "remoteHttp" }
+  | { state: "needsEndpoint" | "needsVersion" | "unsafeEndpoint" }
   | { state: "ready"; version: number; command: string };
 
 // These plain ASCII components fit both the local verifier and quoted terminal arguments.
 const serviceUrl = /^https?:\/\/[a-z\d.:[\]-]+(?:\/[\w.~-]+)+$/i;
 
-export function publishedVerification(service: Service | null, origin: string): Verification {
+export function publishedVerification(
+  service: Service | null,
+  origin: string,
+  authenticateHttp = false,
+): Verification {
   const connection = resolveConnection(service, origin);
   if (connection.state !== "ready" || !service) return { state: "needsEndpoint" };
-  if (connection.remoteHttp) return { state: "remoteHttp" };
   const version = service.active_version_number;
   if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) {
     return { state: "needsVersion" };
@@ -32,6 +35,11 @@ export function publishedVerification(service: Service | null, origin: string): 
     return { state: "unsafeEndpoint" };
   }
 
-  const command = `python3 datagroup-verify.py --endpoint "${connection.url}" --service ${connection.code} --version ${version}`;
+  const mode = connection.remoteHttp
+    ? authenticateHttp
+      ? " --allow-plaintext-http"
+      : " --probe-only"
+    : "";
+  const command = `python3 datagroup-verify.py --endpoint "${connection.url}" --service ${connection.code} --version ${version}${mode}`;
   return { state: "ready", version, command };
 }

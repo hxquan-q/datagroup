@@ -45,9 +45,17 @@ describe("published verification handoff", () => {
     "https://db.test/external$team/sales_qa-1/mcp",
     "https://db.test/else/mcp",
     "https://db.test/sales_qa-1/mcp?mode=1",
-    "http://db.test/sales_qa-1/mcp",
   ])("does not copy an ambiguous or non-portable target: %s", (endpoint_path) => {
     expect(publishedVerification({ ...service, endpoint_path }, "")).not.toHaveProperty("command");
+  });
+  it("only authenticates over remote HTTP when explicitly requested", () => {
+    const http = { ...service, endpoint_path: "http://db.test/sales_qa-1/mcp" };
+    expect(publishedVerification(http, "")).toMatchObject({
+      command: expect.stringMatching(/ --probe-only$/),
+    });
+    expect(publishedVerification(http, "", true)).toMatchObject({
+      command: expect.stringMatching(/ --allow-plaintext-http$/),
+    });
   });
   it("does not infer origin from the browser location", () => {
     expect(publishedVerification(service, "")).toEqual({ state: "needsEndpoint" });

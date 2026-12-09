@@ -109,7 +109,7 @@ Treat a disabled service, an authentication failure, a missing tool, and a missi
 
 ### Verify a published service from the Agent host
 
-Download `datagroup-verify.py` from the service's access configuration. Review the hostname, service code and revision in the command; continue only if you trust that deployment. On the external Agent's host, supply `DATAGROUP_MCP_API_KEY` through its environment and run the command with Python 3. The browser never receives the key. The verifier connects directly without following redirects and requires HTTPS outside loopback development.
+Download `datagroup-verify.py` from the service's access configuration. Review the hostname, service code and revision in the command; continue only if you trust that deployment. On the external Agent's host, supply `DATAGROUP_MCP_API_KEY` through its environment and run the command with Python 3. The browser never receives the key. The verifier connects directly without following redirects. For remote HTTP, Check reachability sends one anonymous request. Selecting Verify with API key generates a command with `--allow-plaintext-http` that transmits the key in cleartext.
 
 The three checks verify that anonymous access is rejected, that the external key can initialize the expected published service and version, and that the same snapshot returns a complete tool catalog. Append `--require-tool inspect_metric` to assert a catalog name. An older deployment without published identity, a release during the check, an incomplete catalog or a permission failure produces a nonzero exit status instead of a pass.
 

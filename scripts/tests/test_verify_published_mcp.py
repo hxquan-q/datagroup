@@ -13,7 +13,7 @@ SCRIPT = Path(__file__).resolve().parents[2] / "frontend/public/datagroup-verify
 KEY = "sk_test_value_not_a_real_credential"
 
 @contextlib.contextmanager
-def endpoint(case):
+def endpoint(case, host="127.0.0.1"):
     calls = []
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_args):
@@ -71,11 +71,11 @@ def endpoint(case):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with http.server.ThreadingHTTPServer((host, 0), Handler) as server:
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
         thread.start()
         try:
-            yield f"http://127.0.0.1:{server.server_port}/gateway/quality/mcp", calls
+            yield f"http://{host}:{server.server_port}/gateway/quality/mcp", calls
         finally:
             server.shutdown()
             thread.join()
@@ -126,6 +126,31 @@ class PublishedVerifierTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("required", result.stderr.lower())
             self.assertEqual(calls[-1][2], "tools/list")
+
+    def test_probe_sends_only_one_anonymous_request_even_with_a_key(self):
+        with endpoint("ok") as (url, calls):
+            result = run(url, "--probe-only")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("REACHABLE", result.stdout)
+            self.assertNotIn("PASS", result.stdout)
+            self.assertEqual([(c[1], c[2]) for c in calls], [(None, "initialize")])
+            result = run(url, "--probe-only", "--allow-plaintext-http")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(len(calls), 1)
+
+    def test_non_whitelisted_http_requires_an_explicit_mode(self):
+        with endpoint("ok", host="127.0.0.2") as (url, calls):
+            self.assertNotEqual(run(url).returncode, 0)
+            self.assertEqual(calls, [])
+            self.assertEqual(run(url, "--probe-only", key="").returncode, 0)
+            self.assertEqual(len(calls), 1)
+            self.assertIsNone(calls[0][1])
+            result = run(url, "--allow-plaintext-http")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("3/3 Published tool catalog: 1 tools", result.stdout)
+            self.assertEqual([c[2] for c in calls[1:]], ["initialize", "initialize",
+                                                          "notifications/initialized", "tools/list"])
+            self.assertNotIn(KEY, result.stdout + result.stderr)
 
     def test_invalid_targets_and_credentials_never_connect(self):
         with endpoint("ok") as (url, calls):

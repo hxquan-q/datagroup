@@ -21,7 +21,7 @@ class VerificationError(Exception):
     """A safe-to-print diagnostic, never populated from a response body."""
 
 
-def target_for(endpoint, code, version):
+def target_for(endpoint, code, version, remote_http=False):
     if not re.fullmatch(r"[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?", code) or version < 1:
         raise VerificationError("Invalid service code or published version.")
     if not re.fullmatch(r"https?://[a-zA-Z0-9.:[\]-]+(?:/[A-Za-z0-9._~-]+)+", endpoint):
@@ -35,8 +35,8 @@ def target_for(endpoint, code, version):
     if (not host or port == 0 or not url.path.endswith("/" + code + "/mcp")
             or any(part in (".", "..") for part in url.path.split("/"))):
         raise VerificationError("Endpoint path does not match the selected service.")
-    if url.scheme != "https" and host not in ("localhost", "127.0.0.1", "::1"):
-        raise VerificationError("An external API key requires HTTPS (HTTP is limited to loopback).")
+    if url.scheme != "https" and host not in ("localhost", "127.0.0.1", "::1") and not remote_http:
+        raise VerificationError("Remote HTTP requires --probe-only or explicit --allow-plaintext-http.")
     return url
 
 
@@ -99,17 +99,22 @@ def request(method, params):
 
 
 def verify(args):
-    url = target_for(args.endpoint, args.service, args.version)
-    key = os.environ.get(KEY_ENV, "")
-    if not re.fullmatch(r"sk_[A-Za-z0-9_-]{1,500}", key):
+    url = target_for(args.endpoint, args.service, args.version, args.probe_only or args.allow_plaintext_http)
+    key = None if args.probe_only else os.environ.get(KEY_ENV, "")
+    if key is not None and not re.fullmatch(r"sk_[A-Za-z0-9_-]{1,500}", key):
         raise VerificationError("Set DATAGROUP_MCP_API_KEY to an external Datagroup API key on this machine.")
+    if args.probe_only and args.require_tool:
+        raise VerificationError("--require-tool needs authenticated discovery.")
     if any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", name) for name in args.require_tool):
         raise VerificationError("Invalid required tool name.")
     hello = {"protocolVersion": PROTOCOL, "capabilities": {},
              "clientInfo": {"name": "datagroup-published-verifier", "version": "1"}}
     status, _ = post(url, request("initialize", hello))
     if status not in (401, 403):
-        raise VerificationError("Unauthenticated request was not rejected with 401/403. Key not sent.")
+        raise VerificationError("Expected HTTP 401/403 for an anonymous request; received HTTP %d. Check the endpoint and access policy." % status)
+    if args.probe_only:
+        print("REACHABLE: HTTP %d. Credentials are required. Key, snapshot and catalog were not tested." % status)
+        return
     print("1/3 Anonymous access rejected (HTTP %d)." % status)
     handshake = request("initialize", hello)
     result = checked_result(*post(url, handshake, key), handshake["id"])
@@ -148,10 +153,13 @@ def verify(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--endpoint", required=True, help="Exact HTTPS service URL from a trusted console")
+    parser.add_argument("--endpoint", required=True, help="Exact service URL from a trusted console")
     parser.add_argument("--service", required=True, help="Published service code")
     parser.add_argument("--version", type=int, required=True, help="Expected published version number")
     parser.add_argument("--require-tool", action="append", default=[], help="Assert a catalog name (repeatable)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--probe-only", action="store_true", help="Check anonymous reachability without reading or sending a key")
+    mode.add_argument("--allow-plaintext-http", action="store_true", help="Allow authenticated discovery over unencrypted HTTP")
     try:
         verify(parser.parse_args())
     except VerificationError as exc:

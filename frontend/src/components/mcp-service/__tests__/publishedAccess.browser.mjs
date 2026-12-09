@@ -156,7 +156,7 @@ for (const mobile of [false, true]) {
       });
     await input.fill("http://remote.example.test");
     await page.getByText(labels.verifyHttpHint, { exact: true }).waitFor();
-    assert.equal(await download.count(), 0);
+    await download.waitFor();
     await input.fill("https://bridge.example.test");
     await config.click();
     await page.getByRole("tab", { name: "Claude Code" }).click();
@@ -546,6 +546,11 @@ test("a published public HTTP endpoint exports both client formats without sendi
   );
   await panel.getByRole("tab", { name: labels.verifyTab }).click();
   await panel.getByText(labels.verifyHttpHint, { exact: true }).waitFor();
-  assert.equal(await panel.getByRole("button", { name: labels.copyCommand }).count(), 0);
+  assert.match(await panel.locator("pre").innerText(), / --probe-only$/);
+  await panel.getByRole("tab", { name: labels.authenticateHttp, exact: true }).click();
+  assert.match(await panel.locator("pre").innerText(), / --allow-plaintext-http$/);
+  await panel.getByRole("tab", { name: labels.configureTab }).click();
+  await panel.getByRole("tab", { name: labels.verifyTab }).click();
+  assert.match(await panel.locator("pre").innerText(), / --probe-only$/);
   assert.deepEqual(events, { errors: [], writes: [], external: [] });
 });

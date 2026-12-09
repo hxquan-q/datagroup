@@ -1607,8 +1607,12 @@ export default {
       clientTitle: "Client configuration",
       httpHint:
         "HTTP sends the API key, queries and results in cleartext. Use HTTPS or an encrypted tunnel for sensitive data.",
+      probeHttp: "Check reachability",
+      authenticateHttp: "Verify with API key",
       verifyHttpHint:
-        "The verification script accepts HTTPS or a local tunnel endpoint. The HTTP endpoint is available in client configuration.",
+        "Download and run the script on the MCP client host. The reachability check sends one anonymous request and requires no API key.",
+      probeResult:
+        "REACHABLE means the address responded with an authentication requirement. Choose Verify with API key to check access, the published revision and the tool catalog.",
       externalOrigin: "External origin",
       originHint:
         "The server returned only {path}. Enter the service origin reachable from your agent, which may differ from the console origin.",
