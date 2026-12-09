@@ -50,20 +50,18 @@ public class SearchSemanticsExecutor implements ToolExecutor {
         SearchSemanticsArgs args = ctx.args(SearchSemanticsArgs.class);
         List<SemanticCatalog.SemanticMetric> metrics = SemanticMetricSearch.search(
             ctx.metrics(), args.keywords(), MAX_RESULTS, ctx.metricQueryAvailable());
-        List<DataSourceDef> matchedTables = searchMatchedTables(ctx, args.keywords());
+        List<String> keywords = args.keywords().stream().map(word -> word.toLowerCase(Locale.ROOT).trim())
+            .filter(word -> !word.isEmpty()).toList();
+        List<DataSourceDef> matchedTables = searchMatchedTables(ctx, args.keywords(), keywords);
         List<McpServiceSnapshot.TableRelationDraft> relations = ctx.relations().stream()
             .filter(relation -> TableRelationSearch.relevant(relation, args.keywords(), matchedTables))
             .toList();
         var matchedSubjects = metrics.stream().map(SemanticCatalog.SemanticMetric::subjectId).collect(Collectors.toSet());
         return new SemanticCatalog(metrics, relations,
-            ctx.ontology().select(id -> matchedSubjects.isEmpty() || matchedSubjects.contains(id), OntologyGraph.TOOL_LIMIT));
+            ctx.ontology().search(keywords, id -> matchedSubjects.isEmpty() || matchedSubjects.contains(id), OntologyGraph.TOOL_LIMIT));
     }
 
-    private List<DataSourceDef> searchMatchedTables(ToolExecutionContext ctx, List<String> rawKeywords) {
-        List<String> keywords = rawKeywords == null ? List.of() : rawKeywords.stream()
-            .map(keyword -> keyword == null ? "" : keyword.toLowerCase(Locale.ROOT).trim())
-            .filter(keyword -> !keyword.isEmpty())
-            .toList();
+    private List<DataSourceDef> searchMatchedTables(ToolExecutionContext ctx, List<String> rawKeywords, List<String> keywords) {
         if (keywords.isEmpty() || ctx.relations().isEmpty()) {
             return List.of();
         }

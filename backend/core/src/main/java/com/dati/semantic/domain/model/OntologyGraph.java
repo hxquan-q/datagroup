@@ -2,6 +2,7 @@ package com.dati.semantic.domain.model;
 
 import java.util.List;
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -36,6 +37,28 @@ public record OntologyGraph(List<Node> concepts, List<Edge> relations, List<Metr
             .sorted(Comparator.comparing(node -> !owningTag.conceptId().equals(node.id())));
         var tags = Stream.concat(Stream.of(owningTag), metricTags.stream().filter(item -> !owningTag.equals(item)));
         return select(nodes, tags, limit);
+    }
+
+    public OntologyGraph search(List<String> keywords, Predicate<String> includeContext, int limit) {
+        if (keywords.isEmpty()) return select(includeContext, limit);
+        record Hit(Node node, Match match) {}
+        var nodes = concepts.stream().map(node -> new Hit(node, match(node, keywords)))
+            .filter(hit -> hit.match() != Match.CONTEXT || includeContext.test(hit.node().subjectId()))
+            .sorted(Comparator.comparing(Hit::match)).map(Hit::node);
+        return select(nodes, metricTags.stream(), limit);
+    }
+
+    private enum Match { EXACT, PARTIAL, CONTEXT }
+
+    private static Match match(Node node, List<String> keywords) {
+        var names = Stream.concat(Stream.of(node.code(), node.name()), node.synonyms().stream());
+        Match best = Match.CONTEXT;
+        for (String name : names.toList()) {
+            String normalized = name.toLowerCase(Locale.ROOT).trim();
+            if (keywords.contains(normalized)) return Match.EXACT;
+            if (keywords.stream().anyMatch(normalized::contains)) best = Match.PARTIAL;
+        }
+        return best;
     }
 
     private OntologyGraph select(Stream<Node> candidates, Stream<MetricTag> candidateTags, int limit) {

@@ -13,6 +13,8 @@ import com.dati.mcp.server.pojo.ToolTestResponse;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.service.MetricService;
+import com.dati.semantic.domain.model.OntologyGraph;
+import com.dati.semantic.domain.service.OntologyGraphService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -32,6 +34,7 @@ public class McpToolTestService {
     private final PermissionService permissionService;
     private final McpScopeResolver scopeResolver;
     private final MetricService metricService;
+    private final OntologyGraphService ontology;
     private final McpTableRelationSnapshotService relationSnapshotService;
     private final McpAuditTrail audit;
 
@@ -41,7 +44,8 @@ public class McpToolTestService {
                               PermissionService permissionService,
                               McpScopeResolver scopeResolver,
                               MetricService metricService,
-                              McpTableRelationSnapshotService relationSnapshotService, McpAuditTrail audit) {
+                              McpTableRelationSnapshotService relationSnapshotService, OntologyGraphService ontology,
+                              McpAuditTrail audit) {
         this.toolResolver = toolResolver;
         this.scopeDAO = scopeDAO;
         this.parameterBinder = parameterBinder;
@@ -49,6 +53,7 @@ public class McpToolTestService {
         this.permissionService = permissionService;
         this.scopeResolver = scopeResolver;
         this.metricService = metricService;
+        this.ontology = ontology;
         this.relationSnapshotService = relationSnapshotService;
         this.audit = audit;
     }
@@ -101,7 +106,9 @@ public class McpToolTestService {
             scopeItems,
             metrics,
             relations,
-            deadlineNanos);
+            deadlineNanos,
+            tool.toolType() == McpToolType.SEARCH_SEMANTICS || tool.toolType() == McpToolType.INSPECT_METRIC
+                ? ontology.buildSnapshot(readableSubjectIds) : OntologyGraph.EMPTY);
         ToolExecutor executor = executorMap.get(tool.toolType());
         if (executor == null) {
             throw new IllegalStateException(
