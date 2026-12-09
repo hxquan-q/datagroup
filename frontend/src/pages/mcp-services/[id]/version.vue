@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, ref, watch } from "vue";
+import { mcpDirectoryLocation } from "~/utils/mcp-directory";
 import { useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import McpReleaseHistory from "~/components/mcp-service/McpReleaseHistory.vue";
@@ -16,10 +17,7 @@ import {
 } from "~/api/mcp-service";
 import { mcpReleaseKeys } from "~/api/query-keys";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
-import {
-  MCP_OVERVIEW_ANCHORS,
-  focusMcpOverviewDestination,
-} from "~/components/mcp-service/mcp-overview-destinations";
+import { focusMcpOverviewDestination } from "~/components/mcp-service/mcp-overview-destinations";
 import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
 import {
   buildDraftChanges,
@@ -214,7 +212,9 @@ const hint = computed<{ tone: StatusTone; text: string }>(() => {
 
 const componentLabel = (component: string) => t(`mcpService.release.components.${component}`);
 const changeLink = (change: DraftChange) =>
-  change.tab && change.kind !== "deleted" ? `${servicePath.value}/${change.tab}` : undefined;
+  change.tab && change.kind !== "deleted"
+    ? mcpDirectoryLocation(route.query, `${servicePath.value}/${change.tab}`)
+    : undefined;
 
 const releaseNote = ref("");
 const publishing = ref(false);
@@ -288,7 +288,6 @@ const statusTone = computed<StatusTone>(() =>
 <template>
   <WorkspaceColumns :columns="['minmax(0, 1.75fr)', 'minmax(0, 1fr)']" :collapse="900">
     <McpReleasePreflight
-      :id="MCP_OVERVIEW_ANCHORS.check"
       :service-id="serviceId"
       :report="check.data.value"
       :pending="check.isPending.value"
@@ -387,7 +386,6 @@ const statusTone = computed<StatusTone>(() =>
     </WorkSurface>
 
     <McpReleaseHistory
-      :id="MCP_OVERVIEW_ANCHORS.history"
       :service-id="serviceId"
       :service="service"
       :editable="editable"
@@ -421,7 +419,7 @@ const statusTone = computed<StatusTone>(() =>
           </dd>
         </div>
       </dl>
-      <RouterLink :to="servicePath" class="surface-link">
+      <RouterLink :to="mcpDirectoryLocation(route.query, servicePath)" class="surface-link">
         {{ t("mcpService.release.clientConfig") }}
         <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
       </RouterLink>

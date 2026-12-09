@@ -29,6 +29,9 @@ export function mcpDirectoryQuery(filters: McpDirectoryQuery): LocationQueryRaw 
   };
 }
 
-export function mcpDirectoryLocation(query: LocationQuery): RouteLocationRaw {
-  return { path: "/mcp-services", query: mcpDirectoryQuery(readMcpDirectoryQuery(query)) };
+export function mcpDirectoryLocation(
+  query: LocationQuery,
+  path = "/mcp-services",
+): RouteLocationRaw {
+  return { path, query: mcpDirectoryQuery(readMcpDirectoryQuery(query)) };
 }

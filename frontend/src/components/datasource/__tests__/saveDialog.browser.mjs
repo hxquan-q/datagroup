@@ -74,10 +74,12 @@ async function fixture(t, { firstSucceeds }) {
   const update = dialog.getByRole("button", { name: en.common.update, exact: true });
   async function open(title) {
     await page
-      .getByRole("row")
-      .filter({ hasText: title })
-      .getByText(en.common.edit, { exact: true })
+      .getByRole("button", {
+        name: en.datasource.catalog.rowActions.replace("{name}", title),
+        exact: true,
+      })
       .click();
+    await page.getByRole("menuitem", { name: en.common.edit, exact: true }).click();
     await dialog.waitFor();
   }
   await open("Source A");

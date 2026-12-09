@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { ChevronDown, RefreshCw } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
+import { mcpDirectoryLocation } from "~/utils/mcp-directory";
 import { useRoute, useRouter } from "vue-router";
 import McpReleaseSubjectQuality from "./McpReleaseSubjectQuality.vue";
 import { MCP_RELEASE_QUALITY_ANCHOR } from "./mcp-release-quality-route";
@@ -114,7 +115,7 @@ watch(
     () => props.report,
   ],
   async ([hash, service, pending, checking]) => {
-    if (hash !== MCP_RELEASE_QUALITY_ANCHOR) {
+    if (hash !== MCP_RELEASE_QUALITY_ANCHOR || !route.query.mcp_release_subject) {
       restoredService = "";
       return;
     }
@@ -153,9 +154,9 @@ const lineText = (line: ReleaseIssueLine) =>
   line.message ?? t(`mcpService.release.codes.${line.code}`, { count: line.count });
 const serviceAction = (line: ReleaseIssueLine) =>
   line.code === "SCOPE_EMPTY"
-    ? `${servicePath.value}/scope`
+    ? mcpDirectoryLocation(route.query, `${servicePath.value}/scope`)
     : line.code === "WRITE_TOOLS_ENABLED"
-      ? `${servicePath.value}/tools`
+      ? mcpDirectoryLocation(route.query, `${servicePath.value}/tools`)
       : undefined;
 </script>
 
@@ -301,9 +302,11 @@ const serviceAction = (line: ReleaseIssueLine) =>
           <ul class="release-source-list">
             <li v-for="source in report.sources" :key="source.id">{{ source.name }}</li>
           </ul>
-          <RouterLink :to="`${servicePath}/scope`" class="surface-link">{{
-            txt("viewScope")
-          }}</RouterLink>
+          <RouterLink
+            :to="mcpDirectoryLocation(route.query, `${servicePath}/scope`)"
+            class="surface-link"
+            >{{ txt("viewScope") }}</RouterLink
+          >
         </PageSection>
         <PageSection v-if="report.serviceRows.length" :title="txt('serviceChecks')" :level="3">
           <ul class="check-lines">

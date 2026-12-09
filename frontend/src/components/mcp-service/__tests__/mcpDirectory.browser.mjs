@@ -121,7 +121,7 @@ async function fixture(
     }
     if (!url.pathname.startsWith("/v1/")) return route.continue();
     const json = (data) => route.fulfill({ json: data });
-    if (req.method() !== "GET") writes.push([req.method(), url.pathname]);
+    if (!["GET", "HEAD"].includes(req.method())) writes.push([req.method(), url.pathname]);
     if (req.method() === "DELETE" && url.pathname === "/v1/mcp-services/product-draft") {
       removed.add(draft.id);
       return json({ id: draft.id });
@@ -164,7 +164,7 @@ async function fixture(
       return json(longSouth);
     }
     if (url.pathname.startsWith("/v1/acls/")) {
-      acls.push(url.pathname);
+      acls.push([req.method(), url.pathname]);
       return json([]);
     }
     if (url.pathname === "/v1/mcp-services/production-qa/stats") {
@@ -257,7 +257,10 @@ for (const config of [{ vw: 1440 }, { vw: 1024, h: 768 }, { vw: 390, h: 844, mob
       await page.getByRole("menuitem", { name: labels.permission.button, exact: true }).waitFor();
       await page.getByRole("menuitem", { name: labels.common.delete, exact: true }).waitFor();
       await page.keyboard.press("Escape");
-      assert.equal(await action.evaluate((el) => el === document.activeElement), true);
+      await page.waitForFunction(
+        (el) => el === document.activeElement,
+        await action.elementHandle(),
+      );
       await capture(page, "manage-390");
     }
     assert.deepEqual(writes, []);
@@ -345,7 +348,10 @@ if (!baseline) {
     await page.getByRole("menuitem", { name: labels.permission.button }).click();
     await page.getByRole("dialog", { name: labels.permission.title }).waitFor();
     await page.getByText(labels.permission.empty).waitFor();
-    assert.deepEqual(acls, ["/v1/acls/MCP_SERVICE/production-qa"]);
+    assert.deepEqual(acls, [
+      ["HEAD", "/v1/acls/MCP_SERVICE/production-qa"],
+      ["GET", "/v1/acls/MCP_SERVICE/production-qa"],
+    ]);
     await page.keyboard.press("Escape");
     await page.getByRole("dialog", { name: labels.permission.title }).waitFor({ state: "hidden" });
     failNext();
@@ -480,7 +486,10 @@ if (!baseline) {
         );
         await page.keyboard.press("Escape");
       }
-      assert.ok(await selected.evaluate((el) => el === document.activeElement));
+      await page.waitForFunction(
+        (el) => el === document.activeElement,
+        await selected.elementHandle(),
+      );
       failNext();
       await page.getByRole("button", { name: labels.common.refresh, exact: true }).press("Enter");
       await page.getByText(labels.mcpService.directory.stale, { exact: true }).waitFor();

@@ -243,7 +243,8 @@ if (!beforeChanges) {
       const guide = page.getByRole("region", { name: labels.title });
       await guide.getByRole("status").getByText(labels.loading, { exact: true }).waitFor();
       assert.equal(await guide.getByRole("link").count(), 0);
-      assert.equal(await page.getByRole("heading", { name: accessConfig.title }).count(), 0);
+      await page.getByText(accessConfig.loadingDetails, { exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", { name: accessConfig.copyEndpoint }).count(), 0);
       finishRead();
       await guide.getByRole("link", { name: labels.connection, exact: true }).waitFor();
       await page.getByRole("heading", { name: accessConfig.title }).waitFor();
@@ -290,7 +291,11 @@ if (!beforeChanges) {
       await guide.getByText(mcp.overviewGuide.unconfirmed, { exact: true }).waitFor();
       assert.equal(await guide.getByRole("link").count(), 0);
       assert.equal(await page.getByRole("heading", { name: mcp.serviceInfo }).count(), 0);
-      assert.equal(await page.getByRole("heading", { name: mcp.accessConfig.title }).count(), 0);
+      await page.getByText(mcp.accessConfig.inaccessible, { exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole("button", { name: mcp.accessConfig.copyEndpoint }).count(),
+        0,
+      );
       assert.equal(await page.getByText("Fixture release note", { exact: true }).count(), 0);
       assert.equal(events.scope + events.snapshots + events.subject, 0);
       noWrites(events);
