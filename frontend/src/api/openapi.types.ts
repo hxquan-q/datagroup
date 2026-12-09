@@ -2617,6 +2617,7 @@ export interface components {
             subject_id?: string;
             code?: string;
             name?: string;
+            description?: string;
             owner?: string;
             grain?: string;
             time_field?: string;
