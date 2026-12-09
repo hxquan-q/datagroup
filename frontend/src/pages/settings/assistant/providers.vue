@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Box, ChevronDown, ChevronRight, Plus } from "@lucide/vue";
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from "element-plus";
+import { ElMessage, type FormInstance, type FormRules } from "element-plus";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
@@ -26,6 +26,7 @@ import EmptyContent from "~/components/ui/empty/EmptyContent.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 import EmptyTitle from "~/components/ui/empty/EmptyTitle.vue";
+import { confirm } from "~/composables/confirm";
 
 const { t } = useI18n({ useScope: "global" });
 const settingsT = useAssistantSettingsMessages();
@@ -185,14 +186,17 @@ async function toggleProvider(provider: ProviderVO) {
 async function removeProvider(provider: ProviderVO) {
   busyProvider.value = provider.id;
   try {
-    await ElMessageBox.confirm(t("assistantSettings.deleteProviderConfirm"), t("common.warning"), {
-      type: "warning",
+    const confirmed = await confirm({
+      title: t("assistantSettings.deleteProviderConfirm"),
+      confirmText: t("common.delete"),
+      tone: "danger",
     });
+    if (!confirmed) return;
     await deleteProvider(provider.id);
     ElMessage.success(t("common.deleteSuccess"));
     await refreshConfiguration();
   } catch (error) {
-    if (error !== "cancel") report(error, t("common.operationFailed"));
+    report(error, t("common.operationFailed"));
   } finally {
     busyProvider.value = undefined;
   }
@@ -270,16 +274,17 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
     } else if (action === "default") {
       await setDefaultModel(model.id);
     } else {
-      await ElMessageBox.confirm(
-        settingsT("deleteModelConfirm", { name: model.model_name }),
-        t("common.warning"),
-        { type: "warning" },
-      );
+      const confirmed = await confirm({
+        title: settingsT("deleteModelConfirm", { name: model.model_name }),
+        confirmText: t("common.delete"),
+        tone: "danger",
+      });
+      if (!confirmed) return;
       await deleteModel(model.id);
     }
     await refreshConfiguration();
   } catch (error) {
-    if (error !== "cancel") report(error, t("common.operationFailed"));
+    report(error, t("common.operationFailed"));
   } finally {
     busyModel.value = undefined;
   }
@@ -314,20 +319,18 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
         </EmptyHeader>
       </Empty>
 
-      <article v-for="provider in providers" v-else :key="provider.id" class="console-card">
+      <WorkSurface v-for="provider in providers" v-else :key="provider.id" as="div">
         <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div class="flex min-w-0 flex-1 items-start gap-3">
-            <button
-              type="button"
-              class="mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-control bg-[var(--surface-subtle)] text-[var(--ink-secondary)] border-0"
-              :aria-label="
-                collapsed[provider.id] ? settingsT('expandModels') : settingsT('collapseModels')
-              "
-              :aria-expanded="!collapsed[provider.id]"
+            <!-- Pointer shortcut for the chevron toggle at the end of the row, which is the
+                 keyboard and screen reader control. -->
+            <span
+              aria-hidden="true"
+              class="mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-control bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
               @click="toggleExpand(provider.id)"
             >
-              <Box :size="18" />
-            </button>
+              <Box :size="16" :stroke-width="1.75" />
+            </span>
 
             <div class="min-w-0 flex-1">
               <div class="flex min-w-0 flex-wrap items-center gap-2">
@@ -348,7 +351,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
                 <span class="min-w-0 break-all font-mono" :title="provider.base_url">
                   {{ formatHost(provider.base_url) }}
                 </span>
-                <span>·</span>
+                <span aria-hidden="true">·</span>
                 <span>
                   {{
                     settingsT("modelCount", {
@@ -356,7 +359,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
                     })
                   }}
                 </span>
-                <span>·</span>
+                <span aria-hidden="true">·</span>
                 <span>
                   {{ provider.api_key_masked ? settingsT("apiKeySaved") : settingsT("noApiKey") }}
                 </span>
@@ -425,10 +428,16 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
               :aria-label="
                 collapsed[provider.id] ? settingsT('expandModels') : settingsT('collapseModels')
               "
+              :aria-expanded="!collapsed[provider.id]"
               @click="toggleExpand(provider.id)"
             >
-              <ChevronRight v-if="collapsed[provider.id]" :size="16" />
-              <ChevronDown v-else :size="16" />
+              <ChevronRight
+                v-if="collapsed[provider.id]"
+                :size="16"
+                :stroke-width="1.75"
+                aria-hidden="true"
+              />
+              <ChevronDown v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
             </el-button>
           </div>
         </div>
@@ -445,7 +454,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
           @set-default="changeModel($event, 'default')"
           @delete="changeModel($event, 'delete')"
         />
-      </article>
+      </WorkSurface>
     </div>
 
     <el-dialog
@@ -470,7 +479,13 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
           <el-input v-model="form.name" />
         </el-form-item>
         <el-form-item :label="settingsT('baseUrl')" prop="baseUrl">
-          <el-input v-model="form.baseUrl" placeholder="https://api.example.com/v1" />
+          <el-input
+            v-model="form.baseUrl"
+            inputmode="url"
+            placeholder="https://api.example.com/v1"
+            autocomplete="off"
+            :spellcheck="false"
+          />
         </el-form-item>
         <el-form-item :label="settingsT('apiKey')" prop="apiKey">
           <el-input v-model="form.apiKey" type="password" autocomplete="new-password" />

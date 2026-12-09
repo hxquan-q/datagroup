@@ -425,6 +425,7 @@ export default {
     runFailed: "Could not run validation",
     metrics: {
       listLabel: "Metric list",
+      searchLabel: "Search metrics",
       dbtImport: "Import dbt",
       notFound: "This metric does not exist or was deleted.",
       emptyHint: "No metrics yet. Create one or import dbt YAML from the list.",
@@ -833,7 +834,7 @@ export default {
     createTitle: "Create Metric",
     editTitle: "Edit Metric",
     createButton: "New Metric",
-    searchPlaceholder: "Search metric code or name...",
+    searchPlaceholder: "Name or code…",
     emptyList: "No governed metrics yet",
     sectionBasic: "Basic Info",
     sectionExecution: "SQL & Parameters",
