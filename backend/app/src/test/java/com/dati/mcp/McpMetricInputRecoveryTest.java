@@ -34,7 +34,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.convention.TestBean;
 
+import java.net.URI;
+import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.sql.DriverManager;
 import java.time.Duration;
 import java.util.HashMap;
@@ -724,6 +727,91 @@ class McpMetricInputRecoveryTest {
             assertThat(inspectedCopy.isError()).isFalse();
             assertThat(select(inspectedCopy)).isEqualTo(select(direct));
             assertToolError(query(client, metricCode, List.of(), Map.of()), "Missing required parameter: end_time");
+        }
+    }
+
+    @Test
+    void sdkOnlySeesMeaningfulDescriptionChangesAfterPublication() throws Exception {
+        String code = "description-draft-lifecycle";
+        String name = "Published inspection service";
+        String route = "/v1/mcp-services";
+        try (var http = HttpClient.newHttpClient()) {
+            var create = serviceHttp(http, "POST", route, Map.of("code", code, "name", "Inspection draft",
+                "data_scopes", List.of(Map.of("scope_type", "SUBJECT", "reference_id", SUBJECT))));
+            assertThat(create.statusCode()).isEqualTo(200);
+            String id = JsonUtils.parseJson(create.body()).path("id").asText();
+            assertThat(id).isNotBlank();
+            route += "/" + id;
+            assertThat(serviceJson(http, "GET", route, null).path("status").asText()).isEqualTo("DRAFT");
+            assertThat(serviceJson(http, "PUT", route, Map.of("name", name)).path("id").asText()).isEqualTo(id);
+            assertThat(serviceJson(http, "GET", route + "/diff", null).path("modified_components").toString())
+                .isEqualTo("[\"INITIAL_RELEASE\"]");
+
+            var unavailable = serviceHttp(http, "POST", "/" + code + "/mcp", Map.of("jsonrpc", "2.0",
+                "id", 1, "method", "initialize", "params", Map.of("protocolVersion", "2025-11-25", "capabilities", Map.of(),
+                    "clientInfo", Map.of("name", "fixture", "version", "1"))));
+            assertThat(unavailable.statusCode()).isEqualTo(404);
+
+            var first = serviceJson(http, "POST", route + "/publish", Map.of("release_note", "Initial release"));
+            assertThat(serviceJson(http, "GET", route, null).path("active_version_id")).isEqualTo(first.path("id"));
+            assertServiceDiscovery(code, name, null, 1);
+            assertThat(serviceJson(http, "GET", route + "/diff", null).path("has_changes").asBoolean()).isFalse();
+
+            serviceJson(http, "PUT", route, Map.of("name", name, "description", ""));
+            var noChange = serviceJson(http, "GET", route + "/diff", null);
+            assertThat(noChange.path("has_changes").asBoolean())
+                .as("resaving an empty public description must not require another release").isFalse();
+            assertThat(noChange.path("active_version_number").asInt()).isEqualTo(1);
+            serviceJson(http, "PUT", route, Map.of("description", "   "));
+            assertThat(serviceJson(http, "GET", route + "/diff", null).path("has_changes").asBoolean()).isFalse();
+            assertServiceDiscovery(code, name, null, 1);
+
+            String description = "Published quality inspection definitions";
+            serviceJson(http, "PUT", route, Map.of("description", description));
+            assertThat(serviceJson(http, "GET", route, null).path("description").asText()).isEqualTo(description);
+            assertThat(serviceJson(http, "GET", route + "/diff", null).path("basic_info_changed").asBoolean()).isTrue();
+            assertServiceDiscovery(code, name, null, 1);
+            var second = serviceJson(http, "POST", route + "/publish", Map.of("release_note", "Described release"));
+            var live = serviceJson(http, "GET", route, null);
+            assertThat(live.path("active_version_id")).isEqualTo(second.path("id"));
+            assertThat(live.path("active_version_number").asInt()).isEqualTo(2);
+            assertServiceDiscovery(code, name, description, 2);
+
+            serviceJson(http, "PUT", route, Map.of("description", ""));
+            assertThat(serviceJson(http, "GET", route + "/diff", null).path("basic_info_changed").asBoolean()).isTrue();
+            assertServiceDiscovery(code, name, description, 2);
+            serviceJson(http, "POST", route + "/publish", Map.of("release_note", "Cleared description"));
+            assertServiceDiscovery(code, name, null, 3);
+            assertThat(serviceJson(http, "GET", route + "/diff", null).path("has_changes").asBoolean()).isFalse();
+        }
+    }
+
+    private HttpResponse<String> serviceHttp(HttpClient http, String method, String path, Map<String, ?> body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .header("Authorization", "Bearer " + apiKey).timeout(Duration.ofSeconds(10));
+        if (body != null) request.header("Content-Type", "application/json");
+        request.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+            : HttpRequest.BodyPublishers.ofString(JsonUtils.toJson(body)));
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private tools.jackson.databind.JsonNode serviceJson(HttpClient http, String method, String path, Map<String, ?> body) throws Exception {
+        var response = serviceHttp(http, method, path, body);
+        assertThat(response.statusCode()).as("%s %s", method, path).isEqualTo(200);
+        return JsonUtils.parseJson(response.body());
+    }
+
+    private void assertServiceDiscovery(String code, String name, String description, int version) {
+        try (var client = connectMcp(code)) {
+            var initialized = client.initialize();
+            assertThat(initialized.serverInfo().name()).isEqualTo(name);
+            assertThat(initialized.serverInfo().description()).isEqualTo(description);
+            assertThat(initialized.meta()).containsEntry("datagroup/publishedService", Map.of("code", code, "version", version));
+            assertThat(client.listTools(null).meta()).containsEntry("datagroup/publishedService", Map.of("code", code, "version", version));
+            var inspected = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", METRIC)));
+            assertThat(inspected.isError()).isFalse();
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(inspected.structuredContent()))
+                .path("metric").path("code").asText()).isEqualTo(METRIC);
         }
     }
 
