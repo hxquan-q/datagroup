@@ -668,3 +668,65 @@ test("metric details survive omitted and null query examples and show a restored
   assert.equal(reads, variants.length);
   assert.deepEqual(effects.errors, []);
 });
+
+for (const mobile of [false, true]) {
+  test(`SQL tool preview preserves false and distinguishes it from unset at ${mobile ? 390 : 1366}px`, async (t) => {
+    const template = "SELECT {{active}}, {{quantity}}, {{note}}";
+    const parameters = [
+      { name: "active", type: "Boolean" },
+      { name: "quantity", type: "Number" },
+      { name: "note", type: "String" },
+    ];
+    const { page, locale, effects } = await toolCatalog(t, {
+      mobile,
+      width: mobile ? 390 : 1366,
+      height: mobile ? 844 : 768,
+      suffix: "/tools/" + boardTool.id,
+      replies: [
+        {
+          data: {
+            prebuilt: [],
+            custom: [{ ...boardTool, config: { sql_template: template, parameters } }],
+          },
+        },
+      ],
+    });
+    const requests = [];
+    await page.route("**/v1/template/preview", (route) => {
+      assert.equal(route.request().method(), "POST");
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({ json: { rendered: "Fixture preview " + requests.length } });
+    });
+    const labels = locale.mcpService.tool;
+    await page.getByRole("button", { name: labels.previewRender, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: labels.previewTitle });
+    await dialog.getByRole("spinbutton").fill("0");
+    const group = dialog.getByRole("radiogroup", { name: "active" });
+    const run = dialog.getByRole("button", { name: labels.previewRun });
+    const states = [
+      [labels.annotationUnset, null],
+      [labels.annotationYes, true],
+      [labels.annotationNo, false],
+      [labels.annotationUnset, null],
+    ];
+    for (const [index, [label, active]] of states.entries()) {
+      const choice = group.getByRole("radio", { name: label, exact: true });
+      if (index) await choice.press("Space");
+      assert.equal(await choice.isChecked(), true);
+      await run.click();
+      await dialog
+        .locator("pre")
+        .getByText("Fixture preview " + (index + 1), { exact: true })
+        .waitFor();
+      assert.deepEqual(requests[index], {
+        mode: "SQL",
+        template,
+        values: { active, quantity: "0", note: null },
+      });
+    }
+    assert.equal(requests.length, states.length);
+    assert.deepEqual(effects.writes, []);
+    assert.deepEqual(effects.protocol, []);
+    assert.deepEqual(effects.errors, []);
+  });
+}

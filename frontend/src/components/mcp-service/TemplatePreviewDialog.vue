@@ -44,7 +44,7 @@ const doPreview = async () => {
 
   const parsed: Record<string, any> = {};
   for (const [k, v] of Object.entries(previewValues)) {
-    if (v === "" || v === null || v === undefined || v === false) {
+    if (v === "" || v === null || v === undefined || (props.mode === "TEXT" && v === false)) {
       parsed[k] = null;
       continue;
     }
@@ -97,7 +97,21 @@ const resultRef = ref<HTMLElement>();
             :label="p.name"
             :required="p.required"
           >
+            <el-radio-group
+              v-if="mode === 'SQL' && p.type === 'Boolean'"
+              v-model="previewValues[p.name]"
+              :aria-label="p.name"
+            >
+              <el-radio-button value="">{{ t("mcpService.tool.annotationUnset") }}</el-radio-button>
+              <el-radio-button :value="true">{{
+                t("mcpService.tool.annotationYes")
+              }}</el-radio-button>
+              <el-radio-button :value="false">{{
+                t("mcpService.tool.annotationNo")
+              }}</el-radio-button>
+            </el-radio-group>
             <ParameterInput
+              v-else
               :parameter="p"
               :model-value="previewValues[p.name]"
               @update:model-value="previewValues[p.name] = $event"
