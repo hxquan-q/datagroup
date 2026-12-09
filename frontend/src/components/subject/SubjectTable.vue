@@ -45,7 +45,7 @@ defineEmits<Emits>();
         </template>
       </el-table-column>
       <!-- @vue-generic {SubjectVO} -->
-      <el-table-column :label="t('common.aliases')" min-width="180">
+      <el-table-column :label="t('common.aliases')" min-width="200">
         <template #default="{ row }">
           <div @click.stop>
             <AliasOverflowCell
@@ -57,7 +57,7 @@ defineEmits<Emits>();
           </div>
         </template>
       </el-table-column>
-      <el-table-column :label="t('subject.datasource')" min-width="130">
+      <el-table-column :label="t('subject.datasource')" min-width="110">
         <template #default="{ row }">
           {{ row.datasource_name || row.datasource_id }}
         </template>
