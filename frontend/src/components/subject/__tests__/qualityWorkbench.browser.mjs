@@ -547,7 +547,7 @@ if (!baseline) {
       const name = await openEditor();
       await name.fill("Unsaved synthetic edit");
       await page.getByRole("button", { name: locale.common.cancel, exact: true }).press("Enter");
-      const confirm = page.getByRole("dialog", { name: locale.common.unsavedChanges });
+      const confirm = page.getByRole("alertdialog", { name: locale.common.unsavedChanges });
       await confirm.waitFor();
       await page.keyboard.press("Escape");
       await confirm.waitFor({ state: "hidden" });

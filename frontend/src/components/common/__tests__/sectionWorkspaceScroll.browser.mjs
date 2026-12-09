@@ -543,6 +543,7 @@ for (const locale of ["en", "zh"]) {
       await page.getByText(labels.ontology.keyEvidence.replace("{key}", "product_key")).waitFor();
     }
     await choose();
+    assert.equal(await page.getByText(labels.common.unsavedChanges, { exact: true }).count(), 0);
     await capture("candidate-" + locale);
     await page
       .getByRole("dialog")
@@ -551,12 +552,34 @@ for (const locale of ["en", "zh"]) {
       .click();
     check();
     await choose();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel(labels.common.name, { exact: true }).fill("Discard this edit");
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: labels.common.discard })
+      .click();
+    await dialog.waitFor({ state: "hidden" });
+    check();
+    await choose();
+    assert.equal(
+      await dialog.getByLabel(labels.common.name, { exact: true }).inputValue(),
+      "DimProduct",
+    );
     const saved = [];
     await page.route("**/v1/subjects/quality/concepts", (r) => {
       saved.push(r.request().postDataJSON());
       return r.fulfill({ json: { id: "concept-product" } });
     });
     await page.getByRole("dialog").getByLabel(labels.common.name, { exact: true }).fill("Product");
+    await page.keyboard.press("Escape");
+    const discard = page.getByRole("alertdialog");
+    await discard.getByRole("button", { name: labels.common.cancel }).click();
+    assert.equal(
+      await page.getByRole("dialog").getByLabel(labels.common.name, { exact: true }).inputValue(),
+      "Product",
+    );
+    assert.equal(saved.length, 0);
     await page.getByRole("dialog").getByRole("button", { name: labels.common.save }).click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     assert.equal(saved.length, 1);
@@ -833,7 +856,7 @@ test("cancel navigation preserves a network draft and discard opens the selected
   await address.fill("https://draft.example");
   const keys = page.locator('.section-nav a[href$="/api-keys"]').first();
   await keys.click();
-  const box = page.locator(".ep-message-box");
+  const box = page.getByRole("alertdialog");
   await box.getByRole("button", { name: en.common.cancel, exact: true }).click();
   assert.equal(await address.inputValue(), "https://draft.example");
   await keys.click();
@@ -862,7 +885,7 @@ test("sign-out keeps the session and form draft until discard is confirmed", asy
     await page.getByRole("menuitem", { name: en.auth.logout }).click();
   }
   await signOut();
-  const box = page.locator(".ep-message-box");
+  const box = page.getByRole("alertdialog");
   await box.getByRole("button", { name: en.common.cancel, exact: true }).click();
   assert.equal(await address.inputValue(), "https://draft.example");
   assert.ok(await page.evaluate(() => Boolean(localStorage.getItem("access_token"))));
@@ -921,4 +944,27 @@ test("a failed term page keeps navigation back to the loaded page", async (t) =>
   await page.getByRole("status").filter({ hasText: "Page unavailable" }).waitFor();
   await footer.locator(".btn-prev").click();
   await page.getByText(terms[0].name, { exact: true }).waitFor();
+});
+
+test("a failed concept read offers recovery before reporting an empty subject", async (t) => {
+  const { page, open, check, labels } = await fixture(t, { width: 1366, height: 768 });
+  let failed = true;
+  await page.route("**/v1/subjects/quality/concepts?**", (r) =>
+    r.fulfill({ status: failed ? 503 : 200, json: failed ? {} : paged() }),
+  );
+  for (const resource of ["relations", "concept-relations"]) {
+    await page.route("**/v1/subjects/quality/" + resource + "?**", (r) =>
+      r.fulfill({ json: paged() }),
+    );
+  }
+  await open("/subjects/quality/concepts");
+  await page.getByText(labels.ontology.loadFailed, { exact: true }).waitFor();
+  assert.equal(await page.getByText(labels.ontology.empty, { exact: true }).count(), 0);
+  failed = false;
+  await page
+    .locator(".ontology-workbench")
+    .getByRole("button", { name: labels.common.refresh, exact: true })
+    .click();
+  await page.getByText(labels.ontology.empty, { exact: true }).waitFor();
+  check();
 });

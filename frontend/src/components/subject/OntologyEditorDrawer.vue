@@ -12,6 +12,8 @@ import {
 } from "reka-ui";
 import { Info, X } from "@lucide/vue";
 import type { FormInstance, FormRules } from "element-plus";
+import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
+import { useOverlayZIndex } from "~/lib/overlay";
 import { notifyError } from "~/api/http";
 import {
   cardinalities,
@@ -63,8 +65,13 @@ const relation = ref<ConceptRelationInput>({
   ...props.candidateJoin,
 });
 const entity = computed(() => (props.mode === "concept" ? concept.value : relation.value));
-const initial = JSON.stringify(entity.value);
-const dirty = computed(() => JSON.stringify(entity.value) !== initial);
+const initial = ref({
+  ...entity.value,
+  ...(props.mode === "concept" ? { synonyms: [...concept.value.synonyms] } : {}),
+});
+const dirty = computed(() => JSON.stringify(entity.value) !== JSON.stringify(initial.value));
+const confirmDiscard = useLeaveGuard(dirty);
+const zIndex = useOverlayZIndex(ref(true));
 const editing = computed(() => Boolean(props.concept || props.relation));
 const title = computed(() =>
   t(
@@ -100,7 +107,10 @@ const candidateJoinEvidence = computed(() => {
 watch(
   () => reviewingTable.value && candidateKey.value,
   (key) => {
-    if (key && !concept.value.primary_key_column) concept.value.primary_key_column = key;
+    if (key && !concept.value.primary_key_column) {
+      concept.value.primary_key_column = key;
+      if ("primary_key_column" in initial.value) initial.value.primary_key_column = key;
+    }
   },
   { immediate: true },
 );
@@ -174,6 +184,7 @@ watch(
     concept.value.display_column = "";
     form.value?.clearValidate(["primary_key_column", "display_column"]);
   },
+  { flush: "sync" },
 );
 
 function resetJoin() {
@@ -208,16 +219,16 @@ async function submit() {
     saving.value = false;
   }
 }
-function close() {
-  if (!saving.value) emit("close");
+async function close() {
+  if (!saving.value && (await confirmDiscard())) emit("close");
 }
 </script>
 
 <template>
   <DialogRoot :open="true" @update:open="!$event && close()">
     <DialogPortal>
-      <DialogOverlay class="ontology-overlay" />
-      <DialogContent class="ontology-drawer">
+      <DialogOverlay class="ontology-overlay" :style="{ zIndex }" />
+      <DialogContent class="ontology-drawer" :style="{ zIndex }">
         <header class="border-b border-[var(--stroke-default)] px-4 py-4 sm:px-6 sm:py-5">
           <div class="flex items-center justify-between gap-3">
             <DialogTitle class="text-lg font-semibold">{{ title }}</DialogTitle>
@@ -435,13 +446,11 @@ function close() {
 .ontology-overlay {
   position: fixed;
   inset: 0;
-  z-index: 2100;
   background: var(--ep-overlay-color-lighter);
 }
 .ontology-drawer {
   position: fixed;
   inset: 0 0 0 auto;
-  z-index: 2101;
   display: flex;
   flex-direction: column;
   width: min(100%, 536px);

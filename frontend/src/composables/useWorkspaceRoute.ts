@@ -6,7 +6,7 @@ import type {
   RouteLocationNormalized,
   RouteLocationRaw,
 } from "vue-router";
-import { ElMessageBox } from "element-plus";
+import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
 import type { SectionNavItem } from "~/components/common/SectionNav.vue";
 
@@ -45,18 +45,14 @@ export function useLeaveGuard(dirty: Readonly<Ref<boolean>>) {
   // waits on the same answer instead of stacking another dialog.
   let pending: Promise<boolean> | null = null;
   function confirmDiscard() {
-    pending ??= ElMessageBox.confirm(t("common.discardChanges"), t("common.unsavedChanges"), {
-      type: "warning",
-      confirmButtonText: t("common.discard"),
-      cancelButtonText: t("common.cancel"),
-    })
-      .then(
-        () => true,
-        () => false,
-      )
-      .finally(() => {
-        pending = null;
-      });
+    pending ??= confirm({
+      title: t("common.unsavedChanges"),
+      description: t("common.discardChanges"),
+      confirmText: t("common.discard"),
+      tone: "danger",
+    }).finally(() => {
+      pending = null;
+    });
     return pending;
   }
   const guard = (to: RouteLocationNormalized, from: RouteLocationNormalized) =>

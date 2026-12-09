@@ -293,13 +293,13 @@ async function remove(kind: "concept" | "relation", id: string) {
       <div v-if="loading && !concepts.length" class="flex flex-col gap-3" aria-busy="true">
         <Skeleton v-for="row in 4" :key="row" class="h-4 w-full" />
       </div>
-      <Empty v-else-if="!concepts.length" class="py-6">
+      <Empty v-else-if="!failed && !concepts.length" class="py-6">
         <EmptyHeader>
           <EmptyDescription>{{ t("ontology.empty") }}</EmptyDescription>
         </EmptyHeader>
       </Empty>
 
-      <template v-else>
+      <template v-else-if="concepts.length">
         <ConceptGraph
           v-if="view === 'graph' && desktop"
           :concepts="concepts"
