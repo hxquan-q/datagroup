@@ -235,7 +235,8 @@ public class McpServicePublishService {
 
         // 1. Basic Info Diff
         if (!Objects.equals(activeContent.getServiceInfo().getName(), currentContent.getServiceInfo().getName())
-                || !Objects.equals(activeContent.getServiceInfo().getDescription(), currentContent.getServiceInfo().getDescription())) {
+                || !Objects.equals(publicDescription(activeContent.getServiceInfo().getDescription()),
+                    publicDescription(currentContent.getServiceInfo().getDescription()))) {
             diff.setBasicInfoChanged(true);
             diff.getModifiedComponents().add("BASIC_INFO");
         }
@@ -371,6 +372,11 @@ public class McpServicePublishService {
         diff.setHasChanges(hasChanges);
 
         return diff;
+    }
+
+    /** Absent and blank descriptions have the same public representation. */
+    private static String publicDescription(String description) {
+        return description == null || description.isBlank() ? null : description;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
