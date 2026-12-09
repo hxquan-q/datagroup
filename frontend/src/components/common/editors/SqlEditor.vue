@@ -1,5 +1,6 @@
 <!-- frontend/src/components/common/editors/SqlEditor.vue — minimal SQL editor for free-form input -->
 <script setup lang="ts">
+import { useId } from "vue";
 import { useVModel } from "@vueuse/core";
 import { sql } from "@codemirror/lang-sql";
 import { Maximize2 as FullScreen } from "@lucide/vue";
@@ -11,7 +12,7 @@ const { t } = useI18n();
 
 const props = defineProps<{
   modelValue: string;
-  label?: string;
+  label: string;
   required?: boolean;
 }>();
 
@@ -21,7 +22,10 @@ const emit = defineEmits<{
 
 const { isFullscreen, toggle } = useEditorFullscreen();
 
+const labelId = useId();
 const cm = useCodeMirror({
+  labelledBy: labelId,
+  required: props.required,
   modelValue: useVModel(props, "modelValue", emit),
   extensions: [sql()],
 });
@@ -30,10 +34,11 @@ const cm = useCodeMirror({
 <template>
   <div class="w-full" :class="{ 'cm-editor-fullscreen': isFullscreen }">
     <div class="flex items-center justify-between mb-1">
-      <span v-if="label" class="text-sm text-[var(--ep-text-color-primary)]">
-        <span v-if="required" class="text-[var(--ep-color-danger)] mr-0.5">*</span>{{ label }}
+      <span :id="labelId" class="text-sm text-[var(--ep-text-color-primary)]">
+        <span v-if="required" aria-hidden="true" class="text-[var(--ep-color-danger)] mr-0.5"
+          >*</span
+        >{{ label }}
       </span>
-      <span v-else />
       <el-button
         :icon="isFullscreen ? undefined : FullScreen"
         size="small"

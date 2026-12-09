@@ -269,3 +269,19 @@ test("filtered, failed and recovered states never claim nonexistent pages", asyn
   assert.deepEqual(errors, []);
   assert.deepEqual(writes, []);
 });
+
+test("page size can be selected by its accessible name and resets the directory to the first page", async (t) => {
+  const f = await fixture(t, 1366, 768);
+  await f.open("subjects", 70);
+  await f.page.locator(".ep-pager").getByText("2", { exact: true }).click();
+  await f.page.getByRole("link", { name: name(21), exact: true }).waitFor();
+  assert.equal(f.queries.at(-1).p, 2);
+  const size = f.page.getByRole("combobox", { name: en.common.rowsPerPage, exact: true });
+  await size.press("Enter");
+  const option = en.common.pageSizeOption.replace("{size}", "50");
+  await f.page.getByRole("option", { name: option, exact: true }).click();
+  await f.page.waitForURL((u) => u.searchParams.get("size") === "50");
+  await f.page.getByText(name(50), { exact: true }).first().waitFor({ state: "attached" });
+  assert.equal(f.queries.at(-1).size, 50);
+  assert.equal(f.queries.at(-1).p, 1);
+});

@@ -1,5 +1,6 @@
 <!-- frontend/src/components/common/editors/PromptTemplateEditor.vue -->
 <script setup lang="ts">
+import { useId } from "vue";
 import { useVModel } from "@vueuse/core";
 import { EditorView } from "@codemirror/view";
 import { Maximize2 as FullScreen } from "@lucide/vue";
@@ -16,7 +17,7 @@ const { t } = useI18n();
 
 const props = defineProps<{
   modelValue: string;
-  label?: string;
+  label: string;
   required?: boolean;
   placeholder?: string;
 }>();
@@ -27,7 +28,10 @@ const emit = defineEmits<{
 
 const { isFullscreen, toggle } = useEditorFullscreen();
 
+const labelId = useId();
 const cm = useCodeMirror({
+  labelledBy: labelId,
+  required: props.required,
   modelValue: useVModel(props, "modelValue", emit),
   extensions: [
     // override 方式不依赖 Language 实例（languageData 方式需 @codemirror/language 的 Language 才会被 autocompletion 读取）
@@ -44,10 +48,11 @@ const cm = useCodeMirror({
 <template>
   <div class="w-full" :class="{ 'cm-editor-fullscreen': isFullscreen }">
     <div class="flex items-center justify-between mb-1">
-      <span v-if="label" class="text-sm text-[var(--ep-text-color-regular)]">
-        <span v-if="required" class="text-[var(--ep-color-danger)] mr-0.5">*</span>{{ label }}
+      <span :id="labelId" class="text-sm text-[var(--ep-text-color-regular)]">
+        <span v-if="required" aria-hidden="true" class="text-[var(--ep-color-danger)] mr-0.5"
+          >*</span
+        >{{ label }}
       </span>
-      <span v-else />
       <el-button
         :icon="isFullscreen ? undefined : FullScreen"
         size="small"

@@ -84,6 +84,7 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
 
 .identity-fields--compact {
   display: block;
+  width: 100%;
 }
 
 .identity-fields :deep(.ep-form-item) {

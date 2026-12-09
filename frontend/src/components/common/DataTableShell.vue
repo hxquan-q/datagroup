@@ -61,7 +61,7 @@ watch(
 const first = computed(() => Math.min(props.total, (props.page - 1) * props.pageSize + 1));
 const last = computed(() => Math.min(props.total, props.page * props.pageSize));
 const paginationLayout = computed(() =>
-  props.pageSizes.length > 1 ? "sizes, prev, pager, next" : "prev, pager, next",
+  props.pageSizes.length > 1 ? "slot, prev, pager, next" : "prev, pager, next",
 );
 
 const emit = defineEmits<{
@@ -116,11 +116,26 @@ const emit = defineEmits<{
         :disabled="props.loading || props.paginationDisabled"
         :current-page="page"
         :page-size="pageSize"
-        :page-sizes="pageSizes"
         :total="total"
         @current-change="(p: number) => emit('pageChange', p)"
-        @size-change="(s: number) => emit('pageSizeChange', s)"
-      />
+      >
+        <span v-if="pageSizes.length > 1" class="ep-pagination__sizes">
+          <el-select
+            :model-value="pageSize"
+            :disabled="props.loading || props.paginationDisabled"
+            :aria-label="t('common.rowsPerPage')"
+            :validate-event="false"
+            @change="(size: number) => emit('pageSizeChange', size)"
+          >
+            <el-option
+              v-for="size in pageSizes"
+              :key="size"
+              :value="size"
+              :label="t('common.pageSizeOption', { size })"
+            />
+          </el-select>
+        </span>
+      </el-pagination>
     </div>
   </div>
 </template>

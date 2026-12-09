@@ -233,6 +233,8 @@ export default {
     workspaceSectionContent: "Workspace section content",
     sectionNavigationDescription: "Choose a section of the current workspace.",
     clearSearch: "Clear search",
+    rowsPerPage: "Rows per page",
+    pageSizeOption: "{size} / page",
     tableRange: "{first}–{last} of {total}",
     loading: "Loading...",
     noPermission: "No permission to perform this action",

@@ -10,6 +10,8 @@ interface UseCodeMirrorOptions {
   modelValue: Ref<string>;
   extensions: Extension[];
   placeholder?: string;
+  labelledBy?: string;
+  required?: boolean;
 }
 
 export function useCodeMirror(options: UseCodeMirrorOptions) {
@@ -24,6 +26,13 @@ export function useCodeMirror(options: UseCodeMirrorOptions) {
       doc: options.modelValue.value,
       extensions: [
         xiaoaiEditorTheme,
+        options.labelledBy
+          ? EditorView.contentAttributes.of({
+              "aria-labelledby": options.labelledBy,
+              "aria-multiline": "true",
+              "aria-required": String(Boolean(options.required)),
+            })
+          : [],
         ...options.extensions,
         options.placeholder ? cmPlaceholder(options.placeholder) : [],
         EditorView.updateListener.of((update: ViewUpdate) => {

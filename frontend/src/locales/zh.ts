@@ -230,6 +230,8 @@ export default {
     workspaceSectionContent: "工作区栏目内容",
     sectionNavigationDescription: "进入当前工作区的任一功能区。",
     clearSearch: "清除搜索",
+    rowsPerPage: "每页条数",
+    pageSizeOption: "{size} 条/页",
     tableRange: "第 {first}–{last} 项，共 {total} 项",
     loading: "加载中...",
     noPermission: "没有权限执行此操作",

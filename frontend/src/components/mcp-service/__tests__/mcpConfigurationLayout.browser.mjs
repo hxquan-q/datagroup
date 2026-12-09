@@ -265,6 +265,11 @@ if (!beforeFix) {
       name: f.ui.common.description,
       exact: true,
     });
+    const widths = await name.evaluate((el) => ({
+      fields: el.closest(".identity-fields").getBoundingClientRect().width,
+      form: el.closest("form").getBoundingClientRect().width,
+    }));
+    assert.ok(Math.abs(widths.fields - widths.form) <= 1, JSON.stringify(widths));
     await name.fill("  ");
     await name.press("Enter");
     await settings
