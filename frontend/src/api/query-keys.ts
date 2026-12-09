@@ -1,3 +1,4 @@
+import type { SimpleCatalogQuery } from "~/utils/catalog-query";
 import type { McpDirectoryQuery } from "~/utils/mcp-directory";
 
 export const datasourceKeys = {
@@ -50,6 +51,8 @@ export const mcpReleaseKeys = {
 /** Reads shared by the subject workspace tabs; edits and validation runs invalidate one subject. */
 export const subjectKeys = {
   all: ["subject"] as const,
+  lists: () => [...subjectKeys.all, "list"] as const,
+  list: (filters: SimpleCatalogQuery) => [...subjectKeys.lists(), filters] as const,
   subject: (subjectId: string) => [...subjectKeys.all, subjectId] as const,
   detail: (subjectId: string) => [...subjectKeys.subject(subjectId), "detail"] as const,
   counts: (subjectId: string) => [...subjectKeys.subject(subjectId), "counts"] as const,
@@ -65,6 +68,8 @@ export const subjectKeys = {
 
 export const relationColumnKeys = {
   all: ["relation-columns"] as const,
+  lists: () => [...subjectKeys.all, "list"] as const,
+  list: (filters: SimpleCatalogQuery) => [...subjectKeys.lists(), filters] as const,
   subject: (subjectId: string) => [...relationColumnKeys.all, subjectId] as const,
   table: (subjectId: string, tableId: string) =>
     [...relationColumnKeys.subject(subjectId), tableId] as const,
@@ -76,6 +81,8 @@ export const relationColumnKeys = {
 
 export const ontologyKeys = {
   all: ["ontology"] as const,
+  lists: () => [...subjectKeys.all, "list"] as const,
+  list: (filters: SimpleCatalogQuery) => [...subjectKeys.lists(), filters] as const,
   subject: (subjectId: string) => [...ontologyKeys.all, subjectId] as const,
   concepts: (subjectId: string) => [...ontologyKeys.subject(subjectId), "concepts"] as const,
   relations: (subjectId: string) => [...ontologyKeys.subject(subjectId), "relations"] as const,

@@ -1,107 +1,147 @@
 <script setup lang="ts">
+import { computed, ref } from "vue";
+import { useElementSize, useMediaQuery } from "@vueuse/core";
+import { useI18n } from "vue-i18n";
+import type { RouteLocationRaw } from "vue-router";
 import type { SubjectVO } from "~/api/subject";
 import { formatDateTime } from "~/composables/datetime";
-import { useI18n } from "vue-i18n";
-import { useElementSize } from "@vueuse/core";
-import { computed, ref } from "vue";
-import { useTableDensity } from "~/composables/responsiveTable";
-import ListRowActions from "~/components/common/ListRowActions.vue";
+import ListCellText from "~/components/common/ListCellText.vue";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
+import SubjectRowActions from "./SubjectRowActions.vue";
+
+defineProps<{ data: SubjectVO[]; to: (subject: SubjectVO) => RouteLocationRaw }>();
+const emit = defineEmits<{ edit: [SubjectVO]; delete: [SubjectVO]; authorize: [SubjectVO] }>();
 
 const { t } = useI18n();
-const { compactActions } = useTableDensity();
-const tableContainer = ref<HTMLElement>();
-const { width: tableWidth } = useElementSize(tableContainer);
-// Minimum widths below sum to 1100px; narrower containers drop the metadata columns.
-const showMetadata = computed(() => tableWidth.value >= 1100);
-
-interface Props {
-  data: SubjectVO[];
-  hasFilter?: boolean;
-}
-
-interface Emits {
-  (e: "detail", subject: SubjectVO): void;
-  (e: "edit", subject: SubjectVO): void;
-  (e: "delete", subject: SubjectVO): void;
-  (e: "authorize", subject: SubjectVO): void;
-}
-
-defineProps<Props>();
-defineEmits<Emits>();
+const mobile = useMediaQuery("(width < 768px)");
+const container = ref<HTMLElement>();
+const { width } = useElementSize(container);
+const showAliases = computed(() => width.value >= 760);
+const showMetadata = computed(() => width.value >= 1080);
 </script>
 
 <template>
-  <div ref="tableContainer" class="min-h-0 min-w-0 flex-1">
-    <el-table
-      :data="data"
-      class="console-responsive-table console-list-table w-full"
-      @row-click="(row: SubjectVO) => $emit('detail', row)"
-    >
-      <!-- @vue-generic {SubjectVO} -->
-      <el-table-column prop="name" :label="t('common.name')" min-width="220">
-        <template #default="{ row }">
-          <ListIdentityCell :label="row.name" :identifier="row.id" @open="$emit('detail', row)" />
-        </template>
-      </el-table-column>
-      <!-- @vue-generic {SubjectVO} -->
-      <el-table-column :label="t('common.aliases')" min-width="200">
-        <template #default="{ row }">
-          <div @click.stop>
-            <AliasOverflowCell
-              :aliases="row.aliases"
-              :owner-name="row.name"
-              editable
-              @edit="$emit('edit', row)"
-            />
+  <div ref="container" class="min-w-0">
+    <ul v-if="mobile" :aria-label="t('subject.title')" class="min-w-0">
+      <li v-for="subject in data" :key="subject.id" class="subject-row">
+        <div class="min-w-0">
+          <ListIdentityCell :label="subject.name" :identifier="subject.id" :to="to(subject)" />
+          <div class="subject-row-meta">
+            <ListCellText :value="subject.datasource_name || subject.datasource_id || null" />
+            <span v-if="subject.table_count != null" class="shrink-0 tabular-nums">
+              {{ t("subject.directory.tableCount", { count: subject.table_count }) }}
+            </span>
+            <span v-else class="shrink-0">{{ t("subject.directory.countUnknown") }}</span>
           </div>
+          <p
+            v-if="subject.aliases?.length"
+            class="subject-row-aliases"
+            :title="subject.aliases.join(', ')"
+          >
+            {{ t("subject.directory.aliasList", { aliases: subject.aliases.join(", ") }) }}
+          </p>
+        </div>
+        <SubjectRowActions
+          :id="subject.id"
+          :name="subject.name"
+          @edit="emit('edit', subject)"
+          @authorize="emit('authorize', subject)"
+          @delete="emit('delete', subject)"
+        />
+      </li>
+    </ul>
+    <el-table v-else :data="data" row-key="id" class="console-list-table w-full">
+      <!-- @vue-generic {SubjectVO} -->
+      <el-table-column :label="t('common.name')" min-width="207">
+        <template #default="{ row }">
+          <ListIdentityCell :label="row.name" :identifier="row.id" :to="to(row)" />
         </template>
       </el-table-column>
-      <el-table-column :label="t('subject.datasource')" min-width="110">
+      <el-table-column :label="t('subject.datasource')" min-width="155">
         <template #default="{ row }">
-          {{ row.datasource_name || row.datasource_id }}
+          <ListCellText
+            :value="row.datasource_name || row.datasource_id || null"
+            :mono="!row.datasource_name"
+          />
         </template>
       </el-table-column>
-      <el-table-column
-        v-if="showMetadata"
-        prop="description"
-        :label="t('common.description')"
-        min-width="140"
-        show-overflow-tooltip
-      />
-      <el-table-column
-        v-if="showMetadata"
-        prop="created_user_name"
-        :label="t('common.createdBy')"
-        min-width="90"
-      />
-      <el-table-column prop="updated_at" :label="t('common.updatedAt')" min-width="160">
+      <el-table-column :label="t('subject.directory.linkedTables')" min-width="110" align="right">
         <template #default="{ row }">
-          {{ formatDateTime(row.updated_at) }}
+          <span
+            class="tabular-nums"
+            :title="row.table_count == null ? t('subject.directory.countUnknown') : undefined"
+            :aria-label="row.table_count == null ? t('subject.directory.countUnknown') : undefined"
+            >{{ row.table_count ?? "—" }}</span
+          >
         </template>
+      </el-table-column>
+      <el-table-column v-if="showAliases" :label="t('common.aliases')" min-width="170">
+        <template #default="{ row }">
+          <ListCellText :value="row.aliases?.join(', ') || null" />
+        </template>
+      </el-table-column>
+      <el-table-column v-if="showMetadata" :label="t('common.createdBy')" min-width="120">
+        <template #default="{ row }"><ListCellText :value="row.created_user_name" /></template>
+      </el-table-column>
+      <el-table-column v-if="showMetadata" :label="t('common.updatedAt')" min-width="155">
+        <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
       </el-table-column>
       <!-- @vue-generic {SubjectVO} -->
       <el-table-column
         class-name="console-action-column"
         :label="t('common.actions')"
-        :width="compactActions ? 76 : 180"
+        :width="72"
         fixed="right"
         align="right"
       >
         <template #default="{ row }">
-          <ListRowActions
-            :actions="[
-              { label: t('common.detail'), run: () => $emit('detail', row), inline: true },
-              { label: t('common.edit'), run: () => $emit('edit', row), inline: true },
-              { label: t('permission.button'), run: () => $emit('authorize', row) },
-              { label: t('common.delete'), run: () => $emit('delete', row), danger: true },
-            ]"
+          <SubjectRowActions
+            :id="row.id"
+            :name="row.name"
+            @edit="emit('edit', row)"
+            @authorize="emit('authorize', row)"
+            @delete="emit('delete', row)"
           />
         </template>
       </el-table-column>
-      <template #empty>
-        <el-empty :description="t(hasFilter ? 'common.noSearchResults' : 'subject.noSubject')" />
-      </template>
     </el-table>
   </div>
 </template>
+
+<style scoped>
+.subject-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+}
+.subject-row + .subject-row {
+  border-block-start: 1px solid var(--stroke-default);
+}
+.subject-row :deep(.identity-link) {
+  font-weight: 600;
+}
+.subject-row :deep(.copy-button) {
+  min-width: 28px;
+  min-height: 28px;
+}
+.subject-row-meta {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+  margin-block-start: 4px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+.subject-row-aliases {
+  overflow: hidden;
+  margin-block-start: 2px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

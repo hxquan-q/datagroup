@@ -569,7 +569,31 @@ export default {
 
     // List Page
     createButton: "New Subject",
-    searchPlaceholder: "Search by name or ID...",
+    searchPlaceholder: "Search name, alias or ID…",
+    directory: {
+      subtitle: "Organize linked tables, business terms and metrics by topic.",
+      linkedTables: "Linked tables",
+      tableCount: "{count} linked table | {count} linked tables",
+      countUnknown: "Linked table count unavailable",
+      aliasList: "Aliases: {aliases}",
+      rowActions: "Actions for {name}",
+      access: {
+        loading: "Checking access…",
+        denied: "View-only access",
+        error: "Couldn’t verify access. Close and reopen to try again.",
+      },
+      loading: "Loading subjects",
+      loadFailed: "Couldn’t load subjects",
+      loadFailedHint: "The directory request failed. Retry to load the list.",
+      stale: "Refresh failed. Showing the last results for this search.",
+      emptyHint:
+        "Create a subject from a data source to organize linked tables and business terms.",
+      filteredHint: "Try another name, alias or ID prefix.",
+      retry: "Retry",
+      deleteTitle: "Delete subject?",
+      deleteDescription:
+        'Deleting "{name}" removes its table links, terms, metrics and validation cases. It does not delete records from the source database.',
+    },
     noSubject: "No subjects yet",
     noTables: "No linked tables",
     noTerms: "No terms yet",

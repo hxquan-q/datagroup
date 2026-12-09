@@ -564,7 +564,30 @@ export default {
 
     // 列表页
     createButton: "创建主题",
-    searchPlaceholder: "名称或ID",
+    searchPlaceholder: "搜索名称、别名或 ID…",
+    directory: {
+      subtitle: "按业务主题管理关联表、术语与指标。",
+      linkedTables: "关联表",
+      tableCount: "{count} 张关联表",
+      countUnknown: "关联表数量不可用",
+      aliasList: "别名：{aliases}",
+      rowActions: "{name} 的操作",
+      access: {
+        loading: "正在检查权限…",
+        denied: "仅有查看权限",
+        error: "无法验证权限。请关闭后重新打开菜单。",
+      },
+      loading: "正在加载主题",
+      loadFailed: "无法加载主题",
+      loadFailedHint: "主题目录请求失败，请重试。",
+      stale: "刷新失败，正在显示当前搜索条件下上次加载的结果。",
+      emptyHint: "从数据源创建主题，即可管理关联表和业务术语。",
+      filteredHint: "请尝试其他名称、别名或 ID 前缀。",
+      retry: "重试",
+      deleteTitle: "删除主题？",
+      deleteDescription:
+        "删除「{name}」会移除表关联、术语、指标和验证样例，不会删除源数据库中的记录。",
+    },
     noSubject: "暂无主题",
     noTables: "暂无关联表",
     noTerms: "暂无术语",

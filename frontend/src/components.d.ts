@@ -155,6 +155,7 @@ declare module 'vue' {
     StatusBadge: typeof import('./components/common/StatusBadge.vue')['default']
     SubjectCardGrid: typeof import('./components/subject/SubjectCardGrid.vue')['default']
     SubjectDialog: typeof import('./components/subject/SubjectDialog.vue')['default']
+    SubjectRowActions: typeof import('./components/subject/SubjectRowActions.vue')['default']
     SubjectTable: typeof import('./components/subject/SubjectTable.vue')['default']
     SubjectTableList: typeof import('./components/subject/SubjectTableList.vue')['default']
     SyncColumnsDialog: typeof import('./components/datasource/SyncColumnsDialog.vue')['default']

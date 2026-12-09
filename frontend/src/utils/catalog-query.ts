@@ -1,4 +1,4 @@
-import type { LocationQuery } from "vue-router";
+import type { LocationQuery, LocationQueryRaw } from "vue-router";
 
 export const CATALOG_PAGE_SIZES = [10, 20, 50, 100] as const;
 
@@ -21,3 +21,17 @@ export function readCatalogPagination(query: LocationQuery) {
 
 export const maxCatalogPage = (total: number, pageSize: number) =>
   Math.max(1, Math.ceil(total / pageSize));
+
+export function readSimpleCatalogQuery(query: LocationQuery) {
+  return { q: singleQueryValue(query.q).trim(), ...readCatalogPagination(query) };
+}
+
+export type SimpleCatalogQuery = ReturnType<typeof readSimpleCatalogQuery>;
+
+export function simpleCatalogQuery(value: SimpleCatalogQuery): LocationQueryRaw {
+  return {
+    q: value.q || undefined,
+    page: value.page === 1 ? undefined : String(value.page),
+    size: value.size === 10 ? undefined : String(value.size),
+  };
+}
