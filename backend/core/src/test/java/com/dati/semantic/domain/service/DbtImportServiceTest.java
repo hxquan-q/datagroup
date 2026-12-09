@@ -1,6 +1,7 @@
 package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableInfoPO;
@@ -14,6 +15,9 @@ import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectPO;
+import com.dati.semantic.repository.po.TableRelationPO;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -68,6 +72,7 @@ class DbtImportServiceTest {
         """;
 
     @Mock SubjectDAO subjects;
+    @Mock EntityManager persistence;
     @Mock SubjectTableDAO tables;
     @Mock ColumnInfoDAO columns;
     @Mock MetricDAO metrics;
@@ -121,6 +126,7 @@ class DbtImportServiceTest {
         existing.setFirstPassDedup(new com.dati.semantic.domain.model.FirstPassDedup(
             List.of("barcode"), List.of("occurred_at", "id"), null));
         when(metrics.findBySubjectId("sub")).thenReturn(List.of(existing));
+        when(metrics.findById("existing")).thenReturn(Optional.of(existing));
         var preview = service.preview("sub", YAML);
         assertThat(preview.items()).filteredOn(item -> item.id().equals("metric:sales_total")).singleElement()
             .satisfies(item -> {
@@ -132,13 +138,62 @@ class DbtImportServiceTest {
             });
         service.apply("sub", YAML, preview.token(), List.of("metric:sales_total"));
         var patch = org.mockito.ArgumentCaptor.forClass(Metric.class);
-        verify(metricService).updateMetric(eq("existing"), patch.capture());
+        var order = org.mockito.Mockito.inOrder(persistence, metricService);
+        order.verify(persistence).refresh(existing, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(metricService).updateMetric(eq("existing"), patch.capture());
         assertThat(patch.getValue().getTimeout()).isNull();
         assertThat(patch.getValue().getMaxRows()).isNull();
         assertThat(patch.getValue().getNumeratorExpression()).isEmpty();
         assertThat(patch.getValue().getFirstPassDedup()).isNotNull();
         assertThat(patch.getValue().getFirstPassDedup().isEmpty()).isTrue();
         verifyNoInteractions(relationService);
+    }
+
+    @Test
+    void rejectsEntireBatchWhenMetricChangesAfterTheApplyPlanWasRead() {
+        var existing = existingMetric();
+        when(metrics.findBySubjectId("sub")).thenReturn(List.of(existing));
+        when(metrics.findById("existing")).thenReturn(Optional.of(existing));
+        var preview = service.preview("sub", YAML);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            existing.setRevision(3);
+            return null;
+        }).when(persistence).refresh(existing, LockModeType.PESSIMISTIC_WRITE);
+
+        assertThatThrownBy(() -> service.apply("sub", YAML, preview.token(), List.of("metric:orders_count", "metric:sales_total")))
+            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode())
+                .isEqualTo(ErrorCode.SM_DBT_PREVIEW_STALE));
+        verifyNoInteractions(metricService, relationService);
+    }
+
+    @Test
+    void rejectsAnExistingRelationDeletedAfterPlanningBeforeCreatingAnySelectedMetric() {
+        var relation = new TableRelationPO();
+        relation.setId("existing-relation");
+        relation.setFactTableId("fact");
+        relation.setDimensionTableId("dim");
+        relation.setFactColumn("customer_id");
+        relation.setDimensionColumn("id");
+        when(relations.findBySubjectId("sub")).thenReturn(List.of(relation));
+        when(relations.findById("existing-relation")).thenReturn(Optional.of(relation));
+        var preview = service.preview("sub", YAML);
+        org.mockito.Mockito.doThrow(jakarta.persistence.EntityNotFoundException.class)
+            .when(persistence).refresh(relation, LockModeType.PESSIMISTIC_WRITE);
+
+        assertThatThrownBy(() -> service.apply("sub", YAML, preview.token(),
+            List.of("metric:orders_count", "relation:sales:customer:customers")))
+            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode())
+                .isEqualTo(ErrorCode.SM_DBT_PREVIEW_STALE));
+        verifyNoInteractions(metricService, relationService);
+    }
+
+    private static MetricPO existingMetric() {
+        var existing = new MetricPO();
+        existing.setId("existing");
+        existing.setCode("sales_total");
+        existing.setName("Sales Total");
+        existing.setRevision(2);
+        return existing;
     }
 
     @Test
@@ -190,6 +245,34 @@ class DbtImportServiceTest {
         assertThatThrownBy(() -> service.apply("sub", yaml, preview.token(), List.of("metric:average_order")))
             .isInstanceOf(DatiException.class);
         verifyNoInteractions(metricService, relationService);
+    }
+
+    @Test
+    void previewTracksOnlyBoundColumnTypesAndCanBeRetriedWithoutWriteSideEffects() {
+        var amount = column("fact", "amount");
+        amount.setColumnType("DECIMAL");
+        var unrelated = column("fact", "unrelated");
+        unrelated.setColumnType("VARCHAR");
+        var imported = List.of(column("fact", "ordered_at"), column("fact", "channel"), amount,
+            column("fact", "id"), column("fact", "customer_id"), column("dim", "id"), unrelated);
+        when(columns.findByTableIdIn(any())).thenReturn(imported, imported, imported.reversed(),
+            imported.reversed(), imported);
+        var original = service.preview("sub", YAML);
+        unrelated.setColumnType("INTEGER");
+        assertThat(service.preview("sub", YAML).token()).isEqualTo(original.token());
+        amount.setColumnType("DOUBLE");
+
+        assertThatThrownBy(() -> service.apply("sub", YAML, original.token(), List.of("metric:sales_total")))
+            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode())
+                .isEqualTo(ErrorCode.SM_DBT_PREVIEW_STALE));
+        verifyNoInteractions(metricService, relationService);
+
+        var revised = service.preview("sub", YAML);
+        assertThat(revised.token()).isNotEqualTo(original.token());
+        assertThat(service.apply("sub", YAML, revised.token(), List.of("metric:sales_total")).items())
+            .containsExactly("metric:sales_total");
+        verify(metricService).createMetric(eq("sub"), any(Metric.class));
+        verifyNoInteractions(relationService);
     }
 
     @Test

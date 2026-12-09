@@ -6,8 +6,10 @@ import PageSection from "./PageSection.vue";
  * The shell of a content panel: its frame, its heading and its description.
  *
  * A panel is one frame plus one `PageSection` heading, so pages never hand-style a title row.
- * Without a title or an actions slot the shell only frames the content, for a panel that owns
- * its own head.
+ * A headed panel's frame is a `div` around the `PageSection`, which is the panel's one section,
+ * and its content stacks in a body with the same gap as the frame's own children. Without a
+ * title, a description or an actions slot the shell only frames the content, for a panel that
+ * owns its own head.
  */
 const props = defineProps<{
   /** Panel heading; omit it when the content brings its own head. */
@@ -18,7 +20,7 @@ const props = defineProps<{
   level?: 2 | 3;
   /** `card` is a collection card with the card radius and shadow, `surface` a work panel. */
   variant?: "surface" | "card";
-  /** Root element; `div` when the panel sits in a list or a grid track of its own. */
+  /** Root element of a headless panel; `div` when it sits in a list or a grid track of its own. */
   as?: "section" | "div";
 }>();
 
@@ -28,7 +30,7 @@ const headed = () => Boolean(props.title || props.description || slots.actions);
 
 <template>
   <component
-    :is="props.as ?? 'section'"
+    :is="headed() ? 'div' : (props.as ?? 'section')"
     :class="variant === 'card' ? 'object-card' : 'work-surface'"
   >
     <PageSection
@@ -40,8 +42,29 @@ const headed = () => Boolean(props.title || props.description || slots.actions);
       <template v-if="$slots.actions" #actions>
         <slot name="actions" />
       </template>
-      <slot />
+      <div class="work-surface-body">
+        <slot />
+      </div>
     </PageSection>
     <slot v-else />
   </component>
 </template>
+
+<style scoped>
+/* Matches the 16px gap that `.work-surface` and `.object-card` put between their children. */
+.work-surface-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* A link keeps the width of its label, and the action bar takes its spacing from the gap. */
+.work-surface-body > :deep(.surface-link) {
+  align-self: flex-start;
+}
+
+.work-surface-body > :deep(.form-action-bar) {
+  margin-top: 0;
+}
+</style>

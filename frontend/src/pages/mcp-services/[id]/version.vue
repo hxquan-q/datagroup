@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import McpReleaseHistory from "~/components/mcp-service/McpReleaseHistory.vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { ChevronRight, RotateCw } from "@lucide/vue";
@@ -12,12 +14,14 @@ import {
   publishMcpService,
   rollbackMcpService,
   type McpServiceDiffVO,
-  type McpServiceSnapshotVO,
   type McpServiceVO,
 } from "~/api/mcp-service";
 import { mcpReleaseKeys } from "~/api/query-keys";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
-import { useRelativeDay } from "~/composables/datetime";
+import {
+  MCP_OVERVIEW_ANCHORS,
+  focusMcpOverviewDestination,
+} from "~/components/mcp-service/mcp-overview-destinations";
 import {
   buildDraftChanges,
   loadServiceReleaseCheck,
@@ -34,7 +38,15 @@ const props = defineProps<{
 const emit = defineEmits<{ refresh: [] }>();
 
 const { t } = useI18n();
-const relativeDay = useRelativeDay();
+const route = useRoute();
+watch(
+  () => route.hash,
+  async (hash) => {
+    await nextTick();
+    focusMcpOverviewDestination(hash, ["check", "history"]);
+  },
+  { immediate: true, flush: "post" },
+);
 const queryClient = useQueryClient();
 const servicePath = computed(() => `/mcp-services/${encodeURIComponent(props.serviceId)}`);
 
@@ -118,7 +130,6 @@ const changeLink = (change: DraftChange) =>
 
 const releaseNote = ref("");
 const publishing = ref(false);
-const rollingBack = ref<number | null>(null);
 
 // The parent's refresh also reloads the workbench and subject impact tabs.
 async function afterRelease() {
@@ -127,7 +138,7 @@ async function afterRelease() {
 }
 
 async function publish() {
-  if (!canPublish.value || publishing.value || rollingBack.value !== null) return;
+  if (!canPublish.value || publishing.value) return;
   const target = props.serviceId;
   const status = props.service?.status;
   try {
@@ -149,13 +160,7 @@ async function publish() {
   } catch {
     return;
   }
-  if (
-    !canPublish.value ||
-    props.serviceId !== target ||
-    publishing.value ||
-    rollingBack.value !== null
-  )
-    return;
+  if (!canPublish.value || props.serviceId !== target || publishing.value) return;
   publishing.value = true;
   try {
     await publishMcpService(target, { release_note: releaseNote.value.trim() });
@@ -170,32 +175,6 @@ async function publish() {
     notifyError(error, t("common.operationFailed"));
   } finally {
     publishing.value = false;
-  }
-}
-
-async function rollback(snapshot: McpServiceSnapshotVO) {
-  try {
-    await ElMessageBox.confirm(
-      t("mcpService.rollbackConfirmMsg", { version: snapshot.version_number }),
-      t("mcpService.rollbackConfirmTitle"),
-      {
-        confirmButtonText: t("common.rollback"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      },
-    );
-  } catch {
-    return;
-  }
-  rollingBack.value = snapshot.version_number;
-  try {
-    await rollbackMcpService(props.serviceId, { target_version_number: snapshot.version_number });
-    ElMessage.success(t("mcpService.rollbackSuccess"));
-    await afterRelease();
-  } catch (error) {
-    notifyError(error, t("common.operationFailed"));
-  } finally {
-    rollingBack.value = null;
   }
 }
 
@@ -221,6 +200,7 @@ const statusTone = computed<StatusTone>(() =>
 <template>
   <WorkspaceColumns :columns="['minmax(0, 1.75fr)', 'minmax(0, 1fr)']" :collapse="900">
     <McpReleasePreflight
+      :id="MCP_OVERVIEW_ANCHORS.check"
       :service-id="serviceId"
       :report="check.data.value"
       :pending="check.isPending.value"
@@ -314,63 +294,17 @@ const statusTone = computed<StatusTone>(() =>
       </div>
     </WorkSurface>
 
-    <WorkSurface :title="t('mcpService.release.historyTitle')">
-      <div v-if="snapshots.isPending.value" v-loading="true" class="surface-placeholder" />
-      <p v-else-if="snapshots.isError.value" class="surface-empty">
-        {{ t("common.loadFailed") }}
-      </p>
-      <p v-else-if="!snapshots.data.value?.length" class="surface-empty">
-        {{ t("mcpService.emptyVersionHistory") }}
-      </p>
-      <template v-else>
-        <table class="summary-table">
-          <colgroup>
-            <col class="w-[26%]" />
-            <col />
-            <col class="w-[20%]" />
-            <col class="w-[14%]" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">{{ t("mcpService.versionNumber") }}</th>
-              <th scope="col">{{ t("mcpService.releaseNote") }}</th>
-              <th scope="col" class="is-num">{{ t("mcpService.release.publishedAt") }}</th>
-              <th scope="col" class="is-num">{{ t("mcpService.release.actions") }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="snapshot in snapshots.data.value" :key="snapshot.id">
-              <td>
-                <span class="version-cell">
-                  v{{ snapshot.version_number }}
-                  <StatusBadge v-if="snapshot.version_number === activeVersion" dot tone="success">
-                    {{ t("mcpService.activeTag") }}
-                  </StatusBadge>
-                </span>
-              </td>
-              <td :title="snapshot.release_note" :class="{ 'is-muted': !snapshot.release_note }">
-                {{ snapshot.release_note || "—" }}
-              </td>
-              <td class="is-num">{{ relativeDay(snapshot.created_at) }}</td>
-              <td class="is-num">
-                <span v-if="snapshot.version_number === activeVersion" class="is-muted">—</span>
-                <el-button
-                  v-else
-                  link
-                  type="primary"
-                  :loading="rollingBack === snapshot.version_number"
-                  :disabled="rollingBack !== null || publishing"
-                  @click="rollback(snapshot)"
-                >
-                  {{ t("common.rollback") }}
-                </el-button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="surface-note">{{ t("mcpService.release.rollbackNote") }}</p>
-      </template>
-    </WorkSurface>
+    <McpReleaseHistory
+      :id="MCP_OVERVIEW_ANCHORS.history"
+      :service-id="serviceId"
+      :service="service"
+      :snapshots="snapshots.data.value ?? []"
+      :loading="snapshots.isPending.value"
+      :load-failed="snapshots.isError.value"
+      :publishing="publishing"
+      @restored="afterRelease"
+      @refreshed="emit('refresh')"
+    />
 
     <WorkSurface :title="t('mcpService.release.accessTitle')">
       <dl class="access-list">

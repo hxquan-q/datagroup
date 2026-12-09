@@ -124,7 +124,7 @@ openapi.json 是自动生成物,可能滞后于代码;与后端实际行为不�
 3. POST .../disable                       停用(下线)
 4. POST .../enable                       恢复上线
 5. GET  .../diff                          ⚠ 发布前使用,对比草稿与线上差异
-6. GET  .../snapshots → POST .../rollback 回滚到指定版本(target_version_number)
+6. GET  .../snapshots → POST .../rollback 回滚到指定版本（同号时同时传 target_snapshot_id）
 ```
 
 ## 常见错误

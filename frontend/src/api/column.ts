@@ -69,10 +69,12 @@ export async function getColumnValues(
   page: number,
   size: number,
   keyword?: string,
+  signal?: AbortSignal,
 ) {
   return get<PageResponse<ColumnValueVO>>(
     `/v1/data-sources/${datasourceId}/tables/${tableId}/columns/${columnId}/values`,
     { page, size, keyword },
+    signal,
   );
 }
 
