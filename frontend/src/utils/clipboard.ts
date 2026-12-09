@@ -48,9 +48,12 @@ export async function copyToClipboard(
     } catch {
       return false;
     } finally {
-      const wasFocused = document.activeElement === textarea;
       textarea.remove();
-      if (wasFocused && previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) {
+      if (
+        typeof HTMLElement !== "undefined" &&
+        previouslyFocused instanceof HTMLElement &&
+        previouslyFocused.isConnected
+      ) {
         previouslyFocused.focus({ preventScroll: true });
       }
     }

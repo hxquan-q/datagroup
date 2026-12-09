@@ -25,6 +25,7 @@ const props = defineProps<{
 const emit = defineEmits<{ sync: []; edit: []; remove: [] }>();
 
 const { t } = useI18n();
+const queryClient = useQueryClient();
 const columnsQuery = useTableColumns(
   () => props.datasourceId,
   () => props.table.id,
@@ -176,9 +177,6 @@ watch(
   { immediate: true, flush: "post" },
 );
 
-function refreshColumns() {
-  return queryClient.invalidateQueries({
-    queryKey: tableInfoKeys.table(props.datasourceId, props.table.id),
 type MetadataTarget = { datasourceId: string; tableId: string; session: number };
 let session = 0;
 let metadataReturn:

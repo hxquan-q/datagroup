@@ -112,6 +112,7 @@ const columns = computed(() => getMcpListColumns(width.value));
       <el-table-column v-if="columns.showMetadata" :label="t('common.updatedAt')" min-width="155">
         <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
       </el-table-column>
+      <!-- @vue-generic {McpServiceVO} -->
       <el-table-column
         v-if="manageable"
         class-name="console-action-column"

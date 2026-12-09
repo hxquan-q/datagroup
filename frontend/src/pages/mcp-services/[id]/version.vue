@@ -11,7 +11,6 @@ import McpReleasePreflight from "~/components/mcp-service/McpReleasePreflight.vu
 import {
   getMcpServiceSnapshots,
   publishMcpService,
-  rollbackMcpService,
   type McpServiceDiffVO,
   type McpServiceVO,
 } from "~/api/mcp-service";
