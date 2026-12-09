@@ -11,7 +11,12 @@ import { useQueryField } from "~/composables/useWorkspaceRoute";
 
 const PAGE_SIZE = 20;
 
-const props = defineProps<{ datasourceId: string; table: TableInfoVO; removing?: boolean }>();
+const props = defineProps<{
+  datasourceId: string;
+  datasourceName: string;
+  table: TableInfoVO;
+  removing?: boolean;
+}>();
 const emit = defineEmits<{ sync: []; edit: []; remove: [] }>();
 
 const { t } = useI18n();
@@ -173,7 +178,13 @@ function openValues(column: TableColumnVO) {
       />
     </DataTableShell>
 
-    <ColumnMetadataDialog ref="metadata" :datasource-id="datasourceId" :table-id="table.id" />
+    <ColumnMetadataDialog
+      ref="metadata"
+      :datasource-id="datasourceId"
+      :datasource-name="datasourceName"
+      :table-id="table.id"
+      :table-name="qualifiedName"
+    />
     <ColumnValuesDialog ref="values" :datasource-id="datasourceId" :table-id="table.id" />
   </section>
 </template>

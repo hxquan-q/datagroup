@@ -9,11 +9,17 @@ import { relationColumnKeys, tableInfoKeys } from "~/api/query-keys";
 import { confirmValueMatchingToggle, isValueMatchingSupported } from "~/composables/valueMatching";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 
-const props = defineProps<{ datasourceId: string; tableId: string }>();
+const props = defineProps<{
+  datasourceId: string;
+  datasourceName: string;
+  tableId: string;
+  tableName: string;
+}>();
 const { t } = useI18n();
 const queryClient = useQueryClient();
 const visible = ref(false);
 const column = ref<(TableColumnVO & { aliases: string[] }) | null>(null);
+const detailContext = ref<{ datasourceName: string; tableName: string }>();
 const pending = reactive(new Set<string>());
 const targetKey = (sourceId: string, tableId: string, columnId: string) =>
   JSON.stringify([sourceId, tableId, columnId]);
@@ -26,15 +32,30 @@ let disposed = false;
 onScopeDispose(() => (disposed = true));
 const facts = computed<InfoListItem[]>(() => [
   {
+    key: "source",
+    label: t("common.dataSource"),
+    value: detailContext.value?.datasourceName,
+    wrap: true,
+  },
+  {
+    key: "table",
+    label: t("common.tableName"),
+    value: detailContext.value?.tableName,
+    mono: true,
+    wrap: true,
+  },
+  {
     key: "name",
     label: t("column.columnName"),
     value: column.value?.name,
     mono: true,
     copyable: true,
+    wrap: true,
   },
 ]);
 
 function open(target: TableColumnVO) {
+  detailContext.value = { datasourceName: props.datasourceName, tableName: props.tableName };
   column.value = { ...target, aliases: [...(target.aliases ?? [])] };
   visible.value = true;
 }
@@ -90,7 +111,7 @@ defineExpose({ open });
     :before-close="closeDialog"
   >
     <template v-if="column">
-      <InfoList layout="inline" class="mb-4" :items="facts" />
+      <InfoList class="mb-4" :items="facts" />
       <el-form :model="column" label-width="120px">
         <el-form-item :label="t('common.aliases')">
           <AliasTagEditor v-model="column.aliases" />
