@@ -416,3 +416,49 @@ for (const mobile of [false, true]) {
     );
   });
 }
+
+test("a confirmed revocation stays removed when refreshing the key list fails", async (t) => {
+  const { page, go, i18n } = await fixture(t, { width: 1366, height: 768 });
+  const rows = ["Production", "Archive"].map((name) => ({
+    id: name.toLowerCase(),
+    name,
+    key_mask: "••••1234",
+    created_at: "2026-12-01T00:00:00Z",
+    expires_at: null,
+    last_used_at: null,
+  }));
+  let reads = 0;
+  let deletes = 0;
+  await page.route("**/v1/auth/api-keys", (route) => {
+    reads++;
+    if (reads === 2) return route.fulfill({ status: 503, json: { message: "Refresh failed" } });
+    return route.fulfill({ json: reads === 1 ? rows : rows.slice(1) });
+  });
+  await page.route("**/v1/auth/api-keys/production", (route) => {
+    assert.equal(route.request().method(), "DELETE");
+    deletes++;
+    return deletes === 1
+      ? route.fulfill({ status: 500, json: { message: "Revocation failed" } })
+      : route.fulfill({ status: 204 });
+  });
+  await go("/settings/api-keys");
+  const row = page.getByRole("row").filter({ hasText: "Production" });
+  const remove = row.getByRole("button", { name: i18n.common.delete, exact: true });
+  const confirm = page.getByRole("alertdialog").getByRole("button", { name: i18n.common.delete });
+  await remove.click();
+  await confirm.click();
+  await page.getByText("Revocation failed", { exact: true }).first().waitFor();
+  assert.equal(await row.isVisible(), true);
+  assert.equal(reads, 1);
+  await remove.click();
+  await confirm.click();
+  const refresh = page.getByRole("button", { name: i18n.common.refresh, exact: true });
+  await refresh.waitFor();
+  assert.equal(await row.count(), 0);
+  assert.equal(await page.getByRole("row").filter({ hasText: "Archive" }).isVisible(), true);
+  await refresh.click();
+  await refresh.waitFor({ state: "hidden" });
+  assert.equal(await row.count(), 0);
+  assert.equal(deletes, 2);
+  assert.equal(reads, 3);
+});

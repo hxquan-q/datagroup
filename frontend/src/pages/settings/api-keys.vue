@@ -73,16 +73,21 @@ const createdKeyDialog = computed({
   },
 });
 
+let latestRead = 0;
 async function loadKeys() {
+  const read = ++latestRead;
   loading.value = true;
   try {
-    keys.value = await listApiKeys();
+    const items = await listApiKeys();
+    if (read !== latestRead) return;
+    keys.value = items;
     loadFailed.value = false;
   } catch (error) {
+    if (read !== latestRead) return;
     loadFailed.value = true;
     notifyError(error, t("common.loadFailed"));
   } finally {
-    loading.value = false;
+    if (read === latestRead) loading.value = false;
   }
 }
 
@@ -125,6 +130,7 @@ async function removeKey(key: ApiKey) {
   if (!accepted) return;
   try {
     await deleteApiKey(key.id);
+    keys.value = keys.value.filter((item) => item.id !== key.id);
     ElMessage.success(t("apiKeys.deleted"));
     await loadKeys();
   } catch (error: any) {
