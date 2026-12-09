@@ -5,8 +5,9 @@ import {
   type FormRules,
   type InputNumberInstance,
 } from "element-plus";
-import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { normalizeError, resolveErrorMessage } from "~/api/error";
 import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
 import {
   getAssistantSettings,
@@ -20,6 +21,7 @@ import FormFieldRows from "~/components/common/FormFieldRows.vue";
 import { Switch } from "~/components/ui/switch";
 import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyContent from "~/components/ui/empty/EmptyContent.vue";
+import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 import EmptyTitle from "~/components/ui/empty/EmptyTitle.vue";
 
@@ -35,15 +37,24 @@ const settingsT = useAssistantSettingsMessages();
 const { useResource, refreshConfiguration, report } = useAssistantConfiguration();
 
 const activeScope = ref<AssistantBehaviorScope>("chat");
+const scopeSelector = useTemplateRef<{ $el: HTMLElement }>("scope-selector");
 const scopeModel = ref<AssistantBehaviorScope>("chat");
 const switchingScope = ref(false);
-const chatQuery = useResource("settings-chat", () => getAssistantSettings("chat"));
-const platformQuery = useResource("settings-platform", () => getAssistantSettings("platform"));
+const chatQuery = useResource("settings-chat", () => getAssistantSettings("chat"), {
+  inlineError: true,
+});
+const platformQuery = useResource("settings-platform", () => getAssistantSettings("platform"), {
+  inlineError: true,
+});
 
 const currentQuery = computed(() => (activeScope.value === "platform" ? platformQuery : chatQuery));
 const settings = computed(() => currentQuery.value.data.value);
 const isPending = computed(() => currentQuery.value.isPending.value);
 const isError = computed(() => currentQuery.value.isError.value);
+
+const readError = computed(() =>
+  resolveErrorMessage(normalizeError(currentQuery.value.error.value), t("common.loadFailed")),
+);
 
 const formRef = useTemplateRef<FormInstance>("behavior-form");
 const timeoutInput = useTemplateRef<InputNumberInstance>("timeout-input");
@@ -117,6 +128,15 @@ watch(
   { immediate: true },
 );
 
+async function discardDraft(event: MouseEvent) {
+  if (settings.value) setForm(settings.value);
+  formRef.value?.clearValidate();
+  if (event.detail === 0) {
+    await nextTick();
+    scopeSelector.value?.$el.querySelector<HTMLInputElement>("input:checked")?.focus();
+  }
+}
+
 async function saveBehavior() {
   if (!dirty.value || saving.value || !form.value) return;
   if (!(await formRef.value?.validate().catch(() => false))) {
@@ -149,18 +169,7 @@ async function saveBehavior() {
 
 <template>
   <WorkSurface fill-available density="compact">
-    <el-skeleton v-if="isPending" :rows="5" animated />
-    <Empty v-else-if="isError" class="min-h-[200px]">
-      <EmptyHeader>
-        <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
-      </EmptyHeader>
-      <EmptyContent>
-        <el-button @click="currentQuery.refetch()">{{ t("common.refresh") }}</el-button>
-      </EmptyContent>
-    </Empty>
-
     <PageSection
-      v-else-if="form"
       :title="activeScope === 'platform' ? settingsT('scopePlatform') : settingsT('scopeChat')"
       :description="
         activeScope === 'platform' ? settingsT('scopePlatformHint') : settingsT('scopeChatHint')
@@ -168,7 +177,9 @@ async function saveBehavior() {
     >
       <template #actions>
         <el-radio-group
+          ref="scope-selector"
           v-model="scopeModel"
+          class="behavior-scopes"
           size="small"
           :disabled="saving"
           :aria-label="t('assistantSettings.tab_behavior')"
@@ -179,7 +190,25 @@ async function saveBehavior() {
         </el-radio-group>
       </template>
 
+      <el-skeleton v-if="isPending" :rows="5" animated />
+      <Empty v-else-if="isError && !dirty" class="min-h-[200px]">
+        <EmptyHeader>
+          <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
+          <EmptyDescription>{{ readError }}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <el-button @click="currentQuery.refetch()">{{ t("common.refresh") }}</el-button>
+        </EmptyContent>
+      </Empty>
+
+      <div v-else-if="isError" role="status" class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        {{ readError }}
+        <el-button :loading="currentQuery.isFetching.value" @click="currentQuery.refetch()">{{
+          t("common.refresh")
+        }}</el-button>
+      </div>
       <el-form
+        v-if="form && (!isError || dirty)"
         ref="behavior-form"
         :model="form"
         :rules="rules"
@@ -261,6 +290,7 @@ async function saveBehavior() {
           <el-button type="primary" native-type="submit" :disabled="!dirty" :loading="saving">{{
             t("common.save")
           }}</el-button>
+          <el-button v-if="dirty" @click="discardDraft">{{ t("common.discard") }}</el-button>
         </FormActionBar>
       </el-form>
     </PageSection>
@@ -280,5 +310,12 @@ async function saveBehavior() {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 1.4;
+}
+@media (max-width: 767px) {
+  .behavior-scopes :deep(.ep-radio-button__inner) {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+  }
 }
 </style>

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useQuery, useQueryClient, type QueryMeta } from "@tanstack/vue-query";
 import { computed, inject, type InjectionKey } from "vue";
 import { normalizeError, notifyError } from "~/api/http";
 import { assistantChatKeys } from "~/api/query-keys";
@@ -31,8 +31,10 @@ export function useAssistantConfiguration() {
   function useResource<T>(
     resource: "providers" | "models" | "settings" | "settings-chat" | "settings-platform",
     load: () => Promise<T>,
+    meta?: QueryMeta,
   ) {
     return useQuery({
+      meta,
       queryKey: computed(() => [...prefix(), resource]),
       queryFn: async () => {
         try {
