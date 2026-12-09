@@ -99,6 +99,22 @@ class MetadataSyncServiceTest {
     }
 
     @Test
+    void syncCompletesWithUnknownColumnTypesInEitherSnapshot() throws SQLException {
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(table));
+        when(columnInfoDAO.findByTableId("t-1"))
+            .thenReturn(List.of(column("recovered", null), column("lost", "INT"), column("same", null), column("removed", null)))
+            .thenReturn(List.of(column("recovered", "BIGINT"), column("lost", null), column("same", null), column("added", null)));
+
+        var log = metadataSyncService.syncDataSource(dataSource);
+
+        verify(columnService).syncColumnsSystem("ds-1", "t-1", false);
+        assertThat(log.getStatus()).isEqualTo("CHANGED");
+        assertThat(log.getChangeCount()).isEqualTo(4);
+        assertThat(log.getChangesJson()).contains("recovered ? -> BIGINT", "lost INT -> ?", "added ?", "removed ?")
+            .doesNotContain("same");
+    }
+
+    @Test
     @DisplayName("unchanged schema produces UNCHANGED log with zero changes")
     void unchangedSchema() throws SQLException {
         when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(table));

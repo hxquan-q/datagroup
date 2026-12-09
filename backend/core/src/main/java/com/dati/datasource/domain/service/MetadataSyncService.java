@@ -24,7 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.Objects;
 
 /**
  * Scheduled metadata refresh for governed tables. Re-syncs columns and foreign
@@ -164,23 +164,27 @@ public class MetadataSyncService {
     }
 
     private Map<String, String> columnTypes(String tableId) {
-        return columnInfoDAO.findByTableId(tableId).stream()
-            .collect(Collectors.toMap(ColumnInfoPO::getName, ColumnInfoPO::getColumnType, (a, b) -> a, LinkedHashMap::new));
+        Map<String, String> types = new LinkedHashMap<>();
+        for (ColumnInfoPO column : columnInfoDAO.findByTableId(tableId)) {
+            types.put(column.getName(), column.getColumnType());
+        }
+        return types;
     }
 
     private void diffColumns(String tableName, Map<String, String> before, Map<String, String> after,
                              List<Map<String, String>> changes) {
         for (Map.Entry<String, String> entry : after.entrySet()) {
             if (!before.containsKey(entry.getKey())) {
-                changes.add(change(tableName, "COLUMN_ADDED", entry.getKey() + " " + entry.getValue()));
-            } else if (!entry.getValue().equals(before.get(entry.getKey()))) {
+                changes.add(change(tableName, "COLUMN_ADDED", entry.getKey() + " " + Objects.toString(entry.getValue(), "?")));
+            } else if (!Objects.equals(entry.getValue(), before.get(entry.getKey()))) {
                 changes.add(change(tableName, "COLUMN_TYPE_CHANGED",
-                    entry.getKey() + " " + before.get(entry.getKey()) + " -> " + entry.getValue()));
+                    entry.getKey() + " " + Objects.toString(before.get(entry.getKey()), "?")
+                        + " -> " + Objects.toString(entry.getValue(), "?")));
             }
         }
         for (String name : before.keySet()) {
             if (!after.containsKey(name)) {
-                changes.add(change(tableName, "COLUMN_REMOVED", name + " " + before.get(name)));
+                changes.add(change(tableName, "COLUMN_REMOVED", name + " " + Objects.toString(before.get(name), "?")));
             }
         }
     }
