@@ -65,10 +65,11 @@ V1 使用 JSqlParser 5.1（项目已有依赖）。Calcite 未采用：其解析
 
 本仓库的 SQL 读路径统一经过 `QueryExecutionPipeline`，行策略在管道内执行，与上游在各执行器内调用的方式不同：
 
-- 覆盖范围：`execute_sql`、`execute_query_batch`（委托 `execute_sql`）、参数化 SQL、`query_metric`（委托参数化 SQL）、`get_sample_data` 都经过同一处注入。`query_metric` 同时受指标权限维度（`user_data_grant`）和行策略约束。
+- 覆盖范围：`execute_sql`、`execute_query_batch`（委托 `execute_sql`）、参数化 SQL、`query_metric`（委托参数化 SQL）、`get_sample_data` 都经过同一处注入。设置了权限维度的指标查询同时受 `user_data_grant` 和行策略约束。
 - 顺序：语句解析、SQL 策略、数据范围、时间窗等表规则先按调用方提交的 SQL 校验；EXPLAIN 扫描行数检查和实际执行使用改写后的 SQL。
 - 写路径：查询管道只接受只读 SELECT，写语句在行策略之前即以 `SQL_POLICY_VIOLATION` 拒绝。
-- 返回的 SQL：工具结果中的 `executed_sql` 保持调用方提交的 SQL；包含注入谓词的实际执行 SQL 记录在 MCP 审计日志中。§0.2 的描述不适用于本仓库。
+- 返回的 SQL：工具结果中的 `executed_sql` 保持调用方提交的 SQL；每次实际执行的 SQL（含注入谓词）记录在 MCP 审计日志中，命中结果缓存时不执行也不记录。§0.2 的描述不适用于本仓库。
+- 结果缓存：行策略、属性定义或用户属性值的每次变更都会发布 `RowPermissionChangedEvent`，事务提交后清空全部 MCP 结果缓存和元数据缓存。
 - 元数据表结构：五张表由 Flyway `V8__add_row_policies.sql`（按数据库类型各一份）创建，Hibernate 只做校验。
 
 ## 1. 背景与定位
