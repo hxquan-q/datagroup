@@ -11,6 +11,7 @@ const origin = new URL(process.env.SECTION_SCROLL_ORIGIN || "http://127.0.0.1:51
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
 const baseline = Boolean(process.env.SECTION_SCROLL_BEFORE);
 const strictBaseline = process.env.STRICT_SCROLL_BEFORE === "1";
+const fullHeightBaseline = process.env.FULLHEIGHT_NAV_BEFORE === "1";
 const shots = process.env.SECTION_SCROLL_SHOTS;
 const source = "/mcp-services/quality";
 const release = source + "/version";
@@ -173,7 +174,7 @@ async function fixture(t, { width, height, locale = "en" }) {
       ? page.screenshot({
           path: path.join(
             shots,
-            `section-workspace-${baseline || strictBaseline ? "before" : "after"}-${width}-${name}.png`,
+            `section-workspace-${baseline || strictBaseline || fullHeightBaseline ? "before" : "after"}-${width}-${name}.png`,
           ),
           animations: "disabled",
         })
@@ -254,33 +255,55 @@ if (!baseline) {
         await f.capture(`short-${height}-scrolled`);
         return;
       }
-      const trigger = nav.getByRole("button");
-      await trigger.press("Enter");
-      const group = f.page.getByRole("menuitem", {
-        name: f.labels.mcpService.groups.release,
-        exact: true,
-      });
-      await group.press("ArrowRight");
-      const audit = f.page.getByRole("menuitem", {
-        name: f.labels.mcpService.tab.audit,
-        exact: true,
-      });
-      await audit.waitFor();
-      assert.ok((await audit.boundingBox()).y + (await audit.boundingBox()).height < height);
-      await f.page.keyboard.press("Escape");
-      if (await f.page.getByRole("menu").count()) await f.page.keyboard.press("Escape");
-      await f.page.getByRole("menu").waitFor({ state: "hidden" });
-      assert.equal(await trigger.evaluate((element) => document.activeElement === element), true);
+      if (fullHeightBaseline) {
+        assert.equal(await nav.getByRole("link").count(), 0);
+        assert.equal(await nav.getByRole("button").count(), 1);
+        await wheel(f.page, await f.content.boundingBox(), 280);
+        await waitScrolled(f.page, f.content, 120);
+        await f.capture(`short-${height}-scrolled`);
+        return;
+      }
+      assert.equal(await nav.getByRole("button").count(), 0);
+      assert.equal(await nav.getByRole("link").count(), 9);
+      assert.equal(await primary.getByRole("link").count(), 6);
+      const frame = f.page.locator("[data-section-navigation-frame]");
+      const header = frame.locator("[data-section-navigation-heading]");
+      const list = frame.locator(".section-navigation-scroll-body");
+      const parentScroll = primary.locator(".primary-navigation-scroll-body");
+      const y = (await header.boundingBox()).y;
+      const footerY = (await primary.locator(".sidebar-footer").boundingBox()).y;
+      const full = await frame.boundingBox();
+      assert.ok(Math.abs(full.y + full.height - height) <= 1, JSON.stringify(full));
 
       await wheel(f.page, await f.content.boundingBox(), 280);
       await waitScrolled(f.page, f.content, 120);
-      await wheel(f.page, await nav.boundingBox(), 260);
-      await wheel(f.page, await primary.boundingBox(), 260);
+      const rightTop = await scrollOf(f.content);
+      await list.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await wheel(f.page, await list.boundingBox(), 260);
+      await waitScrolled(f.page, list, 10);
+      const audit = nav.getByRole("link", { name: f.labels.mcpService.tab.audit });
+      await audit.focus();
+      assert.equal(await audit.evaluate((element) => document.activeElement === element), true);
+      assert.ok((await audit.boundingBox()).y + (await audit.boundingBox()).height <= height + 1);
+      await wheel(f.page, await parentScroll.boundingBox(), 260);
+
+      assert.equal((await header.boundingBox()).y, y);
+      assert.equal((await primary.locator(".sidebar-footer").boundingBox()).y, footerY);
       assert.equal(await scrollOf(nav), 0);
+      assert.equal(await scrollOf(frame), 0);
       assert.equal(await scrollOf(primary), 0);
       assert.equal(await scrollOf(f.main), 0);
       assert.equal(await docScroll(f.page), 0);
+      assert.equal(await scrollOf(f.content), rightTop);
       assert.ok(Math.abs((await nav.boundingBox()).y - previous.y) <= 1);
+      t.diagnostic(
+        `frame bottom ${full.y + full.height}px; inner list scroll ${await scrollOf(list)}; page scroll ${await scrollOf(f.main)}`,
+      );
+      await list.evaluate((el) => {
+        el.scrollTop = 0;
+      });
       await f.capture(`short-${height}-scrolled`);
       f.check();
     });
@@ -375,11 +398,14 @@ if (!baseline) {
     const nav = f.page.getByRole("navigation", { name: f.labels.mcpService.sectionsLabel });
     const menuTrigger = nav.getByRole("button");
     await menuTrigger.tap();
-    await f.page
-      .getByRole("menuitem", { name: f.labels.mcpService.tab.basic, exact: true })
-      .waitFor();
+    const sheet = f.page.locator("[data-section-navigation-sheet]");
+    await sheet.getByRole("link", { name: f.labels.mcpService.tab.basic, exact: true }).waitFor();
+    assert.equal(await sheet.getByRole("link").count(), 9);
+    const sheetBounds = await sheet.boundingBox();
+    assert.ok(sheetBounds.width >= 388 && sheetBounds.height >= 818, JSON.stringify(sheetBounds));
+    await f.capture("mobile-fullheight-navigation");
     await f.page.keyboard.press("Escape");
-    await f.page.getByRole("menu").waitFor({ state: "hidden" });
+    await sheet.waitFor({ state: "hidden" });
     assert.equal(await menuTrigger.evaluate((el) => document.activeElement === el), true);
     const before = await nav.boundingBox();
     await wheel(f.page, await f.content.boundingBox(), 475);

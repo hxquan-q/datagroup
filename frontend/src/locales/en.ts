@@ -230,6 +230,7 @@ export default {
   },
   common: {
     workspaceSectionContent: "Workspace section content",
+    sectionNavigationDescription: "Choose a section of the current workspace.",
     clearSearch: "Clear search",
     tableRange: "{first}–{last} of {total}",
     loading: "Loading...",
