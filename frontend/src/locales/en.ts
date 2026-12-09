@@ -229,6 +229,8 @@ export default {
     },
   },
   common: {
+    clearSearch: "Clear search",
+    tableRange: "{first}–{last} of {total}",
     loading: "Loading...",
     noPermission: "No permission to perform this action",
     // General Actions
@@ -358,6 +360,19 @@ export default {
   },
 
   datasource: {
+    catalog: {
+      listLabel: "Data source catalog",
+      rowActions: "Actions for {name}",
+      importedTables: "Imported tables",
+      tableCount: "{count} imported table | {count} imported tables",
+      loading: "Loading data sources",
+      loadFailed: "Could not load data sources",
+      loadFailedHint: "The catalog’s current contents are unknown. Retry the same search and page.",
+      retry: "Retry loading",
+      searchHint: "No name or ID matches “{query}”.",
+      emptyHint: "Connect a database, then import the required tables from the source details.",
+      stale: "Refresh failed. The last successfully loaded results are still shown.",
+    },
     // Page Titles
     title: "Data Sources",
     subtitle: "Manage and configure data source connections",

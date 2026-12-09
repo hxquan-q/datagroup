@@ -14,6 +14,8 @@ interface Props {
   pageSizes?: number[];
   compact?: boolean;
   frameless?: boolean;
+  catalog?: boolean;
+  paginationDisabled?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -24,8 +26,12 @@ const props = withDefaults(defineProps<Props>(), {
   pageSizes: () => [10, 20, 50, 100],
   compact: false,
   frameless: false,
+  catalog: false,
+  paginationDisabled: false,
 });
 
+const first = computed(() => Math.min(props.total, (props.page - 1) * props.pageSize + 1));
+const last = computed(() => Math.min(props.total, props.page * props.pageSize));
 const paginationLayout = computed(() =>
   props.pageSizes.length > 1 ? "sizes, prev, pager, next" : "prev, pager, next",
 );
@@ -43,6 +49,7 @@ const emit = defineEmits<{
     :class="{
       'data-table-shell--compact': props.compact,
       'data-table-shell--frameless': props.frameless,
+      'data-table-shell--catalog': props.catalog,
     }"
   >
     <div v-if="$slots.toolbar || $slots.toolbarActions" class="data-table-toolbar">
@@ -60,14 +67,17 @@ const emit = defineEmits<{
     </div>
 
     <div v-if="total > 0" class="data-table-footer">
-      <span class="total-text">
+      <span v-if="catalog" class="total-text" aria-live="polite">
+        {{ t("common.tableRange", { first, last, total }) }}
+      </span>
+      <span v-else class="total-text">
         {{ t("common.total", { total }) }}
       </span>
       <el-pagination
         class="data-table-pagination"
         :layout="paginationLayout"
         :pager-count="width < 768 ? 5 : 7"
-        :disabled="props.loading"
+        :disabled="props.loading || props.paginationDisabled"
         :current-page="page"
         :page-size="pageSize"
         :page-sizes="pageSizes"
@@ -238,7 +248,23 @@ const emit = defineEmits<{
   }
 }
 
+@media (width >= 768px) {
+  .data-table-shell--catalog > .data-table-toolbar {
+    padding-block: 8px;
+  }
+}
 @media (width < 768px) {
+  .data-table-shell--catalog .data-table-footer {
+    align-items: center;
+    flex-direction: row;
+    gap: 6px 12px;
+    padding-block: 10px;
+  }
+  .data-table-shell--catalog
+    .data-table-pagination
+    :deep(:is(.ep-pagination__sizes, .el-pagination__sizes)) {
+    flex: 0 0 auto;
+  }
   .data-table-footer {
     align-items: stretch;
     flex-direction: column;
