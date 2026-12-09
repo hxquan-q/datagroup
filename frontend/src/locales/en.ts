@@ -743,7 +743,6 @@ export default {
     systemPrompt: "Custom system prompt",
     systemPromptPlaceholder:
       "Operator instructions appended to the built-in prompt, e.g. answer style or forbidden actions",
-    maxRounds: "Max tool rounds",
     timeout: "Timeout (seconds)",
   },
   assistantChat: {

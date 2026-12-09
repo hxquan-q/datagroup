@@ -216,7 +216,6 @@ export interface ModelVO {
 
 export interface AssistantSettingsVO {
   system_prompt: string | null;
-  max_rounds: number | null;
   timeout_seconds: number | null;
   effective_source: string;
   effective_model: string;
@@ -292,7 +291,6 @@ export function getAssistantSettings(scope?: AssistantBehaviorScope) {
 export function updateAssistantSettings(
   data: {
     system_prompt: string | null;
-    max_rounds: number | null;
     timeout_seconds: number | null;
     commands_enabled?: boolean;
     mcp_enabled?: boolean;

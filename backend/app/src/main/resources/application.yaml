@@ -88,4 +88,3 @@ dati:
     base-url: ${LLM_BASE_URL:https://api.openai.com/v1}
     api-key: ${LLM_API_KEY:}
     model: ${LLM_MODEL:gpt-4o-mini}
-    max-rounds: ${LLM_MAX_ROUNDS:12}

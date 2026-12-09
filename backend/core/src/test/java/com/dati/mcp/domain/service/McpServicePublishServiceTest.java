@@ -240,7 +240,7 @@ class McpServicePublishServiceTest {
         var llm = mock(LlmChatClient.class);
         when(llm.configured()).thenReturn(true);
         var playground = new PlaygroundChatService(llm, null, mcpServiceDAO, snapshots, toolDefinitions, dispatcher,
-            permissionService, mock(AssistantConfigService.class), audit, instructions, 2);
+            permissionService, mock(AssistantConfigService.class), audit, instructions);
         var station = new OntologyGraph.Node(subjectId, "station", "station", "Station",
             "Production station", List.of(), "stations", "id", null);
         var graph = new OntologyGraph(List.of(station), List.of(),

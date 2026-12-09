@@ -62,7 +62,7 @@ public class AssistantConfigService {
                                @JsonProperty("commands_enabled") boolean commandsEnabled,
                                @JsonProperty("mcp_enabled") boolean mcpEnabled) {}
 
-    public record BehaviorSettings(String systemPrompt, int maxRounds, int timeoutSeconds,
+    public record BehaviorSettings(String systemPrompt, int timeoutSeconds,
                                    boolean commandsEnabled, boolean mcpEnabled) {
         public java.time.Duration timeout() {
             return java.time.Duration.ofSeconds(Math.clamp(timeoutSeconds, 1, MAX_TIMEOUT_SECONDS));
@@ -73,8 +73,6 @@ public class AssistantConfigService {
 
     public static final String SCOPE_CHAT = "chat";
     public static final String SCOPE_PLATFORM = "platform";
-    private static final int DEFAULT_MAX_ROUNDS = 10;
-    private static final int PLATFORM_DEFAULT_MAX_ROUNDS = 8;
     private static final int DEFAULT_TIMEOUT = 120;
 
     private final AssistantProviderDAO providerDAO;
@@ -241,14 +239,12 @@ public class AssistantConfigService {
     public BehaviorSettings behavior(String scope) {
         String normalized = normalizeScope(scope);
         boolean isPlatform = SCOPE_PLATFORM.equals(normalized);
-        int defaultRounds = isPlatform ? PLATFORM_DEFAULT_MAX_ROUNDS : DEFAULT_MAX_ROUNDS;
         boolean defaultMcp = !isPlatform;
         AssistantSettingsPO po = settingsDAO.findById(settingsRowId(normalized)).orElse(null);
         if (po == null) {
-            return new BehaviorSettings(null, defaultRounds, DEFAULT_TIMEOUT, true, defaultMcp);
+            return new BehaviorSettings(null, DEFAULT_TIMEOUT, true, defaultMcp);
         }
         return new BehaviorSettings(po.getSystemPrompt(),
-            po.getMaxRounds() == null ? defaultRounds : po.getMaxRounds(),
             po.getTimeoutSeconds() == null ? DEFAULT_TIMEOUT : po.getTimeoutSeconds(),
             po.commandsEnabled(),
             po.getMcpEnabled() == null ? defaultMcp : Boolean.TRUE.equals(po.getMcpEnabled()));
@@ -265,7 +261,6 @@ public class AssistantConfigService {
         return settingsDAO.findById(rowId).orElseGet(() -> {
             AssistantSettingsPO po = new AssistantSettingsPO();
             po.setId(rowId);
-            po.setMaxRounds(isPlatform ? PLATFORM_DEFAULT_MAX_ROUNDS : DEFAULT_MAX_ROUNDS);
             po.setTimeoutSeconds(DEFAULT_TIMEOUT);
             po.setCommandsEnabled(true);
             po.setMcpEnabled(!isPlatform);

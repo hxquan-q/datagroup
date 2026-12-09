@@ -224,7 +224,6 @@ class AssistantConfigServiceTest {
         var chatPo = new AssistantSettingsPO();
         chatPo.setId("default");
         chatPo.setSystemPrompt("chat prompt");
-        chatPo.setMaxRounds(5);
         chatPo.setTimeoutSeconds(90);
         chatPo.setCommandsEnabled(true);
         chatPo.setMcpEnabled(true);
@@ -233,12 +232,12 @@ class AssistantConfigServiceTest {
 
         var chatBehavior = service.behavior("chat");
         assertThat(chatBehavior.systemPrompt()).isEqualTo("chat prompt");
-        assertThat(chatBehavior.maxRounds()).isEqualTo(5);
+        assertThat(chatBehavior.timeoutSeconds()).isEqualTo(90);
         assertThat(chatBehavior.mcpEnabled()).isTrue();
 
         var platformBehavior = service.behavior("platform");
         assertThat(platformBehavior.systemPrompt()).isNull();
-        assertThat(platformBehavior.maxRounds()).isEqualTo(8);
+        assertThat(platformBehavior.timeoutSeconds()).isEqualTo(120);
         assertThat(platformBehavior.mcpEnabled()).isFalse();
         assertThat(platformBehavior.commandsEnabled()).isTrue();
 

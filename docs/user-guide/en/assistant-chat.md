@@ -29,4 +29,4 @@ Click the ✨ **Platform Assistant** button in the top header, or press `⌘K` (
 Administrators open **Settings** at the bottom of the left navigation and pick **Providers** or **Behavior** under **Assistant**:
 
 - **Providers**: Manage OpenAI-compatible providers and their child models in unified provider cards—test connections, discover or add models, toggle availability, set the system default model, and configure `reasoning_effort` levels. Experience Chat and Platform Assistant share this catalog.
-- **Behavior**: Use the switcher in the top-right corner of the card to configure **Experience Chat** and **Platform Assistant** independently—including the custom system prompt, max tool rounds, timeout (seconds), quick commands, and governed MCP query switches.
+- **Behavior**: Use the switcher in the top-right corner of the card to configure **Experience Chat** and **Platform Assistant** independently—including the custom system prompt, timeout (seconds), quick commands, and governed MCP query switches.

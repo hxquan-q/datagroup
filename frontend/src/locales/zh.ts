@@ -730,7 +730,6 @@ export default {
     deleteProviderConfirm: "删除提供商将同时删除其下所有模型，确认删除？",
     systemPrompt: "自定义系统提示词",
     systemPromptPlaceholder: "附加在助手内置提示词之后的运营指令，例如回答风格、禁止的操作",
-    maxRounds: "最大工具调用轮次",
     timeout: "请求超时（秒）",
   },
   assistantChat: {

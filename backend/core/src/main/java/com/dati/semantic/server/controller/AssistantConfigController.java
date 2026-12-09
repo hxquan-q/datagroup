@@ -79,12 +79,12 @@ public class AssistantConfigController {
     public record TestResponse(boolean ok, List<String> models) {
     }
 
-    public record AssistantSettingsVO(String system_prompt, Integer max_rounds, Integer timeout_seconds,
+    public record AssistantSettingsVO(String system_prompt, Integer timeout_seconds,
                              String effective_source, String effective_model, boolean configured,
                              boolean commands_enabled, boolean mcp_enabled) {
     }
 
-    public record AssistantSettingsRequest(String system_prompt, Integer max_rounds, Integer timeout_seconds,
+    public record AssistantSettingsRequest(String system_prompt, Integer timeout_seconds,
                                   Boolean commands_enabled, Boolean mcp_enabled) {
     }
 
@@ -310,7 +310,7 @@ public class AssistantConfigController {
         AssistantSettingsPO po = configService.loadOrCreateSettings(normalized);
         AssistantConfigService.BehaviorSettings behavior = configService.behavior(normalized);
         AssistantConfigService.EffectiveConfig effective = configService.resolveChat(null, null).config();
-        return new AssistantSettingsVO(po.getSystemPrompt(), behavior.maxRounds(), behavior.timeoutSeconds(),
+        return new AssistantSettingsVO(po.getSystemPrompt(), behavior.timeoutSeconds(),
             effective.source(), effective.model(), effective.usable(), behavior.commandsEnabled(), behavior.mcpEnabled());
     }
 
@@ -322,7 +322,6 @@ public class AssistantConfigController {
         AssistantSettingsPO po = configService.loadOrCreateSettings(normalized);
         po.setId(AssistantConfigService.settingsRowId(normalized));
         po.setSystemPrompt(request.system_prompt());
-        po.setMaxRounds(request.max_rounds());
         po.setTimeoutSeconds(request.timeout_seconds());
         if (request.commands_enabled() != null) po.setCommandsEnabled(request.commands_enabled());
         if (request.mcp_enabled() != null) po.setMcpEnabled(request.mcp_enabled());

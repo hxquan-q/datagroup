@@ -49,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class AssistantChatControllerTest {
     private final AssistantConfigService.BehaviorSettings behavior =
-        new AssistantConfigService.BehaviorSettings(null, 6, 125, true, true);
+        new AssistantConfigService.BehaviorSettings(null, 125, true, true);
     private final AssistantConfigService.ChatModel model = new AssistantConfigService.ChatModel(
         new AssistantConfigService.EffectiveConfig("http://localhost/v1", null, "chosen", "database"), null);
 
@@ -223,7 +223,7 @@ class AssistantChatControllerTest {
         var chat = mock(AssistantChatService.class);
         var queries = mock(AssistantGovernedQuery.class);
         var config = config();
-        var disabled = new AssistantConfigService.BehaviorSettings(null, 6, 125, false, false);
+        var disabled = new AssistantConfigService.BehaviorSettings(null, 125, false, false);
         when(config.behavior()).thenReturn(disabled);
         var user = mock(User.class);
         when(user.getName()).thenReturn("alice");

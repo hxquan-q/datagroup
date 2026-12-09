@@ -18,7 +18,6 @@ import EmptyTitle from "~/components/ui/empty/EmptyTitle.vue";
 
 interface BehaviorForm {
   systemPrompt: string;
-  maxRounds: number | undefined;
   timeout: number | undefined;
   commands: boolean;
   mcp: boolean;
@@ -49,12 +48,8 @@ const formRef = useTemplateRef<FormInstance>("behavior-form");
 const saved = shallowRef<BehaviorForm>();
 const form = ref<BehaviorForm>();
 const saving = ref(false);
-const maxRounds = { min: 1, max: 20 };
 const timeout = { min: 10, max: 600 };
 const rules = computed<FormRules<BehaviorForm>>(() => ({
-  maxRounds: [
-    { required: true, type: "integer", ...maxRounds, message: settingsT("range", maxRounds) },
-  ],
   timeout: [{ required: true, type: "integer", ...timeout, message: settingsT("range", timeout) }],
 }));
 
@@ -65,7 +60,6 @@ const dirty = computed(() => {
     current &&
     baseline &&
     (current.systemPrompt !== baseline.systemPrompt ||
-      current.maxRounds !== baseline.maxRounds ||
       current.timeout !== baseline.timeout ||
       current.commands !== baseline.commands ||
       current.mcp !== baseline.mcp),
@@ -107,10 +101,8 @@ onBeforeRouteLeave((to) => {
 });
 
 function setForm(record: AssistantSettingsVO) {
-  const defaultRounds = activeScope.value === "platform" ? 8 : 10;
   const next = {
     systemPrompt: record.system_prompt ?? "",
-    maxRounds: record.max_rounds ?? defaultRounds,
     timeout: record.timeout_seconds ?? 120,
     commands: record.commands_enabled,
     mcp: record.mcp_enabled,
@@ -137,7 +129,6 @@ async function saveBehavior() {
     await updateAssistantSettings(
       {
         system_prompt: current.systemPrompt || null,
-        max_rounds: current.maxRounds!,
         timeout_seconds: current.timeout!,
         commands_enabled: current.commands,
         mcp_enabled: current.mcp,
@@ -206,24 +197,14 @@ async function saveBehavior() {
             :placeholder="t('assistantSettings.systemPromptPlaceholder')"
           />
         </el-form-item>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <el-form-item class="!mb-0" :label="t('assistantSettings.maxRounds')" prop="maxRounds">
-            <el-input-number
-              v-model="form.maxRounds"
-              v-bind="maxRounds"
-              class="!w-full"
-              controls-position="right"
-            />
-          </el-form-item>
-          <el-form-item class="!mb-0" :label="t('assistantSettings.timeout')" prop="timeout">
-            <el-input-number
-              v-model="form.timeout"
-              v-bind="timeout"
-              class="!w-full"
-              controls-position="right"
-            />
-          </el-form-item>
-        </div>
+        <el-form-item class="!mb-0" :label="t('assistantSettings.timeout')" prop="timeout">
+          <el-input-number
+            v-model="form.timeout"
+            v-bind="timeout"
+            class="!w-full"
+            controls-position="right"
+          />
+        </el-form-item>
 
         <div
           class="divide-y divide-[var(--ep-border-color-lighter)] border-y border-[var(--ep-border-color-lighter)]"

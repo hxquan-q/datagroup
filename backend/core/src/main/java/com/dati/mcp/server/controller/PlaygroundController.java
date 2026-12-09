@@ -15,6 +15,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -62,7 +64,8 @@ public class PlaygroundController {
         playgroundChatService.requireAccess(serviceId);
         SseEmitter emitter = new SseEmitter(300_000L);
         var user = RequestContext.getUser();
-        STREAM_EXECUTOR.submit(() -> {
+        var cancelled = new AtomicBoolean();
+        var task = STREAM_EXECUTOR.submit(() -> {
             RequestContext.setUser(user);
             try {
                 PlaygroundChatService.PlaygroundResult result = playgroundChatService.chat(
@@ -73,20 +76,31 @@ public class PlaygroundController {
                         "success", trace.success(),
                         "preview", trace.resultPreview() == null ? "" : trace.resultPreview()))),
                     delta -> send(emitter, "delta", JsonUtils.toJson(Map.of("text", delta))),
-                    piece -> send(emitter, "reasoning", JsonUtils.toJson(Map.of("text", piece))));
+                    piece -> send(emitter, "reasoning", JsonUtils.toJson(Map.of("text", piece))),
+                    cancelled::get);
                 List<PlaygroundChatResponse.ToolCallTrace> traces = result.toolCalls().stream()
                     .map(trace -> new PlaygroundChatResponse.ToolCallTrace(
                         trace.name(), trace.arguments(), trace.success(), trace.resultPreview()))
                     .collect(Collectors.toList());
                 send(emitter, "done", JsonUtils.toJson(new PlaygroundChatResponse(result.reply(), traces)));
                 emitter.complete();
+            } catch (CancellationException e) {
+                emitter.complete();
             } catch (RuntimeException e) {
+                if (cancelled.get()) return;
                 send(emitter, "error", e.getMessage() == null ? "playground failed" : e.getMessage());
                 emitter.complete();
             } finally {
                 RequestContext.clear();
             }
         });
+        Runnable cancel = () -> {
+            cancelled.set(true);
+            task.cancel(true);
+        };
+        emitter.onTimeout(cancel);
+        emitter.onError(error -> cancel.run());
+        emitter.onCompletion(cancel);
         return ResponseEntity.ok(emitter);
     }
 

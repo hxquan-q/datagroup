@@ -109,7 +109,6 @@ public enum ErrorCode {
     MS_SERVICE_VALIDATION_FAILED("MS021", 409, "Subject publish checks failed: {0}"),
     MS_LLM_NOT_CONFIGURED("MS022", 503, "Playground LLM is not configured"),
     MS_LLM_REQUEST_FAILED("MS023", 502, "LLM request failed"),
-    MS_LLM_ROUNDS_EXCEEDED("MS024", 500, "LLM exceeded the maximum tool-calling rounds"),
     MS_SERVICE_NOT_PUBLISHED("MS025", 409, "MCP service has no published version"),
     MS_SERVICE_VERSION_CONFLICT("MS026", 409, "The active MCP service version changed. Refresh the service and retry."),
     MS_SERVICE_VERSION_AMBIGUOUS("MS027", 409, "Multiple snapshots have version {0}. Select the exact snapshot ID from the service history."),

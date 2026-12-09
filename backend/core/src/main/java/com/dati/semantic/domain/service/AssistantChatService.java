@@ -62,13 +62,8 @@ public class AssistantChatService {
 
     private static final int MAX_HISTORY = 20;
     private static final String REASONING_PROGRESS = "正在分析问题";
-    private static final int MAX_TRACE_TOOLS = 24;
     private static final String TOOL_FAILED = "{\"error\":\"tool execution failed\"}";
     private static final String TOOL_UNAVAILABLE = "{\"error\":\"tool unavailable in this scope\"}";
-    private static final String ROUNDS_EXHAUSTED_PROMPT = "The tool-call budget for this turn is used up and no more "
-        + "tools are available. Answer the question now using only the tool results above. If they do not cover "
-        + "the whole question, give what they do support, say which part is missing because the tool-call limit "
-        + "was reached, and do not invent numbers. Reply in the same language as the user's question.";
     private static final String TIME_EXHAUSTED_PROMPT = "The time limit for this turn is almost used up and no more "
         + "tools are available. Answer briefly now using only the tool results above. If they do not cover the "
         + "whole question, give what they do support, say that the time limit allowed only a partial answer, and "
@@ -188,14 +183,10 @@ public class AssistantChatService {
         var schemas = toolSchemas(scope.canQuery(), platformMode);
         var trace = new TurnTrace(onReasoning, onTool);
         List<Proposal> proposals = new ArrayList<>();
-        boolean outOfTime = false;
         StringBuilder interruptedAnswer = new StringBuilder();
         rounds:
-        for (int round = 0; round < behavior.maxRounds(); round++) {
-            if (expired(toolDeadline)) {
-                outOfTime = true;
-                break;
-            }
+        while (!expired(toolDeadline)) {
+            checkInterrupted();
             AssistantChatLlmClient.ChatResult result;
             try {
                 result = llmClient.chat(model, messages, schemas, remaining(toolDeadline), text -> {
@@ -204,7 +195,6 @@ public class AssistantChatService {
                 }, trace::reasoning);
             } catch (AssistantModelAdapter.StreamTimeout e) {
                 checkInterrupted();
-                outOfTime = true;
                 break;
             }
             interruptedAnswer.setLength(0);
@@ -219,7 +209,6 @@ public class AssistantChatService {
                 if (expired(toolDeadline)) {
                     // Every tool call needs a tool message before the model may answer.
                     calls.subList(i, calls.size()).forEach(skipped -> messages.add(toolMessage(skipped.id(), TOOL_SKIPPED)));
-                    outOfTime = true;
                     break rounds;
                 }
                 var call = calls.get(i);
@@ -230,17 +219,17 @@ public class AssistantChatService {
                 messages.add(toolMessage(call.id(), toolResult));
             }
         }
-        return finalAnswer(model, messages, outOfTime, deadline, deltas, trace, proposals, tools, interruptedAnswer.toString());
+        return finalAnswer(model, messages, deadline, deltas, trace, proposals, tools, interruptedAnswer.toString());
     }
 
     /**
-     * Asks for an answer without tools once the round budget or the tool time is used up. If the deadline cuts
+     * Asks for an answer without tools once the tool time is used up. If the deadline cuts
      * this answer short, the turn still ends with what was written so far, so its tool results are kept.
      */
     private ChatReply finalAnswer(AssistantConfigService.ChatModel model, List<Map<String, Object>> messages,
-                                  boolean outOfTime, long deadline, Consumer<String> deltas, TurnTrace trace,
+                                  long deadline, Consumer<String> deltas, TurnTrace trace,
                                   List<Proposal> proposals, TurnTools tools, String interruptedAnswer) {
-        messages.add(Map.of("role", "user", "content", outOfTime ? TIME_EXHAUSTED_PROMPT : ROUNDS_EXHAUSTED_PROMPT));
+        messages.add(Map.of("role", "user", "content", TIME_EXHAUSTED_PROMPT));
         StringBuilder written = new StringBuilder();
         Consumer<String> relay = text -> {
             written.append(text);
@@ -255,15 +244,13 @@ public class AssistantChatService {
             }
         }
         checkInterrupted();
-        boolean cut = content == null || (outOfTime && content.isBlank());
-        if (cut) {
+        if (content == null || content.isBlank()) {
             String closing = written.toString();
             String partial = interruptedAnswer.isBlank() ? closing
                 : closing.isBlank() ? interruptedAnswer : interruptedAnswer + "\n\n" + closing;
             content = partial.isBlank() ? TIME_LIMIT_NO_ANSWER : partial + TIME_LIMIT_PARTIAL;
         }
-        return new ChatReply(content, proposals, true, tools.artifacts(), trace.snapshot(
-            outOfTime || cut ? AssistantTrace.Completion.timeout : AssistantTrace.Completion.rounds_exhausted));
+        return new ChatReply(content, proposals, true, tools.artifacts(), trace.snapshot(AssistantTrace.Completion.timeout));
     }
 
     private static Map<String, Object> toolMessage(String callId, String content) {
@@ -800,18 +787,12 @@ public class AssistantChatService {
         }
 
         String start(String name) {
-            if (completed.size() >= MAX_TRACE_TOOLS) {
-                return null;
-            }
             String id = UUID.randomUUID().toString();
             onTool.accept(ToolEvent.start(id, toolName(name)));
             return id;
         }
 
         void end(String id, String name, String json, long elapsed) {
-            if (id == null) {
-                return;
-            }
             var result = JsonUtils.parseJson(json);
             boolean failed = result.has("error");
             var tool = new Tool(id, toolName(name), null,
