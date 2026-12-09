@@ -138,6 +138,7 @@ function downloadSource() {
   min-height: 0;
   min-width: 0;
   padding: 12px;
+  overflow: clip;
 }
 
 .artifact-preview,
@@ -146,6 +147,7 @@ function downloadSource() {
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
 }
 
 .artifact-preview {
@@ -154,7 +156,7 @@ function downloadSource() {
 
 .artifact-web-preview {
   flex: 1;
-  min-height: 250px;
+  min-height: 0;
   overflow: hidden;
   border-color: var(--ep-border-color-lighter);
 }
@@ -162,7 +164,7 @@ function downloadSource() {
 .artifact-web-preview iframe {
   flex: 1;
   width: 100%;
-  min-height: 250px;
+  min-height: 0;
   border: 0;
   background: white;
 }
@@ -172,6 +174,7 @@ function downloadSource() {
 }
 
 .preview-note {
+  flex: none;
   margin: 0;
   color: var(--ep-text-color-secondary);
   font-size: 12px;

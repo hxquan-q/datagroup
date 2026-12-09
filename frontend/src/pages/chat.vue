@@ -34,6 +34,7 @@ import ChatCommandTextarea from "~/components/chat/ChatCommandTextarea.vue";
 import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatHistory from "~/components/chat/ChatHistory.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
+import ConversationWorkspaceShell from "~/components/layouts/ConversationWorkspaceShell.vue";
 import type { ChatArtifact } from "~/components/chat/rich/chatArtifact";
 import { useRunningConversation } from "~/composables/useRunningConversation";
 import { useAssistantChat } from "~/composables/useAssistantChat";
@@ -369,29 +370,28 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
 </script>
 
 <template>
-  <div
-    class="chat-workspace"
-    :class="{ 'with-preview': artifact, 'history-collapsed': !historyVisible }"
-  >
-    <ChatHistory
-      v-show="historyVisible"
-      ref="historyPanel"
-      v-model="search"
-      class="chat-history"
-      :class="{ 'is-open': historyOpen }"
-      :inert="previewOnly"
-      :items="history.data.value ?? []"
-      :active-id="requestedId"
-      :busy="busy || loading"
-      :loading="history.isPending.value"
-      :failed="history.isError.value"
-      @create="startNew"
-      @select="selectConversation"
-      @manage="editConversation"
-      @reload="history.refetch()"
-      @close="closeHistory"
-      @keydown.esc.stop="closeHistory"
-    />
+  <ConversationWorkspaceShell :history-visible="historyVisible" :preview-open="!!artifact">
+    <template #history>
+      <ChatHistory
+        v-show="historyVisible"
+        ref="historyPanel"
+        v-model="search"
+        class="chat-history"
+        :class="{ 'is-open': historyOpen }"
+        :inert="previewOnly"
+        :items="history.data.value ?? []"
+        :active-id="requestedId"
+        :busy="busy || loading"
+        :loading="history.isPending.value"
+        :failed="history.isError.value"
+        @create="startNew"
+        @select="selectConversation"
+        @manage="editConversation"
+        @reload="history.refetch()"
+        @close="closeHistory"
+        @keydown.esc.stop="closeHistory"
+      />
+    </template>
     <section
       class="chat-main"
       :class="{ 'history-open': historyOpen }"
@@ -569,60 +569,55 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
         </div>
       </template>
     </section>
-    <aside
-      v-if="artifact"
-      ref="artifactRegion"
-      class="chat-preview"
-      tabindex="-1"
-      :aria-label="t('assistantChat.artifactPreview')"
-      @keydown.esc.stop="closePreview"
-    >
-      <ChatArtifactPanel :artifact="artifact" @close="closePreview" />
-    </aside>
-    <Dialog v-model:open="editorOpen">
-      <DialogContent class="w-[min(36rem,92vw)]">
-        <DialogHeader
-          ><DialogTitle>{{ t("assistantChat.editTurn") }}</DialogTitle>
-          <DialogDescription v-if="replacedCount">{{
-            t("assistantChat.replaceWarning", { count: replacedCount })
-          }}</DialogDescription>
-          <DialogDescription v-else class="sr-only">{{
-            t("assistantChat.resend")
-          }}</DialogDescription>
-        </DialogHeader>
-        <Textarea
-          v-model="editedText"
-          :aria-label="t('assistantChat.message')"
-          :rows="5"
-          maxlength="8000"
-        />
-        <DialogFooter>
-          <Button type="button" variant="outline" @click="editorOpen = false">{{
-            t("common.cancel")
-          }}</Button>
-          <Button
-            type="button"
-            :disabled="busy || !editedText.trim() || editedText.trim() === editTarget?.message"
-            @click="resend"
-          >
-            {{ t(replacedCount ? "assistantChat.replaceConfirm" : "assistantChat.resend") }}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  </div>
+    <template #preview>
+      <aside
+        v-if="artifact"
+        ref="artifactRegion"
+        class="chat-preview"
+        tabindex="-1"
+        :aria-label="t('assistantChat.artifactPreview')"
+        @keydown.esc.stop="closePreview"
+      >
+        <ChatArtifactPanel :artifact="artifact" @close="closePreview" />
+      </aside>
+    </template>
+    <template #overlays>
+      <Dialog v-model:open="editorOpen">
+        <DialogContent class="w-[min(36rem,92vw)]">
+          <DialogHeader
+            ><DialogTitle>{{ t("assistantChat.editTurn") }}</DialogTitle>
+            <DialogDescription v-if="replacedCount">{{
+              t("assistantChat.replaceWarning", { count: replacedCount })
+            }}</DialogDescription>
+            <DialogDescription v-else class="sr-only">{{
+              t("assistantChat.resend")
+            }}</DialogDescription>
+          </DialogHeader>
+          <Textarea
+            v-model="editedText"
+            :aria-label="t('assistantChat.message')"
+            :rows="5"
+            maxlength="8000"
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" @click="editorOpen = false">{{
+              t("common.cancel")
+            }}</Button>
+            <Button
+              type="button"
+              :disabled="busy || !editedText.trim() || editedText.trim() === editTarget?.message"
+              @click="resend"
+            >
+              {{ t(replacedCount ? "assistantChat.replaceConfirm" : "assistantChat.resend") }}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </template>
+  </ConversationWorkspaceShell>
 </template>
 
 <style scoped>
-.chat-workspace {
-  position: relative;
-  display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
-  height: 100%;
-  min-height: 0;
-  background: var(--background);
-}
-
 .chat-history {
   border-right: 1px solid var(--border);
 }
@@ -641,10 +636,6 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
   gap: 0.5rem;
   padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--border);
-}
-
-.chat-workspace.history-collapsed {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .composer-region {
@@ -682,16 +673,6 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
   background: var(--background);
 }
 
-@media (min-width: 1280px) {
-  .chat-workspace.with-preview {
-    grid-template-columns: 15rem minmax(0, 1fr) minmax(20rem, min(34vw, 38rem));
-  }
-
-  .chat-workspace.with-preview.history-collapsed {
-    grid-template-columns: minmax(0, 1fr) minmax(20rem, min(34vw, 38rem));
-  }
-}
-
 @media (max-width: 1279px) {
   .chat-preview {
     position: absolute;
@@ -702,10 +683,6 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
 }
 
 @media (max-width: 960px) {
-  .chat-workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .chat-history:not(.is-open),
   .chat-main.history-open {
     display: none;
