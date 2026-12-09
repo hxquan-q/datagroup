@@ -64,14 +64,12 @@ function trendPoints(index: number) {
         <McpDirectoryActions
           v-if="manageable"
           :name="service.name"
-          :destination="to(service.id)"
-          :manageable="manageable"
           @authorize="emit('authorize', service)"
           @delete="emit('delete', service)"
         />
         <ArrowUpRight v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
       </div>
-      <p class="mcp-card-code font-mono">{{ service.code }}</p>
+      <p class="mcp-card-code font-mono" :title="service.code">{{ service.code }}</p>
       <McpDirectoryStatus :status="service.status" :version="service.active_version_number" />
 
       <div class="card-stat-row card-stat-row--split">
@@ -172,9 +170,9 @@ function trendPoints(index: number) {
 }
 .mcp-card-name {
   display: block;
-  overflow: hidden;
   color: var(--brand-link);
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .mcp-card-name:hover {
   text-decoration: underline;
@@ -184,12 +182,19 @@ function trendPoints(index: number) {
   outline-offset: -2px;
 }
 .mcp-card-code {
-  overflow: hidden;
   margin-block: 2px 8px;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+@media (width < 768px) {
+  .mcp-card-heading {
+    align-items: flex-start;
+  }
+  .mcp-card-heading :deep(.mcp-directory-menu-trigger) {
+    flex: none;
+  }
 }
 .mcp-card-unavailable {
   color: var(--ink-secondary);
