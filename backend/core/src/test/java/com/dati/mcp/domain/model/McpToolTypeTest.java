@@ -15,7 +15,7 @@ class McpToolTypeTest {
         assertThat(type.getToolName()).isEqualTo("search_tables_and_terms");
         assertThat(type.getTitle()).isEqualTo("Search Tables and Terms");
         assertThat(type.getDescription()).isEqualTo(
-            "Search published metrics, database tables, column names, sample values, governed table relations, and business terms by keywords. Always use this unified entry first; it returns confirmed join keys and copyable query_metric call examples instead of requiring guessed tables or exploratory SQL. Results list metrics and relations first, then tables; each table lists only the columns that matched a keyword, so call get_table_schema for its full column list."
+            "Search published metrics, database tables, column names, sample values, governed table relations, and business terms by keywords. Always use this unified entry first; it returns confirmed join keys and, when query_metric is published, copyable call examples instead of requiring guessed tables or exploratory SQL. Results list metrics and relations first, then tables; each table lists only the columns that matched a keyword, so call get_table_schema for its full column list."
         );
         assertThat(type.isPrebuilt()).isTrue();
         assertThat(type.isDefaultEnabled()).isTrue();

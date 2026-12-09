@@ -81,10 +81,9 @@ public class QueryMetricExecutor implements ToolExecutor {
             ? Math.min(metric.maxRows(), args.limit() == null ? QueryMetricArgs.MAX_LIMIT : args.limit())
             : null;
         Map<String, Object> argumentsWithDefaults = new HashMap<>(args.arguments());
-        // Defaults never apply to the permission dimension: row grants are authoritative,
-        // so a default outside the caller's grants must not deny or narrow the query.
+        // Only optional user parameters can supply defaults. The permission dimension is resolved by row grants.
         metric.parameters().forEach(parameter -> {
-            if (parameter.getName().equals(metric.permissionDimension())) {
+            if (parameter.isRequired() || parameter.getName().equals(metric.permissionDimension())) {
                 return;
             }
             if (parameter.getDefaultValue() != null && argumentsWithDefaults.get(parameter.getName()) == null) {
@@ -122,8 +121,9 @@ public class QueryMetricExecutor implements ToolExecutor {
         if (metric.permissionDimension() != null && argumentsWithDefaults.containsKey(metric.permissionDimension())) {
             parameters.put(metric.permissionDimension(), argumentsWithDefaults.get(metric.permissionDimension()));
         }
-        if (!args.dimensions().isEmpty()) {
-            parameters.put("dimensions", args.dimensions());
+        List<String> dimensions = structured ? StructuredMetricSqlBuilder.projectedDimensions(args) : args.dimensions();
+        if (!dimensions.isEmpty()) {
+            parameters.put("dimensions", dimensions);
         }
 
         ToolConfig.ParamSqlConfig config = new ToolConfig.ParamSqlConfig();
@@ -157,13 +157,29 @@ public class QueryMetricExecutor implements ToolExecutor {
         MetricExecution.MetricInfo info = new MetricExecution.MetricInfo(
             metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.owner(),
             metric.grain(), metric.timeField(), metric.timeZone(), metric.allowedDimensions(), metric.revision());
-        return new MetricExecution(info, parameters, args.dimensions(), execution,
-            replayArguments(metric, args, parameters, execution.usedParameters(), temporalWindow));
+        return new MetricExecution(info, parameters, dimensions, execution, args.timeGrain(),
+            boundPublishedDefaults(metric, args, execution.usedParameters()),
+            replayArguments(metric, args, parameters, execution.usedParameters(), temporalWindow, dimensions));
+    }
+
+    private Map<String, String> boundPublishedDefaults(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs args,
+                                                       Map<String, ParameterUse> used) {
+        Map<String, String> defaults = new LinkedHashMap<>();
+        for (MetricParameter parameter : metric.parameters()) {
+            String name = parameter.getName();
+            if (parameter.isRequired() || name == null || "dimensions".equals(name) || name.equals(metric.permissionDimension())
+                || SystemVariableResolver.isSystemVariable(name) || args.arguments().get(name) != null
+                || parameter.getDefaultValue() == null || used.get(name) != ParameterUse.VALUE) {
+                continue;
+            }
+            defaults.put(name, parameter.getDefaultValue());
+        }
+        return defaults;
     }
 
     private QueryMetricArgs replayArguments(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs args,
                                              Map<String, Object> executed, Map<String, ParameterUse> used,
-                                             boolean temporalWindow) {
+                                             boolean temporalWindow, List<String> dimensions) {
         Set<String> required = new HashSet<>(used.keySet());
         metric.parameters().stream().filter(MetricParameter::isRequired)
             .map(MetricParameter::getName).forEach(required::add);
@@ -193,7 +209,7 @@ public class QueryMetricExecutor implements ToolExecutor {
             }
             replay.put(name, value);
         }
-        return new QueryMetricArgs(metric.metricId(), replay, args.dimensions(), args.timeGrain(), args.orderBy(), args.limit());
+        return new QueryMetricArgs(metric.metricId(), replay, dimensions, args.timeGrain(), args.orderBy(), args.limit());
     }
 
     private boolean requiredTimeBound(String name, boolean temporalWindow) {

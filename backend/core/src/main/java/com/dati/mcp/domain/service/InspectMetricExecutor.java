@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.domain.model.McpResolvedTable;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.param.InspectMetricArgs;
@@ -13,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Component
 public class InspectMetricExecutor implements ToolExecutor {
@@ -47,6 +49,11 @@ public class InspectMetricExecutor implements ToolExecutor {
 
         var joins = inspectJoins(metric, ctx.relations());
         var rejectedDimensions = joins.joinRejections().stream().map(MetricInspection.JoinRejection::dimension).toList();
+        var groupable = detail.structured() ? metric.allowedDimensions().stream()
+            .filter(mappings::containsKey)
+            .filter(name -> !StructuredMetricSqlBuilder.conflictsWithOutputColumn(name, false))
+            .filter(name -> !rejectedDimensions.contains(name))
+            .distinct().toList() : List.<String>of();
 
         List<String> grains = StructuredMetricSqlBuilder.availableGrains(metric);
         if (!grains.isEmpty() && !trendTime.supports(metric)) {
@@ -63,7 +70,7 @@ public class InspectMetricExecutor implements ToolExecutor {
             metric.parameters().stream().map(MetricParameter::getName).forEach(filters::add);
         }
         return new MetricInspection(detail, dimensions, parameters, joins.joinPaths(), joins.joinRejections(),
-            grains, List.copyOf(filters), example(metric, grains, rejectedDimensions),
+            grains, List.copyOf(filters), groupable, ctx.metricQueryAvailable() ? example(metric, grains, groupable) : null,
             ctx.ontology().select(metric.subjectId()::equals, OntologyGraph.TOOL_LIMIT));
     }
 
@@ -74,6 +81,14 @@ public class InspectMetricExecutor implements ToolExecutor {
             StructuredMetricSqlBuilder.isStructured(metric), metric.measureExpression(), metric.numeratorExpression(),
             metric.denominatorExpression(), metric.permissionDimension(), metric.factSchema(), metric.factTableName(),
             metric.revision(), metric.firstPassDedup());
+    }
+
+    public record PermissionBinding(McpResolvedTable fact, McpResolvedTable dimension, String column) {}
+
+    /** Resolves a mandatory row filter under the same join rules as metric queries. */
+    public static Optional<PermissionBinding> resolvePermissionBinding(McpServiceSnapshot.MetricDraft metric,
+                                                                       List<McpServiceSnapshot.TableRelationDraft> relations) {
+        return StructuredMetricSqlBuilder.resolvePermissionBinding(metric, relations);
     }
 
     public static MetricInspection.JoinPlan inspectJoins(McpServiceSnapshot.MetricDraft metric,
@@ -87,11 +102,11 @@ public class InspectMetricExecutor implements ToolExecutor {
     }
 
     private MetricInspection.ExampleCall example(McpServiceSnapshot.MetricDraft metric, List<String> grains,
-                                                 List<String> rejectedDimensions) {
+                                                 List<String> groupableDimensions) {
         Map<String, Object> invocation = new LinkedHashMap<>();
         invocation.put("metric", metric.metricId());
-        metric.allowedDimensions().stream()
-            .filter(name -> !rejectedDimensions.contains(name))
+        groupableDimensions.stream()
+            .filter(name -> !StructuredMetricSqlBuilder.conflictsWithOutputColumn(name, !grains.isEmpty()))
             .findFirst().ifPresent(name -> invocation.put("dimensions", List.of(name)));
         Map<String, Object> arguments = new LinkedHashMap<>();
         for (MetricParameter parameter : metric.parameters()) {

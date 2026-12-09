@@ -15,6 +15,7 @@ const systemStore = useSystemStore();
 interface Props {
   modelValue: DataSourcePayload;
   isEdit?: boolean;
+  disabled?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), { isEdit: false });
@@ -111,7 +112,14 @@ defineExpose({
 </script>
 
 <template>
-  <el-form ref="formRef" :model="modelValue" :rules="rules" label-width="120px" @submit.prevent>
+  <el-form
+    ref="formRef"
+    :model="modelValue"
+    :rules="rules"
+    label-width="120px"
+    :disabled="disabled"
+    @submit.prevent
+  >
     <el-form-item :label="t('datasource.connectionName')" prop="name">
       <el-input
         v-model="modelValue.name"

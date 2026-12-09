@@ -12,6 +12,7 @@ import com.dati.mcp.server.pojo.MetricExecution;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.ToolTestData;
+import com.dati.permission.domain.model.RowPermissionChangedEvent;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.github.benmanes.caffeine.cache.AsyncCache;
@@ -183,6 +184,12 @@ public class ToolResultCache {
         evict(scope -> scope.datasources().contains(event.datasourceId()));
     }
 
+    /** Row policies and user attributes decide which rows and sample values a caller sees. */
+    @TransactionalEventListener(fallbackExecution = true)
+    public void onRowPermissionChanged(RowPermissionChangedEvent event) {
+        evict(scope -> true);
+    }
+
     private void evict(Predicate<Scope> filter) {
         for (var tier : List.of(metadataTier, metricHotTier, metricColdTier, sqlTier)) {
             tier.cache().asMap().keySet().removeIf(key -> filter.test(key.scope()));
@@ -316,6 +323,11 @@ public class ToolResultCache {
     private boolean isCacheable(McpToolType type, ToolTestData data) {
         if (data == null) {
             return false;
+        }
+        if (type == McpToolType.QUERY_METRIC && data instanceof MetricExecution metric && metric.execution() != null) {
+            // A clock-dependent metric can change meaning while its request arguments remain the same.
+            var used = metric.execution().usedParameters();
+            if (used != null && (used.containsKey("_date") || used.containsKey("_now"))) return false;
         }
         List<StatementResult> statements = statementsOf(data);
         if (statements == null) {

@@ -21,9 +21,14 @@ watch(
   () => (copied.value = false),
 );
 
-async function copy() {
+async function copy(event: MouseEvent) {
+  const button = event.currentTarget;
+  const dialog =
+    button instanceof HTMLElement
+      ? button.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]')
+      : null;
   const text = props.text;
-  const success = await copyToClipboard(text);
+  const success = await copyToClipboard(text, dialog);
   if (props.text !== text || !trigger.value?.isConnected) return;
   copied.value = success;
   if (success) resetLater();

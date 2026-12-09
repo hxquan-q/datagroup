@@ -1,0 +1,799 @@
+package com.dati.mcp;
+
+import com.dati.auth.authentication.User;
+import com.dati.auth.domain.service.ApiKeyService;
+import com.dati.auth.repository.dao.UserRepository;
+import com.dati.auth.repository.mapper.UserMapper;
+import com.dati.base.RequestContext;
+import com.dati.common.JsonUtils;
+import com.dati.mcp.domain.model.McpDataScopeType;
+import com.dati.mcp.domain.model.McpService;
+import com.dati.mcp.domain.model.McpServiceDataScope;
+import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.service.McpServicePublishService;
+import com.dati.mcp.domain.service.McpServiceService;
+import com.dati.mcp.domain.service.McpToolService;
+import com.dati.mcp.domain.service.SystemVariableResolver;
+import com.dati.mcp.domain.service.ToolResultCache;
+import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.domain.model.MetricDimension;
+import com.dati.semantic.domain.model.MetricParameter;
+import com.dati.semantic.domain.service.MetricService;
+import io.modelcontextprotocol.client.McpClient;
+import io.modelcontextprotocol.client.McpSyncClient;
+import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.spec.McpError;
+import io.modelcontextprotocol.spec.McpSchema;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
+import java.net.http.HttpRequest;
+import java.sql.DriverManager;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "server.address=127.0.0.1", "spring.datasource.url=jdbc:h2:mem:mcp-metric-input-meta;MODE=MySQL;DB_CLOSE_DELAY=-1"
+})
+@ActiveProfiles("test")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class McpMetricInputRecoveryTest {
+    private static final String CODE = "metric-input-fixture";
+    private static final String DISCOVERY_CODE = "metric-discovery-fixture";
+    private static final String CACHE_CODE = "metric-cache-fixture";
+    private static final String CACHE_METRIC = "cached_default_outcome";
+    private static final String CLOCK_METRIC = "current_day_total";
+    private static final String METRIC = "inspection_count";
+    private static final String GROUP_METRIC = "inspection_group_count";
+    private static final String LABEL_METRIC = "inspection_labeled_count";
+    private static final String CASE_METRIC = "inspection_case_labels";
+    private static final String DEFAULT_METRIC = "inspection_default_outcome";
+    private static final String REQUIRED_WINDOW_METRIC = "inspection_required_window";
+    private static final String SUBJECT = "metric-input-subject";
+    private static final String SOURCE = "metric-input-source";
+    private static final String DATA_URL = "jdbc:h2:mem:mcp-metric-input-data";
+    private static final String EXISTING_DATA_URL = DATA_URL + ";IFEXISTS=TRUE";
+    private static final String READER = "fixture_reader";
+
+    @Value("${local.server.port}") private int port;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private UserRepository users;
+    @Autowired private ApiKeyService keys;
+    @Autowired private McpServiceService services;
+    @Autowired private McpServicePublishService publisher;
+    @Autowired private McpToolService tools;
+    @Autowired private MetricService metrics;
+    @Autowired private ToolResultCache resultCache;
+    @MockitoSpyBean private SystemVariableResolver systemVariables;
+
+    private String apiKey;
+    private User actor;
+
+    @BeforeAll
+    void publishMetricFixture() throws Exception {
+        actor = new User();
+        actor.setName("metric-input-owner");
+        actor.setDisplayName("Local metric operator");
+        actor.setId(users.save(UserMapper.toUserPO(actor, "unused")).getId());
+        apiKey = keys.create(actor.getId(), "loopback metric input", null).plaintext();
+        prepareMetadata(actor.getId());
+        prepareReadOnlySource();
+        publishFixture(actor);
+    }
+
+    @Test
+    void sdkDistinguishesInvalidMetricInputsFromAValidEmptyWindowAndCanRetry() {
+        try (var client = connectMcp()) {
+            assertThat(client.initialize().meta()).containsEntry(
+                "datagroup/publishedService", Map.of("code", CODE, "version", 1));
+            var tools = client.listTools(null);
+            assertThat(tools.tools()).filteredOn(tool -> List.of("query_metric", "inspect_metric").contains(tool.name()))
+                .hasSize(2).allSatisfy(tool -> assertThat(tool.annotations().readOnlyHint()).isTrue());
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            assertThat(inspected.path("filterable_fields").toString()).contains("plant", "start_time", "end_time");
+
+            assertToolError(query(client, List.of("station"), Map.of()), "Dimensions are not allowed", "allowed dimensions: plant");
+            assertToolError(query(client, List.of("plant"), Map.of("start_time", "2026-02-30")), "start_time", "ISO");
+            assertToolError(query(client, List.of("plant"), Map.of("start_time", "2026-06-01", "end_time", "2026-05-01")),
+                "start_time must be before end_time");
+            var empty = query(client, List.of("plant"), Map.of("start_time", "2026-03-01", "end_time", "2026-04-01"));
+            assertThat(empty.isError()).isFalse();
+            var noRows = select(empty);
+            assertThat(noRows.path("success").asBoolean()).isTrue();
+            assertThat(noRows.path("rows").isArray()).isTrue();
+            assertThat(noRows.path("rows").size()).isZero();
+
+            assertToolError(query(client, List.of("plant"), Map.of("start_time", "", "end_time", "2026-06-01")),
+                "start_time", "ISO");
+            assertToolError(query(client, List.of("plant"), Map.of("end_time", "  ")), "end_time", "ISO");
+            var corrected = query(client, List.of("plant"), Map.of("start_time", "2026-05-01", "end_time", "2026-06-01"));
+            assertThat(corrected.isError()).isFalse();
+            var may = select(corrected);
+            assertThat(may.path("success").asBoolean()).isTrue();
+            assertThat(may.path("rows").size()).isEqualTo(1);
+            assertThat(may.path("rows").path(0).path(0).asText()).isEqualTo("NORTH");
+            assertThat(may.path("rows").path(0).path(1).asInt()).isEqualTo(2);
+
+            var unbounded = query(client, List.of("plant"), Map.of());
+            assertThat(unbounded.isError()).isFalse();
+            assertThat(select(unbounded).path("rows").path(0).path(1).asInt()).isEqualTo(3);
+        }
+    }
+
+    @Test
+    void sdkCanRetryTheSameValidQueryAfterTheDataSourceRestarts() throws Exception {
+        try (var client = connectMcp()) {
+            var expectedVersion = Map.of("code", CODE, "version", 1);
+            assertThat(client.initialize().meta()).containsEntry("datagroup/publishedService", expectedVersion);
+            // Resolve a cold query independently of the successful windows used in other tests.
+            Map<String, Object> arguments = Map.of("start_time", "2026-05-05", "end_time", "2026-05-15");
+            try (var admin = DriverManager.getConnection(EXISTING_DATA_URL, "sa", "");
+                 var statement = admin.createStatement()) {
+                statement.execute("SHUTDOWN");
+            }
+            try {
+                var offline = query(client, List.of("plant"), arguments);
+                assertToolError(offline, "data source is unavailable", "retry the same request");
+                assertThat(offline.meta()).containsEntry("datagroup/errorCode", "DATA_SOURCE_UNAVAILABLE");
+                assertThat(offline.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+                    text -> assertThat(text.text()).doesNotContain("HikariPool", "jdbc:", "fixture_reader",
+                        "inspect_metric", "DB_CLOSE_ON_EXIT", "2026-05-05"));
+                assertThat(offline.structuredContent()).isNull();
+                var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", METRIC)));
+                assertThat(inspection.isError()).isFalse();
+            } finally {
+                prepareReadOnlySource();
+            }
+
+            var retried = query(client, List.of("plant"), arguments);
+            assertThat(retried.isError()).isFalse();
+            var rows = select(retried);
+            assertThat(rows.path("success").asBoolean()).isTrue();
+            assertThat(rows.path("rows").size()).isEqualTo(1);
+            assertThat(rows.path("rows").path(0).path(0).asText()).isEqualTo("NORTH");
+            assertThat(rows.path("rows").path(0).path(1).asInt()).isEqualTo(1);
+            assertThat(client.listTools(null).meta()).containsEntry("datagroup/publishedService", expectedVersion);
+        }
+    }
+
+    @Test
+    void sdkUsesOnlyExecutableGroupingFromInspectionAndActualResultColumns() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", GROUP_METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+
+            var exampleArgs = JsonUtils.toMap(inspected.path("example").path("arguments").toString());
+            var example = client.callTool(new McpSchema.CallToolRequest("query_metric", exampleArgs));
+            assertThat(example.isError()).as("the example from inspect_metric is executable: %s", example.content()).isFalse();
+            assertThat(select(example).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(example).path("rows").toString()).isEqualTo("[[\"NORTH\",3]]");
+
+            assertThat(inspected.path("groupable_dimensions").toString()).isEqualTo("[\"plant\"]");
+            assertThat(inspected.path("filterable_fields").toString()).contains("plant", "outcome", "start_time", "end_time");
+            assertToolError(query(client, GROUP_METRIC, List.of("outcome"), Map.of()), "Dimensions are not allowed", "outcome");
+            assertToolError(query(client, GROUP_METRIC, List.of("retired_group"), Map.of()), "No structured table/column mapping");
+
+            var filtered = client.callTool(new McpSchema.CallToolRequest("query_metric",
+                Map.of("metric", GROUP_METRIC, "arguments", Map.of("outcome", "PASS"))));
+            assertThat(filtered.isError()).isFalse();
+            assertThat(select(filtered).path("columns").toString()).isEqualTo("[\"metric_value\"]");
+            assertThat(select(filtered).path("rows").toString()).isEqualTo("[[2]]");
+
+            var empty = query(client, GROUP_METRIC, List.of("plant"), Map.of("outcome", "NOT_OBSERVED"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+
+            assertThat(inspected.path("available_grains").isArray()).isTrue();
+            assertThat(inspected.path("available_grains").size()).isZero();
+            var noH2Trend = client.callTool(new McpSchema.CallToolRequest("query_metric", Map.of("metric", GROUP_METRIC,
+                "time_grain", "day", "arguments", Map.of("start_time", "2026-05-01", "end_time", "2026-06-01"))));
+            assertToolError(noH2Trend, "time_grain is only supported for MySQL data sources");
+        }
+    }
+
+    @Test
+    void sdkResultDimensionsMatchColumnsForRepeatedGroupingAndHalfOpenDates() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            Map<String, Object> dates = Map.of("start_time", "2026-05-07", "end_time", "2026-06-01");
+            var doubled = query(client, List.of("plant", "plant"), dates);
+            assertThat(doubled.isError()).isFalse();
+            var select = select(doubled);
+            assertThat(select.path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select.path("rows").toString()).isEqualTo("[[\"NORTH\",1]]");
+
+            var result = JsonUtils.parseJson(JsonUtils.toJson(doubled.structuredContent()));
+            assertThat(result.path("dimensions").toString()).isEqualTo("[\"plant\"]");
+            assertThat(result.path("parameters").path("dimensions").toString()).isEqualTo("[\"plant\"]");
+
+            var canonical = query(client, List.of("plant"), dates);
+            assertThat(canonical.isError()).isFalse();
+            assertThat(select(canonical)).isEqualTo(select);
+        }
+    }
+
+    @Test
+    void sdkDistinguishesDeclaredMetricGrainFromActualTimeBucketing() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            assertThat(inspected.path("metric").path("grain").asText()).isEqualTo("day");
+            assertThat(inspected.path("available_grains").size()).isZero();
+            assertThat(inspected.path("example").path("arguments").has("time_grain")).isFalse();
+
+            Map<String, Object> may = Map.of("start_time", "2026-05-01", "end_time", "2026-06-01");
+            var aggregate = client.callTool(new McpSchema.CallToolRequest("query_metric",
+                Map.of("metric", METRIC, "arguments", may)));
+            assertThat(aggregate.isError()).isFalse();
+            var result = JsonUtils.parseJson(JsonUtils.toJson(aggregate.structuredContent()));
+            assertThat(result.path("metric").path("grain").asText()).isEqualTo("day");
+            assertThat(select(aggregate).path("columns").toString()).isEqualTo("[\"metric_value\"]");
+            assertThat(select(aggregate).path("rows").toString()).isEqualTo("[[2]]");
+            assertThat(result.path("time_grain").isNull()).as("the aggregate has explicitly no applied time bucket").isTrue();
+            assertThat(aggregate.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+                text -> assertThat(JsonUtils.parseJson(text.text()).path("time_grain").isNull()).isTrue());
+
+            Map<String, Object> july = Map.of("start_time", "2026-07-01", "end_time", "2026-08-01");
+            var empty = query(client, List.of("plant"), july);
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(empty.structuredContent())).path("time_grain").isNull()).isTrue();
+
+            var unsupported = client.callTool(new McpSchema.CallToolRequest("query_metric",
+                Map.of("metric", METRIC, "time_grain", "day", "arguments", may)));
+            assertToolError(unsupported, "time_grain is only supported for MySQL data sources");
+            assertThat(unsupported.meta()).containsEntry("datagroup/errorCode", "PARAM_INVALID");
+            assertThat(unsupported.structuredContent()).isNull();
+        }
+    }
+
+    @Test
+    void sdkRejectsAmbiguousMeasureColumnsButKeepsFilteringAndRetrying() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var attempted = query(client, LABEL_METRIC, List.of("metric_value"), Map.of("metric_value", "PASS"));
+            assertThat(attempted.isError()).as("ambiguous result must be rejected; labels and rows were %s",
+                attempted.isError() ? "" : select(attempted)).isTrue();
+            assertToolError(attempted, "conflicts with a metric output column", "metric_value",
+                "omit it from dimensions", "filter");
+            assertThat(attempted.meta()).containsEntry("datagroup/errorCode", "PARAM_INVALID");
+            assertThat(attempted.structuredContent()).isNull();
+
+            var upperCase = query(client, LABEL_METRIC, List.of("METRIC_VALUE"), Map.of());
+            assertToolError(upperCase, "conflicts with a metric output column", "METRIC_VALUE");
+
+            var emptyWithAmbiguousLabels = query(client, LABEL_METRIC, List.of("metric_value"),
+                Map.of("metric_value", "NOT_OBSERVED"));
+            assertToolError(emptyWithAmbiguousLabels, "conflicts with a metric output column");
+
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", LABEL_METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            assertThat(inspected.path("groupable_dimensions").toString()).isEqualTo("[\"plant\",\"bucket_start\"]");
+            assertThat(inspected.path("filterable_fields").toString()).contains("metric_value", "METRIC_VALUE");
+            assertThat(inspected.path("example").path("arguments").path("dimensions").toString()).isEqualTo("[\"plant\"]");
+
+            var retried = client.callTool(new McpSchema.CallToolRequest("query_metric", Map.of("metric", LABEL_METRIC,
+                "dimensions", List.of("plant"), "arguments", Map.of("metric_value", "PASS"),
+                "order_by", Map.of("field", "metric_value", "direction", "desc"))));
+            assertThat(retried.isError()).isFalse();
+            assertThat(select(retried).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(retried).path("rows").toString()).isEqualTo("[[\"NORTH\",2]]");
+
+            var empty = query(client, LABEL_METRIC, List.of("plant"), Map.of("metric_value", "NOT_OBSERVED"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+
+            var ordinaryBucketName = query(client, LABEL_METRIC, List.of("bucket_start"), Map.of("metric_value", "PASS"));
+            assertThat(ordinaryBucketName.isError()).isFalse();
+            assertThat(select(ordinaryBucketName).path("columns").toString()).isEqualTo("[\"bucket_start\",\"metric_value\"]");
+            assertThat(select(ordinaryBucketName).path("rows").size()).isEqualTo(2);
+        }
+    }
+
+    @Test
+    void sdkRejectsCaseFoldedGroupingLabelsWithoutLosingEitherFilter() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", CASE_METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            assertThat(inspected.path("groupable_dimensions").toString()).isEqualTo("[\"state\",\"State\"]");
+            assertThat(inspected.path("filterable_fields").toString()).contains("\"state\"", "\"State\"");
+
+            var exampleArgs = JsonUtils.toMap(inspected.path("example").path("arguments").toString());
+            var example = client.callTool(new McpSchema.CallToolRequest("query_metric", exampleArgs));
+            assertThat(example.isError()).isFalse();
+            assertThat(select(example).path("columns").toString()).isEqualTo("[\"state\",\"metric_value\"]");
+
+            Map<String, Object> filters = Map.of("state", "PASS", "State", "FINAL");
+            var both = query(client, CASE_METRIC, List.of("state", "State"), filters);
+            assertThat(both.isError()).as("case-folded duplicate labels must be rejected; result was %s",
+                both.isError() ? "" : select(both)).isTrue();
+            assertToolError(both, "state", "State", "same output column label", "choose one grouping");
+            assertThat(both.meta()).containsEntry("datagroup/errorCode", "PARAM_INVALID");
+            assertThat(both.structuredContent()).isNull();
+
+            var lower = query(client, CASE_METRIC, List.of("state"), filters);
+            assertThat(lower.isError()).isFalse();
+            assertThat(select(lower).path("columns").toString()).isEqualTo("[\"state\",\"metric_value\"]");
+            assertThat(select(lower).path("rows").toString()).isEqualTo("[[\"PASS\",1]]");
+
+            var upper = query(client, CASE_METRIC, List.of("State"), filters);
+            assertThat(upper.isError()).isFalse();
+            assertThat(select(upper).path("columns").toString()).isEqualTo("[\"state\",\"metric_value\"]");
+            assertThat(select(upper).path("rows").toString()).isEqualTo("[[\"FINAL\",1]]");
+            var result = JsonUtils.parseJson(JsonUtils.toJson(upper.structuredContent()));
+            assertThat(result.path("dimensions").toString()).isEqualTo("[\"State\"]");
+
+            var empty = query(client, CASE_METRIC, List.of("State"), Map.of("state", "NOT_OBSERVED", "State", "FINAL"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"state\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+        }
+    }
+
+    @Test
+    void sdkExplainsOnlyPublishedDefaultsThatActuallyFilteredTheResult() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            assertThat(client.listTools(null).tools()).filteredOn(tool -> tool.name().equals("query_metric"))
+                .singleElement().satisfies(tool -> assertThat(tool.annotations().readOnlyHint()).isTrue());
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", DEFAULT_METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            assertThat(inspected.path("parameters").toString()).contains("outcome", "PASS");
+
+            var omitted = query(client, DEFAULT_METRIC, List.of("plant"), Map.of());
+            assertThat(omitted.isError()).isFalse();
+            assertThat(select(omitted).path("rows").toString()).isEqualTo("[[\"NORTH\",2]]");
+            var payload = JsonUtils.parseJson(JsonUtils.toJson(omitted.structuredContent()));
+            assertThat(payload.path("applied_defaults").toString())
+                .as("the count is narrowed by the published default, which must be explained")
+                .isEqualTo("{\"outcome\":\"PASS\"}");
+            assertThat(omitted.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+                text -> assertThat(JsonUtils.parseJson(text.text()).path("applied_defaults"))
+                    .isEqualTo(payload.path("applied_defaults")));
+
+            var nullArgs = new HashMap<String, Object>();
+            nullArgs.put("outcome", null);
+            var missing = query(client, DEFAULT_METRIC, List.of("plant"), nullArgs);
+            assertThat(missing.isError()).isFalse();
+            assertThat(select(missing)).isEqualTo(select(omitted));
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(missing.structuredContent())).path("applied_defaults"))
+                .isEqualTo(payload.path("applied_defaults"));
+
+            var explicit = query(client, DEFAULT_METRIC, List.of("plant"), Map.of("outcome", "FAIL"));
+            assertThat(explicit.isError()).isFalse();
+            assertThat(select(explicit).path("rows").toString()).isEqualTo("[[\"NORTH\",1]]");
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(explicit.structuredContent())).has("applied_defaults")).isFalse();
+
+            var sameAsDefault = query(client, DEFAULT_METRIC, List.of("plant"), Map.of("outcome", "PASS"));
+            assertThat(sameAsDefault.isError()).isFalse();
+            assertThat(select(sameAsDefault)).isEqualTo(select(omitted));
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(sameAsDefault.structuredContent())).has("applied_defaults")).isFalse();
+
+            var clearFilter = query(client, DEFAULT_METRIC, List.of("plant"), Map.of("outcome", ""));
+            assertThat(clearFilter.isError()).isFalse();
+            assertThat(select(clearFilter).path("rows").toString()).isEqualTo("[[\"NORTH\",3]]");
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(clearFilter.structuredContent())).has("applied_defaults")).isFalse();
+
+            var empty = query(client, DEFAULT_METRIC, List.of("plant"), Map.of("stage", "NOT_OBSERVED"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(empty.structuredContent())).path("applied_defaults"))
+                .isEqualTo(payload.path("applied_defaults"));
+        }
+    }
+
+    @Test
+    void sdkRequiresExplicitWindowParametersEvenWhenInspectionShowsSuggestions() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric",
+                Map.of("metric", REQUIRED_WINDOW_METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            var start = inspected.path("parameters").path(0);
+            assertThat(start.path("name").asText()).isEqualTo("start_time");
+            assertThat(start.path("required").asBoolean()).isTrue();
+            assertThat(start.path("default_value").asText()).isEqualTo("2026-05-07");
+
+            var missingStart = query(client, REQUIRED_WINDOW_METRIC, List.of("plant"), Map.of("end_time", "2026-06-01"));
+            assertThat(missingStart.isError()).as("a required start must not be filled silently; returned result was %s",
+                missingStart.isError() ? "" : select(missingStart)).isTrue();
+            assertToolError(missingStart, "Missing required parameter: start_time", "Accepted arguments");
+            assertThat(missingStart.meta()).containsEntry("datagroup/errorCode", "PARAM_MISSING");
+            assertThat(missingStart.structuredContent()).isNull();
+
+            var missingEnd = query(client, REQUIRED_WINDOW_METRIC, List.of("plant"), Map.of("start_time", "2026-05-07"));
+            assertToolError(missingEnd, "Missing required parameter: end_time");
+            var missingBoth = query(client, REQUIRED_WINDOW_METRIC, List.of("plant"), Map.of());
+            assertToolError(missingBoth, "Missing required parameter: start_time");
+
+            var partial = new HashMap<String, Object>();
+            partial.put("start_time", null);
+            partial.put("end_time", "2026-06-01");
+            assertToolError(query(client, REQUIRED_WINDOW_METRIC, List.of("plant"), partial), "Missing required parameter: start_time");
+
+            var exampleArgs = JsonUtils.toMap(inspected.path("example").path("arguments").toString());
+            var retried = client.callTool(new McpSchema.CallToolRequest("query_metric", exampleArgs));
+            assertThat(retried.isError()).isFalse();
+            assertThat(select(retried).path("rows").toString()).isEqualTo("[[\"NORTH\",1]]");
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(retried.structuredContent())).has("applied_defaults")).isFalse();
+
+            var alternate = query(client, REQUIRED_WINDOW_METRIC, List.of("plant"),
+                Map.of("start_time", "2026-05-01", "end_time", "2026-06-01"));
+            assertThat(alternate.isError()).isFalse();
+            assertThat(select(alternate).path("rows").toString()).isEqualTo("[[\"NORTH\",2]]");
+            var empty = query(client, REQUIRED_WINDOW_METRIC, List.of("plant"),
+                Map.of("start_time", "2026-04-01", "end_time", "2026-05-01"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+        }
+    }
+
+    @Test
+    void sdkKeepsDiscoveryAlignedWithThePublishedQueryTool() {
+        var id = asOwner(() -> publishService(DISCOVERY_CODE, McpToolType.SEARCH_METADATA));
+        try (var client = connectMcp(DISCOVERY_CODE)) {
+            assertThat(client.initialize().meta()).containsEntry(
+                "datagroup/publishedService", Map.of("code", DISCOVERY_CODE, "version", 1));
+            assertDiscoveryVersion(client, 1, true);
+            assertRunnableExample(client);
+
+            setQueryEnabled(id, false);
+            assertDiscoveryVersion(client, 1, true);
+            assertRunnableExample(client);
+
+            asOwner(() -> publisher.publish(id, "Publish catalog without query"));
+            assertDiscoveryVersion(client, 2, false);
+            var inspected = inspectDiscoveredMetric(client);
+            assertThat(inspected.path("metric").path("code").asText()).isEqualTo(METRIC);
+            assertThat(inspected.hasNonNull("example")).as(
+                "published catalog must not give a copyable example for an absent query tool: %s",
+                inspected.path("example")).isFalse();
+            for (String searchTool : List.of("search_semantics", "search_tables_and_terms")) {
+                var searched = searchDiscoveredMetric(client, searchTool);
+                assertThat(searched.path("code").asText()).isEqualTo(METRIC);
+                assertThat(searched.hasNonNull("call_example")).isFalse();
+            }
+            assertThatThrownBy(() -> client.callTool(new McpSchema.CallToolRequest("query_metric", Map.of("metric", METRIC))))
+                .isInstanceOf(McpError.class).hasMessageContaining("Unknown tool: query_metric");
+
+            setQueryEnabled(id, true);
+            assertDiscoveryVersion(client, 2, false);
+            assertThat(inspectDiscoveredMetric(client).hasNonNull("example")).isFalse();
+            asOwner(() -> publisher.publish(id, "Restore metric queries to catalog"));
+            assertDiscoveryVersion(client, 3, true);
+            assertRunnableExample(client);
+        }
+    }
+
+    @Test
+    void sdkKeepsCachedDefaultProvenanceAndUsesTheCurrentDayInRepeatedQueries() {
+        var fixture = asOwner(this::publishCacheFixture);
+        var day = new AtomicReference<>("2026-05-01");
+        doAnswer(invocation -> {
+            Map<String, Object> resolved = new HashMap<>();
+            var original = (Map<?, ?>) invocation.callRealMethod();
+            original.forEach((key, value) -> resolved.put(String.valueOf(key), value));
+            resolved.put("_date", day.get());
+            return resolved;
+        }).when(systemVariables).resolve();
+
+        try (var client = connectMcp(CACHE_CODE)) {
+            assertThat(client.initialize().meta()).containsEntry(
+                "datagroup/publishedService", Map.of("code", CACHE_CODE, "version", 1));
+            Map<String, Object> explicit = Map.of("outcome", "PASS");
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), Map.of()), "PASS", 2);
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), explicit), null, 2);
+            var hits = resultCache.stats().get("metricRealtime").hitCount();
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), explicit), null, 2);
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), Map.of()), "PASS", 2);
+            assertThat(resultCache.stats().get("metricRealtime").hitCount()).isGreaterThanOrEqualTo(hits + 2);
+
+            asOwner(() -> {
+                var patch = new Metric();
+                patch.setDimensionMappings(null);
+                patch.setAllowedDimensions(null);
+                patch.setParameters(List.of(new MetricParameter("outcome", "String", false, "FAIL", "Inspection outcome")));
+                return metrics.updateMetric(fixture.metricId(), patch);
+            });
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), Map.of()), "PASS", 2);
+            asOwner(() -> publisher.publish(fixture.serviceId(), "Publish the revised outcome default"));
+            assertThat(client.listTools(null).meta()).containsEntry(
+                "datagroup/publishedService", Map.of("code", CACHE_CODE, "version", 2));
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), Map.of()), "FAIL", 1);
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), explicit), null, 2);
+            assertDefaultResult(query(client, CACHE_METRIC, List.of("plant"), Map.of()), "FAIL", 1);
+
+            var empty = query(client, CACHE_METRIC, List.of("plant"), Map.of("outcome", "NOT_OBSERVED"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("rows").size()).isZero();
+            assertThat(select(query(client, CACHE_METRIC, List.of("plant"), Map.of("outcome", "NOT_OBSERVED"))))
+                .isEqualTo(select(empty));
+
+            Map<String, Object> window = Map.of("start_time", "2026-05-01", "end_time", "2026-06-01");
+            var current = query(client, CLOCK_METRIC, List.of(), window);
+            assertThat(current.isError()).isFalse();
+            assertThat(select(current).path("rows").path(0).path(0).asInt()).isEqualTo(1);
+            day.set("2026-05-02");
+            var next = query(client, CLOCK_METRIC, List.of(), window);
+            assertThat(next.isError()).isFalse();
+            assertThat(select(next).path("rows").path(0).path(0).asInt())
+                .as("same explicit request now uses the next day without a data change or republish").isZero();
+        }
+    }
+
+    private static void assertDefaultResult(McpSchema.CallToolResult response, String expectedDefault, int count) {
+        assertThat(response.isError()).isFalse();
+        var result = JsonUtils.parseJson(JsonUtils.toJson(response.structuredContent()));
+        if (expectedDefault == null) {
+            assertThat(result.has("applied_defaults")).isFalse();
+        } else {
+            assertThat(result.path("applied_defaults").path("outcome").asText()).isEqualTo(expectedDefault);
+        }
+        var rows = select(response).path("rows");
+        assertThat(rows.size()).isEqualTo(1);
+        assertThat(rows.path(0).path(0).asText()).isEqualTo("NORTH");
+        assertThat(rows.path(0).path(1).asInt()).isEqualTo(count);
+    }
+
+    private CacheFixture publishCacheFixture() {
+        var metric = new Metric();
+        metric.setName("Inspections with an outcome default");
+        metric.setCode(CACHE_METRIC);
+        metric.setFactSchema("factory");
+        metric.setFactTableName("inspections");
+        metric.setPermissionDimension("plant");
+        metric.setAllowedDimensions(List.of("plant"));
+        metric.setTimeField("completed_on");
+        metric.setDimensionMappings(List.of(
+            new MetricDimension("plant", "factory", "inspections", "plant_code", "Plant"),
+            new MetricDimension("outcome", "factory", "inspections", "outcome_code", "Inspection outcome")));
+        metric.setMeasureExpression("COUNT(*)");
+        metric.setParameters(List.of(new MetricParameter("outcome", "String", false, "PASS", "Inspection outcome")));
+        var defaultId = metrics.createMetric(SUBJECT, metric).getId();
+
+        var clockMetric = new Metric();
+        clockMetric.setCode(CLOCK_METRIC);
+        clockMetric.setName("Inspections on the current day");
+        clockMetric.setSqlTemplate("""
+            SELECT COUNT(*) AS inspection_count FROM factory.inspections
+            WHERE completed_on >= CAST({{start_time}} AS DATE)
+              AND completed_on < CAST({{end_time}} AS DATE)
+              AND completed_on = CAST({{_date}} AS DATE)
+            """);
+        clockMetric.setParameters(List.of(
+            new MetricParameter("start_time", "String", true, null, "Window start"),
+            new MetricParameter("end_time", "String", true, null, "Exclusive end")));
+        metrics.createMetric(SUBJECT, clockMetric);
+        return new CacheFixture(publishService(CACHE_CODE), defaultId);
+    }
+
+    private record CacheFixture(String serviceId, String metricId) {}
+
+    private void setQueryEnabled(String id, boolean enabled) {
+        asOwner(() -> {
+            tools.updatePrebuiltTool(id, McpToolType.QUERY_METRIC, null, enabled);
+            return null;
+        });
+    }
+
+    private void assertDiscoveryVersion(McpSyncClient client, int version, boolean queryEnabled) {
+        var list = client.listTools(null);
+        assertThat(list.meta()).containsEntry("datagroup/publishedService", Map.of("code", DISCOVERY_CODE, "version", version));
+        assertThat(list.tools()).extracting(McpSchema.Tool::name).contains("inspect_metric", "search_semantics", "search_tables_and_terms");
+        assertThat(list.tools().stream().anyMatch(tool -> tool.name().equals("query_metric"))).isEqualTo(queryEnabled);
+    }
+
+    private void assertRunnableExample(McpSyncClient client) {
+        var example = inspectDiscoveredMetric(client).path("example");
+        assertThat(example.path("tool").asText()).isEqualTo("query_metric");
+        var called = client.callTool(new McpSchema.CallToolRequest("query_metric", JsonUtils.toMap(example.path("arguments").toString())));
+        assertThat(called.isError()).isFalse();
+        assertThat(select(called).path("rows").toString()).isEqualTo("[[\"NORTH\",3]]");
+        for (String searchTool : List.of("search_semantics", "search_tables_and_terms")) {
+            assertThat(searchDiscoveredMetric(client, searchTool).hasNonNull("call_example")).isTrue();
+        }
+    }
+
+    private static tools.jackson.databind.JsonNode inspectDiscoveredMetric(McpSyncClient client) {
+        var response = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", METRIC)));
+        assertThat(response.isError()).isFalse();
+        return JsonUtils.parseJson(JsonUtils.toJson(response.structuredContent()));
+    }
+
+    private static tools.jackson.databind.JsonNode searchDiscoveredMetric(McpSyncClient client, String searchTool) {
+        var response = client.callTool(new McpSchema.CallToolRequest(searchTool, Map.of("keywords", List.of(METRIC))));
+        assertThat(response.isError()).isFalse();
+        return JsonUtils.parseJson(JsonUtils.toJson(response.structuredContent())).path("metrics").path(0);
+    }
+
+    private <T> T asOwner(Supplier<T> action) {
+        RequestContext.setUser(actor);
+        try {
+            return action.get();
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    private McpSyncClient connectMcp() {
+        return connectMcp(CODE);
+    }
+
+    private McpSyncClient connectMcp(String code) {
+        var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
+            .endpoint("/" + code + "/mcp").openConnectionOnStartup(false)
+            .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + apiKey)).build();
+        return McpClient.sync(transport).initializationTimeout(Duration.ofSeconds(60))
+            .requestTimeout(Duration.ofSeconds(60)).build();
+    }
+
+    private static McpSchema.CallToolResult query(McpSyncClient client, List<String> dimensions, Map<String, Object> arguments) {
+        return query(client, METRIC, dimensions, arguments);
+    }
+
+    private static McpSchema.CallToolResult query(McpSyncClient client, String metric, List<String> dimensions, Map<String, Object> arguments) {
+        return client.callTool(new McpSchema.CallToolRequest("query_metric",
+            Map.of("metric", metric, "dimensions", dimensions, "arguments", arguments)));
+    }
+
+    private static void assertToolError(McpSchema.CallToolResult result, String... expectedFragments) {
+        assertThat(result.isError()).isTrue();
+        assertThat(result.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+            text -> assertThat(text.text()).contains(expectedFragments));
+    }
+
+    private static tools.jackson.databind.JsonNode select(McpSchema.CallToolResult result) {
+        return JsonUtils.parseJson(JsonUtils.toJson(result.structuredContent())).path("execution").path("results").path(0);
+    }
+
+    private void prepareReadOnlySource() throws Exception {
+        try (var connection = DriverManager.getConnection(DATA_URL + ";DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+             var sql = connection.createStatement()) {
+            sql.execute("create schema factory");
+            sql.execute("create table factory.inspections (id integer primary key, plant_code varchar(12) not null, completed_on date not null, outcome_code varchar(12) not null, review_stage varchar(12) not null)");
+            sql.execute("insert into factory.inspections values (1, 'NORTH', DATE '2026-05-01', 'PASS', 'FINAL'), (2, 'NORTH', DATE '2026-05-07', 'FAIL', 'FINAL'), (3, 'NORTH', DATE '2026-06-01', 'PASS', 'PILOT'), (4, 'SOUTH', DATE '2026-05-07', 'PASS', 'FINAL')");
+            sql.execute("create user fixture_reader password ''");
+            sql.execute("grant select on factory.inspections to fixture_reader");
+        }
+    }
+
+    private void prepareMetadata(String owner) {
+        jdbc.update("""
+            insert into data_source (id, name, jdbc_url, type, user_name, default_schema, created_by, created_at, updated_at)
+            values (?, 'Synthetic inspections', ?, 'UNKNOWN', ?, 'factory', ?, current_timestamp, current_timestamp)
+            """, SOURCE, EXISTING_DATA_URL, READER, owner);
+        jdbc.update("""
+            insert into subject (id, datasource_id, name, created_by, created_at, updated_at)
+            values (?, ?, 'Quality fixture', ?, current_timestamp, current_timestamp)
+            """, SUBJECT, SOURCE, owner);
+        jdbc.update("""
+            insert into table_info (id, data_source_id, table_schema, name, created_at, updated_at)
+            values ('metric-input-inspections', ?, 'factory', 'inspections', current_timestamp, current_timestamp)
+            """, SOURCE);
+        jdbc.update("""
+            insert into subject_table (id, subject_id, table_id, created_at, updated_at)
+            values ('metric-input-link', ?, 'metric-input-inspections', current_timestamp, current_timestamp)
+            """, SUBJECT);
+        jdbc.update("""
+            insert into column_info (id, table_id, name, column_type, created_at, updated_at)
+            values ('metric-input-plant-col', 'metric-input-inspections', 'plant_code', 'VARCHAR', current_timestamp, current_timestamp),
+                   ('metric-input-time-col', 'metric-input-inspections', 'completed_on', 'DATE', current_timestamp, current_timestamp),
+                   ('metric-input-outcome-col', 'metric-input-inspections', 'outcome_code', 'VARCHAR', current_timestamp, current_timestamp),
+                   ('metric-input-review-col', 'metric-input-inspections', 'review_stage', 'VARCHAR', current_timestamp, current_timestamp)
+            """);
+        jdbc.update("""
+            insert into user_data_grant (id, user_id, grant_key, grant_value, data_source_id, created_at, updated_at)
+            values ('metric-input-north-plant', ?, 'plant', 'NORTH', ?, current_timestamp, current_timestamp)
+            """, owner, SOURCE);
+    }
+
+    private void publishFixture(User actor) {
+        RequestContext.setUser(actor);
+        try {
+            var metric = new Metric();
+            metric.setName("Inspections");
+            metric.setDescription("Number of completed quality inspections");
+            metric.setCode(METRIC);
+            metric.setFactSchema("factory");
+            metric.setFactTableName("inspections");
+            metric.setMeasureExpression("COUNT(*)");
+            metric.setTimeField("completed_on");
+            metric.setGrain("day");
+            metric.setPermissionDimension("plant");
+            metric.setAllowedDimensions(List.of("plant"));
+            var plant = new MetricDimension();
+            plant.setName("plant");
+            plant.setTableName("inspections");
+            plant.setColumn("plant_code");
+            var outcome = new MetricDimension("outcome", "factory", "inspections", "outcome_code", "Inspection outcome");
+            metric.setDimensionMappings(List.of(plant, outcome));
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode(GROUP_METRIC);
+            metric.setName("Inspections with a retired grouping");
+            metric.setAllowedDimensions(List.of("retired_group", "plant"));
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode(LABEL_METRIC);
+            metric.setName("Inspections with legacy grouping labels");
+            metric.setAllowedDimensions(List.of("metric_value", "METRIC_VALUE", "plant", "bucket_start"));
+            metric.setDimensionMappings(List.of(plant,
+                new MetricDimension("metric_value", "factory", "inspections", "outcome_code", "Outcome category"),
+                new MetricDimension("METRIC_VALUE", "factory", "inspections", "outcome_code", "Alternative outcome name"),
+                new MetricDimension("bucket_start", "factory", "inspections", "completed_on", "Completion date")));
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode(CASE_METRIC);
+            metric.setName("Inspections by outcome or review stage");
+            metric.setAllowedDimensions(List.of("state", "State"));
+            metric.setDimensionMappings(List.of(plant,
+                new MetricDimension("state", "factory", "inspections", "outcome_code", "Inspection outcome"),
+                new MetricDimension("State", "factory", "inspections", "review_stage", "Review stage")));
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode(DEFAULT_METRIC);
+            metric.setName("Inspections with a published outcome default");
+            metric.setAllowedDimensions(List.of("plant"));
+            metric.setDimensionMappings(List.of(plant, outcome,
+                new MetricDimension("stage", "factory", "inspections", "review_stage", "Review stage")));
+            metric.setParameters(List.of(
+                new MetricParameter("outcome", "String", false, "PASS", "Inspection outcome"),
+                new MetricParameter("plant", "String", false, "SOUTH", "Plant"),
+                new MetricParameter("unused", "String", false, "NOT_APPLIED", "Unused parameter")));
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode(REQUIRED_WINDOW_METRIC);
+            metric.setName("Inspections within an explicitly requested window");
+            metric.setParameters(List.of(
+                new MetricParameter("start_time", "DateTime", true, "2026-05-07", "Window start"),
+                new MetricParameter("end_time", "DateTime", true, "2026-06-01", "Exclusive window end")));
+            metrics.createMetric(SUBJECT, metric);
+
+            publishService(CODE);
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    private String publishService(String code, McpToolType... additionalTools) {
+        var service = new McpService();
+        service.setCode(code);
+        service.setName("Published inspection metrics");
+        service.setCreatedBy(actor.getId());
+        var scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.SUBJECT);
+        scope.setReferenceId(SUBJECT);
+        String id = services.createMcpService(service, List.of(scope));
+        for (McpToolType tool : additionalTools) {
+            tools.updatePrebuiltTool(id, tool, null, true);
+        }
+        assertThat(publisher.publish(id, "Synthetic first release").getVersionNumber()).isEqualTo(1);
+        return id;
+    }
+}

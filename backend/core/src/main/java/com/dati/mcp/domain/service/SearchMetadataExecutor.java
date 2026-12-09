@@ -1,5 +1,8 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.datasource.domain.model.ColumnDef;
+import com.dati.datasource.domain.model.DataSourceDef;
+import com.dati.datasource.domain.model.TableDef;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.db.analysis.TableRef;
@@ -8,11 +11,10 @@ import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.param.SearchMetadataArgs;
-import com.dati.datasource.domain.model.DataSourceDef;
-import com.dati.datasource.domain.model.TableDef;
 import com.dati.mcp.server.pojo.SearchHit;
 import com.dati.mcp.server.pojo.SemanticCatalog;
 import com.dati.mcp.server.pojo.ToolTestData;
+import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.domain.model.TermDef;
 import com.dati.semantic.domain.service.SemanticSearchService;
 import com.dati.semantic.domain.service.SemanticSearchService.SearchResult;
@@ -26,11 +28,14 @@ public class SearchMetadataExecutor implements ToolExecutor {
 
     private final SemanticSearchService semanticSearchService;
     private final TableInfoDAO tableInfoDAO;
+    private final RowPolicyService rowPolicyService;
 
     public SearchMetadataExecutor(SemanticSearchService semanticSearchService,
-                                  TableInfoDAO tableInfoDAO) {
+                                  TableInfoDAO tableInfoDAO,
+                                  RowPolicyService rowPolicyService) {
         this.semanticSearchService = semanticSearchService;
         this.tableInfoDAO = tableInfoDAO;
+        this.rowPolicyService = rowPolicyService;
     }
 
     @Override
@@ -69,6 +74,7 @@ public class SearchMetadataExecutor implements ToolExecutor {
                         g.tables().stream()
                                 .map(tm -> new TableDef(tm.tableName(), tm.schema(),
                                         tm.description(), tm.aliases(), tm.columns()))
+                                .map(table -> hideSamples(g.dataSourceId(), g.defaultSchema(), table))
                                 .toList()))
                 .toList();
 
@@ -81,9 +87,10 @@ public class SearchMetadataExecutor implements ToolExecutor {
                 .filter(relation -> TableRelationSearch.relevant(relation, keywords, dataSources))
                 .toList();
 
-        List<SemanticCatalog.SemanticMetric> metrics = SemanticMetricSearch.search(ctx.metrics(), keywords, 10);
+        List<SemanticCatalog.SemanticMetric> metrics = SemanticMetricSearch.search(ctx.metrics(), keywords, 10, ctx.metricQueryAvailable());
         return new SearchHit(keywords, metrics, relations, terms, dataSources);
     }
+
     private List<String> searchableTableIds(List<McpServiceDataScope> scopeItems) {
         Set<String> tableIds = new java.util.LinkedHashSet<>();
         for (String dsId : McpScopeResolution.resolvedDataSourceIds(scopeItems)) {
@@ -104,4 +111,17 @@ public class SearchMetadataExecutor implements ToolExecutor {
         return List.copyOf(tableIds);
     }
 
+    private TableDef hideSamples(String dataSourceId, String defaultSchema, TableDef definition) {
+        String schema = definition.schema() != null ? definition.schema() : defaultSchema;
+        if (!rowPolicyService.hasEnabledPolicy(dataSourceId, schema, definition.table())) {
+            return definition;
+        }
+        List<ColumnDef> columns = definition.columns() == null ? null
+                : definition.columns().stream()
+                        .map(column -> new ColumnDef(column.name(), column.type(), column.comment(),
+                                column.aliases(), List.of()))
+                        .toList();
+        return new TableDef(definition.table(), definition.schema(), definition.description(),
+                definition.aliases(), columns);
+    }
 }

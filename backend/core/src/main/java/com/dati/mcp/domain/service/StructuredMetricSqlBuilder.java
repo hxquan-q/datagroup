@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.domain.model.McpResolvedTable;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 final class StructuredMetricSqlBuilder {
@@ -79,7 +81,7 @@ final class StructuredMetricSqlBuilder {
 
     static boolean hasTimeWindow(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
         return metric.timeField() != null && !metric.timeField().isBlank() && !hasWindowConflict(metric)
-            && (hasBound(arguments.get(START_TIME)) || hasBound(arguments.get(END_TIME)));
+            && (arguments.get(START_TIME) != null || arguments.get(END_TIME) != null);
     }
 
     static void applyTimeWindow(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Map<String, Object> arguments,
@@ -94,17 +96,13 @@ final class StructuredMetricSqlBuilder {
         Map<String, Object> supplied = trend ? query.arguments() : arguments;
         Object startValue = supplied.get(START_TIME);
         Object endValue = supplied.get(END_TIME);
-        LocalDateTime start = trend || hasBound(startValue) ? windowBound(startValue, START_TIME, zone, timestamp) : null;
-        LocalDateTime end = trend || hasBound(endValue) ? windowBound(endValue, END_TIME, zone, timestamp) : null;
+        LocalDateTime start = trend || startValue != null ? windowBound(startValue, START_TIME, zone, timestamp) : null;
+        LocalDateTime end = trend || endValue != null ? windowBound(endValue, END_TIME, zone, timestamp) : null;
         if (start != null && end != null && !start.isBefore(end)) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID, "start_time must be before end_time");
         }
         if (start != null) arguments.put(START_TIME, timestamp ? epochSeconds(start) : start);
         if (end != null) arguments.put(END_TIME, timestamp ? epochSeconds(end) : end);
-    }
-
-    private static boolean hasBound(Object value) {
-        return value != null && !(value instanceof String text && text.isEmpty());
     }
 
     private static BigDecimal epochSeconds(LocalDateTime utc) {
@@ -148,7 +146,7 @@ final class StructuredMetricSqlBuilder {
     }
 
     private static LocalDateTime windowBound(Object value, String field, ZoneId zone, boolean timestamp) {
-        if (value == null || value instanceof String blank && blank.isBlank()) {
+        if (value == null) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID, field + " is required; pass start_time (inclusive) "
                 + "and end_time (exclusive), for example 2026-05-01 and 2026-06-01 for May 2026");
         }
@@ -174,10 +172,18 @@ final class StructuredMetricSqlBuilder {
         }
     }
 
+    static boolean conflictsWithOutputColumn(String dimension, boolean timeBucket) {
+        return VALUE.equalsIgnoreCase(dimension) || (timeBucket && BUCKET.equalsIgnoreCase(dimension));
+    }
+
+    static List<String> projectedDimensions(QueryMetricArgs query) {
+        return query.dimensions().stream().distinct().toList();
+    }
+
     static String build(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Integer rowLimit, boolean timestamp,
                         String timestampZone,
                         List<McpServiceSnapshot.TableRelationDraft> relations, Map<String, Object> arguments) {
-        List<String> requestedDimensions = query.dimensions();
+        List<String> selectedDimensions = projectedDimensions(query);
         String measureExpression = effectiveMeasure(metric);
         for (String expression : new String[]{metric.measureExpression(), metric.numeratorExpression(), metric.denominatorExpression()}) {
             if (expression != null && (expression.contains(";") || expression.contains("--")
@@ -188,7 +194,7 @@ final class StructuredMetricSqlBuilder {
         Map<String, MetricDimension> mappings = dimensionMappings(metric);
 
         Set<String> activeDimensionNames = new LinkedHashSet<>();
-        for (String dimension : requestedDimensions) {
+        for (String dimension : selectedDimensions) {
             MetricDimension mapping = mappings.get(dimension);
             if (mapping == null) {
                 throw new ToolExecuteException(ToolError.PARAM_INVALID,
@@ -229,7 +235,6 @@ final class StructuredMetricSqlBuilder {
             dimensionAliases.put(dimensionName, alias);
         }
 
-        List<String> selectedDimensions = requestedDimensions.stream().distinct().toList();
         List<String> projections = new ArrayList<>();
         List<String> groups = new ArrayList<>();
         if (query.timeGrain() != null) {
@@ -237,11 +242,17 @@ final class StructuredMetricSqlBuilder {
             projections.add(bucket + " AS " + BUCKET);
             groups.add(bucket);
         }
+        Map<String, String> selectedByLabel = new LinkedHashMap<>();
         for (String name : selectedDimensions) {
             validateIdentifier(name, "dimension name");
-            if ((query.timeGrain() != null && BUCKET.equalsIgnoreCase(name))
-                || ((query.timeGrain() != null || query.orderBy() != null) && VALUE.equalsIgnoreCase(name))) {
-                throw new ToolExecuteException(ToolError.PARAM_INVALID, "Dimension name conflicts with a metric output column: " + name);
+            if (conflictsWithOutputColumn(name, query.timeGrain() != null)) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, "Dimension name conflicts with a metric output column: "
+                    + name + "; omit it from dimensions. To narrow rows, use it as a filter in arguments.");
+            }
+            String previousName = selectedByLabel.putIfAbsent(name.toLowerCase(Locale.ROOT), name);
+            if (previousName != null) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, previousName + " and " + name
+                    + " can produce the same output column label; choose one grouping. Both remain available as filters in arguments.");
             }
             String column = dimensionAliases.get(name) + "." + mappings.get(name).getColumn();
             projections.add(column + " AS " + name);
@@ -352,6 +363,24 @@ final class StructuredMetricSqlBuilder {
             return "(1.0 * (" + metric.numeratorExpression() + ")) / NULLIF((" + metric.denominatorExpression() + "), 0)";
         }
         return metric.measureExpression();
+    }
+
+    static Optional<InspectMetricExecutor.PermissionBinding> resolvePermissionBinding(McpServiceSnapshot.MetricDraft metric,
+                                                                                      List<McpServiceSnapshot.TableRelationDraft> relations) {
+        String name = metric.permissionDimension();
+        if (!isStructured(metric) || !isIdentifier(name) || !isIdentifier(metric.factTableName())) return Optional.empty();
+        var mapping = dimensionMappings(metric).get(name);
+        if (mapping == null || !isIdentifier(mapping.getTableName()) || !isIdentifier(mapping.getColumn())) {
+            return Optional.empty();
+        }
+        Endpoint fact = new Endpoint(metric.dataSourceId(), metric.factSchema(), metric.factTableName());
+        Endpoint dimension = dimensionEndpoint(metric, mapping);
+        if ((fact.schema() != null && !fact.schema().isBlank() && !isIdentifier(fact.schema()))
+            || (dimension.schema() != null && !dimension.schema().isBlank() && !isIdentifier(dimension.schema()))
+            || (!fact.matches(dimension) && resolveJoin(metric, fact, dimension, name, relations).rejection() != null)) {
+            return Optional.empty();
+        }
+        return Optional.of(new InspectMetricExecutor.PermissionBinding(fact.table(), dimension.table(), mapping.getColumn()));
     }
 
     static JoinPlan inspectJoins(McpServiceSnapshot.MetricDraft metric, List<McpServiceSnapshot.TableRelationDraft> relations) {
@@ -472,6 +501,10 @@ final class StructuredMetricSqlBuilder {
     }
 
     private record Endpoint(String dataSourceId, String schema, String tableName) {
+        McpResolvedTable table() {
+            return new McpResolvedTable(dataSourceId, schema, tableName);
+        }
+
         String key() {
             return lower(schema) + "|" + lower(tableName);
         }

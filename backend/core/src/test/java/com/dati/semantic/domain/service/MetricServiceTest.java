@@ -15,6 +15,7 @@ import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.ValidationCaseDAO;
 import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectPO;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -23,7 +24,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
+import java.sql.SQLException;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -133,6 +136,24 @@ class MetricServiceTest {
         assertThatThrownBy(() -> metricService.createMetric("subject-1", validMetric()))
             .isInstanceOf(DatiException.class)
             .extracting("errorCode").isEqualTo(ErrorCode.SM_METRIC_CODE_EXISTS);
+    }
+
+    @Test
+    void createTranslatesOnlyTheMetricSubjectCodeConstraint() {
+        var codeConflict = new DataIntegrityViolationException("duplicate metric",
+            new ConstraintViolationException("duplicate", new SQLException("unique constraint", "23505"),
+                "PUBLIC.UK_METRIC_SUBJECT_CODE_INDEX_4"));
+        var unrelated = new DataIntegrityViolationException("invalid metric",
+            new ConstraintViolationException("different constraint", new SQLException("foreign key", "23503"),
+                "fk_metric_related_row"));
+        when(metricDAO.saveAndFlush(any(MetricPO.class))).thenThrow(codeConflict, unrelated);
+
+        assertThatThrownBy(() -> metricService.createMetric("subject-1", validMetric()))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_METRIC_CODE_EXISTS));
+        assertThatThrownBy(() -> metricService.createMetric("subject-1", validMetric()))
+            .isSameAs(unrelated);
+        org.mockito.Mockito.verifyNoInteractions(search);
     }
 
     @Test

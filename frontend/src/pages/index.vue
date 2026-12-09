@@ -445,7 +445,6 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
 .attention-more {
   align-self: flex-start;
-  margin-top: 8px;
   padding: 0;
   border: 0;
   background: none;
