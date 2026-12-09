@@ -27,11 +27,23 @@ export function revokeAcl(
   );
 }
 
-/** Checks the EDIT-gated ACL route without downloading a subject's grant list. */
-export function canManageSubject(id: string, signal: AbortSignal): Promise<boolean> {
-  return http.head<unknown, boolean>(`/v1/acls/SUBJECT/${encodeURIComponent(id)}`, {
+/** Checks the EDIT-gated ACL route without downloading the resource's grant list. */
+function canManage(
+  type: "SUBJECT" | "MCP_SERVICE",
+  id: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  return http.head<unknown, boolean>(`/v1/acls/${type}/${encodeURIComponent(id)}`, {
     signal,
     transformResponse: (_body, headers, status) =>
       status === 200 && /^application\/json(?:\s*;|$)/i.test(String(headers.get("content-type"))),
   });
+}
+
+export function canManageSubject(id: string, signal: AbortSignal) {
+  return canManage("SUBJECT", id, signal);
+}
+
+export function canManageMcpService(id: string, signal: AbortSignal) {
+  return canManage("MCP_SERVICE", id, signal);
 }
