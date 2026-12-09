@@ -202,13 +202,13 @@ class ValidationCaseServiceTest {
                 assertThat(baseline.getLastStatus()).describedAs(baseline.getLastMessage()).isEqualTo("PASS");
                 assertThat(baseline.getLastEvidence().get("sample_rows"))
                     .isEqualTo(List.of(List.of("A", new java.math.BigDecimal("100.00"))));
-                assertThat(service.publishBlockingMessages(List.of("subject-1"))).isEmpty();
+                assertThat(service.publishValidationIssues(List.of("subject-1"))).isEmpty();
                 sql.execute("INSERT INTO " + dimensionTable + " VALUES (1, 'A')");
                 var doubled = service.runCase("case-1");
                 assertThat(doubled.getLastStatus()).describedAs(doubled.getLastMessage()).isEqualTo("FAIL");
                 assertThat(doubled.getLastEvidence().get("sample_rows"))
                     .isEqualTo(List.of(List.of("A", new java.math.BigDecimal("200.00"))));
-                assertThat(service.publishBlockingMessages(List.of("subject-1"))).hasSize(1);
+                assertThat(service.publishValidationIssues(List.of("subject-1"))).hasSize(1);
             } finally {
                 sql.execute("DROP TABLE IF EXISTS " + factTable + ", " + dimensionTable);
             }
@@ -238,13 +238,15 @@ class ValidationCaseServiceTest {
         var result = service.runCase("case-1");
         assertThat(result.getLastStatus()).describedAs(result.getLastMessage()).isEqualTo("PASS");
         assertThat(result.getLastEvidence()).containsEntry("metric_value", "102").containsEntry("baseline_value", "100");
-        assertThat(service.publishBlockingMessages(List.of("subject-1"))).isEmpty();
+        assertThat(service.publishValidationIssues(List.of("subject-1"))).isEmpty();
         metricDAO.findById("metric-1").orElseThrow().setRevision(2);
-        assertThat(service.publishBlockingMessages(List.of("subject-1")))
+        assertThat(service.publishValidationIssues(List.of("subject-1")))
+            .extracting(ValidationCaseService.PublishValidationIssue::message)
             .containsExactly("close rate regression: metric changed after validation");
         metricDAO.findById("metric-1").orElseThrow().setRevision(1);
         metricDAO.findById("baseline").orElseThrow().setRevision(2);
-        assertThat(service.publishBlockingMessages(List.of("subject-1")))
+        assertThat(service.publishValidationIssues(List.of("subject-1")))
+            .extracting(ValidationCaseService.PublishValidationIssue::message)
             .containsExactly("close rate regression: baseline metric changed after validation");
     }
 
@@ -325,9 +327,10 @@ class ValidationCaseServiceTest {
                 java.util.List.of("metric_value"), java.util.List.of(java.util.List.of(200)), false)), java.util.List.of())));
 
         assertThat(service.runCase("case-1").getLastStatus()).isEqualTo("PASS");
-        assertThat(service.publishBlockingMessages(java.util.List.of("subject-1"))).isEmpty();
+        assertThat(service.publishValidationIssues(java.util.List.of("subject-1"))).isEmpty();
         assertThat(service.runCase("case-1").getLastStatus()).isEqualTo("FAIL");
-        assertThat(service.publishBlockingMessages(java.util.List.of("subject-1")))
+        assertThat(service.publishValidationIssues(java.util.List.of("subject-1")))
+            .extracting(ValidationCaseService.PublishValidationIssue::message)
             .containsExactly("close rate regression: latest validation did not pass");
         org.mockito.Mockito.verify(queryMetricExecutor, org.mockito.Mockito.times(2)).execute(any());
     }
@@ -389,7 +392,7 @@ class ValidationCaseServiceTest {
         item.setLastEvidence(java.util.Map.of("relation_fingerprint", ""));
         when(validationCaseDAO.findBySubjectIdIn(java.util.List.of("subject-1"))).thenReturn(java.util.List.of(item));
 
-        assertThat(service.publishBlockingMessages(java.util.List.of("subject-1"))).isEmpty();
+        assertThat(service.publishValidationIssues(java.util.List.of("subject-1"))).isEmpty();
     }
 
     @Test
@@ -405,7 +408,8 @@ class ValidationCaseServiceTest {
         item.setLastEvidence(java.util.Map.of("relation_fingerprint", "old"));
         when(validationCaseDAO.findBySubjectIdIn(java.util.List.of("subject-1"))).thenReturn(java.util.List.of(item));
 
-        assertThat(service.publishBlockingMessages(java.util.List.of("subject-1")))
+        assertThat(service.publishValidationIssues(java.util.List.of("subject-1")))
+            .extracting(ValidationCaseService.PublishValidationIssue::message)
             .containsExactly("FPY regression: table relations changed after validation");
     }
 
@@ -539,8 +543,11 @@ class ValidationCaseServiceTest {
         doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireDataSource("ds-1", Permission.VIEW);
         for (String status : List.of("PASS", "FAIL")) {
             item.setLastStatus(status);
-            assertThatThrownBy(() -> service.publishBlockingMessages(List.of("subject-1")))
-                .isInstanceOfSatisfying(DatiException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+            assertThat(service.publishValidationIssues(List.of("subject-1"))).singleElement().satisfies(issue -> {
+                assertThat(issue.kind()).isEqualTo(ValidationCaseService.PublishValidationKind.ACCESS_REQUIRED);
+                assertThat(issue.caseId()).isNull();
+                assertThat(issue.message()).isEqualTo("A validation requires access to its metric data source");
+            });
         }
     }
 

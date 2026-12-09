@@ -325,7 +325,9 @@ class SubjectPublishGateTest {
         when(subjectTables.findBySubjectId("subject-1")).thenReturn(List.of(linked));
         when(relations.findBySubjectId("subject-1")).thenReturn(List.of(relation));
         when(metrics.findBySubjectId("subject-1")).thenReturn(List.of(bad));
-        when(validations.publishBlockingMessages(List.of("subject-1"))).thenReturn(List.of("Case did not pass"));
+        when(validations.publishValidationIssues(List.of("subject-1"))).thenReturn(List.of(
+            new ValidationCaseService.PublishValidationIssue("case-1", ValidationCaseService.PublishValidationKind.FAILED,
+                "Case did not pass")));
 
         var report = gate.inspectDraft("subject-1");
 
