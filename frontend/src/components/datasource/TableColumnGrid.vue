@@ -101,7 +101,11 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
     <!-- @vue-generic {TableColumnVO} -->
     <el-table-column prop="name" :label="t('column.columnName')" min-width="180">
       <template #default="{ row }">
-        <ListIdentityCell :label="row.name" @open="emit('openMetadata', row)" />
+        <ListIdentityCell
+          :label="row.name"
+          wrap-label-on-mobile
+          @open="emit('openMetadata', row)"
+        />
       </template>
     </el-table-column>
     <template v-if="section === 'structure'">

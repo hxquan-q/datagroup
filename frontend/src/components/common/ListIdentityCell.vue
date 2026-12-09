@@ -11,6 +11,7 @@ const props = defineProps<{
   label: string;
   identifier?: string;
   copyableLabel?: boolean;
+  wrapLabelOnMobile?: boolean;
   to?: RouteLocationRaw;
   current?: boolean;
   onOpen?: () => void;
@@ -23,7 +24,11 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
 </script>
 
 <template>
-  <div class="identity-cell" @click.stop>
+  <div
+    class="identity-cell"
+    :class="{ 'identity-cell--wrap-mobile': wrapLabelOnMobile }"
+    @click.stop
+  >
     <div class="identity-name">
       <RouterLink
         v-if="to"
@@ -128,5 +133,13 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
   color: var(--ep-text-color-placeholder);
   font-size: 12px;
   line-height: 18px;
+}
+
+@media (width < 768px) {
+  .identity-cell--wrap-mobile .identity-label,
+  .identity-cell--wrap-mobile .identity-label :deep(span) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 }
 </style>
