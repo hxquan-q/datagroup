@@ -186,7 +186,7 @@ class MetricGitopsServiceTest {
     @Test
     @DisplayName("import upserts terms by name")
     void importUpsertsTerms() {
-        when(termDAO.findBySubjectIdAndName("subject-1", "一次通过率")).thenReturn(Optional.empty());
+        when(termDAO.findTop2BySubjectIdAndName("subject-1", "一次通过率")).thenReturn(List.of());
         when(termService.createTerm(any())).thenAnswer(inv -> inv.getArgument(0));
 
         String yaml = "version: 1\nterms:\n  - name: 一次通过率\n    description: FPY\n    aliases: [fpy]\n";
@@ -202,7 +202,7 @@ class MetricGitopsServiceTest {
     void importUpdatesExistingTerm() {
         TermPO existing = new TermPO();
         existing.setId("term-1");
-        when(termDAO.findBySubjectIdAndName("subject-1", "一次通过率")).thenReturn(Optional.of(existing));
+        when(termDAO.findTop2BySubjectIdAndName("subject-1", "一次通过率")).thenReturn(List.of(existing));
         when(termService.updateTerm(eq("term-1"), any())).thenAnswer(inv -> new Term());
 
         String yaml = "version: 1\nterms:\n  - name: 一次通过率\n    description: renamed\n";

@@ -31,8 +31,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Collection;
 import java.util.List;
@@ -154,7 +152,7 @@ public class MetricService {
         validationCaseDAO.deleteByMetricId(id);
         metricDAO.delete(po);
         metricDAO.flush();
-        afterMetricCommit(() -> search.deleteById("metric:" + id));
+        SemanticIndexUpdates.afterCommit(() -> search.deleteById("metric:" + id));
     }
 
     private static boolean isDuplicateSubjectCode(DataIntegrityViolationException error) {
@@ -170,23 +168,7 @@ public class MetricService {
 
     private void indexMetric(MetricPO metric) {
         var document = SemanticDocumentMapper.fromMetric(metric);
-        afterMetricCommit(() -> search.save(document));
-    }
-
-    /** The search index follows the enclosing transaction, including batched imports. */
-    private static void afterMetricCommit(Runnable update) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            update.run();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_COMMITTED) {
-                    update.run();
-                }
-            }
-        });
+        SemanticIndexUpdates.afterCommit(() -> search.save(document));
     }
 
     private String validateConcept(String subjectId, String conceptId) {

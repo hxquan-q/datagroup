@@ -16,7 +16,6 @@ import com.dati.semantic.repository.po.TableRelationPO;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.TableInfoPO;
-import java.util.Optional;
 import com.dati.semantic.repository.dao.MetricDAO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -118,14 +117,12 @@ public class MetricGitopsService {
                 term.setDescription(str(item.get("description")));
                 term.setAliases(item.containsKey("aliases") ? strList(item.get("aliases")) : null);
                 codes.add("term:" + term.getName());
-                Optional<com.dati.semantic.repository.po.TermPO> existingTerm;
-                try {
-                    existingTerm = termDAO.findBySubjectIdAndName(subjectId, term.getName());
-                } catch (RuntimeException e) {
+                var matches = termDAO.findTop2BySubjectIdAndName(subjectId, term.getName());
+                if (matches.size() > 1) {
                     throw new DatiException(ErrorCode.SM_GITOPS_AMBIGUOUS_KEY, term.getName());
                 }
-                if (existingTerm.isPresent()) {
-                    termService.updateTerm(existingTerm.get().getId(), term);
+                if (!matches.isEmpty()) {
+                    termService.updateTerm(matches.getFirst().getId(), term);
                     updated++;
                 } else {
                     term.setSubjectId(subjectId);

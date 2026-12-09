@@ -3,6 +3,7 @@ package com.dati.mcp.domain.service;
 import com.dati.common.JsonUtils;
 import com.dati.base.RequestContext;
 import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.model.param.UpsertTermArgs;
 import com.dati.mcp.repository.dao.McpMetadataAuditLogDAO;
 import com.dati.mcp.repository.po.McpMetadataAuditLogPO;
@@ -20,7 +21,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * UPSERT_TERM: creates a business term when missing, otherwise updates its
@@ -75,9 +75,13 @@ public class UpsertTermExecutor implements ToolExecutor {
         String entity = QualifiedName.of(item.subjectName(), item.name());
         try {
             String subjectId = scopeValidator.resolveSubjectInScope(ctx.scopeItems(), item.subjectName());
-            Optional<TermPO> existing = termDAO.findBySubjectIdAndName(subjectId, item.name());
-            return existing.map(termPO -> updateExisting(ctx, termPO, item, entity))
-                .orElseGet(() -> createNew(ctx, subjectId, item, entity));
+            var matches = termDAO.findTop2BySubjectIdAndName(subjectId, item.name());
+            if (matches.size() > 1) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID,
+                    "Term name is ambiguous within the subject: " + entity);
+            }
+            return matches.isEmpty() ? createNew(ctx, subjectId, item, entity)
+                : updateExisting(ctx, matches.getFirst(), item, entity);
         } catch (ToolExecuteException e) {
             return new MetadataUpdateResult("TERM", entity, false, null, null, null,
                 new MetadataUpdateResult.MetadataUpdateError(e.getErrorCategory(), e.getMessage()));

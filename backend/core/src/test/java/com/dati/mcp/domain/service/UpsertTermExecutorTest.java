@@ -24,7 +24,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -80,7 +79,7 @@ class UpsertTermExecutorTest {
     @DisplayName("missing term is created (CREATE) with audit row")
     void createsMissingTerm() {
         when(scopeValidator.resolveSubjectInScope(any(), eq("销售"))).thenReturn("sub-1");
-        when(termDAO.findBySubjectIdAndName("sub-1", "退货单")).thenReturn(Optional.empty());
+        when(termDAO.findTop2BySubjectIdAndName("sub-1", "退货单")).thenReturn(List.of());
         when(termService.createTerm(any())).thenAnswer(inv -> {
             Term t = inv.getArgument(0);
             t.setId("term-1");
@@ -126,7 +125,7 @@ class UpsertTermExecutorTest {
         existing.setName("退货单");
         existing.setDescription("old desc");
         existing.setAliases(List.of("返单"));
-        when(termDAO.findBySubjectIdAndName("sub-1", "退货单")).thenReturn(Optional.of(existing));
+        when(termDAO.findTop2BySubjectIdAndName("sub-1", "退货单")).thenReturn(List.of(existing));
 
         MetadataUpdateData data = (MetadataUpdateData) executor.execute(ctx(
             new UpsertTermArgs(List.of(item("销售", "退货单", "new desc", List.of("返单", "r"))))));
@@ -162,7 +161,7 @@ class UpsertTermExecutorTest {
         assertThat(result.success()).isFalse();
         assertThat(result.entity()).isEqualTo("财务.应收");
         assertThat(result.error().errorCategory()).isEqualTo("SCOPE_ERROR");
-        verify(termDAO, never()).findBySubjectIdAndName(any(), any());
+        verify(termDAO, never()).findTop2BySubjectIdAndName(any(), any());
         verify(auditLogDAO, never()).save(any());
     }
 
@@ -170,7 +169,7 @@ class UpsertTermExecutorTest {
     @DisplayName("dedupes identical subject+name items within one call")
     void dedupesItems() {
         when(scopeValidator.resolveSubjectInScope(any(), eq("销售"))).thenReturn("sub-1");
-        when(termDAO.findBySubjectIdAndName("sub-1", "退货单")).thenReturn(Optional.empty());
+        when(termDAO.findTop2BySubjectIdAndName("sub-1", "退货单")).thenReturn(List.of());
         when(termService.createTerm(any())).thenAnswer(inv -> {
             Term t = inv.getArgument(0);
             t.setId("term-1");

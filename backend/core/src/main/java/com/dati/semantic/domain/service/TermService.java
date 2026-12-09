@@ -71,9 +71,14 @@ public class TermService {
         // Flush before indexing so DB errors surface before the derived document is written.
         termDAO.saveAndFlush(termPO);
 
-        semanticIndexService.save(SemanticDocumentMapper.fromTerm(termPO));
+        indexTerm(termPO);
 
         return TermMapper.toTerm(termPO);
+    }
+
+    private void indexTerm(TermPO term) {
+        var document = SemanticDocumentMapper.fromTerm(term);
+        SemanticIndexUpdates.afterCommit(() -> semanticIndexService.save(document));
     }
 
     @Transactional
@@ -97,7 +102,7 @@ public class TermService {
         // Flush before re-indexing for the same reason as create.
         termDAO.saveAndFlush(termPO);
 
-        semanticIndexService.save(SemanticDocumentMapper.fromTerm(termPO));
+        indexTerm(termPO);
 
         return TermMapper.toTerm(termPO);
     }
@@ -111,7 +116,7 @@ public class TermService {
         termDAO.deleteById(id);
         // Flush the delete before removing the derived term document.
         termDAO.flush();
-        semanticIndexService.deleteById("term:" + id);
+        SemanticIndexUpdates.afterCommit(() -> semanticIndexService.deleteById("term:" + id));
     }
 
     @Transactional

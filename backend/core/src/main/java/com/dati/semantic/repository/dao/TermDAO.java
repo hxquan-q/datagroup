@@ -21,7 +21,7 @@ public interface TermDAO extends JpaRepository<TermPO, String> {
     @Query("SELECT t FROM TermPO t WHERE t.id = :id")
     Optional<TermPO> lockById(String id);
 
-    Optional<TermPO> findBySubjectIdAndName(String subjectId, String name);
+    List<TermPO> findTop2BySubjectIdAndName(String subjectId, String name);
 
     Page<TermPO> findBySubjectId(String subjectId, Pageable pageable);
 
