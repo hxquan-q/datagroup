@@ -418,61 +418,68 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 }
 
 /* ============ Page Layout ============ */
-/* The two panes fit the space below the natural-height workspace header. */
+/* Headers and navigation are viewport chrome. The last grid track is the sole page scroller. */
+.sectioned-workspace:has(> .section-layout) {
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+.sectioned-workspace > :not(.section-layout) {
+  flex-shrink: 0;
+}
+
 .section-layout {
   display: grid;
-  flex: none;
+  flex: 1 1 0;
+  min-block-size: 0;
   grid-template-columns: 11rem minmax(0, 1fr);
-  grid-template-rows: auto;
-  align-items: start;
-  gap: 24px;
-
-  @media (width < 768px) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-    gap: 16px;
-  }
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--workspace-block-space);
 }
 
 .section-workspace-content {
   min-inline-size: 0;
   min-block-size: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
-@media (width >= 768px) and (height >= 32rem) {
+.section-workspace-content:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+@media (width < 768px) {
+  .section-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+
+@media (height < 40rem) {
   .sectioned-workspace {
-    block-size: 100%;
-    min-block-size: 0;
+    --workspace-block-space: 12px;
   }
-
-  .sectioned-workspace > :not(.section-layout) {
-    flex-shrink: 0;
+  .sectioned-workspace .detail-shell h1,
+  .sectioned-workspace .detail-shell-description {
+    display: -webkit-box;
+    overflow: clip;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
+}
 
-  .sectioned-workspace > .section-layout {
-    flex: 1 1 0;
-    min-block-size: 0;
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
+@media (height < 30rem) {
+  .sectioned-workspace .detail-shell {
+    gap: 6px;
   }
-
-  .sectioned-workspace > .section-layout > .section-nav {
-    min-block-size: 0;
-    max-block-size: 100%;
-    align-self: start;
-    overflow: auto;
-    overscroll-behavior: contain;
+  .sectioned-workspace .detail-shell-main {
+    gap: 6px;
   }
-
-  .sectioned-workspace > .section-layout > .section-workspace-content {
-    overflow: auto;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
-  }
-
-  .section-workspace-content:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
+  .sectioned-workspace .detail-shell-description {
+    -webkit-line-clamp: 1;
   }
 }
 

@@ -40,6 +40,11 @@ const assistantAvailable = computed(
   () => authStore.isLoggedIn && !isAuthPage.value && !isAskDataPage.value,
 );
 const dock = useAssistantDock(assistantAvailable);
+const assistantReading = ref(false);
+const assistantOwnsContent = computed(
+  () => dock.open.value && (dock.mobile.value || assistantReading.value),
+);
+watch([dock.open, dock.mobile], () => (assistantReading.value = false));
 const isPhone = useMediaQuery("(width < 768px)");
 const navigationOpen = ref(false);
 const collapsed = useLocalStorage("xiaoai.sidebar.collapsed", false);
@@ -55,6 +60,7 @@ watch(
   () => route.path,
   async () => {
     navigationOpen.value = false;
+    assistantReading.value = false;
     await nextTick();
     mainRef.value?.scrollTo({ top: 0 });
     // A section deep link positions its own heading once the target has rendered.
@@ -84,8 +90,16 @@ watch(
       <RouterView />
     </template>
     <template v-else>
-      <a href="#main-content" class="skip-link">{{ t("common.skipToContent") }}</a>
-      <div v-responsive-table class="app-shell" :class="{ 'console-rail': rail }">
+      <a
+        :href="assistantOwnsContent ? '#platform-assistant-conversation' : '#main-content'"
+        class="skip-link"
+        >{{ t("common.skipToContent") }}</a
+      >
+      <div
+        v-responsive-table
+        class="app-shell"
+        :class="{ 'console-rail': rail, 'assistant-content-active': assistantOwnsContent }"
+      >
         <Sheet v-model:open="navigationOpen">
           <BaseHeader
             :mobile-navigation="isPhone"
@@ -126,12 +140,19 @@ watch(
             :collapsed="collapsed"
             @toggle="collapsed = !collapsed"
           />
-          <main id="main-content" ref="mainRef" tabindex="-1" class="app-main">
+          <main
+            id="main-content"
+            ref="mainRef"
+            tabindex="-1"
+            class="app-main"
+            :inert="assistantOwnsContent || undefined"
+          >
             <RouterView :key="'id' in route.params ? route.params.id : ''" />
           </main>
           <AssistantDock
             v-if="assistantAvailable"
             v-model:open="dock.open.value"
+            v-model:reading="assistantReading"
             :mobile="dock.mobile.value"
             :width="dock.width.value"
             :max-width="dock.limit.value"
@@ -151,6 +172,7 @@ watch(
   display: flex;
   height: 100dvh;
   flex-direction: column;
+  overflow: clip;
   background: var(--xiaoai-canvas);
 }
 
@@ -158,7 +180,7 @@ watch(
   display: flex;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .app-shell.console-rail {
@@ -173,5 +195,16 @@ watch(
   overflow-x: hidden;
   background: var(--xiaoai-canvas);
   outline: none;
+}
+/* Section workspaces provide their own content lane; the outer landmark never scrolls too. */
+.app-main:has(> .sectioned-workspace > .section-layout) {
+  overflow: clip;
+}
+
+/* Keep the current page's position while the assistant is the only active reading pane. */
+.assistant-content-active .app-main:not(:has(> .sectioned-workspace > .section-layout)),
+.assistant-content-active .section-workspace-content,
+.assistant-content-active [data-catalog-content] {
+  overflow-y: hidden;
 }
 </style>

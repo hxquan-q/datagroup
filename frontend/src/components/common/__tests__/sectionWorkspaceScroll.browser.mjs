@@ -10,6 +10,7 @@ import zh from "../../../locales/zh.ts";
 const origin = new URL(process.env.SECTION_SCROLL_ORIGIN || "http://127.0.0.1:5173");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
 const baseline = Boolean(process.env.SECTION_SCROLL_BEFORE);
+const strictBaseline = process.env.STRICT_SCROLL_BEFORE === "1";
 const shots = process.env.SECTION_SCROLL_SHOTS;
 const source = "/mcp-services/quality";
 const release = source + "/version";
@@ -58,6 +59,22 @@ const apiKeys = Array.from({ length: 24 }, (_, i) => ({
   created_at: timestamp,
   expires_at: null,
   last_used_at: null,
+}));
+const conversations = Array.from({ length: 31 }, (_, i) => ({
+  id: "fixture-conversation-" + (i + 1),
+  title: "Synthetic conversation " + (i + 1),
+  updated_at: timestamp,
+}));
+const assistantTurns = Array.from({ length: 18 }, (_, i) => ({
+  id: "fixture-turn-" + (i + 1),
+  message: "Synthetic question " + (i + 1),
+  reply: (
+    "Synthesized report: compare the inspection measurements on the assembly line. " +
+    "The reported values in this test are not real. "
+  ).repeat(7),
+  status: "SUCCEEDED",
+  proposals: [],
+  artifacts: { sources: [], results: [], queries: [] },
 }));
 const paged = (data = []) => ({ data, total: data.length, total_pages: 1 });
 let browser;
@@ -114,9 +131,16 @@ async function fixture(t, { width, height, locale = "en" }) {
         return json({ id: "tester", name: "Tester" });
       case "/v1/system/config":
         return json({});
+      case "/v1/assistant/access":
       case "/v1/assistant/admin/access":
       case "/v1/system/network-access/access":
         return json({ admin: true });
+      case "/v1/assistant/sessions":
+        return json(conversations);
+      case "/v1/assistant/capabilities":
+        return json({ mcp_enabled: false });
+      case "/v1/assistant/sessions/fixture-conversation-31":
+        return json({ conversation: conversations.at(-1), turns: assistantTurns });
       case "/v1/auth/api-keys":
         return json(apiKeys);
       case "/v1" + source:
@@ -149,7 +173,7 @@ async function fixture(t, { width, height, locale = "en" }) {
       ? page.screenshot({
           path: path.join(
             shots,
-            `section-workspace-${baseline ? "before" : "after"}-${width}-${name}.png`,
+            `section-workspace-${baseline || strictBaseline ? "before" : "after"}-${width}-${name}.png`,
           ),
           animations: "disabled",
         })
@@ -210,24 +234,57 @@ for (const width of [1440, 1024]) {
 }
 
 if (!baseline) {
-  test("short desktop menu has its own scroll range and cannot move the right content", async (t) => {
-    const f = await fixture(t, { width: 1024, height: 540 });
-    await f.open(release);
-    await f.page.getByText("Synthetic quality release 32", { exact: true }).waitFor();
-    const nav = f.page.getByRole("navigation", { name: f.labels.mcpService.sectionsLabel });
-    await nav.evaluate((el) => {
-      el.scrollTop = 0;
+  for (const [width, height] of [
+    [1440, 615],
+    [1024, 476],
+  ]) {
+    test(`height ${width} × ${height} keeps all navigation outside the only scrolling pane`, async (t) => {
+      const f = await fixture(t, { width, height });
+      await f.open(release);
+      await f.page.getByText("Synthetic quality release 32", { exact: true }).waitFor();
+      const nav = f.page.getByRole("navigation", { name: f.labels.mcpService.sectionsLabel });
+      const primary = f.page.locator(".app-sidebar");
+      const previous = await nav.boundingBox();
+      await f.capture(`short-${height}-top`);
+      if (strictBaseline) {
+        const oldScroll = height < 512 ? f.main : nav;
+        await wheel(f.page, await (height < 512 ? f.main : nav).boundingBox(), 280);
+        await waitScrolled(f.page, oldScroll, 10);
+        t.diagnostic(`old main=${await scrollOf(f.main)}, old nav=${await scrollOf(nav)}`);
+        await f.capture(`short-${height}-scrolled`);
+        return;
+      }
+      const trigger = nav.getByRole("button");
+      await trigger.press("Enter");
+      const group = f.page.getByRole("menuitem", {
+        name: f.labels.mcpService.groups.release,
+        exact: true,
+      });
+      await group.press("ArrowRight");
+      const audit = f.page.getByRole("menuitem", {
+        name: f.labels.mcpService.tab.audit,
+        exact: true,
+      });
+      await audit.waitFor();
+      assert.ok((await audit.boundingBox()).y + (await audit.boundingBox()).height < height);
+      await f.page.keyboard.press("Escape");
+      if (await f.page.getByRole("menu").count()) await f.page.keyboard.press("Escape");
+      await f.page.getByRole("menu").waitFor({ state: "hidden" });
+      assert.equal(await trigger.evaluate((element) => document.activeElement === element), true);
+
+      await wheel(f.page, await f.content.boundingBox(), 280);
+      await waitScrolled(f.page, f.content, 120);
+      await wheel(f.page, await nav.boundingBox(), 260);
+      await wheel(f.page, await primary.boundingBox(), 260);
+      assert.equal(await scrollOf(nav), 0);
+      assert.equal(await scrollOf(primary), 0);
+      assert.equal(await scrollOf(f.main), 0);
+      assert.equal(await docScroll(f.page), 0);
+      assert.ok(Math.abs((await nav.boundingBox()).y - previous.y) <= 1);
+      await f.capture(`short-${height}-scrolled`);
+      f.check();
     });
-    await wheel(f.page, await nav.boundingBox(), 290);
-    await waitScrolled(f.page, nav, 30);
-    const lastLink = nav.getByRole("link", { name: f.labels.mcpService.tab.audit, exact: true });
-    await lastLink.focus();
-    assert.equal(await lastLink.evaluate((el) => document.activeElement === el), true);
-    await lastLink.scrollIntoViewIfNeeded();
-    assert.equal(await scrollOf(f.content), 0);
-    assert.equal(await scrollOf(f.main), 0);
-    f.check();
-  });
+  }
 
   test("a keyboard history link focuses its anchor and Back keeps the proper workspace", async (t) => {
     const f = await fixture(t, { width: 1440, height: 720 });
@@ -314,7 +371,7 @@ if (!baseline) {
     const f = await fixture(t, { width: 390, height: 820, locale: "zh" });
     await f.open(release + query);
     await f.page.getByText("Synthetic quality release 32", { exact: true }).waitFor();
-    assert.equal(await f.content.count(), 0);
+    assert.equal(await f.content.count(), 1);
     const nav = f.page.getByRole("navigation", { name: f.labels.mcpService.sectionsLabel });
     const menuTrigger = nav.getByRole("button");
     await menuTrigger.tap();
@@ -324,10 +381,102 @@ if (!baseline) {
     await f.page.keyboard.press("Escape");
     await f.page.getByRole("menu").waitFor({ state: "hidden" });
     assert.equal(await menuTrigger.evaluate((el) => document.activeElement === el), true);
-    await wheel(f.page, await f.main.boundingBox(), 475);
-    await waitScrolled(f.page, f.main);
+    const before = await nav.boundingBox();
+    await wheel(f.page, await f.content.boundingBox(), 475);
+    await waitScrolled(f.page, f.content);
+    assert.equal(await scrollOf(f.main), 0);
     assert.equal(await docScroll(f.page), 0);
+    assert.equal((await nav.boundingBox()).y, before.y);
     await f.capture("mobile");
     f.check();
   });
+
+  for (const [width, height] of [
+    [1440, 615],
+    [1024, 476],
+    [390, 820],
+  ]) {
+    test(`assistant pane at ${width} × ${height} keeps controls fixed and only the active content can scroll`, async (t) => {
+      const f = await fixture(t, { width, height });
+      await f.open(release);
+      await f.page.getByText("Synthetic quality release 32", { exact: true }).waitFor();
+      await wheel(f.page, await f.content.boundingBox(), 260);
+      await waitScrolled(f.page, f.content, 100);
+      const assistantToggle = f.page.getByRole("button", {
+        name: f.labels.assistantChat.platformTitle,
+      });
+      await assistantToggle.press("Enter");
+      const dock = f.page.locator("#platform-assistant");
+      const header = dock.locator(".chat-header");
+      await header.waitFor();
+      const controlY = (await header.boundingBox()).y;
+      const log = dock.getByRole("log", { name: f.labels.assistantChat.platformTitle });
+      if (width > 390) {
+        assert.equal(await log.count(), 0);
+        assert.equal(await f.main.evaluate((node) => node.hasAttribute("inert")), false);
+        await dock
+          .getByRole("button", { name: f.labels.assistantChat.readConversation })
+          .press("Enter");
+        await log.waitFor();
+        assert.equal(await f.main.evaluate((node) => node.hasAttribute("inert")), true);
+        assert.equal(await log.evaluate((node) => document.activeElement === node), true);
+        await dock
+          .getByRole("button", { name: f.labels.assistantChat.returnToWorkspace })
+          .press("Enter");
+        assert.equal(await log.count(), 0);
+      }
+      const backgroundTop = await scrollOf(f.content);
+
+      await dock
+        .getByRole("button", { name: f.labels.assistantChat.history, exact: true })
+        .press("Enter");
+      const history = dock.locator(".history-panel");
+      await history.getByText("Synthetic conversation 1", { exact: true }).waitFor();
+      await wheel(f.page, await history.boundingBox(), 400);
+      assert.equal(await scrollOf(history), 0);
+      assert.equal(await scrollOf(dock), 0);
+      const next = history.getByRole("button", { name: f.labels.assistantChat.nextHistoryPage });
+      const last = history.getByRole("button", { name: "Synthetic conversation 31", exact: true });
+      for (let attempt = 0; attempt < 31 && !(await last.count()); attempt++) {
+        await next.press("Enter");
+      }
+      await last.press("Enter");
+      await log.getByText("Synthetic question 18", { exact: true }).waitFor();
+      assert.equal(await f.main.evaluate((node) => node.hasAttribute("inert")), true);
+      assert.equal(await f.content.evaluate((node) => getComputedStyle(node).overflowY), "hidden");
+      await waitScrolled(f.page, log, 100);
+      await log.focus();
+      const previous = await scrollOf(log);
+      assert.ok(previous > 100);
+      await f.page.keyboard.press("PageUp");
+      const handle = await log.elementHandle();
+      await f.page.waitForFunction(({ el, previous }) => el.scrollTop < previous - 50, {
+        el: handle,
+        previous,
+      });
+      assert.equal((await header.boundingBox()).y, controlY);
+      assert.equal(await scrollOf(dock), 0);
+      await f.capture(`assistant-${height}-reading`);
+      assert.equal(await scrollOf(f.main), 0);
+      assert.equal(await docScroll(f.page), 0);
+      if (width > 390) {
+        await dock
+          .getByRole("button", { name: f.labels.assistantChat.returnToWorkspace })
+          .press("Enter");
+        assert.equal(await f.main.evaluate((node) => node.hasAttribute("inert")), false);
+        assert.equal(await log.count(), 0);
+        assert.ok(Math.abs((await scrollOf(f.content)) - backgroundTop) <= 1);
+      } else {
+        await dock
+          .getByRole("button", { name: f.labels.assistantChat.close, exact: true })
+          .press("Enter");
+        await dock.waitFor({ state: "hidden" });
+        assert.equal(
+          await assistantToggle.evaluate((element) => document.activeElement === element),
+          true,
+        );
+      }
+      f.check();
+    });
+  }
 }

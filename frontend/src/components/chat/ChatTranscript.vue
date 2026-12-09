@@ -38,6 +38,7 @@ interface Props {
   rerunResults: Record<string, AssistantResult[]>;
   contentClass?: string;
   fullPage?: boolean;
+  scrollId?: string;
   turnsLocked?: boolean;
   trace?: { reasoning: string; tools: AssistantToolEvent[] };
   feedbackPending?: Set<string>;
@@ -56,7 +57,8 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const empty = computed(() => !props.turns.length && !props.busy && !props.loading && !props.notice);
 const displayedTurns = computed(() => (props.fullPage && props.loading ? [] : props.turns));
-const viewport = computed(() => (props.fullPage ? ChatViewport : Conversation));
+const ownViewport = computed(() => props.fullPage || Boolean(props.scrollId));
+const viewport = computed(() => (ownViewport.value ? ChatViewport : Conversation));
 const shownDraft = useStreamingReveal(() => props.draft);
 // The live process block hands its manual state to the final block once the reply lands.
 const liveProcessOpen = ref<boolean>();
@@ -74,8 +76,16 @@ watch(
     v-loading="loading"
     class="min-h-0 flex-1"
     v-bind="
-      fullPage
-        ? { busy, loading, empty, turns: displayedTurns }
+      ownViewport
+        ? {
+            busy,
+            loading,
+            empty,
+            turns: displayedTurns,
+            scrollId,
+            hideNavigation: Boolean(scrollId),
+            label: scrollId ? t('assistantChat.platformTitle') : undefined,
+          }
         : { ariaLabel: t('assistantChat.platformTitle') }
     "
   >
@@ -156,6 +166,6 @@ watch(
       </p>
       <slot name="after" />
     </ConversationContent>
-    <ConversationScrollButton v-if="!fullPage" :aria-label="t('assistantChat.scrollToLatest')" />
+    <ConversationScrollButton v-if="!ownViewport" :aria-label="t('assistantChat.scrollToLatest')" />
   </component>
 </template>

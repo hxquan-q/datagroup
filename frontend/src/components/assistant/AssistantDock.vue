@@ -3,9 +3,12 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { useEventBus } from "@vueuse/core";
+import { useElementSize, useEventBus } from "@vueuse/core";
 import { DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
 import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
   History,
   Maximize2,
   Paperclip,
@@ -30,6 +33,7 @@ import { getSubject, listSubjects, type SubjectVO } from "~/api/subject";
 import { getMetric } from "~/api/metric";
 import { getTableInfo } from "~/api/tableinfo";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
+import { Button } from "~/components/ui/button";
 import { useDictionaryImport } from "~/components/subject/useDictionaryImport";
 import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
@@ -46,6 +50,7 @@ const router = useRouter();
 const auth = useAuthStore();
 const props = defineProps<{ mobile: boolean; width: number; maxWidth: number }>();
 const open = defineModel<boolean>("open", { default: false });
+const reading = defineModel<boolean>("reading", { default: false });
 const emit = defineEmits<{ resize: [width: number] }>();
 const isAdmin = ref(false);
 assistantAccess()
@@ -103,6 +108,15 @@ const prompts = computed(() =>
     : [`prompts.${page.value.kind}.first`, `prompts.${page.value.kind}.second`],
 );
 const showHistory = ref(false);
+const readingId = "platform-assistant-conversation";
+const conversationActive = computed(() => props.mobile || reading.value);
+const readingToggle = ref<InstanceType<typeof Button>>();
+const historyPanel = ref<HTMLElement>();
+const historyPage = ref(0);
+const { height: historyHeight } = useElementSize(historyPanel);
+const historyPageSize = computed(() =>
+  Math.min(10, Math.max(1, Math.floor((historyHeight.value - 62) / 40))),
+);
 const resizeDrag = ref<{ pointerId: number; x: number; width: number }>();
 
 function beginResize(event: PointerEvent) {
@@ -182,6 +196,35 @@ const title = computed(
     conversations.value.find((item) => item.id === current.value)?.title ||
     t("assistantChat.untitled"),
 );
+
+const historyPages = computed(() =>
+  Math.max(1, Math.ceil(conversations.value.length / historyPageSize.value)),
+);
+const historyOffset = computed(() => historyPage.value * historyPageSize.value);
+const visibleHistory = computed(() =>
+  conversations.value.slice(historyOffset.value, historyOffset.value + historyPageSize.value),
+);
+watch(historyPages, (total) => (historyPage.value = Math.min(historyPage.value, total - 1)));
+
+async function openReading(focus = false) {
+  if (props.mobile) return;
+  reading.value = true;
+  if (!focus) return;
+  await nextTick();
+  document.getElementById(readingId)?.focus({ preventScroll: true });
+}
+
+async function returnToWorkspace() {
+  reading.value = false;
+  await nextTick();
+  readingToggle.value?.$el.focus({ preventScroll: true });
+}
+
+function handleSend(text: string) {
+  if (!text.trim()) return;
+  void openReading();
+  void send(false, text);
+}
 
 function refreshWorkspace() {
   workspaceChanges.emit();
@@ -306,7 +349,8 @@ async function generateDictDraft() {
     dictItems.value = resp.items.map((item) => ({ ...item }));
     dictRevision.value++;
     dictDialog.value = false;
-    if (!resp.items.length) notifyError(new Error("empty"), t("assistant.empty"));
+    if (resp.items.length) void openReading();
+    else notifyError(new Error("empty"), t("assistant.empty"));
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
@@ -341,7 +385,9 @@ function startNewChat() {
 }
 
 async function openConversation(id: string) {
-  if (await resume(id)) showHistory.value = false;
+  if (!(await resume(id))) return;
+  showHistory.value = false;
+  await openReading(true);
 }
 
 function openSettings() {
@@ -408,6 +454,7 @@ function openSettings() {
                 :aria-expanded="showHistory"
                 @click="
                   showHistory = !showHistory;
+                  if (showHistory) reading = false;
                   loadHistory();
                 "
               >
@@ -430,14 +477,45 @@ function openSettings() {
             </div>
           </div>
 
-          <div v-if="showHistory" class="history-panel">
+          <div v-if="showHistory" ref="historyPanel" class="history-panel">
+            <div v-if="historyPages > 1" class="history-pagination">
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                :disabled="historyPage === 0"
+                :aria-label="t('assistantChat.previousHistoryPage')"
+                @click="historyPage--"
+              >
+                <ChevronLeft :size="16" aria-hidden="true" />
+              </Button>
+              <span aria-live="polite">
+                {{
+                  t("common.tableRange", {
+                    first: historyOffset + 1,
+                    last: historyOffset + visibleHistory.length,
+                    total: conversations.length,
+                  })
+                }}
+              </span>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                :disabled="historyPage + 1 >= historyPages"
+                :aria-label="t('assistantChat.nextHistoryPage')"
+                @click="historyPage++"
+              >
+                <ChevronRight :size="16" aria-hidden="true" />
+              </Button>
+            </div>
             <el-button v-if="historyFailed" link type="primary" @click="loadHistory">{{
               t("common.refresh")
             }}</el-button>
             <div v-else-if="!conversations.length" class="p-4 text-body text-muted-foreground">
               {{ t("assistantChat.noSessions") }}
             </div>
-            <div v-for="item in conversations" :key="item.id" class="history-row">
+            <div v-for="item in visibleHistory" :key="item.id" class="history-row">
               <button
                 type="button"
                 :disabled="busy || loading"
@@ -479,7 +557,15 @@ function openSettings() {
                 </li>
               </template>
             </ul>
+            <div v-if="!props.mobile && reading" class="reading-mode">
+              <span>{{ t("assistantChat.readingMode") }}</span>
+              <Button type="button" size="sm" variant="ghost" @click="returnToWorkspace">
+                {{ t("assistantChat.returnToWorkspace") }}
+              </Button>
+            </div>
             <ChatTranscript
+              v-if="conversationActive"
+              :scroll-id="readingId"
               :turns="turns"
               :busy="busy"
               :loading="loading"
@@ -537,13 +623,33 @@ function openSettings() {
                 </el-button>
               </template>
             </ChatTranscript>
+            <div v-else class="assistant-idle">
+              <div class="assistant-idle-body">
+                <Sparkles :size="22" aria-hidden="true" />
+                <p class="font-semibold">
+                  {{ t("assistantChat.platformEmptyTitle") }}
+                </p>
+                <p v-if="!turns.length" class="assistant-idle-help">
+                  {{ t("assistantChat.platformEmpty") }}
+                </p>
+                <Button
+                  ref="readingToggle"
+                  type="button"
+                  variant="outline"
+                  @click="openReading(true)"
+                >
+                  <BookOpen :size="16" aria-hidden="true" />
+                  {{ t("assistantChat.readConversation") }}
+                </Button>
+              </div>
+            </div>
 
             <Suggestions v-if="!busy && !loading" class="px-3 py-1">
               <Suggestion
                 v-for="prompt in prompts"
                 :key="prompt"
                 :suggestion="t(`assistantChat.${prompt}`)"
-                @click="send(false, t(`assistantChat.${prompt}`))"
+                @click="handleSend(t(`assistantChat.${prompt}`))"
               />
             </Suggestions>
 
@@ -553,7 +659,7 @@ function openSettings() {
               :loading="loading"
               :input="input"
               form-class="chat-input"
-              @send="send(false, $event)"
+              @send="handleSend"
               @stop="stop"
             >
               <template #tools>
@@ -620,7 +726,7 @@ function openSettings() {
   flex: 0 0 auto;
   min-height: 0;
   flex-direction: column;
-  overflow: hidden;
+  overflow: clip;
   background: var(--surface-default);
   border-inline-start: 1px solid var(--stroke-default);
 }
@@ -685,15 +791,33 @@ function openSettings() {
 
 .history-panel {
   flex: 1;
-  overflow-y: auto;
+  min-block-size: 0;
+  overflow: clip;
   padding: 8px;
+}
+
+.history-pagination,
+.reading-mode {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+
+.reading-mode {
+  border-block-end: 1px solid var(--stroke-default);
 }
 
 .history-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 10px;
+  min-block-size: 40px;
+  padding: 4px 10px;
   border-radius: var(--radius-control);
   cursor: pointer;
 }
@@ -702,6 +826,34 @@ function openSettings() {
   background: var(--accent);
 }
 
+.assistant-idle {
+  display: grid;
+  min-block-size: 0;
+  flex: 1;
+  place-items: center;
+}
+.assistant-idle-body {
+  display: grid;
+  max-inline-size: 21rem;
+  justify-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  text-align: center;
+  font-size: var(--font-size-body);
+}
+.assistant-idle-help {
+  color: var(--ink-secondary);
+}
+@media (height < 33rem) {
+  .assistant-idle-help {
+    display: none;
+  }
+}
+.context-chips,
+.chat-header,
+:deep(.chat-input) {
+  flex-shrink: 0;
+}
 :deep(.chat-input) {
   border: none;
   border-top: 1px solid var(--border);
