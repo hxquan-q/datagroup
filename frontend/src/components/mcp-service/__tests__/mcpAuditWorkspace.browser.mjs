@@ -1,0 +1,284 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import en from "../../../locales/en.ts";
+import zh from "../../../locales/zh.ts";
+
+const origin = new URL(process.env.MCP_AUDIT_ORIGIN || "http://127.0.0.1:5173");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+const base = "/mcp-services/fixture-audit";
+const api = "/v1" + base;
+let browser;
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.MCP_AUDIT_CHROMIUM });
+});
+after(() => browser?.close());
+
+async function open(
+  t,
+  { width, height, lang = "en", count = 25, fail = false, external = false } = {},
+) {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    colorScheme: lang === "zh" ? "dark" : "light",
+    hasTouch: width < 768,
+    timezoneId: "UTC",
+    reducedMotion: "reduce",
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(7500);
+  const reads = [];
+  const pageErrors = [];
+  const refusals = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.addInitScript((locale) => {
+    localStorage.setItem("access_token", "fixture-token");
+    localStorage.setItem("locale", locale);
+  }, lang);
+  await context.route("**/*", async (interception) => {
+    const request = interception.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    if (
+      url.origin !== origin.origin ||
+      url.pathname.endsWith("/mcp") ||
+      !["GET", "HEAD"].includes(method)
+    ) {
+      refusals.push(method + " " + url.pathname);
+      return interception.abort();
+    }
+    if (!url.pathname.startsWith("/v1/")) return interception.continue();
+    if (url.pathname === api + (external ? "/invocation-logs" : "/audit-logs")) {
+      const query = Object.fromEntries(url.searchParams);
+      reads.push(query);
+      if (fail && reads.length === 1) {
+        return interception.fulfill({
+          status: 503,
+          json: { message: "Synthetic unavailable audit store" },
+        });
+      }
+      const records = Array.from({ length: count }, (_, i) => ({
+        id: "fixture-" + (i + 1),
+        created_at: "2026-12-08T09:00:00Z",
+        tool_name: "fixture_tool_" + (i + 1),
+        status: i % 2 ? "ERROR" : "SUCCESS",
+        channel: i % 2 ? "WEB_CHAT" : "MCP_HTTP",
+        principal_id: "fixture-reader",
+        principal_type: "USER",
+        duration_ms: 5 + i,
+        success: i % 2 === 0,
+        caller_name: "Fixture caller",
+        method: "tools/call",
+        arguments: "{}",
+      })).filter(
+        (x) =>
+          (!query.tool_name || x.tool_name.includes(query.tool_name)) &&
+          (!query.status || query.status === x.status),
+      );
+      const index = (Number(query.page) - 1) * 10;
+      return interception.fulfill({
+        json: { data: records.slice(index, index + 10), total: records.length },
+      });
+    }
+    const fixtures = {
+      "/v1/auth/me": { id: "tester", name: "Tester" },
+      "/v1/system/config": {},
+      "/v1/assistant/access": { admin: true, authenticated: true },
+      "/v1/acls/MCP_SERVICE/fixture-audit": [],
+      [api]: {
+        id: "fixture-audit",
+        name: "Synthetic audit service",
+        code: "audit_fixture",
+        status: "PUBLISHED",
+        active_version_number: 4,
+        created_by: "tester",
+        endpoint_path: "/audit_fixture/mcp",
+      },
+      [api + "/diff"]: { has_changes: false },
+      [api + "/prompts"]: [],
+      [api + "/stats"]: { total_calls: 4, daily_trend: [], tool_distribution: [] },
+    };
+    return interception.fulfill({ json: fixtures[url.pathname] ?? {} });
+  });
+  const pathname = base + (external ? "/stats" : "/audit");
+  await page.goto(new URL(pathname, origin).href);
+  await page.getByRole("heading", { name: "Synthetic audit service" }).waitFor();
+  t.after(() => {
+    assert.deepEqual(pageErrors, []);
+    assert.deepEqual(refusals, []);
+  });
+  return { page, labels: lang === "zh" ? zh.mcpService : en.mcpService, reads };
+}
+
+async function filtersAreInBounds(toolbar) {
+  assert.equal(await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
+  const bounds = await toolbar.evaluate((el) => {
+    const parent = el.getBoundingClientRect();
+    return [...el.querySelectorAll("input, [role='combobox']")].map((item) => {
+      const child = item.getBoundingClientRect();
+      return { width: child.width, fits: child.left >= parent.left && child.right <= parent.right };
+    });
+  });
+  assert.ok(
+    bounds.length >= 4 && bounds.every(({ width, fits }) => width >= 40 && fits),
+    JSON.stringify(bounds),
+  );
+}
+
+for (const [width, height, lang, bounded] of [
+  [1440, 900, "en", true],
+  [1024, 615, "en", true],
+  [1024, 476, "en", false],
+  [390, 820, "zh", false],
+]) {
+  test(`audit filters stay visible and pagination remains reachable at ${width} × ${height}`, async (t) => {
+    const { page, labels, reads } = await open(t, { width, height, lang });
+    const audit = labels.audit;
+    const table = page.locator(".data-table-shell");
+    await table.getByText("fixture_tool_1", { exact: true }).waitFor();
+    await filtersAreInBounds(table.locator(".data-table-toolbar"));
+    const start = table.getByRole("combobox", { name: audit.from, exact: true });
+    const end = table.getByRole("combobox", { name: audit.to, exact: true });
+    assert.ok((await start.isVisible()) && (await end.isVisible()));
+    await start.click();
+    const currentPicker = page.locator(".ep-date-range-picker:visible");
+    await currentPicker.waitFor({ state: "visible" });
+    const popup = await currentPicker.boundingBox();
+    assert.ok(popup && popup.x >= 0 && popup.x + popup.width <= width + 1, JSON.stringify(popup));
+    if (width === 390)
+      assert.equal(await currentPicker.locator(".ep-date-range-picker__content").count(), 1);
+    await page.keyboard.press("Escape");
+
+    const body = table.locator(".data-table-body");
+    const footer = table.locator(".data-table-footer");
+    const workspace = page.locator(".section-workspace-content");
+    if (bounded) {
+      const footerBounds = await footer.boundingBox();
+      const workspaceBounds = await workspace.boundingBox();
+      assert.ok(footerBounds && workspaceBounds);
+      assert.ok(
+        Math.abs(
+          footerBounds.y + footerBounds.height - workspaceBounds.y - workspaceBounds.height,
+        ) <= 10,
+      );
+      const geometry = await body.evaluate((el) => ({
+        bounded: el.style.overflow === "auto" || getComputedStyle(el).overflow === "auto",
+        last: el.getBoundingClientRect().bottom,
+        footer: el.nextElementSibling.getBoundingClientRect().top,
+      }));
+      assert.ok(geometry.bounded && geometry.last <= geometry.footer);
+      assert.equal(
+        await workspace.evaluate((el) => el.getAttribute("data-section-bounded-content")),
+        "true",
+      );
+      await body.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+    } else {
+      assert.equal(await workspace.evaluate((el) => el.hasAttribute("data-section-scroll")), true);
+      await footer.scrollIntoViewIfNeeded();
+    }
+    await footer.getByRole("listitem").filter({ hasText: /^2$/ }).first().press("Enter");
+    await table.getByText("fixture_tool_11", { exact: true }).waitFor();
+    assert.equal(reads.at(-1).page, "2");
+    if (bounded) assert.equal(await body.evaluate((el) => el.scrollTop), 0);
+
+    const input = table.getByRole("searchbox", { name: audit.tool, exact: true });
+    await input.fill("fixture_tool_2");
+    await input.press("Enter");
+    await table.getByText("fixture_tool_2", { exact: true }).waitFor();
+    assert.equal(reads.at(-1).page, "1");
+    assert.equal(reads.at(-1).tool_name, "fixture_tool_2");
+
+    const status = table.getByRole("combobox", { name: audit.status, exact: true });
+    await status.press("Space");
+    await page.getByRole("option", { name: audit.ERROR, exact: true }).click();
+    await table.getByText("fixture_tool_2", { exact: true }).waitFor();
+    assert.equal(reads.at(-1).status, "ERROR");
+    assert.equal(reads.at(-1).tool_name, "fixture_tool_2");
+
+    if (width === 390) {
+      await start.fill("2026-12-01 08:00:00");
+      await end.fill("2026-12-08 14:00:00");
+      await Promise.all([
+        page.waitForRequest((request) => {
+          const params = new URL(request.url()).searchParams;
+          return (
+            params.get("from") === "2026-12-01T08:00:00.000Z" &&
+            params.get("to") === "2026-12-08T14:00:00.000Z"
+          );
+        }),
+        end.press("Enter"),
+      ]);
+      await table.getByText("fixture_tool_2", { exact: true }).waitFor();
+      assert.equal(reads.at(-1).status, "ERROR");
+      assert.equal(reads.at(-1).page, "1");
+    }
+    await input.fill("does_not_exist");
+    await input.press("Enter");
+    await table.getByRole("heading", { name: audit.empty, exact: true }).waitFor();
+  });
+}
+
+test("audit load failure is not an empty result, and Enter retry keeps context", async (t) => {
+  const { page, labels, reads } = await open(t, {
+    width: 390,
+    height: 820,
+    lang: "zh",
+    count: 0,
+    fail: true,
+  });
+  const audit = labels.audit;
+  const table = page.locator(".data-table-shell");
+  await table.getByRole("heading", { name: audit.loadError, exact: true }).waitFor();
+  assert.equal(await table.getByText(audit.noRecords, { exact: true }).count(), 0);
+  await table.getByRole("button", { name: audit.retry }).press("Enter");
+  await table.getByRole("heading", { name: audit.noRecords, exact: true }).waitFor();
+  assert.equal(reads.length, 2);
+  assert.equal(await table.evaluate((el) => el.contains(document.activeElement)), true);
+  assert.equal(await page.getByText(audit.scopeNote, { exact: true }).isVisible(), true);
+});
+
+for (const [width, height] of [
+  [1440, 900],
+  [1024, 476],
+  [390, 820],
+]) {
+  test(`external invocation log failures stay separate from all-channel audit at ${width} × ${height}`, async (t) => {
+    const { page, labels, reads } = await open(t, {
+      width,
+      height,
+      count: 5,
+      fail: true,
+      external: true,
+    });
+    const stats = labels.stats;
+    const list = page.getByRole("region", { name: stats.logsTitle, exact: true });
+    if (process.env.MCP_EXTERNAL_LOG_BASELINE === "1") {
+      await list.getByText(stats.emptyLogs, { exact: true }).waitFor();
+      assert.equal(reads.length, 1);
+      assert.equal(await list.getByRole("button", { name: /retry/i }).count(), 0);
+      return;
+    }
+    await list.getByRole("heading", { name: stats.logLoadError, exact: true }).waitFor();
+    assert.equal(await list.getByText(stats.emptyLogs, { exact: true }).count(), 0);
+    await list.getByRole("button", { name: stats.retryLogs }).press("Enter");
+    await list.getByText("fixture_tool_1", { exact: true }).waitFor();
+    assert.equal(reads.length, 2);
+    assert.equal(await list.evaluate((el) => el.contains(document.activeElement)), true);
+    assert.equal(await page.getByText(stats.scopeNote, { exact: true }).isVisible(), true);
+    const search = list.getByRole("searchbox", { name: stats.toolFilterPlaceholder });
+    await search.fill("fixture_tool_2");
+    await Promise.all([
+      page.waitForResponse(
+        (response) => new URL(response.url()).searchParams.get("tool_name") === "fixture_tool_2",
+      ),
+      search.press("Enter"),
+    ]);
+    await list.getByText("fixture_tool_2", { exact: true }).waitFor();
+    assert.equal(reads.at(-1).tool_name, "fixture_tool_2");
+    const toolbar = list.locator(".data-table-toolbar");
+    assert.equal(await toolbar.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+  });
+}

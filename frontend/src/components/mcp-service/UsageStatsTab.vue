@@ -12,6 +12,16 @@ import { notifyError } from "~/api/http";
 import { mcpUsageKeys } from "~/api/query-keys";
 import BaseChart from "~/components/common/BaseChart.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import { Skeleton } from "~/components/ui/skeleton";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
@@ -23,6 +33,7 @@ import { fillDailyTrendGaps } from "~/utils/usage-stats";
 const { t } = useI18n();
 const props = defineProps<{ serviceId: string }>();
 
+const logsPanel = ref<HTMLElement>();
 const selectedLog = ref<McpInvocationLogVO | null>(null);
 const logDetailVisible = ref(false);
 const replaying = ref(false);
@@ -61,20 +72,31 @@ const logsQueryKey = computed(() =>
 );
 const {
   data: logsPage,
+  isPending: logsPending,
   isFetching: logsLoading,
+  isError: logsError,
   refetch: refetchLogs,
 } = useQuery({
   queryKey: logsQueryKey,
-  queryFn: ({ signal }) =>
+  queryFn: ({ signal, queryKey: [, , serviceId, request] }) =>
     listMcpInvocationLogs(
-      props.serviceId,
-      page.value,
-      size.value,
-      appliedToolFilter.value || undefined,
-      successFilter.value ?? undefined,
+      serviceId,
+      request.page,
+      request.size,
+      request.toolName || undefined,
+      request.success ?? undefined,
       signal,
     ),
-  placeholderData: keepPreviousData,
+  placeholderData: (previous, previousQuery) => {
+    const previousRequest = previousQuery?.queryKey[3];
+    return previousQuery?.queryKey[2] === props.serviceId &&
+      previousRequest?.toolName === appliedToolFilter.value &&
+      previousRequest?.success === successFilter.value &&
+      previousRequest?.size === size.value
+      ? keepPreviousData(previous)
+      : undefined;
+  },
+  meta: { inlineError: true },
   staleTime: 0,
 });
 
@@ -287,9 +309,15 @@ const handleRefresh = async () => {
   await Promise.all([refetchStats(), needsManualRefetch ? refetchLogs() : Promise.resolve()]);
 };
 
-const handleStatusFilterChange = () => {
+function updateLogsStatus(value: unknown) {
+  statusFilter.value = value === "true" || value === "false" ? value : "all";
   applyToolFilter();
-};
+}
+
+function retryLogs() {
+  logsPanel.value?.focus({ preventScroll: true });
+  void refetchLogs();
+}
 
 const handleFilterChange = () => {
   if (applyToolFilter()) {
@@ -427,8 +455,8 @@ watch(
       :description="t('mcpService.stats.logsSubtitle')"
     >
       <DataTableShell
-        :loading="logsLoading"
-        :total="totalLogs"
+        :loading="logsLoading && !logsPending && !logsError"
+        :total="logsError ? 0 : totalLogs"
         :page="page"
         :page-size="size"
         :page-sizes="[10, 20, 50]"
@@ -436,134 +464,173 @@ watch(
         @page-size-change="handleSizeChange"
       >
         <template #toolbar>
-          <div class="toolbar-fields">
-            <el-select v-model="statusFilter" class="w-30!" @change="handleStatusFilterChange">
-              <el-option :label="t('mcpService.stats.statusAll')" value="all" />
-              <el-option :label="t('mcpService.stats.statusSuccess')" value="true" />
-              <el-option :label="t('mcpService.stats.statusFailed')" value="false" />
-            </el-select>
-
-            <el-input
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <Input
               v-model="toolFilter"
-              clearable
-              class="w-45!"
+              type="search"
+              class="min-w-0 flex-[1_1_10rem] max-md:min-h-10"
+              :aria-label="t('mcpService.stats.toolFilterPlaceholder')"
               :placeholder="t('mcpService.stats.toolFilterPlaceholder')"
               @keyup.enter="handleFilterChange"
-              @clear="handleFilterChange"
+              @change="handleFilterChange"
             />
+            <Select :model-value="statusFilter" @update:model-value="updateLogsStatus">
+              <SelectTrigger
+                :aria-label="t('mcpService.stats.status')"
+                class="w-auto max-md:min-h-10"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{{ t("mcpService.stats.statusAll") }}</SelectItem>
+                <SelectItem value="true">{{ t("mcpService.stats.statusSuccess") }}</SelectItem>
+                <SelectItem value="false">{{ t("mcpService.stats.statusFailed") }}</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </template>
         <template #toolbarActions>
-          <el-button :icon="Refresh" @click="handleRefresh">
+          <Button variant="outline" class="max-md:min-h-10" @click="handleRefresh">
+            <Refresh :size="15" :stroke-width="1.75" aria-hidden="true" />
             {{ t("mcpService.stats.refresh") }}
-          </el-button>
+          </Button>
         </template>
-
-        <el-table
-          :data="logs"
-          class="console-responsive-table console-list-table w-full log-table"
-          row-key="id"
-          @row-click="openLogDetail"
-        >
-          <template #empty>
-            <el-empty :description="t('mcpService.stats.emptyLogs')" :image-size="80" />
-          </template>
-
-          <el-table-column :label="t('mcpService.stats.time')" min-width="170">
-            <template #default="{ row }">
-              <span class="font-mono text-xs whitespace-nowrap text-[var(--ep-text-color-regular)]">
-                {{ formatDateTime(row.created_at) }}
-              </span>
-            </template>
-          </el-table-column>
-
-          <el-table-column :label="t('mcpService.stats.toolName')" min-width="150">
-            <template #default="{ row }">
-              <span
-                class="font-mono text-xs font-medium whitespace-nowrap text-[var(--ep-text-color-primary)]"
-              >
-                {{ row.tool_name || "-" }}
-              </span>
-            </template>
-          </el-table-column>
-
-          <el-table-column :label="t('mcpService.stats.caller')" min-width="130">
-            <template #default="{ row }">
-              <span class="text-xs text-[var(--ep-text-color-regular)]">
-                {{ row.caller_name || row.caller_id || t("mcpService.stats.unknownCaller") }}
-              </span>
-            </template>
-          </el-table-column>
-
-          <el-table-column :label="t('mcpService.stats.clientIp')" min-width="130">
-            <template #default="{ row }">
-              <span class="font-mono text-xs text-[var(--ep-text-color-secondary)]">
-                {{ row.client_ip || "-" }}
-              </span>
-            </template>
-          </el-table-column>
-
-          <el-table-column :label="t('mcpService.stats.duration')" min-width="110">
-            <template #default="{ row }">
-              <span class="font-mono text-xs text-[var(--ep-text-color-regular)]">
-                {{ row.duration_ms }} ms
-              </span>
-            </template>
-          </el-table-column>
-
-          <el-table-column :label="t('mcpService.stats.status')" width="100" align="center">
-            <template #default="{ row }">
-              <StatusBadge :tone="row.success ? 'success' : 'danger'">
-                {{
-                  row.success
-                    ? t("mcpService.stats.statusSuccess")
-                    : t("mcpService.stats.statusFailed")
-                }}
-              </StatusBadge>
-            </template>
-          </el-table-column>
-
-          <el-table-column :label="t('mcpService.stats.errorMessage')" min-width="180">
-            <template #default="{ row }">
-              <div v-if="row.error_message" class="flex items-center gap-1.5">
-                <span class="text-xs text-[var(--ep-color-danger)] truncate max-w-[220px]">
-                  {{ row.error_message }}
-                </span>
-                <el-popover
-                  placement="top-start"
-                  :title="t('mcpService.stats.errorMessage')"
-                  width="350"
-                  trigger="hover"
-                  :content="row.error_message"
-                >
-                  <template #reference>
-                    <el-icon class="text-[var(--ep-color-danger)] cursor-pointer"
-                      ><Warning
-                    /></el-icon>
-                  </template>
-                </el-popover>
-              </div>
-              <span v-else class="text-xs text-[var(--ep-text-color-placeholder)]">-</span>
-            </template>
-          </el-table-column>
-
-          <!-- @vue-generic {McpInvocationLogVO} -->
-          <el-table-column
-            class-name="console-action-column"
-            fixed="right"
-            :label="t('common.actions')"
-            width="90"
-            align="right"
+        <div ref="logsPanel" tabindex="-1" class="min-w-0 outline-offset-[-2px]">
+          <div v-if="logsPending" role="status" class="grid gap-2 p-3">
+            <p class="text-xs text-[var(--ink-secondary)]">
+              {{ t("mcpService.stats.logsLoading") }}
+            </p>
+            <Skeleton class="h-16 w-full" aria-hidden="true" />
+          </div>
+          <CollectionFeedback
+            v-else-if="logsError"
+            kind="error"
+            announce
+            :title="t('mcpService.stats.logLoadError')"
+            :description="t('mcpService.stats.logLoadHint')"
           >
-            <template #default="{ row }">
-              <div class="table-actions">
-                <el-button type="primary" link @click.stop="openLogDetail(row)">
-                  {{ t("common.detail") }}
-                </el-button>
-              </div>
-            </template>
-          </el-table-column>
-        </el-table>
+            <Button variant="outline" class="max-md:min-h-10" @click="retryLogs">
+              {{ t("mcpService.stats.retryLogs") }}
+            </Button>
+          </CollectionFeedback>
+          <CollectionFeedback
+            v-else-if="!logs.length"
+            :kind="appliedToolFilter || successFilter !== null ? 'filtered' : 'empty'"
+            :title="t('mcpService.stats.emptyLogs')"
+            :description="
+              t(
+                appliedToolFilter || successFilter !== null
+                  ? 'mcpService.stats.logsFilterHint'
+                  : 'mcpService.stats.logsEmptyHint',
+              )
+            "
+          />
+          <el-table
+            v-else
+            :data="logs"
+            class="console-responsive-table console-list-table w-full log-table"
+            row-key="id"
+            :scrollbar-tabindex="0"
+            @row-click="openLogDetail"
+          >
+            <el-table-column :label="t('mcpService.stats.time')" min-width="170">
+              <template #default="{ row }">
+                <span
+                  class="font-mono text-xs whitespace-nowrap text-[var(--ep-text-color-regular)]"
+                >
+                  {{ formatDateTime(row.created_at) }}
+                </span>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('mcpService.stats.toolName')" min-width="150">
+              <template #default="{ row }">
+                <span
+                  class="font-mono text-xs font-medium whitespace-nowrap text-[var(--ep-text-color-primary)]"
+                >
+                  {{ row.tool_name || "-" }}
+                </span>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('mcpService.stats.caller')" min-width="130">
+              <template #default="{ row }">
+                <span class="text-xs text-[var(--ep-text-color-regular)]">
+                  {{ row.caller_name || row.caller_id || t("mcpService.stats.unknownCaller") }}
+                </span>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('mcpService.stats.clientIp')" min-width="130">
+              <template #default="{ row }">
+                <span class="font-mono text-xs text-[var(--ep-text-color-secondary)]">
+                  {{ row.client_ip || "-" }}
+                </span>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('mcpService.stats.duration')" min-width="110">
+              <template #default="{ row }">
+                <span class="font-mono text-xs text-[var(--ep-text-color-regular)]">
+                  {{ row.duration_ms }} ms
+                </span>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('mcpService.stats.status')" width="100" align="center">
+              <template #default="{ row }">
+                <StatusBadge :tone="row.success ? 'success' : 'danger'">
+                  {{
+                    row.success
+                      ? t("mcpService.stats.statusSuccess")
+                      : t("mcpService.stats.statusFailed")
+                  }}
+                </StatusBadge>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('mcpService.stats.errorMessage')" min-width="180">
+              <template #default="{ row }">
+                <div v-if="row.error_message" class="flex items-center gap-1.5">
+                  <span class="text-xs text-[var(--ep-color-danger)] truncate max-w-[220px]">
+                    {{ row.error_message }}
+                  </span>
+                  <el-popover
+                    placement="top-start"
+                    :title="t('mcpService.stats.errorMessage')"
+                    width="350"
+                    trigger="hover"
+                    :content="row.error_message"
+                  >
+                    <template #reference>
+                      <el-icon class="text-[var(--ep-color-danger)] cursor-pointer"
+                        ><Warning
+                      /></el-icon>
+                    </template>
+                  </el-popover>
+                </div>
+                <span v-else class="text-xs text-[var(--ep-text-color-placeholder)]">-</span>
+              </template>
+            </el-table-column>
+
+            <!-- @vue-generic {McpInvocationLogVO} -->
+            <el-table-column
+              class-name="console-action-column"
+              fixed="right"
+              :label="t('common.actions')"
+              width="90"
+              align="right"
+            >
+              <template #default="{ row }">
+                <div class="table-actions">
+                  <el-button type="primary" link @click.stop="openLogDetail(row)">
+                    {{ t("common.detail") }}
+                  </el-button>
+                </div>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
       </DataTableShell>
     </PageSection>
 
