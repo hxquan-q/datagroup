@@ -60,7 +60,7 @@ class PlaygroundChatServiceTest {
         dispatcher = new PublishedToolDispatcher(snapshotToolResolver, parameterBinder, List.of(toolExecutor));
         service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
             dispatcher, permissionService, assistantConfigService, new com.dati.mcp.audit.McpAuditTrail(null, 30),
-            instructions, 6);
+            instructions);
 
         servicePO = TestFixtures.createTestMcpServicePO();
         servicePO.setStatus(McpServiceStatus.PUBLISHED);
@@ -251,24 +251,38 @@ class PlaygroundChatServiceTest {
     }
 
     @Test
-    @DisplayName("chat: exceeding max rounds raises MS024")
-    void chat_roundsExceeded() {
-        service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
-            dispatcher, permissionService, assistantConfigService, new com.dati.mcp.audit.McpAuditTrail(null, 30),
-            instructions, 2);
+    @DisplayName("a cancelled stream does not execute a tool requested by an in-flight model call")
+    void stopsBeforeExecutingToolsAfterCancellation() {
+        var cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any())).thenAnswer(invocation -> {
+            cancelled.set(true);
+            return new LlmChatClient.ChatOutcome(null, List.of(
+                new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of())));
+        });
 
-        LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("c", "search_metadata", Map.of());
-        when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any()))
-            .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)));
-        when(snapshotToolResolver.resolve(any(), any()))
+        assertThatThrownBy(() -> service.chat(TestFixtures.TEST_MCP_SERVICE_ID, List.of(), "q",
+            null, null, trace -> { }, delta -> { }, piece -> { }, cancelled::get))
+            .isInstanceOf(java.util.concurrent.CancellationException.class);
+        verify(toolExecutor, never()).execute(any());
+    }
+
+    @Test
+    @DisplayName("chat returns the model answer after twenty-five tool rounds")
+    void completesLongToolConversation() {
+        var rounds = new java.util.concurrent.atomic.AtomicInteger();
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any())).thenAnswer(invocation -> {
+            int round = rounds.incrementAndGet();
+            return round <= 25
+                ? new LlmChatClient.ChatOutcome(null, List.of(new LlmChatClient.ToolCall(
+                    "call-" + round, "search_metadata", Map.of())))
+                : new LlmChatClient.ChatOutcome("Finished all searches", List.of());
+        });
+        when(snapshotToolResolver.resolve(any(), eq("search_metadata")))
             .thenReturn(Optional.of(new SnapshotToolResolver.ResolvedTool(McpToolType.SEARCH_METADATA, null, "search_metadata")));
         when(snapshotToolResolver.buildScopeItems(any(), any())).thenReturn(List.of());
 
-        try (MockedStatic<RequestContext> mocked = mockStatic(RequestContext.class)) {
-            mocked.when(RequestContext::getUser).thenReturn(testUser());
-            assertThatThrownBy(() -> service.chat(TestFixtures.TEST_MCP_SERVICE_ID, List.of(), "q"))
-                .isInstanceOf(DatiException.class)
-                .hasMessageContaining("maximum tool-calling rounds");
-        }
+        var result = service.chat(TestFixtures.TEST_MCP_SERVICE_ID, List.of(), "q");
+        assertThat(result.reply()).isEqualTo("Finished all searches");
+        assertThat(result.toolCalls()).hasSize(25).allMatch(PlaygroundChatService.ToolTrace::success);
     }
 }

@@ -48,9 +48,6 @@ public class AssistantSettingsPO implements Serializable {
     @Column(name = "system_prompt", columnDefinition = "text")
     private String systemPrompt;
 
-    @Column(name = "max_rounds")
-    private Integer maxRounds;
-
     @Column(name = "timeout_seconds")
     private Integer timeoutSeconds;
 

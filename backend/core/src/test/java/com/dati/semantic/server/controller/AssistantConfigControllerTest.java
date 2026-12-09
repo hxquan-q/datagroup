@@ -146,7 +146,7 @@ class AssistantConfigControllerTest {
             .andExpect(status().isOk());
         mvc.perform(put("/v1/assistant/admin/settings").contentType("application/json")
                 .content("""
-                    {"system_prompt":"prompt","max_rounds":5,"timeout_seconds":100}
+                    {"system_prompt":"prompt","timeout_seconds":100}
                     """))
             .andExpect(status().isOk());
         mvc.perform(get("/v1/assistant/admin/settings"))

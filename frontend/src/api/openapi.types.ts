@@ -2102,8 +2102,6 @@ export interface components {
         AssistantSettingsRequest: {
             system_prompt?: string;
             /** Format: int32 */
-            max_rounds?: number;
-            /** Format: int32 */
             timeout_seconds?: number;
             commands_enabled?: boolean;
             mcp_enabled?: boolean;
@@ -3786,8 +3784,6 @@ export interface components {
         };
         AssistantSettingsVO: {
             system_prompt?: string;
-            /** Format: int32 */
-            max_rounds?: number;
             /** Format: int32 */
             timeout_seconds?: number;
             effective_source?: string;

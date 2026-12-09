@@ -206,7 +206,6 @@ it("passes model selection, capability cancellation and explicit default clearin
     expect(model.chat_capable).toBe(true);
     await updateAssistantSettings({
       system_prompt: null,
-      max_rounds: null,
       timeout_seconds: null,
       mcp_enabled: false,
     });

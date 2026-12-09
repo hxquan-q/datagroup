@@ -26,6 +26,8 @@ import com.dati.semantic.repository.po.SubjectPO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.PageRequest;
 
@@ -72,7 +74,7 @@ class AssistantChatServiceTest {
     private final long deadline = System.nanoTime() + Duration.ofMinutes(2).toNanos();
 
     private ChatReply chat(List<Map<String, String>> history, AssistantPageContext context, Consumer<String> deltas) {
-        return service.chat(history, context, model, new AssistantConfigService.BehaviorSettings(null, 6, 120, true, true),
+        return service.chat(history, context, model, new AssistantConfigService.BehaviorSettings(null, 120, true, true),
             deadline, deltas, ignored -> {}, event -> {
                 if (event.phase() == Phase.start) {
                     calledTools.add(event.name());
@@ -160,28 +162,26 @@ class AssistantChatServiceTest {
         });
     }
 
-    @Test
-    @DisplayName("exhausted tool rounds end with a tool-free answer from the gathered results")
-    void exhaustedRoundsEndWithAToolFreeAnswer() {
+    @ParameterizedTest
+    @ValueSource(strings = {"chat", "platform"})
+    @DisplayName("a single question can use twenty-five tool rounds before the model answers")
+    void completesLongToolConversation(String mode) {
         seedCatalog();
+        var rounds = new AtomicInteger();
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenAnswer(call -> {
-            List<?> offeredTools = call.getArgument(2);
-            return offeredTools.isEmpty() ? finalReply("Partial answer from the gathered results")
-                : toolCallResult("search_metrics", "{\"keyword\": \"yield\"}");
+            List<?> offered = call.getArgument(2);
+            assertThat(offered).isNotEmpty();
+            return rounds.getAndIncrement() < 25
+                ? toolCallResult("search_metrics", "{\"keyword\": \"yield\"}")
+                : finalReply("Finished all searches");
         });
-
         ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
-            new AssistantConfigService.BehaviorSettings(null, 2, 120, true, true), deadline,
+            new AssistantConfigService.BehaviorSettings(null, 120, true, true), mode, deadline,
             ignored -> {}, ignored -> {}, ignored -> {});
-
-        assertThat(reply.reply()).isEqualTo("Partial answer from the gathered results");
-        assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.rounds_exhausted);
-        assertThat(reply.trace().tools()).hasSize(2);
-        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.captor();
-        ArgumentCaptor<List<Map<String, Object>>> offered = ArgumentCaptor.captor();
-        verify(llmClient, times(3)).chat(eq(model), messages.capture(), offered.capture(), any(), any(), any());
-        assertThat(offered.getAllValues()).extracting(List::isEmpty).containsExactly(false, false, true);
-        assertThat(messages.getValue().getLast()).containsEntry("role", "user");
+        assertThat(reply.reply()).isEqualTo("Finished all searches");
+        assertThat(reply.trace().completion()).isNull();
+        verify(llmClient, times(26)).chat(eq(model), anyList(), anyList(), any(), any(), any());
+        assertThat(reply.trace().tools()).hasSize(25);
     }
 
     @Test
@@ -203,7 +203,7 @@ class AssistantChatServiceTest {
         });
 
         ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
-            new AssistantConfigService.BehaviorSettings(null, 6, 120, true, true),
+            new AssistantConfigService.BehaviorSettings(null, 120, true, true),
             System.nanoTime() + Duration.ofSeconds(1).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
 
         assertThat(reply.reply()).isEqualTo("Partial answer from the gathered results");
@@ -235,7 +235,7 @@ class AssistantChatServiceTest {
         });
 
         ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
-            new AssistantConfigService.BehaviorSettings(null, 6, 120, true, true),
+            new AssistantConfigService.BehaviorSettings(null, 120, true, true),
             System.nanoTime() + Duration.ofSeconds(10).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
 
         assertThat(reply.reply()).startsWith("Partial answer already shown\n\nStart of the closing answer").contains("本轮时限");
@@ -260,7 +260,7 @@ class AssistantChatServiceTest {
         });
 
         ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
-            new AssistantConfigService.BehaviorSettings(null, 6, 120, true, true),
+            new AssistantConfigService.BehaviorSettings(null, 120, true, true),
             System.nanoTime() + Duration.ofSeconds(2).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
 
         assertThat(reply.reply()).isEqualTo("Answer without the second search");
@@ -279,9 +279,11 @@ class AssistantChatServiceTest {
     @DisplayName("an answer cut off by the turn time limit keeps what was already written")
     void timeLimitDuringTheAnswerKeepsTheWrittenPart() {
         seedCatalog();
+        var toolRounds = new AtomicInteger();
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenAnswer(call -> {
             List<?> offeredTools = call.getArgument(2);
             if (!offeredTools.isEmpty()) {
+                if (toolRounds.getAndIncrement() > 0) throw new AssistantModelAdapter.StreamTimeout();
                 return toolCallResult("search_metrics", "{\"keyword\": \"yield\"}");
             }
             Consumer<String> deltas = call.getArgument(4);
@@ -293,7 +295,7 @@ class AssistantChatServiceTest {
         List<String> streamed = new ArrayList<>();
 
         ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
-            new AssistantConfigService.BehaviorSettings(null, 1, 120, true, true),
+            new AssistantConfigService.BehaviorSettings(null, 120, true, true),
             System.nanoTime() + Duration.ofSeconds(1).toNanos(), streamed::add, ignored -> {}, ignored -> {});
 
         assertThat(streamed).containsExactly("Partial answer");
@@ -348,7 +350,7 @@ class AssistantChatServiceTest {
 
         var reasoning = new ArrayList<String>();
         var events = new ArrayList<ToolEvent>();
-        var result = service.chat(List.of(), null, model, new AssistantConfigService.BehaviorSettings(null, 6, 120, true, true),
+        var result = service.chat(List.of(), null, model, new AssistantConfigService.BehaviorSettings(null, 120, true, true),
             deadline, ignored -> {}, reasoning::add, events::add);
 
         assertThat(reasoning).containsExactly("正在分析问题");
@@ -591,7 +593,7 @@ class AssistantChatServiceTest {
             .thenReturn(toolCallResult("search_metrics", "{\"keyword\":\"yield\"}"))
             .thenReturn(toolCallResult("query_metric", "{\"metric\":\"m1\"}"))
             .thenReturn(finalReply("Scoped answer"));
-        var behavior = new AssistantConfigService.BehaviorSettings(null, 6, 120, true, false);
+        var behavior = new AssistantConfigService.BehaviorSettings(null, 120, true, false);
         var reply = scopedChat.chat(List.of(), new AssistantPageContext(null, "old-service", null, null, null),
             model, behavior, deadline, ignored -> {}, ignored -> {}, ignored -> {});
 

@@ -17,7 +17,6 @@ import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.dati.semantic.domain.service.AssistantConfigService;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -26,6 +25,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 
 /**
  * Orchestrates playground conversations for a published MCP service: the model decides
@@ -55,7 +56,6 @@ public class PlaygroundChatService {
     private final PermissionService permissionService;
     private final PlaygroundLlmClientFactory clientFactory;
     private final AssistantConfigService assistantConfigService;
-    private final int maxRounds;
     private final McpAuditTrail audit;
     private final McpServiceInstructions instructions;
 
@@ -68,8 +68,7 @@ public class PlaygroundChatService {
                                  PermissionService permissionService,
                                  AssistantConfigService assistantConfigService,
                                  McpAuditTrail audit,
-                                 McpServiceInstructions instructions,
-                                 @Value("${dati.llm.max-rounds:12}") int maxRounds) {
+                                 McpServiceInstructions instructions) {
         this.instructions = instructions;
         this.llmClient = llmClient;
         this.clientFactory = clientFactory;
@@ -79,7 +78,6 @@ public class PlaygroundChatService {
         this.dispatcher = dispatcher;
         this.permissionService = permissionService;
         this.assistantConfigService = assistantConfigService;
-        this.maxRounds = maxRounds;
         this.audit = audit;
     }
 
@@ -108,7 +106,7 @@ public class PlaygroundChatService {
     /** Chat variant reporting each executed tool call as it completes, for streaming UIs. */
     public PlaygroundResult chat(String serviceId, List<Map<String, String>> history, String message,
                                  java.util.function.Consumer<ToolTrace> onToolTrace) {
-        return doChat(serviceId, history, message, null, null, onToolTrace, delta -> { }, piece -> { });
+        return chat(serviceId, history, message, null, null, onToolTrace, delta -> { }, piece -> { }, () -> false);
     }
 
     /** One chat turn with an explicit assistant model pick; null falls back to the default. */
@@ -116,7 +114,7 @@ public class PlaygroundChatService {
                                  String modelId, String reasoningEffort,
                                  java.util.function.Consumer<ToolTrace> onToolTrace,
                                  java.util.function.Consumer<String> onDelta) {
-        return doChat(serviceId, history, message, modelId, reasoningEffort, onToolTrace, onDelta, piece -> { });
+        return chat(serviceId, history, message, modelId, reasoningEffort, onToolTrace, onDelta, piece -> { }, () -> false);
     }
 
     /** One chat turn that also reports model reasoning/thinking deltas. */
@@ -124,15 +122,8 @@ public class PlaygroundChatService {
                                  String modelId, String reasoningEffort,
                                  java.util.function.Consumer<ToolTrace> onToolTrace,
                                  java.util.function.Consumer<String> onDelta,
-                                 java.util.function.Consumer<String> onReasoning) {
-        return doChat(serviceId, history, message, modelId, reasoningEffort, onToolTrace, onDelta, onReasoning);
-    }
-
-    private PlaygroundResult doChat(String serviceId, List<Map<String, String>> history, String message,
-                                    String modelId, String reasoningEffort,
-                                    java.util.function.Consumer<ToolTrace> onToolTrace,
-                                    java.util.function.Consumer<String> onDelta,
-                                    java.util.function.Consumer<String> onReasoning) {
+                                 java.util.function.Consumer<String> onReasoning,
+                                 BooleanSupplier cancelled) {
         LlmChatClient resolved = clientFactory == null ? null : clientFactory.create(modelId);
         LlmChatClient llmClient = resolved != null ? resolved : this.llmClient;
         if (!llmClient.configured()) {
@@ -162,8 +153,10 @@ public class PlaygroundChatService {
         messages.add(Map.of("role", "user", "content", message));
 
         List<ToolTrace> traces = new ArrayList<>();
-        for (int round = 0; round < maxRounds; round++) {
+        for (int round = 0; ; round++) {
+            checkCancelled(cancelled);
             LlmChatClient.ChatOutcome outcome = llmClient.chatStreaming(messages, tools, onDelta, onReasoning, effortName);
+            checkCancelled(cancelled);
             if (!outcome.toolCalls().isEmpty()) {
                 log.info("Playground round {}: {}", round, outcome.toolCalls().stream()
                     .map(LlmChatClient.ToolCall::name).toList());
@@ -189,6 +182,7 @@ public class PlaygroundChatService {
             messages.add(assistantMessage);
 
             for (LlmChatClient.ToolCall call : outcome.toolCalls()) {
+                checkCancelled(cancelled);
                 ToolTrace trace = executeTool(serviceId, service.getActiveVersionNumber(), content, call, nameMapping);
                 traces.add(trace);
                 onToolTrace.accept(trace);
@@ -198,7 +192,12 @@ public class PlaygroundChatService {
                     "content", trace.resultPreview()));
             }
         }
-        throw new DatiException(ErrorCode.MS_LLM_ROUNDS_EXCEEDED);
+    }
+
+    private static void checkCancelled(BooleanSupplier cancelled) {
+        if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+            throw new CancellationException("Playground turn ended");
+        }
     }
 
     private ToolTrace executeTool(String serviceId, Integer version, McpServiceSnapshot.SnapshotContent content,

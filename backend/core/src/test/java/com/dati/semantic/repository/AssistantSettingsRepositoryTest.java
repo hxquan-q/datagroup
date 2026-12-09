@@ -24,12 +24,12 @@ class AssistantSettingsRepositoryTest {
     void firstSaveKeepsTheFixedRowIdSoSettingsCanBeReadBack() {
         AssistantSettingsPO po = new AssistantSettingsPO();
         po.setId("default");
-        po.setMaxRounds(2);
+        po.setTimeoutSeconds(2);
         settingsDAO.save(po);
         entityManager.flush();
         entityManager.clear();
 
         assertThat(settingsDAO.findAll()).extracting(AssistantSettingsPO::getId).containsExactly("default");
-        assertThat(settingsDAO.findById("default")).get().extracting(AssistantSettingsPO::getMaxRounds).isEqualTo(2);
+        assertThat(settingsDAO.findById("default")).get().extracting(AssistantSettingsPO::getTimeoutSeconds).isEqualTo(2);
     }
 }
