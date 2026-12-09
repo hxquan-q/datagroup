@@ -95,3 +95,20 @@ it("dims links to other fields immediately even while the table is hovered", asy
     "relation-edge",
   );
 });
+
+it("retains VueFlow model positions when highlighting replaces the nodes", async () => {
+  const graph = await graphFixture();
+  const moved = { x: 280, y: 120 };
+  const model = graph.flowNodes.value.map((node) =>
+    node.id === "orders" ? { ...node, position: moved } : node,
+  );
+  graph.flowNodes.value = model;
+  expect(graph.flowNodes.value).toBe(model);
+
+  graph.hoveredTableId.value = "orders";
+  await nextTick();
+
+  const orders = graph.flowNodes.value.find((node) => node.id === "orders");
+  expect(orders?.position).toBe(moved);
+  expect(orders?.class).toBe("relation-node relation-node-focused");
+});

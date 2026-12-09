@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Node, Edge } from "@xyflow/vue";
 import type { TableInfoVO } from "~/api/subject";
@@ -68,8 +68,9 @@ export function useRelationGraph(props: RelationGraphProps) {
   const showAllTables = ref(true);
   const confirmedOnly = ref(false);
   const batchKeys = ref<Set<string>>(new Set());
-  const flowNodes = ref<RelationNode[]>([]);
-  const flowEdges = ref<RelationFlowEdge[]>([]);
+  // Layout, highlighting and VueFlow replace model arrays rather than patching their entries.
+  const flowNodes = shallowRef<RelationNode[]>([]);
+  const flowEdges = shallowRef<RelationFlowEdge[]>([]);
   const layoutNonce = ref(0);
   const instance = ref<{ fitView: (options?: Record<string, unknown>) => unknown } | null>(null);
 
