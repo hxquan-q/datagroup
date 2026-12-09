@@ -14,6 +14,7 @@ import {
   type InterfaceKind,
   type NetworkAccessSettings,
 } from "~/api/network-access";
+import { normalizeError, resolveErrorMessage, type ApiError } from "~/api/error";
 import { allPages, notifyError } from "~/api/http";
 import { groupNetworkInterfaces } from "~/utils/network-interfaces";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
@@ -28,6 +29,8 @@ const scopes: AccessScope[] = ["LOCAL", "LAN", "PUBLIC"];
 const settings = ref<NetworkAccessSettings>();
 const services = ref<McpServiceVO[]>([]);
 const loading = ref(true);
+const servicesLoading = ref(false);
+const servicesError = ref<ApiError>();
 const denied = ref(false);
 const saving = ref(false);
 const checking = ref(false);
@@ -99,17 +102,24 @@ async function loadSettings() {
       denied.value = true;
       return;
     }
-    const [current, published] = await Promise.all([
-      getNetworkAccess(),
-      allPages((page) => listMcpServices(page, 100, undefined, "PUBLISHED")),
-    ]);
-    syncSettings(current);
-    services.value = published;
-    serviceCode.value = services.value[0]?.code ?? "";
+    syncSettings(await getNetworkAccess());
+    void loadServices();
   } catch (error) {
     notifyError(error, t("common.loadFailed"));
   } finally {
     loading.value = false;
+  }
+}
+async function loadServices() {
+  servicesLoading.value = true;
+  servicesError.value = undefined;
+  try {
+    services.value = await allPages((page) => listMcpServices(page, 100, undefined, "PUBLISHED"));
+    serviceCode.value = services.value[0]?.code ?? "";
+  } catch (error) {
+    servicesError.value = normalizeError(error);
+  } finally {
+    servicesLoading.value = false;
   }
 }
 onMounted(loadSettings);
@@ -202,7 +212,25 @@ async function check() {
         :title="t('networkAccess.connectivity')"
         :description="t('networkAccess.connectivityHint')"
       >
+        <p v-if="servicesLoading" role="status" class="text-sm text-muted-foreground">
+          {{ t("common.loading") }}
+        </p>
+        <div
+          v-else-if="servicesError"
+          role="status"
+          class="flex flex-wrap items-center gap-2 text-sm"
+        >
+          <span
+            >{{ t("networkAccess.serviceListFailed") }}
+            {{ resolveErrorMessage(servicesError, "") }}</span
+          >
+          <el-button @click="loadServices">{{ t("common.refresh") }}</el-button>
+        </div>
+        <p v-else-if="!services.length" role="status" class="text-sm text-muted-foreground">
+          {{ t("networkAccess.noServices") }}
+        </p>
         <el-form
+          v-else
           class="flex flex-wrap items-end gap-2"
           label-position="top"
           @submit.prevent="check"
@@ -212,7 +240,6 @@ async function check() {
               v-model="serviceCode"
               class="w-full"
               :disabled="checking"
-              :no-data-text="t('networkAccess.noServices')"
               @change="result = undefined"
             >
               <el-option

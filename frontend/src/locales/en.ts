@@ -2477,6 +2477,7 @@ export default {
     connectivity: "Connectivity Check",
     connectivityHint: "Pick a published service; the server requests the external address above.",
     service: "Published MCP service",
+    serviceListFailed: "Could not load published MCP services.",
     noServices: "No published MCP services",
     check: "Check connectivity",
     reachable: "HTTP response received",
