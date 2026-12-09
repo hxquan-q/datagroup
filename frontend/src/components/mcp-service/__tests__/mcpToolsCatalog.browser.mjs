@@ -703,7 +703,7 @@ for (const mobile of [false, true]) {
     const dialog = page.getByRole("dialog", { name: labels.previewTitle });
     await dialog.getByRole("spinbutton").fill("0");
     const group = dialog.getByRole("radiogroup", { name: "active" });
-    const run = dialog.getByRole("button", { name: labels.previewRun });
+    const run = dialog.getByRole("button", { name: labels.previewRun, exact: true });
     const states = [
       [labels.annotationUnset, null],
       [labels.annotationYes, true],
