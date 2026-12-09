@@ -76,6 +76,12 @@ public class InspectMetricExecutor implements ToolExecutor {
             metric.revision(), metric.firstPassDedup());
     }
 
+    /** The configured mandatory row filter must resolve under the same join rules as metric queries. */
+    public static boolean hasUsablePermissionBinding(McpServiceSnapshot.MetricDraft metric,
+                                                      List<McpServiceSnapshot.TableRelationDraft> relations) {
+        return StructuredMetricSqlBuilder.hasUsablePermissionBinding(metric, relations);
+    }
+
     public static MetricInspection.JoinPlan inspectJoins(McpServiceSnapshot.MetricDraft metric,
                                                           List<McpServiceSnapshot.TableRelationDraft> relations) {
         return StructuredMetricSqlBuilder.inspectJoins(metric, relations);

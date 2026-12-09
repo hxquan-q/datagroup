@@ -354,6 +354,22 @@ final class StructuredMetricSqlBuilder {
         return metric.measureExpression();
     }
 
+    static boolean hasUsablePermissionBinding(McpServiceSnapshot.MetricDraft metric,
+                                              List<McpServiceSnapshot.TableRelationDraft> relations) {
+        String name = metric.permissionDimension();
+        if (name == null || name.isBlank()) return true;
+        if (!isStructured(metric) || !isIdentifier(name) || !isIdentifier(metric.factTableName())) return false;
+        var mapping = dimensionMappings(metric).get(name);
+        if (mapping == null || !isIdentifier(mapping.getTableName()) || !isIdentifier(mapping.getColumn())) return false;
+        Endpoint fact = new Endpoint(metric.dataSourceId(), metric.factSchema(), metric.factTableName());
+        Endpoint dimension = dimensionEndpoint(metric, mapping);
+        if ((fact.schema() != null && !fact.schema().isBlank() && !isIdentifier(fact.schema()))
+            || (dimension.schema() != null && !dimension.schema().isBlank() && !isIdentifier(dimension.schema()))) {
+            return false;
+        }
+        return fact.matches(dimension) || resolveJoin(metric, fact, dimension, name, relations).rejection() == null;
+    }
+
     static JoinPlan inspectJoins(McpServiceSnapshot.MetricDraft metric, List<McpServiceSnapshot.TableRelationDraft> relations) {
         if (!isStructured(metric)) return new JoinPlan(List.of(), List.of());
         Endpoint fact = new Endpoint(metric.dataSourceId(), metric.factSchema(), metric.factTableName());
