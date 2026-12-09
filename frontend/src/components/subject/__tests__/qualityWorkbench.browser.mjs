@@ -28,6 +28,7 @@ const metric = {
   fact_table_name: "rejects",
   time_field: "rejected_at",
   measure_expression: "COUNT(*)",
+  sql_template: "SELECT 1",
   dimension_mappings: [
     { name: "line", table_name: "rejects", column: "line_code" },
     { name: "plant", schema: "ref", table_name: "plants", column: "plant_id" },
@@ -151,6 +152,7 @@ async function fixture(
     mobile ? "zh" : "en",
   );
   const rows = blank ? [] : records.map((row) => ({ ...row }));
+  let savedMetric = { ...metric };
   if (redacted)
     rows[0].last_evidence = {
       ...rows[0].last_evidence,
@@ -177,8 +179,15 @@ async function fixture(
         return route.fulfill({ status: 503, json: { message: "Synthetic offline quality query" } });
       return json(responsePage(rows, Number(url.searchParams.get("size")) || 20));
     }
-    if (url.pathname === "/v1/subjects/quality/metrics") return json(responsePage([metric], 100));
-    if (url.pathname === "/v1/metrics/m1") return json(metric);
+    if (url.pathname === "/v1/subjects/quality/metrics")
+      return json(responsePage([savedMetric], 100));
+    if (url.pathname === "/v1/metrics/m1" && method === "GET") return json(savedMetric);
+    if (url.pathname === "/v1/metrics/m1" && method === "PUT") {
+      const patch = req.postDataJSON();
+      writes.push(["PUT", url.pathname, patch]);
+      savedMetric = { ...savedMetric, ...patch, revision: savedMetric.revision + 1 };
+      return json({ id: "m1" });
+    }
     if (url.pathname === "/v1/data-sources/factory")
       return json({
         id: "factory",
@@ -209,7 +218,9 @@ async function fixture(
       Object.assign(row, {
         last_status: "PASS",
         last_message: "Expected 0 rows; got 0",
-        last_metric_revision: 4,
+        last_metric_revision: savedMetric.revision,
+        last_run_at: "2026-12-08T17:00:00Z",
+        last_evidence: { ...row.last_evidence, returned_rows: 0, sample_rows: [] },
       });
       return json(row);
     }
@@ -281,7 +292,10 @@ if (!baseline) {
     await row().click();
     const panel = sheet();
     await panel.waitFor();
-    const run = panel.getByRole("button", { name: locale.validation.run, exact: true });
+    const run = panel.getByRole("button", {
+      name: locale.validation.recheck.runAgain,
+      exact: true,
+    });
     await run.click();
     await panel.getByText("Temporary synthetic failure", { exact: true }).waitFor();
     await panel.getByText(baseCase.last_message, { exact: true }).waitFor();
@@ -390,5 +404,111 @@ if (!baseline) {
         .count(),
       0,
     );
+  });
+}
+
+if (!baseline) {
+  for (const mobile of [false, true]) {
+    test(`fail → keyboard edit → discard or save → manual retry and pass at ${mobile ? 390 : 1440}px`, async (t) => {
+      const f = await fixture(t, { mobile, runFailure: true });
+      const { page, sheet, locale } = f;
+      const copy = locale.validation.recheck;
+      const detail = sheet();
+      const edit = detail.getByRole("link", { name: copy.editMetric, exact: true });
+      const openEditor = async () => {
+        await edit.press("Enter");
+        await page.waitForURL("**/subjects/quality/metrics/m1?**");
+        await page.getByText(copy.returnHint, { exact: true }).waitFor();
+        const input = page.getByLabel(locale.common.name, { exact: true });
+        await input.waitFor();
+        return input;
+      };
+      function checkQuery() {
+        assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
+          case_status: "ISSUES",
+          case_q: "reject",
+          case_selected: "rejects",
+          case_size: "20",
+          q: "topics",
+        });
+      }
+      await f.open("?case_status=ISSUES&case_q=reject&case_selected=rejects&case_size=20&q=topics");
+      await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
+      const name = await openEditor();
+      await name.fill("Unsaved synthetic edit");
+      await page.getByRole("button", { name: locale.common.cancel, exact: true }).press("Enter");
+      const confirm = page.getByRole("dialog", { name: locale.common.unsavedChanges });
+      await confirm.waitFor();
+      await page.keyboard.press("Escape");
+      await confirm.waitFor({ state: "hidden" });
+      assert.equal(await name.inputValue(), "Unsaved synthetic edit");
+      await page.getByRole("button", { name: locale.common.cancel, exact: true }).press("Enter");
+      await confirm
+        .getByRole("button", { name: locale.common.discard, exact: true })
+        .press("Enter");
+      await detail.waitFor();
+      checkQuery();
+      assert.deepEqual(f.writes, []);
+
+      await openEditor();
+      await page
+        .getByRole("tab", { name: locale.metric.editor.calculationTab, exact: true })
+        .press("Enter");
+      const measure = page.locator("#metric-field-measure");
+      await measure.fill("COUNT(defect_id)");
+      await capture(page, `recheck-editor-${mobile ? 390 : 1440}`);
+      await page.getByRole("button", { name: locale.common.save, exact: true }).press("Enter");
+      await detail.waitFor();
+      checkQuery();
+      await detail.getByText(copy.changed, { exact: true }).waitFor();
+      await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
+      assert.equal(f.writes.length, 1);
+      assert.deepEqual(f.writes[0].slice(0, 2), ["PUT", "/v1/metrics/m1"]);
+      assert.equal(f.writes[0][2].measure_expression, "COUNT(defect_id)");
+      const rerun = detail.getByRole("button", { name: copy.runAgain, exact: true });
+      assert.equal(
+        await detail
+          .getByRole("heading", { name: baseCase.name, exact: true })
+          .evaluate((el) => el.contains(document.activeElement)),
+        true,
+      );
+      await page.keyboard.press("Tab");
+      assert.equal(await rerun.evaluate((el) => document.activeElement === el), true);
+      await page.keyboard.press("Enter");
+      await detail.getByText("Temporary synthetic failure", { exact: true }).waitFor();
+      await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
+      await rerun.press("Enter");
+      await detail.getByText(locale.validation.workbench.filters.PASS, { exact: true }).waitFor();
+      await detail
+        .getByText(locale.validation.evidenceView.returned.replace("{count}", "0"), { exact: true })
+        .waitFor();
+      await detail.getByText(copy.changed, { exact: true }).waitFor({ state: "hidden" });
+      await capture(page, `recheck-passed-${mobile ? 390 : 1440}`);
+      checkQuery();
+      assert.equal(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+      assert.deepEqual(f.writes.slice(1), [
+        ["POST", "/v1/validation-cases/rejects/run"],
+        ["POST", "/v1/validation-cases/rejects/run"],
+      ]);
+      assert.deepEqual(f.errors, []);
+    });
+  }
+
+  test("view-only users may examine a definition but receive no edit or rerun control", async (t) => {
+    const f = await fixture(t, { viewer: true });
+    const labels = f.locale.validation;
+    await f.open("?case_selected=rejects");
+    const detail = f.sheet();
+    await detail.waitFor();
+    await detail.getByRole("link", { name: labels.evidenceView.openMetric, exact: true }).waitFor();
+    assert.equal(
+      await detail.getByRole("link", { name: labels.recheck.editMetric, exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await detail.getByRole("button", { name: labels.recheck.runAgain, exact: true }).count(),
+      0,
+    );
+    assert.deepEqual(f.writes, []);
   });
 }

@@ -1080,6 +1080,14 @@ export default {
   },
 
   validation: {
+    recheck: {
+      runAgain: "重新检查",
+      editMetric: "编辑指标",
+      editCheck: "编辑检查",
+      changed: "本次结果对应旧指标版本。请重新检查，验证当前版本。",
+      outdated: "本次结果对应旧指标版本。",
+      returnHint: "保存或取消后返回原质量检查。",
+    },
     evidenceView: {
       output: "最近一次输出",
       outputHelp: "这里展示返回列名和样本，不是数据源字段名。",

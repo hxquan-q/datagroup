@@ -5,7 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
 import { ElMessage } from "element-plus";
-import { CircleAlert, Play, Plus, RefreshCw } from "@lucide/vue";
+import { CircleAlert, Pencil, Play, Plus, RefreshCw } from "@lucide/vue";
 import { listMetrics } from "~/api/metric";
 import type { ValidationCaseVO } from "~/api/validation-case";
 import {
@@ -23,6 +23,7 @@ import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import ListRowActions from "~/components/common/ListRowActions.vue";
 import ValidationEvidence from "./ValidationEvidence.vue";
+import { editMetricFromCheck } from "./validation-recheck-route";
 import { Button } from "~/components/ui/button";
 import {
   Select,
@@ -119,7 +120,16 @@ const selectedId = computed(() =>
   typeof route.query.case_selected === "string" ? route.query.case_selected : "",
 );
 const detailCase = computed(() => checks.value.find(({ id }) => id === selectedId.value));
+const editMetricLink = computed(() => {
+  const row = detailCase.value;
+  if (!row || checkState(row) === "RESTRICTED") return;
+  const metric = metrics.value.get(row.metric_id);
+  if (!metric || metric.subject_id !== props.subjectId || row.subject_id !== props.subjectId)
+    return;
+  return editMetricFromCheck(props.subjectId, metric.id, row.id, route.query);
+});
 let opener: HTMLElement | null = null;
+const evidenceTitle = ref<HTMLElement>();
 
 let disposed = false;
 onBeforeUnmount(() => {
@@ -615,6 +625,14 @@ const detailFacts = computed<InfoListItem[]>(() => {
       <Sheet :open="Boolean(detailCase)" @update:open="setOpen">
         <SheetContent
           class="w-full max-w-[640px] overflow-y-auto p-4 sm:max-w-[640px] sm:p-6"
+          @open-auto-focus="
+            (event) => {
+              if (evidenceTitle) {
+                event.preventDefault();
+                evidenceTitle.focus({ preventScroll: true });
+              }
+            }
+          "
           @close-auto-focus="
             (event) => {
               if (opener?.isConnected) {
@@ -626,35 +644,55 @@ const detailFacts = computed<InfoListItem[]>(() => {
         >
           <template v-if="detailCase">
             <SheetHeader class="pr-8">
-              <SheetTitle>{{ detailCase.name }}</SheetTitle>
+              <SheetTitle
+                ><span ref="evidenceTitle" tabindex="-1">{{ detailCase.name }}</span></SheetTitle
+              >
               <SheetDescription>{{ t("validation.workbench.detailHint") }}</SheetDescription>
             </SheetHeader>
-            <div v-if="editable" class="flex flex-wrap gap-2">
+            <div v-if="editable" class="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
-                variant="outline"
                 :disabled="running || !runnableCheck(detailCase)"
+                :aria-busy="runningId === detailCase.id || undefined"
                 @click="runCase(detailCase)"
               >
-                {{ t("validation.run") }}
+                <RefreshCw
+                  v-if="runningId === detailCase.id"
+                  class="size-4 animate-spin"
+                  aria-hidden="true"
+                />
+                <Play v-else class="size-4" aria-hidden="true" />
+                {{ t(detailCase.last_run_at ? "validation.recheck.runAgain" : "validation.run") }}
+              </Button>
+              <Button v-if="editMetricLink && !running" variant="outline" as-child>
+                <RouterLink :to="editMetricLink">
+                  <Pencil class="size-4" aria-hidden="true" />{{
+                    t("validation.recheck.editMetric")
+                  }}
+                </RouterLink>
               </Button>
               <Button
                 v-if="checkState(detailCase) !== 'RESTRICTED'"
                 type="button"
                 variant="outline"
-                @click="openEditor(detailCase.id)"
-                >{{ t("common.edit") }}</Button
-              >
-              <Button
-                type="button"
-                variant="ghost"
-                class="text-destructive"
                 :disabled="running"
-                @click="remove(detailCase)"
-                >{{ t("common.delete") }}</Button
+                @click="openEditor(detailCase.id)"
+                >{{ t("validation.recheck.editCheck") }}</Button
               >
             </div>
             <p v-if="runProblem" class="text-sm text-destructive" role="alert">{{ runProblem }}</p>
+            <div v-if="isMetricStale(detailCase)" class="quality-problem" role="status">
+              <CircleAlert class="size-4" aria-hidden="true" />
+              <p>
+                {{
+                  t(
+                    editable && runnableCheck(detailCase)
+                      ? "validation.recheck.changed"
+                      : "validation.recheck.outdated",
+                  )
+                }}
+              </p>
+            </div>
             <InfoList :items="detailFacts">
               <template #status
                 ><StatusBadge :tone="statusTone(detailCase)">{{
@@ -677,6 +715,17 @@ const detailFacts = computed<InfoListItem[]>(() => {
               <summary class="cursor-pointer text-sm">{{ t("validation.argumentsJson") }}</summary>
               <pre class="quality-json">{{ JSON.stringify(detailCase.arguments, null, 2) }}</pre>
             </details>
+            <div v-if="editable" class="border-t pt-3">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="text-destructive"
+                :disabled="running"
+                @click="remove(detailCase)"
+                >{{ t("common.delete") }}</Button
+              >
+            </div>
           </template>
         </SheetContent>
       </Sheet>
