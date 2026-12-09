@@ -22,7 +22,7 @@ type Service = Pick<McpServiceVO, "code" | "status" | "endpoint_path">;
 type Client = (typeof clients)[number]["key"];
 type Connection =
   | { state: "draft" | "disabled" | "unavailable" | "needsOrigin" | "invalidOrigin" }
-  | { state: "ready"; url: string; code: string };
+  | { state: "ready"; url: string; code: string; remoteHttp?: true };
 
 function trustedTransport(raw: string): URL | undefined {
   // An export must identify an explicit transport without credentials or ambiguous URL rewriting.
@@ -37,13 +37,14 @@ function trustedTransport(raw: string): URL | undefined {
     return;
   const [, authority, pathname = "/"] = match;
   if (!authority || /[@%]/.test(authority) || authority.endsWith(":")) return;
-  if (pathname.includes("${") || /%(?![a-f\d]{2})/i.test(pathname)) return;
+  if (raw.includes("${") || /%(?![a-f\d]{2})/i.test(pathname)) return;
 
   try {
     const url = new URL(raw);
     if (url.username || url.password || url.port === "0" || url.pathname !== pathname) return;
-    const loopback = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(authority);
-    if (url.protocol === "https:" || (url.protocol === "http:" && loopback)) return url;
+    if (url.protocol === "http:" && authority.toLowerCase().replace(/:\d+$/, "") !== url.hostname)
+      return;
+    return url;
   } catch {
     // A partial URL while typing is not an exportable connection.
   }
@@ -68,7 +69,11 @@ export function resolveConnection(service: Service | null, externalOrigin = ""):
     if (!base || base.pathname !== "/") return { state: "invalidOrigin" };
     url = new URL(path, base);
   }
-  return url ? { state: "ready", url: url.href, code: service.code } : { state: "unavailable" };
+  if (!url) return { state: "unavailable" };
+  const ready = { state: "ready" as const, url: url.href, code: service.code };
+  return url.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    ? { ...ready, remoteHttp: true }
+    : ready;
 }
 
 export function publishedEndpointReference(service: Service | null): string | undefined {

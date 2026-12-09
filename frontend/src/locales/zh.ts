@@ -1542,11 +1542,13 @@ export default {
       manageApiKeys: "管理 API Key",
       manageApiKeysNewTab: "管理 API Key（在新标签页打开）",
       clientTitle: "客户端配置",
+      httpHint: "HTTP 会明文传输 API Key、请求和结果。传输敏感数据时请使用 HTTPS 或加密隧道。",
+      verifyHttpHint: "验证脚本支持 HTTPS 或本机隧道地址。可在「客户端配置」中复制 HTTP 端点。",
       externalOrigin: "外部访问地址",
       originHint:
         "服务器仅提供路径 {path}。请输入该 Agent 能访问的服务域名，不要填写管理后台地址，除非两者相同。",
       invalidOrigin:
-        "请输入 HTTPS 根地址，不含账号、路径或参数。本机调试可用 http://localhost:端口。",
+        "请输入 HTTP 或 HTTPS 根地址，可使用域名或 IP 并指定端口，不含账号、路径或参数。",
       unavailable: "缺少可用于外部接入的安全端点。请检查部署的 MCP_ENDPOINT_BASE_URL 和服务标识。",
       keyHint:
         "在启动客户端的环境中，把有权查看此服务的用户 API Key 设为 {env}。不要把密钥写入配置或对话。",

@@ -336,7 +336,7 @@ for (const mobile of [false, true]) {
       await page.getByRole("link", { name: guide.connectionLink }).press("Enter");
       await page.waitForURL((url) => url.pathname === base);
       const input = page.getByRole("textbox", { name: access.externalOrigin });
-      await input.fill("http://untrusted.example.test");
+      await input.fill("http://untrusted.example.test/?token=invalid");
       assert.equal(await input.getAttribute("aria-invalid"), "true");
       assert.equal(await page.getByRole("button", { name: access.copyConfig }).count(), 0);
 

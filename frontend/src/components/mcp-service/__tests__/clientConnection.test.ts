@@ -57,7 +57,7 @@ describe("external MCP onboarding", () => {
 
   it.each([
     "not-a-url",
-    "http://remote.example.net",
+    "ftp://remote.example.net",
     "https://example.net?token=x",
     "https://user:pass@example.net",
     "https://example.net/#token",
@@ -72,7 +72,7 @@ describe("external MCP onboarding", () => {
     "/other/mcp",
     absolute + "?key=secret",
     "https://user:pass@bridge.example.net/sales_sc-1/mcp",
-    "http://bridge.example.net/sales_sc-1/mcp",
+    "http://${HOST}/sales_sc-1/mcp",
   ])("does not turn an invalid endpoint into a credential-bearing snippet: %s", (endpoint_path) => {
     const connection = resolveConnection(
       { ...service, endpoint_path },

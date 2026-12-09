@@ -1605,11 +1605,15 @@ export default {
       manageApiKeys: "Manage API keys",
       manageApiKeysNewTab: "Manage API keys (opens in a new tab)",
       clientTitle: "Client configuration",
+      httpHint:
+        "HTTP sends the API key, queries and results in cleartext. Use HTTPS or an encrypted tunnel for sensitive data.",
+      verifyHttpHint:
+        "The verification script accepts HTTPS or a local tunnel endpoint. The HTTP endpoint is available in client configuration.",
       externalOrigin: "External origin",
       originHint:
         "The server returned only {path}. Enter the service origin reachable from your agent, which may differ from the console origin.",
       invalidOrigin:
-        "Enter an HTTPS origin without credentials, path or query. Local development can use http://localhost:port.",
+        "Enter an HTTP or HTTPS origin with a hostname or IP address and optional port, without credentials, path or query.",
       unavailable:
         "No safe external endpoint is available. Check the deployment’s MCP_ENDPOINT_BASE_URL and service code.",
       keyHint:

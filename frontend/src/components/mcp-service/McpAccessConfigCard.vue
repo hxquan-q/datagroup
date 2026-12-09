@@ -49,6 +49,7 @@ const verification = computed(() => publishedVerification(props.service, externa
 const prerequisiteHints = computed(() => ({
   needsEndpoint: t("mcpService.accessConfig.needsEndpoint"),
   needsVersion: t("mcpService.accessConfig.needsVersion"),
+  remoteHttp: t("mcpService.accessConfig.verifyHttpHint"),
   unsafeEndpoint: t("mcpService.accessConfig.unsafeEndpoint"),
 }));
 const verifierUrl = import.meta.env.BASE_URL + "datagroup-verify.py";
@@ -239,6 +240,9 @@ const blockedMessage = computed(() => {
                   @result="onCopyResult('endpoint', $event)"
                 />
               </div>
+              <p v-if="connection.remoteHttp" class="access-hint" role="note">
+                {{ t("mcpService.accessConfig.httpHint") }}
+              </p>
               <McpCopyFeedback :state="feedbackFor('endpoint')" />
             </section>
 

@@ -3,7 +3,7 @@ import { resolveConnection } from "./clientConnection";
 
 type Service = Pick<McpServiceVO, "code" | "endpoint_path" | "status" | "active_version_number">;
 type Verification =
-  | { state: "needsEndpoint" | "needsVersion" | "unsafeEndpoint" }
+  | { state: "needsEndpoint" | "needsVersion" | "unsafeEndpoint" | "remoteHttp" }
   | { state: "ready"; version: number; command: string };
 
 // These plain ASCII components fit both the local verifier and quoted terminal arguments.
@@ -12,6 +12,7 @@ const serviceUrl = /^https?:\/\/[a-z\d.:[\]-]+(?:\/[\w.~-]+)+$/i;
 export function publishedVerification(service: Service | null, origin: string): Verification {
   const connection = resolveConnection(service, origin);
   if (connection.state !== "ready" || !service) return { state: "needsEndpoint" };
+  if (connection.remoteHttp) return { state: "remoteHttp" };
   const version = service.active_version_number;
   if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) {
     return { state: "needsVersion" };

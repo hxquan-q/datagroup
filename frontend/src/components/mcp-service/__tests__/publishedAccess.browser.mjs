@@ -155,7 +155,7 @@ for (const mobile of [false, true]) {
         ),
       });
     await input.fill("http://remote.example.test");
-    assert.equal(await input.getAttribute("aria-invalid"), "true");
+    await page.getByText(labels.verifyHttpHint, { exact: true }).waitFor();
     assert.equal(await download.count(), 0);
     await input.fill("https://bridge.example.test");
     await config.click();
@@ -531,3 +531,21 @@ for (const mobile of [false, true]) {
     },
   );
 }
+
+test("a published public HTTP endpoint exports both client formats without sending a credential", async (t) => {
+  const endpoint = "http://192.0.2.10:8087/production_qa/mcp";
+  const { page, labels, events } = await overview(t, { service: { endpoint_path: endpoint } });
+  const panel = page.locator("#mcp-service-client-setup");
+  await panel.getByText(endpoint, { exact: true }).waitFor();
+  await panel.getByText(labels.httpHint, { exact: true }).waitFor();
+  assert.ok((await panel.locator("pre").innerText()).includes(endpoint));
+  await panel.getByRole("tab", { name: "Claude Code" }).click();
+  assert.equal(
+    JSON.parse(await panel.locator("pre").innerText()).mcpServers.production_qa.url,
+    endpoint,
+  );
+  await panel.getByRole("tab", { name: labels.verifyTab }).click();
+  await panel.getByText(labels.verifyHttpHint, { exact: true }).waitFor();
+  assert.equal(await panel.getByRole("button", { name: labels.copyCommand }).count(), 0);
+  assert.deepEqual(events, { errors: [], writes: [], external: [] });
+});
