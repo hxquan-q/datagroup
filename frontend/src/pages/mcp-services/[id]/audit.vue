@@ -78,7 +78,7 @@ watch([tool, status, time, serviceId], () => {
   lastTotal.value = 0;
   page.value = 1;
 });
-const { data, isPending, isFetching, isError, error, refetch } = useQuery<
+const { data, isPending, isFetching, isError, isPlaceholderData, error, refetch } = useQuery<
   AuditPage,
   Error,
   AuditPage,
@@ -111,19 +111,22 @@ const { data, isPending, isFetching, isError, error, refetch } = useQuery<
     ),
 });
 watch(
-  [data, error],
-  ([result, failure]) => {
+  [data, error, isPlaceholderData],
+  ([result, failure, placeholder]) => {
     if (failure) {
       const { status, kind } = normalizeError(failure);
-      if (status < 500 && kind !== "network" && kind !== "timeout") lastTotal.value = 0;
-    } else if (result) {
+      const transient =
+        kind === "network" ||
+        kind === "timeout" ||
+        status === 408 ||
+        status === 429 ||
+        status >= 500;
+      if (!transient) lastTotal.value = 0;
+    } else if (result && !placeholder) {
       lastTotal.value = result.total ?? 0;
     }
   },
   { immediate: true },
-);
-const paginationTotal = computed(() =>
-  isError.value || !data.value ? (page.value > 1 ? lastTotal.value : 0) : (data.value.total ?? 0),
 );
 function retry() {
   panel.value?.focus({ preventScroll: true });
@@ -141,7 +144,7 @@ function retry() {
     </template>
     <DataTableShell
       :loading="isFetching && !isPending && !isError"
-      :total="paginationTotal"
+      :total="isError && page === 1 ? 0 : lastTotal"
       :page="page"
       :page-sizes="[10]"
       :viewport-label="t('mcpService.audit.recordsLabel')"

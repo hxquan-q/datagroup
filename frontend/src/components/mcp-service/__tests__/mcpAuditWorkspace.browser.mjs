@@ -22,7 +22,7 @@ async function open(
     lang = "en",
     count = 25,
     fail = false,
-    failSecondPage = false,
+    secondPageErrors = [],
     external = false,
   } = {},
 ) {
@@ -60,12 +60,10 @@ async function open(
     if (url.pathname === api + (external ? "/invocation-logs" : "/audit-logs")) {
       const query = Object.fromEntries(url.searchParams);
       reads.push(query);
-      if (
-        (fail && reads.length === 1) ||
-        (failSecondPage && query.page === "2" && reads.length === 2)
-      ) {
+      const errorStatus = query.page === "2" ? secondPageErrors.shift() : undefined;
+      if ((fail && reads.length === 1) || errorStatus) {
         return interception.fulfill({
-          status: 503,
+          status: errorStatus ?? 503,
           json: { message: "Synthetic unavailable audit store" },
         });
       }
@@ -305,7 +303,7 @@ for (const [width, height, lang] of [
         height,
         lang,
         count: 18,
-        failSecondPage: true,
+        secondPageErrors: [503],
       });
       const table = page.locator(".data-table-shell");
       const footer = table.locator(".data-table-footer");
@@ -348,3 +346,31 @@ for (const [width, height, lang] of [
     });
   }
 }
+
+test("audit page two cannot recover a forbidden count from a placeholder", async (t) => {
+  const { page, labels, reads } = await open(t, {
+    width: 1366,
+    height: 768,
+    count: 18,
+    secondPageErrors: [403, 503],
+  });
+  const table = page.locator(".data-table-shell");
+  const footer = table.locator(".data-table-footer");
+  await table.getByText("fixture_tool_1", { exact: true }).waitFor();
+  await footer.getByRole("listitem").filter({ hasText: /^2$/ }).press("Enter");
+  const retry = table.getByRole("button", { name: labels.audit.retry });
+  await retry.waitFor();
+  assert.equal(await footer.count(), 0);
+  await Promise.all([
+    page.waitForResponse(
+      (r) => new URL(r.url()).pathname === api + "/audit-logs" && r.status() === 503,
+    ),
+    retry.press("Enter"),
+  ]);
+  await retry.waitFor();
+  assert.equal(await footer.count(), 0);
+  assert.deepEqual(
+    reads.map((r) => r.page),
+    ["1", "2", "2"],
+  );
+});
