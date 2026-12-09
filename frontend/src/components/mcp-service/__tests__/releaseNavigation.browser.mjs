@@ -127,7 +127,13 @@ for (const mobile of [false, true]) {
     await page.waitForURL((url) => url.pathname === overviewPath);
     assert.deepEqual(parameters(page.url()), query);
 
-    await page.getByRole("link", { name: mcp.tab.version, exact: true }).press("Enter");
+    const sections = page.getByRole("navigation", { name: mcp.sectionsLabel });
+    if (mobile && !beforeChanges) {
+      await sections.getByRole("button").press("Enter");
+      await page.getByRole("menuitem", { name: mcp.tab.version, exact: true }).press("Enter");
+    } else {
+      await sections.getByRole("link", { name: mcp.tab.version, exact: true }).press("Enter");
+    }
     await page.waitForURL((url) => url.pathname === overviewPath + "/version");
     assert.deepEqual(parameters(page.url()), query);
     for (const [label, suffix] of [
