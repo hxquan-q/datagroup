@@ -176,9 +176,10 @@ public class AssistantConversationService {
             context = prompt.getContext() == null ? null : JsonUtils.fromJson(prompt.getContext(), AssistantPageContext.class);
             if (!retry) {
                 prompt.setContent(message.strip());
+                discardReply(target);
             }
-            if (turnId != null) {
-                replaceFrom(target, stored.subList(index + 1, stored.size()));
+            if (index + 1 < stored.size()) {
+                discardLaterTurns(stored.subList(index + 1, stored.size()));
             }
             stored.subList(index, stored.size()).clear();
         } else {
@@ -205,16 +206,17 @@ public class AssistantConversationService {
         return new StartedTurn(id, prompt.getId(), attemptId, context, List.copyOf(history));
     }
 
-    private void replaceFrom(Messages target, List<Messages> tail) {
+    private void discardReply(Messages target) {
         proposals.transitionTurnProposals(target.prompt().getId(), AssistantProposalPO.Status.PENDING,
             AssistantProposalPO.Status.SUPERSEDED);
-        if (!tail.isEmpty()) {
-            proposals.deleteByTurnIdsAndStatusNot(tail.stream().map(turn -> turn.prompt().getId()).toList(),
-                AssistantProposalPO.Status.APPLIED);
-        }
         if (target.answer() != null) {
             messages.delete(target.answer());
         }
+    }
+
+    private void discardLaterTurns(List<Messages> tail) {
+        proposals.deleteByTurnIdsAndStatusNot(tail.stream().map(turn -> turn.prompt().getId()).toList(),
+            AssistantProposalPO.Status.APPLIED);
         for (var turn : tail) {
             messages.delete(turn.prompt());
             if (turn.answer() != null) {
@@ -241,7 +243,7 @@ public class AssistantConversationService {
         }
 
         if (turn.answer() != null) {
-            replaceFrom(turn, List.of());
+            discardReply(turn);
         }
         var answer = newMessage(session.getId(), "assistant", reply.reply());
         answer.setArtifacts(reply.artifacts().persisted(reply.trace()));

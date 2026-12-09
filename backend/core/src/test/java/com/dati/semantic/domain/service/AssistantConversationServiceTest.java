@@ -14,6 +14,8 @@ import com.dati.semantic.domain.model.AssistantArtifacts.Source;
 import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
 import com.dati.semantic.domain.service.AssistantChatService.Proposal;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
@@ -287,8 +289,9 @@ class AssistantConversationServiceTest {
         }
     }
 
-    @Test
-    void oldRetryKeepsTheAnswerFeedbackAndProposalUntilASuccessfulReplacement() {
+    @ParameterizedTest
+    @ValueSource(strings = {"implicit-last", "explicit-last", "explicit-earlier"})
+    void retryKeepsTheAnswerFeedbackAndProposalUntilASuccessfulReplacement(String scenario) {
         var session = service.create("alice").id();
         var first = service.start("alice", session, "Find yield", false, null, null, TIMEOUT);
         var draft = new Proposal("metric", "m1", "Yield", "description", "old", "new", "test", "v1");
@@ -296,8 +299,14 @@ class AssistantConversationServiceTest {
             new ChatReply("Original answer", List.of(draft), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY)).turn();
         service.setFeedback("alice", original.replyId(), Feedback.UP);
 
-        var retry = service.start("alice", session, null, true, null, null, TIMEOUT);
-        assertThat(service.read("alice", session).turns().getFirst()).satisfies(turn -> {
+        if ("explicit-earlier".equals(scenario)) {
+            var later = service.start("alice", session, "Next question", false, null, null, TIMEOUT);
+            service.finish("alice", later,
+                new ChatReply("Later reply", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+        }
+        String turnId = "implicit-last".equals(scenario) ? null : first.turnId();
+        var retry = service.start("alice", session, null, true, turnId, null, TIMEOUT);
+        assertThat(service.read("alice", session).turns()).singleElement().satisfies(turn -> {
             assertThat(turn.status()).isEqualTo(AssistantConversationService.Status.RUNNING);
             assertThat(turn.replyId()).isEqualTo(original.replyId());
             assertThat(turn.proposals()).isEqualTo(original.proposals());
@@ -308,11 +317,11 @@ class AssistantConversationServiceTest {
                 AssistantConversationService.Status.SUCCEEDED, original.proposals(), AssistantArtifacts.EMPTY,
                 original.replyId(), Feedback.UP, AssistantTrace.EMPTY));
 
-        var unavailable = service.start("alice", session, null, true, null, null, TIMEOUT);
+        var unavailable = service.start("alice", session, null, true, turnId, null, TIMEOUT);
         assertThat(service.finish("alice", unavailable,
             new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY)).turn().replyId())
             .isEqualTo(original.replyId());
-        var succeeds = service.start("alice", session, null, true, null, null, TIMEOUT);
+        var succeeds = service.start("alice", session, null, true, turnId, null, TIMEOUT);
         var replacement = service.finish("alice", succeeds,
             new ChatReply("Replacement", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY)).turn();
         assertThat(replacement.reply()).isEqualTo("Replacement");

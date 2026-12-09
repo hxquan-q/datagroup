@@ -1220,8 +1220,8 @@ export interface paths {
          *     Tool events contain id, name and phase (start or end). End adds status (succeeded or failed),
          *     an output summary and duration_ms; raw arguments and result rows are not included in tool events.
          *     Done contains turn and llm_configured. Failed contains message, code and status.
-         *     An explicit turn_id preserves that turn's context, replaces the answer and removes later turns.
-         *     A retry without turn_id keeps the latest answer until the replacement succeeds.
+         *     An explicit turn_id preserves that turn's context and removes later turns.
+         *     A retry keeps the selected answer and its feedback until the replacement succeeds.
          *     Omit model_id to use the default. An explicit reasoning_effort must be supported by the selected model.
          *     If MCP is disabled, a service context still restricts catalog access, but query tools are unavailable.
          */
