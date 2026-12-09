@@ -43,6 +43,12 @@ watch([filters, matchedKeys, loading, loadFailed], ([query, matches, busy, faile
   if (!busy && !failed && query.page > lastPage) void navigate({ ...query, page: lastPage }, true);
 });
 
+function changePage(page: number) {
+  const query = filters.value;
+  const replacingInvalidPage = query.page > maxCatalogPage(matchedKeys.value.length, query.size);
+  void navigate({ ...query, page }, replacingInvalidPage);
+}
+
 function searchKeys() {
   const q = keyword.value.trim();
   keyword.value = q;
@@ -165,7 +171,7 @@ onMounted(loadKeys);
     :page="filters.page"
     :page-size="filters.size"
     :loading="loading"
-    @page-change="navigate({ ...filters, page: $event })"
+    @page-change="changePage"
     @page-size-change="navigate({ ...filters, size: $event, page: 1 })"
   >
     <template #toolbar>
