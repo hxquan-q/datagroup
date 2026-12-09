@@ -108,7 +108,8 @@ public class McpToolTestService {
             relations,
             deadlineNanos,
             tool.toolType() == McpToolType.SEARCH_SEMANTICS || tool.toolType() == McpToolType.INSPECT_METRIC
-                ? ontology.buildSnapshot(readableSubjectIds) : OntologyGraph.EMPTY);
+                ? ontology.buildSnapshot(readableSubjectIds) : OntologyGraph.EMPTY,
+            !tool.toolType().returnsMetricCallExamples() || toolResolver.isPrebuiltEnabled(serviceId, McpToolType.QUERY_METRIC));
         ToolExecutor executor = executorMap.get(tool.toolType());
         if (executor == null) {
             throw new IllegalStateException(
