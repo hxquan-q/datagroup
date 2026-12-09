@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -17,6 +18,10 @@ import { mcpReleaseKeys, subjectKeys, workbenchKeys } from "~/api/query-keys";
 import { runSubjectValidations, type ValidationRunSummary } from "~/api/validation-case";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { useRelativeDay } from "~/composables/datetime";
+import {
+  MCP_OVERVIEW_ANCHORS,
+  focusMcpOverviewDestination,
+} from "~/components/mcp-service/mcp-overview-destinations";
 import {
   buildDraftChanges,
   loadServiceReleaseCheck,
@@ -36,9 +41,23 @@ const props = defineProps<{
 const emit = defineEmits<{ refresh: [] }>();
 
 const { t } = useI18n();
+const route = useRoute();
+watch(
+  () => route.hash,
+  async (hash) => {
+    await nextTick();
+    focusMcpOverviewDestination(hash, ["check", "history"]);
+  },
+  { immediate: true, flush: "post" },
+);
 const relativeDay = useRelativeDay();
 const queryClient = useQueryClient();
 const servicePath = computed(() => `/mcp-services/${encodeURIComponent(props.serviceId)}`);
+// Keep the directory query on same-service links so its breadcrumb can restore the list.
+const serviceTabLink = (tab?: string) => ({
+  path: tab ? `${servicePath.value}/${tab}` : servicePath.value,
+  query: route.query,
+});
 
 // The gate reads subject drafts edited on other pages, so every visit re-checks without
 // showing the previous visit's result while the new check runs.
@@ -85,7 +104,7 @@ const hint = computed<{ tone: StatusTone; text: string }>(() => {
 
 const componentLabel = (component: string) => t(`mcpService.release.components.${component}`);
 const changeLink = (change: DraftChange) =>
-  change.tab && change.kind !== "deleted" ? `${servicePath.value}/${change.tab}` : undefined;
+  change.tab && change.kind !== "deleted" ? serviceTabLink(change.tab) : undefined;
 
 const releaseNote = ref("");
 const publishing = ref(false);
@@ -218,8 +237,8 @@ const lineText = (line: ReleaseIssueLine) =>
   line.message ?? t(`mcpService.release.codes.${line.code}`, { count: line.count });
 
 const lineLink = (line: ReleaseIssueLine) => {
-  if (line.code === "SCOPE_EMPTY") return `${servicePath.value}/scope`;
-  if (line.code === "WRITE_TOOLS_ENABLED") return `${servicePath.value}/tools`;
+  if (line.code === "SCOPE_EMPTY") return serviceTabLink("scope");
+  if (line.code === "WRITE_TOOLS_ENABLED") return serviceTabLink("tools");
   return line.subjectId ? subjectIssuePath(line.subjectId, line.code, line.resourceId) : undefined;
 };
 
@@ -333,6 +352,7 @@ const statusTone = computed<StatusTone>(() =>
     </WorkSurface>
 
     <WorkSurface
+      :id="MCP_OVERVIEW_ANCHORS.check"
       :title="t('mcpService.release.checkTitle')"
       :description="t('mcpService.release.checkSubtitle')"
     >
@@ -406,7 +426,7 @@ const statusTone = computed<StatusTone>(() =>
       </div>
     </WorkSurface>
 
-    <WorkSurface :title="t('mcpService.release.historyTitle')">
+    <WorkSurface :id="MCP_OVERVIEW_ANCHORS.history" :title="t('mcpService.release.historyTitle')">
       <div v-if="snapshots.isPending.value" v-loading="true" class="surface-placeholder" />
       <p v-else-if="snapshots.isError.value" class="surface-empty">
         {{ t("common.loadFailed") }}
@@ -486,7 +506,7 @@ const statusTone = computed<StatusTone>(() =>
           </dd>
         </div>
       </dl>
-      <RouterLink :to="servicePath" class="surface-link">
+      <RouterLink :to="serviceTabLink()" class="surface-link">
         {{ t("mcpService.release.clientConfig") }}
         <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
       </RouterLink>

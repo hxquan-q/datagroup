@@ -20,6 +20,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/users/{userId}/attributes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listUserAttributes"];
+        put: operations["setUserAttributes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/user-attribute-defs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateDef"];
+        post?: never;
+        delete: operations["deleteDef"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/terms/{id}": {
         parameters: {
             query?: never;
@@ -260,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/data-sources/{dataSourceId}/row-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put: operations["upsert"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assistant/messages/{id}/feedback": {
         parameters: {
             query?: never;
@@ -347,9 +395,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["listUsers"];
         put?: never;
         post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/user-attribute-defs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDefs"];
+        put?: never;
+        post: operations["createDef"];
         delete?: never;
         options?: never;
         head?: never;
@@ -443,7 +507,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_1"];
         put?: never;
         post: operations["create"];
         delete?: never;
@@ -523,7 +587,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         post: operations["create_1"];
         delete?: never;
@@ -780,7 +844,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         post: operations["save_1"];
         delete?: never;
@@ -997,6 +1061,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/data-sources/{dataSourceId}/row-policies/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/data-sources/test-connection": {
         parameters: {
             query?: never;
@@ -1020,7 +1100,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         post: operations["create_2"];
         delete?: never;
@@ -1052,7 +1132,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         post: operations["create_3"];
         delete?: never;
@@ -1223,13 +1303,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
         post: operations["grant"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/data-sources/{dataSourceId}/row-policies/{policyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_2"];
+        options?: never;
+        head?: never;
+        patch: operations["setEnabled"];
         trace?: never;
     };
     "/v1/assistant/sessions/{id}": {
@@ -1435,7 +1531,7 @@ export interface paths {
         get: operations["detail"];
         put?: never;
         post?: never;
-        delete: operations["delete_2"];
+        delete: operations["delete_3"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1723,7 +1819,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_3"];
+        delete: operations["delete_4"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1739,7 +1835,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_4"];
+        delete: operations["delete_5"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1800,6 +1896,15 @@ export interface components {
         };
         IdResponse: {
             id?: string;
+        };
+        SetUserAttributesRequest: {
+            values: {
+                [key: string]: string;
+            };
+        };
+        UpdateUserAttributeDefRequest: {
+            display_name?: string;
+            description?: string;
         };
         UpdateTermRequest: {
             name?: string;
@@ -1979,6 +2084,17 @@ export interface components {
             value?: string;
             synonyms?: string[];
         };
+        SaveRowPolicyRequest: {
+            schema?: string;
+            table: string;
+            predicate: string;
+            enabled?: boolean;
+            description?: string;
+        };
+        RowPolicySaveResponse: {
+            id?: string;
+            warnings?: string[];
+        };
         FeedbackRequest: {
             /** @enum {string|null} */
             feedback: "UP" | "DOWN" | null;
@@ -2043,6 +2159,13 @@ export interface components {
             name: string;
             display_name?: string;
             password: string;
+        };
+        CreateUserAttributeDefRequest: {
+            key: string;
+            display_name: string;
+            /** @enum {string} */
+            type: "STRING" | "NUMBER" | "BOOLEAN";
+            description?: string;
         };
         LinkTermRelationRequest: {
             /** @enum {string} */
@@ -2734,6 +2857,25 @@ export interface components {
             /** Format: date-time */
             created_at?: string;
         };
+        PreviewRowPolicyRequest: {
+            schema?: string;
+            table: string;
+            predicate: string;
+        };
+        RowPolicyPreviewAttributeVO: {
+            key?: string;
+            display_name?: string;
+            /** @enum {string} */
+            type?: "STRING" | "NUMBER" | "BOOLEAN";
+            value?: string;
+            set?: boolean;
+        };
+        RowPolicyPreviewVO: {
+            rendered_predicate?: string;
+            attributes?: components["schemas"]["RowPolicyPreviewAttributeVO"][];
+            warnings?: string[];
+            form_representable?: boolean;
+        };
         TestConnectionRequest: {
             id?: string;
             /** @enum {string} */
@@ -2835,6 +2977,9 @@ export interface components {
             /** @enum {string} */
             permission: "VIEW" | "EDIT";
         };
+        SetRowPolicyEnabledRequest: {
+            enabled: boolean;
+        };
         RenameRequest: {
             title?: string;
         };
@@ -2858,10 +3003,56 @@ export interface components {
             /** @enum {string|null} */
             default_reasoning_effort?: "low" | "medium" | "high" | null;
         };
+        PageReq: {
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        PageResponseUserAttributeUserVO: {
+            data?: components["schemas"]["UserAttributeUserVO"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int32 */
+            total_pages?: number;
+        };
+        UserAttributeUserVO: {
+            id?: string;
+            name?: string;
+            display_name?: string;
+            set_attribute_keys?: string[];
+        };
+        UserAttributeSettingVO: {
+            key?: string;
+            display_name?: string;
+            /** @enum {string} */
+            type?: "STRING" | "NUMBER" | "BOOLEAN";
+            description?: string;
+            value?: string;
+            set?: boolean;
+        };
         UserBriefVO: {
             id?: string;
             name?: string;
             display_name?: string;
+        };
+        UserAttributeDefVO: {
+            id?: string;
+            key?: string;
+            display_name?: string;
+            /** @enum {string} */
+            type?: "STRING" | "NUMBER" | "BOOLEAN";
+            description?: string;
+            /** Format: int64 */
+            usage_count?: number;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
         };
         TermRelationVO: {
             id?: string;
@@ -2905,12 +3096,6 @@ export interface components {
             /** Format: int32 */
             column_value_length_limit?: number;
             supported_database_types?: components["schemas"]["DatabaseTypeVO"][];
-        };
-        PageReq: {
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
         };
         PageResponseSubjectVO: {
             data?: components["schemas"]["SubjectVO"][];
@@ -3476,6 +3661,22 @@ export interface components {
             /** Format: int32 */
             total_pages?: number;
         };
+        RowPolicyVO: {
+            id?: string;
+            schema?: string;
+            table?: string;
+            table_id?: string;
+            /** @enum {string} */
+            status?: "NORMAL" | "UNMANAGED";
+            enabled?: boolean;
+            predicate?: string;
+            description?: string;
+            referenced_attributes?: string[];
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
         DataGrantVO: {
             id?: string;
             user_id?: string;
@@ -3666,6 +3867,102 @@ export interface operations {
         };
     };
     delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    listUserAttributes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserAttributeSettingVO"][];
+                };
+            };
+        };
+    };
+    setUserAttributes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetUserAttributesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    updateDef: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserAttributeDefRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    deleteDef: {
         parameters: {
             query?: never;
             header?: never;
@@ -4579,6 +4876,54 @@ export interface operations {
             };
         };
     };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataSourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RowPolicyVO"][];
+                };
+            };
+        };
+    };
+    upsert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataSourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRowPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RowPolicySaveResponse"];
+                };
+            };
+        };
+    };
     setAssistantMessageFeedback: {
         parameters: {
             query?: never;
@@ -4743,6 +5088,30 @@ export interface operations {
             };
         };
     };
+    listUsers: {
+        parameters: {
+            query: {
+                pageReq: components["schemas"]["PageReq"];
+                keyword?: string;
+                missing_attribute?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseUserAttributeUserVO"];
+                };
+            };
+        };
+    };
     createUser: {
         parameters: {
             query?: never;
@@ -4753,6 +5122,50 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    listDefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserAttributeDefVO"][];
+                };
+            };
+        };
+    };
+    createDef: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserAttributeDefRequest"];
             };
         };
         responses: {
@@ -4910,7 +5323,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_1: {
         parameters: {
             query: {
                 pageReq: components["schemas"]["PageReq"];
@@ -5085,7 +5498,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query: {
                 pageReq: components["schemas"]["PageReq"];
@@ -5683,7 +6096,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -6072,6 +6485,32 @@ export interface operations {
             };
         };
     };
+    preview_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataSourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRowPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RowPolicyPreviewVO"];
+                };
+            };
+        };
+    };
     testConnection: {
         parameters: {
             query?: never;
@@ -6096,7 +6535,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: {
                 user_id?: string;
@@ -6167,7 +6606,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -6506,7 +6945,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -6542,6 +6981,56 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GrantRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    delete_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataSourceId: string;
+                policyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    setEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataSourceId: string;
+                policyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRowPolicyEnabledRequest"];
             };
         };
         responses: {
@@ -6914,7 +7403,7 @@ export interface operations {
             };
         };
     };
-    delete_2: {
+    delete_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -7331,7 +7820,7 @@ export interface operations {
             };
         };
     };
-    delete_3: {
+    delete_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -7351,7 +7840,7 @@ export interface operations {
             };
         };
     };
-    delete_4: {
+    delete_5: {
         parameters: {
             query?: never;
             header?: never;

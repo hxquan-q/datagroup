@@ -67,7 +67,7 @@ Open **Data Subjects** in the left navigation and click **New Subject**:
 
 Publication preflight checks imported metadata without running SQL. A structured metric must still have its fact and dimension tables, time and dimension columns, and first-pass deduplication columns. If the table name matches multiple schemas, specify its schema. Refresh the metadata, repair the metric, and publish again; the active snapshot remains unchanged while you fix the draft.
 
-Preview dbt YAML before selecting the metrics and relationships to import into the draft. The importer cannot replace a metric with locally configured parameters; update it in the metric editor instead. A rolled-back import does not leave entries in semantic search.
+Preview dbt YAML before selecting the metrics and relationships to import into the draft. The importer cannot replace a metric with locally configured parameters; update it in the metric editor instead. Before applying replacements, Datagroup rechecks the selected revisions. If another edit, deletion, or change to a bound column type makes the preview stale, nothing in the batch is applied. On HTTP 409 (SM037), preview again before applying. A rolled-back import does not leave entries in semantic search.
 
 ::: tip Core Concept: Why use subjects for "table scoping" and "semantic modeling"?
 - **Precise Table Scoping**: An enterprise data source typically contains dozens or hundreds of tables (logs, system tables, sensitive tables). Exposing the entire database directly to an LLM consumes massive Prompt Tokens and leads to table-selection hallucinations. Subjects narrow down the scope to only the tables needed for a specific analytics domain, saving cost and increasing accuracy;
