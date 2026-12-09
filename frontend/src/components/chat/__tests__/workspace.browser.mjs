@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
+import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
 const origin = new URL(process.env.CHAT_TEST_ORIGIN || "http://127.0.0.1:5173");
@@ -24,6 +25,7 @@ async function workspace(
     locale = "en",
     services = [{ id: "sales", name: "Sales service" }],
     sessionDetail,
+    readOnly = false,
   } = {},
 ) {
   const context = await browser.newContext({ viewport, colorScheme: dark ? "dark" : "light" });
@@ -34,6 +36,7 @@ async function workspace(
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const requests = [];
+  const blockedWrites = [];
   const session = {
     id: "qa-session",
     title: locale === "zh" ? zh.assistantChat.serviceSuggestion.repeat(3) : "Quarterly review",
@@ -58,11 +61,20 @@ async function workspace(
     },
   ];
   await page.addInitScript((lang) => {
+    if (window !== window.top) return;
     localStorage.setItem("access_token", "browser-fixture");
     localStorage.setItem("locale", lang);
   }, locale);
-  await page.route("**/v1/**", async (route) => {
-    const { pathname } = new URL(route.request().url());
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin.origin) return route.abort();
+    const { pathname } = url;
+    if (!pathname.startsWith("/v1/")) return route.continue();
+    if (readOnly && request.method() !== "GET") {
+      blockedWrites.push([request.method(), pathname]);
+      return route.abort();
+    }
     const json = (data) => route.fulfill({ json: data });
     switch (pathname) {
       case "/v1/auth/me":
@@ -110,7 +122,7 @@ async function workspace(
       name: locale === "zh" ? zh.assistantChat.requestOptions : "Request options",
     })
     .waitFor();
-  return { page, requests, errors };
+  return { page, requests, errors, blockedWrites };
 }
 
 test("first question is editable; applied options reach the streamed request and the composer docks", async (t) => {
@@ -235,3 +247,119 @@ test("a running conversation reopened from another tab recovers without submitti
   assert.equal(await message.inputValue(), "Compare it with last quarter.");
   assert.ok(reads >= 2);
 });
+
+function longConversation(conversation) {
+  const fence = String.fromCharCode(96).repeat(3);
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="96"><title>Example report</title><rect width="120" height="58" fill="#5468a0"/></svg>';
+  return {
+    conversation,
+    turns: Array.from({ length: 20 }, (_, index) => ({
+      id: `turn-${index}`,
+      message: `Manufacturing question ${index + 1}`,
+      reply:
+        index === 19
+          ? `## Inspection distribution
+
+${fence}svg
+${svg}
+${fence}`
+          : `Batch ${index + 1} summary: **measurement detail**.
+
+`.repeat(4),
+      status: "SUCCEEDED",
+      proposals: [],
+      artifacts: { sources: [], results: [], queries: [] },
+    })),
+  };
+}
+
+async function wheelAt(page, target, delta) {
+  const { x, y, width, height } = await target.boundingBox();
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.wheel(0, delta);
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+}
+
+for (const viewport of [
+  { width: 1440, height: 476 },
+  { width: 1024, height: 476 },
+  { width: 390, height: 430 },
+]) {
+  test(`long Ask Data conversation keeps its title and composer docked at ${viewport.width}×${viewport.height}`, async (t) => {
+    const { page, errors, blockedWrites } = await workspace(t, viewport, {
+      sessionDetail: longConversation,
+      readOnly: true,
+      dark: viewport.width === 390,
+    });
+    await page.getByRole("heading", { name: "Inspection distribution" }).waitFor();
+    const app = page.locator("#main-content");
+    const frame = page.locator("[data-conversation-workspace].ep-container");
+    const title = frame.getByRole("heading", { name: "Quarterly review", exact: true });
+    const composer = frame.locator('textarea[name="message"]');
+    const transcript = frame.getByRole("log");
+    const titleY = (await title.boundingBox()).y;
+    const composerY = (await composer.boundingBox()).y;
+
+    // Put the actual inner transcript at the newest reply first. The wheel over the header is
+    // deliberately outside that reader; it must never move the workspace frame itself.
+    await transcript.evaluate((node) => (node.scrollTop = node.scrollHeight));
+    await wheelAt(page, title, 220);
+    assert.equal(await app.evaluate((node) => node.scrollTop), 0);
+    assert.equal(await app.evaluate((node) => node.scrollHeight - node.clientHeight), 0);
+    assert.equal((await title.boundingBox()).y, titleY);
+    assert.equal((await composer.boundingBox()).y, composerY);
+
+    const before = await transcript.evaluate((node) => node.scrollTop);
+    await wheelAt(page, transcript, -250);
+    await page.waitForFunction(
+      (offset) => document.querySelector("[role=log]").scrollTop < offset - 100,
+      before,
+    );
+    assert.equal(await app.evaluate((node) => node.scrollTop), 0);
+    assert.equal((await composer.boundingBox()).y, composerY);
+    assert.equal(new URL(page.url()).searchParams.get("c"), "qa-session");
+    assert.deepEqual(blockedWrites, []);
+    assert.deepEqual(errors, []);
+  });
+}
+
+for (const height of [430, 350]) {
+  test(`390×${height} keeps both sandboxed artifact content and its explanation inside the preview`, async (t) => {
+    const { page, blockedWrites, errors } = await workspace(
+      t,
+      { width: 390, height },
+      {
+        sessionDetail: longConversation,
+        readOnly: true,
+        dark: true,
+      },
+    );
+    const trigger = page.getByRole("button", { name: "Preview", exact: true });
+    await trigger.waitFor();
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const preview = page.getByRole("complementary", { name: en.assistantChat.artifactPreview });
+    const iframe = preview.locator('iframe[title="SVG artifact"]');
+    await iframe.waitFor();
+    const note = preview.getByText("Scripts and external resources are blocked in the preview.");
+    const frame = await preview.boundingBox();
+    const rendered = await iframe.boundingBox();
+    const noteBox = await note.boundingBox();
+    assert.ok(rendered.height > 80 && rendered.y + rendered.height <= noteBox.y);
+    assert.ok(
+      noteBox.y + noteBox.height <= frame.y + frame.height && frame.y + frame.height <= height,
+    );
+    assert.equal(await iframe.getAttribute("sandbox"), "");
+    assert.equal(await iframe.getAttribute("referrerpolicy"), "no-referrer");
+    await preview.focus();
+    await page.keyboard.press("Escape");
+    await preview.waitFor({ state: "hidden" });
+    assert.equal(await trigger.evaluate((node) => document.activeElement === node), true);
+    assert.equal(new URL(page.url()).searchParams.get("c"), "qa-session");
+    assert.deepEqual(blockedWrites, []);
+    assert.deepEqual(errors, []);
+  });
+}
