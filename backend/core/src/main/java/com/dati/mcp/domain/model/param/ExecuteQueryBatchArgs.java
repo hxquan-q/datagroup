@@ -22,7 +22,7 @@ public record ExecuteQueryBatchArgs(
 
     @Size(max = 10)
     @JsonPropertyDescription("Optional bind values, one list per statement: params[i] fills the ? placeholders of statements[i] "
-        + "in order; use [] or null for a statement without placeholders. When given, it has exactly one entry per statement")
+        + "in order; use [] for a statement without placeholders. When given, it has exactly one entry per statement")
     List<List<Object>> params
 ) {
     public ExecuteQueryBatchArgs {

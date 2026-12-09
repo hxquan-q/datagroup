@@ -55,7 +55,8 @@ class SearchObjectsMysqlTest {
                 sql.execute("CREATE FUNCTION " + p + "_fn(x INT) RETURNS INT DETERMINISTIC RETURN x + 1");
                 sql.execute("CREATE TRIGGER " + p + "_trg BEFORE INSERT ON " + p + "_orders"
                     + " FOR EACH ROW SET NEW.org_id = COALESCE(NEW.org_id, 0)");
-                sql.execute("CREATE EVENT " + p + "_evt ON SCHEDULE EVERY 1 DAY DISABLE COMMENT 'nightly purge'"
+                sql.execute("CREATE EVENT " + p + "_evt ON SCHEDULE EVERY 1 DAY STARTS '2030-01-01 00:00:00'"
+                    + " ENDS '2030-02-01 00:00:00' DISABLE COMMENT 'nightly purge'"
                     + " DO DELETE FROM " + p + "_secret WHERE id < 0");
 
                 verifySearch(source, p);
@@ -133,7 +134,8 @@ class SearchObjectsMysqlTest {
         var event = search(executor, scope, source, "event", "nightly", "summary", null, null);
         assertThat(event.objects()).singleElement().satisfies(object -> {
             assertThat(object.name()).isEqualTo(p + "_evt");
-            assertThat(object.schedule()).isEqualTo("EVERY 1 DAY");
+            assertThat(object.schedule())
+                .startsWith("EVERY 1 DAY STARTS 2030-01-01 00:00:00 ENDS 2030-02-01 00:00:00 (time zone ");
             assertThat(object.status()).isEqualTo("DISABLED");
             assertThat(object.comment()).isEqualTo("nightly purge");
         });

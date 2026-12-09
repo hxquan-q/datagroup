@@ -132,7 +132,8 @@ public class SearchObjectsExecutor implements ToolExecutor {
                   AND (LOWER(TRIGGER_NAME) LIKE ? ESCAPE '!' OR LOWER(EVENT_OBJECT_TABLE) LIKE ? ESCAPE '!')
                 ORDER BY TRIGGER_NAME""";
             case "event" -> """
-                SELECT EVENT_NAME, EVENT_COMMENT, STATUS, EVENT_TYPE, EXECUTE_AT, INTERVAL_VALUE, INTERVAL_FIELD
+                SELECT EVENT_NAME, EVENT_COMMENT, STATUS, EVENT_TYPE, EXECUTE_AT, INTERVAL_VALUE, INTERVAL_FIELD,
+                       STARTS, ENDS, TIME_ZONE
                 FROM INFORMATION_SCHEMA.EVENTS
                 WHERE EVENT_SCHEMA = ?
                   AND (LOWER(EVENT_NAME) LIKE ? ESCAPE '!' OR LOWER(EVENT_COMMENT) LIKE ? ESCAPE '!')
@@ -168,10 +169,25 @@ public class SearchObjectsExecutor implements ToolExecutor {
             case "trigger" -> new DbObject(schema, row.getString(1), "TRIGGER", null, null, null, row.getString(2),
                 row.getString(3) + " " + row.getString(4), null, null, null, null);
             default -> new DbObject(schema, row.getString(1), "EVENT", blankToNull(row.getString(2)), null, null, null,
-                null, "ONE TIME".equals(row.getString(4)) ? "AT " + row.getString(5)
-                    : "EVERY " + row.getString(6) + " " + row.getString(7),
-                row.getString(3), null, null);
+                null, eventSchedule(row), row.getString(3), null, null);
         };
+    }
+
+    /** MySQL's ON SCHEDULE wording, e.g. {@code EVERY 1 DAY STARTS 2030-01-01 00:00:00 ENDS ... (time zone SYSTEM)}. */
+    private static String eventSchedule(ResultSet row) throws SQLException {
+        StringBuilder schedule = new StringBuilder();
+        if ("ONE TIME".equals(row.getString(4))) {
+            schedule.append("AT ").append(row.getString(5));
+        } else {
+            schedule.append("EVERY ").append(row.getString(6)).append(' ').append(row.getString(7));
+            if (row.getString(8) != null) {
+                schedule.append(" STARTS ").append(row.getString(8));
+            }
+            if (row.getString(9) != null) {
+                schedule.append(" ENDS ").append(row.getString(9));
+            }
+        }
+        return schedule.append(" (time zone ").append(row.getString(10)).append(')').toString();
     }
 
     /** Parameter lists of the given routines keyed by {@link #routineKey}, e.g. {@code IN p_org int, IN bill varchar(50)}. */

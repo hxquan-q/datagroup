@@ -2776,7 +2776,7 @@ export interface components {
             success?: boolean;
             /** Format: int64 */
             execution_time_ms?: number;
-            data?: components["schemas"]["BatchExecution"] | components["schemas"]["MetadataUpdateData"] | components["schemas"]["MetricExecution"] | components["schemas"]["MetricInspection"] | components["schemas"]["SampleData"] | components["schemas"]["SearchHit"] | components["schemas"]["SemanticCatalog"] | components["schemas"]["TableListData"] | components["schemas"]["TableMetadata"];
+            data?: components["schemas"]["BatchExecution"] | components["schemas"]["DbObjectSearch"] | components["schemas"]["MetadataUpdateData"] | components["schemas"]["MetricExecution"] | components["schemas"]["MetricInspection"] | components["schemas"]["SampleData"] | components["schemas"]["SearchHit"] | components["schemas"]["SemanticCatalog"] | components["schemas"]["TableListData"] | components["schemas"]["TableMetadata"];
             error?: components["schemas"]["ToolTestError"];
         };
         DetectAnnotationsRequest: {

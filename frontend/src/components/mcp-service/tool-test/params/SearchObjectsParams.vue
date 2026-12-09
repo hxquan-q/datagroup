@@ -1,6 +1,18 @@
 <script setup lang="ts">
-import { reactive } from "vue";
+import { useForm } from "vee-validate";
 import { useI18n } from "vue-i18n";
+import { z } from "zod";
+import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "~/components/ui/form";
+import { Input } from "~/components/ui/input";
+import { NumberField, NumberFieldContent, NumberFieldInput } from "~/components/ui/number-field";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import { toTypedSchema } from "~/lib/form-schema";
 import { stripEmpty } from "~/utils/stripEmpty";
 
 defineProps<{ dataSources: { id: string; name: string }[] }>();
@@ -10,80 +22,145 @@ const { t } = useI18n();
 const OBJECT_TYPES = ["table", "view", "routine", "trigger", "event"] as const;
 const DETAIL_LEVELS = ["names", "summary", "full_ddl"] as const;
 
-const form = reactive({
-  data_source_id: "",
-  object_type: "routine" as (typeof OBJECT_TYPES)[number],
-  pattern: "",
-  schema: "",
-  detail_level: "summary" as (typeof DETAIL_LEVELS)[number],
+const schema = z.object({
+  data_source_id: z
+    .string()
+    .min(1, t("mcpService.toolTest.requiredHint", { name: t("common.dataSource") })),
+  object_type: z.enum(OBJECT_TYPES),
+  pattern: z.string(),
+  schema: z.string(),
+  detail_level: z.enum(DETAIL_LEVELS),
+  limit: z.number().int().min(1).max(200).optional(),
+  offset: z.number().int().min(0),
 });
-const errors = reactive({ data_source_id: "" });
 
-function validate() {
-  errors.data_source_id = form.data_source_id
-    ? ""
-    : t("mcpService.toolTest.requiredHint", { name: t("common.dataSource") });
-  return !errors.data_source_id;
-}
+const { values, validate } = useForm({
+  validationSchema: toTypedSchema(schema),
+  initialValues: {
+    data_source_id: "",
+    object_type: "routine" as const,
+    pattern: "",
+    schema: "",
+    detail_level: "summary" as const,
+    limit: undefined,
+    offset: 0,
+  },
+});
 
 defineExpose({
-  validate: () => Promise.resolve(validate()),
+  validate: async () => (await validate()).valid,
   getArgs: () =>
     stripEmpty({
-      data_source_id: form.data_source_id,
-      object_type: form.object_type,
-      pattern: form.pattern.trim() || undefined,
-      schema: form.schema.trim() || undefined,
-      detail_level: form.detail_level,
+      data_source_id: values.data_source_id,
+      object_type: values.object_type,
+      pattern: values.pattern?.trim() || undefined,
+      schema: values.schema?.trim() || undefined,
+      detail_level: values.detail_level,
+      limit: values.limit,
+      offset: values.offset || undefined,
     }),
 });
 </script>
 
 <template>
-  <el-form label-position="top" size="small">
-    <el-form-item :label="t('common.dataSource')" required :error="errors.data_source_id">
-      <el-select
-        v-model="form.data_source_id"
-        size="small"
-        class="w-full"
-        :placeholder="t('mcpService.toolTest.dataSourcePlaceholder')"
-        filterable
-        @change="errors.data_source_id = ''"
-      >
-        <el-option v-for="ds in dataSources" :key="ds.id" :label="ds.name" :value="ds.id" />
-      </el-select>
-    </el-form-item>
-    <el-form-item :label="t('mcpService.toolTest.objectType')" required>
-      <el-select v-model="form.object_type" size="small" class="w-full">
-        <el-option
-          v-for="type in OBJECT_TYPES"
-          :key="type"
-          :label="t(`mcpService.toolTest.objectTypes.${type}`)"
-          :value="type"
-        />
-      </el-select>
-    </el-form-item>
-    <el-form-item :label="t('mcpService.toolTest.objectPattern')">
-      <el-input
-        v-model="form.pattern"
-        :placeholder="t('mcpService.toolTest.objectPatternPlaceholder')"
-      />
-    </el-form-item>
-    <el-form-item :label="t('mcpService.toolTest.objectSchema')">
-      <el-input
-        v-model="form.schema"
-        :placeholder="t('mcpService.toolTest.objectSchemaPlaceholder')"
-      />
-    </el-form-item>
-    <el-form-item :label="t('mcpService.toolTest.detailLevel')">
-      <el-select v-model="form.detail_level" size="small" class="w-full">
-        <el-option
-          v-for="level in DETAIL_LEVELS"
-          :key="level"
-          :label="t(`mcpService.toolTest.detailLevels.${level}`)"
-          :value="level"
-        />
-      </el-select>
-    </el-form-item>
-  </el-form>
+  <form class="flex flex-col gap-3" @submit.prevent>
+    <FormField v-slot="{ componentField }" name="data_source_id">
+      <FormItem>
+        <FormLabel>{{ t("common.dataSource") }}</FormLabel>
+        <Select v-bind="componentField">
+          <FormControl>
+            <SelectTrigger class="w-full">
+              <SelectValue :placeholder="t('mcpService.toolTest.dataSourcePlaceholder')" />
+            </SelectTrigger>
+          </FormControl>
+          <SelectContent>
+            <SelectItem v-for="ds in dataSources" :key="ds.id" :value="ds.id">
+              {{ ds.name }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <FormMessage />
+      </FormItem>
+    </FormField>
+    <FormField v-slot="{ componentField }" name="object_type">
+      <FormItem>
+        <FormLabel>{{ t("mcpService.toolTest.objectType") }}</FormLabel>
+        <Select v-bind="componentField">
+          <FormControl>
+            <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
+          </FormControl>
+          <SelectContent>
+            <SelectItem v-for="type in OBJECT_TYPES" :key="type" :value="type">
+              {{ t(`mcpService.toolTest.objectTypes.${type}`) }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </FormItem>
+    </FormField>
+    <FormField v-slot="{ componentField }" name="pattern">
+      <FormItem>
+        <FormLabel>{{ t("mcpService.toolTest.objectPattern") }}</FormLabel>
+        <FormControl>
+          <Input
+            v-bind="componentField"
+            :placeholder="t('mcpService.toolTest.objectPatternPlaceholder')"
+          />
+        </FormControl>
+      </FormItem>
+    </FormField>
+    <FormField v-slot="{ componentField }" name="schema">
+      <FormItem>
+        <FormLabel>{{ t("mcpService.toolTest.objectSchema") }}</FormLabel>
+        <FormControl>
+          <Input
+            v-bind="componentField"
+            :placeholder="t('mcpService.toolTest.objectSchemaPlaceholder')"
+          />
+        </FormControl>
+      </FormItem>
+    </FormField>
+    <FormField v-slot="{ componentField }" name="detail_level">
+      <FormItem>
+        <FormLabel>{{ t("mcpService.toolTest.detailLevel") }}</FormLabel>
+        <Select v-bind="componentField">
+          <FormControl>
+            <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
+          </FormControl>
+          <SelectContent>
+            <SelectItem v-for="level in DETAIL_LEVELS" :key="level" :value="level">
+              {{ t(`mcpService.toolTest.detailLevels.${level}`) }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </FormItem>
+    </FormField>
+    <div class="grid grid-cols-2 gap-3">
+      <FormField v-slot="{ componentField }" name="limit">
+        <FormItem>
+          <FormLabel>{{ t("mcpService.toolTest.objectLimit") }}</FormLabel>
+          <NumberField v-bind="componentField" :min="1" :max="200">
+            <NumberFieldContent>
+              <FormControl>
+                <NumberFieldInput :placeholder="t('mcpService.toolTest.objectLimitPlaceholder')" />
+              </FormControl>
+            </NumberFieldContent>
+          </NumberField>
+          <FormMessage />
+        </FormItem>
+      </FormField>
+      <FormField v-slot="{ componentField }" name="offset">
+        <FormItem>
+          <FormLabel>{{ t("mcpService.toolTest.objectOffset") }}</FormLabel>
+          <NumberField v-bind="componentField" :min="0">
+            <NumberFieldContent>
+              <FormControl>
+                <NumberFieldInput />
+              </FormControl>
+            </NumberFieldContent>
+          </NumberField>
+          <FormMessage />
+        </FormItem>
+      </FormField>
+    </div>
+  </form>
 </template>
