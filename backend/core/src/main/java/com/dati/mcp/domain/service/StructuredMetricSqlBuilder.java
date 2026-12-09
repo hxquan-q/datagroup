@@ -172,6 +172,10 @@ final class StructuredMetricSqlBuilder {
         }
     }
 
+    static boolean conflictsWithOutputColumn(String dimension, boolean timeBucket) {
+        return VALUE.equalsIgnoreCase(dimension) || (timeBucket && BUCKET.equalsIgnoreCase(dimension));
+    }
+
     static List<String> projectedDimensions(QueryMetricArgs query) {
         return query.dimensions().stream().distinct().toList();
     }
@@ -240,9 +244,9 @@ final class StructuredMetricSqlBuilder {
         }
         for (String name : selectedDimensions) {
             validateIdentifier(name, "dimension name");
-            if ((query.timeGrain() != null && BUCKET.equalsIgnoreCase(name))
-                || ((query.timeGrain() != null || query.orderBy() != null) && VALUE.equalsIgnoreCase(name))) {
-                throw new ToolExecuteException(ToolError.PARAM_INVALID, "Dimension name conflicts with a metric output column: " + name);
+            if (conflictsWithOutputColumn(name, query.timeGrain() != null)) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, "Dimension name conflicts with a metric output column: "
+                    + name + "; omit it from dimensions. To narrow rows, use it as a filter in arguments.");
             }
             String column = dimensionAliases.get(name) + "." + mappings.get(name).getColumn();
             projections.add(column + " AS " + name);

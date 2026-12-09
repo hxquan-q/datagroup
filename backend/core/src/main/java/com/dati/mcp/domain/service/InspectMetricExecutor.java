@@ -51,6 +51,7 @@ public class InspectMetricExecutor implements ToolExecutor {
         var rejectedDimensions = joins.joinRejections().stream().map(MetricInspection.JoinRejection::dimension).toList();
         var groupable = detail.structured() ? metric.allowedDimensions().stream()
             .filter(mappings::containsKey)
+            .filter(name -> !StructuredMetricSqlBuilder.conflictsWithOutputColumn(name, false))
             .filter(name -> !rejectedDimensions.contains(name))
             .distinct().toList() : List.<String>of();
 
@@ -104,7 +105,9 @@ public class InspectMetricExecutor implements ToolExecutor {
                                                  List<String> groupableDimensions) {
         Map<String, Object> invocation = new LinkedHashMap<>();
         invocation.put("metric", metric.metricId());
-        groupableDimensions.stream().findFirst().ifPresent(name -> invocation.put("dimensions", List.of(name)));
+        groupableDimensions.stream()
+            .filter(name -> !StructuredMetricSqlBuilder.conflictsWithOutputColumn(name, !grains.isEmpty()))
+            .findFirst().ifPresent(name -> invocation.put("dimensions", List.of(name)));
         Map<String, Object> arguments = new LinkedHashMap<>();
         for (MetricParameter parameter : metric.parameters()) {
             if (parameter.isRequired()) {

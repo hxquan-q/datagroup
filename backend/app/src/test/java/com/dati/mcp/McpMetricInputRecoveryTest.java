@@ -44,6 +44,7 @@ class McpMetricInputRecoveryTest {
     private static final String CODE = "metric-input-fixture";
     private static final String METRIC = "inspection_count";
     private static final String GROUP_METRIC = "inspection_group_count";
+    private static final String LABEL_METRIC = "inspection_labeled_count";
     private static final String SUBJECT = "metric-input-subject";
     private static final String SOURCE = "metric-input-source";
     private static final String DATA_URL = "jdbc:h2:mem:mcp-metric-input-data";
@@ -246,6 +247,51 @@ class McpMetricInputRecoveryTest {
         }
     }
 
+    @Test
+    void sdkRejectsAmbiguousMeasureColumnsButKeepsFilteringAndRetrying() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var attempted = query(client, LABEL_METRIC, List.of("metric_value"), Map.of("metric_value", "PASS"));
+            assertThat(attempted.isError()).as("ambiguous result must be rejected; labels and rows were %s",
+                attempted.isError() ? "" : select(attempted)).isTrue();
+            assertToolError(attempted, "conflicts with a metric output column", "metric_value",
+                "omit it from dimensions", "filter");
+            assertThat(attempted.meta()).containsEntry("datagroup/errorCode", "PARAM_INVALID");
+            assertThat(attempted.structuredContent()).isNull();
+
+            var upperCase = query(client, LABEL_METRIC, List.of("METRIC_VALUE"), Map.of());
+            assertToolError(upperCase, "conflicts with a metric output column", "METRIC_VALUE");
+
+            var emptyWithAmbiguousLabels = query(client, LABEL_METRIC, List.of("metric_value"),
+                Map.of("metric_value", "NOT_OBSERVED"));
+            assertToolError(emptyWithAmbiguousLabels, "conflicts with a metric output column");
+
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", LABEL_METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            assertThat(inspected.path("groupable_dimensions").toString()).isEqualTo("[\"plant\",\"bucket_start\"]");
+            assertThat(inspected.path("filterable_fields").toString()).contains("metric_value", "METRIC_VALUE");
+            assertThat(inspected.path("example").path("arguments").path("dimensions").toString()).isEqualTo("[\"plant\"]");
+
+            var retried = client.callTool(new McpSchema.CallToolRequest("query_metric", Map.of("metric", LABEL_METRIC,
+                "dimensions", List.of("plant"), "arguments", Map.of("metric_value", "PASS"),
+                "order_by", Map.of("field", "metric_value", "direction", "desc"))));
+            assertThat(retried.isError()).isFalse();
+            assertThat(select(retried).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(retried).path("rows").toString()).isEqualTo("[[\"NORTH\",2]]");
+
+            var empty = query(client, LABEL_METRIC, List.of("plant"), Map.of("metric_value", "NOT_OBSERVED"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+
+            var ordinaryBucketName = query(client, LABEL_METRIC, List.of("bucket_start"), Map.of("metric_value", "PASS"));
+            assertThat(ordinaryBucketName.isError()).isFalse();
+            assertThat(select(ordinaryBucketName).path("columns").toString()).isEqualTo("[\"bucket_start\",\"metric_value\"]");
+            assertThat(select(ordinaryBucketName).path("rows").size()).isEqualTo(2);
+        }
+    }
+
     private McpSyncClient connectMcp() {
         var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
             .endpoint("/" + CODE + "/mcp").openConnectionOnStartup(false)
@@ -337,6 +383,14 @@ class McpMetricInputRecoveryTest {
             metric.setCode(GROUP_METRIC);
             metric.setName("Inspections with a retired grouping");
             metric.setAllowedDimensions(List.of("retired_group", "plant"));
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode(LABEL_METRIC);
+            metric.setName("Inspections with legacy grouping labels");
+            metric.setAllowedDimensions(List.of("metric_value", "METRIC_VALUE", "plant", "bucket_start"));
+            metric.setDimensionMappings(List.of(plant,
+                new MetricDimension("metric_value", "factory", "inspections", "outcome_code", "Outcome category"),
+                new MetricDimension("METRIC_VALUE", "factory", "inspections", "outcome_code", "Alternative outcome name"),
+                new MetricDimension("bucket_start", "factory", "inspections", "completed_on", "Completion date")));
             metrics.createMetric(SUBJECT, metric);
 
             var service = new McpService();

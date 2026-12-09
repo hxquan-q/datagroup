@@ -216,6 +216,31 @@ class InspectMetricExecutorTest {
         assertThat(result.example().arguments()).doesNotContainKey("time_grain");
     }
 
+    @Test
+    void keepsOrdinaryBucketNamedGroupingOutOfTrendExample() {
+        sourceType(DbType.MYSQL);
+        var definition = new com.dati.semantic.domain.model.Metric();
+        definition.setId("metric-labels");
+        definition.setSubjectId("subject-1");
+        definition.setDataSourceId("ds-1");
+        definition.setCode("label_count");
+        definition.setMeasureExpression("COUNT(*)");
+        definition.setFactTableName("events");
+        definition.setTimeField("occurred_at");
+        definition.setAllowedDimensions(List.of("metric_value", "bucket_start"));
+        definition.setDimensionMappings(List.of(
+            new MetricDimension("metric_value", null, "events", "status", null),
+            new MetricDimension("bucket_start", null, "events", "scheduled_at", null)));
+        var metric = com.dati.mcp.repository.mapper.McpServiceSnapshotMapper.toMetricDraft(definition);
+        var result = (MetricInspection) executor.execute(new ToolExecutionContext(
+            "svc-1", McpToolType.INSPECT_METRIC, new ToolConfig.QueryMetricConfig(),
+            new InspectMetricArgs("label_count"), List.of(), List.of(metric), List.of()));
+
+        assertThat(result.groupableDimensions()).containsExactly("bucket_start");
+        assertThat(result.filterableFields()).contains("metric_value", "bucket_start");
+        assertThat(result.example().arguments()).containsEntry("time_grain", "day").doesNotContainKey("dimensions");
+    }
+
     private void sourceType(DbType type) {
         var dataSource = new DataSource();
         dataSource.setType(type);
