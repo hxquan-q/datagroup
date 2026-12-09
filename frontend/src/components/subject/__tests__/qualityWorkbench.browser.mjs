@@ -17,6 +17,29 @@ const topic = {
   datasource_id: "factory",
   datasource_name: "Operations warehouse",
 };
+const metric = {
+  id: "m1",
+  subject_id: "quality",
+  name: "Reject count",
+  code: "reject_count",
+  data_source_id: "factory",
+  revision: 4,
+  fact_schema: "prod",
+  fact_table_name: "rejects",
+  time_field: "rejected_at",
+  measure_expression: "COUNT(*)",
+  dimension_mappings: [
+    { name: "line", table_name: "rejects", column: "line_code" },
+    { name: "plant", schema: "ref", table_name: "plants", column: "plant_id" },
+    { name: "missing", schema: "ref", table_name: "retired_line_map", column: "id" },
+  ],
+};
+const tables = [
+  { id: "default-table", name: "an_unrelated_table", schema: "prod", datasource_id: "factory" },
+  { id: "reject-table", name: "rejects", schema: "prod", datasource_id: "factory" },
+  { id: "archive-table", name: "rejects", schema: "archive", datasource_id: "factory" },
+  { id: "plants-table", name: "plants", schema: "ref", datasource_id: "factory" },
+];
 const baseCase = {
   id: "rejects",
   subject_id: "quality",
@@ -100,7 +123,16 @@ const responsePage = (data, size) => ({
 });
 async function fixture(
   t,
-  { mobile = false, viewer = false, blank = false, failed = false, runFailure = false } = {},
+  {
+    mobile = false,
+    viewer = false,
+    blank = false,
+    failed = false,
+    runFailure = false,
+    tableFailure = false,
+    tableDenied = false,
+    redacted = false,
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport: { width: mobile ? 390 : 1440, height: mobile ? 844 : 900 },
@@ -119,6 +151,12 @@ async function fixture(
     mobile ? "zh" : "en",
   );
   const rows = blank ? [] : records.map((row) => ({ ...row }));
+  if (redacted)
+    rows[0].last_evidence = {
+      ...rows[0].last_evidence,
+      sample_rows_redacted: true,
+      sample_rows: [["NEVER_DISPLAY_SYNTHETIC_SAMPLE", 3]],
+    };
   const errors = [],
     writes = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -139,21 +177,27 @@ async function fixture(
         return route.fulfill({ status: 503, json: { message: "Synthetic offline quality query" } });
       return json(responsePage(rows, Number(url.searchParams.get("size")) || 20));
     }
-    if (url.pathname === "/v1/subjects/quality/metrics")
+    if (url.pathname === "/v1/subjects/quality/metrics") return json(responsePage([metric], 100));
+    if (url.pathname === "/v1/metrics/m1") return json(metric);
+    if (url.pathname === "/v1/data-sources/factory")
+      return json({
+        id: "factory",
+        name: "Operations warehouse",
+        type: "MYSQL",
+        default_schema: "prod",
+      });
+    if (url.pathname === "/v1/data-sources/factory/tables") {
+      if (tableDenied)
+        return route.fulfill({ status: 403, json: { message: "Fixture table catalog denied" } });
+      if (tableFailure) {
+        tableFailure = false;
+        return route.fulfill({ status: 503, json: { message: "Temporary table outage" } });
+      }
+      return json(responsePage(tables, 100));
+    }
+    if (url.pathname === "/v1/data-sources/factory/tables/reject-table/columns")
       return json(
-        responsePage(
-          [
-            {
-              id: "m1",
-              subject_id: "quality",
-              name: "Reject count",
-              code: "reject_count",
-              data_source_id: "factory",
-              revision: 4,
-            },
-          ],
-          100,
-        ),
+        responsePage([{ id: "source-date", name: "rejected_at", column_type: "TIMESTAMP" }], 100),
       );
     if (url.pathname === "/v1/validation-cases/rejects/run" && method === "POST") {
       writes.push(["POST", url.pathname]);
@@ -203,6 +247,12 @@ for (const mobile of [false, true]) {
     await capture(page, `list-${mobile ? 390 : 1440}`);
     await row().press("Enter");
     await sheet().waitFor();
+    if (!baseline)
+      await sheet()
+        .getByRole("link", {
+          name: locale.validation.evidenceView.openTableNamed.replace("{name}", "prod.rejects"),
+        })
+        .waitFor();
     await capture(page, `detail-${mobile ? 390 : 1440}`);
     if (baseline) return;
     assert.equal(await sheet().evaluate((el) => el.scrollWidth <= el.clientWidth), true);
@@ -264,5 +314,81 @@ if (!baseline) {
       0,
     );
     assert.deepEqual(f.writes, []);
+  });
+}
+
+if (!baseline) {
+  for (const mobile of [false, true]) {
+    test(`source mapping and result columns remain distinct at ${mobile ? 390 : 1440}px; return restores filters and evidence`, async (t) => {
+      const f = await fixture(t, { mobile });
+      const { page, sheet, locale } = f;
+      const labels = locale.validation.evidenceView;
+      await f.open("?case_status=ISSUES&case_q=reject&case_selected=rejects&q=topics");
+      const panel = sheet();
+      const output = panel.getByRole("region", { name: labels.output, exact: true });
+      const source = panel.getByRole("region", { name: labels.sources, exact: true });
+      await output.getByRole("columnheader", { name: "reject_count", exact: true }).waitFor();
+      await source.getByText("rejected_at", { exact: true }).waitFor();
+      await source.getByText("plant_id", { exact: true }).waitFor();
+      await source
+        .getByText(labels.revised.replace("{run}", "3").replace("{current}", "4"))
+        .waitFor();
+      assert.equal(await output.getByText("rejected_at").count(), 0);
+      assert.equal(await source.getByRole("link", { name: /retired_line_map/ }).count(), 0);
+      const link = source.getByRole("link", {
+        name: labels.openTableNamed.replace("{name}", "prod.rejects"),
+      });
+      await link.press("Enter");
+      await page.waitForURL("**/datasources/factory/tables?table=reject-table");
+      await page.getByText("rejected_at", { exact: true }).waitFor();
+      await page.goBack();
+      await panel.waitFor();
+      assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
+        case_status: "ISSUES",
+        case_q: "reject",
+        case_selected: "rejects",
+        q: "topics",
+      });
+      assert.equal(
+        await panel.evaluate((element) => element.scrollWidth <= element.clientWidth),
+        true,
+      );
+      assert.deepEqual(f.errors, []);
+    });
+  }
+
+  test("table link retry is genuine and redacted samples stay absent from raw evidence", async (t) => {
+    const f = await fixture(t, { tableFailure: true, redacted: true });
+    const labels = f.locale.validation.evidenceView;
+    await f.open("?case_selected=rejects");
+    const panel = f.sheet();
+    await panel.getByText(labels.redacted, { exact: true }).waitFor();
+    await panel.getByText(labels.raw, { exact: true }).click();
+    assert.equal(await panel.getByText(/NEVER_DISPLAY_SYNTHETIC_SAMPLE/).count(), 0);
+    assert.equal(
+      await panel
+        .getByRole("link", { name: labels.openTableNamed.replace("{name}", "prod.rejects") })
+        .count(),
+      0,
+    );
+    await panel.getByRole("button", { name: labels.retryTables, exact: true }).click();
+    await panel
+      .getByRole("link", { name: labels.openTableNamed.replace("{name}", "prod.rejects") })
+      .waitFor();
+  });
+
+  test("metadata denial keeps declared fields but never claims a reachable table link", async (t) => {
+    const f = await fixture(t, { tableDenied: true });
+    const labels = f.locale.validation.evidenceView;
+    await f.open("?case_selected=rejects");
+    const panel = f.sheet();
+    await panel.getByText(labels.tableUnavailable, { exact: true }).waitFor();
+    await panel.getByText("rejected_at", { exact: true }).waitFor();
+    assert.equal(
+      await panel
+        .getByRole("link", { name: labels.openTableNamed.replace("{name}", "prod.rejects") })
+        .count(),
+      0,
+    );
   });
 }
