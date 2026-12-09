@@ -1679,6 +1679,11 @@ export default {
     },
     release: {
       workbench: {
+        subjectCase: "View check evidence: {name}",
+        checkingQuality: "Confirming access to this subject’s quality checks…",
+        qualityUnverified: "Could not verify access to this subject’s quality checks.",
+        retryQuality: "Retry loading quality checks",
+        backToService: "Back to service preflight",
         liveUnchanged: "Preflight leaves the existing version v{version} unchanged.",
         subtitle:
           "Preview saved draft checks by scoped subject. Refresh does not run checks or publish.",

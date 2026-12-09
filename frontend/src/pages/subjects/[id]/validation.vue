@@ -4,6 +4,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { Button } from "~/components/ui/button";
+import { returnToMcpRelease } from "~/components/mcp-service/mcp-release-quality-route";
 import { returnToReleaseImpact } from "~/components/subject/subject-preflight-quality";
 import ValidationCaseList from "~/components/subject/ValidationCaseList.vue";
 
@@ -11,7 +12,10 @@ defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string; datasourceId?: string }>();
 const { t } = useI18n();
 const route = useRoute();
-const backToImpact = computed(() => returnToReleaseImpact(props.subjectId, route.query));
+const backToMcpRelease = computed(() => returnToMcpRelease(props.subjectId, route.query));
+const backToImpact = computed(
+  () => backToMcpRelease.value ?? returnToReleaseImpact(props.subjectId, route.query),
+);
 defineEmits<{ refresh: [] }>();
 </script>
 
@@ -20,7 +24,13 @@ defineEmits<{ refresh: [] }>();
     <Button v-if="backToImpact" variant="ghost" size="sm" as-child>
       <RouterLink :to="backToImpact">
         <ArrowLeft class="size-4" aria-hidden="true" />
-        {{ t("subjectWorkspace.impact.preflight.back") }}
+        {{
+          t(
+            backToMcpRelease
+              ? "mcpService.release.workbench.backToService"
+              : "subjectWorkspace.impact.preflight.back",
+          )
+        }}
       </RouterLink>
     </Button>
     <ValidationCaseList :key="subjectId" :subject-id="subjectId" @refresh="$emit('refresh')" />

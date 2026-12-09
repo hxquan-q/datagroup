@@ -1610,6 +1610,11 @@ export default {
     },
     release: {
       workbench: {
+        subjectCase: "查看检查证据：{name}",
+        checkingQuality: "正在确认当前主题质量检查的访问权限…",
+        qualityUnverified: "无法确认当前主题质量检查的访问权限。",
+        retryQuality: "重试加载质量检查",
+        backToService: "返回服务发布预检",
         liveUnchanged: "预检不会改动现有版本 v{version}。",
         subtitle: "按数据主题查看已保存草稿的预检。刷新不会执行质量检查或发布。",
         refresh: "刷新发布预检",

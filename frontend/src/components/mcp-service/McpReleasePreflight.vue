@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ArrowUpRight, ChevronDown, RefreshCw } from "@lucide/vue";
+import { ChevronDown, RefreshCw } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
+import { useRoute, useRouter } from "vue-router";
+import McpReleaseSubjectQuality from "./McpReleaseSubjectQuality.vue";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
@@ -22,6 +24,8 @@ const props = defineProps<{
 }>();
 defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 const servicePath = computed(() => `/mcp-services/${encodeURIComponent(props.serviceId)}`);
 const txt = (key: string) => t(`mcpService.release.workbench.${key}`);
 function quantity(count: number, kind: "blockers" | "warnings") {
@@ -44,6 +48,15 @@ const firstSubject = computed(
     props.report?.subjects.find((subject) => !subject.check)?.id ??
     props.report?.subjects[0]?.id,
 );
+const selectedSubject = computed(() => {
+  const wanted = route.query.mcp_release_subject;
+  if (wanted === "none") return;
+  return props.report?.subjects.find((subject) => subject.id === wanted)?.id ?? firstSubject.value;
+});
+function selectSubject(id: string, open: boolean) {
+  if (!open && selectedSubject.value !== id) return;
+  void router.replace({ query: { ...route.query, mcp_release_subject: open ? id : "none" } });
+}
 function subjectStatus(subject: ScopedReleaseSubject): { tone: StatusTone; text: string } {
   const data = subject.check;
   if (!data) return { tone: "neutral", text: txt("subjectUnknown") };
@@ -104,7 +117,10 @@ const serviceAction = (line: ReleaseIssueLine) =>
         <PageSection v-if="report.subjects.length" :title="txt('subjects')" :level="3">
           <ul class="release-groups">
             <li v-for="subject in report.subjects" :key="subject.id">
-              <Collapsible :default-open="subject.id === firstSubject">
+              <Collapsible
+                :open="subject.id === selectedSubject"
+                @update:open="selectSubject(subject.id, $event)"
+              >
                 <CollapsibleTrigger class="release-group-trigger">
                   <ChevronDown class="release-group-chevron size-4" aria-hidden="true" />
                   <span class="release-group-name">{{ subject.name }}</span>
@@ -117,26 +133,6 @@ const serviceAction = (line: ReleaseIssueLine) =>
                     {{ txt("subjectUnknownHelp") }}
                   </p>
                   <template v-else>
-                    <ul
-                      v-if="preflightQualityGroups(subject.check).length"
-                      class="release-group-issues"
-                    >
-                      <li
-                        v-for="group in preflightQualityGroups(subject.check)"
-                        :key="group.reason"
-                      >
-                        <span>{{
-                          t(`subjectWorkspace.impact.preflight.reasons.${group.reason}.title`)
-                        }}</span>
-                        <StatusBadge :tone="group.blockers ? 'danger' : 'warning'">
-                          {{
-                            group.blockers
-                              ? quantity(group.blockers, "blockers")
-                              : quantity(group.warnings, "warnings")
-                          }}
-                        </StatusBadge>
-                      </li>
-                    </ul>
                     <ul class="release-group-issues">
                       <template v-for="row in subject.rows" :key="row.key">
                         <template v-if="row.key !== 'validation'">
@@ -149,25 +145,13 @@ const serviceAction = (line: ReleaseIssueLine) =>
                         </template>
                       </template>
                     </ul>
+                    <McpReleaseSubjectQuality
+                      v-if="preflightQualityGroups(subject.check).length"
+                      :key="subject.id"
+                      :service-id="serviceId"
+                      :subject="subject"
+                    />
                     <div class="release-group-links">
-                      <Button
-                        v-if="preflightQualityGroups(subject.check).length"
-                        size="sm"
-                        variant="outline"
-                        as-child
-                      >
-                        <RouterLink
-                          :to="`${subjectPath(subject)}/validation`"
-                          :aria-label="
-                            t('mcpService.release.workbench.subjectQualityNamed', {
-                              name: subject.name,
-                            })
-                          "
-                        >
-                          {{ txt("subjectQuality") }}
-                          <ArrowUpRight class="size-4" aria-hidden="true" />
-                        </RouterLink>
-                      </Button>
                       <RouterLink :to="`${subjectPath(subject)}/impact`" class="surface-link">
                         {{ txt("subjectImpact") }}
                       </RouterLink>
@@ -281,10 +265,6 @@ const serviceAction = (line: ReleaseIssueLine) =>
   overflow-wrap: anywhere;
 }
 .release-group-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
   margin-top: 6px;
 }
 .release-source-list {

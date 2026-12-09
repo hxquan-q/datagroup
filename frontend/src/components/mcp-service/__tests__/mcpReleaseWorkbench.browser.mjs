@@ -79,7 +79,15 @@ after(() => browser?.close());
 
 async function fixture(
   t,
-  { mobile = false, viewer = false, sourceFailed = false, blocked = true, denied = false } = {},
+  {
+    mobile = false,
+    viewer = false,
+    sourceFailed = false,
+    blocked = true,
+    denied = false,
+    typed = false,
+    qualityDenied = false,
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport: { width: mobile ? 390 : 1440, height: mobile ? 844 : 900 },
@@ -160,15 +168,56 @@ async function fixture(
       return route.fulfill({ status: viewer ? 403 : 200, contentType: "application/json" });
     }
     if (url.pathname === "/v1/subjects/assembly/publish-check")
-      return send({ blockers: blocked ? [issue("VALIDATION_FAILED")] : [], warnings: [] });
+      return send({
+        blockers: blocked ? [issue("VALIDATION_FAILED", typed ? "assembly-case" : null)] : [],
+        warnings: [],
+      });
     if (url.pathname === "/v1/subjects/returns/publish-check")
       return denied
         ? fail(403)
-        : send({ blockers: blocked ? [issue("VALIDATION_FAILED")] : [], warnings: [] });
+        : send({
+            blockers: blocked
+              ? [
+                  issue("VALIDATION_FAILED", typed ? "returns-case" : null),
+                  ...(typed
+                    ? [
+                        issue("VALIDATION_FAILED", "assembly-case"),
+                        issue("VALIDATION_FAILED", "redacted-case"),
+                        issue("VALIDATION_FAILED", "missing-case"),
+                      ]
+                    : []),
+                ]
+              : [],
+            warnings: [],
+          });
     if (url.pathname === "/v1/subjects/returns") return send(returns);
     if (url.pathname === "/v1/subjects/assembly") return send(assembly);
-    if (url.pathname === "/v1/subjects/returns/validation-cases")
-      return send(resultPage([checkCase]));
+    if (url.pathname === "/v1/subjects/assembly/validation-cases")
+      return send(resultPage([{ ...checkCase, id: "assembly-case", subject_id: "assembly" }]));
+    if (url.pathname === "/v1/subjects/returns/validation-cases") {
+      if (qualityDenied) return fail(403);
+      return send(
+        resultPage([
+          checkCase,
+          ...(typed
+            ? [
+                {
+                  ...checkCase,
+                  id: "assembly-case",
+                  name: "Wrong topic fixture",
+                  subject_id: "assembly",
+                },
+                {
+                  ...checkCase,
+                  id: "redacted-case",
+                  name: "Restricted fixture",
+                  last_evidence: { result_redacted: true },
+                },
+              ]
+            : []),
+        ]),
+      );
+    }
     if (url.pathname === "/v1/subjects/returns/metrics") return send(resultPage([metric]));
     if (url.pathname === "/v1/mcp-services") return send(resultPage([]));
     return send(resultPage([]));
@@ -227,10 +276,16 @@ for (const mobile of [false, true]) {
     await topicTwo.waitFor();
     await page.getByText("Supplier telemetry (direct scope)", { exact: true }).waitFor();
     await linkOne.waitFor();
-    assert.equal(await linkOne.getAttribute("href"), "/subjects/assembly/validation");
+    assert.equal(
+      new URL(await linkOne.getAttribute("href"), origin).pathname,
+      "/subjects/assembly/validation",
+    );
     await topicTwo.press("Enter");
     await linkTwo.waitFor();
-    assert.equal(await linkTwo.getAttribute("href"), "/subjects/returns/validation");
+    assert.equal(
+      new URL(await linkTwo.getAttribute("href"), origin).pathname,
+      "/subjects/returns/validation",
+    );
     await capture(page, `scope-${mobile ? 390 : 1440}`);
     const publish = page.getByRole("button", {
       name: locale.mcpService.release.publishNew,
@@ -306,6 +361,66 @@ if (!beforeChanges) {
         .count(),
       0,
     );
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+if (!beforeChanges) {
+  for (const mobile of [false, true]) {
+    test(`exact service evidence is scoped to the confirmed case and returns to the same service at ${mobile ? 390 : 1440}px`, async (t) => {
+      const f = await fixture(t, { mobile, typed: true, viewer: true });
+      const { page, locale } = f;
+      const copy = locale.mcpService.release.workbench;
+      const evidence = page.getByRole("link", {
+        name: copy.subjectCase.replace("{name}", checkCase.name),
+        exact: true,
+      });
+      await f.open("?mcp_q=operations");
+      await evidence.waitFor();
+      assert.equal(
+        new URL(await evidence.getAttribute("href"), origin).searchParams.get("case_selected"),
+        "assembly-case",
+      );
+      const wrong = page.locator(
+        "a[href*='case_selected=redacted-case'], a[href*='case_selected=missing-case']",
+      );
+      const returnsGroup = page.getByRole("button", { name: new RegExp(returns.name) });
+      await returnsGroup.press("Enter");
+      await page.waitForURL((url) => url.searchParams.get("mcp_release_subject") === "returns");
+      await evidence.waitFor();
+      assert.equal(
+        new URL(await evidence.getAttribute("href"), origin).searchParams.get("case_selected"),
+        "returns-case",
+      );
+      assert.equal(await wrong.count(), 0);
+      assert.equal(await page.getByRole("link", { name: /Wrong topic fixture/ }).count(), 0);
+      await capture(page, `evidence-${mobile ? 390 : 1440}`);
+      await evidence.press("Enter");
+      const drawer = page.getByRole("dialog", { name: checkCase.name, exact: true });
+      await drawer.getByText(checkCase.last_message, { exact: true }).waitFor();
+      assert.equal(
+        await drawer
+          .getByRole("link", { name: locale.validation.recheck.editMetric, exact: true })
+          .count(),
+        0,
+      );
+      await drawer.getByRole("link", { name: copy.backToService, exact: true }).press("Enter");
+      await returnsGroup.waitFor();
+      assert.equal(await returnsGroup.getAttribute("aria-expanded"), "true");
+      assert.equal(new URL(page.url()).pathname, "/mcp-services/multi/version");
+      assert.equal(new URL(page.url()).searchParams.get("mcp_q"), "operations");
+      assert.equal(new URL(page.url()).searchParams.get("case_selected"), null);
+      assert.deepEqual(f.writes, []);
+    });
+  }
+
+  test("a denied case list never offers a subject quality link just from a reported case ID", async (t) => {
+    const f = await fixture(t, { typed: true, qualityDenied: true });
+    const { page, locale } = f;
+    const copy = locale.mcpService.release.workbench;
+    await f.open("?mcp_release_subject=returns");
+    await page.getByText(copy.qualityUnverified, { exact: true }).waitFor();
+    assert.equal(await page.locator("a[href^='/subjects/returns/validation']").count(), 0);
     assert.deepEqual(f.writes, []);
   });
 }
