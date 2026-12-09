@@ -4,6 +4,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
+import zh from "../../../locales/zh.ts";
 
 const origin = new URL(process.env.MCP_DENSITY_ORIGIN || "http://127.0.0.1:5188");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
@@ -53,7 +54,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function fixture(t, width, { changes = true, relative = false } = {}) {
+async function fixture(t, width, { changes = true, relative = false, locale = "en" } = {}) {
   const context = await browser.newContext({
     viewport: { width, height: 844 },
     colorScheme: width === 390 ? "dark" : "light",
@@ -78,10 +79,10 @@ async function fixture(t, width, { changes = true, relative = false } = {}) {
     listen_port: 8085,
     interfaces: [{ name: "loopback", address: "127.0.0.1", family: "IPv4", kind: "LOOPBACK" }],
   };
-  await page.addInitScript(() => {
+  await page.addInitScript((locale) => {
     localStorage.setItem("access_token", "local-browser-fixture");
-    localStorage.setItem("locale", "en");
-  });
+    localStorage.setItem("locale", locale);
+  }, locale);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", async (route) => {
     const request = route.request();
@@ -327,11 +328,13 @@ test("compact subject settings preserve aliases, save and the permissions action
   assert.ok(await save.isDisabled());
 
   await editor.getByRole("button", { name: en.common.addAlias }).click();
-  const aliasInput = editor.locator("input").nth(1);
+  const aliasInput = editor.getByRole("textbox", { name: en.common.addAlias, exact: true });
   await aliasInput.fill("Inspection summary");
   await aliasInput.press("Enter");
   await editor.getByText("Inspection summary", { exact: true }).waitFor();
-  await editor.getByPlaceholder(en.common.placeholder.name).fill("Reviewed assembly");
+  await editor
+    .getByRole("textbox", { name: en.common.name, exact: true })
+    .fill("Reviewed assembly");
   await save.click();
   await page.getByRole("heading", { name: "Reviewed assembly", exact: true }).waitFor();
   assert.ok(await save.isDisabled());
@@ -353,4 +356,132 @@ test("compact subject settings preserve aliases, save and the permissions action
     ],
   ]);
   assert.deepEqual(errors, []);
+});
+
+for (const { width, locale, messages } of [
+  { width: 1440, locale: "en", messages: en },
+  { width: 1024, locale: "en", messages: en },
+  { width: 390, locale: "zh", messages: zh },
+]) {
+  test("continuous labelled subject form, validation and alias focus at " + width, async (t) => {
+    const { page, errors, writes } = await fixture(t, width, { locale });
+    await page.goto(new URL("/subjects/assembly/settings", origin).href);
+    const editor = page.getByRole("region", { name: messages.subject.nameAliasesDescription });
+    const name = editor.getByRole("textbox", { name: messages.common.name, exact: true });
+    const description = editor.getByRole("textbox", {
+      name: messages.common.description,
+      exact: true,
+    });
+    const aliases = editor.getByRole("group", { name: messages.common.aliases, exact: true });
+    const add = aliases.getByRole("button", { name: messages.common.addAlias });
+    await editor.getByText("Quality report", { exact: true }).waitFor();
+    assert.equal(await editor.locator(".form-field-rows > .form-field-row").count(), 3);
+
+    const layout = await editor.locator(".form-field-row").evaluateAll((rows) =>
+      rows.map((row) => {
+        const label = row.firstElementChild.getBoundingClientRect();
+        const content = row.lastElementChild.getBoundingClientRect();
+        return {
+          labelLeft: label.left,
+          labelBottom: label.bottom,
+          controlLeft: content.left,
+          controlTop: content.top,
+        };
+      }),
+    );
+    if (width >= 768) {
+      assert.ok(layout[0].controlLeft > layout[0].labelLeft);
+      assert.ok(layout.every((row) => row.controlLeft === layout[0].controlLeft));
+    } else {
+      assert.ok(
+        layout.every(
+          (row) => row.controlTop >= row.labelBottom && row.controlLeft === row.labelLeft,
+        ),
+      );
+    }
+
+    assert.ok(await description.isVisible());
+    assert.notEqual(await description.getAttribute("id"), await name.getAttribute("id"));
+    assert.equal(await name.getAttribute("required"), "");
+    await name.fill(" ");
+    await editor.getByRole("button", { name: messages.common.save, exact: true }).click();
+    const message = await editor.getByRole("alert").innerText();
+    assert.equal(message, messages.common.required.replace("{name}", messages.common.name));
+    assert.equal(await name.getAttribute("aria-invalid"), "true");
+    const errId = await editor.getByRole("alert").getAttribute("id");
+    assert.equal(await name.getAttribute("aria-describedby"), errId);
+    assert.ok(await name.evaluate((el) => document.activeElement === el));
+    assert.deepEqual(writes, []);
+
+    await add.press("Enter");
+    const aliasInput = aliases.getByRole("textbox", {
+      name: messages.common.addAlias,
+      exact: true,
+    });
+    await aliasInput.waitFor();
+    assert.ok(await aliasInput.evaluate((el) => document.activeElement === el));
+    await aliasInput.fill("Cancel this alias");
+    await aliasInput.press("Escape");
+    await add.waitFor();
+    assert.equal(await aliases.getByText("Cancel this alias", { exact: true }).count(), 0);
+    assert.ok(await add.evaluate((el) => document.activeElement === el));
+    await add.press("Enter");
+    await aliasInput.fill("Accepted keyboard alias");
+    await aliasInput.press("Enter");
+    await aliases.getByText("Accepted keyboard alias", { exact: true }).waitFor();
+    assert.ok(await add.evaluate((el) => document.activeElement === el));
+
+    await name.fill("Confirmed keyboard subject");
+    await name.press("Enter");
+    await page.getByRole("heading", { name: "Confirmed keyboard subject", exact: true }).waitFor();
+    assert.deepEqual(writes, [
+      [
+        "/v1/subjects/assembly",
+        {
+          name: "Confirmed keyboard subject",
+          description: subject.description,
+          aliases: [...subject.aliases, "Accepted keyboard alias"],
+        },
+      ],
+    ]);
+    assert.equal(await editor.getByRole("alert").count(), 0);
+    assert.deepEqual(errors, []);
+    if (captures)
+      await page.screenshot({
+        path: path.join(captures, width + "-subject-field-rows.png"),
+        animations: "disabled",
+      });
+  });
+}
+
+test("composing Chinese text does not submit or dismiss an alias", async (t) => {
+  const { page, errors, writes } = await fixture(t, 390, { locale: "zh" });
+  await page.goto(new URL("/subjects/assembly/settings", origin).href);
+  const aliases = page.getByRole("group", { name: zh.common.aliases, exact: true });
+  const add = aliases.getByRole("button", { name: zh.common.addAlias });
+  await add.press("Enter");
+  const input = aliases.getByRole("textbox", { name: zh.common.addAlias, exact: true });
+  await page.waitForFunction((el) => el === document.activeElement, await input.elementHandle());
+
+  await input.evaluate((el) => {
+    el.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.isComposing) document.body.dataset.composingEnter = "true";
+    });
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "质检", selectionStart: 2, selectionEnd: 2 });
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("body").getAttribute("data-composing-enter"), "true");
+  assert.ok(await input.isVisible());
+  assert.ok(await input.evaluate((el) => el === document.activeElement));
+
+  await cdp.send("Input.insertText", { text: "质检" });
+  assert.equal(await input.inputValue(), "质检");
+  await input.press("Enter");
+  const tag = aliases.getByText("质检", { exact: true });
+  await tag.waitFor();
+  assert.equal(await tag.count(), 1);
+  await page.waitForFunction((el) => el === document.activeElement, await add.elementHandle());
+  assert.deepEqual(errors, []);
+  assert.deepEqual(writes, []);
 });

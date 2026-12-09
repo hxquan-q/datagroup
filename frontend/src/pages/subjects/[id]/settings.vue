@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useQueryClient } from "@tanstack/vue-query";
@@ -9,6 +9,11 @@ import { updateSubject, type SubjectVO } from "~/api/subject";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import { useSubjectDetail } from "~/composables/useSubjectWorkbench";
 import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
+import FormFieldRow from "~/components/common/FormFieldRow.vue";
+import FormFieldRows from "~/components/common/FormFieldRows.vue";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Textarea } from "~/components/ui/textarea";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
@@ -64,21 +69,43 @@ watch(
   { immediate: true },
 );
 
+const nameId = useId();
+const nameChecked = ref(false);
+const nameError = computed(() =>
+  nameChecked.value && !form.value.name.trim()
+    ? t("common.required", { name: t("common.name") })
+    : undefined,
+);
+
 const aliasInput = ref("");
 const aliasEditing = ref(false);
-const aliasInputRef = ref<{ focus: () => void }>();
+const aliasInputId = useId();
+const addAliasId = useId();
 
 async function startAlias() {
   aliasEditing.value = true;
   await nextTick();
-  aliasInputRef.value?.focus();
+  document.getElementById(aliasInputId)?.focus();
 }
 
-function confirmAlias() {
+async function finishAlias({ add, refocus }: { add: boolean; refocus?: boolean }) {
+  if (!aliasEditing.value) return;
   const value = aliasInput.value.trim();
-  if (value && !form.value.aliases.includes(value)) form.value.aliases.push(value);
+  if (add && value && !form.value.aliases.includes(value)) form.value.aliases.push(value);
   aliasInput.value = "";
   aliasEditing.value = false;
+  if (refocus) {
+    await nextTick();
+    document.getElementById(addAliasId)?.focus();
+  }
+}
+
+function handleAliasKey(event: KeyboardEvent, add: boolean) {
+  // Enter/Escape while choosing IME candidates belong to the input method, not this editor.
+  if (event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  event.stopPropagation();
+  void finishAlias({ add, refocus: true });
 }
 
 function removeAlias(alias: string) {
@@ -86,8 +113,10 @@ function removeAlias(alias: string) {
 }
 
 async function save() {
-  if (!form.value.name.trim()) {
-    ElMessage.warning(t("common.required", { name: t("common.name") }));
+  if (!isDirty.value || saving.value) return;
+  nameChecked.value = true;
+  if (nameError.value) {
+    document.getElementById(nameId)?.focus();
     return;
   }
   saving.value = true;
@@ -125,50 +154,71 @@ const authVisible = ref(false);
     </PageSection>
 
     <PageSection :title="t('subject.nameAliasesDescription')">
-      <el-form label-position="top" class="flex flex-col gap-3" @submit.prevent>
-        <el-form-item :label="t('common.name')" required class="!mb-0">
-          <el-input v-model="form.name" :placeholder="t('common.placeholder.name')" />
-        </el-form-item>
-        <el-form-item :label="t('common.aliases')" class="!mb-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <el-tag
-              v-for="alias in form.aliases"
-              :key="alias"
-              type="info"
-              class="semantic-alias-tag"
-              closable
-              @close="removeAlias(alias)"
-            >
-              {{ alias }}
-            </el-tag>
-            <el-input
-              v-if="aliasEditing"
-              ref="aliasInputRef"
-              v-model="aliasInput"
-              class="w-28"
-              size="small"
-              @keyup.enter="confirmAlias"
-              @blur="confirmAlias"
-            />
-            <el-button v-else size="small" round @click="startAlias">
-              + {{ t("common.addAlias") }}
-            </el-button>
-          </div>
-        </el-form-item>
-        <el-form-item :label="t('common.description')" class="!mb-0">
-          <el-input
-            v-model="form.description"
-            type="textarea"
-            :rows="3"
-            :placeholder="t('common.placeholder.description')"
-          />
-        </el-form-item>
-      </el-form>
-      <FormActionBar :dirty="isDirty" :updated-at="subject?.updated_at ?? null">
-        <el-button type="primary" plain round :loading="saving" :disabled="!isDirty" @click="save">
-          {{ t("common.save") }}
-        </el-button>
-      </FormActionBar>
+      <form novalidate @submit.prevent="save">
+        <FormFieldRows>
+          <FormFieldRow :control-id="nameId" :label="t('common.name')" required :error="nameError">
+            <template #default="{ id, describedBy, invalid }">
+              <Input
+                :id="id"
+                v-model="form.name"
+                required
+                :placeholder="t('common.placeholder.name')"
+                :aria-describedby="describedBy"
+                :aria-invalid="invalid || undefined"
+              />
+            </template>
+          </FormFieldRow>
+          <FormFieldRow :label="t('common.aliases')" group>
+            <div class="flex flex-wrap items-center gap-2">
+              <el-tag
+                v-for="alias in form.aliases"
+                :key="alias"
+                type="info"
+                class="semantic-alias-tag"
+                closable
+                @close="removeAlias(alias)"
+              >
+                {{ alias }}
+              </el-tag>
+              <Input
+                v-if="aliasEditing"
+                :id="aliasInputId"
+                v-model="aliasInput"
+                :aria-label="t('common.addAlias')"
+                class="max-w-48"
+                @keydown.enter="handleAliasKey($event, true)"
+                @keydown.esc="handleAliasKey($event, false)"
+                @blur="finishAlias({ add: true })"
+              />
+              <Button
+                v-else
+                :id="addAliasId"
+                type="button"
+                variant="outline"
+                size="sm"
+                @click="startAlias"
+              >
+                + {{ t("common.addAlias") }}
+              </Button>
+            </div>
+          </FormFieldRow>
+          <FormFieldRow :label="t('common.description')">
+            <template #default="{ id }">
+              <Textarea
+                :id="id"
+                v-model="form.description"
+                :rows="3"
+                :placeholder="t('common.placeholder.description')"
+              />
+            </template>
+          </FormFieldRow>
+        </FormFieldRows>
+        <FormActionBar :dirty="isDirty" :updated-at="subject?.updated_at ?? null">
+          <Button type="submit" :disabled="!isDirty || saving" :aria-busy="saving">
+            {{ t("common.save") }}
+          </Button>
+        </FormActionBar>
+      </form>
     </PageSection>
 
     <PageSection
@@ -176,7 +226,9 @@ const authVisible = ref(false);
       :description="t('subjectWorkspace.settings.accessSubtitle')"
     >
       <template #actions>
-        <el-button round @click="authVisible = true">{{ t("permission.button") }}</el-button>
+        <Button type="button" variant="outline" @click="authVisible = true">
+          {{ t("permission.button") }}
+        </Button>
       </template>
     </PageSection>
   </WorkSurface>
