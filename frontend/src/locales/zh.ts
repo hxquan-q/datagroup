@@ -1313,6 +1313,7 @@ export default {
     addSelected: "添加选中表",
     addSelectedCount: "添加选中表（{count}）",
     emptyList: "暂无表",
+    emptyListHint: "添加表后可查看字段，并将表用于数据主题。不会修改源数据库。",
     emptySelected: "未选择",
     searchPlaceholder: "搜索表名或注释",
 

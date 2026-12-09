@@ -1362,6 +1362,8 @@ export default {
     addSelected: "Add Selected Tables",
     addSelectedCount: "Add Selected Tables ({count})",
     emptyList: "No tables yet",
+    emptyListHint:
+      "Add tables to inspect their fields and use them in subjects. The source database is not changed.",
     emptySelected: "None selected",
     searchPlaceholder: "Search by table name or comment...",
 

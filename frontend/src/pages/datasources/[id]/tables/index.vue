@@ -35,6 +35,7 @@ const datasource = computed(() => detailQuery.data.value);
 const sourceDetailsUnavailable = computed(() => detailQuery.isError.value && !datasource.value);
 useRecordVisit("datasource", datasourceId, () => datasource.value?.name);
 const tables = computed(() => tablesQuery.data.value ?? []);
+const noImportedTables = computed(() => tablesQuery.data.value?.length === 0);
 
 const syncDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("syncDialog");
 const metadataDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("metadataDialog");
@@ -167,7 +168,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
           <el-button round :icon="History" @click="syncLogVisible = true">
             {{ t("metadataSync.title") }}
           </el-button>
-          <el-button round type="primary" :icon="Plus" @click="openAdd">
+          <el-button v-if="!noImportedTables" round type="primary" :icon="Plus" @click="openAdd">
             {{ t("tableInfo.addTable") }}
           </el-button>
         </template>
@@ -177,6 +178,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
     <section
       v-loading="tablesQuery.isPending.value || detailQuery.isPending.value"
       class="workbench"
+      :class="{ 'is-empty': noImportedTables }"
     >
       <el-empty
         v-if="tablesQuery.isError.value && !tablesQuery.data.value"
@@ -185,13 +187,17 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
       >
         <el-button round @click="tablesQuery.refetch()">{{ t("common.refresh") }}</el-button>
       </el-empty>
-      <el-empty
-        v-else-if="tablesQuery.data.value && !tables.length"
-        class="workbench-state"
-        :description="t('tableInfo.emptyList')"
+      <CollectionFeedback
+        v-else-if="noImportedTables"
+        kind="empty"
+        :title="t('tableInfo.emptyList')"
+        :description="t('tableInfo.emptyListHint')"
       >
-        <el-button round :icon="Plus" @click="openAdd">{{ t("tableInfo.addTable") }}</el-button>
-      </el-empty>
+        <Button class="first-table-action" type="button" @click="openAdd">
+          <Plus :size="15" :stroke-width="1.75" aria-hidden="true" />
+          {{ t("tableInfo.addTable") }}
+        </Button>
+      </CollectionFeedback>
       <div v-else-if="tablesQuery.data.value" class="workbench-grid">
         <DatasourceTableTree
           :tables="orderedTables"
@@ -264,6 +270,17 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
   background: var(--ep-bg-color);
+}
+
+.workbench.is-empty {
+  flex: none;
+  min-height: 0;
+}
+
+@media (width < 768px) {
+  .first-table-action {
+    min-height: var(--list-row-height);
+  }
 }
 
 .workbench-grid {
