@@ -9,6 +9,8 @@ import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -514,6 +516,25 @@ class TemplatePreviewControllerTest {
                 .andExpect(jsonPath("$.variables[?(@ == '_user.id')]").doesNotExist())
                 .andExpect(jsonPath("$.variables[?(@ == '_user.name')]").doesNotExist())
                 .andExpect(jsonPath("$.variables[?(@ == '_now')]").doesNotExist());
+    }
+
+    @ParameterizedTest
+    @DisplayName("Text preview accepts a prompt without custom parameters")
+    @CsvSource({
+            "Inspection summary,Inspection summary",
+            "Prepared by {{_user.name}},Prepared by inspector"
+    })
+    void previewTextWithoutCustomParameters(String template, String expected) throws Exception {
+        User user = new User();
+        user.setName("inspector");
+        RequestContext.setUser(user);
+
+        mockMvc.perform(post("/v1/template/preview")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "mode", "TEXT", "template", template, "values", Map.of()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rendered").value(expected));
     }
 
     @Test
