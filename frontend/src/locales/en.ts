@@ -462,6 +462,7 @@ export default {
       joinDescription: "Inspect saved join paths and limitations for cross-table dimensions.",
       noReportedIssues: "No issues reported",
       listLabel: "Metric list",
+      searchLabel: "Search metrics",
       dbtImport: "Import dbt",
       notFound: "This metric does not exist or was deleted.",
       emptyHint: "No metrics yet. Create one or import dbt YAML from the list.",
@@ -935,7 +936,7 @@ export default {
     createTitle: "Create Metric",
     editTitle: "Edit Metric",
     createButton: "New Metric",
-    searchPlaceholder: "Search metric code or name...",
+    searchPlaceholder: "Name or code…",
     emptyList: "No governed metrics yet",
     sectionBasic: "Basic Info",
     sectionExecution: "SQL & Parameters",
@@ -1477,6 +1478,25 @@ export default {
       draft: "Draft",
       endpoint: "Endpoint",
     },
+    overviewGuide: {
+      title: "Next step",
+      loading: "Checking the service details…",
+      unconfirmed:
+        "The service status could not be confirmed. No next step is suggested from this overview.",
+      draft:
+        "This service is not live yet. Review the saved draft release check; opening it does not run checks or publish.",
+      published:
+        "A release is active. Open its client setup, or review the draft and previous versions separately.",
+      publishedUnconfirmed:
+        "The service is marked published, but a live version or endpoint could not be confirmed. Review its release details before connecting.",
+      disabled:
+        "External access is disabled. You can review published history or check the draft without enabling the service.",
+      diffUnknown:
+        "Draft changes could not be read. That is not a release result and does not mean there are no changes.",
+      connection: "View client setup",
+      check: "Review release check",
+      history: "View version history",
+    },
     overview: {
       draftChanges: "Draft changes",
       promptCount: "Prompts",
@@ -1703,6 +1723,16 @@ export default {
       addCustom: "New Custom Tool",
       editCustom: "Edit Custom Tool",
       searchPlaceholder: "Search tool name or description...",
+      filters: {
+        search: "Search draft tools",
+        activation: "Filter by draft activation",
+        all: "Any draft status",
+        enabled: "Enabled in draft",
+        disabled: "Disabled in draft",
+        clear: "Clear filters",
+        summary: "Showing {count} of {total} draft tools",
+        emptyHint: "Try another keyword or clear the draft activation filter.",
+      },
       totalCount: "{count} tools total",
       matchCount: "{count} matched",
       emptySearch: "No matching tools found",

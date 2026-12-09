@@ -1,15 +1,12 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
-import { useQueryClient } from "@tanstack/vue-query";
+import { computed, onScopeDispose, ref, watch } from "vue";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
-import {
-  listMetadataSyncLogs,
-  triggerMetadataSync,
-  type MetadataSyncLogVO,
-} from "~/api/metadata-sync";
-import { datasourceKeys, relationColumnKeys } from "~/api/query-keys";
+import { listMetadataSyncLogs, triggerMetadataSync } from "~/api/metadata-sync";
+import { datasourceKeys, metadataSyncKeys, relationColumnKeys } from "~/api/query-keys";
 import { formatDateTime } from "~/composables/datetime";
+import { normalizeError, resolveErrorMessage } from "~/api/error";
 import { notifyError } from "~/api/http";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import Empty from "~/components/ui/empty/Empty.vue";
@@ -29,44 +26,74 @@ const { t } = useI18n();
 const queryClient = useQueryClient();
 
 const visible = ref(false);
-const loading = ref(false);
-const logs = ref<MetadataSyncLogVO[]>([]);
 const page = ref(1);
-const pageSize = ref(10);
+const pageSize = 10;
 const total = ref(0);
 const syncing = ref(false);
+let drawerRevision = 0;
+let disposed = false;
+onScopeDispose(() => (disposed = true));
+
+const logKey = computed(() => metadataSyncKeys.page(props.datasourceId, page.value, pageSize));
+const logsQuery = useQuery({
+  queryKey: logKey,
+  enabled: visible,
+  queryFn: ({ queryKey: [, sourceId, number, size], signal }) =>
+    listMetadataSyncLogs(sourceId, number, size, signal),
+  staleTime: 0,
+  retry: false,
+});
+const logs = computed(() => logsQuery.data.value?.data ?? []);
+const loading = computed(() => logsQuery.isFetching.value);
+const errorMessage = computed(() =>
+  logsQuery.isError.value
+    ? resolveErrorMessage(normalizeError(logsQuery.error.value), t("common.loadFailed"))
+    : "",
+);
+watch(
+  () => logsQuery.data.value?.total,
+  (count) => {
+    if (count !== undefined) total.value = count;
+  },
+);
 
 watch(
+  () => props.datasourceId,
+  () => {
+    drawerRevision++;
+    page.value = 1;
+    total.value = 0;
+  },
+  { flush: "sync" },
+);
+watch(
   () => props.modelValue,
-  (value) => {
-    visible.value = value;
-    if (value) {
-      page.value = 1;
-      loadLogs();
-    }
+  (open) => {
+    if (open && !visible.value) page.value = 1;
+    visible.value = open;
   },
   // The table page can open with the drawer showing, from a ?syncLog=1 link.
   { immediate: true },
 );
+watch(
+  visible,
+  (open) => {
+    drawerRevision++;
+    if (!open) void queryClient.cancelQueries({ queryKey: logKey.value, exact: true });
+  },
+  { flush: "sync" },
+);
 
 function handleClose() {
+  visible.value = false;
   emit("update:modelValue", false);
 }
 
-async function loadLogs() {
-  loading.value = true;
-  try {
-    const resp = await listMetadataSyncLogs(props.datasourceId, page.value, pageSize.value);
-    logs.value = resp.data ?? [];
-    total.value = resp.total ?? 0;
-  } catch (error) {
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    loading.value = false;
-  }
-}
-
 async function handleSyncNow() {
+  if (!visible.value || syncing.value) return;
+  const sourceId = props.datasourceId;
+  const revision = drawerRevision;
+  const ownsDrawer = () => !disposed && visible.value && drawerRevision === revision;
   const confirmed = await ElMessageBox.confirm(
     t("metadataSync.syncConfirm"),
     t("metadataSync.syncNow"),
@@ -79,26 +106,21 @@ async function handleSyncNow() {
     () => true,
     () => false,
   );
-  if (!confirmed) return;
+  if (!confirmed || !ownsDrawer() || syncing.value) return;
   syncing.value = true;
   try {
-    const result = await triggerMetadataSync(props.datasourceId);
+    const result = await triggerMetadataSync(sourceId);
     if (result.status !== "FAILED") {
-      void queryClient.invalidateQueries({ queryKey: datasourceKeys.detail(props.datasourceId) });
+      void queryClient.invalidateQueries({ queryKey: datasourceKeys.detail(sourceId) });
       void queryClient.invalidateQueries({ queryKey: relationColumnKeys.all });
     }
-    page.value = 1;
-    await loadLogs();
+    if (ownsDrawer()) page.value = 1;
+    void queryClient.invalidateQueries({ queryKey: metadataSyncKeys.logs(sourceId) });
   } catch (error) {
-    notifyError(error, t("metadataSync.syncFailed"));
+    if (ownsDrawer()) notifyError(error, t("metadataSync.syncFailed"));
   } finally {
     syncing.value = false;
   }
-}
-
-function handlePageChange(next: number) {
-  page.value = next;
-  loadLogs();
 }
 
 function statusTone(status: string): StatusTone {
@@ -135,7 +157,11 @@ function changeTypeLabel(changeType: string): string {
       <p class="text-xs leading-5 text-[var(--ep-text-color-secondary)]">
         {{ t("metadataSync.description") }}
       </p>
-      <Empty v-if="!loading && logs.length === 0" class="py-6">
+      <div v-if="errorMessage && !loading" class="space-y-2 py-2">
+        <p role="alert" class="text-sm text-[var(--ep-color-danger)]">{{ errorMessage }}</p>
+        <el-button size="small" @click="logsQuery.refetch()">{{ t("common.refresh") }}</el-button>
+      </div>
+      <Empty v-else-if="!loading && logs.length === 0" class="py-6">
         <EmptyHeader>
           <EmptyDescription>{{ t("metadataSync.empty") }}</EmptyDescription>
         </EmptyHeader>
@@ -180,7 +206,7 @@ function changeTypeLabel(changeType: string): string {
         :page-size="pageSize"
         :current-page="page"
         class="justify-end"
-        @current-change="handlePageChange"
+        @current-change="page = $event"
       />
     </div>
   </el-drawer>

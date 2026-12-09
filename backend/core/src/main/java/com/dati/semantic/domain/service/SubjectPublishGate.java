@@ -13,7 +13,10 @@ import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableForeignKeyPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.db.execution.QueryExecutionPipeline;
+import com.dati.mcp.domain.model.McpServiceSnapshot;
+import com.dati.mcp.domain.service.InspectMetricExecutor;
 import com.dati.mcp.domain.service.QueryMetricExecutor;
+import com.dati.mcp.repository.mapper.McpServiceSnapshotMapper;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
@@ -25,6 +28,7 @@ import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
+import com.dati.semantic.repository.mapper.MetricMapper;
 import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectTablePO;
 import com.dati.semantic.repository.po.TableRelationPO;
@@ -151,8 +155,24 @@ public class SubjectPublishGate {
                     "Configure a time column for " + table.getName()));
             }
         }
+        List<McpServiceSnapshot.TableRelationDraft> permissionJoins = subjectMetrics.stream()
+            .anyMatch(metric -> !isBlank(metric.getPermissionDimension()))
+            ? joins.values().stream()
+                .filter(join -> hasExactColumn(columnNames, join.getFactTableId(), join.getFactColumn())
+                    && hasExactColumn(columnNames, join.getDimensionTableId(), join.getDimensionColumn()))
+                .map(join -> McpServiceSnapshotMapper.toTableRelationDraft(join,
+                    scopedTables.get(join.getFactTableId()), scopedTables.get(join.getDimensionTableId())))
+                .toList()
+            : List.of();
         for (var metric : subjectMetrics) {
             checkMetric(metric, scopedTables.values(), columnNames, blockers, warnings);
+            if (!isBlank(metric.getPermissionDimension())) {
+                var draft = McpServiceSnapshotMapper.toMetricDraft(MetricMapper.toMetric(metric));
+                if (!InspectMetricExecutor.hasUsablePermissionBinding(draft, permissionJoins)) {
+                    blockers.add(localizedIssue(ErrorCode.SM_METRIC_PERMISSION_BINDING_INVALID,
+                        metric.getId(), metric.getName(), metric.getPermissionDimension()));
+                }
+            }
             if (metric.getConceptId() != null) {
                 var mapped = mappedConcepts.get(metric.getConceptId());
                 if (mapped == null || (!isBlank(metric.getFactTableName())

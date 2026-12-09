@@ -26,7 +26,7 @@ import {
 } from "~/composables/useSubjectWorkbench";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
-const SURFACE_TABS = ["overview", "metrics", "impact", "settings"];
+const SURFACE_TABS = ["overview", "metrics", "concepts", "dictionary", "impact", "settings"];
 
 const { t } = useI18n();
 const route = useRoute("/subjects/[id]");
@@ -56,7 +56,7 @@ const sections = computed<SectionNavGroup[]>(() => [
       section("tables", t("subjectWorkspace.assets.tables"), counts.data.value?.tables),
       section("metrics", t("subjectWorkspace.assets.metrics"), counts.data.value?.metrics),
       section("terms", t("subjectWorkspace.assets.terms"), counts.data.value?.terms),
-      section("concepts", t("subjectWorkspace.assets.concepts")),
+      section("concepts", t("subjectWorkspace.assets.concepts"), counts.data.value?.concepts),
       section("dictionary", t("subjectWorkspace.assets.dictionary")),
     ],
   },

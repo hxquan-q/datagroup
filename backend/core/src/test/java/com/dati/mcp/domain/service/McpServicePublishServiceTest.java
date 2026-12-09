@@ -229,7 +229,7 @@ class McpServicePublishServiceTest {
         var audit = new com.dati.mcp.audit.McpAuditTrail(null, 30);
         var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService, audit);
         var toolDefinitions = new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
-            new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null));
+            new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null, null));
         var instructions = new McpServiceInstructions(mock(DataSourceService.class));
         var protocol = new McpProtocolHandler(toolDefinitions, dispatcher,
             new ToolResultConverter(), new PromptDefinitionConverter(), new ToolResultCache(), permissionService,
