@@ -1,3 +1,6 @@
+import type { QueryFunctionContext } from "@tanstack/vue-query";
+import type { mcpUsageKeys } from "./query-keys";
+import { normalizeError } from "./error";
 import type { PageResponse } from "~/api/types.ts";
 import { get } from "./http";
 
@@ -75,4 +78,21 @@ export function listMcpInvocationLogs(
     },
     signal,
   );
+}
+
+export async function queryMcpUsageStats({
+  client,
+  queryKey,
+  signal,
+}: QueryFunctionContext<ReturnType<typeof mcpUsageKeys.stats>>) {
+  const [, , serviceId, days] = queryKey;
+  try {
+    return await getMcpUsageStats(serviceId, days, signal);
+  } catch (error) {
+    const { status } = normalizeError(error);
+    if (status === 401 || status === 403) {
+      client.setQueryData<McpUsageStatsVO | null>(queryKey, null, { updatedAt: 0 });
+    }
+    throw error;
+  }
 }

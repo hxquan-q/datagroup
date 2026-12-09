@@ -6,8 +6,9 @@ import { useMediaQuery } from "@vueuse/core";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { RefreshCw as Refresh, TriangleAlert as Warning, X as Close } from "@lucide/vue";
 import type { McpInvocationLogVO } from "~/api/mcp-usage";
-import { getMcpUsageStats, listMcpInvocationLogs } from "~/api/mcp-usage";
+import { listMcpInvocationLogs, queryMcpUsageStats } from "~/api/mcp-usage";
 import { replayInvocationLog, type McpReplayResultVO } from "~/api/mcp-service";
+import { normalizeError, resolveErrorMessage } from "~/api/error";
 import { notifyError } from "~/api/http";
 import { mcpUsageKeys } from "~/api/query-keys";
 import BaseChart from "~/components/common/BaseChart.vue";
@@ -33,6 +34,7 @@ import { fillDailyTrendGaps } from "~/utils/usage-stats";
 const { t } = useI18n();
 const props = defineProps<{ serviceId: string }>();
 
+const statsNote = ref<HTMLElement>();
 const logsPanel = ref<HTMLElement>();
 const selectedLog = ref<McpInvocationLogVO | null>(null);
 const logDetailVisible = ref(false);
@@ -41,6 +43,7 @@ const replayResult = ref<McpReplayResultVO | null>(null);
 const isPhoneDrawer = useMediaQuery("(max-width: 440px)");
 const logDetailDrawerSize = computed(() => (isPhoneDrawer.value ? "100%" : "440px"));
 const chartColors = useChartSeriesColors();
+const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
 const page = ref(1);
 const size = ref(10);
@@ -54,12 +57,21 @@ const successFilter = computed<boolean | null>(() =>
 const statsQueryKey = computed(() => mcpUsageKeys.stats(props.serviceId, 15));
 const {
   data: stats,
+  isPending: statsPending,
+  error: statsError,
   isFetching: statsLoading,
   refetch: refetchStats,
 } = useQuery({
   queryKey: statsQueryKey,
-  queryFn: ({ signal }) => getMcpUsageStats(props.serviceId, 15, signal),
+  queryFn: queryMcpUsageStats,
+  meta: { inlineError: true },
 });
+
+const readFailure = computed(() => (statsError.value ? normalizeError(statsError.value) : null));
+function retryStats() {
+  statsNote.value?.focus({ preventScroll: true });
+  void refetchStats();
+}
 
 const logsQueryKey = computed(() =>
   mcpUsageKeys.logs(
@@ -168,6 +180,7 @@ const trendOption = computed<EChartsCoreOption>(() => {
   const successRateLabel = t("mcpService.stats.successRate");
 
   return {
+    animation: !reducedMotion.value,
     animationDuration: 300,
     grid: { left: 8, right: 12, top: 38, bottom: 4, containLabel: true },
     legend: {
@@ -251,6 +264,7 @@ const toolDistributionOption = computed<EChartsCoreOption>(() => {
   const tools = topTools.value;
 
   return {
+    animation: !reducedMotion.value,
     animationDuration: 300,
     grid: { left: 8, right: 44, top: 10, bottom: 4, containLabel: true },
     tooltip: {
@@ -363,11 +377,41 @@ watch(
 
 <template>
   <div class="flex flex-col gap-6">
-    <p class="text-xs text-[var(--ep-text-color-secondary)]">
+    <p ref="statsNote" tabindex="-1" class="text-xs text-[var(--ep-text-color-secondary)]">
       {{ t("mcpService.stats.scopeNote") }}
     </p>
     <WorkspaceColumns
-      v-loading="statsLoading"
+      v-if="statsPending"
+      role="status"
+      aria-busy="true"
+      :aria-label="t('common.loading')"
+      :columns="['repeat(4, minmax(0, 1fr))']"
+      :stacked="['repeat(2, minmax(0, 1fr))']"
+      :collapse="900"
+      gap="16"
+    >
+      <Skeleton v-for="n in 4" :key="n" class="h-24" />
+    </WorkspaceColumns>
+    <div v-if="readFailure" role="status" class="flex flex-wrap items-center gap-3 text-sm">
+      <span
+        ><span>{{
+          stats ? t("mcpService.stats.staleStats") : t("mcpService.stats.statsFailed")
+        }}</span>
+        {{ resolveErrorMessage(readFailure, t("common.loadFailed")) }}</span
+      >
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        class="max-md:min-h-11"
+        :disabled="statsLoading"
+        @click="retryStats"
+      >
+        {{ t("mcpService.stats.retryStats") }}
+      </Button>
+    </div>
+    <WorkspaceColumns
+      v-if="stats"
       :columns="['repeat(4, minmax(0, 1fr))']"
       :stacked="['repeat(2, minmax(0, 1fr))']"
       :collapse="900"
@@ -376,7 +420,7 @@ watch(
       <WorkSurface density="compact">
         <div class="metric-label">{{ t("mcpService.stats.totalCalls") }}</div>
         <div class="metric-value font-semibold">
-          {{ stats?.total_calls ?? 0 }}
+          {{ stats.total_calls }}
           <span class="metric-unit">{{ t("mcpService.stats.times") }}</span>
         </div>
       </WorkSurface>
@@ -384,7 +428,7 @@ watch(
       <WorkSurface density="compact">
         <div class="metric-label">{{ t("mcpService.stats.todayCalls") }}</div>
         <div class="metric-value font-semibold">
-          {{ stats?.today_calls ?? 0 }}
+          {{ stats.today_calls }}
           <span class="metric-unit">{{ t("mcpService.stats.times") }}</span>
         </div>
       </WorkSurface>
@@ -397,20 +441,25 @@ watch(
           </StatusBadge>
         </div>
         <div class="metric-value font-semibold">
-          {{ stats ? `${stats.success_rate}%` : "-" }}
+          {{ `${stats.success_rate}%` }}
         </div>
       </WorkSurface>
 
       <WorkSurface density="compact">
         <div class="metric-label">{{ t("mcpService.stats.avgDuration") }}</div>
         <div class="metric-value font-semibold">
-          {{ stats?.avg_duration_ms ?? 0 }}
+          {{ stats.avg_duration_ms }}
           <span class="metric-unit">{{ t("mcpService.stats.ms") }}</span>
         </div>
       </WorkSurface>
     </WorkspaceColumns>
 
-    <WorkspaceColumns :columns="['repeat(2, minmax(0, 1fr))']" :collapse="900" gap="16">
+    <WorkspaceColumns
+      v-if="stats"
+      :columns="['repeat(2, minmax(0, 1fr))']"
+      :collapse="900"
+      gap="16"
+    >
       <!-- 15-Day Trend -->
       <WorkSurface density="compact" :level="3" :title="t('mcpService.stats.trendTitle')">
         <div v-if="!stats?.daily_trend?.length" class="py-6">
