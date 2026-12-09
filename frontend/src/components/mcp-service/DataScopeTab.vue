@@ -2,12 +2,20 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { Trash2 as Delete, SquarePen as Edit, Menu as IconMenu, Plus } from "@lucide/vue";
+import {
+  CircleAlert,
+  Trash2 as Delete,
+  SquarePen as Edit,
+  Menu as IconMenu,
+  Plus,
+} from "@lucide/vue";
 import type { DataScopeAccessMode, DataScopeItem } from "~/api/mcp-service";
 import { getDataScope, saveDataScope } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { allowedSchemasOf, isSchemaScopeMode } from "~/utils/data-scope";
 import { Empty, EmptyDescription } from "~/components/ui/empty";
+import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import { Button } from "~/components/ui/button";
 
 const { t } = useI18n();
 
@@ -19,8 +27,10 @@ const emit = defineEmits<{ (e: "refresh"): void }>();
 
 type ScopeType = DataScopeItem["scope_type"];
 
-const loading = ref(false);
+const scopeRead = ref<"loading" | "ready" | "failed">("loading");
+const loading = computed(() => scopeRead.value === "loading");
 const saving = ref(false);
+const canEdit = computed(() => scopeRead.value === "ready" && !saving.value);
 const items = ref<DataScopeItem[]>([]);
 
 const addDialogVisible = ref(false);
@@ -32,19 +42,23 @@ const accessDialogItem = computed(() =>
 );
 
 const loadDataScope = async () => {
-  loading.value = true;
+  scopeRead.value = "loading";
   try {
     const data = await getDataScope(props.serviceId);
-    items.value = data.items || [];
-  } catch (error) {
-    console.error("Failed to load data scope:", error);
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    loading.value = false;
+    // Only a confirmed response is an editable base for an all-items replacement.
+    if (!Array.isArray(data.items)) {
+      scopeRead.value = "failed";
+      return;
+    }
+    items.value = data.items;
+    scopeRead.value = "ready";
+  } catch {
+    scopeRead.value = "failed";
   }
 };
 
 const persistItems = async (nextItems: DataScopeItem[]): Promise<boolean> => {
+  if (!canEdit.value) return false;
   saving.value = true;
   try {
     await saveDataScope(props.serviceId, { items: nextItems });
@@ -135,19 +149,33 @@ onMounted(() => {
 <template>
   <WorkSurface density="compact" :title="t('mcpService.tab.dataScope')" v-loading="loading">
     <template #actions>
-      <el-button :icon="Plus" :disabled="saving" @click="addDialogVisible = true">
+      <el-button :icon="Plus" :disabled="!canEdit" @click="addDialogVisible = true">
         {{ t("mcpService.dataScope.addScope") }}
       </el-button>
     </template>
 
+    <Alert v-if="scopeRead === 'failed'">
+      <CircleAlert aria-hidden="true" />
+      <AlertTitle>{{ t("mcpService.dataScope.readFailed") }}</AlertTitle>
+      <AlertDescription class="flex flex-wrap items-center gap-2">
+        <p>{{ t("mcpService.dataScope.readFailedHint") }}</p>
+        <Button type="button" variant="outline" size="sm" @click="loadDataScope">
+          {{ t("mcpService.dataScope.retryRead") }}
+        </Button>
+      </AlertDescription>
+    </Alert>
+
     <Empty
-      v-if="!loading && items.length === 0"
+      v-else-if="scopeRead === 'ready' && items.length === 0"
       class="items-start px-0 py-2 text-left md:px-0 md:py-2"
     >
       <EmptyDescription>{{ t("mcpService.dataScope.empty") }}</EmptyDescription>
     </Empty>
 
-    <ul v-else class="m-0 list-none divide-y divide-(--stroke-default) p-0">
+    <ul
+      v-else-if="scopeRead === 'ready'"
+      class="m-0 list-none divide-y divide-(--stroke-default) p-0"
+    >
       <li
         v-for="(item, index) in items"
         :key="item.id || `${item.scope_type}-${item.reference_id}-${index}`"

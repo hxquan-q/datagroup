@@ -1993,6 +1993,10 @@ export default {
       addDialogTitle: "Add Data Scope",
       subtitle: "Choose the data sources and subjects this MCP service can access",
       empty: "No data scope configured",
+      readFailed: "Could not load data scope",
+      readFailedHint:
+        "Try again before changing the scope. The existing configuration is unconfirmed.",
+      retryRead: "Retry loading data scope",
       deleteConfirm: "Are you sure you want to remove this item?",
       searchDataSource: "Search data sources...",
       searchSubject: "Search subjects...",
