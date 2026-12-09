@@ -159,7 +159,11 @@ const handleDelete = async (datasource: DatasourceVO) => {
 </script>
 
 <template>
-  <ListPageShell :title="t('datasource.title')" :description="t('datasource.subtitle')">
+  <ListPageShell
+    fill-available
+    :title="t('datasource.title')"
+    :description="t('datasource.subtitle')"
+  >
     <template #actions>
       <Button type="button" @click="handleCreate">
         <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
@@ -169,6 +173,8 @@ const handleDelete = async (datasource: DatasourceVO) => {
 
     <DataTableShell
       catalog
+      :viewport-label="t('datasource.title')"
+      :viewport-key="route.fullPath"
       :total="invalidPage ? 0 : total"
       :page="filters.page"
       :page-size="filters.size"

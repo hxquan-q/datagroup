@@ -157,7 +157,11 @@ function saved() {
 </script>
 
 <template>
-  <ListPageShell :title="t('subject.title')" :description="t('subject.directory.subtitle')">
+  <ListPageShell
+    fill-available
+    :title="t('subject.title')"
+    :description="t('subject.directory.subtitle')"
+  >
     <template #actions>
       <Button type="button" @click="openEditor()">
         <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
@@ -166,6 +170,8 @@ function saved() {
     </template>
     <DataTableShell
       catalog
+      :viewport-label="t('subject.title')"
+      :viewport-key="route.fullPath"
       :total="invalidPage ? 0 : total"
       :page="filters.page"
       :page-size="filters.size"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useWindowSize } from "@vueuse/core";
-import { computed } from "vue";
+import { useMediaQuery, useWindowSize } from "@vueuse/core";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -16,6 +16,10 @@ interface Props {
   frameless?: boolean;
   catalog?: boolean;
   paginationDisabled?: boolean;
+  /** Accessible name for the directory body in a fill-available ListPageShell. */
+  viewportLabel?: string;
+  /** The route's applied list query, never unsubmitted text typed in a filter. */
+  viewportKey?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -29,6 +33,18 @@ const props = withDefaults(defineProps<Props>(), {
   catalog: false,
   paginationDisabled: false,
 });
+
+const viewport = ref<HTMLElement>();
+const canFitViewport = useMediaQuery("(min-width: 768px) and (min-height: 30rem)");
+const scrollsInPlace = computed(() => Boolean(props.viewportLabel) && canFitViewport.value);
+
+watch(
+  [() => props.viewportKey, () => props.page, () => props.pageSize],
+  () => {
+    if (scrollsInPlace.value && viewport.value) viewport.value.scrollTop = 0;
+  },
+  { flush: "post" },
+);
 
 const first = computed(() => Math.min(props.total, (props.page - 1) * props.pageSize + 1));
 const last = computed(() => Math.min(props.total, props.page * props.pageSize));
@@ -50,6 +66,7 @@ const emit = defineEmits<{
       'data-table-shell--compact': props.compact,
       'data-table-shell--frameless': props.frameless,
       'data-table-shell--catalog': props.catalog,
+      'data-table-shell--viewport': props.viewportLabel,
     }"
   >
     <div v-if="$slots.toolbar || $slots.toolbarActions" class="data-table-toolbar">
@@ -62,7 +79,14 @@ const emit = defineEmits<{
       <slot v-else name="toolbar" />
     </div>
 
-    <div class="data-table-body">
+    <div
+      ref="viewport"
+      class="data-table-body"
+      :data-catalog-content="props.viewportLabel ? '' : undefined"
+      :role="scrollsInPlace ? 'region' : undefined"
+      :aria-label="scrollsInPlace ? props.viewportLabel : undefined"
+      :tabindex="scrollsInPlace ? 0 : undefined"
+    >
       <slot />
     </div>
 
@@ -273,6 +297,28 @@ const emit = defineEmits<{
   .data-table-pagination :deep(:is(.ep-pagination__sizes, .el-pagination__sizes)) {
     flex: 0 0 100%;
     margin-inline: 0;
+  }
+}
+
+@media (width >= 768px) and (height >= 30rem) {
+  :where([data-catalog-page]) > .data-table-shell--viewport {
+    flex: 1 1 0%;
+    min-block-size: 0;
+  }
+
+  :where([data-catalog-page]) > .data-table-shell--viewport > .data-table-body {
+    display: block;
+    flex: 1 1 0%;
+    min-block-size: 0;
+    /* The footer is a separate flex item, never a sticky overlay over the rows. */
+    overflow: auto;
+    overscroll-behavior-block: contain;
+    scrollbar-gutter: stable;
+  }
+
+  :where([data-catalog-page]) > .data-table-shell--viewport > .data-table-body:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
 }
 </style>

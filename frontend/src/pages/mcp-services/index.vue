@@ -181,7 +181,11 @@ function handleDialogSuccess(id: string) {
 </script>
 
 <template>
-  <ListPageShell :title="t('mcpService.title')" :description="t('mcpService.directory.subtitle')">
+  <ListPageShell
+    fill-available
+    :title="t('mcpService.title')"
+    :description="t('mcpService.directory.subtitle')"
+  >
     <template #actions>
       <Button type="button" @click="dialogVisible = true">
         <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
@@ -190,6 +194,8 @@ function handleDialogSuccess(id: string) {
     </template>
     <DataTableShell
       catalog
+      :viewport-label="t('mcpService.title')"
+      :viewport-key="route.fullPath"
       :total="invalidPage ? 0 : total"
       :page="filters.page"
       :page-size="filters.size"
