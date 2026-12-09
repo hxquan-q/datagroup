@@ -6,6 +6,7 @@ import com.dati.common.template.ParamBinding;
 import com.dati.common.template.PreparedSql;
 import com.dati.common.template.SqlRenderer;
 import com.dati.common.template.TemplateParser;
+import com.dati.common.template.TemplateRenderException;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.mcp.domain.model.McpToolType;
@@ -61,7 +62,12 @@ public class ParameterizedSqlExecutor implements ToolExecutor {
 
         CompiledTemplate compiled = templateParser.parse(config.getSqlTemplate());
         Map<String, Object> params = resolveParameters(config, ctx.argumentsMap());
-        PreparedSql prepared = sqlRenderer.render(compiled, params);
+        PreparedSql prepared;
+        try {
+            prepared = sqlRenderer.render(compiled, params);
+        } catch (TemplateRenderException error) {
+            throw new ToolExecuteException(ToolError.PARAM_INVALID, error.getMessage());
+        }
         String sql = prepared.sql();
 
         var typeMap = config.getParameters().stream()

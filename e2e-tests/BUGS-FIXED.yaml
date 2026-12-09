@@ -897,3 +897,17 @@ bugs:
       ①POST /v1/subjects {name:'   ', datasource_id:<valid>} + Accept-Language: zh-CN → 400 CM001 '请求参数错误：name: 不能为空'（CreateSubjectRequest 使用 @NotBlank，走 Hibernate zh_CN 默认包）；
       ②PUT /v1/subjects/{id} {name:''} + Accept-Language: zh-CN → 400 CM001 '请求参数错误：name: 不得为空白'（UpdateSubjectRequest 使用 @Pattern + {validation.notBlank}）。
       英文均为 'must not be blank'，因此只在中文下可见。同类差异也影响 datasource_id 等 @NotBlank 字段与自定义键字段。建议统一约束与消息键（例如创建/更新都使用同一条消息键，或都使用 @NotBlank 并统一 ValidationMessages_zh_CN 文案），并补创建/更新的中英文一致性断言。字段顺序在多字段失败时也可能不同（见本轮 E2E W1），可作为同一处表单错误呈现优化。
+  - id: BUG-20261025-004
+    title: 参数化 SQL 工具传入空数组时渲染为 IN ()，以原始数据库语法错误返回而非参数错误
+    module: MCP Endpoint
+    severity: low
+    fixed_at: 2026-12-10
+    description: |
+      2026-10-25 全量 E2E 后补充探针（qa-e2e-tester）：模板/工具链路对数组参数的展开只按元素逐个生成占位符，空数组展开为 0 个占位符，模板里的 IN ({{ids}}) 因此变成字面量 IN ()。
+      复现（管理端 /tools/{id}/test 与协议链路同源）：临时服务 + PARAMETERIZED_SQL 工具（sql_template='SELECT * FROM genre WHERE genreid IN ({{ids}})'，parameters=[{name:ids,type:Array,required:true}]）：
+      ① arguments {ids:[1,2]} → success=true、executed_sql='... IN (?, ?)'、bindings=[1,2]、2 行（正常）；
+      ② arguments {ids:[]} → success=false、error={error_category:SQL_ERROR, message:'SQL execution failed: ERROR: syntax error at or near ")"  Position: 39'}；
+      ③ arguments {} → success=false、PARAM_ERROR『Missing required parameter: ids』（正常）。
+      根因：SqlRenderer.renderVar 对 isArray(value) 分支只遍历元素（backend/core/src/main/java/com/dati/common/template/SqlRenderer.java:103-110），空集合不产生占位符也不报错；校验顺序上 required 只判存在性、不判空集合。
+      影响：LLM 常见调用形态（用户没选任何筛选项/子查询返回空 id 列表）会得到一条与参数无关的数据库语法错误，报错信息里既没有参数名也没有『集合不能为空』的提示，LLM 往往反复重试同一调用或误判 SQL 模板有问题；模板预览接口对同一输入返回 200 + rendered='... IN ()'（本次 template 模块 W6 已记录），预览阶段同样没有任何拦截。
+      建议：渲染阶段对空数组显式抛 PARAM_ERROR（如 'Parameter ids: array must not be empty'），或在 ToolParameterBinder 里把『required=true 且集合为空』按缺失参数处理；预览接口同步返回 400。

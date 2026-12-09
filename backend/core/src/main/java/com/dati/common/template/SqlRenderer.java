@@ -107,6 +107,9 @@ public class SqlRenderer {
         }
         if (isArray(value)) {
             List<?> list = toList(value);
+            if (list.isEmpty()) {
+                throw new TemplateRenderException("Parameter '" + v.name() + "' must contain at least one value");
+            }
             for (int i = 0; i < list.size(); i++) {
                 if (i > 0) sql.append(", ");
                 sql.append(PLACEHOLDER);

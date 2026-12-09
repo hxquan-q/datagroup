@@ -105,6 +105,19 @@ class ParameterizedSqlExecutorTest {
         return cfg;
     }
 
+    @Test
+    void rejectsEmptyListBindingsBeforeOpeningAConnection() {
+        var config = paramSqlConfigWithParams("SELECT id FROM tasks WHERE id IN ({{ids}})",
+            new ToolParameter("ids", "Array", true, null, null));
+        var ctx = new ToolExecutionContext("svc", McpToolType.PARAMETERIZED_SQL, config,
+            Map.of("ids", List.of()), List.of());
+        assertThatThrownBy(() -> executor.execute(ctx)).isInstanceOfSatisfying(ToolExecuteException.class, error -> {
+            assertThat(error.getToolError()).isEqualTo(ToolError.PARAM_INVALID);
+            assertThat(error.getMessage()).contains("ids");
+        });
+        verifyNoInteractions(dataSourceService);
+    }
+
     private DataSource dataSource() {
         DataSource ds = new DataSource();
         ds.setId("ds-1");

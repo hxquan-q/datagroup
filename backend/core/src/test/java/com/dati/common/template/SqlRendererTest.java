@@ -262,10 +262,14 @@ class SqlRendererTest {
         assertEquals("IN (?, ?, ?)", r.sql()); assertEquals(3, r.bindings().size());
     }
 
-    @Test @DisplayName("empty Array → IN () without binding")
+    @Test @DisplayName("empty Array requires a conditional or a nonempty value")
     void testEmptyArray() {
-        PreparedSql r = renderer.render(parser.parse("IN ({{ids}})"), Map.of("ids", List.of()));
-        assertEquals("IN ()", r.sql()); assertTrue(r.bindings().isEmpty());
+        var params = Map.<String, Object>of("ids", List.of());
+        var error = assertThrows(TemplateRenderException.class,
+            () -> renderer.render(parser.parse("IN ({{ids}})"), params));
+        assertTrue(error.getMessage().contains("ids"));
+        assertEquals("SELECT 1", renderer.render(
+            parser.parse("SELECT 1{{#if ids}} WHERE id IN ({{ids}}){{/if}}"), params).sql());
     }
 
     @Test @DisplayName("single-element Array → single ?")
@@ -347,11 +351,11 @@ class SqlRendererTest {
         assertEquals("c", r.bindings().get(2).value());
     }
 
-    @Test @DisplayName("empty int[] → IN () without binding")
+    @Test @DisplayName("empty int[] reports the parameter name")
     void testEmptyIntArray() {
-        PreparedSql r = renderer.render(parser.parse("IN ({{ids}})"), Map.of("ids", new int[]{}));
-        assertEquals("IN ()", r.sql());
-        assertTrue(r.bindings().isEmpty());
+        var error = assertThrows(TemplateRenderException.class,
+            () -> renderer.render(parser.parse("IN ({{ids}})"), Map.of("ids", new int[]{})));
+        assertTrue(error.getMessage().contains("ids"));
     }
 
     // ---- 综合 ----

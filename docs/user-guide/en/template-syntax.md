@@ -32,6 +32,8 @@ In SQL mode, parameter values are bound through JDBC and never concatenated into
 - **Execution**: `{{var}}` becomes a `?` placeholder plus one binding; arrays expand into multiple `?`; quotes, backslashes and other characters are handled by the JDBC driver (no manual escaping needed).
 - **Preview (Test Render)**: values are inlined as SQL literals for readability and copying (strings quoted with `'` escaped as `''`, numeric-looking strings left bare, null → `NULL`, arrays expanded element-wise). Preview SQL is display-only; it is never executed and is not guaranteed to run verbatim across database dialects.
 
+An array bound directly in a SQL template must contain at least one value. If an empty list should skip the filter, wrap the whole condition in `{{#if ids}} AND id IN ({{ids}}){{/if}}`.
+
 ## Variable Syntax
 
 ### Safe Variable `{{var}}`

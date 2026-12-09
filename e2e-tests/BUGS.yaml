@@ -22,20 +22,6 @@ bugs:
       ② data_source_id=9d05fd88-3fde-458f-82e6-94a37e3260ac（存在，但未绑定到 e2e-end-main 服务） → 200 {isError:true, content[0].text:'数据源或表不在服务范围内：Data source 9d05fd88-… not in service scope'}（ToolError.SCOPE_VIOLATION）。
       两条文案可区分，等于给出「该 UUID 是平台内真实数据源」的存在性预言机（同一现象也影响自定义 PARAMETERIZED_SQL 工具，ParameterizedSqlExecutor 同结构）。根因：ExecuteSqlExecutor.execute()/ParameterizedSqlExecutor.execute() 先 dataSourceService.getDataSourceInternal(dsId) 再 scopeValidator.validate(...)，即先做全局存在性查询、后做 scope 校验；正确顺序应先 validateScopeCoverage 再加载数据源，或对外统一返回 SCOPE_VIOLATION 文案。附带：①'数据源不存在' 为纯中文且无 dsId/英文尾缀，与相邻 'not in service scope' 中英混排并存，与「面向 LLM 的协议消息应确定性可解析」的约定不一致；②该分支下 error_category 为 PARAM_ERROR，与 scope 违规的 SCOPE_ERROR 不同，LLM 可能据此判断为参数拼写错误而反复重试同一 uuid。建议：scope 校验前移，并让两条分支对外文案与 error_category 一致（或统一为 Data source not found or not in service scope）。
       2026-10-24 重新评估：存在性预言机属于低危信息最小化建议，接受风险，暂不修复。代码回退到原始加载顺序（先加载数据源，再校验 scope），仅保留 SCOPE_VIOLATION 去重前缀与英文文案修复。
-  - id: BUG-20261025-004
-    title: 参数化 SQL 工具传入空数组时渲染为 IN ()，以原始数据库语法错误返回而非参数错误
-    module: MCP Endpoint
-    severity: low
-    found_at: 2026-10-25
-    description: |
-      2026-10-25 全量 E2E 后补充探针（qa-e2e-tester）：模板/工具链路对数组参数的展开只按元素逐个生成占位符，空数组展开为 0 个占位符，模板里的 IN ({{ids}}) 因此变成字面量 IN ()。
-      复现（管理端 /tools/{id}/test 与协议链路同源）：临时服务 + PARAMETERIZED_SQL 工具（sql_template='SELECT * FROM genre WHERE genreid IN ({{ids}})'，parameters=[{name:ids,type:Array,required:true}]）：
-      ① arguments {ids:[1,2]} → success=true、executed_sql='... IN (?, ?)'、bindings=[1,2]、2 行（正常）；
-      ② arguments {ids:[]} → success=false、error={error_category:SQL_ERROR, message:'SQL execution failed: ERROR: syntax error at or near ")"  Position: 39'}；
-      ③ arguments {} → success=false、PARAM_ERROR『Missing required parameter: ids』（正常）。
-      根因：SqlRenderer.renderVar 对 isArray(value) 分支只遍历元素（backend/core/src/main/java/com/dati/common/template/SqlRenderer.java:103-110），空集合不产生占位符也不报错；校验顺序上 required 只判存在性、不判空集合。
-      影响：LLM 常见调用形态（用户没选任何筛选项/子查询返回空 id 列表）会得到一条与参数无关的数据库语法错误，报错信息里既没有参数名也没有『集合不能为空』的提示，LLM 往往反复重试同一调用或误判 SQL 模板有问题；模板预览接口对同一输入返回 200 + rendered='... IN ()'（本次 template 模块 W6 已记录），预览阶段同样没有任何拦截。
-      建议：渲染阶段对空数组显式抛 PARAM_ERROR（如 'Parameter ids: array must not be empty'），或在 ToolParameterBinder 里把『required=true 且集合为空』按缺失参数处理；预览接口同步返回 400。
   - id: BUG-20261025-006
     title: 调用日志 created_at 记录的是微批刷盘时间而非真实调用时间（最多偏差一个 flush 周期，默认 10s）
     module: MCP 服务管理-用量统计
