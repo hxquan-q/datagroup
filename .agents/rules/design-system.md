@@ -31,7 +31,8 @@ The product uses one consistent shell for authenticated pages:
 
 Rules:
 
-- Keep the header and app sidebar in the viewport. Ordinary pages scroll in `.app-main`; sectioned workspaces allocate the remaining height to their two panes on desktop and do not scroll the body.
+- Keep app headers and docked navigation in the viewport. Navigation never gains its own vertical scroll region. Ordinary content scrolls in `.app-main`; a bounded workspace takes the remaining height and names one body region that scrolls instead. Short viewports collapse navigation into grouped menus rather than adding a page scrollbar.
+- An open Platform Assistant has fixed controls and paged history. Its full conversation is an explicit content view: reading it suspends scrolling and keyboard interaction in the page underneath until the user returns to the workspace. Do not put two vertical reading panes side by side.
 - Sidebar width is `216px` expanded and `72px` collapsed. Persist the collapsed state.
 - Sidebar navigation uses Lucide icons. Labels are hidden when collapsed; every item keeps a `title`.
 - Sidebar order: 问数, 工作台, 数据源, 业务主题, MCP 服务; 设置 (API 密钥, 助手, 网络访问) sits at the bottom with the collapse control. 问数 (`/chat`) always shows the icon rail so the conversation history gets the room.
@@ -181,7 +182,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 ### 6.5 Detail pages
 
 - Start with a flat breadcrumb/title/action header directly on the canvas. Do not wrap it in a card.
-- Sections are links in a grouped `SectionNav` (11rem column) beside the content inside `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. Below 768px this is a grouped menu above the content. At desktop sizes the section-content region scrolls while the navigation stays still; a long navigation may scroll independently. Very short viewports use ordinary main scrolling so a large header never hides the panes.
+- Sections are links in a grouped `SectionNav` (11rem column) beside the content inside `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. Below 768px the grouped menu sits above the content; on short desktops the same menu replaces the long link list in its fixed column. At every width the header and section navigation stay fixed while `[data-section-scroll]` is the only vertically scrollable body.
 - `SegmentedTabs` is for in-panel switches: a gray pill track with a white active thumb (`--shadow-segment`); it supports arrow-key navigation.
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.

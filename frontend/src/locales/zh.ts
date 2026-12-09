@@ -760,6 +760,11 @@ export default {
     welcomeDetailWithoutMcp: "了解指标口径和业务术语。",
     emptyTitle: "我是你的语义配置助手",
     title: "业务问数",
+    readConversation: "阅读对话",
+    readingMode: "正在阅读助手对话",
+    returnToWorkspace: "返回工作区",
+    previousHistoryPage: "上一页会话",
+    nextHistoryPage: "下一页会话",
     platformTitle: "平台助手",
     platformEmptyTitle: "我是你的平台助手",
     platformEmpty:

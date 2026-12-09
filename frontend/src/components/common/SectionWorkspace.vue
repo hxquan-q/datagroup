@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useMediaQuery } from "@vueuse/core";
 import { useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
@@ -8,7 +7,6 @@ defineProps<{ contentClass?: string }>();
 const { t } = useI18n();
 const route = useRoute();
 const content = useTemplateRef<HTMLElement>("content");
-const ownsContentScroll = useMediaQuery("(width >= 768px) and (height >= 32rem)");
 
 // History traversal can clear a heading's focus after the route renders. Recover only an
 // explicit anchor inside this workspace while focus is still in the document background.
@@ -42,10 +40,10 @@ watch(
       ref="content"
       class="section-workspace-content"
       :class="contentClass"
-      :data-section-scroll="ownsContentScroll || undefined"
-      :role="ownsContentScroll ? 'region' : undefined"
-      :aria-label="ownsContentScroll ? t('common.workspaceSectionContent') : undefined"
-      :tabindex="ownsContentScroll ? 0 : undefined"
+      data-section-scroll
+      role="region"
+      :aria-label="t('common.workspaceSectionContent')"
+      tabindex="0"
     >
       <slot />
     </div>

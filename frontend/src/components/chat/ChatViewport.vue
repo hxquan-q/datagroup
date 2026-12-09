@@ -12,6 +12,9 @@ interface Props {
   loading: boolean;
   empty: boolean;
   turns: readonly AssistantTurn[];
+  scrollId?: string;
+  hideNavigation?: boolean;
+  label?: string;
 }
 const props = defineProps<Props>();
 const { t } = useI18n();
@@ -20,7 +23,9 @@ const content = ref<HTMLElement>();
 const nearLatest = ref(true);
 const following = ref(true);
 const activeId = ref<string>();
-const railTurns = computed(() => (props.turns.length > 1 ? props.turns : undefined));
+const railTurns = computed(() =>
+  !props.hideNavigation && props.turns.length > 1 ? props.turns : undefined,
+);
 const latestThreshold = 32;
 const turnScrollMargin = 16;
 const scrollableOverflow = new Set(["auto", "scroll", "overlay"]);
@@ -192,12 +197,13 @@ useResizeObserver([viewport, content], () => {
 <template>
   <div class="chat-viewport relative min-h-0 flex-1">
     <div
+      :id="scrollId"
       ref="viewport"
       class="h-full overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]"
       :class="{ 'with-rail': railTurns }"
       role="log"
       tabindex="0"
-      :aria-label="t('assistantChat.title')"
+      :aria-label="label || t('assistantChat.title')"
       :aria-busy="busy || loading"
       @scroll.passive="onScroll"
       @wheel.passive="onWheel"
