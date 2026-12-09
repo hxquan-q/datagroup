@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { Search } from "@lucide/vue";
-import { useQueryClient } from "@tanstack/vue-query";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { TableColumnVO } from "~/api/column";
 import { normalizeError } from "~/api/http";
-import { tableInfoKeys } from "~/api/query-keys";
 import type { TableInfoVO } from "~/api/tableinfo";
 import { formatDateTime } from "~/composables/datetime";
 import { useTableColumns } from "~/composables/useDatasourceTables";
@@ -17,7 +15,6 @@ const props = defineProps<{ datasourceId: string; table: TableInfoVO; removing?:
 const emit = defineEmits<{ sync: []; edit: []; remove: [] }>();
 
 const { t } = useI18n();
-const queryClient = useQueryClient();
 const columnsQuery = useTableColumns(
   () => props.datasourceId,
   () => props.table.id,
@@ -86,12 +83,6 @@ watch(filteredColumns, (list) => {
   const lastPage = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   if (page.value > lastPage) page.value = lastPage;
 });
-
-function refreshColumns() {
-  return queryClient.invalidateQueries({
-    queryKey: tableInfoKeys.table(props.datasourceId, props.table.id),
-  });
-}
 
 function openMetadata(column: TableColumnVO) {
   metadataDialog.value?.open(column);
@@ -182,12 +173,7 @@ function openValues(column: TableColumnVO) {
       />
     </DataTableShell>
 
-    <ColumnMetadataDialog
-      ref="metadata"
-      :datasource-id="datasourceId"
-      :table-id="table.id"
-      @saved="refreshColumns"
-    />
+    <ColumnMetadataDialog ref="metadata" :datasource-id="datasourceId" :table-id="table.id" />
     <ColumnValuesDialog ref="values" :datasource-id="datasourceId" :table-id="table.id" />
   </section>
 </template>

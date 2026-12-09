@@ -1,10 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("~/api/subject", () => ({ getSubjectTables: vi.fn(), getTermsBySubject: vi.fn() }));
+vi.mock("~/api/metric", () => ({ listMetrics: vi.fn() }));
+vi.mock("~/api/ontology", () => ({ listConcepts: vi.fn() }));
+
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
+import { listMetrics } from "~/api/metric";
+import { listConcepts } from "~/api/ontology";
+import { getSubjectTables, getTermsBySubject } from "~/api/subject";
 import {
   countDraftChanges,
+  loadSubjectCounts,
   metricReleaseState,
   summarizeValidations,
 } from "../useSubjectWorkbench";
+
+const pageOf = (total: number) => ({ data: [], total, page: 1, size: 1, total_pages: total });
 
 const unchanged: McpServiceDiffVO = {
   has_changes: false,
@@ -69,6 +80,21 @@ describe("subject workbench summary", () => {
       pending: 1,
       rate: null,
     });
+  });
+
+  it("reads every asset count, including concepts, from the list totals", async () => {
+    vi.mocked(getSubjectTables).mockResolvedValue(pageOf(4));
+    vi.mocked(listMetrics).mockResolvedValue(pageOf(7));
+    vi.mocked(getTermsBySubject).mockResolvedValue(pageOf(2));
+    vi.mocked(listConcepts).mockResolvedValue(pageOf(5));
+
+    await expect(loadSubjectCounts("s1")).resolves.toEqual({
+      tables: 4,
+      metrics: 7,
+      terms: 2,
+      concepts: 5,
+    });
+    expect(listConcepts).toHaveBeenCalledWith("s1", 1, 1, undefined);
   });
 
   it("tells whether the live version of a referencing service has a metric", () => {

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, toDisplayString, watch } from "vue";
+import { computed, onBeforeUnmount, ref, toDisplayString, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { ElMessage, ElMessageBox } from "element-plus";
-import { Plus, RefreshCw as Refresh } from "@lucide/vue";
-import type { MetricVO } from "~/api/metric";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useElementSize, useMediaQuery } from "@vueuse/core";
+import { ElMessage } from "element-plus";
+import { CircleAlert, Play, Plus, RefreshCw } from "@lucide/vue";
 import { listMetrics } from "~/api/metric";
 import type { ValidationCaseVO } from "~/api/validation-case";
 import {
@@ -12,594 +13,754 @@ import {
   listValidationCases,
   runValidationCase,
 } from "~/api/validation-case";
-import { allPages, notifyError } from "~/api/http";
+import { allPages } from "~/api/http";
+import { normalizeError, resolveErrorMessage } from "~/api/error";
+import { canManageSubject } from "~/api/permission";
+import { subjectKeys } from "~/api/query-keys";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
+import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
+import ListToolbar from "~/components/common/ListToolbar.vue";
+import ListRowActions from "~/components/common/ListRowActions.vue";
+import ValidationEvidence from "./ValidationEvidence.vue";
+import { Button } from "~/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "~/components/ui/sheet";
 import { formatDateTime } from "~/composables/datetime";
-import { useTableDensity } from "~/composables/responsiveTable";
-import { useQueryState } from "~/composables/useWorkspaceRoute";
+import { confirm } from "~/composables/confirm";
+import { maxCatalogPage, readSimpleCatalogQuery, simpleCatalogQuery } from "~/utils/catalog-query";
+import {
+  CHECK_STATUSES,
+  checkFilter,
+  checkState,
+  matchesCheck,
+  runnableCheck,
+  visibleCheckMessage,
+  type CheckFilter,
+} from "./validation-workbench-state";
 
 const props = defineProps<{ subjectId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
-
-const loading = ref(false);
-const runningId = ref("");
-const healthCases = ref<ValidationCaseVO[]>([]);
-const metrics = ref<MetricVO[]>([]);
-type StatusFilter = "ALL" | "PASS" | "ISSUES";
-const caseQuery = useQueryState("case", { status: "ALL", page: 1, size: 20 });
-const { page, size } = caseQuery;
-const detailCase = ref<ValidationCaseVO | null>(null);
-const detailVisible = ref(false);
-const statusFilter = computed<StatusFilter>({
-  get: () => {
-    const status = caseQuery.status.value;
-    return status === "PASS" || status === "ISSUES" ? status : "ALL";
-  },
-  set: (value) => {
-    caseQuery.status.value = value;
-  },
+const client = useQueryClient();
+const root = ref<HTMLElement>();
+const { width } = useElementSize(root);
+const mobile = useMediaQuery("(width < 768px)");
+const list = useQuery({
+  queryKey: computed(() => subjectKeys.validations(props.subjectId)),
+  queryFn: ({ queryKey: [, subjectId], signal }) =>
+    allPages((page) => listValidationCases(subjectId, page, 100, signal)),
+  meta: { inlineError: true },
 });
-const batchRunning = ref(false);
-const batchDone = ref(0);
-const batchTotal = ref(0);
-
-const { compactActions, compactColumns } = useTableDensity();
-const enabledCases = computed(() => healthCases.value.filter((item) => item.enabled !== false));
-const passCount = computed(
-  () => enabledCases.value.filter((item) => item.last_status === "PASS").length,
-);
-const failCount = computed(
-  () => enabledCases.value.filter((item) => item.last_status === "FAIL").length,
-);
-const errorCount = computed(
-  () => enabledCases.value.filter((item) => item.last_status === "ERROR").length,
-);
-const healthScore = computed(() => {
-  const completed = passCount.value + failCount.value + errorCount.value;
-  return completed ? Math.round((passCount.value / completed) * 100) : null;
+const metricsQuery = useQuery({
+  queryKey: computed(
+    () => [...subjectKeys.subject(props.subjectId), "validation-metrics"] as const,
+  ),
+  queryFn: ({ queryKey: [, subjectId], signal }) =>
+    allPages((page) => listMetrics(subjectId, page, 100, undefined, signal)),
+  meta: { inlineError: true },
 });
-const filteredCases = computed(() =>
-  healthCases.value.filter((item) => {
-    if (statusFilter.value === "PASS") return item.last_status === "PASS";
-    if (statusFilter.value === "ISSUES")
-      return item.last_status === "FAIL" || item.last_status === "ERROR";
-    return true;
+const access = useQuery({
+  queryKey: computed(() => subjectKeys.tableAccess(props.subjectId)),
+  queryFn: async ({ signal, queryKey: [, subjectId] }) => {
+    try {
+      return (await canManageSubject(subjectId, signal)) ? "editor" : "unknown";
+    } catch (error) {
+      if (normalizeError(error).status === 403) return "viewer";
+      throw error;
+    }
+  },
+  meta: { inlineError: true },
+  staleTime: 0,
+});
+
+const editable = computed(
+  () => access.data.value === "editor" && !access.isFetching.value && !access.isError.value,
+);
+const accessLabel = computed(() => {
+  if (access.isPending.value || access.isFetching.value)
+    return "subject.linkedTables.checkingAccess";
+  if (access.data.value === "viewer" && !access.isError.value)
+    return "subject.linkedTables.readOnly";
+  return editable.value ? "" : "subject.linkedTables.accessUnknown";
+});
+const metrics = computed(
+  () => new Map((metricsQuery.data.value ?? []).map((metric) => [metric.id, metric])),
+);
+const checks = computed(() => list.data.value ?? []);
+const filters = computed(() => ({
+  ...readSimpleCatalogQuery({
+    q: route.query.case_q ?? null,
+    page: route.query.case_page ?? null,
+    size: route.query.case_size ?? null,
   }),
+  status: checkFilter(route.query.case_status),
+}));
+const keyword = ref(filters.value.q);
+watch(
+  () => filters.value.q,
+  (q) => (keyword.value = q),
 );
-const filteredTotal = computed(() => filteredCases.value.length);
-const pagedCases = computed(() =>
-  filteredCases.value.slice((page.value - 1) * size.value, page.value * size.value),
+const selectedId = computed(() =>
+  typeof route.query.case_selected === "string" ? route.query.case_selected : "",
 );
-const batchProgress = computed(() =>
-  batchTotal.value ? Math.round((batchDone.value / batchTotal.value) * 100) : 0,
-);
+const detailCase = computed(() => checks.value.find(({ id }) => id === selectedId.value));
+let opener: HTMLElement | null = null;
 
-async function loadCases() {
-  loading.value = true;
-  try {
-    healthCases.value = await allPages((nextPage) =>
-      listValidationCases(props.subjectId, nextPage, 100),
-    );
-  } catch (error) {
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    loading.value = false;
+let disposed = false;
+onBeforeUnmount(() => {
+  disposed = true;
+});
+const runningId = ref("");
+const batch = ref<{ done: number; total: number; rejected: number; issues: number }>();
+const runProblem = ref("");
+const running = computed(() => Boolean(runningId.value || batch.value));
+const runnable = computed(() => checks.value.filter(runnableCheck));
+const summary = computed(() => {
+  let passed = 0,
+    issues = 0,
+    pending = 0,
+    restricted = 0;
+  for (const row of checks.value) {
+    switch (checkState(row)) {
+      case "PASS":
+        passed++;
+        break;
+      case "FAIL":
+      case "ERROR":
+        issues++;
+        break;
+      case "PENDING":
+        pending++;
+        break;
+      case "RESTRICTED":
+        restricted++;
+        break;
+    }
   }
-}
+  return { passed, issues, pending, restricted };
+});
 
-async function loadMetrics() {
-  try {
-    metrics.value = await allPages((nextPage) => listMetrics(props.subjectId, nextPage, 100));
-  } catch (error) {
-    notifyError(error, t("common.loadFailed"));
+function metricLabel(metricId?: string) {
+  if (!metricId) return "—";
+  const metric = metrics.value.get(metricId);
+  return metric ? `${metric.name} (${metric.code})` : metricId;
+}
+function statusLabel(value: CheckFilter) {
+  return t(`validation.workbench.filters.${value}`);
+}
+function resultLabel(row: ValidationCaseVO) {
+  return t(`validation.workbench.filters.${checkState(row)}`);
+}
+function statusTone(row: ValidationCaseVO): StatusTone {
+  const state = checkState(row);
+  return state === "PASS"
+    ? "success"
+    : state === "FAIL"
+      ? "warning"
+      : state === "ERROR"
+        ? "danger"
+        : "neutral";
+}
+function isMetricStale(row: ValidationCaseVO) {
+  const metric = metrics.value.get(row.metric_id);
+  return (
+    checkState(row) !== "RESTRICTED" &&
+    Boolean(
+      row.last_metric_revision && metric?.revision && row.last_metric_revision < metric.revision,
+    )
+  );
+}
+const filtered = computed(() => {
+  const q = filters.value.q.toLowerCase();
+  return checks.value.filter(
+    (row) =>
+      matchesCheck(checkState(row), filters.value.status) &&
+      (!q ||
+        [row.name, row.question, metricLabel(row.metric_id)].some((item) =>
+          item?.toLowerCase().includes(q),
+        )),
+  );
+});
+const total = computed(() => filtered.value.length);
+const lastPage = computed(() => maxCatalogPage(total.value, filters.value.size));
+const page = computed(() => Math.min(lastPage.value, filters.value.page));
+const matching = computed(() =>
+  filtered.value.slice((page.value - 1) * filters.value.size, page.value * filters.value.size),
+);
+const stale = computed(() => list.isError.value && list.data.value !== undefined);
+const hasFilter = computed(() => Boolean(filters.value.q || filters.value.status !== "ALL"));
+
+function navigate(next: typeof filters.value, replace = false) {
+  const { q, page, size } = simpleCatalogQuery(next);
+  const location = {
+    query: {
+      ...route.query,
+      case_q: q,
+      case_page: page,
+      case_size: size,
+      case_status: next.status === "ALL" ? undefined : next.status,
+    },
+  };
+  return replace ? router.replace(location) : router.push(location);
+}
+watch([lastPage, list.isFetching, list.isError], ([limit, fetching, error]) => {
+  if (!fetching && !error && list.data.value && filters.value.page > limit) {
+    void navigate({ ...filters.value, page: limit }, true);
   }
+});
+function filterStatus(value: unknown) {
+  void navigate({ ...filters.value, status: checkFilter(value), page: 1 });
 }
-
+function search() {
+  void navigate({ ...filters.value, q: keyword.value.trim(), page: 1 });
+}
+function clear(all = false) {
+  keyword.value = "";
+  void navigate({ ...filters.value, q: "", status: all ? "ALL" : filters.value.status, page: 1 });
+}
+function refresh() {
+  void list.refetch();
+  void metricsQuery.refetch();
+  void access.refetch();
+}
+function showDetails(row: ValidationCaseVO) {
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  void router.replace({ query: { ...route.query, case_selected: row.id } });
+}
+function setOpen(value: boolean) {
+  if (!value && selectedId.value)
+    void router.replace({ query: { ...route.query, case_selected: undefined } });
+}
 function openEditor(caseId: string) {
-  router.push({
-    path: `/subjects/${encodeURIComponent(props.subjectId)}/validation/${encodeURIComponent(caseId)}`,
+  if (!editable.value) return;
+  void router.push({
+    path:
+      "/subjects/" +
+      encodeURIComponent(props.subjectId) +
+      "/validation/" +
+      encodeURIComponent(caseId),
     query: route.query,
   });
 }
 
-async function runCase(item: ValidationCaseVO) {
-  runningId.value = item.id;
+async function runCase(row: ValidationCaseVO) {
+  if (!editable.value || running.value || !runnableCheck(row)) return;
+  runningId.value = row.id;
+  runProblem.value = "";
   try {
-    const result = await runValidationCase(item.id);
-    const type =
-      result.last_status === "PASS"
-        ? "success"
-        : result.last_status === "FAIL"
-          ? "warning"
-          : "error";
-    ElMessage({
-      type,
-      message: result.last_message || result.last_status || t("validation.runFinished"),
-    });
+    const result = await runValidationCase(row.id);
+    await recordResult(result);
     emit("refresh");
-    await loadCases();
+    ElMessage({
+      type:
+        statusTone(result) === "danger"
+          ? "error"
+          : statusTone(result) === "warning"
+            ? "warning"
+            : "success",
+      message: visibleCheckMessage(result) || resultLabel(result),
+    });
   } catch (error) {
-    notifyError(error, t("common.operationFailed"));
+    runProblem.value = resolveErrorMessage(normalizeError(error), t("validation.runFailed"));
   } finally {
     runningId.value = "";
   }
 }
-
-async function runAllEnabledCases() {
-  const items = enabledCases.value;
-  if (!items.length || batchRunning.value) return;
-  batchRunning.value = true;
-  batchDone.value = 0;
-  batchTotal.value = items.length;
-  try {
-    for (const item of items) {
-      try {
-        await runValidationCase(item.id);
-      } catch (error) {
-        notifyError(error, item.name || t("validation.runFailed"));
-      } finally {
-        batchDone.value += 1;
-      }
-    }
-    ElMessage.success(
-      t("validation.batchFinished", { done: batchDone.value, total: batchTotal.value }),
-    );
-    emit("refresh");
-    await loadCases();
-  } finally {
-    batchRunning.value = false;
-  }
-}
-
-function setStatusFilter(value: StatusFilter) {
-  statusFilter.value = value;
-  page.value = 1;
-}
-
-function isMetricStale(item: ValidationCaseVO) {
-  const metric = metrics.value.find((entry) => entry.id === item.metric_id);
-  return Boolean(
-    item.last_metric_revision && metric?.revision && item.last_metric_revision < metric.revision,
+async function recordResult(result: ValidationCaseVO) {
+  if (result.subject_id !== props.subjectId) return;
+  const key = subjectKeys.validations(result.subject_id);
+  await client.cancelQueries({ queryKey: key, exact: true });
+  client.setQueryData<ValidationCaseVO[]>(key, (rows) =>
+    rows?.map((row) => (row.id === result.id ? result : row)),
   );
 }
-
-function resultRestricted(item: ValidationCaseVO) {
-  return item.last_evidence?.result_redacted === true;
-}
-
-function resultLabel(item: ValidationCaseVO) {
-  return resultRestricted(item)
-    ? t("validation.resultRestricted")
-    : item.last_status || t("validation.notRun");
-}
-
-async function removeCase(item: ValidationCaseVO) {
+async function runBatch() {
+  if (!editable.value || running.value || stale.value || !runnable.value.length) return;
+  const items = [...runnable.value];
+  runProblem.value = "";
+  const progress = { done: 0, total: items.length, rejected: 0, issues: 0 };
+  batch.value = { ...progress };
   try {
-    await ElMessageBox.confirm(
-      t("validation.deleteConfirm", { name: item.name }),
-      t("common.warning"),
-      {
-        type: "warning",
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-      },
-    );
-    await deleteValidationCase(item.id);
-    ElMessage.success(t("validation.deleteSuccess"));
+    for (const row of items) {
+      if (disposed) break;
+      try {
+        const result = await runValidationCase(row.id);
+        const state = checkState(result);
+        if (state === "FAIL" || state === "ERROR") progress.issues++;
+        if (state === "RESTRICTED") progress.rejected++;
+        await recordResult(result);
+      } catch {
+        progress.rejected++;
+      } finally {
+        progress.done++;
+        batch.value = { ...progress };
+      }
+    }
+    if (disposed) return;
     emit("refresh");
-    await loadCases();
-  } catch (error) {
-    if (error !== "cancel") notifyError(error, t("common.operationFailed"));
+    if (progress.rejected || progress.issues) {
+      runProblem.value = t("validation.workbench.batchOutcome", progress);
+    } else {
+      ElMessage.success(t("validation.batchFinished", progress));
+    }
+  } finally {
+    batch.value = undefined;
   }
 }
-
-function openDetail(item: ValidationCaseVO) {
-  detailCase.value = item;
-  detailVisible.value = true;
-}
-
-function statusTone(status?: string): StatusTone {
-  if (status === "PASS") return "success";
-  if (status === "FAIL") return "warning";
-  if (status === "ERROR") return "danger";
-  return "neutral";
-}
-
-function metricLabel(metricId?: string) {
-  const metric = metrics.value.find((item) => item.id === metricId);
-  return metric ? `${metric.name} (${metric.code})` : metricId || "-";
-}
-
-function evidenceText(value: unknown) {
-  return value == null ? null : toDisplayString(value);
+async function remove(row: ValidationCaseVO) {
+  if (!editable.value || running.value) return;
+  if (
+    !(await confirm({
+      title: t("validation.workbench.deleteTitle"),
+      description: t("validation.deleteConfirm", { name: row.name }),
+      tone: "danger",
+      confirmText: t("common.delete"),
+    }))
+  )
+    return;
+  try {
+    await deleteValidationCase(row.id);
+    if (selectedId.value === row.id) setOpen(false);
+    emit("refresh");
+    ElMessage.success(t("validation.deleteSuccess"));
+    await list.refetch();
+  } catch (error) {
+    runProblem.value = resolveErrorMessage(normalizeError(error), t("common.operationFailed"));
+  }
 }
 
 const detailFacts = computed<InfoListItem[]>(() => {
-  const item = detailCase.value;
-  if (!item) return [];
+  const row = detailCase.value;
+  if (!row) return [];
   const facts: InfoListItem[] = [
     { key: "status", label: t("validation.status") },
-    {
-      key: "last-run-at",
-      label: t("validation.lastRunAt"),
-      value: item.last_run_at ? formatDateTime(item.last_run_at) : null,
-    },
-    {
-      key: "metric",
-      label: t("validation.metric"),
-      value: metricLabel(item.metric_id),
-      wrap: true,
-    },
-    { key: "question", label: t("validation.question"), value: item.question },
+    { key: "metric", label: t("validation.metric"), value: metricLabel(row.metric_id), wrap: true },
+    { key: "question", label: t("validation.question"), value: row.question, wrap: true },
   ];
-  if (
-    ["METRIC_VALUE", "METRIC_RECONCILIATION"].includes(item.assertion_type || "") &&
-    !resultRestricted(item)
-  ) {
-    if (item.assertion_type === "METRIC_VALUE") {
-      facts.push({
-        key: "expected-value",
-        label: t("validation.expectedValue"),
-        value: item.expected_value,
-      });
-    } else {
-      facts.push(
-        {
-          key: "baseline-metric",
-          label: t("validation.baselineMetric"),
-          value: metricLabel(item.baseline_metric_id),
-          wrap: true,
-        },
-        {
-          key: "metric-value",
-          label: t("validation.metricValueAssertion"),
-          value: evidenceText(item.last_evidence?.metric_value),
-        },
-        {
-          key: "baseline-value",
-          label: t("validation.baselineValue"),
-          value: evidenceText(item.last_evidence?.baseline_value),
-        },
-      );
-    }
+  if (checkState(row) === "RESTRICTED") return facts;
+  const make = (key: string, label: string, value: unknown): InfoListItem => ({
+    key,
+    label: t(label),
+    value: value == null ? null : toDisplayString(value),
+    wrap: true,
+  });
+  facts.push(
+    make("last-message", "validation.lastMessage", visibleCheckMessage(row)),
+    make(
+      "last-run",
+      "validation.lastRunAt",
+      row.last_run_at ? formatDateTime(row.last_run_at) : null,
+    ),
+    make(
+      "last-revision",
+      "validation.lastMetricRevision",
+      row.last_metric_revision ? "v" + row.last_metric_revision : null,
+    ),
+    make(
+      "duration",
+      "validation.duration",
+      row.last_duration_ms == null ? null : row.last_duration_ms + "ms",
+    ),
+  );
+  if (row.assertion_type === "METRIC_VALUE")
+    facts.push(make("expected", "validation.expectedValue", row.expected_value));
+  if (row.assertion_type === "METRIC_RECONCILIATION") {
     facts.push(
-      {
-        key: "absolute-tolerance",
-        label: t("validation.absoluteTolerance"),
-        value: item.absolute_tolerance || "0",
-      },
-      {
-        key: "relative-tolerance",
-        label: t("validation.relativeTolerance"),
-        value: item.relative_tolerance || "0",
-      },
+      make("baseline", "validation.baselineMetric", metricLabel(row.baseline_metric_id)),
+      make("metric-value", "validation.metricValueAssertion", row.last_evidence?.metric_value),
+      make("baseline-value", "validation.baselineValue", row.last_evidence?.baseline_value),
     );
   }
-  facts.push(
-    { key: "last-message", label: t("validation.lastMessage"), value: item.last_message },
-    {
-      key: "last-metric-revision",
-      label: t("validation.lastMetricRevision"),
-      value: item.last_metric_revision ? `v${item.last_metric_revision}` : null,
-    },
-    {
-      key: "duration",
-      label: t("validation.duration"),
-      value: item.last_duration_ms ? `${item.last_duration_ms}ms` : null,
-    },
-  );
+  if (row.assertion_type === "METRIC_VALUE" || row.assertion_type === "METRIC_RECONCILIATION") {
+    facts.push(
+      make("absolute-tolerance", "validation.absoluteTolerance", row.absolute_tolerance),
+      make("relative-tolerance", "validation.relativeTolerance", row.relative_tolerance),
+    );
+  }
   return facts;
-});
-
-function formatJson(value: unknown) {
-  return JSON.stringify(value ?? {}, null, 2);
-}
-
-watch([filteredTotal, size], ([total, pageSize]) => {
-  page.value = Math.min(page.value, Math.max(1, Math.ceil(total / pageSize)));
-});
-
-watch(
-  () => props.subjectId,
-  () => {
-    page.value = 1;
-    statusFilter.value = "ALL";
-    loadMetrics();
-    loadCases();
-  },
-);
-
-onMounted(() => {
-  loadMetrics();
-  loadCases();
 });
 </script>
 
 <template>
   <PageSection
+    class="quality-workspace"
     :title="t('validation.title')"
     :description="t('validation.subtitle')"
-    class="validation-workbench"
   >
     <template #actions>
-      <el-button :icon="Refresh" @click="loadCases">{{ t("common.refresh") }}</el-button>
-      <el-button
-        :loading="batchRunning"
-        :disabled="!enabledCases.length"
-        @click="runAllEnabledCases"
-        >{{ t("validation.runAll") }}</el-button
-      >
-      <el-button :icon="Plus" @click="openEditor('new')">{{
-        t("validation.createButton")
-      }}</el-button>
+      <Button v-if="editable" type="button" @click="openEditor('new')">
+        <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />{{
+          t("validation.createButton")
+        }}
+      </Button>
     </template>
-
-    <div class="flex flex-col gap-4">
-      <div v-if="batchRunning" class="batch-progress" aria-live="polite">
-        <span>{{ t("validation.batchProgress", { done: batchDone, total: batchTotal }) }}</span>
-        <div class="batch-progress-track">
-          <div class="batch-progress-bar" :style="{ width: `${batchProgress}%` }"></div>
+    <div ref="root" class="min-w-0 space-y-3">
+      <dl v-if="!list.isPending.value && (!list.isError.value || stale)" class="quality-summary">
+        <div>
+          <dt>{{ t("validation.workbench.filters.PASS") }}</dt>
+          <dd>{{ summary.passed }}</dd>
         </div>
-      </div>
-
-      <div class="validation-summary">
-        <button
-          type="button"
-          :aria-pressed="statusFilter === 'ALL'"
-          @click="setStatusFilter('ALL')"
-        >
-          <div class="text-xs text-[var(--ep-text-color-secondary)]">
-            {{ t("validation.healthScore") }}
-          </div>
-          <div
-            class="text-lg font-semibold"
-            :class="
-              healthScore === 100
-                ? 'text-[var(--ep-color-success)]'
-                : healthScore === null
-                  ? 'text-[var(--ep-text-color-secondary)]'
-                  : 'text-[var(--ep-color-warning)]'
-            "
-          >
-            {{ healthScore === null ? "-" : `${healthScore}%` }}
-          </div>
-        </button>
-        <button
-          type="button"
-          :aria-pressed="statusFilter === 'ALL'"
-          @click="setStatusFilter('ALL')"
-        >
-          <div class="text-xs text-[var(--ep-text-color-secondary)]">
-            {{ t("validation.totalCases") }}
-          </div>
-          <div class="text-lg font-semibold">{{ enabledCases.length }}</div>
-        </button>
-        <button
-          type="button"
-          :aria-pressed="statusFilter === 'PASS'"
-          @click="setStatusFilter('PASS')"
-        >
-          <div class="text-xs text-[var(--ep-text-color-secondary)]">
-            {{ t("validation.passCount") }}
-          </div>
-          <div class="text-lg font-semibold text-[var(--ep-color-success)]">{{ passCount }}</div>
-        </button>
-        <button
-          type="button"
-          :aria-pressed="statusFilter === 'ISSUES'"
-          @click="setStatusFilter('ISSUES')"
-        >
-          <div class="text-xs text-[var(--ep-text-color-secondary)]">
-            {{ t("validation.issueCount") }}
-          </div>
-          <div class="text-lg font-semibold text-[var(--ep-color-danger)]">
-            {{ failCount + errorCount }}
-          </div>
-        </button>
+        <div>
+          <dt>{{ t("validation.workbench.filters.ISSUES") }}</dt>
+          <dd>{{ summary.issues }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("validation.workbench.filters.PENDING") }}</dt>
+          <dd>{{ summary.pending }}</dd>
+        </div>
+        <div v-if="summary.restricted">
+          <dt>{{ t("validation.workbench.filters.RESTRICTED") }}</dt>
+          <dd>{{ summary.restricted }}</dd>
+        </div>
+      </dl>
+      <p v-if="batch" role="status" class="text-xs text-muted-foreground">
+        {{ t("validation.batchProgress", batch) }}
+      </p>
+      <div v-if="runProblem" role="alert" class="quality-problem">
+        <CircleAlert :size="16" :stroke-width="1.75" aria-hidden="true" />{{ runProblem }}
       </div>
 
       <DataTableShell
-        compact
-        :loading="loading"
-        :total="filteredTotal"
+        catalog
+        :total="total"
         :page="page"
-        :page-size="size"
-        :page-sizes="[10, 20, 50]"
-        @page-change="page = $event"
-        @page-size-change="
-          size = $event;
-          page = 1;
-        "
+        :page-size="filters.size"
+        @page-change="navigate({ ...filters, page: $event })"
+        @page-size-change="navigate({ ...filters, size: $event, page: 1 })"
       >
-        <el-table :data="pagedCases" class="console-responsive-table console-list-table w-full">
-          <!-- @vue-generic {ValidationCaseVO} -->
-          <el-table-column prop="name" :label="t('common.name')" min-width="110">
-            <template #default="{ row }">
-              <ListIdentityCell :label="row.name" @open="openDetail(row)" />
+        <template #toolbar>
+          <ListToolbar
+            v-model="keyword"
+            catalog
+            :placeholder="t('validation.workbench.search')"
+            @search="search"
+            @clear="clear()"
+          >
+            <template #actions>
+              <Select :model-value="filters.status" @update:model-value="filterStatus">
+                <SelectTrigger class="quality-filter" :aria-label="t('validation.status')"
+                  ><SelectValue
+                /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="status in CHECK_STATUSES" :key="status" :value="status">{{
+                    statusLabel(status)
+                  }}</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                v-if="editable"
+                type="button"
+                variant="outline"
+                :disabled="running || !runnable.length || stale"
+                @click="runBatch"
+              >
+                <Play :size="15" aria-hidden="true" />{{ t("validation.workbench.runEligible") }}
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                :title="t('common.refresh')"
+                :aria-label="t('common.refresh')"
+                @click="refresh"
+              >
+                <RefreshCw :size="16" :stroke-width="1.75" aria-hidden="true" />
+              </Button>
             </template>
-          </el-table-column>
-          <el-table-column prop="question" :label="t('validation.question')" min-width="120">
-            <template #default="{ row }"><ListCellText :value="row.question" /></template>
-          </el-table-column>
-          <el-table-column :label="t('validation.metric')" min-width="130">
-            <template #default="{ row }"
-              ><ListCellText :value="metricLabel(row.metric_id)"
-            /></template>
-          </el-table-column>
-          <!-- @vue-generic {ValidationCaseVO} -->
-          <el-table-column :label="t('validation.status')" width="112" align="center">
-            <template #default="{ row }">
-              <div class="flex flex-wrap items-center justify-center gap-1.5">
-                <StatusBadge :tone="statusTone(row.last_status)">{{
-                  resultLabel(row)
-                }}</StatusBadge>
-                <StatusBadge
-                  v-if="isMetricStale(row)"
-                  tone="warning"
-                  :title="t('validation.stale')"
-                  >{{ t("validation.stale") }}</StatusBadge
-                >
+          </ListToolbar>
+        </template>
+        <p v-if="accessLabel" role="status" class="px-3 py-2 text-xs text-muted-foreground">
+          {{ t(accessLabel) }}
+        </p>
+        <p v-if="list.isPending.value" role="status" class="p-4 text-sm text-muted-foreground">
+          {{ t("common.loading") }}
+        </p>
+        <CollectionFeedback
+          v-else-if="list.isError.value && !stale"
+          kind="error"
+          :title="t('validation.workbench.loadFailed')"
+          :description="t('validation.workbench.loadHint')"
+        >
+          <Button type="button" variant="outline" @click="refresh">{{
+            t("validation.workbench.retry")
+          }}</Button>
+        </CollectionFeedback>
+        <template v-else>
+          <div v-if="stale" class="quality-problem" role="status">
+            {{ t("validation.workbench.staleResults") }}
+            <Button type="button" variant="outline" size="sm" @click="list.refetch()">{{
+              t("validation.workbench.retry")
+            }}</Button>
+          </div>
+          <CollectionFeedback
+            v-if="!matching.length"
+            :kind="hasFilter ? 'filtered' : 'empty'"
+            :title="t(hasFilter ? 'common.noSearchResults' : 'validation.emptyList')"
+            :description="
+              t(hasFilter ? 'validation.workbench.filterHint' : 'validation.workbench.emptyHint')
+            "
+          >
+            <Button v-if="hasFilter" type="button" variant="outline" @click="clear(true)">{{
+              t("validation.workbench.clearFilters")
+            }}</Button>
+          </CollectionFeedback>
+          <ul v-else-if="mobile" class="quality-rows" :aria-label="t('validation.title')">
+            <li v-for="row in matching" :key="row.id">
+              <div class="quality-row-title">
+                <ListIdentityCell :label="row.name" @open="showDetails(row)" />
+                <StatusBadge :tone="statusTone(row)">{{ resultLabel(row) }}</StatusBadge>
               </div>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('validation.lastRunAt')" width="150">
-            <template #default="{ row }">{{
-              row.last_run_at ? formatDateTime(row.last_run_at) : "-"
-            }}</template>
-          </el-table-column>
-          <el-table-column
-            v-if="!compactColumns"
-            :label="t('validation.lastMessage')"
-            min-width="100"
-          >
-            <template #default="{ row }"
-              ><ListCellText :value="row.last_message || '-'"
-            /></template>
-          </el-table-column>
-          <!-- @vue-generic {ValidationCaseVO} -->
-          <el-table-column
-            class-name="console-action-column"
-            fixed="right"
-            :label="t('common.actions')"
-            :width="compactActions ? 76 : 148"
-            align="right"
-          >
-            <template #default="{ row }">
-              <ListRowActions
-                :actions="[
-                  {
-                    label: t('validation.run'),
-                    run: () => runCase(row),
-                    disabled: resultRestricted(row),
-                    loading: runningId === row.id,
-                    inline: true,
-                  },
-                  { label: t('validation.detail'), run: () => openDetail(row), inline: true },
-                  {
-                    label: t('common.edit'),
-                    run: () => openEditor(row.id),
-                    disabled: resultRestricted(row),
-                  },
-                  { label: t('common.delete'), run: () => removeCase(row), danger: true },
-                ]"
+              <ListCellText
+                class="text-xs text-muted-foreground"
+                :value="metricLabel(row.metric_id)"
               />
-            </template>
-          </el-table-column>
-          <template #empty>
-            <el-empty :description="t('validation.emptyList')" :image-size="88" />
-          </template>
-        </el-table>
+              <p v-if="visibleCheckMessage(row)" class="quality-row-message">
+                {{ visibleCheckMessage(row) }}
+              </p>
+              <Button type="button" size="sm" variant="outline" @click="showDetails(row)">{{
+                t("validation.detail")
+              }}</Button>
+            </li>
+          </ul>
+          <el-table v-else :data="matching" row-key="id" class="console-list-table w-full">
+            <!-- @vue-generic {ValidationCaseVO} -->
+            <el-table-column :label="t('common.name')" min-width="174">
+              <template #default="{ row }"
+                ><ListIdentityCell :label="row.name" @open="showDetails(row)"
+              /></template>
+            </el-table-column>
+            <!-- @vue-generic {ValidationCaseVO} -->
+            <el-table-column :label="t('validation.metric')" min-width="134">
+              <template #default="{ row }"
+                ><ListCellText :value="metricLabel(row.metric_id)"
+              /></template>
+            </el-table-column>
+            <!-- @vue-generic {ValidationCaseVO} -->
+            <el-table-column :label="t('validation.status')" min-width="120">
+              <template #default="{ row }">
+                <StatusBadge :tone="statusTone(row)">{{ resultLabel(row) }}</StatusBadge>
+                <span v-if="isMetricStale(row)" class="mt-1 block text-xs text-muted-foreground">{{
+                  t("validation.stale")
+                }}</span>
+              </template>
+            </el-table-column>
+            <!-- @vue-generic {ValidationCaseVO} -->
+            <el-table-column
+              v-if="width >= 740"
+              :label="t('validation.lastMessage')"
+              min-width="180"
+            >
+              <template #default="{ row }"
+                ><ListCellText :value="visibleCheckMessage(row)"
+              /></template>
+            </el-table-column>
+            <!-- @vue-generic {ValidationCaseVO} -->
+            <el-table-column v-if="width >= 900" :label="t('validation.lastRunAt')" min-width="150">
+              <template #default="{ row }">{{
+                checkState(row) !== "RESTRICTED" && row.last_run_at
+                  ? formatDateTime(row.last_run_at)
+                  : "—"
+              }}</template>
+            </el-table-column>
+            <!-- @vue-generic {ValidationCaseVO} -->
+            <el-table-column :label="t('common.actions')" min-width="110" align="right">
+              <template #default="{ row }">
+                <ListRowActions
+                  :actions="[
+                    { label: t('validation.detail'), run: () => showDetails(row), inline: true },
+                    ...(editable
+                      ? [
+                          {
+                            label: t('validation.run'),
+                            run: () => runCase(row),
+                            disabled: running || !runnableCheck(row),
+                            loading: runningId === row.id,
+                          },
+                          {
+                            label: t('common.edit'),
+                            run: () => openEditor(row.id),
+                            disabled: checkState(row) === 'RESTRICTED',
+                          },
+                          {
+                            label: t('common.delete'),
+                            run: () => remove(row),
+                            danger: true,
+                            disabled: running,
+                          },
+                        ]
+                      : []),
+                  ]"
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+        </template>
       </DataTableShell>
 
-      <el-drawer v-model="detailVisible" :title="detailCase?.name" size="min(720px, 100vw)">
-        <div v-if="detailCase">
-          <PageSection>
+      <Sheet :open="Boolean(detailCase)" @update:open="setOpen">
+        <SheetContent
+          class="w-full max-w-[640px] overflow-y-auto p-4 sm:max-w-[640px] sm:p-6"
+          @close-auto-focus="
+            (event) => {
+              if (opener?.isConnected) {
+                event.preventDefault();
+                opener.focus();
+              }
+            }
+          "
+        >
+          <template v-if="detailCase">
+            <SheetHeader class="pr-8">
+              <SheetTitle>{{ detailCase.name }}</SheetTitle>
+              <SheetDescription>{{ t("validation.workbench.detailHint") }}</SheetDescription>
+            </SheetHeader>
+            <div v-if="editable" class="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                :disabled="running || !runnableCheck(detailCase)"
+                @click="runCase(detailCase)"
+              >
+                {{ t("validation.run") }}
+              </Button>
+              <Button
+                v-if="checkState(detailCase) !== 'RESTRICTED'"
+                type="button"
+                variant="outline"
+                @click="openEditor(detailCase.id)"
+                >{{ t("common.edit") }}</Button
+              >
+              <Button
+                type="button"
+                variant="ghost"
+                class="text-destructive"
+                :disabled="running"
+                @click="remove(detailCase)"
+                >{{ t("common.delete") }}</Button
+              >
+            </div>
+            <p v-if="runProblem" class="text-sm text-destructive" role="alert">{{ runProblem }}</p>
             <InfoList :items="detailFacts">
-              <template #status>
-                <StatusBadge :tone="statusTone(detailCase.last_status)">{{
+              <template #status
+                ><StatusBadge :tone="statusTone(detailCase)">{{
                   resultLabel(detailCase)
-                }}</StatusBadge>
-              </template>
-              <template #question="{ item }">
-                <span class="detail-text">{{ item.value }}</span>
-              </template>
-              <template #last-message="{ item }">
-                <span class="detail-text">{{ item.value || "—" }}</span>
-              </template>
+                }}</StatusBadge></template
+              >
             </InfoList>
-          </PageSection>
-          <PageSection
-            v-if="!resultRestricted(detailCase)"
-            :level="3"
-            :title="t('validation.evidence')"
-          >
-            <pre
-              class="max-h-80 overflow-auto rounded-control bg-[var(--ep-fill-color)] p-3 text-xs leading-5"
-              >{{ formatJson(detailCase.last_evidence) }}</pre>
-          </PageSection>
-          <PageSection :level="3" :title="t('validation.argumentsJson')">
-            <pre
-              class="max-h-48 overflow-auto rounded-control bg-[var(--ep-fill-color)] p-3 text-xs leading-5"
-              >{{ formatJson(detailCase.arguments) }}</pre>
-          </PageSection>
-        </div>
-      </el-drawer>
+            <ValidationEvidence
+              v-if="checkState(detailCase) !== 'RESTRICTED'"
+              :key="detailCase.id"
+              :check="detailCase"
+            />
+            <details
+              v-if="
+                checkState(detailCase) !== 'RESTRICTED' &&
+                detailCase.arguments &&
+                Object.keys(detailCase.arguments).length
+              "
+            >
+              <summary class="cursor-pointer text-sm">{{ t("validation.argumentsJson") }}</summary>
+              <pre class="quality-json">{{ JSON.stringify(detailCase.arguments, null, 2) }}</pre>
+            </details>
+          </template>
+        </SheetContent>
+      </Sheet>
     </div>
   </PageSection>
 </template>
 
 <style scoped>
-.validation-workbench {
-  width: 100%;
-  min-width: 0;
+.quality-workspace :deep(.page-section-header) {
+  flex-wrap: wrap;
 }
-
-@media (max-width: 640px) {
-  .validation-workbench :deep(.ep-pagination) {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    row-gap: 8px;
-    max-width: 100%;
-  }
-}
-.validation-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  border-block: 1px solid var(--stroke-default);
-  background: var(--stroke-default);
-}
-
-.validation-summary button {
-  padding: 6px 10px;
-  background: var(--surface-canvas);
-  text-align: start;
-  cursor: pointer;
-}
-
-.validation-summary button:hover,
-.validation-summary button[aria-pressed="true"] {
-  background: var(--ep-color-primary-light-9);
-}
-
-@media (width < 768px) {
-  .validation-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.batch-progress {
+.quality-summary {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--ep-text-color-secondary);
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding-block: 8px;
+  border-block: 1px solid var(--stroke-default);
+}
+.quality-summary div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.quality-summary dt {
+  color: var(--ink-secondary);
   font-size: var(--font-size-support);
 }
-
-.batch-progress-track {
-  flex: 1;
-  height: 6px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--ep-fill-color);
+.quality-summary dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
-
-.batch-progress-bar {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--ep-color-primary);
-  transition: width 0.2s;
+.quality-filter {
+  min-width: 110px;
 }
-
-.detail-text {
+.quality-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--ink-primary);
+  background: var(--surface-subtle);
+  font-size: var(--font-size-support);
+}
+.quality-problem svg {
+  color: var(--status-warning);
+  flex: none;
+}
+.quality-rows > li {
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
   min-width: 0;
-  padding-block: 2px;
-  line-height: 18px;
-  white-space: pre-wrap;
+}
+.quality-rows > li + li {
+  border-block-start: 1px solid var(--stroke-default);
+}
+.quality-row-title {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: start;
+}
+.quality-row-title :deep(.identity-cell) {
+  flex: 1 1 auto;
+}
+.quality-row-message {
+  font-size: var(--font-size-support);
+  color: var(--ink-secondary);
   overflow-wrap: anywhere;
+}
+.quality-json {
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px;
+  background: var(--surface-subtle);
+  font-size: var(--font-size-support);
+}
+@media (width<768px) {
+  .quality-rows button {
+    min-height: 40px;
+  }
 }
 </style>

@@ -24,6 +24,7 @@ async function fixture(
     seedBack = false,
     holdSave = false,
     failAlphaSaveOnce = false,
+    alphaSynonyms = [],
   } = {},
 ) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -132,7 +133,7 @@ async function fixture(
         {
           id: table,
           value: `${table}-${query.keyword || (extractedTables.has(table) ? "extracted" : "all")}-${query.page}`,
-          synonyms: [],
+          synonyms: table === "alpha" ? alphaSynonyms : [],
         },
       ],
       total: 21,
@@ -675,4 +676,82 @@ test("a current refusal retains the payload for a successful keyboard retry on t
     { table: "alpha", column: "alpha-status-id" },
   ]);
   assert.deepEqual(writes[0].body, writes[1].body);
+});
+
+test("an active save exposes an editing pause and never accepts an unsent inline change", async (t) => {
+  const { dialog, finishSave, page, startAlphaSave, writes } = await fixture(t, {
+    holdSave: true,
+    alphaSynonyms: ["Base alias"],
+  });
+  await startAlphaSave();
+  const alpha = dialog("alpha");
+  const row = alpha.getByRole("row").filter({
+    has: page.getByText("alpha-all-1", { exact: true }),
+  });
+  const addSynonym = row.getByRole("button", { name: /Add/ });
+  const enabled = await addSynonym.isEnabled();
+  const duringSave = {
+    synonymCanChange: enabled,
+    tagCanBeRemoved: await row.locator(".ep-tag__close").count(),
+    valueCanBeDeleted: await row
+      .getByRole("button", { name: en.common.delete, exact: true })
+      .isEnabled(),
+    editingPauseAnnounced: await alpha
+      .getByRole("status")
+      .filter({ hasText: "Saving values. Editing is paused." })
+      .isVisible(),
+  };
+  if (enabled) {
+    await addSynonym.click();
+    const input = row.getByPlaceholder(en.column.synonymPlaceholder);
+    await input.fill("Unsent synonym");
+    await input.press("Enter");
+    await row.getByText("Unsent synonym", { exact: true }).waitFor();
+  }
+  await finishSave();
+  await alpha.waitFor({ state: "hidden" });
+  assert.deepEqual(duringSave, {
+    synonymCanChange: false,
+    tagCanBeRemoved: 0,
+    valueCanBeDeleted: false,
+    editingPauseAnnounced: true,
+  });
+  assert.deepEqual(writes[0].body.values, [{ id: "", value: "Alpha-ready", synonyms: [] }]);
+});
+
+test("a failed save unlocks same-field editing, and the retry includes the later synonym", async (t) => {
+  const { dialog, finishSave, page, saveButton, startAlphaSave, writes } = await fixture(t, {
+    holdSave: true,
+    failAlphaSaveOnce: true,
+    alphaSynonyms: ["Base alias"],
+  });
+  await startAlphaSave();
+  await finishSave();
+  const alpha = dialog("alpha");
+  await page.getByText("Alpha value changes were refused", { exact: true }).waitFor();
+  assert.equal(
+    await alpha
+      .getByRole("status")
+      .filter({ hasText: "Saving values. Editing is paused." })
+      .count(),
+    0,
+  );
+  const row = alpha.getByRole("row").filter({
+    has: page.getByText("alpha-all-1", { exact: true }),
+  });
+  assert.equal(await row.locator(".ep-tag__close").count(), 1);
+  await row.getByRole("button", { name: /Add/ }).click();
+  const input = row.getByPlaceholder(en.column.synonymPlaceholder);
+  await input.fill("Retry synonym");
+  await input.press("Enter");
+  await row.getByText("Retry synonym", { exact: true }).waitFor();
+  await saveButton("alpha").press("Enter");
+  await alpha.waitFor({ state: "hidden" });
+  assert.deepEqual(writes[1].body, {
+    values: [
+      { id: "alpha", value: "alpha-all-1", synonyms: ["Base alias", "Retry synonym"] },
+      { id: "", value: "Alpha-ready", synonyms: [] },
+    ],
+    deleted_ids: [],
+  });
 });

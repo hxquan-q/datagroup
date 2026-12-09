@@ -1,343 +1,446 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
-import { Plus } from "@lucide/vue";
+import { computed, ref, watch } from "vue";
+import { CircleAlert, LoaderCircle, Plus, RefreshCw, Unlink } from "@lucide/vue";
+import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { useQueryClient } from "@tanstack/vue-query";
-import type { SubjectAvailableTableVO, TableInfoVO } from "~/api/subject";
-import {
-  addTableToSubject,
-  getAvailableTables,
-  getSubjectTables,
-  removeTableFromSubject,
-} from "~/api/subject";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useRoute, useRouter } from "vue-router";
+import { useElementSize, useMediaQuery } from "@vueuse/core";
+import { canManageSubject } from "~/api/permission";
+import { normalizeError } from "~/api/error";
+import { getSubjectTables, removeTableFromSubject, type TableInfoVO } from "~/api/subject";
+import { subjectKeys } from "~/api/query-keys";
 import { notifyError } from "~/api/http";
-import { getSchemas } from "~/api/datasource";
-import { ontologyKeys } from "~/api/query-keys";
+import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
+import DataTableShell from "~/components/common/DataTableShell.vue";
+import ListCellText from "~/components/common/ListCellText.vue";
+import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
+import ListToolbar from "~/components/common/ListToolbar.vue";
+import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
+import { confirm } from "~/composables/confirm";
+import {
+  maxCatalogPage,
+  readSimpleCatalogQuery,
+  simpleCatalogQuery,
+  type SimpleCatalogQuery,
+} from "~/utils/catalog-query";
+import SubjectTablePicker from "./SubjectTablePicker.vue";
+import { invalidateSubjectLinks } from "./subject-table-cache";
 
+const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const { t } = useI18n();
-const queryClient = useQueryClient();
+const route = useRoute();
+const router = useRouter();
+const client = useQueryClient();
+const mobile = useMediaQuery("(width < 768px)");
+const container = ref<HTMLElement>();
+const { width } = useElementSize(container);
+const picker = ref(false);
+const removing = ref(false);
+const filters = computed(() =>
+  readSimpleCatalogQuery({
+    q: route.query.table_q ?? null,
+    page: route.query.table_page ?? null,
+    size: route.query.table_size ?? null,
+  }),
+);
+const keyword = ref(filters.value.q);
+watch(
+  () => filters.value.q,
+  (q) => (keyword.value = q),
+);
 
-interface Props {
-  subjectId: string;
-  datasourceId: string;
-}
-
-const props = defineProps<Props>();
-const emit = defineEmits<{ (e: "refresh"): void }>();
-
-const loading = ref(false);
-const tableList = ref<TableInfoVO[]>([]);
-const searchKeyword = ref("");
-const page = ref(1);
-const pageSize = ref(10);
-const total = ref(0);
-
-const addTableDialogVisible = ref(false);
-const schemas = ref<string[]>([]);
-const selectedSchema = ref("");
-const availableTables = ref<SubjectAvailableTableVO[]>([]);
-const selectedTableIds = ref<string[]>([]);
-const schemaLoading = ref(false);
-const tablesLoading = ref(false);
-const addTableLoading = ref(false);
-
-interface TransferItem {
-  key: string;
-  label: string;
-  description?: string;
-  disabled: boolean;
-}
-
-const linkedTableIds = computed(() => {
-  return tableList.value.map((t) => t.id);
+const tables = useQuery({
+  queryKey: computed(() => subjectKeys.linkedTables(props.subjectId, filters.value)),
+  queryFn: ({ signal, queryKey: [, id, , { page, size, q }] }) =>
+    getSubjectTables(id, page, size, q || undefined, signal),
+  meta: { inlineError: true },
 });
-
-const transferData = computed<TransferItem[]>(() => {
-  return availableTables.value.map((table) => ({
-    key: table.table_id,
-    label: table.table_name,
-    description: table.description,
-    disabled: linkedTableIds.value.includes(table.table_id),
-  }));
-});
-
-const filterTableMethod = (query: string, item: TransferItem) => {
-  if (!query) return true;
-  const q = query.toLowerCase();
-  return (
-    item.label.toLowerCase().includes(q) ||
-    Boolean(item.description && item.description.toLowerCase().includes(q))
-  );
-};
-
-const loadTables = async () => {
-  try {
-    loading.value = true;
-    const keywordParam = searchKeyword.value.trim() || undefined;
-    const response = await getSubjectTables(
-      props.subjectId,
-      page.value,
-      pageSize.value,
-      keywordParam,
-    );
-    tableList.value = response.data ?? [];
-    total.value = response.total ?? 0;
-  } catch (error) {
-    console.error("Failed to load subject tables:", error);
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    loading.value = false;
-  }
-};
-
-const handleSearch = () => {
-  page.value = 1;
-  loadTables();
-};
-
-const handleClearSearch = () => {
-  searchKeyword.value = "";
-  page.value = 1;
-  loadTables();
-};
-
-const handlePageChange = (p: number) => {
-  page.value = p;
-  loadTables();
-};
-
-const handlePageSizeChange = (ps: number) => {
-  pageSize.value = ps;
-  page.value = 1;
-  loadTables();
-};
-
-const handleOpenAddTableDialog = async () => {
-  addTableDialogVisible.value = true;
-  selectedSchema.value = "";
-  availableTables.value = [];
-  selectedTableIds.value = [];
-
-  try {
-    schemaLoading.value = true;
-    schemas.value = await getSchemas(props.datasourceId);
-  } catch (error) {
-    console.error("Failed to load schemas:", error);
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    schemaLoading.value = false;
-  }
-};
-
-const handleSchemaChange = async (schema: string) => {
-  if (!schema) {
-    availableTables.value = [];
-    return;
-  }
-
-  try {
-    tablesLoading.value = true;
-    availableTables.value = await getAvailableTables(props.subjectId, schema);
-    selectedTableIds.value = [];
-  } catch (error) {
-    console.error("Failed to load tables:", error);
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    tablesLoading.value = false;
-  }
-};
-
-const handleBatchAdd = async () => {
-  if (selectedTableIds.value.length === 0) {
-    ElMessage.warning(t("tableInfo.selectAtLeastOne"));
-    return;
-  }
-
-  try {
-    addTableLoading.value = true;
-    for (const tableId of selectedTableIds.value) {
-      await addTableToSubject(props.subjectId, { table_id: tableId });
+const access = useQuery({
+  queryKey: computed(() => subjectKeys.tableAccess(props.subjectId)),
+  queryFn: async ({ signal, queryKey: [, id] }) => {
+    try {
+      return (await canManageSubject(id, signal)) ? "editor" : "unknown";
+    } catch (error) {
+      if (normalizeError(error).status === 403) return "viewer";
+      throw error;
     }
-    ElMessage.success(t("subject.addTableSuccess"));
-    addTableDialogVisible.value = false;
-    await loadTables();
-    emit("refresh");
-  } catch (error: any) {
-    console.error("Failed to add tables:", error);
+  },
+  meta: { inlineError: true },
+  staleTime: 0,
+});
+
+const data = computed(() => tables.data.value?.data ?? []);
+const total = computed(() => tables.data.value?.total ?? 0);
+const stale = computed(() => tables.isError.value && data.value.length > 0);
+const lastPage = computed(() => maxCatalogPage(total.value, filters.value.size));
+const invalidPage = computed(() =>
+  Boolean(tables.data.value && filters.value.page > lastPage.value),
+);
+const editable = computed(
+  () => access.data.value === "editor" && !access.isFetching.value && !access.isError.value,
+);
+const accessLabel = computed(() => {
+  if (access.isPending.value || access.isFetching.value)
+    return "subject.linkedTables.checkingAccess";
+  if (access.isError.value || access.data.value === "unknown")
+    return "subject.linkedTables.accessUnknown";
+  return access.data.value === "viewer" ? "subject.linkedTables.readOnly" : "";
+});
+
+function navigate(next: SimpleCatalogQuery, replace = false) {
+  const { q, page, size } = simpleCatalogQuery(next);
+  const target = {
+    path: "/subjects/" + encodeURIComponent(props.subjectId) + "/tables",
+    query: { ...route.query, table_q: q, table_page: page, table_size: size },
+  };
+  return replace ? router.replace(target) : router.push(target);
+}
+watch(
+  [invalidPage, lastPage, tables.isFetching, tables.isError],
+  ([invalid, page, fetching, error]) => {
+    if (invalid && !fetching && !error) void navigate({ ...filters.value, page }, true);
+  },
+  { immediate: true },
+);
+
+function submitSearch() {
+  const q = keyword.value.trim();
+  keyword.value = q;
+  if (q === filters.value.q && filters.value.page === 1) void tables.refetch();
+  else void navigate({ ...filters.value, q, page: 1 });
+}
+
+function clear() {
+  keyword.value = "";
+  if (filters.value.q || filters.value.page !== 1)
+    void navigate({ ...filters.value, q: "", page: 1 });
+}
+
+function changePage(page: number) {
+  if (!tables.isFetching.value && !invalidPage.value && filters.value.page !== page) {
+    void navigate({ ...filters.value, page });
+  }
+}
+
+function changeSize(size: number) {
+  if (!tables.isFetching.value && filters.value.size !== size) {
+    void navigate({ ...filters.value, size, page: 1 });
+  }
+}
+
+function refresh() {
+  if (!tables.isFetching.value) void tables.refetch();
+  if (!access.isFetching.value) void access.refetch();
+}
+
+async function remove(table: TableInfoVO) {
+  if (!editable.value || removing.value) return;
+  const subjectId = props.subjectId;
+  const accepted = await confirm({
+    title: t("subject.linkedTables.removeTitle"),
+    description: t("subject.removeTableConfirm", { name: table.name }),
+    confirmText: t("common.remove"),
+    tone: "danger",
+  });
+  if (!accepted || subjectId !== props.subjectId || !editable.value) return;
+  removing.value = true;
+  try {
+    await removeTableFromSubject(subjectId, table.id);
+    ElMessage.success(t("subject.removeTableSuccess"));
+    await invalidateSubjectLinks(client, subjectId, true);
+  } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
-    // Tables added before a failed request in the batch stay linked.
-    void queryClient.invalidateQueries({ queryKey: ontologyKeys.tables(props.subjectId) });
-    addTableLoading.value = false;
+    removing.value = false;
   }
-};
-
-const handleRemoveTable = async (table: TableInfoVO) => {
-  try {
-    await ElMessageBox.confirm(
-      t("subject.removeTableConfirm", { name: table.name }),
-      t("common.warning"),
-      {
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      },
-    );
-    await removeTableFromSubject(props.subjectId, table.id);
-    ElMessage.success(t("subject.removeTableSuccess"));
-    // Removing a table also deletes the table relations that reference it.
-    void queryClient.invalidateQueries({ queryKey: ontologyKeys.tables(props.subjectId) });
-    void queryClient.invalidateQueries({ queryKey: ontologyKeys.joins(props.subjectId) });
-    await loadTables();
-    emit("refresh");
-  } catch (error: any) {
-    console.error("Failed to remove table:", error);
-    notifyError(error, t("common.operationFailed"));
-  }
-};
-
-onMounted(() => {
-  loadTables();
-});
+}
 </script>
 
 <template>
-  <div>
+  <section ref="container" class="linked-tables" :aria-label="t('subject.linkedTables.title')">
+    <header class="linked-heading">
+      <div class="min-w-0">
+        <h2>{{ t("subject.linkedTables.title") }}</h2>
+        <p>{{ t("subject.linkedTables.subtitle") }}</p>
+      </div>
+      <Button v-if="editable" type="button" @click="picker = true">
+        <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
+        {{ t("subject.addTable") }}
+      </Button>
+    </header>
     <DataTableShell
-      :loading="loading"
-      :total="total"
-      :page="page"
-      :page-size="pageSize"
-      @page-change="handlePageChange"
-      @page-size-change="handlePageSizeChange"
+      catalog
+      :page="filters.page"
+      :page-size="filters.size"
+      :total="invalidPage ? 0 : total"
+      :pagination-disabled="tables.isFetching.value"
+      @page-change="changePage"
+      @page-size-change="changeSize"
     >
       <template #toolbar>
         <ListToolbar
-          v-model="searchKeyword"
-          :placeholder="t('common.search')"
-          @search="handleSearch"
-          @clear="handleClearSearch"
+          v-model="keyword"
+          catalog
+          :class="{ 'linked-toolbar--editor': !accessLabel }"
+          :placeholder="t('subject.linkedTables.search')"
+          @search="submitSearch"
+          @clear="clear"
         >
           <template #actions>
-            <el-button :icon="Plus" @click="handleOpenAddTableDialog">{{
-              t("subject.addTable")
-            }}</el-button>
+            <span v-if="accessLabel" role="status" class="linked-access">{{ t(accessLabel) }}</span>
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              :aria-label="t('common.refresh')"
+              :disabled="tables.isFetching.value && access.isFetching.value"
+              @click="refresh"
+            >
+              <LoaderCircle
+                v-if="tables.isFetching.value || access.isFetching.value"
+                :size="16"
+                class="animate-spin"
+                aria-hidden="true"
+              />
+              <RefreshCw v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
+            </Button>
           </template>
         </ListToolbar>
       </template>
-      <el-table :data="tableList" class="console-responsive-table console-list-table">
-        <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column prop="name" :label="t('common.tableName')" min-width="240">
-          <template #default="{ row }">
-            <ListIdentityCell :label="row.name" :identifier="row.id" copyable-label />
-          </template>
-        </el-table-column>
-        <el-table-column prop="schema" :label="t('common.schema')" min-width="120" />
-        <el-table-column :label="t('common.aliases')" min-width="240">
-          <template #default="{ row }">
-            <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
-          </template>
-        </el-table-column>
-        <el-table-column prop="description" :label="t('common.description')" min-width="150">
-          <template #default="{ row }"><ListCellText :value="row.description" /></template>
-        </el-table-column>
-        <!-- @vue-generic {TableInfoVO} -->
-        <el-table-column
-          class-name="console-action-column"
-          :label="t('common.actions')"
-          width="88"
-          fixed="right"
-          align="right"
+      <div
+        v-if="tables.isPending.value || (invalidPage && !tables.isError.value)"
+        role="status"
+        aria-busy="true"
+        :aria-label="t('subject.linkedTables.loading')"
+      >
+        <div v-for="step in 4" :key="step" class="linked-skeleton">
+          <Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-full" />
+        </div>
+      </div>
+      <CollectionFeedback
+        v-else-if="tables.isError.value && !stale"
+        kind="error"
+        :title="t('subject.linkedTables.loadFailed')"
+        :description="t('subject.linkedTables.loadFailedHint')"
+      >
+        <Button
+          type="button"
+          variant="outline"
+          :disabled="tables.isFetching.value"
+          @click="tables.refetch()"
         >
-          <template #default="{ row }">
-            <div class="table-actions">
-              <el-button link type="danger" @click="handleRemoveTable(row)">
-                {{ t("common.remove") }}
-              </el-button>
+          {{ t("subject.directory.retry") }}
+        </Button>
+      </CollectionFeedback>
+      <CollectionFeedback
+        v-else-if="!data.length"
+        :kind="filters.q ? 'filtered' : 'empty'"
+        :title="t(filters.q ? 'common.noSearchResults' : 'subject.noTables')"
+        :description="
+          t(filters.q ? 'subject.linkedTables.filteredHint' : 'subject.linkedTables.emptyHint')
+        "
+      >
+        <Button v-if="filters.q" type="button" variant="outline" @click="clear">
+          {{ t("common.clearSearch") }}
+        </Button>
+      </CollectionFeedback>
+      <template v-else>
+        <div v-if="stale" class="linked-stale" role="status">
+          <span class="flex items-center gap-2">
+            <CircleAlert :size="16" :stroke-width="1.75" aria-hidden="true" />
+            {{ t("subject.linkedTables.stale") }}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="tables.isFetching.value"
+            @click="tables.refetch()"
+          >
+            {{ t("subject.directory.retry") }}
+          </Button>
+        </div>
+        <ul v-if="mobile" :aria-label="t('subject.linkedTables.title')" class="min-w-0">
+          <li v-for="row in data" :key="row.id" class="linked-row">
+            <div class="min-w-0">
+              <ListIdentityCell :label="row.name" :identifier="row.id" copyable-label />
+              <p v-if="row.schema || row.description" class="linked-row-meta">
+                <span v-if="row.schema" class="font-mono">{{ row.schema }}</span>
+                <span v-if="row.description" :title="row.description">{{ row.description }}</span>
+              </p>
+              <p
+                v-if="row.aliases?.length"
+                class="linked-row-alias"
+                :title="row.aliases.join(', ')"
+              >
+                {{ t("subject.directory.aliasList", { aliases: row.aliases.join(", ") }) }}
+              </p>
             </div>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty :description="t('subject.noTables')" />
-        </template>
-      </el-table>
-    </DataTableShell>
-
-    <el-dialog
-      v-model="addTableDialogVisible"
-      :title="t('subject.addTable')"
-      width="700px"
-      destroy-on-close
-    >
-      <p class="mb-4 text-xs leading-5 text-[var(--ep-text-color-secondary)]">
-        {{ t("subject.addTableHint") }}
-      </p>
-      <el-form label-width="100px">
-        <el-form-item :label="t('common.schema')" required>
-          <el-select
-            v-model="selectedSchema"
-            :placeholder="t('tableInfo.selectSchema')"
-            :loading="schemaLoading"
-            @change="handleSchemaChange"
-          >
-            <el-option v-for="schema in schemas" :key="schema" :label="schema" :value="schema" />
-          </el-select>
-        </el-form-item>
-
-        <el-form-item v-if="selectedSchema" v-loading="tablesLoading">
-          <el-transfer
-            v-model="selectedTableIds"
-            :data="transferData"
-            filterable
-            :filter-method="filterTableMethod"
-            :filter-placeholder="t('tableInfo.searchPlaceholder')"
-            :titles="[t('tableInfo.availableTables'), t('tableInfo.selectedTables')]"
-            :button-texts="['', '']"
-          >
-            <template #default="{ option }">
-              <el-tooltip placement="top" :show-after="200" :enterable="false">
-                <template #content>
-                  <div class="font-mono text-xs">{{ option.label }}</div>
-                  <div
-                    v-if="option.description"
-                    class="text-xs text-[var(--ep-text-color-secondary)] opacity-85 mt-0.5 max-w-xs break-words"
-                  >
-                    {{ option.description }}
-                  </div>
-                </template>
-                <span class="flex min-w-0 items-center gap-2">
-                  <span class="truncate">{{ option.label }}</span>
-                  <span
-                    v-if="option.disabled"
-                    class="shrink-0 text-xs text-[var(--ep-text-color-placeholder)]"
-                    >{{ t("subject.alreadyInSubject") }}</span
-                  >
-                </span>
-              </el-tooltip>
+            <Button
+              v-if="editable"
+              type="button"
+              size="icon"
+              variant="ghost"
+              class="linked-remove"
+              :aria-label="t('subject.linkedTables.removeNamed', { name: row.name })"
+              :disabled="removing"
+              @click="remove(row)"
+            >
+              <Unlink :size="16" :stroke-width="1.75" aria-hidden="true" />
+            </Button>
+          </li>
+        </ul>
+        <el-table v-else :data="data" row-key="id" class="console-list-table w-full">
+          <!-- @vue-generic {TableInfoVO} -->
+          <el-table-column :label="t('common.tableName')" min-width="190">
+            <template #default="{ row }">
+              <ListIdentityCell :label="row.name" :identifier="row.id" copyable-label />
             </template>
-            <template #left-empty>
-              <span>{{ t("tableInfo.emptyList") }}</span>
+          </el-table-column>
+          <el-table-column :label="t('common.schema')" min-width="110">
+            <template #default="{ row }"
+              ><ListCellText :value="row.schema || null" mono
+            /></template>
+          </el-table-column>
+          <el-table-column v-if="width >= 575" :label="t('common.aliases')" min-width="110">
+            <template #default="{ row }"
+              ><ListCellText :value="row.aliases?.join(', ') || null"
+            /></template>
+          </el-table-column>
+          <el-table-column v-if="width >= 715" :label="t('common.description')" min-width="125">
+            <template #default="{ row }"><ListCellText :value="row.description" /></template>
+          </el-table-column>
+          <!-- @vue-generic {TableInfoVO} -->
+          <el-table-column v-if="editable" :label="t('common.actions')" :width="76" align="right">
+            <template #default="{ row }">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                :disabled="removing"
+                :aria-label="t('subject.linkedTables.removeNamed', { name: row.name })"
+                :title="t('subject.linkedTables.removeNamed', { name: row.name })"
+                @click="remove(row)"
+              >
+                <Unlink :size="16" :stroke-width="1.75" aria-hidden="true" />
+              </Button>
             </template>
-            <template #right-empty>
-              <span>{{ t("tableInfo.emptySelected") }}</span>
-            </template>
-          </el-transfer>
-        </el-form-item>
-      </el-form>
-
-      <template #footer>
-        <el-button @click="addTableDialogVisible = false">
-          {{ t("common.cancel") }}
-        </el-button>
-        <el-button type="primary" :loading="addTableLoading" @click="handleBatchAdd">
-          {{
-            selectedTableIds.length
-              ? t("tableInfo.addSelectedCount", { count: selectedTableIds.length })
-              : t("tableInfo.addSelected")
-          }}
-        </el-button>
+          </el-table-column>
+        </el-table>
       </template>
-    </el-dialog>
-  </div>
+    </DataTableShell>
+    <SubjectTablePicker
+      v-model="picker"
+      :subject-id="subjectId"
+      :datasource-id="datasourceId"
+      :editable="editable"
+    />
+  </section>
 </template>
+
+<style scoped>
+.linked-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-block-end: 12px;
+}
+.linked-heading h2 {
+  color: var(--ink-primary);
+  font-size: var(--font-size-section);
+  font-weight: 600;
+}
+.linked-heading p,
+.linked-access {
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+.linked-heading p {
+  margin-block-start: 4px;
+}
+.linked-skeleton,
+.linked-row {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.linked-skeleton {
+  min-height: 48px;
+  grid-template-columns: minmax(60px, 2fr) minmax(40px, 1fr);
+}
+.linked-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.linked-row + .linked-row,
+.linked-skeleton + .linked-skeleton {
+  border-block-start: 1px solid var(--stroke-default);
+}
+.linked-row-meta,
+.linked-row-alias {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin-block-start: 4px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+.linked-row-meta > span,
+.linked-row-alias {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.linked-remove {
+  min-width: 44px;
+  min-height: 44px;
+}
+.linked-stale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--stroke-default);
+  background: var(--surface-subtle);
+  color: var(--ink-primary);
+  font-size: var(--font-size-support);
+}
+.linked-stale :deep(svg) {
+  flex-shrink: 0;
+  color: var(--status-warning);
+}
+@media (width < 768px) {
+  .linked-tables :deep(.data-table-shell--catalog) {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .linked-tables :deep(.data-table-toolbar),
+  .linked-tables :deep(.data-table-footer),
+  .linked-row,
+  .linked-skeleton {
+    padding-inline: 0;
+  }
+  .linked-toolbar--editor :deep(.console-toolbar-controls) {
+    flex-basis: 0;
+  }
+  .linked-toolbar--editor :deep(.console-toolbar-actions) {
+    margin-inline-start: 0;
+  }
+  .linked-toolbar--editor :deep(.console-toolbar-actions button) {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+</style>

@@ -187,6 +187,12 @@ function activeRowIndex() {
   return rows.value.findIndex((row) => row.kind === "table" && row.key === props.active);
 }
 
+function focusTree() {
+  // Entering a single-select tree starts at its visible selection, not at a schema header.
+  const selected = activeRowIndex();
+  focusRow(selected >= 0 ? selected : 0);
+}
+
 // 把选中的表滚进可视区并作为键盘起点；选中的表在折叠的分组里时先展开该分组
 async function syncToActive() {
   let index = activeRowIndex();
@@ -260,7 +266,7 @@ function selectFromMobile(event: Event) {
       :aria-label="t('tableInfo.treeLabel')"
       :aria-activedescendant="activeDescendant"
       @keydown="handleKeydown"
-      @focus="focusedIndex < 0 && focusRow(0)"
+      @focus="focusTree"
     >
       <div v-bind="wrapperProps">
         <div

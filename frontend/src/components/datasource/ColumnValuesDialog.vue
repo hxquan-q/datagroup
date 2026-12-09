@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { Search } from "@lucide/vue";
+import type { ButtonInstance } from "element-plus";
+import { nextTick, onBeforeUnmount, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
+import { confirm } from "~/composables/confirm";
 import { useColumnValuesEditor } from "~/composables/useColumnValuesEditor";
 import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
@@ -23,6 +26,7 @@ const {
   sampleLimit,
   tableMaxHeight,
   hasDraftRow,
+  hasUnsavedValueChanges,
   displayedColumnValues,
   setDraftValueInputRef,
   open,
@@ -43,9 +47,49 @@ const {
   () => props.tableId,
 );
 
-function beforeCloseValuesDialog(done: () => void) {
+const manualAddButton = useTemplateRef<ButtonInstance>("manualAddButton");
+
+function cancelDraft() {
+  handleCancelDraftValue();
+  void nextTick(() => {
+    if (valuesDialogVisible.value) manualAddButton.value?.ref?.focus();
+  });
+}
+
+let discardPending = false;
+let disposed = false;
+onBeforeUnmount(() => (disposed = true));
+
+async function closeValuesDialog(done?: () => void) {
+  if (disposed || !valuesDialogVisible.value || discardPending) return;
+  if (hasUnsavedValueChanges.value && !savingValues.value) {
+    const { datasourceId, tableId } = props;
+    const column = currentColumn.value;
+    const ownsDialog = () =>
+      !disposed &&
+      valuesDialogVisible.value &&
+      props.datasourceId === datasourceId &&
+      props.tableId === tableId &&
+      currentColumn.value === column;
+    discardPending = true;
+    try {
+      // Open the nested confirmation after the initiating dismissal event has finished.
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+      if (!ownsDialog()) return;
+      const confirmed = await confirm({
+        title: t("common.unsavedChanges"),
+        description: t("column.discardValueChanges"),
+        confirmText: t("common.discard"),
+        tone: "danger",
+      });
+      if (!confirmed || !ownsDialog()) return;
+    } finally {
+      discardPending = false;
+    }
+  }
+
   valuesDialogVisible.value = false;
-  done();
+  done?.();
 }
 
 defineExpose({ open });
@@ -61,16 +105,17 @@ defineExpose({ open });
     "
     width="780px"
     :close-on-click-modal="false"
-    :before-close="beforeCloseValuesDialog"
+    :before-close="closeValuesDialog"
     class="values-dialog"
   >
     <div class="values-dialog-content">
       <!-- 操作栏：搜索 + 抽取 + 添加 -->
-      <div class="mb-4 flex items-center justify-between">
+      <div class="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <el-input
           v-model="valueSearchKeyword"
           clearable
-          class="max-w-sm"
+          class="min-w-0 md:max-w-sm"
+          :aria-label="t('column.valueSearchPlaceholder')"
           :placeholder="t('column.valueSearchPlaceholder')"
         >
           <template #prefix>
@@ -78,7 +123,7 @@ defineExpose({ open });
           </template>
         </el-input>
 
-        <div class="flex items-center gap-2">
+        <div class="values-toolbar-actions flex shrink-0 flex-wrap items-center gap-2">
           <el-button
             :loading="extractingValues"
             :disabled="valuesLoading || savingValues || hasDraftRow"
@@ -87,6 +132,7 @@ defineExpose({ open });
             {{ t("column.extractButton") }}
           </el-button>
           <el-button
+            ref="manualAddButton"
             :disabled="valuesLoading || savingValues || extractingValues"
             @click="handleAddDraftValue"
           >
@@ -98,6 +144,14 @@ defineExpose({ open });
       <div class="mb-3 text-xs text-[var(--ep-text-color-secondary)]">
         {{ t("column.sampleLimitHint", { limit: sampleLimit }) }}
       </div>
+
+      <p
+        v-if="savingValues"
+        role="status"
+        class="mb-3 text-xs text-[var(--ep-text-color-secondary)]"
+      >
+        {{ t("column.savingValueChanges") }}
+      </p>
 
       <!-- 值列表表格 -->
       <DataTableShell
@@ -112,6 +166,7 @@ defineExpose({ open });
       >
         <el-table
           :data="displayedColumnValues"
+          :aria-busy="savingValues"
           class="console-responsive-table console-list-table w-full"
           :max-height="tableMaxHeight"
         >
@@ -128,7 +183,7 @@ defineExpose({ open });
                   v-model="row.value"
                   :placeholder="t('column.enterValue')"
                   @keyup.enter="handleConfirmDraftValue(row)"
-                  @keyup.esc="handleCancelDraftValue"
+                  @keydown.esc.stop.prevent="cancelDraft"
                 />
                 <ListCellText v-else :value="row.value" />
               </div>
@@ -144,7 +199,7 @@ defineExpose({ open });
                   v-for="syn in row.synonyms"
                   :key="syn"
                   size="small"
-                  closable
+                  :closable="!savingValues"
                   @close="removeSynonym(row, syn)"
                 >
                   {{ syn }}
@@ -154,13 +209,20 @@ defineExpose({ open });
                 <el-input
                   v-if="row._editing"
                   v-model="row._synonymInput"
+                  :disabled="savingValues"
                   class="!w-24"
                   size="small"
                   :placeholder="t('column.synonymPlaceholder')"
                   @keyup.enter="handleSynonymConfirm(row)"
                   @blur="handleSynonymConfirm(row)"
                 />
-                <el-button v-else link size="small" @click="showSynonymInput(row)">
+                <el-button
+                  v-else
+                  link
+                  size="small"
+                  :disabled="savingValues"
+                  @click="showSynonymInput(row)"
+                >
                   + {{ t("common.add") }}
                 </el-button>
               </div>
@@ -181,11 +243,17 @@ defineExpose({ open });
                   <el-button link type="primary" @click="handleConfirmDraftValue(row)">
                     {{ t("common.confirm") }}
                   </el-button>
-                  <el-button link @click="handleCancelDraftValue">
+                  <el-button link @click="cancelDraft">
                     {{ t("common.cancel") }}
                   </el-button>
                 </template>
-                <el-button v-else link type="danger" @click="handleDeleteValue(row)">
+                <el-button
+                  v-else
+                  link
+                  type="danger"
+                  :disabled="savingValues"
+                  @click="handleDeleteValue(row)"
+                >
                   {{ t("common.delete") }}
                 </el-button>
               </div>
@@ -205,7 +273,7 @@ defineExpose({ open });
     </div>
 
     <template #footer>
-      <el-button :disabled="savingValues || extractingValues" @click="valuesDialogVisible = false">
+      <el-button :disabled="savingValues || extractingValues" @click="closeValuesDialog()">
         {{ t("common.cancel") }}
       </el-button>
       <el-button type="primary" :loading="savingValues" @click="handleSaveValues">
@@ -234,3 +302,9 @@ defineExpose({ open });
     </div>
   </el-dialog>
 </template>
+
+<style scoped>
+.values-toolbar-actions :deep(.ep-button + .ep-button) {
+  margin-inline-start: 0;
+}
+</style>

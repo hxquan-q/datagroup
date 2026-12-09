@@ -1,87 +1,133 @@
 <script setup lang="ts">
+import { useMediaQuery } from "@vueuse/core";
+import { useI18n } from "vue-i18n";
+import type { RouteLocationRaw } from "vue-router";
 import type { DatasourceVO } from "~/api/datasource";
 import { formatDateTime } from "~/composables/datetime";
-import { useI18n } from "vue-i18n";
 import { useTableDensity } from "~/composables/responsiveTable";
-import ListRowActions from "~/components/common/ListRowActions.vue";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
+import DatasourceRowActions from "./DatasourceRowActions.vue";
+
+defineProps<{ data: DatasourceVO[]; to: (source: DatasourceVO) => RouteLocationRaw }>();
+const emit = defineEmits<{
+  edit: [datasource: DatasourceVO];
+  delete: [datasource: DatasourceVO];
+  authorize: [datasource: DatasourceVO];
+}>();
 
 const { t } = useI18n();
-const { compactActions, compactColumns } = useTableDensity();
-
-interface Props {
-  data: DatasourceVO[];
-  hasFilter?: boolean;
-}
-
-interface Emits {
-  (e: "edit", datasource: DatasourceVO): void;
-  (e: "delete", datasource: DatasourceVO): void;
-  (e: "table-manage", datasource: DatasourceVO): void;
-  (e: "authorize", datasource: DatasourceVO): void;
-}
-
-defineProps<Props>();
-defineEmits<Emits>();
+const { compactColumns } = useTableDensity();
+const mobile = useMediaQuery("(width < 768px)");
 </script>
 
 <template>
-  <el-table :data="data" class="console-responsive-table console-list-table w-full">
+  <ul v-if="mobile" class="source-rows" :aria-label="t('datasource.catalog.listLabel')">
+    <li v-for="item in data" :key="item.id" class="source-mobile-row">
+      <div class="min-w-0">
+        <ListIdentityCell :label="item.name" :identifier="item.id" :to="to(item)" />
+        <p class="source-meta">
+          <StatusBadge>{{ item.type }}</StatusBadge>
+          <span v-if="item.table_count !== undefined">{{
+            t("datasource.catalog.tableCount", { count: item.table_count })
+          }}</span>
+        </p>
+        <p v-if="item.description" class="source-description" :title="item.description">
+          {{ item.description }}
+        </p>
+      </div>
+      <DatasourceRowActions
+        :name="item.name"
+        :destination="to(item)"
+        @edit="emit('edit', item)"
+        @authorize="emit('authorize', item)"
+        @delete="emit('delete', item)"
+      />
+    </li>
+  </ul>
+  <el-table v-else :data="data" row-key="id" class="console-list-table w-full">
     <!-- @vue-generic {DatasourceVO} -->
-    <el-table-column prop="name" :label="t('common.name')" min-width="240">
-      <template #default="{ row }">
-        <ListIdentityCell
-          :label="row.name"
-          :identifier="row.id"
-          @open="$emit('table-manage', row)"
-        />
-      </template>
+    <el-table-column :label="t('common.name')" min-width="210">
+      <template #default="{ row }"
+        ><ListIdentityCell :label="row.name" :identifier="row.id" :to="to(row)"
+      /></template>
     </el-table-column>
-    <el-table-column prop="type" :label="t('common.type')" min-width="110" />
-    <el-table-column
-      v-if="!compactColumns"
-      prop="description"
-      :label="t('common.description')"
-      min-width="180"
-    >
+    <el-table-column :label="t('common.type')" min-width="110">
+      <template #default="{ row }"
+        ><StatusBadge>{{ row.type }}</StatusBadge></template
+      >
+    </el-table-column>
+    <el-table-column :label="t('datasource.catalog.importedTables')" min-width="116" align="right">
+      <template #default="{ row }"
+        ><span class="tabular-nums">{{ row.table_count ?? "—" }}</span></template
+      >
+    </el-table-column>
+    <el-table-column v-if="!compactColumns" :label="t('common.description')" min-width="170">
       <template #default="{ row }"><ListCellText :value="row.description" /></template>
     </el-table-column>
-    <el-table-column
-      v-if="!compactColumns"
-      prop="created_user_name"
-      :label="t('common.createdBy')"
-      min-width="100"
-    />
-    <el-table-column prop="updated_at" :label="t('common.updatedAt')" min-width="160">
-      <template #default="{ row }">
-        {{ formatDateTime(row.updated_at) }}
-      </template>
+    <el-table-column v-if="!compactColumns" :label="t('common.createdBy')" min-width="108">
+      <template #default="{ row }"><ListCellText :value="row.created_user_name" /></template>
+    </el-table-column>
+    <el-table-column :label="t('common.updatedAt')" min-width="144">
+      <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
     </el-table-column>
     <!-- @vue-generic {DatasourceVO} -->
     <el-table-column
       class-name="console-action-column"
       :label="t('common.actions')"
-      :width="compactActions ? 76 : 200"
+      :width="72"
       fixed="right"
       align="right"
     >
       <template #default="{ row }">
-        <ListRowActions
-          :actions="[
-            {
-              label: t('datasource.tableManage'),
-              run: () => $emit('table-manage', row),
-              inline: true,
-            },
-            { label: t('common.edit'), run: () => $emit('edit', row), inline: true },
-            { label: t('permission.button'), run: () => $emit('authorize', row) },
-            { label: t('common.delete'), run: () => $emit('delete', row), danger: true },
-          ]"
+        <DatasourceRowActions
+          :name="row.name"
+          :destination="to(row)"
+          @edit="emit('edit', row)"
+          @authorize="emit('authorize', row)"
+          @delete="emit('delete', row)"
         />
       </template>
     </el-table-column>
-    <template #empty>
-      <el-empty :description="t(hasFilter ? 'common.noSearchResults' : 'datasource.emptyList')" />
-    </template>
   </el-table>
 </template>
+
+<style scoped>
+.source-rows {
+  display: grid;
+  min-width: 0;
+}
+.source-mobile-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 12px 10px 12px 16px;
+}
+.source-mobile-row + .source-mobile-row {
+  border-block-start: 1px solid var(--stroke-default);
+}
+.source-mobile-row :deep(.identity-link) {
+  font-weight: 600;
+}
+.source-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-block-start: 6px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+.source-description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-block-start: 4px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+</style>

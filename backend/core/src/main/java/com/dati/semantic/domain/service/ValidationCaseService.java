@@ -41,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -556,22 +557,39 @@ public class ValidationCaseService {
         return evidence;
     }
 
+    public enum PublishValidationKind { FAILED, STALE, ACCESS_REQUIRED }
+
+    public record PublishValidationIssue(String caseId, PublishValidationKind kind, String message) {}
+
     @Transactional(readOnly = true)
-    public List<String> publishBlockingMessages(List<String> subjectIds) {
+    public List<PublishValidationIssue> publishValidationIssues(List<String> subjectIds) {
         if (subjectIds == null || subjectIds.isEmpty()) {
             return List.of();
         }
-        return validationCaseDAO.findBySubjectIdIn(subjectIds).stream()
-            .filter(item -> Boolean.TRUE.equals(item.getEnabled()))
-            .map(this::publishBlockingMessage)
-            .filter(message -> message != null)
-            .toList();
+        var issues = new ArrayList<PublishValidationIssue>();
+        boolean accessRequired = false;
+        for (var item : validationCaseDAO.findBySubjectIdIn(subjectIds)) {
+            if (!Boolean.TRUE.equals(item.getEnabled())) continue;
+            try {
+                var issue = publishValidationIssue(item);
+                if (issue != null) issues.add(issue);
+            } catch (DatiException e) {
+                if (e.getCode() != ErrorCode.PERMISSION_DENIED) throw e;
+                accessRequired = true;
+            }
+        }
+        if (accessRequired) {
+            issues.add(new PublishValidationIssue(null, PublishValidationKind.ACCESS_REQUIRED,
+                "A validation requires access to its metric data source"));
+        }
+        return List.copyOf(issues);
     }
 
-    private String publishBlockingMessage(ValidationCasePO item) {
-        MetricPO metric = metricDAO.findById(item.getMetricId()).orElse(null);
+    private PublishValidationIssue publishValidationIssue(ValidationCasePO item) {
+        MetricPO metric = metricDAO.findById(item.getMetricId())
+            .filter(candidate -> item.getSubjectId().equals(candidate.getSubjectId())).orElse(null);
         if (metric == null) {
-            return item.getName() + ": metric is missing";
+            return issue(item, PublishValidationKind.FAILED, "metric is missing");
         }
         if (usesTolerance(item.getAssertionType())) {
             permissionService.requireDataSource(metric.getDataSourceId(), Permission.VIEW);
@@ -581,24 +599,28 @@ public class ValidationCaseService {
             baseline = item.getBaselineMetricId() == null ? null : metricDAO.findById(item.getBaselineMetricId())
                 .filter(candidate -> item.getSubjectId().equals(candidate.getSubjectId())).orElse(null);
             if (baseline == null) {
-                return item.getName() + ": baseline metric is missing";
+                return issue(item, PublishValidationKind.FAILED, "baseline metric is missing");
             }
             permissionService.requireDataSource(baseline.getDataSourceId(), Permission.VIEW);
         }
         if (!"PASS".equals(item.getLastStatus())) {
-            return item.getName() + ": latest validation did not pass";
+            return issue(item, PublishValidationKind.FAILED, "latest validation did not pass");
         }
         if (!Objects.equals(item.getLastMetricRevision(), metric.getRevision())) {
-            return item.getName() + ": metric changed after validation";
+            return issue(item, PublishValidationKind.STALE, "metric changed after validation");
         }
         if (baseline != null && !Objects.equals(item.getLastBaselineMetricRevision(), baseline.getRevision())) {
-            return item.getName() + ": baseline metric changed after validation";
+            return issue(item, PublishValidationKind.STALE, "baseline metric changed after validation");
         }
         Object validatedRelations = item.getLastEvidence() == null ? null : item.getLastEvidence().get("relation_fingerprint");
         if (!Objects.equals(validatedRelations, relationFingerprint(item.getSubjectId()))) {
-            return item.getName() + ": table relations changed after validation";
+            return issue(item, PublishValidationKind.STALE, "table relations changed after validation");
         }
         return null;
+    }
+
+    private static PublishValidationIssue issue(ValidationCasePO item, PublishValidationKind kind, String reason) {
+        return new PublishValidationIssue(item.getId(), kind, item.getName() + ": " + reason);
     }
 
     private void validate(ValidationCase item) {
