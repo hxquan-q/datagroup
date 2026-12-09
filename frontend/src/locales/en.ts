@@ -265,6 +265,7 @@ export default {
     update: "Update",
     remove: "Remove",
     add: "Add",
+    removeAlias: "Remove alias {alias}",
     addAlias: "Add alias",
     search: "Search",
     testConnection: "Test Connection",

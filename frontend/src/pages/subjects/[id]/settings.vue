@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue";
+import { X } from "@lucide/vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useQueryClient } from "@tanstack/vue-query";
@@ -108,8 +109,13 @@ function handleAliasKey(event: KeyboardEvent, add: boolean) {
   void finishAlias({ add, refocus: true });
 }
 
-function removeAlias(alias: string) {
-  form.value.aliases = form.value.aliases.filter((item) => item !== alias);
+async function removeAlias(index: number, event: MouseEvent) {
+  form.value.aliases.splice(index, 1);
+  if (event.detail === 0) {
+    await nextTick();
+    const targetId = index < form.value.aliases.length ? `${addAliasId}-${index}` : addAliasId;
+    document.getElementById(targetId)?.focus();
+  }
 }
 
 async function save() {
@@ -155,64 +161,81 @@ const authVisible = ref(false);
 
     <PageSection :title="t('subject.nameAliasesDescription')">
       <form novalidate @submit.prevent="save">
-        <FormFieldRows>
-          <FormFieldRow :control-id="nameId" :label="t('common.name')" required :error="nameError">
-            <template #default="{ id, describedBy, invalid }">
-              <Input
-                :id="id"
-                v-model="form.name"
-                required
-                :placeholder="t('common.placeholder.name')"
-                :aria-describedby="describedBy"
-                :aria-invalid="invalid || undefined"
-              />
-            </template>
-          </FormFieldRow>
-          <FormFieldRow :label="t('common.aliases')" group>
-            <div class="flex flex-wrap items-center gap-2">
-              <el-tag
-                v-for="alias in form.aliases"
-                :key="alias"
-                type="info"
-                class="semantic-alias-tag"
-                closable
-                @close="removeAlias(alias)"
-              >
-                {{ alias }}
-              </el-tag>
-              <Input
-                v-if="aliasEditing"
-                :id="aliasInputId"
-                v-model="aliasInput"
-                :aria-label="t('common.addAlias')"
-                class="max-w-48"
-                @keydown.enter="handleAliasKey($event, true)"
-                @keydown.esc="handleAliasKey($event, false)"
-                @blur="finishAlias({ add: true })"
-              />
-              <Button
-                v-else
-                :id="addAliasId"
-                type="button"
-                variant="outline"
-                size="sm"
-                @click="startAlias"
-              >
-                + {{ t("common.addAlias") }}
-              </Button>
-            </div>
-          </FormFieldRow>
-          <FormFieldRow :label="t('common.description')">
-            <template #default="{ id }">
-              <Textarea
-                :id="id"
-                v-model="form.description"
-                :rows="3"
-                :placeholder="t('common.placeholder.description')"
-              />
-            </template>
-          </FormFieldRow>
-        </FormFieldRows>
+        <fieldset :disabled="saving" class="m-0 min-w-0 border-0 p-0">
+          <FormFieldRows>
+            <FormFieldRow
+              :control-id="nameId"
+              :label="t('common.name')"
+              required
+              :error="nameError"
+            >
+              <template #default="{ id, describedBy, invalid }">
+                <Input
+                  :id="id"
+                  v-model="form.name"
+                  required
+                  :placeholder="t('common.placeholder.name')"
+                  :aria-describedby="describedBy"
+                  :aria-invalid="invalid || undefined"
+                />
+              </template>
+            </FormFieldRow>
+            <FormFieldRow :label="t('common.aliases')" group>
+              <div class="flex flex-wrap items-center gap-2">
+                <span
+                  v-for="(alias, index) in form.aliases"
+                  :key="alias"
+                  class="inline-flex min-w-0 max-w-full items-center gap-1 rounded-control border border-[var(--stroke-default)] bg-[var(--surface-subtle)] pl-2 text-sm"
+                >
+                  <span class="truncate" :title="alias">{{ alias }}</span>
+                  <Button
+                    :id="`${addAliasId}-${index}`"
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    class="size-6 shrink-0 max-md:size-11"
+                    :aria-label="t('common.removeAlias', { alias })"
+                    :title="t('common.removeAlias', { alias })"
+                    @click="removeAlias(index, $event)"
+                  >
+                    <X :size="15" :stroke-width="1.75" aria-hidden="true" />
+                  </Button>
+                </span>
+                <Input
+                  v-if="aliasEditing"
+                  :id="aliasInputId"
+                  v-model="aliasInput"
+                  :aria-label="t('common.addAlias')"
+                  class="max-w-48"
+                  @keydown.enter="handleAliasKey($event, true)"
+                  @keydown.esc="handleAliasKey($event, false)"
+                  @blur="finishAlias({ add: true })"
+                />
+                <Button
+                  v-else
+                  :id="addAliasId"
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="max-md:min-h-11"
+                  @click="startAlias"
+                >
+                  + {{ t("common.addAlias") }}
+                </Button>
+              </div>
+            </FormFieldRow>
+            <FormFieldRow :label="t('common.description')">
+              <template #default="{ id }">
+                <Textarea
+                  :id="id"
+                  v-model="form.description"
+                  :rows="3"
+                  :placeholder="t('common.placeholder.description')"
+                />
+              </template>
+            </FormFieldRow>
+          </FormFieldRows>
+        </fieldset>
         <FormActionBar :dirty="isDirty" :updated-at="subject?.updated_at ?? null">
           <Button type="submit" :disabled="!isDirty || saving" :aria-busy="saving">
             {{ t("common.save") }}

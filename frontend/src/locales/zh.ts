@@ -261,6 +261,7 @@ export default {
     update: "更新",
     remove: "移除",
     add: "添加",
+    removeAlias: "移除别名「{alias}」",
     addAlias: "添加别名",
     search: "搜索",
     testConnection: "测试连接",
