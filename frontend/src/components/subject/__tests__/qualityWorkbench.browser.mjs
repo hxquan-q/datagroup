@@ -11,6 +11,7 @@ const origin = new URL(process.env.QUALITY_ORIGIN || "http://127.0.0.1:5173");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
 const baseline = Boolean(process.env.QUALITY_BEFORE);
 const shots = process.env.QUALITY_SHOTS;
+const preflightBefore = Boolean(process.env.PREFLIGHT_BEFORE);
 const topic = {
   id: "quality",
   name: "Production quality",
@@ -133,6 +134,10 @@ async function fixture(
     tableFailure = false,
     tableDenied = false,
     redacted = false,
+    preflight = false,
+    preflightFailure = false,
+    preflightWarnings = false,
+    qualityDenied = false,
   } = {},
 ) {
   const context = await browser.newContext({
@@ -160,6 +165,7 @@ async function fixture(
       sample_rows: [["NEVER_DISPLAY_SYNTHETIC_SAMPLE", 3]],
     };
   const errors = [],
+    reads = [],
     writes = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", async (route) => {
@@ -173,8 +179,73 @@ async function fixture(
     if (url.pathname === "/v1/subjects/quality") return json(topic);
     if (url.pathname === "/v1/acls/SUBJECT/quality" && method === "HEAD")
       return route.fulfill({ status: viewer ? 403 : 200, contentType: "application/json" });
+    if (url.pathname === "/v1/subjects/quality/publish-check") {
+      reads.push(url.pathname);
+      if (preflightFailure)
+        return route.fulfill({ status: 503, json: { message: "Synthetic preflight unavailable" } });
+      if (preflightWarnings)
+        return json({
+          blockers: [],
+          warnings: [{ code: "TIME_WINDOW_MISSING", message: "One optional check" }],
+        });
+      if (!preflight) return json({ blockers: [], warnings: [] });
+      return json({
+        blockers: [
+          ...(rows[0]?.last_status === "PASS"
+            ? []
+            : [
+                {
+                  code: "VALIDATION_FAILED",
+                  resource_id: null,
+                  message: "rejects: latest validation did not pass",
+                },
+              ]),
+          {
+            code: "VALIDATION_FAILED",
+            resource_id: null,
+            message: "shipped: metric changed after validation",
+          },
+          {
+            code: "VALIDATION_ACCESS_REQUIRED",
+            resource_id: null,
+            message: "A validation requires access to its metric data source",
+          },
+        ],
+        warnings: [
+          {
+            code: "VALIDATION_STALE",
+            resource_id: null,
+            message: "shipped: metric changed after validation",
+          },
+        ],
+      });
+    }
+    if (url.pathname === "/v1/mcp-services")
+      return json(
+        responsePage(
+          [
+            {
+              id: "qc-review",
+              name: "Production Quality Review for International Pilot Lines",
+              code: "quality-review",
+              status: "PUBLISHED",
+              active_version_number: 2,
+            },
+          ],
+          100,
+        ),
+      );
+    if (url.pathname === "/v1/mcp-services/qc-review/data-scope")
+      return json({ items: [{ scope_type: "SUBJECT", reference_id: "quality" }] });
+    if (url.pathname === "/v1/mcp-services/qc-review/diff")
+      return json({ active_version_number: 2, modified_metrics: ["reject_count"] });
     if (url.pathname === "/v1/subjects/quality/validation-cases" && method === "GET") {
       await new Promise((r) => setTimeout(r, 110));
+      if (qualityDenied)
+        return route.fulfill({
+          status: 403,
+          json: { message: "Synthetic validation list denied" },
+        });
       if (failed)
         return route.fulfill({ status: 503, json: { message: "Synthetic offline quality query" } });
       return json(responsePage(rows, Number(url.searchParams.get("size")) || 20));
@@ -232,6 +303,11 @@ async function fixture(
     locale,
     errors,
     writes,
+    reads,
+    allowPreflight: () => {
+      preflightFailure = false;
+    },
+    openImpact: (query = "") => page.goto(new URL("/subjects/quality/impact" + query, origin).href),
     allowReads: () => {
       failed = false;
     },
@@ -509,6 +585,85 @@ if (!baseline) {
       await detail.getByRole("button", { name: labels.recheck.runAgain, exact: true }).count(),
       0,
     );
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+for (const mobile of [false, true]) {
+  test(`release preflight distinguishes causes and returns from the authorized quality list at ${mobile ? 390 : 1440}px`, async (t) => {
+    const f = await fixture(t, { mobile, preflight: true, viewer: true });
+    const { page, locale } = f;
+    const impact = locale.subjectWorkspace.impact;
+    const action = impact.preflight;
+    await f.openImpact("?q=topic-catalog&case_selected=rejects&case_status=PASS");
+    const service = page.getByRole("link", {
+      name: "Production Quality Review for International Pilot Lines",
+      exact: true,
+    });
+    await service.waitFor();
+    if (preflightBefore) {
+      await capture(page, `preflight-before-${mobile ? 390 : 1440}`);
+      return;
+    }
+    const stale = page.getByRole("button", { name: new RegExp(action.reasons.outdated.title) });
+    await stale.press("Enter");
+    await page.getByText(action.reasons.outdated.description, { exact: true }).waitFor();
+    await page.getByRole("button", { name: new RegExp(action.reasons.notPassing.title) }).waitFor();
+    await page
+      .getByRole("button", { name: new RegExp(action.reasons.accessRequired.title) })
+      .waitFor();
+    await capture(page, `release-preflight-${mobile ? 390 : 1440}`);
+    await page.getByRole("link", { name: action.openQuality, exact: true }).press("Enter");
+    await f.row().waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("case_selected"), null);
+    assert.equal(new URL(page.url()).searchParams.get("case_status"), null);
+    assert.equal(await f.sheet().count(), 0);
+    await page.getByRole("link", { name: action.back, exact: true }).press("Enter");
+    await page.getByText(action.reasons.outdated.description, { exact: true }).waitFor();
+    assert.equal(await stale.getAttribute("aria-expanded"), "true");
+    assert.equal(new URL(page.url()).searchParams.get("q"), "topic-catalog");
+    assert.equal(new URL(page.url()).searchParams.get("quality_from"), null);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      true,
+    );
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(f.errors, []);
+  });
+}
+
+if (!preflightBefore) {
+  test("release preflight never guesses a case; permission or failed preflight cannot act as verified success", async (t) => {
+    const f = await fixture(t, { preflight: true, preflightFailure: true, qualityDenied: true });
+    const action = f.locale.subjectWorkspace.impact.preflight;
+    await f.openImpact();
+    const retry = f.page.getByRole("button", { name: action.retry, exact: true });
+    await retry.waitFor();
+    assert.equal(
+      await f.page.getByRole("link", { name: action.openQuality, exact: true }).count(),
+      0,
+    );
+    f.allowPreflight();
+    await retry.press("Enter");
+    await f.page.getByText(action.qualityUnavailable, { exact: true }).waitFor();
+    assert.equal(
+      await f.page.getByRole("link", { name: action.openQuality, exact: true }).count(),
+      0,
+    );
+    assert.deepEqual(f.writes, []);
+  });
+
+  test("warning-only release checks are not labeled clear and use an explicit read-only refresh", async (t) => {
+    const f = await fixture(t, { preflightWarnings: true });
+    const action = f.locale.subjectWorkspace.impact.preflight;
+    await f.openImpact();
+    await f.page.getByText(action.withWarnings, { exact: true }).waitFor();
+    const prev = f.reads.length;
+    await Promise.all([
+      f.page.waitForResponse((response) => response.url().includes("/publish-check")),
+      f.page.getByRole("button", { name: action.refresh, exact: true }).press("Enter"),
+    ]);
+    assert.equal(f.reads.length, prev + 1);
     assert.deepEqual(f.writes, []);
   });
 }

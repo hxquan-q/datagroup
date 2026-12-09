@@ -1,8 +1,17 @@
 <script setup lang="ts">
+import { ArrowRight, ChevronDown, RefreshCw } from "@lucide/vue";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
+import { Button } from "~/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
+import {
+  activeQualityReason,
+  preflightQualityGroups,
+  qualityChecksFromImpact,
+  type QualityReason,
+} from "~/components/subject/subject-preflight-quality";
 import {
   buildReleaseChecks,
   subjectIssuePath,
@@ -12,50 +21,65 @@ import {
 import {
   useSubjectCheck,
   useSubjectServices,
+  useSubjectValidations,
   type SubjectService,
 } from "~/composables/useSubjectWorkbench";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
-
 const { t } = useI18n();
 const route = useRoute();
+const router = useRouter();
 const services = useSubjectServices(() => props.subjectId);
 const check = useSubjectCheck(() => props.subjectId);
+const cases = useSubjectValidations(() => props.subjectId);
 
-// Read-only tools are a service setting; this tab shows what the subject itself contributes.
-// The scope row only carries the subject's missing tables and dangling relations here, so it
-// and the catch-all row appear only when they report something.
-const ALWAYS_SHOWN = new Set(["metrics", "ontology", "validation"]);
+const snapshot = computed(() => check.data.value);
+const detectedBlockers = computed(() => snapshot.value?.blockers.length ?? 0);
+const hasWarnings = computed(() => Boolean(snapshot.value?.warnings.length));
+const blockerText = (count: number) =>
+  count === 1
+    ? t("subjectWorkspace.impact.preflight.oneBlocker")
+    : t("mcpService.release.blockers", { count });
+const warningText = (count: number) =>
+  count === 1
+    ? t("subjectWorkspace.impact.preflight.oneWarning")
+    : t("mcpService.release.warnings", { count });
+const groups = computed(() => (snapshot.value ? preflightQualityGroups(snapshot.value) : []));
+const selectedReason = computed(() => activeQualityReason(route.query, groups.value));
+const verifiedQualityRead = computed(
+  () => cases.isSuccess.value && !cases.isFetching.value && !cases.isError.value,
+);
+const qualityLocation = computed(() =>
+  qualityChecksFromImpact(props.subjectId, selectedReason.value, route.query),
+);
+function toggleReason(reason: QualityReason, open: boolean) {
+  if (!open && selectedReason.value !== reason) return;
+  void router.replace({ query: { ...route.query, impact_reason: open ? reason : "none" } });
+}
+
 const rows = computed(() =>
-  check.data.value
+  snapshot.value
     ? buildReleaseChecks({
         scopeEmpty: false,
         writeTools: 0,
-        subjects: [{ subjectId: props.subjectId, check: check.data.value }],
+        subjects: [{ subjectId: props.subjectId, check: snapshot.value }],
       }).filter(
         (row) =>
-          ALWAYS_SHOWN.has(row.key) ||
+          row.key === "metrics" ||
+          row.key === "ontology" ||
           ((row.key === "scope" || row.key === "other") && row.lines.length),
       )
     : [],
 );
-const blockers = computed(() => rows.value.reduce((total, row) => total + row.blockers, 0));
-
 const rowBadge = (row: ReleaseCheckRow): { tone: StatusTone; text: string } => {
-  if (row.blockers) {
-    return { tone: "danger", text: t("mcpService.release.blockers", { count: row.blockers }) };
-  }
-  if (row.warnings) {
-    return { tone: "warning", text: t("mcpService.release.warnings", { count: row.warnings }) };
-  }
+  if (row.blockers) return { tone: "danger", text: blockerText(row.blockers) };
+  if (row.warnings) return { tone: "warning", text: warningText(row.warnings) };
   return { tone: "success", text: t("mcpService.release.pass") };
 };
 
 const lineText = (line: ReleaseIssueLine) =>
   line.message ?? t(`mcpService.release.codes.${line.code}`, { count: line.count });
-
-/** Issues without a dedicated subject tab land on this tab, so they get no fix link. */
 const fixLink = (line: ReleaseIssueLine) => {
   const path = subjectIssuePath(props.subjectId, line.code, line.resourceId);
   return path.endsWith("/impact") ? undefined : { path, query: route.query };
@@ -63,7 +87,6 @@ const fixLink = (line: ReleaseIssueLine) => {
 
 const servicePath = (entry: SubjectService) =>
   `/mcp-services/${encodeURIComponent(entry.service.id)}`;
-
 const statusOf = (entry: SubjectService): { tone: StatusTone; text: string } => {
   switch (entry.service.status) {
     case "PUBLISHED":
@@ -74,10 +97,8 @@ const statusOf = (entry: SubjectService): { tone: StatusTone; text: string } => 
       return { tone: "neutral", text: t("mcpService.status.draft") };
   }
 };
-
 const versionOf = (entry: SubjectService) =>
   entry.diff.active_version_number ?? entry.service.active_version_number;
-
 const draftText = (entry: SubjectService) => {
   if (!versionOf(entry)) return t("mcpService.release.firstRelease");
   return entry.changes
@@ -88,92 +109,169 @@ const draftText = (entry: SubjectService) => {
 
 <template>
   <div class="impact-workspace">
-    <WorkspaceColumns :columns="['minmax(0, 2fr)', 'minmax(0, 1fr)']" :collapse="900">
-      <WorkSurface
-        :title="t('subjectWorkspace.impact.servicesTitle')"
-        :description="t('subjectWorkspace.impact.servicesSubtitle')"
-      >
-        <div v-if="services.isPending.value" v-loading="true" class="surface-placeholder" />
-        <p v-else-if="services.isError.value" class="surface-empty">{{ t("common.loadFailed") }}</p>
-        <table v-else-if="services.data.value?.length" class="summary-table">
-          <colgroup>
-            <col />
-            <col class="w-[18%]" />
-            <col class="w-[14%]" />
-            <col class="w-[20%]" />
-            <col class="w-[16%]" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">{{ t("subjectWorkspace.impact.service") }}</th>
-              <th scope="col">{{ t("subjectWorkspace.impact.status") }}</th>
-              <th scope="col">{{ t("subjectWorkspace.impact.liveVersion") }}</th>
-              <th scope="col">{{ t("subjectWorkspace.impact.draft") }}</th>
-              <th scope="col" class="is-num">
-                <span class="sr-only">{{ t("common.actions") }}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="entry in services.data.value" :key="entry.service.id">
-              <td :title="entry.service.name">
-                <RouterLink :to="servicePath(entry)">{{ entry.service.name }}</RouterLink>
-              </td>
-              <td>
-                <StatusBadge :tone="statusOf(entry).tone" dot>{{
-                  statusOf(entry).text
-                }}</StatusBadge>
-              </td>
-              <td :class="{ 'is-muted': !versionOf(entry) }">
-                {{ versionOf(entry) ? `v${versionOf(entry)}` : t("mcpService.notPublished") }}
-              </td>
-              <td :class="{ 'is-muted': !entry.changes }">{{ draftText(entry) }}</td>
-              <td class="is-num">
-                <RouterLink v-if="entry.editable" :to="`${servicePath(entry)}/version`">
-                  {{ t("subjectWorkspace.impact.goPublish") }}
-                </RouterLink>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else class="surface-empty">{{ t("subjectWorkspace.impact.servicesEmpty") }}</p>
-
-        <p class="surface-note">{{ t("subjectWorkspace.impact.note") }}</p>
-      </WorkSurface>
-
+    <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(260px, 320px)']" :collapse="1040">
       <WorkSurface
         :title="t('subjectWorkspace.impact.checkTitle')"
         :description="t('subjectWorkspace.impact.checkSubtitle')"
       >
         <template #actions>
-          <StatusBadge v-if="check.data.value && blockers" tone="danger">
-            {{ t("mcpService.release.blockers", { count: blockers }) }}
-          </StatusBadge>
-          <StatusBadge v-else-if="check.data.value" tone="success">
-            {{ t("mcpService.release.pass") }}
-          </StatusBadge>
+          <Button
+            v-if="snapshot"
+            type="button"
+            size="sm"
+            variant="outline"
+            :disabled="check.isFetching.value"
+            @click="check.refetch()"
+          >
+            <RefreshCw class="size-4" aria-hidden="true" />
+            {{ t("subjectWorkspace.impact.preflight.refresh") }}
+          </Button>
         </template>
+        <div
+          v-if="check.isPending.value"
+          v-loading="true"
+          class="surface-placeholder"
+          role="status"
+          :aria-label="t('subjectWorkspace.impact.preflight.checking')"
+        />
+        <div v-else-if="!snapshot" class="impact-problem">
+          <p role="alert">{{ t("mcpService.release.checkFailed") }}</p>
+          <Button type="button" size="sm" variant="outline" @click="check.refetch()">
+            {{ t("subjectWorkspace.impact.preflight.retry") }}
+          </Button>
+        </div>
+        <div v-else class="impact-check-content">
+          <div class="impact-outcome" role="status">
+            <StatusBadge v-if="check.isFetching.value || check.isError.value" tone="neutral">
+              {{ t("subjectWorkspace.impact.preflight.previous") }}
+            </StatusBadge>
+            <StatusBadge v-else-if="detectedBlockers" tone="danger">
+              {{ blockerText(detectedBlockers) }}
+            </StatusBadge>
+            <StatusBadge v-else-if="hasWarnings" tone="warning">
+              {{ t("subjectWorkspace.impact.preflight.withWarnings") }}
+            </StatusBadge>
+            <StatusBadge v-else tone="success">{{ t("mcpService.release.pass") }}</StatusBadge>
+            <span v-if="check.isFetching.value">{{
+              t("subjectWorkspace.impact.preflight.checking")
+            }}</span>
+            <span v-else-if="check.isError.value">{{
+              t("subjectWorkspace.impact.preflight.cachedFailure")
+            }}</span>
+            <span v-else>{{ t("subjectWorkspace.impact.preflight.draftOnly") }}</span>
+          </div>
 
-        <div v-if="check.isPending.value" v-loading="true" class="surface-placeholder" />
-        <p v-else-if="check.isError.value" class="surface-empty">
-          {{ t("mcpService.release.checkFailed") }}
-        </p>
-        <ul v-else class="check-list">
-          <li v-for="row in rows" :key="row.key" class="check-row">
-            <div class="check-row-head">
-              <span>{{ t(`mcpService.release.rows.${row.key}`) }}</span>
-              <StatusBadge :tone="rowBadge(row).tone">{{ rowBadge(row).text }}</StatusBadge>
-            </div>
-            <ul v-if="row.lines.length" class="check-lines">
-              <li v-for="line in row.lines" :key="`${line.code}-${line.blocking}-${line.message}`">
-                <span :class="{ 'is-blocking': line.blocking }">{{ lineText(line) }}</span>
-                <RouterLink v-if="fixLink(line)" :to="fixLink(line)!" class="check-fix">
-                  {{ t("mcpService.release.fix") }}
-                </RouterLink>
+          <PageSection
+            :title="t('mcpService.release.rows.validation')"
+            :description="t('subjectWorkspace.impact.preflight.qualityContext')"
+            :level="3"
+          >
+            <ul v-if="groups.length" class="impact-reasons">
+              <li v-for="group in groups" :key="group.reason">
+                <Collapsible
+                  :open="group.reason === selectedReason"
+                  @update:open="toggleReason(group.reason, $event)"
+                >
+                  <CollapsibleTrigger class="impact-reason-trigger">
+                    <ChevronDown class="impact-reason-chevron size-4" aria-hidden="true" />
+                    <span>{{
+                      t(`subjectWorkspace.impact.preflight.reasons.${group.reason}.title`)
+                    }}</span>
+                    <StatusBadge :tone="group.blockers ? 'danger' : 'warning'">
+                      {{
+                        group.blockers ? blockerText(group.blockers) : warningText(group.warnings)
+                      }}
+                    </StatusBadge>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent class="impact-reason-description">
+                    {{ t(`subjectWorkspace.impact.preflight.reasons.${group.reason}.description`) }}
+                  </CollapsibleContent>
+                </Collapsible>
               </li>
             </ul>
+            <p v-else class="surface-note">
+              {{ t("subjectWorkspace.impact.preflight.noQualityBlockers") }}
+            </p>
+            <div v-if="groups.length" class="impact-advance">
+              <template v-if="verifiedQualityRead">
+                <Button size="sm" variant="outline" as-child>
+                  <RouterLink :to="qualityLocation">
+                    {{ t("subjectWorkspace.impact.preflight.openQuality") }}
+                    <ArrowRight class="size-4" aria-hidden="true" />
+                  </RouterLink>
+                </Button>
+                <p>{{ t("subjectWorkspace.impact.preflight.legacyHelp") }}</p>
+              </template>
+              <p v-else-if="cases.isError.value" role="status">
+                {{ t("subjectWorkspace.impact.preflight.qualityUnavailable") }}
+              </p>
+              <p v-else role="status">{{ t("subjectWorkspace.impact.preflight.checkingScope") }}</p>
+            </div>
+          </PageSection>
+
+          <ul
+            v-if="rows.length"
+            class="check-list"
+            :aria-label="t('subjectWorkspace.impact.preflight.otherChecks')"
+          >
+            <li v-for="row in rows" :key="row.key" class="check-row">
+              <div class="check-row-head">
+                <span>{{ t(`mcpService.release.rows.${row.key}`) }}</span>
+                <StatusBadge :tone="rowBadge(row).tone">{{ rowBadge(row).text }}</StatusBadge>
+              </div>
+              <ul v-if="row.lines.length" class="check-lines">
+                <li v-for="(line, i) in row.lines" :key="i">
+                  <span :class="{ 'is-blocking': line.blocking }">{{ lineText(line) }}</span>
+                  <RouterLink v-if="fixLink(line)" :to="fixLink(line)!" class="check-fix">
+                    {{ t("mcpService.release.fix") }}
+                  </RouterLink>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+      </WorkSurface>
+
+      <WorkSurface
+        :title="t('subjectWorkspace.impact.servicesTitle')"
+        :description="t('subjectWorkspace.impact.servicesSubtitle')"
+      >
+        <div v-if="services.isPending.value" v-loading="true" class="surface-placeholder" />
+        <div v-else-if="services.isError.value && !services.data.value" class="impact-problem">
+          <p role="alert">{{ t("common.loadFailed") }}</p>
+          <Button type="button" size="sm" variant="outline" @click="services.refetch()">
+            {{ t("common.refresh") }}
+          </Button>
+        </div>
+        <ul v-else-if="services.data.value?.length" class="impact-services">
+          <li v-for="entry in services.data.value" :key="entry.service.id">
+            <div class="impact-service-name">
+              <RouterLink :to="servicePath(entry)">{{ entry.service.name }}</RouterLink>
+              <StatusBadge :tone="statusOf(entry).tone" dot>{{ statusOf(entry).text }}</StatusBadge>
+            </div>
+            <dl class="impact-service-facts">
+              <div>
+                <dt>{{ t("subjectWorkspace.impact.liveVersion") }}</dt>
+                <dd>
+                  {{ versionOf(entry) ? `v${versionOf(entry)}` : t("mcpService.notPublished") }}
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t("subjectWorkspace.impact.draft") }}</dt>
+                <dd>{{ draftText(entry) }}</dd>
+              </div>
+            </dl>
+            <RouterLink
+              v-if="entry.editable"
+              :to="`${servicePath(entry)}/version`"
+              class="check-fix"
+            >
+              {{ t("subjectWorkspace.impact.goPublish") }}
+            </RouterLink>
           </li>
         </ul>
+        <p v-else class="surface-empty">{{ t("subjectWorkspace.impact.servicesEmpty") }}</p>
+        <p class="surface-note">{{ t("subjectWorkspace.impact.note") }}</p>
       </WorkSurface>
     </WorkspaceColumns>
   </div>
@@ -182,5 +280,106 @@ const draftText = (entry: SubjectService) => {
 <style scoped>
 .impact-workspace {
   min-width: 0;
+}
+.impact-check-content {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.impact-outcome,
+.impact-advance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-block: 8px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+.impact-outcome {
+  border-block-end: 1px solid var(--stroke-default);
+}
+.impact-reasons,
+.impact-services {
+  min-width: 0;
+}
+.impact-reasons > li,
+.impact-services > li {
+  border-block-end: 1px solid var(--stroke-default);
+}
+.impact-reason-trigger {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 4px;
+  color: var(--ink-primary);
+  font-weight: 600;
+  text-align: start;
+}
+.impact-reason-trigger:hover {
+  background: var(--surface-subtle);
+}
+.impact-reason-trigger:focus-visible {
+  outline: 2px solid var(--brand-link);
+  outline-offset: -2px;
+}
+.impact-reason-chevron {
+  color: var(--ink-secondary);
+  transform: rotate(-90deg);
+}
+.impact-reason-trigger[data-state="open"] .impact-reason-chevron {
+  transform: rotate(0);
+}
+.impact-reason-description {
+  padding: 0 4px 10px 28px;
+  max-width: 64ch;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 1.6;
+}
+.impact-advance {
+  padding-block: 12px 0;
+}
+.impact-advance p {
+  flex: 1 1 225px;
+}
+.impact-problem {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  color: var(--ink-secondary);
+}
+.impact-services > li {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  min-width: 0;
+}
+.impact-service-name {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  justify-content: space-between;
+}
+.impact-service-name > a {
+  min-width: 0;
+  color: var(--brand-link);
+  overflow-wrap: anywhere;
+}
+.impact-service-facts {
+  display: grid;
+  gap: 4px;
+  font-size: var(--font-size-support);
+}
+.impact-service-facts > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.impact-service-facts dt {
+  color: var(--ink-secondary);
 }
 </style>
