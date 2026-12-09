@@ -21,6 +21,7 @@ import { normalizeError, notifyError } from "~/api/http";
 import { listPrompts } from "~/api/mcp-prompt";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
+import { publishedEndpointReference } from "~/components/mcp-service/clientConnection";
 import McpOverviewGuide from "~/components/mcp-service/McpOverviewGuide.vue";
 import {
   MCP_OVERVIEW_ANCHORS,
@@ -138,18 +139,17 @@ const draftText = computed(() => {
     : t("mcpService.noDraftChanges");
 });
 
+const endpointReference = computed(() =>
+  connectionRead.value === "loaded" ? publishedEndpointReference(service.value) : undefined,
+);
+
 const headerFacts = computed<HeaderFact[]>(() => [
   { key: "version", label: t("mcpService.facts.activeVersion"), value: versionText.value },
   { key: "draft", label: t("mcpService.facts.draft"), value: draftText.value },
   {
     key: "endpoint",
     label: t("mcpService.facts.endpoint"),
-    value:
-      connectionRead.value === "loaded" &&
-      service.value?.status === "PUBLISHED" &&
-      service.value.endpoint_path
-        ? `POST ${service.value.endpoint_path}`
-        : "–",
+    value: endpointReference.value ? "POST " + endpointReference.value : "–",
     mono: true,
   },
 ]);

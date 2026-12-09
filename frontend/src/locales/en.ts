@@ -1587,6 +1587,8 @@ export default {
       resultHint:
         "PASS confirms the key, published version and tool catalog. It neither executes SQL nor checks metric values or row access. This console does not receive the result.",
       copyEndpoint: "Copy service endpoint",
+      copyFailedManual:
+        "Couldn’t copy automatically. Select the displayed text and copy it manually.",
       copyConfig: "Copy MCP config",
       publishBeforeUse:
         "This service is not published yet. Publish it and verify the external base URL before copying this configuration.",

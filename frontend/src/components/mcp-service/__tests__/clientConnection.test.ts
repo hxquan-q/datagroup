@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { clients, clientConfig, resolveConnection } from "../clientConnection";
+import {
+  clients,
+  clientConfig,
+  publishedEndpointReference,
+  resolveConnection,
+} from "../clientConnection";
 
 const service = { status: "PUBLISHED", code: "sales_sc-1", endpoint_path: "/sales_sc-1/mcp" };
 const absolute = "https://bridge.example.net/team/sales_sc-1/mcp";
@@ -84,4 +89,31 @@ describe("external MCP onboarding", () => {
       );
     },
   );
+});
+
+describe("safe connection endpoint reference", () => {
+  it("uses the same reviewed reference for details and exports, preserving encoded path data", () => {
+    const encoded = "https://bridge.example.net:8443/team%20zone/sales_sc-1/mcp";
+    const live = { ...service, endpoint_path: encoded };
+    expect(publishedEndpointReference(live)).toBe(encoded);
+    expect(resolveConnection(live)).toEqual({ state: "ready", code: service.code, url: encoded });
+    expect(publishedEndpointReference(service)).toBe("/sales_sc-1/mcp");
+    expect(publishedEndpointReference({ ...service, status: "DRAFT" })).toBeUndefined();
+    expect(publishedEndpointReference({ ...service, status: "DISABLED" })).toBeUndefined();
+  });
+
+  it.each([
+    "https:///bridge.example.net/sales_sc-1/mcp",
+    "https://@bridge.example.net/sales_sc-1/mcp",
+    "https://bridge.example.net:/sales_sc-1/mcp",
+    "https://bridge.example.net:0/sales_sc-1/mcp",
+    "https://bridge.example.net/zone/./sales_sc-1/mcp",
+    "https://bridge.example.net/zone/%2e/sales_sc-1/mcp",
+    "https://bridge.example.net/zone%/sales_sc-1/mcp",
+    "http://127.1/sales_sc-1/mcp",
+  ])("withholds a malformed or rewritten transport reference: %s", (endpoint_path) => {
+    const live = { ...service, endpoint_path };
+    expect(resolveConnection(live).state).toBe("unavailable");
+    expect(publishedEndpointReference(live)).toBeUndefined();
+  });
 });

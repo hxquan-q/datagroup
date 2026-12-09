@@ -19,7 +19,13 @@ after(() => browser?.close());
 
 async function overview(
   t,
-  { mobile = false, service: patch = {}, serviceResponses = [], query = "" } = {},
+  {
+    mobile = false,
+    service: patch = {},
+    serviceResponses = [],
+    query = "",
+    denyClipboard = false,
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
@@ -52,6 +58,18 @@ async function overview(
     },
     mobile ? "zh" : "en",
   );
+  if (denyClipboard) {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator.clipboard, "writeText", {
+        value: async () => {
+          throw new DOMException("Fixture clipboard denied", "NotAllowedError");
+        },
+      });
+      document.execCommand = () => {
+        throw new DOMException("Fixture fallback denied", "NotAllowedError");
+      };
+    });
+  }
   await page.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -298,3 +316,112 @@ test(
     assert.deepEqual(events, { errors: [], writes: [], external: [] });
   },
 );
+
+const copyBefore = process.env.MCP_CONNECTION_COPY_BEFORE === "1";
+
+test("an endpoint rejected by exporter is never disclosed in header metadata", async (t) => {
+  const marker = "fixture-only-address-marker";
+  const { page, labels, events } = await overview(t, {
+    service: {
+      endpoint_path: "https://bridge.example.test/production_qa/mcp?unexpected=" + marker,
+    },
+  });
+  await page.getByText(labels.unavailable, { exact: true }).waitFor();
+  const header = page.locator(".header-facts");
+  assert.equal((await header.innerText()).includes(marker), copyBefore);
+  const facts = await header.locator("[title]").evaluateAll((items) => items.map((el) => el.title));
+  assert.equal(
+    facts.some((value) => value.includes(marker)),
+    copyBefore,
+  );
+  assert.equal(await page.getByRole("button", { name: labels.copyEndpoint }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: labels.copyConfig }).count(), 0);
+  assert.equal(await page.getByRole("link", { name: labels.downloadVerifier }).count(), 0);
+  assert.deepEqual(events, { errors: [], writes: [], external: [] });
+});
+
+for (const mobile of [false, true]) {
+  test(
+    "copies the exact exported URL and client formats at " + (mobile ? 390 : 1440),
+    async (t) => {
+      const endpoint = "https://edge.example.test:8443/gateway/zone-1/production_qa/mcp";
+      const { page, labels, events } = await overview(t, {
+        mobile,
+        service: { endpoint_path: endpoint },
+      });
+      const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+      const copyEndpoint = page.getByRole("button", { name: labels.copyEndpoint });
+      await copyEndpoint.focus();
+      await copyEndpoint.press("Enter");
+      const success = (mobile ? zh : en).common.copySuccess;
+      if (copyBefore) await page.locator(".copy-button[data-copied]").waitFor();
+      else await page.getByRole("status").filter({ hasText: success }).waitFor();
+      assert.equal(await clipboard(), endpoint);
+      const copyConfig = page.getByRole("button", { name: labels.copyConfig });
+      await copyConfig.press("Enter");
+      await copyConfig.and(page.locator("[data-copied]")).waitFor();
+      assert.equal(
+        await clipboard(),
+        [
+          "[mcp_servers.production_qa]",
+          'url = "' + endpoint + '"',
+          'bearer_token_env_var = "DATAGROUP_MCP_API_KEY"',
+        ].join("\n"),
+      );
+
+      await page.getByRole("tab", { name: "Codex" }).focus();
+      await page.keyboard.press("ArrowRight");
+      await page.getByRole("tab", { name: "Claude Code", selected: true }).waitFor();
+      if (!copyBefore) {
+        assert.equal(await copyConfig.getAttribute("data-copied"), null);
+        assert.equal(await page.getByRole("status").filter({ hasText: success }).count(), 0);
+      }
+      await copyConfig.press("Enter");
+      await copyConfig.and(page.locator("[data-copied]")).waitFor();
+      assert.deepEqual(JSON.parse(await clipboard()), {
+        mcpServers: {
+          production_qa: {
+            type: "http",
+            url: endpoint,
+            headers: { Authorization: "Bearer " + "$" + "{DATAGROUP_MCP_API_KEY}" },
+          },
+        },
+      });
+      assert.deepEqual(events, { errors: [], writes: [], external: [] });
+    },
+  );
+
+  test(
+    "blocked clipboard explains manual copy and retains keyboard focus at " + (mobile ? 390 : 1440),
+    async (t) => {
+      const { page, labels, events } = await overview(t, {
+        mobile,
+        denyClipboard: true,
+        service: { endpoint_path: "https://bridge.example.test/production_qa/mcp" },
+      });
+      const button = page.getByRole("button", { name: labels.copyConfig });
+      await button.press("Enter");
+      if (copyBefore) {
+        await page.getByText((mobile ? zh : en).common.copyFailed, { exact: true }).waitFor();
+      } else {
+        await page.getByRole("status").filter({ hasText: labels.copyFailedManual }).waitFor();
+      }
+      assert.equal(await button.getAttribute("data-copied"), null);
+      assert.equal(
+        await button.evaluate((element) => element === document.activeElement),
+        !copyBefore,
+      );
+      assert.equal(await page.locator("textarea[aria-hidden=true]").count(), copyBefore ? 1 : 0);
+      await page
+        .locator("pre")
+        .getByText(/bearer_token_env_var/)
+        .waitFor();
+      if (!copyBefore && shots) {
+        await page.screenshot({
+          path: path.join(shots, "mcp-connection-copy-failed-" + (mobile ? 390 : 1440) + ".png"),
+        });
+      }
+      assert.deepEqual(events, { errors: [], writes: [], external: [] });
+    },
+  );
+}
