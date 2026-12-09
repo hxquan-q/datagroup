@@ -14,6 +14,8 @@ import { useRoute, useRouter } from "vue-router";
 import { notifyError } from "~/api/http";
 import { datasourceKeys } from "~/api/query-keys";
 import { deleteTable, type TableInfoVO } from "~/api/tableinfo";
+import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
+import { Button } from "~/components/ui/button";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useDatasourceDetail, useDatasourceTables } from "~/composables/useDatasourceTables";
 import { useQueryField, workspaceListLocation } from "~/composables/useWorkspaceRoute";
@@ -30,6 +32,7 @@ const datasourceId = computed(() => route.params.id);
 const detailQuery = useDatasourceDetail(() => datasourceId.value);
 const tablesQuery = useDatasourceTables(() => datasourceId.value);
 const datasource = computed(() => detailQuery.data.value);
+const sourceDetailsUnavailable = computed(() => detailQuery.isError.value && !datasource.value);
 useRecordVisit("datasource", datasourceId, () => datasource.value?.name);
 const tables = computed(() => tablesQuery.data.value ?? []);
 
@@ -65,9 +68,9 @@ const activeTable = computed<TableInfoVO | undefined>(() => {
   const list = orderedTables.value;
   const current = list.find((table) => table.id === tableQuery.value);
   if (current) return current;
-  // 默认表取决于数据源的默认 Schema，详情没回来前先不选，避免先落到别的 Schema
-  if (detailQuery.isPending.value) return undefined;
-  const schema = datasource.value?.default_schema;
+  // Without source settings, the first table is not necessarily in the default schema.
+  if (!datasource.value) return undefined;
+  const schema = datasource.value.default_schema;
   return (schema && list.find((table) => table.schema === schema)) || list[0];
 });
 watch(
@@ -206,6 +209,20 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
           @edit="openMetadata"
           @remove="removeTable"
         />
+        <CollectionFeedback
+          v-else-if="sourceDetailsUnavailable"
+          kind="error"
+          :title="t('tableInfo.sourceDetailsFailed')"
+          :description="t('tableInfo.sourceDetailsFailedHint')"
+        >
+          <Button
+            variant="outline"
+            :disabled="detailQuery.isFetching.value"
+            @click="detailQuery.refetch()"
+          >
+            {{ t("tableInfo.retrySourceDetails") }}
+          </Button>
+        </CollectionFeedback>
         <el-empty
           v-else
           class="workbench-state"
