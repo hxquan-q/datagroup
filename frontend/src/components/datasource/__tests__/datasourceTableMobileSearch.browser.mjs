@@ -168,9 +168,13 @@ for (const mobile of [true, false]) {
     const back = page.getByRole("link", { name: en.layout.side.dataSources, exact: true }).first();
     if (mobile) await back.tap();
     else await back.click();
-    const nextSource = page.getByRole("button", { name: "Laboratory", exact: true });
+    const nextSource = page.getByRole("link", { name: "Laboratory", exact: true });
+    assert.equal(
+      new URL(await nextSource.getAttribute("href"), origin).pathname,
+      "/datasources/lab/tables",
+    );
     if (mobile) await nextSource.tap();
-    else await nextSource.click();
+    else await nextSource.press("Enter");
 
     await page.getByRole("button", { name: "lab_reference", exact: true }).waitFor();
     assert.equal(new URL(page.url()).pathname, "/datasources/lab/tables");

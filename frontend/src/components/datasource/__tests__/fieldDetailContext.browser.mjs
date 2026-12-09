@@ -145,9 +145,13 @@ for (const mobile of [true, false]) {
       .first();
     if (mobile) await sourcesLink.tap();
     else await sourcesLink.click();
-    const lab = page.getByRole("button", { name: "Lab inventory", exact: true });
+    const lab = page.getByRole("link", { name: "Lab inventory", exact: true });
+    assert.equal(
+      new URL(await lab.getAttribute("href"), origin).pathname,
+      "/datasources/lab/tables",
+    );
     if (mobile) await lab.tap();
-    else await lab.click();
+    else await lab.press("Enter");
     await openField(field, dialog, mobile);
     await dialog.getByText("warehouse.items", { exact: true }).waitFor();
     await dialog.getByText("Lab inventory", { exact: true }).waitFor();
