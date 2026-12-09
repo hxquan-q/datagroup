@@ -166,10 +166,10 @@ const handleNewAliasConfirm = () => {
   newAliasInputVisible.value = false;
 };
 
-async function cancelNewAlias(event: KeyboardEvent) {
+async function cancelNewAlias(event: Event) {
   if (isEdit.value) return;
   event.stopPropagation();
-  if (event.isComposing || event.keyCode === 229) return;
+  if (event instanceof KeyboardEvent && (event.isComposing || event.keyCode === 229)) return;
   event.preventDefault();
   newAlias.value = "";
   newAliasInputVisible.value = false;
