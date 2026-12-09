@@ -123,12 +123,13 @@ class ToolResultConverterTest {
             "SELECT 1", List.of(), List.of());
         com.dati.mcp.server.pojo.MetricExecution metricExecution = new com.dati.mcp.server.pojo.MetricExecution(
             new com.dati.mcp.server.pojo.MetricExecution.MetricInfo(
-                "metric-1", "subject-1", "quality_daily_fpy", "Quality", null,
+                "metric-1", "subject-1", "quality_daily_fpy", "Quality", "First-pass rate", null,
                 null, null, null, List.of(), 1),
             Map.of(), List.of(), execution);
         McpSchema.CallToolResult metricResult = converter.toResult(metricExecution);
         String metricText = ((McpSchema.TextContent) metricResult.content().getFirst()).text();
         assertTrue(metricText.contains("\"type\":\"METRIC_EXECUTION\""));
         assertTrue(metricText.contains("\"execution\""));
+        assertTrue(metricText.contains("\"description\":\"First-pass rate\""));
     }
 }
