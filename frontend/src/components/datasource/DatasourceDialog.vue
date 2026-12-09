@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { ref, computed, onScopeDispose, watch } from "vue";
 import { ElMessage } from "element-plus";
+import { useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import type { DatasourceVO, DataSourcePayload } from "~/api/datasource";
 import { addDataSource, updateDataSource, testConnection } from "~/api/datasource";
 import { normalizeError, resolveErrorMessage } from "~/api/error";
+import { datasourceKeys, workbenchKeys } from "~/api/query-keys";
 import { toDatasourcePayload } from "./payload";
 
 // i18n
 const { t } = useI18n();
+const queryClient = useQueryClient();
 
 // Props & Emits
 interface Props {
@@ -18,7 +21,6 @@ interface Props {
 
 interface Emits {
   (e: "update:modelValue", value: boolean): void;
-  (e: "success"): void;
 }
 
 const props = defineProps<Props>();
@@ -26,7 +28,9 @@ const emit = defineEmits<Emits>();
 
 // 响应式数据
 const formRef = ref();
-const submitting = ref(false);
+const dialogRevision = ref(0);
+const pendingSaves = ref<{ revision: number; sourceId?: string }[]>([]);
+let disposed = false;
 const testing = ref(false);
 const verified = ref(false);
 let probe: AbortController | undefined;
@@ -37,7 +41,10 @@ function cancelProbe() {
   testing.value = false;
 }
 
-onScopeDispose(cancelProbe);
+onScopeDispose(() => {
+  disposed = true;
+  cancelProbe();
+});
 /** 最近一次测试连接/保存失败的原因，常驻在弹窗内，避免 toast 一闪而过。 */
 const errorMessage = ref("");
 
@@ -58,6 +65,15 @@ const visible = computed({
 });
 
 const isEdit = computed(() => !!props.datasource);
+const submitting = computed(() => {
+  const source = props.datasource?.id;
+  return pendingSaves.value.some(
+    ({ revision, sourceId }) =>
+      revision === dialogRevision.value || (source !== undefined && source === sourceId),
+  );
+});
+
+watch([visible, () => props.datasource], () => dialogRevision.value++, { flush: "sync" });
 
 const showError = (error: unknown, fallback: string) => {
   errorMessage.value = resolveErrorMessage(normalizeError(error), fallback);
@@ -145,32 +161,39 @@ async function handleTestConnection() {
   }
 }
 
-// 提交表单
-const handleSubmit = async () => {
+async function handleSubmit() {
+  if (!visible.value || submitting.value) return;
   cancelProbe();
-  const valid = await formRef.value?.validate?.();
-  if (!valid) return;
+  const revision = dialogRevision.value;
+  const sourceId = props.datasource?.id;
+  const ownsDialog = () => !disposed && dialogRevision.value === revision && visible.value;
+  pendingSaves.value = [...pendingSaves.value, { revision, sourceId }];
+  errorMessage.value = "";
 
   try {
-    submitting.value = true;
-    errorMessage.value = "";
-    const payload = toDatasourcePayload(formData.value, isEdit.value);
+    const valid = await formRef.value?.validate?.();
+    if (!valid || !ownsDialog()) return;
+    const payload = toDatasourcePayload(formData.value, sourceId !== undefined);
 
-    if (isEdit.value) {
-      await updateDataSource(props.datasource!.id, payload);
-    } else {
-      await addDataSource(payload);
+    // A submitted mutation may commit after the view closes; only UI ownership is revoked.
+    const saved =
+      sourceId !== undefined
+        ? await updateDataSource(sourceId, payload)
+        : await addDataSource(payload);
+    void queryClient.invalidateQueries({ queryKey: datasourceKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: datasourceKeys.detail(sourceId ?? saved.id) });
+    void queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
+
+    if (ownsDialog()) {
+      ElMessage.success(t("common.saveSuccess"));
+      visible.value = false;
     }
-
-    ElMessage.success(t("common.saveSuccess"));
-    emit("success");
   } catch (error) {
-    console.error("Failed to submit:", error);
-    showError(error, t("common.operationFailed"));
+    if (ownsDialog()) showError(error, t("common.operationFailed"));
   } finally {
-    submitting.value = false;
+    pendingSaves.value = pendingSaves.value.filter((save) => save.revision !== revision);
   }
-};
+}
 
 // 取消
 const handleCancel = () => {
@@ -193,7 +216,7 @@ const handleCancel = () => {
       {{ t("datasource.testSuccess") }}
     </p>
 
-    <DatasourceForm ref="formRef" v-model="formData" :is-edit="isEdit" />
+    <DatasourceForm ref="formRef" v-model="formData" :is-edit="isEdit" :disabled="submitting" />
 
     <template #footer>
       <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>

@@ -135,12 +135,6 @@ const handleDelete = async (datasource: DatasourceVO) => {
     }
   }
 };
-
-const handleDialogSuccess = () => {
-  dialogVisible.value = false;
-  invalidateDatasourceLists();
-  invalidateWorkbench();
-};
 </script>
 
 <template>
@@ -189,11 +183,7 @@ const handleDialogSuccess = () => {
       />
     </DataTableShell>
 
-    <DatasourceDialog
-      v-model="dialogVisible"
-      :datasource="currentDatasource"
-      @success="handleDialogSuccess"
-    />
+    <DatasourceDialog v-model="dialogVisible" :datasource="currentDatasource" />
 
     <AuthDialog
       v-model:visible="authDialogVisible"
