@@ -1930,6 +1930,8 @@ export default {
       retryLogs: "重新加载调用明细",
       logsFilterHint: "请修改工具名称或状态筛选，查看其他外部调用。",
       logsEmptyHint: "近 15 天暂无外部客户端调用记录。",
+      statsLoadError: "调用统计加载失败",
+      retryStats: "重试统计",
       emptyStats: "暂无统计数据",
       refresh: "刷新",
       chartData: "查看图表数据",

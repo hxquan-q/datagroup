@@ -2023,6 +2023,8 @@ export default {
       retryLogs: "Retry loading invocation logs",
       logsFilterHint: "Change the tool name or status to see other external calls.",
       logsEmptyHint: "No external client calls were recorded in the last 15 days.",
+      statsLoadError: "Could not load usage statistics",
+      retryStats: "Retry statistics",
       emptyStats: "No usage statistics available",
       refresh: "Refresh",
       chartData: "View chart data",
