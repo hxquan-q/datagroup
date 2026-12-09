@@ -101,8 +101,12 @@ const blockedMessage = computed(() => {
 
 <template>
   <WorkSurface density="compact" :title="t('mcpService.accessConfig.title')">
-    <template v-if="serviceRead === 'loaded' && connection.state === 'ready'" #actions>
+    <template v-if="serviceRead === 'loaded' && service?.status === 'PUBLISHED'" #actions>
+      <RouterLink :to="{ path: '/chat', query: { service: service.id } }" class="surface-link">
+        {{ t("assistantChat.askWithService") }}
+      </RouterLink>
       <RouterLink
+        v-if="connection.state === 'ready'"
         to="/settings/api-keys"
         class="surface-link"
         target="_blank"

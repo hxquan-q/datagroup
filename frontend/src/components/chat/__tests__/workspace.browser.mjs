@@ -26,6 +26,7 @@ async function workspace(
     services = [{ id: "sales", name: "Sales service" }],
     sessionDetail,
     sessionList,
+    serviceLink,
     readOnly = false,
   } = {},
 ) {
@@ -118,16 +119,96 @@ async function workspace(
         return route.fulfill({ status: 404, json: {} });
     }
   });
-  await page.goto(new URL(sessionDetail ? "/chat?c=qa-session" : "/chat", origin).href, {
-    waitUntil: "domcontentloaded",
-  });
-  await page
-    .getByRole("button", {
-      name: locale === "zh" ? zh.assistantChat.requestOptions : "Request options",
-    })
-    .waitFor();
+  await page.goto(
+    new URL(
+      sessionDetail ? "/chat?c=qa-session" : serviceLink ? "/chat?service=" + serviceLink : "/chat",
+      origin,
+    ).href,
+    {
+      waitUntil: "domcontentloaded",
+    },
+  );
+  if (!serviceLink)
+    await page
+      .getByRole("button", {
+        name: locale === "zh" ? zh.assistantChat.requestOptions : "Request options",
+      })
+      .waitFor();
   return { page, requests, errors, blockedWrites };
 }
+
+test("a published service link scopes the first request without submitting automatically", async (t) => {
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    { serviceLink: "sales" },
+  );
+  await page.getByRole("button", { name: /Request options.*Service: Sales service/ }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("service"), "sales");
+  await page.reload();
+  await page.getByRole("button", { name: /Request options.*Service: Sales service/ }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, "ask-linked-service.png") });
+  assert.deepEqual(requests, []);
+  await page.locator('textarea[name="message"]').fill("Compare sales.");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.deepEqual(requests[0].context, { mcp_service_id: "sales" });
+  await page.route("**/v1/assistant/sessions/qa-session", (route) =>
+    route.request().method() === "DELETE" ? route.fulfill({ status: 204 }) : route.fallback(),
+  );
+  await page.locator(".history-item.is-current").hover();
+  await page.getByRole("button", { name: en.assistantChat.delete, exact: true }).click();
+  await page.locator(".el-message-box__btns button, .ep-message-box__btns button").last().click();
+  await page.waitForURL((url) => url.pathname === "/chat" && !url.search);
+  await page.locator('textarea[name="message"]').fill("Start another question.");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].context, undefined);
+});
+
+test("returning to a service link checks current availability and clears the previous choice on recovery", async (t) => {
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    { serviceLink: "sales" },
+  );
+  const options = page.getByRole("button", { name: /Request options/ });
+  await page.getByRole("button", { name: /Service: Sales service/ }).waitFor();
+  await page.getByRole("button", { name: en.assistantChat.newChat, exact: true }).click();
+  await page.waitForURL((url) => !url.search);
+  await options.click();
+  await page.getByRole("button", { name: /^MCP query service/ }).click();
+  await page.getByRole("option", { name: "Sales service" }).click();
+  await page.keyboard.press("Escape");
+  await page.route("**/v1/mcp-services?**", (route) =>
+    route.fulfill({ json: { total: 0, data: [] } }),
+  );
+  await page.goBack();
+  await page.getByText(en.assistantChat.requestedServiceUnavailable).waitFor();
+  await page.getByRole("button", { name: en.assistantChat.continueWithoutService }).click();
+  await page.locator('textarea[name="message"]').fill("What can I ask?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.equal(requests[0].context, undefined);
+});
+
+test("an unavailable linked service requires an explicit choice to continue", async (t) => {
+  const { page, requests } = await workspace(
+    t,
+    { width: 390, height: 844 },
+    { dark: true, serviceLink: "unpublished" },
+  );
+  await page.getByText(en.assistantChat.requestedServiceUnavailable).waitFor();
+  assert.equal(await page.locator('textarea[name="message"]').count(), 0);
+  await page.getByRole("button", { name: en.assistantChat.continueWithoutService }).click();
+  await page.locator('textarea[name="message"]').waitFor();
+  assert.equal(new URL(page.url()).search, "");
+  await page.locator('textarea[name="message"]').fill("Which services are available?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.equal(requests[0].context, undefined);
+});
 
 test("first question is editable; applied options reach the streamed request and the composer docks", async (t) => {
   const { page, requests, errors } = await workspace(t, { width: 1366, height: 768 });

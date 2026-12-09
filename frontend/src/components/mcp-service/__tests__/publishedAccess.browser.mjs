@@ -154,6 +154,8 @@ for (const mobile of [false, true]) {
           mobile ? "published-access-mobile.png" : "published-access-desktop.png",
         ),
       });
+    const ask = page.getByRole("link", { name: (mobile ? zh : en).assistantChat.askWithService });
+    assert.equal(await ask.getAttribute("href"), "/chat?service=qa-service");
     await input.fill("http://remote.example.test");
     await page.getByText(labels.verifyHttpHint, { exact: true }).waitFor();
     await download.waitFor();
@@ -221,6 +223,12 @@ for (const mobile of [false, true]) {
       assert.equal(
         await page.getByRole("link", { name: labels.manageApiKeys }).count(),
         statesBefore ? 1 : 0,
+      );
+      assert.equal(
+        await page
+          .getByRole("link", { name: (mobile ? zh : en).assistantChat.askWithService })
+          .count(),
+        0,
       );
       if (status === "DRAFT" && !statesBefore) {
         const link = page.getByRole("link", { name: labels.viewReleases });
@@ -297,6 +305,14 @@ test(
       query: "?q=manufacturing&status=PUBLISHED&page=3&manage=1",
       serviceResponses: [{ status: 403 }],
     });
+    await page.route("**/v1/mcp-services?**", (route) =>
+      route.fulfill({
+        json: {
+          total: 21,
+          data: [{ id: "last", code: "last", name: "Manufacturing", status: "PUBLISHED" }],
+        },
+      }),
+    );
     await page.getByText(labels.inaccessible, { exact: true }).waitFor();
     assert.equal(await page.getByRole("button", { name: labels.retryDetails }).count(), 0);
     assert.equal(await page.getByRole("link", { name: labels.manageApiKeys }).count(), 0);
