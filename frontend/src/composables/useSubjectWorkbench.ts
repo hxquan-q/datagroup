@@ -139,15 +139,20 @@ export function useSubjectDetail(subjectId: MaybeRefOrGetter<string>) {
   const id = subjectIdOf(subjectId);
   return useQuery({
     queryKey: computed(() => subjectKeys.detail(id.value)),
-    queryFn: ({ signal }) => getSubject(id.value, signal),
+    queryFn: ({ signal, queryKey: [, subject] }) => getSubject(subject, signal),
+    meta: { inlineError: true },
   });
 }
 
 /** Reuse the EDIT-gated probe for controls. The mutation still checks authorization. */
-export function useSubjectEditAccess(subjectId: MaybeRefOrGetter<string>) {
+export function useSubjectEditAccess(
+  subjectId: MaybeRefOrGetter<string>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   const id = subjectIdOf(subjectId);
   const query = useQuery({
     queryKey: computed(() => subjectKeys.tableAccess(id.value)),
+    enabled: computed(() => toValue(enabled)),
     queryFn: async ({ signal, queryKey: [, subject] }) => {
       try {
         return (await canManageSubject(subject, signal)) ? "editor" : "unknown";
@@ -160,7 +165,11 @@ export function useSubjectEditAccess(subjectId: MaybeRefOrGetter<string>) {
     staleTime: 0,
   });
   const editable = computed(
-    () => query.data.value === "editor" && !query.isFetching.value && !query.isError.value,
+    () =>
+      toValue(enabled) &&
+      query.data.value === "editor" &&
+      !query.isFetching.value &&
+      !query.isError.value,
   );
   return { query, editable };
 }
@@ -181,18 +190,26 @@ export async function loadSubjectCounts(subjectId: string, signal?: AbortSignal)
   };
 }
 
-export function useSubjectCounts(subjectId: MaybeRefOrGetter<string>) {
+export function useSubjectCounts(
+  subjectId: MaybeRefOrGetter<string>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   const id = subjectIdOf(subjectId);
   return useQuery({
     queryKey: computed(() => subjectKeys.counts(id.value)),
+    enabled: computed(() => toValue(enabled)),
     queryFn: ({ signal }) => loadSubjectCounts(id.value, signal),
   });
 }
 
-export function useSubjectValidations(subjectId: MaybeRefOrGetter<string>) {
+export function useSubjectValidations(
+  subjectId: MaybeRefOrGetter<string>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   const id = subjectIdOf(subjectId);
   return useQuery({
     queryKey: computed(() => subjectKeys.validations(id.value)),
+    enabled: computed(() => toValue(enabled)),
     queryFn: ({ signal }) => allPages((page) => listValidationCases(id.value, page, 100, signal)),
   });
 }
@@ -225,10 +242,14 @@ export function useSubjectMetric(
   });
 }
 
-export function useSubjectServices(subjectId: MaybeRefOrGetter<string>) {
+export function useSubjectServices(
+  subjectId: MaybeRefOrGetter<string>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   const id = subjectIdOf(subjectId);
   return useQuery({
     queryKey: computed(() => subjectKeys.services(id.value)),
+    enabled: computed(() => toValue(enabled)),
     queryFn: ({ signal }) => loadSubjectServices(id.value, signal),
   });
 }

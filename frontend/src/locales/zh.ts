@@ -412,6 +412,16 @@ export default {
       release: "发布与设置",
     },
     sectionsLabel: "主题导航",
+    detail: {
+      title: "主题工作区",
+      loading: "正在加载主题工作区",
+      unavailable: "主题不可用",
+      unavailableHint: "主题可能已被移除，或你没有查看权限。",
+      failed: "无法加载主题",
+      failedHint: "重试以打开当前栏目，或返回主题列表。",
+      retry: "重新加载",
+      back: "返回主题列表",
+    },
     overview: {
       viewAll: "查看全部",
       validationEnabled: "启用样例",

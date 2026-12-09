@@ -8,6 +8,7 @@ const props = defineProps<{
   breadcrumbs: DetailBreadcrumbItem[];
   title?: string;
   description?: string;
+  focusableTitle?: boolean;
 }>();
 
 const headerBreadcrumbs = inject(workspaceBreadcrumbs);
@@ -26,7 +27,7 @@ onBeforeUnmount(() => {
       <WorkspaceBreadcrumbs class="detail-shell-breadcrumb" :items="breadcrumbs" />
 
       <div v-if="title || $slots.badges" class="detail-shell-title-row">
-        <h1 v-if="title">{{ title }}</h1>
+        <h1 v-if="title" :tabindex="focusableTitle ? -1 : undefined">{{ title }}</h1>
         <slot name="badges" />
       </div>
 

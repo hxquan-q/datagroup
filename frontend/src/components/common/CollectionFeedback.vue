@@ -9,13 +9,18 @@ import {
   EmptyTitle,
 } from "~/components/ui/empty";
 
-defineProps<{ kind: "empty" | "filtered" | "error"; title: string; description: string }>();
+defineProps<{
+  kind: "empty" | "filtered" | "error";
+  title: string;
+  description: string;
+  announce?: boolean;
+}>();
 const icons = { empty: PackageOpen, filtered: SearchX, error: CircleAlert };
 </script>
 
 <template>
   <Empty class="collection-feedback">
-    <EmptyHeader>
+    <EmptyHeader :role="announce ? 'alert' : undefined">
       <EmptyMedia>
         <component
           :is="icons[kind]"
