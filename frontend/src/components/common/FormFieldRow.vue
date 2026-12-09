@@ -50,7 +50,7 @@ const describedBy = computed(
   grid-template-columns: minmax(0, 1fr);
   gap: 6px 16px;
   align-items: start;
-  padding-block: 12px;
+  padding-block: var(--form-field-row-spacing, 12px);
 }
 
 .form-field-row + .form-field-row {
@@ -87,7 +87,7 @@ const describedBy = computed(
 
 @container form-fields (width >= 32rem) {
   .form-field-row {
-    grid-template-columns: minmax(7rem, 9rem) minmax(0, 1fr);
+    grid-template-columns: minmax(7rem, var(--form-field-label-inline-size, 9rem)) minmax(0, 1fr);
   }
 
   .form-field-row-label {

@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from "element-plus";
+import {
+  ElMessage,
+  ElMessageBox,
+  type FormInstance,
+  type FormRules,
+  type InputNumberInstance,
+} from "element-plus";
 import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { onBeforeRouteLeave } from "vue-router";
@@ -11,6 +17,8 @@ import {
 } from "~/api/assistantChat";
 import { useAssistantSettingsMessages } from "~/components/settings/assistant/assistantSettingsMessages";
 import { useAssistantConfiguration } from "~/components/settings/assistant/useAssistantConfiguration";
+import FormFieldRows from "~/components/common/FormFieldRows.vue";
+import { Switch } from "~/components/ui/switch";
 import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyContent from "~/components/ui/empty/EmptyContent.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
@@ -28,14 +36,8 @@ const settingsT = useAssistantSettingsMessages();
 const { useResource, refreshConfiguration, report } = useAssistantConfiguration();
 
 const activeScope = ref<AssistantBehaviorScope>("chat");
-const scopeModel = computed<string>({
-  get: () => activeScope.value,
-  set: (value) => {
-    if (value === "chat" || value === "platform") {
-      void switchScope(value);
-    }
-  },
-});
+const scopeModel = ref<AssistantBehaviorScope>("chat");
+const switchingScope = ref(false);
 const chatQuery = useResource("settings-chat", () => getAssistantSettings("chat"));
 const platformQuery = useResource("settings-platform", () => getAssistantSettings("platform"));
 
@@ -45,6 +47,7 @@ const isPending = computed(() => currentQuery.value.isPending.value);
 const isError = computed(() => currentQuery.value.isError.value);
 
 const formRef = useTemplateRef<FormInstance>("behavior-form");
+const timeoutInput = useTemplateRef<InputNumberInstance>("timeout-input");
 const saved = shallowRef<BehaviorForm>();
 const form = ref<BehaviorForm>();
 const saving = ref(false);
@@ -66,25 +69,41 @@ const dirty = computed(() => {
   );
 });
 
-async function switchScope(next: AssistantBehaviorScope) {
-  if (next === activeScope.value || saving.value) return;
-  if (dirty.value) {
-    try {
-      await ElMessageBox.confirm(t("common.discardChanges"), t("common.unsavedChanges"), {
-        type: "warning",
-        confirmButtonText: t("common.discard"),
-        cancelButtonText: t("common.cancel"),
-      });
-    } catch {
-      return;
-    }
+async function switchScope(next: string | number | boolean | undefined) {
+  if (
+    (next !== "chat" && next !== "platform") ||
+    next === activeScope.value ||
+    saving.value ||
+    switchingScope.value
+  ) {
+    scopeModel.value = activeScope.value;
+    return;
   }
-  activeScope.value = next;
-  const record = next === "platform" ? platformQuery.data.value : chatQuery.data.value;
-  if (record) setForm(record);
-  else {
-    saved.value = undefined;
-    form.value = undefined;
+  switchingScope.value = true;
+  try {
+    if (dirty.value) {
+      try {
+        await ElMessageBox.confirm(t("common.discardChanges"), t("common.unsavedChanges"), {
+          type: "warning",
+          confirmButtonText: t("common.discard"),
+          cancelButtonText: t("common.cancel"),
+        });
+      } catch {
+        return;
+      }
+    }
+
+    activeScope.value = next;
+    const record = next === "platform" ? platformQuery.data.value : chatQuery.data.value;
+    if (record) setForm(record);
+    else {
+      saved.value = undefined;
+      form.value = undefined;
+    }
+  } finally {
+    // Let the real Element Plus radio model restore the checked state after cancel.
+    scopeModel.value = activeScope.value;
+    switchingScope.value = false;
   }
 }
 
@@ -121,7 +140,10 @@ watch(
 
 async function saveBehavior() {
   if (!dirty.value || saving.value || !form.value) return;
-  if (!(await formRef.value?.validate().catch(() => false))) return;
+  if (!(await formRef.value?.validate().catch(() => false))) {
+    timeoutInput.value?.focus();
+    return;
+  }
   const current = { ...form.value };
   const scope = activeScope.value;
   saving.value = true;
@@ -169,7 +191,9 @@ async function saveBehavior() {
         <el-radio-group
           v-model="scopeModel"
           size="small"
+          :disabled="saving"
           :aria-label="t('assistantSettings.tab_behavior')"
+          @change="switchScope"
         >
           <el-radio-button value="chat">{{ settingsT("scopeChat") }}</el-radio-button>
           <el-radio-button value="platform">{{ settingsT("scopePlatform") }}</el-radio-button>
@@ -180,79 +204,81 @@ async function saveBehavior() {
         ref="behavior-form"
         :model="form"
         :rules="rules"
-        class="flex max-w-[760px] flex-col gap-4"
+        class="w-full max-w-[760px]"
         label-position="top"
         :disabled="saving"
         @submit.prevent="saveBehavior"
       >
-        <el-form-item
-          class="!mb-0"
-          :label="t('assistantSettings.systemPrompt')"
-          prop="systemPrompt"
-        >
-          <el-input
-            v-model="form.systemPrompt"
-            type="textarea"
-            :rows="5"
-            :placeholder="t('assistantSettings.systemPromptPlaceholder')"
-          />
-        </el-form-item>
-        <el-form-item class="!mb-0" :label="t('assistantSettings.timeout')" prop="timeout">
-          <el-input-number
-            v-model="form.timeout"
-            v-bind="timeout"
-            class="!w-full"
-            controls-position="right"
-          />
-        </el-form-item>
-
-        <div
-          class="divide-y divide-[var(--ep-border-color-lighter)] border-y border-[var(--ep-border-color-lighter)]"
-        >
-          <div
-            v-if="activeScope === 'chat'"
-            class="flex min-w-0 items-center justify-between gap-4 py-3"
+        <FormFieldRows v-slot="{ formItemProps }" element-plus>
+          <el-form-item
+            v-bind="formItemProps"
+            :label="t('assistantSettings.systemPrompt')"
+            prop="systemPrompt"
           >
-            <div>
-              <label for="assistant-commands-enabled" class="block text-sm font-medium">{{
-                settingsT("commands")
-              }}</label>
-              <p
-                id="assistant-commands-help"
-                class="m-0 mt-0.5 text-body leading-snug text-[var(--ep-text-color-secondary)]"
-              >
+            <el-input
+              v-model="form.systemPrompt"
+              type="textarea"
+              :rows="5"
+              :placeholder="t('assistantSettings.systemPromptPlaceholder')"
+            />
+          </el-form-item>
+
+          <el-form-item
+            v-bind="formItemProps"
+            :label="t('assistantSettings.timeout')"
+            prop="timeout"
+            aria-live="polite"
+          >
+            <el-input-number
+              ref="timeout-input"
+              v-model="form.timeout"
+              v-bind="timeout"
+              class="!w-full !max-w-48"
+              controls-position="right"
+            />
+          </el-form-item>
+
+          <el-form-item
+            v-if="activeScope === 'chat'"
+            v-bind="formItemProps"
+            :label="settingsT('commands')"
+            for="assistant-commands-enabled"
+          >
+            <div class="behavior-option">
+              <Switch
+                id="assistant-commands-enabled"
+                v-model="form.commands"
+                :disabled="saving"
+                :aria-label="settingsT('commands')"
+                aria-describedby="assistant-commands-help"
+              />
+              <p id="assistant-commands-help" class="behavior-hint">
                 {{ settingsT("commandsHelp") }}
               </p>
             </div>
-            <el-switch
-              id="assistant-commands-enabled"
-              v-model="form.commands"
-              aria-describedby="assistant-commands-help"
-              class="shrink-0"
-            />
-          </div>
-          <div class="flex min-w-0 items-center justify-between gap-4 py-3">
-            <div>
-              <label for="assistant-mcp-enabled" class="block text-sm font-medium">{{
-                settingsT("governedMcp")
-              }}</label>
-              <p
-                id="assistant-mcp-help"
-                class="m-0 mt-0.5 text-body leading-snug text-[var(--ep-text-color-secondary)]"
-              >
+          </el-form-item>
+
+          <el-form-item
+            v-bind="formItemProps"
+            :label="settingsT('governedMcp')"
+            for="assistant-mcp-enabled"
+          >
+            <div class="behavior-option">
+              <Switch
+                id="assistant-mcp-enabled"
+                v-model="form.mcp"
+                :disabled="saving"
+                :aria-label="settingsT('governedMcp')"
+                aria-describedby="assistant-mcp-help"
+              />
+              <p id="assistant-mcp-help" class="behavior-hint">
                 {{ settingsT("governedMcpHelp") }}
               </p>
             </div>
-            <el-switch
-              id="assistant-mcp-enabled"
-              v-model="form.mcp"
-              aria-describedby="assistant-mcp-help"
-              class="shrink-0"
-            />
-          </div>
-        </div>
+          </el-form-item>
+        </FormFieldRows>
 
-        <FormActionBar class="!mt-0" :dirty="dirty">
+        <FormActionBar :dirty="dirty">
           <el-button type="primary" native-type="submit" :disabled="!dirty" :loading="saving">{{
             t("common.save")
           }}</el-button>
@@ -261,3 +287,19 @@ async function saveBehavior() {
     </PageSection>
   </div>
 </template>
+
+<style scoped>
+.behavior-option {
+  display: grid;
+  min-inline-size: 0;
+  justify-items: start;
+  gap: 4px;
+}
+
+.behavior-hint {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 1.4;
+}
+</style>

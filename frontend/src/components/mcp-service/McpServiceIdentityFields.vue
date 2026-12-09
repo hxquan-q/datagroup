@@ -2,6 +2,7 @@
 import { useId, useTemplateRef } from "vue";
 import type { InputInstance } from "element-plus";
 import { useI18n } from "vue-i18n";
+import FormFieldRows from "~/components/common/FormFieldRows.vue";
 
 defineProps<{ includeCode?: boolean; disabled?: boolean; compact?: boolean }>();
 const code = defineModel<string | undefined>("code");
@@ -14,9 +15,15 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
 </script>
 
 <template>
-  <div class="identity-fields" :class="{ 'identity-fields--compact': compact }">
+  <FormFieldRows
+    v-slot="{ formItemProps }"
+    class="identity-fields"
+    :class="{ 'identity-fields--compact': compact }"
+    :element-plus="compact"
+  >
     <el-form-item
       v-if="includeCode"
+      v-bind="formItemProps"
       :label="t('mcpService.serviceCode')"
       prop="code"
       :for="id + '-code'"
@@ -34,7 +41,7 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
         {{ t("mcpService.configuration.codeHint") }}
       </p>
     </el-form-item>
-    <el-form-item :label="t('common.name')" prop="name" :for="id + '-name'">
+    <el-form-item v-bind="formItemProps" :label="t('common.name')" prop="name" :for="id + '-name'">
       <el-input
         :id="id + '-name'"
         ref="name-input"
@@ -46,7 +53,12 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
         show-word-limit
       />
     </el-form-item>
-    <el-form-item :label="t('common.description')" prop="description" :for="id + '-description'">
+    <el-form-item
+      v-bind="formItemProps"
+      :label="t('common.description')"
+      prop="description"
+      :for="id + '-description'"
+    >
       <el-input
         :id="id + '-description'"
         v-model="description"
@@ -59,7 +71,7 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
         show-word-limit
       />
     </el-form-item>
-  </div>
+  </FormFieldRows>
 </template>
 
 <style scoped>
@@ -71,7 +83,7 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
 }
 
 .identity-fields--compact {
-  gap: 12px;
+  display: block;
 }
 
 .identity-fields :deep(.ep-form-item) {
