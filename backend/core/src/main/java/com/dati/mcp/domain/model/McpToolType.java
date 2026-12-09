@@ -56,7 +56,8 @@ public enum McpToolType {
             + "Pass an explicit half-open window [start_time, end_time) in arguments when using time_grain. "
             + "In the result, metric.grain describes the metric definition; time_grain is the applied calendar bucket "
             + "or null when the query does not apply one. Use execution.results[].columns for the database's actual column labels. "
-            + "When present, applied_defaults lists published parameter defaults bound by this query.",
+            + "When present, applied_defaults lists published optional defaults bound by this query. "
+            + "Send required user inputs explicitly even if inspect_metric shows a suggested default.",
         QueryMetricArgs.class,
         "{\"readOnlyHint\":true}",
         true
@@ -82,7 +83,8 @@ public enum McpToolType {
         "Inspect Metric",
         "Inspect a published governed metric before querying: measure expression, fact table, allowed dimensions with table/column mappings, time field, confirmed join paths, parameters, and a copyable query_metric example. "
             + "For structured metrics, groupable_dimensions lists grouping choices without time buckets. When time_grain is set, bucket_start is reserved. "
-            + "Grouping names that differ only by case may be used individually, not together. Use filterable_fields for filters in arguments.",
+            + "Grouping names that differ only by case may be used individually, not together. Use filterable_fields for filters in arguments. "
+            + "A default listed for required user input is a suggestion to send explicitly, not a server-filled value.",
         InspectMetricArgs.class,
         "{\"readOnlyHint\":true}",
         true
