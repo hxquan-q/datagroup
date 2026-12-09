@@ -34,14 +34,15 @@ class PlaygroundControllerTest {
     @Test
     @DisplayName("POST chat - returns reply and tool trace")
     void chat_shouldReturnReply() throws Exception {
-        when(playgroundChatService.chat(eq("svc-1"), anyList(), eq("hi")))
+        when(playgroundChatService.chat(eq("svc-1"), anyList(), eq("hi"), eq("model-1"), eq("high"), any(), any()))
             .thenReturn(new PlaygroundChatService.PlaygroundResult("answer", List.of(
                 new PlaygroundChatService.ToolTrace("search_metadata", java.util.Map.of("keyword", "a"), true, "{}"))));
 
         mockMvc.perform(post("/v1/mcp-services/svc-1/playground/chat")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                            {"message": "hi", "history": [{"role": "user", "content": "earlier"}]}
+                            {"message": "hi", "model_id": "model-1", "reasoning_effort": "high",
+                             "history": [{"role": "user", "content": "earlier"}]}
                             """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reply").value("answer"))

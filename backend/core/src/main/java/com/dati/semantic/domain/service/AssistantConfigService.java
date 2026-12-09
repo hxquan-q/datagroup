@@ -40,6 +40,10 @@ public class AssistantConfigService {
 
     public record EffectiveConfig(String baseUrl, String apiKey, String model, String source) {
         public boolean usable() {
+            return usable(baseUrl, apiKey, model);
+        }
+
+        public static boolean usable(String baseUrl, String apiKey, String model) {
             if (baseUrl == null || baseUrl.isBlank() || model == null || model.isBlank()) {
                 return false;
             }
@@ -123,21 +127,6 @@ public class AssistantConfigService {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "reasoning_effort");
         }
         return new ChatModel(selected, requestedEffort != null ? requestedEffort : defaultEffort(model));
-    }
-
-    /**
-     * Reasoning effort for one playground turn: the requested value when given,
-     * otherwise the default of the model the playground would use.
-     */
-    public AssistantReasoningEffort playgroundEffort(String modelId, String requestedEffort) {
-        if (requestedEffort != null && !requestedEffort.isBlank()) {
-            return AssistantReasoningEffort.valueOf(requestedEffort);
-        }
-        var model = modelId == null || modelId.isBlank() ? defaultModel() : modelDAO.findById(modelId).orElse(null);
-        if (model == null || Boolean.TRUE.equals(model.getDeleted()) || !Boolean.TRUE.equals(model.getEnabled())) {
-            return null;
-        }
-        return defaultEffort(model);
     }
 
     private AssistantModelPO defaultModel() {

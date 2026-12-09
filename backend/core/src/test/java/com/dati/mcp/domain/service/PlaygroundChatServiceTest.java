@@ -17,7 +17,6 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantReasoningEffort;
-import com.dati.semantic.domain.service.AssistantConfigService;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -47,7 +46,6 @@ class PlaygroundChatServiceTest {
     private final ToolParameterBinder parameterBinder = mock(ToolParameterBinder.class);
     private final ToolExecutor toolExecutor = mock(ToolExecutor.class);
     private final PermissionService permissionService = mock(PermissionService.class);
-    private final AssistantConfigService assistantConfigService = mock(AssistantConfigService.class);
 
     private PublishedToolDispatcher dispatcher;
     private PlaygroundChatService service;
@@ -58,8 +56,8 @@ class PlaygroundChatServiceTest {
     void setUp() {
         when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
         dispatcher = new PublishedToolDispatcher(snapshotToolResolver, parameterBinder, List.of(toolExecutor));
-        service = new PlaygroundChatService(llmClient, clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
-            dispatcher, permissionService, assistantConfigService, new com.dati.mcp.audit.McpAuditTrail(null, 30),
+        service = new PlaygroundChatService(clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
+            dispatcher, permissionService, new com.dati.mcp.audit.McpAuditTrail(null, 30),
             instructions);
 
         servicePO = TestFixtures.createTestMcpServicePO();
@@ -68,7 +66,7 @@ class PlaygroundChatServiceTest {
         content = TestFixtures.createTestSnapshotContent();
 
         when(llmClient.configured()).thenReturn(true);
-        lenient().when(clientFactory.create(any())).thenReturn(llmClient);
+        when(clientFactory.create(any(), any())).thenReturn(new PlaygroundLlmClientFactory.Selection(llmClient, null));
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(servicePO));
         when(snapshots.get(TestFixtures.TEST_MCP_SERVICE_ID, "snap-1")).thenReturn(content);
         when(toolDefinitionConverter.convert(any())).thenReturn(List.of(
@@ -110,7 +108,7 @@ class PlaygroundChatServiceTest {
     @Test
     @DisplayName("chat: applies the resolved reasoning effort to the model call")
     void chat_usesResolvedReasoningEffort() {
-        when(assistantConfigService.playgroundEffort("model-1", null)).thenReturn(AssistantReasoningEffort.high);
+        when(clientFactory.create("model-1", null)).thenReturn(new PlaygroundLlmClientFactory.Selection(llmClient, AssistantReasoningEffort.high));
         when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), eq("high")))
             .thenReturn(new LlmChatClient.ChatOutcome("ok", List.of()));
 

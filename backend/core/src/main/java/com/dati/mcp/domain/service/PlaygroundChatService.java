@@ -13,8 +13,6 @@ import com.dati.mcp.server.converter.ToolDefinitionConverter;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.semantic.domain.model.AssistantReasoningEffort;
-import com.dati.semantic.domain.service.AssistantConfigService;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -48,36 +46,30 @@ public class PlaygroundChatService {
     public record PlaygroundResult(String reply, List<ToolTrace> toolCalls) {
     }
 
-    private final LlmChatClient llmClient;
     private final McpServiceDAO mcpServiceDAO;
     private final McpActiveSnapshotCache snapshots;
     private final ToolDefinitionConverter toolDefinitionConverter;
     private final PublishedToolDispatcher dispatcher;
     private final PermissionService permissionService;
     private final PlaygroundLlmClientFactory clientFactory;
-    private final AssistantConfigService assistantConfigService;
     private final McpAuditTrail audit;
     private final McpServiceInstructions instructions;
 
-    public PlaygroundChatService(LlmChatClient llmClient,
-                                 PlaygroundLlmClientFactory clientFactory,
+    public PlaygroundChatService(PlaygroundLlmClientFactory clientFactory,
                                  McpServiceDAO mcpServiceDAO,
                                  McpActiveSnapshotCache snapshots,
                                  ToolDefinitionConverter toolDefinitionConverter,
                                  PublishedToolDispatcher dispatcher,
                                  PermissionService permissionService,
-                                 AssistantConfigService assistantConfigService,
                                  McpAuditTrail audit,
                                  McpServiceInstructions instructions) {
         this.instructions = instructions;
-        this.llmClient = llmClient;
         this.clientFactory = clientFactory;
         this.mcpServiceDAO = mcpServiceDAO;
         this.snapshots = snapshots;
         this.toolDefinitionConverter = toolDefinitionConverter;
         this.dispatcher = dispatcher;
         this.permissionService = permissionService;
-        this.assistantConfigService = assistantConfigService;
         this.audit = audit;
     }
 
@@ -124,14 +116,13 @@ public class PlaygroundChatService {
                                  java.util.function.Consumer<String> onDelta,
                                  java.util.function.Consumer<String> onReasoning,
                                  BooleanSupplier cancelled) {
-        LlmChatClient resolved = clientFactory == null ? null : clientFactory.create(modelId);
-        LlmChatClient llmClient = resolved != null ? resolved : this.llmClient;
+        McpServicePO service = requirePublishedService(serviceId);
+        var selection = clientFactory.create(modelId, reasoningEffort);
+        LlmChatClient llmClient = selection.client();
         if (!llmClient.configured()) {
             throw new DatiException(ErrorCode.MS_LLM_NOT_CONFIGURED);
         }
-        McpServicePO service = requirePublishedService(serviceId);
-        AssistantReasoningEffort effort = assistantConfigService.playgroundEffort(modelId, reasoningEffort);
-        String effortName = effort == null ? null : effort.name();
+        String effortName = selection.effort() == null ? null : selection.effort().name();
         McpServiceSnapshot.SnapshotContent content = snapshots.get(serviceId, service.getActiveVersionId());
         if (content == null) {
             throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);

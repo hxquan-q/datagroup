@@ -53,10 +53,53 @@ class OpenAiLlmChatClientTest {
     }
 
     @Test
-    @DisplayName("configured: blank API key means not configured")
-    void configured_blankKey_false() {
-        assertThat(new OpenAiLlmChatClient("http://x", "", "m").configured()).isFalse();
+    @DisplayName("Local models accept keyless chat and streaming requests")
+    void keylessChat() throws IOException {
+        startServer();
+        var local = new OpenAiLlmChatClient("http://localhost:" + server.getAddress().getPort() + "/v1", null, "m");
+        assertThat(local.configured()).isTrue();
+        responseJson = "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}";
+        assertThat(local.chat(List.of(), List.of()).content()).isEqualTo("ok");
+        assertThat(lastAuth.get()).isNull();
+        responseJson = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n";
+        assertThat(local.chatStreaming(List.of(), List.of(), piece -> {}).content()).isEqualTo("ok");
+        assertThat(lastAuth.get()).isNull();
+        assertThat(new OpenAiLlmChatClient("https://api.openai.com/v1", "", "m").configured()).isFalse();
         assertThat(new OpenAiLlmChatClient("http://x", "k", "m").configured()).isTrue();
+    }
+
+    @Test
+    void reportsProviderFailuresOnStreamingRequests() throws IOException {
+        var client = startServer();
+        statusToReturn = 429;
+        responseJson = "{\"error\":{\"message\":\"rate limit\"}}";
+        assertThatThrownBy(() -> client.chatStreaming(List.of(), List.of(), piece -> {}))
+            .isInstanceOf(DatiException.class).hasMessageContaining("LLM request failed");
+        statusToReturn = 200;
+        responseJson = "data: {\"error\":{\"message\":\"provider failed\"}}\n\n";
+        assertThatThrownBy(() -> client.chatStreaming(List.of(), List.of(), piece -> {}))
+            .isInstanceOf(DatiException.class).hasMessageContaining("LLM request failed");
+    }
+
+    @Test
+    void acceptsTheFinalContentInAMultilineEventWithAFinishReason() throws IOException {
+        var client = startServer();
+        responseJson = "data: {\"choices\":[\ndata: {\"delta\":{\"content\":\"last\"},\"finish_reason\":\"stop\"}]}\n\n";
+        assertThat(client.chatStreaming(List.of(), List.of(), piece -> {}).content()).isEqualTo("last");
+    }
+
+    @Test
+    void rejectsTruncatedStreamsAndNamedErrorEvents() throws IOException {
+        var client = startServer();
+        for (String body : List.of(
+            "{\"error\":{\"message\":\"failed\"}}",
+            "data: {invalid}\n\ndata: [DONE]\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n",
+            "event: error\ndata: {\"message\":\"failed\"}\n\ndata: [DONE]\n\n")) {
+            responseJson = body;
+            assertThatThrownBy(() -> client.chatStreaming(List.of(), List.of(), piece -> {}))
+                .isInstanceOf(DatiException.class).hasMessageContaining("LLM request failed");
+        }
     }
 
     @Test

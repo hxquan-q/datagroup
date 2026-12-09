@@ -3,10 +3,9 @@ package com.dati.mcp.domain.service;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
+import com.dati.semantic.domain.service.AssistantConfigService.EffectiveConfig;
 import tools.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.URI;
@@ -24,27 +23,33 @@ import java.util.Map;
  * DashScope compatible mode, vLLM, etc.). Wire format: POST {baseUrl}/chat/completions.
  */
 @Slf4j
-@Component
 public class OpenAiLlmChatClient implements LlmChatClient {
 
 
     private final String baseUrl;
     private final String apiKey;
     private final String model;
-    private final HttpClient httpClient;
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
-    public OpenAiLlmChatClient(@Value("${dati.llm.base-url:https://api.openai.com/v1}") String baseUrl,
-                               @Value("${dati.llm.api-key:}") String apiKey,
-                               @Value("${dati.llm.model:gpt-4o-mini}") String model) {
+    public OpenAiLlmChatClient(String baseUrl, String apiKey, String model) {
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         this.apiKey = apiKey;
         this.model = model;
-        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
     @Override
     public boolean configured() {
-        return apiKey != null && !apiKey.isBlank();
+        return EffectiveConfig.usable(baseUrl, apiKey, model);
+    }
+
+    private HttpRequest request(String body, int timeoutSeconds) {
+        var builder = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
+            .timeout(Duration.ofSeconds(timeoutSeconds))
+            .header("Content-Type", "application/json");
+        if (apiKey != null && !apiKey.isBlank()) {
+            builder.header("Authorization", "Bearer " + apiKey);
+        }
+        return builder.POST(HttpRequest.BodyPublishers.ofString(body)).build();
     }
 
     @Override
@@ -65,17 +70,11 @@ public class OpenAiLlmChatClient implements LlmChatClient {
 
         String body = JsonUtils.toJson(payload);
 
-        HttpRequest request = HttpRequest.newBuilder()
-            .uri(URI.create(baseUrl + "/chat/completions"))
-            .timeout(Duration.ofSeconds(60))
-            .header("Content-Type", "application/json")
-            .header("Authorization", "Bearer " + apiKey)
-            .POST(HttpRequest.BodyPublishers.ofString(body))
-            .build();
+        HttpRequest request = request(body, 60);
 
         String responseBody;
         try {
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
                 log.warn("LLM request failed with status {}: {}", response.statusCode(),
                     response.body() == null ? "" : response.body().substring(0, Math.min(300, response.body().length())));
@@ -126,34 +125,32 @@ public class OpenAiLlmChatClient implements LlmChatClient {
                 )
             )).toList());
         }
-        HttpRequest request = HttpRequest.newBuilder()
-            .uri(URI.create(baseUrl + "/chat/completions"))
-            .timeout(Duration.ofSeconds(120))
-            .header("Content-Type", "application/json")
-            .header("Authorization", "Bearer " + apiKey)
-            .POST(HttpRequest.BodyPublishers.ofString(JsonUtils.toJson(payload)))
-            .build();
+        HttpRequest request = request(JsonUtils.toJson(payload), 120);
         StringBuilder content = new StringBuilder();
         Map<Integer, StringBuilder> toolArgBuilders = new HashMap<>();
         Map<Integer, String[]> toolMeta = new HashMap<>();
-        try (java.io.InputStream in = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream()).body();
+        try (java.io.InputStream in = openStream(request);
              java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (!line.startsWith("data:")) {
-                    continue;
-                }
-                String data = line.substring(5).trim();
+            String data;
+            boolean completed = false;
+            while (!completed && (data = nextEvent(reader)) != null) {
                 if ("[DONE]".equals(data)) {
+                    completed = true;
                     break;
                 }
                 JsonNode chunk;
                 try {
                     chunk = JsonUtils.parseJson(data);
                 } catch (RuntimeException e) {
-                    continue;
+                    throw new DatiException(ErrorCode.MS_LLM_REQUEST_FAILED);
                 }
-                JsonNode delta = chunk.path("choices").path(0).path("delta");
+                if (chunk.hasNonNull("error")) {
+                    throw new DatiException(ErrorCode.MS_LLM_REQUEST_FAILED);
+                }
+                JsonNode choice = chunk.path("choices").path(0);
+                JsonNode finish = choice.path("finish_reason");
+                completed = finish.isTextual() && !finish.asText().isBlank();
+                JsonNode delta = choice.path("delta");
                 JsonNode reasoning = delta.path("reasoning_content").isTextual()
                     ? delta.path("reasoning_content") : delta.path("reasoning");
                 if (reasoning.isTextual() && !reasoning.asText().isEmpty()) {
@@ -177,6 +174,9 @@ public class OpenAiLlmChatClient implements LlmChatClient {
                     }
                 }
             }
+            if (!completed) {
+                throw new DatiException(ErrorCode.MS_LLM_REQUEST_FAILED);
+            }
         } catch (IOException e) {
             throw new DatiException(ErrorCode.MS_LLM_REQUEST_FAILED);
         } catch (InterruptedException e) {
@@ -199,6 +199,30 @@ public class OpenAiLlmChatClient implements LlmChatClient {
         }
         String text = content.length() > 0 ? content.toString() : null;
         return new ChatOutcome(text, toolCalls);
+    }
+
+    private java.io.InputStream openStream(HttpRequest request) throws IOException, InterruptedException {
+        var response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        if (response.statusCode() != 200) {
+            response.body().close();
+            throw new DatiException(ErrorCode.MS_LLM_REQUEST_FAILED);
+        }
+        return response.body();
+    }
+
+    private String nextEvent(java.io.BufferedReader reader) throws IOException {
+        var data = new StringBuilder();
+        for (String line; (line = reader.readLine()) != null;) {
+            if (line.isEmpty() && !data.isEmpty()) break;
+            if (line.startsWith("event:") && "error".equals(line.substring(6).trim())) {
+                throw new DatiException(ErrorCode.MS_LLM_REQUEST_FAILED);
+            }
+            if (line.startsWith("data:")) {
+                if (!data.isEmpty()) data.append('\n');
+                data.append(line.substring(5).stripLeading());
+            }
+        }
+        return data.isEmpty() ? null : data.toString().strip();
     }
 
     private ChatOutcome parseOutcome(String responseBody) {
