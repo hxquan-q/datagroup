@@ -6,8 +6,7 @@ import McpReleaseHistory from "~/components/mcp-service/McpReleaseHistory.vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { ChevronRight, RotateCw } from "@lucide/vue";
-import { normalizeError, notifyError } from "~/api/http";
-import { canManageMcpService } from "~/api/permission";
+import { notifyError } from "~/api/http";
 import McpReleasePreflight from "~/components/mcp-service/McpReleasePreflight.vue";
 import {
   getMcpServiceSnapshots,
@@ -22,6 +21,7 @@ import {
   MCP_OVERVIEW_ANCHORS,
   focusMcpOverviewDestination,
 } from "~/components/mcp-service/mcp-overview-destinations";
+import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
 import {
   buildDraftChanges,
   loadServiceReleaseCheck,
@@ -59,23 +59,11 @@ const check = useQuery({
   gcTime: 0,
   meta: { inlineError: true },
 });
-const access = useQuery({
-  queryKey: computed(() => [...mcpReleaseKeys.check(props.serviceId), "edit-access"] as const),
-  queryFn: async ({ signal }) => {
-    try {
-      return await canManageMcpService(props.serviceId, signal);
-    } catch (error) {
-      if (normalizeError(error).status === 403) return false;
-      throw error;
-    }
-  },
-  staleTime: 0,
-  retry: false,
-  meta: { inlineError: true },
-});
-const editable = computed(
-  () => access.data.value === true && !access.isFetching.value && !access.isError.value,
-);
+const { query: access, editable } = useMcpServiceEditAccess(() => props.serviceId);
+
+async function refreshPreflight() {
+  await Promise.all([check.refetch(), access.refetch()]);
+}
 const snapshots = useQuery({
   queryKey: computed(() => mcpReleaseKeys.snapshots(props.serviceId)),
   queryFn: ({ signal }) => getMcpServiceSnapshots(props.serviceId, signal),
@@ -207,7 +195,7 @@ const statusTone = computed<StatusTone>(() =>
       :checking="check.isFetching.value"
       :failed="check.isError.value"
       :active-version="activeVersion"
-      @refresh="check.refetch()"
+      @refresh="refreshPreflight"
     />
     <WorkSurface :title="t('mcpService.release.changesTitle')">
       <template #actions>
@@ -298,6 +286,7 @@ const statusTone = computed<StatusTone>(() =>
       :id="MCP_OVERVIEW_ANCHORS.history"
       :service-id="serviceId"
       :service="service"
+      :editable="editable"
       :snapshots="snapshots.data.value ?? []"
       :loading="snapshots.isPending.value"
       :load-failed="snapshots.isError.value"

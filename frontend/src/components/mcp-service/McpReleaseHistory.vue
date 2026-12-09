@@ -31,6 +31,8 @@ const props = defineProps<{
   loading: boolean;
   loadFailed: boolean;
   publishing: boolean;
+  /** Whether the viewer may restore a version; the backend still enforces it. */
+  editable?: boolean;
 }>();
 const emit = defineEmits<{ restored: []; refreshed: [] }>();
 const { t } = useI18n();
@@ -236,7 +238,7 @@ async function restore() {
             </div>
           </div>
           <Button
-            v-if="!isActive(snapshot)"
+            v-if="!isActive(snapshot) && editable !== false"
             variant="ghost"
             size="sm"
             class="min-h-11 text-(--brand-link) sm:min-h-7"
