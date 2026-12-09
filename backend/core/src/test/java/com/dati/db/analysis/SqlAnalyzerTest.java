@@ -167,6 +167,8 @@ class SqlAnalyzerTest {
                         Set.of(TableRef.of("b"), TableRef.of("t"))),
                 Arguments.of("WITH RECURSIVE r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 5) "
                         + "SELECT * FROM r", Set.of()),
+                Arguments.of("WITH RECURSIVE a AS (SELECT * FROM orders), orders AS (SELECT 1 AS id) "
+                        + "SELECT * FROM a", Set.of(TableRef.of("orders"))),
                 Arguments.of("SELECT * FROM a WHERE x IN (SELECT y FROM b WHERE z IN (SELECT w FROM c))",
                         Set.of(TableRef.of("a"), TableRef.of("b"), TableRef.of("c"))),
                 Arguments.of("INSERT INTO archive SELECT * FROM orders",

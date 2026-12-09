@@ -271,17 +271,17 @@ public final class SqlAnalyzer {
         }
 
         /**
-         * Inside the body of a non-recursive top-level CTE only the CTEs declared before it
-         * are in scope, so a name matching itself or a later CTE refers to a real table.
+         * Inside the body of a top-level CTE only the CTEs declared before it, plus itself under
+         * RECURSIVE, are in scope; a name matching a later CTE refers to a real table.
          */
         @Override
         public <S> Void visit(WithItem<?> item, S context) {
             int position = indexOf(item);
-            if (position < 0 || recursiveWith) {
+            if (position < 0) {
                 return super.visit(item, context);
             }
             Set<String> enclosing = cteNames;
-            cteNames = cteNames(withItems.subList(0, position));
+            cteNames = cteNames(withItems.subList(0, recursiveWith ? position + 1 : position));
             try {
                 return super.visit(item, context);
             } finally {
