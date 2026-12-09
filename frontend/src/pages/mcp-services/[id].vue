@@ -317,7 +317,11 @@ onBeforeUnmount(() => serviceReadController?.abort());
       />
     </div>
 
-    <div v-else :class="{ 'scope-panel': segment === 'playground' }">
+    <div
+      v-else
+      :class="{ 'scope-panel': segment === 'playground' }"
+      :data-section-workspace-view="segment === 'audit' || undefined"
+    >
       <RouterView v-slot="{ Component }">
         <component
           :is="Component"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, inject, ref, useId, watch } from "vue";
+import { useMediaQuery } from "@vueuse/core";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -7,6 +8,17 @@ import { get } from "~/api/http";
 import type { components } from "~/api/openapi.types";
 import { formatDateTime } from "~/composables/datetime";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
+import { claimSectionWorkspaceBodies } from "~/components/common/sectionWorkspaceBodies";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
 
 // The detail page passes service props to every tab; this tab reads the route instead.
@@ -15,11 +27,58 @@ const route = useRoute("/mcp-services/[id]/audit");
 const { t, te } = useI18n();
 const page = ref(1);
 const tool = ref("");
-const status = ref("");
+const toolDraft = ref("");
+type AuditStatus = "all" | "SUCCESS" | "ERROR";
+const status = ref<AuditStatus>("all");
 const time = ref<[Date, Date]>();
 const selectedSql = ref<string>();
 type AuditPage = components["schemas"]["PageResponseMcpAuditEvent"];
 const serviceId = computed(() => route.params.id);
+const formId = useId();
+const dateStartId = formId + "-start";
+const dateEndId = formId + "-end";
+const panel = ref<HTMLElement>();
+const compact = useMediaQuery("(width < 768px)");
+const bounded = useMediaQuery("(min-width: 768px) and (min-height: 30rem)");
+const claim = inject(claimSectionWorkspaceBodies, undefined);
+watch(
+  bounded,
+  (fit, _previous, onCleanup) => {
+    if (!fit) return;
+    const release = claim?.();
+    if (release) onCleanup(release);
+  },
+  { immediate: true },
+);
+const from = computed(() => time.value?.[0]?.toISOString());
+const to = computed(() => time.value?.[1]?.toISOString());
+const filtered = computed(() => Boolean(tool.value || status.value !== "all" || from.value));
+const queryKey = computed(
+  () =>
+    [
+      "mcp-audit",
+      serviceId.value,
+      page.value,
+      tool.value,
+      status.value,
+      from.value,
+      to.value,
+    ] as const,
+);
+const viewportKey = computed(() => JSON.stringify(queryKey.value.slice(1)));
+function applyTool() {
+  tool.value = toolDraft.value.trim();
+}
+function clearFilters() {
+  toolDraft.value = "";
+  tool.value = "";
+  status.value = "all";
+  time.value = undefined;
+  document.getElementById(formId)?.focus();
+}
+function updateStatus(value: unknown) {
+  status.value = value === "SUCCESS" || value === "ERROR" ? value : "all";
+}
 function channelLabel(channel?: string) {
   if (!channel) return "—";
   const key = `mcpService.audit.channels.${channel}`;
@@ -28,146 +87,220 @@ function channelLabel(channel?: string) {
 watch([tool, status, time, serviceId], () => {
   page.value = 1;
 });
-const { data, isFetching, isError } = useQuery<AuditPage>({
-  placeholderData: (previousData, previousQuery) =>
-    previousQuery?.queryKey[1] === serviceId.value ? keepPreviousData(previousData) : undefined,
-  queryKey: computed(() => [
-    "mcp-audit",
-    serviceId.value,
-    page.value,
-    tool.value,
-    status.value,
-    time.value,
-  ]),
-  queryFn: ({ signal }) =>
+const { data, isPending, isFetching, isError, refetch } = useQuery<
+  AuditPage,
+  Error,
+  AuditPage,
+  typeof queryKey.value
+>({
+  meta: { inlineError: true },
+  placeholderData: (previousData, previousQuery) => {
+    const previousKey = previousQuery?.queryKey;
+    return previousKey?.[1] === serviceId.value &&
+      previousKey[3] === tool.value &&
+      previousKey[4] === status.value &&
+      previousKey[5] === from.value &&
+      previousKey[6] === to.value
+      ? keepPreviousData(previousData)
+      : undefined;
+  },
+  queryKey,
+  queryFn: ({ signal, queryKey: [, id, currentPage, name, currentStatus, start, end] }) =>
     get<AuditPage>(
-      `/v1/mcp-services/${encodeURIComponent(serviceId.value)}/audit-logs`,
+      `/v1/mcp-services/${encodeURIComponent(id)}/audit-logs`,
       {
-        page: page.value,
+        page: currentPage,
         size: 10,
-        tool_name: tool.value || undefined,
-        status: status.value || undefined,
-        from: time.value?.[0].toISOString(),
-        to: time.value?.[1].toISOString(),
+        tool_name: name || undefined,
+        status: currentStatus === "all" ? undefined : currentStatus,
+        from: start,
+        to: end,
       },
       signal,
     ),
 });
+function retry() {
+  panel.value?.focus({ preventScroll: true });
+  void refetch();
+}
 </script>
 
 <template>
-  <DataTableShell
-    :loading="isFetching"
-    :total="data?.total ?? 0"
-    :page="page"
-    :page-sizes="[10]"
-    @page-change="page = $event"
-  >
-    <template #toolbar>
-      <div class="flex flex-wrap gap-2">
-        <el-input
-          v-model.lazy="tool"
-          :placeholder="t('mcpService.audit.tool')"
-          clearable
-          class="!w-48"
-        />
-        <el-select
-          v-model="status"
-          :placeholder="t('mcpService.audit.status')"
-          clearable
-          class="!w-36"
-        >
-          <el-option :label="t('mcpService.audit.SUCCESS')" value="SUCCESS" />
-          <el-option :label="t('mcpService.audit.ERROR')" value="ERROR" />
-        </el-select>
-        <el-date-picker
-          v-model="time"
-          class="!flex-none"
-          type="datetimerange"
-          :start-placeholder="t('mcpService.audit.from')"
-          :end-placeholder="t('mcpService.audit.to')"
-        />
-        <p class="basis-full text-xs text-[var(--ep-text-color-secondary)]">
-          {{ t("mcpService.audit.scopeNote") }}
-        </p>
-      </div>
+  <ListPageShell :fill-available="bounded" class="audit-workspace !p-0">
+    <template #heading>
+      <PageSection
+        :title="t('mcpService.tab.audit')"
+        :description="t('mcpService.audit.scopeNote')"
+      />
     </template>
-    <el-alert
-      v-if="isError"
-      type="error"
-      :title="t('mcpService.audit.loadError')"
-      :closable="false"
-    />
-    <el-table
-      v-else
-      v-loading="isFetching"
-      :data="data?.data ?? []"
-      :empty-text="t('mcpService.audit.empty')"
+    <DataTableShell
+      :loading="isFetching && !isPending && !isError"
+      :total="isError ? 0 : (data?.total ?? 0)"
+      :page="page"
+      :page-sizes="[10]"
+      :viewport-label="t('mcpService.audit.recordsLabel')"
+      :viewport-key="viewportKey"
+      catalog
+      @page-change="page = $event"
     >
-      <el-table-column :label="t('mcpService.audit.time')" min-width="160">
-        <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
-      </el-table-column>
-      <el-table-column
-        prop="tool_name"
-        :label="t('mcpService.audit.tool')"
-        min-width="150"
-        show-overflow-tooltip
-      />
-      <el-table-column
-        prop="arguments"
-        :label="t('mcpService.audit.arguments')"
-        min-width="200"
-        show-overflow-tooltip
-      />
-      <el-table-column :label="t('mcpService.audit.channel')" min-width="120">
-        <template #default="{ row }">{{ channelLabel(row.channel) }}</template>
-      </el-table-column>
-      <el-table-column :label="t('mcpService.audit.caller')" min-width="130" show-overflow-tooltip>
-        <template #default="{ row }"
-          >{{ row.principal_id || "—" }} · {{ row.principal_type }}</template
-        >
-      </el-table-column>
-      <el-table-column :label="t('mcpService.audit.status')" min-width="110">
-        <template #default="{ row }">
-          <StatusBadge :tone="row.status === 'SUCCESS' ? 'success' : 'danger'">
-            {{ t(`mcpService.audit.${row.status}`) }}
-          </StatusBadge>
-          <div
-            v-if="row.error_code"
-            class="mt-1 font-mono text-xs text-[var(--ep-text-color-secondary)]"
-          >
-            {{ row.error_code }}
+      <template #toolbar>
+        <ConsoleToolbar>
+          <div class="audit-filters" role="group" :aria-label="t('mcpService.audit.filtersLabel')">
+            <div class="audit-tool-filter">
+              <label :for="formId" class="audit-filter-label">{{
+                t("mcpService.audit.tool")
+              }}</label>
+              <Input
+                :id="formId"
+                v-model="toolDraft"
+                type="search"
+                :placeholder="t('mcpService.audit.toolPlaceholder')"
+                @change="applyTool"
+                @keydown.enter="applyTool"
+              />
+            </div>
+            <div class="audit-status-filter">
+              <span :id="formId + '-status'" class="audit-filter-label">
+                {{ t("mcpService.audit.status") }}
+              </span>
+              <Select :model-value="status" @update:model-value="updateStatus">
+                <SelectTrigger :aria-labelledby="formId + '-status'" class="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{{ t("mcpService.audit.statusAll") }}</SelectItem>
+                  <SelectItem value="SUCCESS">{{ t("mcpService.audit.SUCCESS") }}</SelectItem>
+                  <SelectItem value="ERROR">{{ t("mcpService.audit.ERROR") }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="audit-date-filter">
+              <span class="audit-filter-label">{{ t("mcpService.audit.dateRange") }}</span>
+              <label class="sr-only" :for="dateStartId">{{ t("mcpService.audit.from") }}</label>
+              <label class="sr-only" :for="dateEndId">{{ t("mcpService.audit.to") }}</label>
+              <el-date-picker
+                :id="[dateStartId, dateEndId]"
+                v-model="time"
+                class="audit-date-editor"
+                type="datetimerange"
+                :single-panel="compact"
+                range-separator="–"
+                :start-placeholder="t('mcpService.audit.from')"
+                :end-placeholder="t('mcpService.audit.to')"
+              />
+            </div>
           </div>
-        </template>
-      </el-table-column>
-      <el-table-column
-        prop="error_message"
-        :label="t('mcpService.audit.errorMessage')"
-        min-width="200"
-        show-overflow-tooltip
-      />
-      <el-table-column :label="t('mcpService.audit.duration')" prop="duration_ms" width="105" />
-      <el-table-column :label="t('mcpService.audit.cache')" prop="cache_level" width="90" />
-      <el-table-column
-        :label="t('mcpService.audit.guardrail')"
-        min-width="130"
-        show-overflow-tooltip
-      >
-        <template #default="{ row }">{{ row.guardrail_reason || row.guardrail_status }}</template>
-      </el-table-column>
-      <el-table-column label="SQL" width="72">
-        <template #default="{ row }">
-          <el-button
-            v-if="row.generated_sql"
-            type="primary"
-            link
-            @click="selectedSql = row.generated_sql"
-            >SQL</el-button
+          <template v-if="filtered || toolDraft" #actions>
+            <Button class="max-md:min-h-10" variant="ghost" @click="clearFilters">
+              {{ t("mcpService.audit.clearFilters") }}
+            </Button>
+          </template>
+        </ConsoleToolbar>
+      </template>
+
+      <div ref="panel" tabindex="-1" class="outline-offset-[-2px]">
+        <div v-if="isPending" role="status" class="grid gap-2 p-3">
+          <p class="text-xs text-[var(--ink-secondary)]">{{ t("mcpService.audit.loading") }}</p>
+          <Skeleton class="h-16 w-full" aria-hidden="true" />
+        </div>
+        <CollectionFeedback
+          v-else-if="isError"
+          kind="error"
+          announce
+          :title="t('mcpService.audit.loadError')"
+          :description="t('mcpService.audit.loadHint')"
+        >
+          <Button variant="outline" class="max-md:min-h-10" @click="retry">
+            {{ t("mcpService.audit.retry") }}
+          </Button>
+        </CollectionFeedback>
+        <CollectionFeedback
+          v-else-if="!data?.data?.length"
+          :kind="filtered ? 'filtered' : 'empty'"
+          :title="t(filtered ? 'mcpService.audit.empty' : 'mcpService.audit.noRecords')"
+          :description="
+            t(filtered ? 'mcpService.audit.emptyHint' : 'mcpService.audit.noRecordsHint')
+          "
+        />
+        <el-table
+          v-else
+          :data="data.data"
+          :aria-label="t('mcpService.audit.recordsLabel')"
+          :scrollbar-tabindex="0"
+          scrollbar-always-on
+        >
+          <el-table-column :label="t('mcpService.audit.time')" min-width="160">
+            <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
+          </el-table-column>
+          <el-table-column
+            prop="tool_name"
+            :label="t('mcpService.audit.tool')"
+            min-width="150"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            prop="arguments"
+            :label="t('mcpService.audit.arguments')"
+            min-width="200"
+            show-overflow-tooltip
+          />
+          <el-table-column :label="t('mcpService.audit.channel')" min-width="120">
+            <template #default="{ row }">{{ channelLabel(row.channel) }}</template>
+          </el-table-column>
+          <el-table-column
+            :label="t('mcpService.audit.caller')"
+            min-width="130"
+            show-overflow-tooltip
           >
-        </template>
-      </el-table-column>
-    </el-table>
-  </DataTableShell>
+            <template #default="{ row }"
+              >{{ row.principal_id || "—" }} · {{ row.principal_type }}</template
+            >
+          </el-table-column>
+          <el-table-column :label="t('mcpService.audit.status')" min-width="110">
+            <template #default="{ row }">
+              <StatusBadge :tone="row.status === 'SUCCESS' ? 'success' : 'danger'">
+                {{ t(`mcpService.audit.${row.status}`) }}
+              </StatusBadge>
+              <div
+                v-if="row.error_code"
+                class="mt-1 font-mono text-xs text-[var(--ep-text-color-secondary)]"
+              >
+                {{ row.error_code }}
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="error_message"
+            :label="t('mcpService.audit.errorMessage')"
+            min-width="200"
+            show-overflow-tooltip
+          />
+          <el-table-column :label="t('mcpService.audit.duration')" prop="duration_ms" width="105" />
+          <el-table-column :label="t('mcpService.audit.cache')" prop="cache_level" width="90" />
+          <el-table-column
+            :label="t('mcpService.audit.guardrail')"
+            min-width="130"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{
+              row.guardrail_reason || row.guardrail_status
+            }}</template>
+          </el-table-column>
+          <el-table-column label="SQL" width="72">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.generated_sql"
+                type="primary"
+                link
+                @click="selectedSql = row.generated_sql"
+                >SQL</el-button
+              >
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </DataTableShell>
+  </ListPageShell>
   <Dialog
     :open="!!selectedSql"
     @update:open="
@@ -182,3 +315,69 @@ const { data, isFetching, isError } = useQuery<AuditPage>({
     </DialogContent>
   </Dialog>
 </template>
+
+<style scoped>
+.audit-workspace {
+  gap: 0;
+}
+
+.audit-filters {
+  display: flex;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.audit-tool-filter,
+.audit-status-filter,
+.audit-date-filter {
+  display: grid;
+  min-inline-size: 0;
+  gap: 4px;
+}
+
+.audit-tool-filter {
+  flex: 1 1 10rem;
+}
+
+.audit-status-filter {
+  flex: 1 1 8rem;
+}
+
+.audit-date-filter {
+  flex: 2 1 19rem;
+}
+
+.audit-filter-label {
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  font-weight: 500;
+}
+
+.audit-date-filter :deep(.audit-date-editor) {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.audit-date-filter :deep(.ep-range-input) {
+  min-inline-size: 0;
+}
+
+@media (width < 768px) {
+  .audit-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .audit-date-filter {
+    grid-column: 1 / -1;
+  }
+
+  .audit-filters :deep(input[data-slot="input"]),
+  .audit-filters :deep([role="combobox"]),
+  .audit-date-filter :deep(.audit-date-editor) {
+    min-block-size: 40px;
+  }
+}
+</style>
