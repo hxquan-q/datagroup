@@ -449,7 +449,8 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
       focusDraftValueInput();
       return;
     }
-    valuesPage.value = nextPage;
+    // The pending filter starts at page one, regardless of the previous result set's pager.
+    valuesPage.value = searchPending ? 1 : nextPage;
     await loadValues();
   };
 
