@@ -90,6 +90,36 @@ class SemanticAssistantServiceTest {
     }
 
     @Test
+    void previewPreservesDisplayedNumericDictionaryValues() throws Exception {
+        seedScope();
+        byte[] dictionary;
+        try (var wb = new XSSFWorkbook(); var out = new ByteArrayOutputStream()) {
+            var sheet = wb.createSheet("dict");
+            var header = sheet.createRow(0);
+            header.createCell(0).setCellValue("table_name");
+            header.createCell(1).setCellValue("column_name");
+            header.createCell(2).setCellValue("description");
+            header.createCell(3).setCellValue("aliases");
+            header.createCell(4).setCellValue(2026);
+            var row = sheet.createRow(1);
+            row.createCell(0).setCellValue("mes_inspection");
+            row.createCell(1).setCellValue("result");
+            row.createCell(2).setCellValue(2.75);
+            var code = row.createCell(3);
+            code.setCellValue(7);
+            var style = wb.createCellStyle();
+            style.setDataFormat(wb.createDataFormat().getFormat("0000"));
+            code.setCellStyle(style);
+            wb.write(out);
+            dictionary = out.toByteArray();
+        }
+
+        var items = service.preview("s1", dictionary, null);
+        assertThat(items).extracting(DraftItem::suggestedValue).containsExactly("2.75", "0007");
+        verify(columnService, never()).updateColumn(any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("preview maps exact dictionary rows to deterministic column items with evidence")
     void previewDirectMatch() throws Exception {
         seedScope();

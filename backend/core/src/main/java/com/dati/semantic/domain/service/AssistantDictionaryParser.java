@@ -3,6 +3,8 @@ package com.dati.semantic.domain.service;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Component;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Parses xlsx field dictionaries into rows. Expected header columns (order-insensitive,
@@ -27,6 +30,7 @@ public class AssistantDictionaryParser {
 
     public List<DictionaryRow> parse(byte[] xlsx) {
         List<DictionaryRow> rows = new ArrayList<>();
+        DataFormatter formatter = new DataFormatter(Locale.ROOT);
         try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
             for (int s = 0; s < workbook.getNumberOfSheets(); s++) {
                 Sheet sheet = workbook.getSheetAt(s);
@@ -43,15 +47,14 @@ public class AssistantDictionaryParser {
                     if (row == null) {
                         continue;
                     }
-                    String tableName = cell(row, columns[0]);
-                    String columnName = cell(row, columns[1]);
+                    String tableName = cell(row, columns[0], formatter);
+                    String columnName = cell(row, columns[1], formatter);
                     if (tableName.isBlank() && columnName.isBlank()) {
                         continue;
                     }
                     rows.add(new DictionaryRow(sheet.getSheetName(), r + 1, tableName, columnName,
-                        columns[2] < 0 ? "" : cell(row, columns[2]),
-                        columns[3] < 0 ? "" : cell(row, columns[3]),
-                        columns[4] < 0 ? "" : cell(row, columns[4])));
+                        cell(row, columns[2], formatter), cell(row, columns[3], formatter),
+                        cell(row, columns[4], formatter)));
                 }
             }
         } catch (java.io.IOException e) {
@@ -64,7 +67,8 @@ public class AssistantDictionaryParser {
     private int[] mapHeader(Row header) {
         int[] idx = new int[]{-1, -1, -1, -1, -1};
         for (Cell cell : header) {
-            String name = cell.getStringCellValue() == null ? "" : cell.getStringCellValue().trim().toLowerCase();
+            if (cell.getCellType() != CellType.STRING) continue;
+            String name = cell.getStringCellValue().trim().toLowerCase(Locale.ROOT);
             if (name.matches("table(_name)?|表名|table name")) idx[0] = cell.getColumnIndex();
             else if (name.matches("column(_name)?|字段名|列名|column name|field(_name)?")) idx[1] = cell.getColumnIndex();
             else if (name.matches("business(_name)?|业务名称|中文名|business name")) idx[2] = cell.getColumnIndex();
@@ -74,7 +78,7 @@ public class AssistantDictionaryParser {
         return idx;
     }
 
-    private String cell(Row row, int index) {
+    private String cell(Row row, int index, DataFormatter formatter) {
         if (index < 0) {
             return "";
         }
@@ -84,7 +88,7 @@ public class AssistantDictionaryParser {
         }
         return switch (cell.getCellType()) {
             case STRING -> cell.getStringCellValue().trim();
-            case NUMERIC -> String.valueOf((long) cell.getNumericCellValue());
+            case NUMERIC -> formatter.formatCellValue(cell).trim();
             case BOOLEAN -> String.valueOf(cell.getBooleanCellValue());
             default -> "";
         };
