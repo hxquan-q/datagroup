@@ -1,14 +1,30 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { ChevronRight, Download, Terminal } from "@lucide/vue";
+import { ChevronRight, CircleAlert, Download, Info, Terminal } from "@lucide/vue";
+import type { RouteLocationRaw } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
+import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { clients, clientConfig, resolveConnection, tokenEnv } from "./clientConnection";
 import { publishedVerification } from "./publishedVerification";
 
-const props = defineProps<{ service: McpServiceVO | null }>();
+const props = defineProps<{
+  service: McpServiceVO | null;
+  serviceRead: "loading" | "loaded" | "failed" | "inaccessible";
+  canManageService: boolean;
+  releasesTo: RouteLocationRaw;
+  directoryTo: RouteLocationRaw;
+}>();
+const emit = defineEmits<{ retry: [] }>();
+const panel = ref<HTMLElement>();
+
+function retry() {
+  panel.value?.focus({ preventScroll: true });
+  emit("retry");
+}
 const { t } = useI18n();
 const selected = ref<string>("codex");
 const view = ref<string>("configure");
@@ -56,163 +72,258 @@ const blockedMessage = computed(() => {
 
 <template>
   <WorkSurface :title="t('mcpService.accessConfig.title')">
-    <template #actions>
+    <template v-if="serviceRead === 'loaded' && connection.state === 'ready'" #actions>
       <RouterLink to="/settings/api-keys" class="surface-link">
         {{ t("mcpService.accessConfig.manageApiKeys") }}
         <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
       </RouterLink>
     </template>
 
-    <p v-if="blockedMessage" class="access-hint" role="status">{{ blockedMessage }}</p>
-    <div v-else class="access-stack access-body">
-      <SegmentedTabs
-        v-model="view"
-        :tabs="views"
-        class="access-switch"
-        :aria-label="t('mcpService.accessConfig.title')"
-      />
-      <div
-        class="access-stack access-body"
-        role="tabpanel"
-        :aria-label="views.find((v) => v.key === view)?.label"
+    <div ref="panel" tabindex="-1" class="access-panel">
+      <div v-if="serviceRead === 'loading'" class="access-stack gap-2" role="status">
+        <p class="access-hint">{{ t("mcpService.accessConfig.loadingDetails") }}</p>
+        <Skeleton aria-hidden="true" class="h-8 w-full" />
+      </div>
+      <Alert
+        v-else-if="serviceRead === 'failed' || serviceRead === 'inaccessible'"
+        class="access-alert"
       >
-        <div v-if="needsOrigin" class="access-stack gap-1">
-          <label :for="originId" class="access-label">{{
-            t("mcpService.accessConfig.externalOrigin")
-          }}</label>
-          <Input
-            :id="originId"
-            v-model="externalOrigin"
-            :aria-describedby="originId + '-hint'"
-            type="url"
-            placeholder="https://mcp.example.com"
-            spellcheck="false"
-            autocomplete="off"
-            :aria-invalid="connection.state === 'invalidOrigin'"
-          />
-          <span
-            :id="originId + '-hint'"
-            class="access-hint"
-            :class="{ 'text-destructive': connection.state === 'invalidOrigin' }"
-          >
+        <CircleAlert aria-hidden="true" />
+        <AlertTitle>{{ t("mcpService.accessConfig.loadFailed") }}</AlertTitle>
+        <AlertDescription>
+          <p>
             {{
               t(
-                connection.state === "invalidOrigin"
-                  ? "mcpService.accessConfig.invalidOrigin"
-                  : "mcpService.accessConfig.originHint",
-                { path: service?.endpoint_path },
+                serviceRead === "inaccessible"
+                  ? "mcpService.accessConfig.inaccessible"
+                  : "mcpService.accessConfig.loadFailedHint",
               )
             }}
-          </span>
-        </div>
-
-        <template v-if="connection.state === 'ready'">
-          <section v-if="view === 'configure'" class="access-stack gap-1.5">
-            <div class="access-row">
-              <span class="access-label">{{ t("mcpService.accessConfig.endpointTitle") }}</span>
-              <StatusBadge>Streamable HTTP</StatusBadge>
-            </div>
-            <div class="access-row access-endpoint">
-              <code class="min-w-0 break-all">{{ connection.url }}</code>
-              <CopyButton
-                :text="connection.url"
-                :label="t('mcpService.accessConfig.copyEndpoint')"
-              />
-            </div>
-          </section>
-
-          <section v-if="view === 'configure'" class="access-stack gap-2">
-            <div class="access-row">
-              <span class="access-label">{{ t("mcpService.accessConfig.clientTitle") }}</span>
-              <SegmentedTabs
-                v-model="selected"
-                :tabs="clientTabs"
-                class="access-switch"
-                :aria-label="t('mcpService.accessConfig.clientTitle')"
-              />
-            </div>
-            <div role="tabpanel" :aria-label="active.label" class="access-stack gap-2">
-              <p class="access-hint">
-                {{ t("mcpService.accessConfig.keyHint", { env: tokenEnv }) }}
-              </p>
-              <div class="access-file">
-                <div class="access-row access-file-heading">
-                  <code>{{ active.file }}</code>
-                  <CopyButton :text="snippet" :label="t('mcpService.accessConfig.copyConfig')" />
-                </div>
-                <pre tabindex="0" class="access-code"><code>{{ snippet }}</code></pre>
-              </div>
-              <div class="access-row">
-                <p class="access-hint">{{ t("mcpService.accessConfig.mergeHint") }}</p>
-                <a
-                  class="surface-link"
-                  :href="active.docs"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >{{ t("mcpService.accessConfig.clientDocs", { client: active.label }) }}</a
-                >
-              </div>
-            </div>
-          </section>
-        </template>
-
-        <section v-if="view === 'verify'" class="access-stack gap-3" :aria-labelledby="headingId">
-          <div class="access-row">
-            <h3 :id="headingId" class="access-label inline-flex items-center gap-2">
-              <Terminal :size="16" :stroke-width="1.75" aria-hidden="true" />
-              {{ t("mcpService.accessConfig.verifyTitle") }}
-            </h3>
-            <StatusBadge v-if="verification.state === 'ready'">
-              {{ t("mcpService.accessConfig.snapshot", { version: verification.version }) }}
-            </StatusBadge>
-          </div>
-          <p v-if="verification.state !== 'ready'" class="access-hint" role="status">
-            {{ prerequisiteHints[verification.state] }}
           </p>
-          <template v-else>
-            <ol class="access-steps">
-              <li>
-                <h4 class="access-label">{{ t("mcpService.accessConfig.prepareTitle") }}</h4>
+          <Button
+            v-if="serviceRead === 'failed'"
+            variant="outline"
+            size="sm"
+            class="access-state-action mt-2"
+            @click="retry"
+          >
+            {{ t("mcpService.accessConfig.retryDetails") }}
+          </Button>
+          <Button v-else as-child variant="outline" size="sm" class="access-state-action mt-2">
+            <RouterLink :to="directoryTo">{{
+              t("mcpService.accessConfig.backToServices")
+            }}</RouterLink>
+          </Button>
+        </AlertDescription>
+      </Alert>
+      <div v-else-if="blockedMessage" class="access-blocked">
+        <Info :size="16" :stroke-width="1.75" aria-hidden="true" />
+        <div class="access-stack gap-2">
+          <p class="access-hint" role="status">{{ blockedMessage }}</p>
+          <Button
+            v-if="connection.state === 'draft'"
+            as-child
+            variant="outline"
+            size="sm"
+            class="access-state-action w-fit"
+          >
+            <RouterLink :to="releasesTo">{{
+              t("mcpService.accessConfig.viewReleases")
+            }}</RouterLink>
+          </Button>
+          <p v-else-if="connection.state === 'disabled'" class="access-hint">
+            {{
+              t(
+                canManageService
+                  ? "mcpService.accessConfig.enableFromHeader"
+                  : "mcpService.accessConfig.askServiceManager",
+              )
+            }}
+          </p>
+        </div>
+      </div>
+      <div v-else class="access-stack access-body">
+        <SegmentedTabs
+          v-model="view"
+          :tabs="views"
+          class="access-switch"
+          :aria-label="t('mcpService.accessConfig.title')"
+        />
+        <div
+          class="access-stack access-body"
+          role="tabpanel"
+          :aria-label="views.find((v) => v.key === view)?.label"
+        >
+          <div v-if="needsOrigin" class="access-stack gap-1">
+            <label :for="originId" class="access-label">{{
+              t("mcpService.accessConfig.externalOrigin")
+            }}</label>
+            <Input
+              :id="originId"
+              v-model="externalOrigin"
+              :aria-describedby="originId + '-hint'"
+              type="url"
+              placeholder="https://mcp.example.com"
+              spellcheck="false"
+              autocomplete="off"
+              :aria-invalid="connection.state === 'invalidOrigin'"
+            />
+            <span
+              :id="originId + '-hint'"
+              class="access-hint"
+              :class="{ 'text-destructive': connection.state === 'invalidOrigin' }"
+            >
+              {{
+                t(
+                  connection.state === "invalidOrigin"
+                    ? "mcpService.accessConfig.invalidOrigin"
+                    : "mcpService.accessConfig.originHint",
+                  { path: service?.endpoint_path },
+                )
+              }}
+            </span>
+          </div>
+
+          <p
+            v-if="view === 'configure' && connection.state === 'ready'"
+            class="access-scope access-hint"
+          >
+            {{ t("mcpService.accessConfig.scopeHint") }}
+          </p>
+
+          <template v-if="connection.state === 'ready'">
+            <section v-if="view === 'configure'" class="access-stack gap-1.5">
+              <div class="access-row">
+                <span class="access-label">{{ t("mcpService.accessConfig.endpointTitle") }}</span>
+                <StatusBadge>Streamable HTTP</StatusBadge>
+              </div>
+              <div class="access-row access-endpoint">
+                <code class="min-w-0 break-all">{{ connection.url }}</code>
+                <CopyButton
+                  :text="connection.url"
+                  :label="t('mcpService.accessConfig.copyEndpoint')"
+                />
+              </div>
+            </section>
+
+            <section v-if="view === 'configure'" class="access-stack gap-2">
+              <div class="access-row">
+                <span class="access-label">{{ t("mcpService.accessConfig.clientTitle") }}</span>
+                <SegmentedTabs
+                  v-model="selected"
+                  :tabs="clientTabs"
+                  class="access-switch"
+                  :aria-label="t('mcpService.accessConfig.clientTitle')"
+                />
+              </div>
+              <div role="tabpanel" :aria-label="active.label" class="access-stack gap-2">
                 <p class="access-hint">
-                  {{ t("mcpService.accessConfig.prepareHint", { env: tokenEnv }) }}
+                  {{ t("mcpService.accessConfig.keyHint", { env: tokenEnv }) }}
                 </p>
-                <Button as-child variant="outline" class="mt-2 w-fit">
-                  <a :href="verifierUrl" download="datagroup-verify.py">
-                    <Download :size="15" :stroke-width="1.75" aria-hidden="true" />
-                    {{ t("mcpService.accessConfig.downloadVerifier") }}
-                  </a>
-                </Button>
-              </li>
-              <li>
-                <h4 class="access-label">{{ t("mcpService.accessConfig.runTitle") }}</h4>
-                <p class="access-hint">{{ t("mcpService.accessConfig.runHint") }}</p>
-                <div class="access-file mt-2">
+                <div class="access-file">
                   <div class="access-row access-file-heading">
-                    <span>{{ t("mcpService.accessConfig.localTerminal") }}</span>
-                    <CopyButton
-                      :text="verification.command"
-                      :label="t('mcpService.accessConfig.copyCommand')"
-                    />
+                    <code>{{ active.file }}</code>
+                    <CopyButton :text="snippet" :label="t('mcpService.accessConfig.copyConfig')" />
                   </div>
-                  <pre
-                    tabindex="0"
-                    class="access-code access-command"
-                  ><code>{{ verification.command }}</code></pre>
+                  <pre tabindex="0" class="access-code"><code>{{ snippet }}</code></pre>
                 </div>
-              </li>
-            </ol>
-            <p class="access-hint access-boundary">
-              <strong>{{ t("mcpService.accessConfig.resultTitle") }}</strong>
-              {{ t("mcpService.accessConfig.resultHint") }}
-            </p>
+                <div class="access-row">
+                  <p class="access-hint">{{ t("mcpService.accessConfig.mergeHint") }}</p>
+                  <a
+                    class="surface-link"
+                    :href="active.docs"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >{{ t("mcpService.accessConfig.clientDocs", { client: active.label }) }}</a
+                  >
+                </div>
+              </div>
+            </section>
           </template>
-        </section>
+
+          <section v-if="view === 'verify'" class="access-stack gap-3" :aria-labelledby="headingId">
+            <div class="access-row">
+              <h3 :id="headingId" class="access-label inline-flex items-center gap-2">
+                <Terminal :size="16" :stroke-width="1.75" aria-hidden="true" />
+                {{ t("mcpService.accessConfig.verifyTitle") }}
+              </h3>
+              <StatusBadge v-if="verification.state === 'ready'">
+                {{ t("mcpService.accessConfig.snapshot", { version: verification.version }) }}
+              </StatusBadge>
+            </div>
+            <p v-if="verification.state !== 'ready'" class="access-hint" role="status">
+              {{ prerequisiteHints[verification.state] }}
+            </p>
+            <template v-else>
+              <ol class="access-steps">
+                <li>
+                  <h4 class="access-label">{{ t("mcpService.accessConfig.prepareTitle") }}</h4>
+                  <p class="access-hint">
+                    {{ t("mcpService.accessConfig.prepareHint", { env: tokenEnv }) }}
+                  </p>
+                  <Button as-child variant="outline" class="mt-2 w-fit">
+                    <a :href="verifierUrl" download="datagroup-verify.py">
+                      <Download :size="15" :stroke-width="1.75" aria-hidden="true" />
+                      {{ t("mcpService.accessConfig.downloadVerifier") }}
+                    </a>
+                  </Button>
+                </li>
+                <li>
+                  <h4 class="access-label">{{ t("mcpService.accessConfig.runTitle") }}</h4>
+                  <p class="access-hint">{{ t("mcpService.accessConfig.runHint") }}</p>
+                  <div class="access-file mt-2">
+                    <div class="access-row access-file-heading">
+                      <span>{{ t("mcpService.accessConfig.localTerminal") }}</span>
+                      <CopyButton
+                        :text="verification.command"
+                        :label="t('mcpService.accessConfig.copyCommand')"
+                      />
+                    </div>
+                    <pre
+                      tabindex="0"
+                      class="access-code access-command"
+                    ><code>{{ verification.command }}</code></pre>
+                  </div>
+                </li>
+              </ol>
+              <p class="access-hint access-boundary">
+                <strong>{{ t("mcpService.accessConfig.resultTitle") }}</strong>
+                {{ t("mcpService.accessConfig.resultHint") }}
+              </p>
+            </template>
+          </section>
+        </div>
       </div>
     </div>
   </WorkSurface>
 </template>
 
 <style scoped>
+.access-panel {
+  min-width: 0;
+  outline-offset: 4px;
+}
+.access-alert {
+  border-color: var(--stroke-default);
+  background: var(--surface-subtle);
+}
+.access-alert > svg {
+  color: var(--status-warning);
+}
+.access-blocked {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  color: var(--ink-secondary);
+}
+.access-blocked > svg {
+  margin-top: 2px;
+}
+.access-scope {
+  padding-block: 8px;
+  border-block: 1px solid var(--stroke-default);
+}
 .access-stack {
   display: grid;
   min-width: 0;
@@ -317,6 +428,7 @@ const blockedMessage = computed(() => {
   color: var(--ink-primary);
 }
 @media (width < 768px) {
+  .access-state-action,
   .access-body :deep(.copy-button) {
     min-width: 40px;
     min-height: 40px;

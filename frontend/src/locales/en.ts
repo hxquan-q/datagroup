@@ -1537,6 +1537,18 @@ export default {
     serviceInfo: "Service Info",
     nameAndDescription: "Name & Description",
     accessConfig: {
+      loadingDetails: "Checking the service status…",
+      loadFailed: "Couldn’t load the service details",
+      retryDetails: "Retry loading",
+      loadFailedHint:
+        "The service status is unknown. Retry to see if its connection configuration is available.",
+      inaccessible: "The service may have been removed or you may not have View access.",
+      backToServices: "Back to MCP services",
+      viewReleases: "View release history",
+      enableFromHeader: "Use Enable at the top of the service page to resume external access.",
+      askServiceManager: "Ask a service manager to enable external access.",
+      scopeHint:
+        "This configuration connects to the service. It does not grant access to any data. The external key’s permissions determine which data scopes it can use.",
       title: "Connect an external agent",
       endpointTitle: "Service endpoint",
       manageApiKeys: "Manage API keys",

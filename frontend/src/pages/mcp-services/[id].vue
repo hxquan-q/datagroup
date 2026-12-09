@@ -4,7 +4,7 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -17,7 +17,7 @@ import {
   getMcpService,
   getMcpServiceDiff,
 } from "~/api/mcp-service";
-import { notifyError } from "~/api/http";
+import { normalizeError, notifyError } from "~/api/http";
 import { listPrompts } from "~/api/mcp-prompt";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
@@ -54,18 +54,20 @@ const canReadAudit = computed(
 
 const serviceId = route.params.id;
 const { editable: serviceEditable } = useMcpServiceEditAccess(serviceId);
-const loading = ref(true);
-const serviceReadFailed = ref(false);
+const serviceRead = ref<"loading" | "loaded" | "failed" | "inaccessible">("loading");
+let serviceReadController: AbortController | undefined;
 const service = ref<McpServiceVO | null>(null);
 useRecordVisit("mcp-service", serviceId, () => service.value?.name);
-const overviewRead = computed<McpOverviewRead>(() =>
-  loading.value ? "loading" : serviceReadFailed.value || !service.value ? "failed" : "ready",
-);
+const overviewRead = computed<McpOverviewRead>(() => {
+  if (serviceRead.value === "loading") return "loading";
+  return serviceRead.value === "loaded" && service.value ? "ready" : "failed";
+});
 const diff = ref<McpServiceDiffVO | null>(null);
 /** The last diff request failed; the release tab shows that instead of waiting. */
 const diffFailed = ref(false);
 const statusChanging = ref(false);
 const promptCount = ref(0);
+const connectionRead = computed(() => (statusChanging.value ? "loading" : serviceRead.value));
 
 const { tab: segment, section } = useDetailTabs("/mcp-services", { indexTab: "overview" });
 
@@ -93,10 +95,11 @@ const sections = computed<SectionNavGroup[]>(() => [
   },
 ]);
 
+const directoryLocation = computed(() => mcpDirectoryLocation(route.query));
 const breadcrumbs = computed(() => [
   {
     label: t("mcpService.title"),
-    to: mcpDirectoryLocation(route.query),
+    to: directoryLocation.value,
   },
   { label: service.value?.name || serviceId },
 ]);
@@ -141,7 +144,12 @@ const headerFacts = computed<HeaderFact[]>(() => [
   {
     key: "endpoint",
     label: t("mcpService.facts.endpoint"),
-    value: service.value?.endpoint_path ? `POST ${service.value.endpoint_path}` : "–",
+    value:
+      connectionRead.value === "loaded" &&
+      service.value?.status === "PUBLISHED" &&
+      service.value.endpoint_path
+        ? `POST ${service.value.endpoint_path}`
+        : "–",
     mono: true,
   },
 ]);
@@ -174,15 +182,24 @@ const overviewFacts = computed<InfoListItem[]>(() => [
 ]);
 
 const loadService = async () => {
+  serviceReadController?.abort();
+  const controller = new AbortController();
+  serviceReadController = controller;
+  serviceRead.value = "loading";
   try {
-    loading.value = true;
-    serviceReadFailed.value = false;
-    service.value = await getMcpService(serviceId);
+    const detail = await getMcpService(serviceId, controller.signal);
+    if (controller.signal.aborted) return;
+    service.value = detail;
+    serviceRead.value = "loaded";
   } catch (error) {
-    serviceReadFailed.value = true;
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    loading.value = false;
+    if (controller.signal.aborted) return;
+    const { status } = normalizeError(error);
+    if (status === 401 || status === 403 || status === 404) {
+      service.value = null;
+      serviceRead.value = "inaccessible";
+    } else {
+      serviceRead.value = "failed";
+    }
   }
 };
 
@@ -269,10 +286,11 @@ watch(
   { immediate: true, flush: "post" },
 );
 onMounted(refreshAll);
+onBeforeUnmount(() => serviceReadController?.abort());
 </script>
 
 <template>
-  <div v-loading="loading && !service" class="workspace-page flex-1">
+  <div class="workspace-page flex-1">
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
       :title="service?.name || serviceId"
@@ -288,7 +306,7 @@ onMounted(refreshAll);
         <HeaderFacts :items="headerFacts" />
       </template>
 
-      <template v-if="serviceEditable" #actions>
+      <template v-if="serviceEditable && (serviceRead === 'loaded' || statusChanging)" #actions>
         <el-button
           v-if="service?.status === 'PUBLISHED'"
           round
@@ -326,7 +344,19 @@ onMounted(refreshAll);
           :columns="['minmax(0, 1fr)', 'minmax(0, 1fr)']"
           :collapse="1024"
         >
-          <WorkSurface v-if="overviewRead === 'ready'" :title="t('mcpService.serviceInfo')">
+          <McpAccessConfigCard
+            :id="MCP_OVERVIEW_ANCHORS.connection"
+            :service="service"
+            :service-read="connectionRead"
+            :can-manage-service="serviceEditable"
+            :releases-to="section('version', t('mcpService.tab.version')).to"
+            :directory-to="directoryLocation"
+            @retry="loadService"
+          />
+          <WorkSurface
+            v-if="serviceRead === 'loaded' && service"
+            :title="t('mcpService.serviceInfo')"
+          >
             <InfoList :items="overviewFacts">
               <template #status>
                 <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
@@ -336,11 +366,6 @@ onMounted(refreshAll);
               <template #draft>{{ draftText }}</template>
             </InfoList>
           </WorkSurface>
-          <McpAccessConfigCard
-            v-if="overviewRead === 'ready'"
-            :id="MCP_OVERVIEW_ANCHORS.connection"
-            :service="service"
-          />
         </WorkspaceColumns>
 
         <div v-else :class="{ 'scope-panel': segment === 'playground' }">

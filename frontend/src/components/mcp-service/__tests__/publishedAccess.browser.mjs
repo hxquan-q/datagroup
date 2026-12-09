@@ -17,9 +17,12 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function overview(t, { mobile = false, service: patch = {} } = {}) {
+async function overview(
+  t,
+  { mobile = false, service: patch = {}, serviceResponses = [], query = "" } = {},
+) {
   const context = await browser.newContext({
-    viewport: mobile ? { width: 390, height: 844 } : { width: 1366, height: 900 },
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     colorScheme: mobile ? "dark" : "light",
     permissions: ["clipboard-read", "clipboard-write"],
   });
@@ -27,6 +30,8 @@ async function overview(t, { mobile = false, service: patch = {} } = {}) {
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   const events = { errors: [], writes: [], external: [] };
+  let serviceReads = 0;
+  let draftScopeReads = 0;
   const service = {
     id: "qa-service",
     name: "Manufacturing analytics",
@@ -55,20 +60,38 @@ async function overview(t, { mobile = false, service: patch = {} } = {}) {
       return route.abort();
     }
     if (!url.pathname.startsWith("/v1/")) return route.continue();
-    if (req.method() !== "GET") events.writes.push(url.pathname);
+    if (!["GET", "HEAD"].includes(req.method())) events.writes.push(url.pathname);
+    if (url.pathname === "/v1/mcp-services/qa-service/data-scope") draftScopeReads++;
+    if (url.pathname === "/v1/mcp-services/qa-service") {
+      const response = serviceResponses[serviceReads++];
+      if (response?.wait) await response.wait;
+      if (response?.status) {
+        return route.fulfill({
+          status: response.status,
+          json: { message: "Synthetic load failure" },
+        });
+      }
+    }
     const data = {
       "/v1/auth/me": { id: "tester", name: "Tester" },
       "/v1/system/config": {},
       "/v1/assistant/access": { admin: false },
+      "/v1/mcp-services/qa-service/data-scope": { items: [], resolved_data_sources: [] },
       "/v1/mcp-services/qa-service": service,
       "/v1/mcp-services/qa-service/diff": { has_changes: true, modified_components: ["TOOLS"] },
       "/v1/mcp-services/qa-service/prompts": [],
     };
     return route.fulfill({ json: data[url.pathname] || {} });
   });
-  await page.goto(new URL("/mcp-services/qa-service", origin).href);
+  await page.goto(new URL("/mcp-services/qa-service" + query, origin).href);
   await page.getByRole("heading", { name: labels.title }).waitFor();
-  return { page, events, labels };
+  return {
+    page,
+    events,
+    labels,
+    serviceReads: () => serviceReads,
+    draftScopeReads: () => draftScopeReads,
+  };
 }
 
 for (const mobile of [false, true]) {
@@ -139,3 +162,139 @@ test("draft and missing-version states never provide a runnable check", async (t
     assert.equal(await page.getByRole("link", { name: labels.downloadVerifier }).count(), 0);
   }
 });
+
+const statesBefore = process.env.MCP_CONNECTION_STATES_BEFORE === "1";
+
+async function connectionScreenshot(page, key, mobile) {
+  if (!shots) return;
+  await page
+    .locator(".work-surface")
+    .filter({
+      has: page.getByRole("heading", {
+        name: (mobile ? zh : en).mcpService.accessConfig.title,
+      }),
+    })
+    .evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.screenshot({
+    path: path.join(
+      shots,
+      `mcp-connection-${statesBefore ? "before" : "after"}-${key}-${mobile ? "390" : "1440"}.png`,
+    ),
+  });
+}
+
+for (const mobile of [false, true]) {
+  const viewport = mobile ? "390 Chinese dark" : "1440 English light";
+  test(`connection states and truthful scope guidance, ${viewport}`, async (t) => {
+    for (const status of ["DRAFT", "DISABLED"]) {
+      const { page, labels, events } = await overview(t, {
+        mobile,
+        service: { status, active_version_number: status === "DRAFT" ? null : 4 },
+        query: "?q=manufacturing&page=3",
+      });
+      await page
+        .getByText(status === "DRAFT" ? labels.publishBeforeUse : labels.enableBeforeUse, {
+          exact: true,
+        })
+        .waitFor();
+      assert.equal(await page.getByRole("button", { name: labels.copyEndpoint }).count(), 0);
+      assert.equal(await page.getByRole("button", { name: labels.copyConfig }).count(), 0);
+      assert.equal(
+        await page.getByRole("link", { name: labels.manageApiKeys }).count(),
+        statesBefore ? 1 : 0,
+      );
+      if (status === "DRAFT" && !statesBefore) {
+        const link = page.getByRole("link", { name: labels.viewReleases });
+        assert.equal(
+          await link.getAttribute("href"),
+          "/mcp-services/qa-service/version?q=manufacturing&page=3",
+        );
+      }
+      await connectionScreenshot(page, status.toLowerCase(), mobile);
+      assert.deepEqual(events.writes, []);
+    }
+
+    const { page, labels, events, draftScopeReads } = await overview(t, {
+      mobile,
+      service: { endpoint_path: "https://bridge.example.test/production_qa/mcp" },
+    });
+    await page.getByRole("button", { name: labels.copyConfig }).waitFor();
+    if (!statesBefore) await page.getByText(labels.scopeHint, { exact: true }).waitFor();
+    assert.equal(draftScopeReads(), 0);
+    await connectionScreenshot(page, "scope", mobile);
+    assert.equal(
+      await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth),
+      true,
+    );
+    assert.deepEqual(events, { errors: [], writes: [], external: [] });
+  });
+
+  test(`detail read failure has a local retry, ${viewport}`, async (t) => {
+    let finish;
+    const wait = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const { page, labels, events, serviceReads } = await overview(t, {
+      mobile,
+      serviceResponses: [{ wait, status: 503 }],
+    });
+    if (statesBefore) {
+      finish();
+      await page.getByText(labels.unavailable, { exact: true }).waitFor();
+      await page.locator(".el-loading-mask").first().waitFor({ state: "hidden" });
+      assert.equal(await page.getByRole("link", { name: labels.manageApiKeys }).count(), 1);
+      await connectionScreenshot(page, "failed", mobile);
+      return;
+    }
+    await page.getByText(labels.loadingDetails, { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: labels.copyConfig }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: labels.manageApiKeys }).count(), 0);
+    finish();
+    const failed = page.getByRole("alert").filter({ hasText: labels.loadFailed });
+    await failed.waitFor();
+    await connectionScreenshot(page, "failed", mobile);
+    const retry = page.getByRole("button", {
+      name: labels.retryDetails,
+    });
+    await retry.focus();
+    await retry.press("Enter");
+    await page.getByRole("textbox", { name: labels.externalOrigin }).waitFor();
+    assert.equal(
+      await page
+        .getByRole("region", { name: labels.title })
+        .evaluate((element) => element.contains(document.activeElement)),
+      true,
+    );
+    assert.equal(serviceReads(), 2);
+    assert.deepEqual(events, { errors: [], writes: [], external: [] });
+  });
+}
+
+test(
+  "an inaccessible detail read offers only the original scoped directory path",
+  { skip: statesBefore },
+  async (t) => {
+    const { page, labels, events, serviceReads } = await overview(t, {
+      query: "?q=manufacturing&status=PUBLISHED&page=3&manage=1",
+      serviceResponses: [{ status: 403 }],
+    });
+    await page.getByText(labels.inaccessible, { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: labels.retryDetails }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: labels.manageApiKeys }).count(), 0);
+    assert.equal(await page.getByRole("tab", { name: labels.configureTab }).count(), 0);
+    const back = page.getByRole("link", { name: labels.backToServices });
+    await back.focus();
+    await back.press("Enter");
+    await page.waitForURL((url) => url.pathname === "/mcp-services");
+    const url = new URL(page.url());
+    assert.equal(url.pathname, "/mcp-services");
+    assert.deepEqual(Object.fromEntries(url.searchParams), {
+      q: "manufacturing",
+      status: "PUBLISHED",
+      page: "3",
+      manage: "1",
+    });
+    assert.equal(serviceReads(), 1);
+    assert.deepEqual(events, { errors: [], writes: [], external: [] });
+  },
+);
