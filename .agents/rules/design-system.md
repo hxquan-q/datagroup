@@ -24,14 +24,14 @@ The product uses one consistent shell for authenticated pages:
 ┌────────────────────────────────────────────────────────────┐
 │ Header — 44px desktop / 56px mobile                       │
 ├───────────┬────────────────────────────────────────────────┤
-│ Sidebar   │ Main content — the only vertical scrolling area │
+│ Sidebar   │ Main workspace — scoped scrolling, not the body │
 │ 216/72px  │                                                │
 └───────────┴────────────────────────────────────────────────┘
 ```
 
 Rules:
 
-- Keep the header and sidebar fixed in the application frame; only `.app-main` scrolls.
+- Keep the header and app sidebar in the viewport. Ordinary pages scroll in `.app-main`; sectioned workspaces allocate the remaining height to their two panes on desktop and do not scroll the body.
 - Sidebar width is `216px` expanded and `72px` collapsed. Persist the collapsed state.
 - Sidebar navigation uses Lucide icons. Labels are hidden when collapsed; every item keeps a `title`.
 - Sidebar order: 问数, 工作台, 数据源, 业务主题, MCP 服务; 设置 (API 密钥, 助手, 网络访问) sits at the bottom with the collapse control. 问数 (`/chat`) always shows the icon rail so the conversation history gets the room.
@@ -181,11 +181,11 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 ### 6.5 Detail pages
 
 - Start with a flat breadcrumb/title/action header directly on the canvas. Do not wrap it in a card.
-- Sections are links in a grouped `SectionNav` (11rem column) beside the content inside `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. Below 768px the nav becomes one horizontally scrolling row above the content.
+- Sections are links in a grouped `SectionNav` (11rem column) beside the content inside `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. Below 768px this is a grouped menu above the content. At desktop sizes the section-content region scrolls while the navigation stays still; a long navigation may scroll independently. Very short viewports use ordinary main scrolling so a large header never hides the panes.
 - `SegmentedTabs` is for in-panel switches: a gray pill track with a white active thumb (`--shadow-segment`); it supports arrow-key navigation.
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
-- MCP service detail sections: 概览; 服务配置 (基本信息, 数据范围, Tools, Prompts); 发布与运行 (验证调试, 发布与版本, 运行观测, 调用审计). `/mcp-services/:id` opens 概览. Publishing, release check and rollback live only on 发布与版本, which also owns the page's single primary button; the header carries only enable/disable (`Power`/`PowerOff`). Tool tests use `Play`.
+- MCP service detail sections: 概览; 服务配置 (基本信息, 数据范围, Tools, Prompts); 发布与运行 (验证调试, 发布与版本, 运行观测, 调用审计). `/mcp-services/:id` opens 概览. Publishing, release check and rollback live only on 发布与版本, which also owns the page's single primary button; enable/disable (`Power`/`PowerOff`) live in 基本信息 under service availability. Tool tests use `Play`.
 - Semantic subject workspace sections: 概览; 语义资产 (表, 指标, 术语, 概念, 字典导入); 建模与校验 (关系建模, 质量校验); 发布与设置 (发布影响, 主题设置). `/subjects/:id` opens 概览: asset counts, the validation summary and the services using the subject. Metrics use three columns (object list | definition | release check and services using the metric) with the selection in `?metric=`; edits open the nested metric route. 发布影响 lists each referencing service's live version and draft changes and links to its 发布与版本 tab; publishing itself stays on the service. The header's 运行校验 is the page's single primary button.
 - Release-check lists (MCP 发布与版本, subject 发布影响, metric evidence) share the global `.check-list` / `.check-row` / `.check-lines` / `.check-fix` classes; placeholder and empty states use `.surface-placeholder` / `.surface-empty`.
 - Page-level section navigation (settings, detail pages) is one `SectionNav`. Do not add a second section nav or a page-level tab rail inside a section.
@@ -219,7 +219,7 @@ Compose page content from the shared blocks in `components/common` instead of ha
 
 The component writes one static `@container` query per width, because a query condition cannot read a custom property. Below `640px` every workspace is one column and `data-span` falls back to normal flow.
 
-**Content height.** Panels follow their content: a short panel beside a tall one ends where its content ends, and no panel stretches to the bottom of the viewport. Only `.app-main` scrolls. Chat, the metric/subject/tool editors and the datasource tables workbench are app-style screens with their own viewport height; they keep their internal scrolling.
+**Content height.** Panels follow their content: a short panel beside a tall one ends where its content ends, and no panel stretches to the bottom of the viewport. Use the shared section workspace scroll region or `.app-main` on ordinary pages. Chat, the metric/subject/tool editors and the datasource tables workbench are app-style screens with their own viewport height; they keep their internal scrolling.
 
 ### 6.7 Semantic chips and overflow
 

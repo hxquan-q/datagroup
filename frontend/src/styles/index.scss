@@ -418,7 +418,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 }
 
 /* ============ Page Layout ============ */
-/* Detail and settings pages: grouped section links (SectionNav) beside the content. */
+/* The two panes fit the space below the natural-height workspace header. */
 .section-layout {
   display: grid;
   flex: none;
@@ -431,6 +431,48 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
     gap: 16px;
+  }
+}
+
+.section-workspace-content {
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+@media (width >= 768px) and (height >= 32rem) {
+  .sectioned-workspace {
+    block-size: 100%;
+    min-block-size: 0;
+  }
+
+  .sectioned-workspace > :not(.section-layout) {
+    flex-shrink: 0;
+  }
+
+  .sectioned-workspace > .section-layout {
+    flex: 1 1 0;
+    min-block-size: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .sectioned-workspace > .section-layout > .section-nav {
+    min-block-size: 0;
+    max-block-size: 100%;
+    align-self: start;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .sectioned-workspace > .section-layout > .section-workspace-content {
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .section-workspace-content:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
 }
 

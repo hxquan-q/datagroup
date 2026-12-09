@@ -15,6 +15,7 @@ import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import { runSubjectValidations } from "~/api/validation-case";
 import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
 import type { SectionNavGroup } from "~/components/common/SectionNav.vue";
+import SectionWorkspace from "~/components/common/SectionWorkspace.vue";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
@@ -184,7 +185,7 @@ async function runValidations() {
 </script>
 
 <template>
-  <div ref="workspace" class="workspace-page flex-1">
+  <div ref="workspace" class="workspace-page sectioned-workspace flex-1">
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
       :title="subject?.name ?? t('subjectWorkspace.detail.title')"
@@ -248,13 +249,15 @@ async function runValidations() {
         </div>
       </CollectionFeedback>
     </WorkSurface>
-    <div v-else class="section-layout">
-      <SectionNav
-        :groups="sections"
-        :active="segment"
-        :label="t('subjectWorkspace.sectionsLabel')"
-      />
-      <div class="detail-page-content min-w-0 pb-2">
+    <SectionWorkspace v-else content-class="detail-page-content pb-2">
+      <template #navigation>
+        <SectionNav
+          :groups="sections"
+          :active="segment"
+          :label="t('subjectWorkspace.sectionsLabel')"
+        />
+      </template>
+      <template #default>
         <!-- List sections sit in a panel on phones; the others bring their own surfaces. -->
         <div :class="SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel'">
           <RouterView v-slot="{ Component }">
@@ -267,8 +270,8 @@ async function runValidations() {
             />
           </RouterView>
         </div>
-      </div>
-    </div>
+      </template>
+    </SectionWorkspace>
   </div>
 </template>
 
