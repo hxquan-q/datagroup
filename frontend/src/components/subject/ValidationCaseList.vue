@@ -102,7 +102,9 @@ const accessLabel = computed(() => {
 const metrics = computed(
   () => new Map((metricsQuery.data.value ?? []).map((metric) => [metric.id, metric])),
 );
-const checks = computed(() => list.data.value ?? []);
+const checks = computed(() =>
+  (list.data.value ?? []).filter((item) => item.subject_id === props.subjectId),
+);
 const filters = computed(() => ({
   ...readSimpleCatalogQuery({
     q: route.query.case_q ?? null,

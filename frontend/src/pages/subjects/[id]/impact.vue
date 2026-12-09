@@ -3,6 +3,7 @@ import { ArrowRight, ChevronDown, RefreshCw } from "@lucide/vue";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
+import { normalizeError } from "~/api/error";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
@@ -10,6 +11,8 @@ import {
   activeQualityReason,
   preflightQualityGroups,
   qualityChecksFromImpact,
+  qualityCaseFromImpact,
+  verifiedCasesForGroup,
   type QualityReason,
 } from "~/components/subject/subject-preflight-quality";
 import {
@@ -49,6 +52,23 @@ const groups = computed(() => (snapshot.value ? preflightQualityGroups(snapshot.
 const selectedReason = computed(() => activeQualityReason(route.query, groups.value));
 const verifiedQualityRead = computed(
   () => cases.isSuccess.value && !cases.isFetching.value && !cases.isError.value,
+);
+const verifiedTargets = computed(
+  () =>
+    new Map(
+      groups.value.map((group) => [
+        group.reason,
+        verifiedQualityRead.value && !check.isError.value && !check.isFetching.value
+          ? verifiedCasesForGroup(group, props.subjectId, cases.data.value ?? [])
+          : [],
+      ]),
+    ),
+);
+const hasTargets = computed(() =>
+  [...verifiedTargets.value.values()].some((targets) => targets.length),
+);
+const canRetryQuality = computed(
+  () => cases.isError.value && ![401, 403, 404].includes(normalizeError(cases.error.value).status),
 );
 const qualityLocation = computed(() =>
   qualityChecksFromImpact(props.subjectId, selectedReason.value, route.query),
@@ -109,7 +129,7 @@ const draftText = (entry: SubjectService) => {
 
 <template>
   <div class="impact-workspace">
-    <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(260px, 320px)']" :collapse="1040">
+    <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(260px, 320px)']" :collapse="900">
       <WorkSurface
         :title="t('subjectWorkspace.impact.checkTitle')"
         :description="t('subjectWorkspace.impact.checkSubtitle')"
@@ -184,7 +204,24 @@ const draftText = (entry: SubjectService) => {
                     </StatusBadge>
                   </CollapsibleTrigger>
                   <CollapsibleContent class="impact-reason-description">
-                    {{ t(`subjectWorkspace.impact.preflight.reasons.${group.reason}.description`) }}
+                    <p>
+                      {{
+                        t(`subjectWorkspace.impact.preflight.reasons.${group.reason}.description`)
+                      }}
+                    </p>
+                    <ul v-if="verifiedTargets.get(group.reason)?.length" class="impact-targets">
+                      <li v-for="item in verifiedTargets.get(group.reason)" :key="item.id">
+                        <RouterLink
+                          :to="
+                            qualityCaseFromImpact(props.subjectId, group.reason, route.query, item)
+                          "
+                          class="impact-target"
+                        >
+                          {{ t("subjectWorkspace.impact.preflight.openCase", { name: item.name }) }}
+                          <ArrowRight class="size-4 shrink-0" aria-hidden="true" />
+                        </RouterLink>
+                      </li>
+                    </ul>
                   </CollapsibleContent>
                 </Collapsible>
               </li>
@@ -200,11 +237,28 @@ const draftText = (entry: SubjectService) => {
                     <ArrowRight class="size-4" aria-hidden="true" />
                   </RouterLink>
                 </Button>
-                <p>{{ t("subjectWorkspace.impact.preflight.legacyHelp") }}</p>
+                <p>
+                  {{
+                    t(
+                      hasTargets
+                        ? "subjectWorkspace.impact.preflight.otherCases"
+                        : "subjectWorkspace.impact.preflight.legacyHelp",
+                    )
+                  }}
+                </p>
               </template>
-              <p v-else-if="cases.isError.value" role="status">
-                {{ t("subjectWorkspace.impact.preflight.qualityUnavailable") }}
-              </p>
+              <template v-else-if="cases.isError.value">
+                <p role="status">{{ t("subjectWorkspace.impact.preflight.qualityUnavailable") }}</p>
+                <Button
+                  v-if="canRetryQuality"
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  @click="cases.refetch()"
+                >
+                  {{ t("subjectWorkspace.impact.preflight.retryQuality") }}
+                </Button>
+              </template>
               <p v-else role="status">{{ t("subjectWorkspace.impact.preflight.checkingScope") }}</p>
             </div>
           </PageSection>
@@ -340,6 +394,28 @@ const draftText = (entry: SubjectService) => {
   font-size: var(--font-size-support);
   line-height: 1.6;
 }
+.impact-targets {
+  display: grid;
+  gap: 2px;
+  margin-block-start: 6px;
+}
+.impact-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding-block: 3px;
+  color: var(--brand-link);
+  overflow-wrap: anywhere;
+}
+.impact-target:hover {
+  text-decoration: underline;
+}
+.impact-target:focus-visible {
+  outline: 2px solid var(--brand-link);
+  outline-offset: 2px;
+}
+
 .impact-advance {
   padding-block: 12px 0;
 }

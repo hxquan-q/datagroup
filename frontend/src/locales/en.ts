@@ -510,6 +510,9 @@ export default {
     },
     impact: {
       preflight: {
+        openCase: "View check evidence: {name}",
+        otherCases: "Review the full list for checks without an evidence link.",
+        retryQuality: "Retry loading quality checks",
         oneBlocker: "1 blocker",
         oneWarning: "1 warning",
         refresh: "Refresh preflight",
@@ -541,9 +544,9 @@ export default {
               "The draft changed after a check ran. Existing results are not evidence for the current draft; review and rerun the relevant checks.",
           },
           accessRequired: {
-            title: "Data-source access is required",
+            title: "Data source unavailable or access required",
             description:
-              "Some required checks depend on a data source you cannot inspect. Ask a data-source owner to confirm access or verify the result.",
+              "Some checks need a data source that is missing or not visible to you. Ask a source owner to verify its status and permissions.",
           },
         },
       },

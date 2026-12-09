@@ -137,7 +137,9 @@ async function fixture(
     preflight = false,
     preflightFailure = false,
     preflightWarnings = false,
+    typedPreflight = false,
     qualityDenied = false,
+    qualityOffline = false,
   } = {},
 ) {
   const context = await browser.newContext({
@@ -158,6 +160,13 @@ async function fixture(
   );
   const rows = blank ? [] : records.map((row) => ({ ...row }));
   let savedMetric = { ...metric };
+  if (typedPreflight)
+    rows.push({
+      ...baseCase,
+      id: "foreign-case",
+      subject_id: "different",
+      name: "Other subject fixture",
+    });
   if (redacted)
     rows[0].last_evidence = {
       ...rows[0].last_evidence,
@@ -188,6 +197,25 @@ async function fixture(
           blockers: [],
           warnings: [{ code: "TIME_WINDOW_MISSING", message: "One optional check" }],
         });
+      if (typedPreflight) {
+        // Current Spring/H2 contract (#174): stale appears as a blocker plus a warning with the same real ID.
+        const issue = (code, resource_id) => ({
+          code,
+          resource_id,
+          message: "Do not inspect message text",
+        });
+        return json({
+          blockers: [
+            ...(rows[0]?.last_status === "PASS" ? [] : [issue("VALIDATION_FAILED", "rejects")]),
+            issue("VALIDATION_FAILED", "pass"),
+            issue("VALIDATION_FAILED", "restricted"),
+            issue("VALIDATION_FAILED", "foreign-case"),
+            issue("VALIDATION_FAILED", "missing-case"),
+            issue("VALIDATION_ACCESS_REQUIRED", null),
+          ],
+          warnings: [issue("VALIDATION_STALE", "pass")],
+        });
+      }
       if (!preflight) return json({ blockers: [], warnings: [] });
       return json({
         blockers: [
@@ -241,6 +269,11 @@ async function fixture(
       return json({ active_version_number: 2, modified_metrics: ["reject_count"] });
     if (url.pathname === "/v1/subjects/quality/validation-cases" && method === "GET") {
       await new Promise((r) => setTimeout(r, 110));
+      if (qualityOffline)
+        return route.fulfill({
+          status: 503,
+          json: { message: "Synthetic quality connection unavailable" },
+        });
       if (qualityDenied)
         return route.fulfill({
           status: 403,
@@ -310,6 +343,7 @@ async function fixture(
     openImpact: (query = "") => page.goto(new URL("/subjects/quality/impact" + query, origin).href),
     allowReads: () => {
       failed = false;
+      qualityOffline = false;
     },
     open: (query = "") => page.goto(new URL("/subjects/quality/validation" + query, origin).href),
     row: (item = baseCase) => page.getByRole("button", { name: item.name, exact: true }),
@@ -667,3 +701,73 @@ if (!preflightBefore) {
     assert.deepEqual(f.writes, []);
   });
 }
+
+for (const mobile of [false, true]) {
+  test(`release preflight opens only the verified case from a typed report at ${mobile ? 390 : 1440}px`, async (t) => {
+    const f = await fixture(t, { mobile, viewer: true, typedPreflight: true });
+    const { page, locale } = f;
+    const action = locale.subjectWorkspace.impact.preflight;
+    await f.openImpact("?q=topic-catalog");
+    const visible = page.getByRole("link", {
+      name: action.openCase.replace("{name}", baseCase.name),
+      exact: true,
+    });
+    await visible.waitFor();
+    assert.equal(
+      await page
+        .locator(
+          "a[href*='case_selected=restricted'], a[href*='case_selected=foreign-case'], a[href*='case_selected=missing-case']",
+        )
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page.getByRole("link", { name: action.openQuality, exact: true }).count(),
+      1,
+    );
+    const stale = page.getByRole("button", { name: new RegExp(action.reasons.outdated.title) });
+    await stale.press("Enter");
+    const staleLink = page.getByRole("link", {
+      name: action.openCase.replace("{name}", "Shipped units within limits"),
+      exact: true,
+    });
+    await staleLink.waitFor();
+    assert.ok((await staleLink.getAttribute("href")).includes("case_selected=pass"));
+    await capture(page, `release-typed-${mobile ? 390 : 1440}`);
+    await page
+      .getByRole("button", { name: new RegExp(action.reasons.notPassing.title) })
+      .press("Enter");
+    await visible.press("Enter");
+    const detail = f.sheet();
+    await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("case_selected"), "rejects");
+    assert.equal(
+      await detail
+        .getByRole("link", { name: locale.validation.recheck.editMetric, exact: true })
+        .count(),
+      0,
+    );
+    await page.keyboard.press("Escape");
+    await detail.waitFor({ state: "hidden" });
+    assert.equal(await page.getByText("Other subject fixture", { exact: true }).count(), 0);
+    await page.getByRole("link", { name: action.back, exact: true }).press("Enter");
+    await visible.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("case_selected"), null);
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+test("release preflight restores exact evidence links only after a transient subject-list read recovers", async (t) => {
+  const f = await fixture(t, { typedPreflight: true, viewer: true, qualityOffline: true });
+  const copy = f.locale.subjectWorkspace.impact.preflight;
+  await f.openImpact();
+  const retry = f.page.getByRole("button", { name: copy.retryQuality, exact: true });
+  await retry.waitFor();
+  assert.equal(await f.page.locator("a[href*='case_selected=']").count(), 0);
+  f.allowReads();
+  await retry.press("Enter");
+  await f.page
+    .getByRole("link", { name: copy.openCase.replace("{name}", baseCase.name), exact: true })
+    .waitFor();
+  assert.deepEqual(f.writes, []);
+});
