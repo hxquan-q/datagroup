@@ -1,10 +1,12 @@
 package com.dati.mcp.server.converter;
 
-import com.dati.common.template.HandlebarsStyleParser;
+import com.dati.common.template.TemplateParser;
 import com.dati.common.template.TextRenderer;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.PromptParameter;
+import com.dati.mcp.domain.service.SystemVariableResolver;
 import io.modelcontextprotocol.spec.McpSchema;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -17,10 +19,12 @@ import java.util.Map;
  * renders prompts/get results using the existing TEXT template engine.
  */
 @Component
+@RequiredArgsConstructor
 public class PromptDefinitionConverter {
 
-    private final HandlebarsStyleParser parser = new HandlebarsStyleParser();
-    private final TextRenderer textRenderer = new TextRenderer();
+    private final TemplateParser parser;
+    private final TextRenderer textRenderer;
+    private final SystemVariableResolver systemVariables;
 
     public List<McpSchema.Prompt> list(McpServiceSnapshot.SnapshotContent content) {
         List<McpSchema.Prompt> prompts = new ArrayList<>();
@@ -32,6 +36,7 @@ public class PromptDefinitionConverter {
                 List<McpSchema.PromptArgument> args = new ArrayList<>();
                 if (p.parameters() != null) {
                     for (PromptParameter param : p.parameters()) {
+                        if (SystemVariableResolver.isSystemVariable(param.getName())) continue;
                         args.add(McpSchema.PromptArgument.builder(param.getName())
                             .description(param.getDescription() == null ? "" : param.getDescription())
                             .required(param.isRequired())
@@ -53,10 +58,12 @@ public class PromptDefinitionConverter {
         if (prompt == null) {
             throw new IllegalArgumentException("Unknown prompt: " + name);
         }
-        Map<String, Object> values = arguments == null ? Map.of() : new HashMap<>(arguments);
+        Map<String, Object> values = new HashMap<>();
+        if (arguments != null) values.putAll(arguments);
+        values.putAll(systemVariables.resolve());
         if (prompt.parameters() != null) {
             for (PromptParameter param : prompt.parameters()) {
-                if (param.isRequired() && !values.containsKey(param.getName())) {
+                if (!SystemVariableResolver.isSystemVariable(param.getName()) && param.isRequired() && values.get(param.getName()) == null) {
                     throw new IllegalArgumentException("Missing required argument: " + param.getName());
                 }
             }

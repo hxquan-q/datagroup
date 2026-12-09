@@ -60,7 +60,7 @@ LIMIT {{limit:100}}
 
 ## Built-in System Parameters
 
-In parameterized SQL, you can use built-in system parameters starting with `_`. These are securely injected by the server at runtime (no need to define them in parameter lists; LLMs cannot manipulate them):
+In parameterized SQL and prompt templates, you can use built-in system parameters starting with `_`. These are securely injected by the server at runtime (no need to define them in parameter lists; LLMs cannot manipulate them):
 
 | System Parameter | Description | Example |
 | :--- | :--- | :--- |

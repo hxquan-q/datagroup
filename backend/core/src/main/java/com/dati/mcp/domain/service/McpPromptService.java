@@ -38,10 +38,13 @@ public class McpPromptService {
     @Transactional
     public String createPrompt(String serviceId, McpPrompt prompt) {
         permissionService.requireMcpService(serviceId, Permission.EDIT);
+        if (prompt.getName() == null || prompt.getName().isBlank()) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "name is required");
+        }
         if (promptDAO.existsByServiceIdAndName(serviceId, prompt.getName())) {
             throw new DatiException(ErrorCode.MS_PROMPT_NAME_EXISTS, prompt.getName());
         }
-        validateContentParams(prompt);
+        validateContentParams(prompt.getContent(), prompt.getParameters());
         prompt.setServiceId(serviceId);
         McpPromptPO po = McpPromptMapper.toPO(prompt);
         return promptDAO.save(po).getId();
@@ -57,10 +60,12 @@ public class McpPromptService {
             throw new DatiException(ErrorCode.MS_PROMPT_NAME_EXISTS, prompt.getName());
         }
 
-        if (prompt.getParameters() == null) {
-            prompt.setParameters(McpPromptMapper.toModel(po).getParameters());
+        if (prompt.getContent() != null || prompt.getParameters() != null) {
+            String content = prompt.getContent() != null ? prompt.getContent() : po.getContent();
+            List<PromptParameter> parameters = prompt.getParameters() != null
+                ? prompt.getParameters() : McpPromptMapper.toModel(po).getParameters();
+            validateContentParams(content, parameters);
         }
-        validateContentParams(prompt);
         if (prompt.getName() != null) {
             po.setName(prompt.getName());
         }
@@ -109,9 +114,10 @@ public class McpPromptService {
     }
 
     /** content 模板语法校验 + 参数一致性检查 */
-    private void validateContentParams(McpPrompt prompt) {
-        String content = prompt.getContent();
-        if (content == null) return;
+    private void validateContentParams(String content, List<PromptParameter> parameters) {
+        if (content == null || content.isBlank()) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "content is required");
+        }
 
         // 1. Parse template and validate syntax
         CompiledTemplate compiled;
@@ -123,7 +129,8 @@ public class McpPromptService {
 
         // 2. Extract variable names and check consistency
         Set<String> contentVars = new HashSet<>(compiled.getVariables());
-        Set<String> definedParams = extractDefinedParams(prompt.getParameters());
+        contentVars.removeAll(SystemVariableResolver.SYSTEM_VARIABLES);
+        Set<String> definedParams = extractDefinedParams(parameters);
 
         // Defined but unused in content
         Set<String> unused = new HashSet<>(definedParams);
@@ -146,8 +153,14 @@ public class McpPromptService {
         Set<String> names = new HashSet<>();
         if (parameters != null) {
             for (PromptParameter p : parameters) {
-                if (p.getName() != null && !p.getName().isBlank()) {
-                    names.add(p.getName());
+                if (p == null || p.getName() == null || p.getName().isBlank()) {
+                    throw new DatiException(ErrorCode.MS_PROMPT_ARG_MISMATCH, "Each parameter requires a name");
+                }
+                if (SystemVariableResolver.isSystemVariable(p.getName())) {
+                    throw new DatiException(ErrorCode.MS_PROMPT_ARG_MISMATCH, "Parameter is supplied by the server: " + p.getName());
+                }
+                if (!names.add(p.getName())) {
+                    throw new DatiException(ErrorCode.MS_PROMPT_ARG_MISMATCH, "Duplicate parameter: " + p.getName());
                 }
             }
         }

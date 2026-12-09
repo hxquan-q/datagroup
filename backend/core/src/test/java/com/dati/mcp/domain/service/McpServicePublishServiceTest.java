@@ -45,6 +45,9 @@ import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.service.AssistantConfigService;
 import com.dati.semantic.domain.service.AssistantGovernedQuery;
 import com.dati.semantic.domain.service.SemanticSearchService;
+import com.dati.common.template.HandlebarsStyleParser;
+import com.dati.common.template.TextRenderer;
+import com.dati.mcp.domain.service.SystemVariableResolver;
 import io.modelcontextprotocol.spec.McpSchema;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
@@ -234,7 +237,9 @@ class McpServicePublishServiceTest {
             new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null, null));
         var instructions = new McpServiceInstructions(mock(DataSourceService.class));
         var protocol = new McpProtocolHandler(toolDefinitions, dispatcher,
-            new ToolResultConverter(), new PromptDefinitionConverter(), new ToolResultCache(), permissionService,
+            new ToolResultConverter(),
+            new PromptDefinitionConverter(new HandlebarsStyleParser(), new TextRenderer(), new SystemVariableResolver()),
+            new ToolResultCache(), permissionService,
             mock(UserDataGrantDAO.class), audit, instructions);
         var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, permissionService, null, "");
         var llm = mock(LlmChatClient.class);
