@@ -25,9 +25,13 @@ import com.dati.semantic.domain.service.MetricService;
 import com.dati.semantic.domain.service.OntologyGraphService;
 import com.dati.semantic.domain.service.SubjectPublishGate;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.LockModeType;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -54,6 +58,7 @@ public class McpServicePublishService {
     private final OntologyGraphService ontology;
     private final SubjectPublishGate publishGate;
     private final ApplicationEventPublisher events;
+    private final EntityManager persistence;
 
     public McpServicePublishService(McpServiceDAO mcpServiceDAO,
                                      McpServiceSnapshotDAO snapshotDAO,
@@ -67,7 +72,8 @@ public class McpServicePublishService {
                                      McpTableRelationSnapshotService relationSnapshotService,
                                      OntologyGraphService ontology,
                                      SubjectPublishGate publishGate,
-                                     ApplicationEventPublisher events) {
+                                     ApplicationEventPublisher events,
+                                     EntityManager persistence) {
         this.mcpServiceDAO = mcpServiceDAO;
         this.snapshotDAO = snapshotDAO;
         this.dataScopeService = dataScopeService;
@@ -81,9 +87,10 @@ public class McpServicePublishService {
         this.ontology = ontology;
         this.publishGate = publishGate;
         this.events = events;
+        this.persistence = persistence;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public McpServiceSnapshot publish(String serviceId, String releaseNote) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
@@ -103,6 +110,7 @@ public class McpServicePublishService {
         requireNoBlockers(subjectIds.stream().flatMap(id -> publishGate.inspectDraft(id).blockers().stream()).toList());
 
         var candidate = buildCurrentSnapshotContent(servicePO, scopes);
+        lockCurrentVersion(servicePO);
         requireNoBlockers(publishGate.inspectFrozenPermissionBindings(candidate));
         return doPublish(servicePO, releaseNote, candidate);
     }
@@ -114,7 +122,20 @@ public class McpServicePublishService {
         }
     }
 
-    /** Persists and activates the supplied snapshot. Rollback can supply a historical snapshot verbatim. */
+    /** Locks version issuance for a single service and rechecks the active snapshot before any writes. */
+    private void lockCurrentVersion(McpServicePO servicePO) {
+        String expectedVersionId = servicePO.getActiveVersionId();
+        try {
+            persistence.refresh(servicePO, LockModeType.PESSIMISTIC_WRITE);
+        } catch (EntityNotFoundException e) {
+            throw new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, servicePO.getId());
+        }
+        if (!Objects.equals(expectedVersionId, servicePO.getActiveVersionId())) {
+            throw new DatiException(ErrorCode.MS_SERVICE_VERSION_CONFLICT);
+        }
+    }
+
+    /** Persists and activates the supplied snapshot while holding the service lock. */
     private McpServiceSnapshot doPublish(McpServicePO servicePO, String releaseNote,
                                          McpServiceSnapshot.SnapshotContent content) {
         String serviceId = servicePO.getId();
@@ -351,7 +372,7 @@ public class McpServicePublishService {
         return diff;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public McpServiceSnapshot rollback(String serviceId, Integer targetVersionNumber, String releaseNote) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
@@ -367,6 +388,8 @@ public class McpServicePublishService {
             throw new DatiException(ErrorCode.MS_SERVICE_VERSION_NOT_FOUND,
                     "v" + targetVersionNumber + " of service " + serviceId + " has no content");
         }
+
+        lockCurrentVersion(servicePO);
 
         // 1. 基础信息写回草稿
         McpServiceSnapshot.ServiceInfo info = content.getServiceInfo();

@@ -111,6 +111,7 @@ public enum ErrorCode {
     MS_LLM_REQUEST_FAILED("MS023", 502, "LLM request failed"),
     MS_LLM_ROUNDS_EXCEEDED("MS024", 500, "LLM exceeded the maximum tool-calling rounds"),
     MS_SERVICE_NOT_PUBLISHED("MS025", 409, "MCP service has no published version"),
+    MS_SERVICE_VERSION_CONFLICT("MS026", 409, "The active MCP service version changed. Refresh the service and retry."),
 
     // ── Authentication module (AUTH) ──────────────────────
 

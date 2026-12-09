@@ -46,6 +46,7 @@ import com.dati.semantic.domain.service.AssistantConfigService;
 import com.dati.semantic.domain.service.AssistantGovernedQuery;
 import com.dati.semantic.domain.service.SemanticSearchService;
 import io.modelcontextprotocol.spec.McpSchema;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -113,6 +114,7 @@ class McpServicePublishServiceTest {
     private com.dati.semantic.domain.service.SubjectPublishGate publishGate;
     @Mock
     private org.springframework.context.ApplicationEventPublisher events;
+    @Mock private EntityManager persistence;
 
     @InjectMocks
     private McpServicePublishService publishService;
@@ -225,7 +227,7 @@ class McpServicePublishServiceTest {
         var snapshots = new McpActiveSnapshotCache(snapshotDAO);
         var publisher = new McpServicePublishService(mcpServiceDAO, snapshotDAO, dataScopeService, toolService,
             promptService, permissionService, tableInfoDAO, subjectTableDAO, metricService, relationSnapshotService,
-            ontology, publishGate, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event));
+            ontology, publishGate, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event), persistence);
         var audit = new com.dati.mcp.audit.McpAuditTrail(null, 30);
         var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService, audit);
         var toolDefinitions = new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
