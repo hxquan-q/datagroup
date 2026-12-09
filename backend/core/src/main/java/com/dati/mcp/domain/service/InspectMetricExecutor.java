@@ -49,6 +49,10 @@ public class InspectMetricExecutor implements ToolExecutor {
 
         var joins = inspectJoins(metric, ctx.relations());
         var rejectedDimensions = joins.joinRejections().stream().map(MetricInspection.JoinRejection::dimension).toList();
+        var groupable = detail.structured() ? metric.allowedDimensions().stream()
+            .filter(mappings::containsKey)
+            .filter(name -> !rejectedDimensions.contains(name))
+            .distinct().toList() : List.<String>of();
 
         List<String> grains = StructuredMetricSqlBuilder.availableGrains(metric);
         if (!grains.isEmpty() && !trendTime.supports(metric)) {
@@ -65,7 +69,7 @@ public class InspectMetricExecutor implements ToolExecutor {
             metric.parameters().stream().map(MetricParameter::getName).forEach(filters::add);
         }
         return new MetricInspection(detail, dimensions, parameters, joins.joinPaths(), joins.joinRejections(),
-            grains, List.copyOf(filters), example(metric, grains, rejectedDimensions),
+            grains, List.copyOf(filters), groupable, example(metric, grains, groupable),
             ctx.ontology().select(metric.subjectId()::equals, OntologyGraph.TOOL_LIMIT));
     }
 
@@ -97,12 +101,10 @@ public class InspectMetricExecutor implements ToolExecutor {
     }
 
     private MetricInspection.ExampleCall example(McpServiceSnapshot.MetricDraft metric, List<String> grains,
-                                                 List<String> rejectedDimensions) {
+                                                 List<String> groupableDimensions) {
         Map<String, Object> invocation = new LinkedHashMap<>();
         invocation.put("metric", metric.metricId());
-        metric.allowedDimensions().stream()
-            .filter(name -> !rejectedDimensions.contains(name))
-            .findFirst().ifPresent(name -> invocation.put("dimensions", List.of(name)));
+        groupableDimensions.stream().findFirst().ifPresent(name -> invocation.put("dimensions", List.of(name)));
         Map<String, Object> arguments = new LinkedHashMap<>();
         for (MetricParameter parameter : metric.parameters()) {
             if (parameter.isRequired()) {

@@ -25,7 +25,7 @@ public record QueryMetricArgs(
     Map<String, Object> arguments,
 
     @Size(max = 20, message = "must contain at most 20 items")
-    @JsonPropertyDescription("Optional grouping dimensions. Every dimension must be allowed by the published metric definition")
+    @JsonPropertyDescription("Optional grouping dimensions. For structured metrics use inspect_metric.groupable_dimensions; omit this field to return an aggregate without dimension grouping.")
     List<String> dimensions,
 
     @JsonProperty("time_grain")

@@ -43,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class McpMetricInputRecoveryTest {
     private static final String CODE = "metric-input-fixture";
     private static final String METRIC = "inspection_count";
+    private static final String GROUP_METRIC = "inspection_group_count";
     private static final String SUBJECT = "metric-input-subject";
     private static final String SOURCE = "metric-input-source";
     private static final String DATA_URL = "jdbc:h2:mem:mcp-metric-input-data";
@@ -148,16 +149,59 @@ class McpMetricInputRecoveryTest {
         }
     }
 
+    @Test
+    void sdkUsesOnlyExecutableGroupingFromInspectionAndActualResultColumns() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", GROUP_METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+
+            var exampleArgs = JsonUtils.toMap(inspected.path("example").path("arguments").toString());
+            var example = client.callTool(new McpSchema.CallToolRequest("query_metric", exampleArgs));
+            assertThat(example.isError()).as("the example from inspect_metric is executable: %s", example.content()).isFalse();
+            assertThat(select(example).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(example).path("rows").toString()).isEqualTo("[[\"NORTH\",3]]");
+
+            assertThat(inspected.path("groupable_dimensions").toString()).isEqualTo("[\"plant\"]");
+            assertThat(inspected.path("filterable_fields").toString()).contains("plant", "outcome", "start_time", "end_time");
+            assertToolError(query(client, GROUP_METRIC, List.of("outcome"), Map.of()), "Dimensions are not allowed", "outcome");
+            assertToolError(query(client, GROUP_METRIC, List.of("retired_group"), Map.of()), "No structured table/column mapping");
+
+            var filtered = client.callTool(new McpSchema.CallToolRequest("query_metric",
+                Map.of("metric", GROUP_METRIC, "arguments", Map.of("outcome", "PASS"))));
+            assertThat(filtered.isError()).isFalse();
+            assertThat(select(filtered).path("columns").toString()).isEqualTo("[\"metric_value\"]");
+            assertThat(select(filtered).path("rows").toString()).isEqualTo("[[2]]");
+
+            var empty = query(client, GROUP_METRIC, List.of("plant"), Map.of("outcome", "NOT_OBSERVED"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+
+            assertThat(inspected.path("available_grains").isArray()).isTrue();
+            assertThat(inspected.path("available_grains").size()).isZero();
+            var noH2Trend = client.callTool(new McpSchema.CallToolRequest("query_metric", Map.of("metric", GROUP_METRIC,
+                "time_grain", "day", "arguments", Map.of("start_time", "2026-05-01", "end_time", "2026-06-01"))));
+            assertToolError(noH2Trend, "time_grain is only supported for MySQL data sources");
+        }
+    }
+
     private McpSyncClient connectMcp() {
         var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
             .endpoint("/" + CODE + "/mcp").openConnectionOnStartup(false)
             .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + apiKey)).build();
-        return McpClient.sync(transport).requestTimeout(Duration.ofSeconds(25)).build();
+        return McpClient.sync(transport).initializationTimeout(Duration.ofSeconds(60))
+            .requestTimeout(Duration.ofSeconds(60)).build();
     }
 
     private static McpSchema.CallToolResult query(McpSyncClient client, List<String> dimensions, Map<String, Object> arguments) {
+        return query(client, METRIC, dimensions, arguments);
+    }
+
+    private static McpSchema.CallToolResult query(McpSyncClient client, String metric, List<String> dimensions, Map<String, Object> arguments) {
         return client.callTool(new McpSchema.CallToolRequest("query_metric",
-            Map.of("metric", METRIC, "dimensions", dimensions, "arguments", arguments)));
+            Map.of("metric", metric, "dimensions", dimensions, "arguments", arguments)));
     }
 
     private static void assertToolError(McpSchema.CallToolResult result, String... expectedFragments) {
@@ -174,8 +218,8 @@ class McpMetricInputRecoveryTest {
         try (var connection = DriverManager.getConnection(DATA_URL + ";DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
              var sql = connection.createStatement()) {
             sql.execute("create schema factory");
-            sql.execute("create table factory.inspections (id integer primary key, plant_code varchar(12) not null, completed_on date not null)");
-            sql.execute("insert into factory.inspections values (1, 'NORTH', DATE '2026-05-01'), (2, 'NORTH', DATE '2026-05-07'), (3, 'NORTH', DATE '2026-06-01'), (4, 'SOUTH', DATE '2026-05-07')");
+            sql.execute("create table factory.inspections (id integer primary key, plant_code varchar(12) not null, completed_on date not null, outcome_code varchar(12) not null)");
+            sql.execute("insert into factory.inspections values (1, 'NORTH', DATE '2026-05-01', 'PASS'), (2, 'NORTH', DATE '2026-05-07', 'FAIL'), (3, 'NORTH', DATE '2026-06-01', 'PASS'), (4, 'SOUTH', DATE '2026-05-07', 'PASS')");
             sql.execute("create user fixture_reader password ''");
             sql.execute("grant select on factory.inspections to fixture_reader");
         }
@@ -201,7 +245,8 @@ class McpMetricInputRecoveryTest {
         jdbc.update("""
             insert into column_info (id, table_id, name, column_type, created_at, updated_at)
             values ('metric-input-plant-col', 'metric-input-inspections', 'plant_code', 'VARCHAR', current_timestamp, current_timestamp),
-                   ('metric-input-time-col', 'metric-input-inspections', 'completed_on', 'DATE', current_timestamp, current_timestamp)
+                   ('metric-input-time-col', 'metric-input-inspections', 'completed_on', 'DATE', current_timestamp, current_timestamp),
+                   ('metric-input-outcome-col', 'metric-input-inspections', 'outcome_code', 'VARCHAR', current_timestamp, current_timestamp)
             """);
         jdbc.update("""
             insert into user_data_grant (id, user_id, grant_key, grant_value, data_source_id, created_at, updated_at)
@@ -226,7 +271,12 @@ class McpMetricInputRecoveryTest {
             plant.setName("plant");
             plant.setTableName("inspections");
             plant.setColumn("plant_code");
-            metric.setDimensionMappings(List.of(plant));
+            var outcome = new MetricDimension("outcome", "factory", "inspections", "outcome_code", "Inspection outcome");
+            metric.setDimensionMappings(List.of(plant, outcome));
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode(GROUP_METRIC);
+            metric.setName("Inspections with a retired grouping");
+            metric.setAllowedDimensions(List.of("retired_group", "plant"));
             metrics.createMetric(SUBJECT, metric);
 
             var service = new McpService();

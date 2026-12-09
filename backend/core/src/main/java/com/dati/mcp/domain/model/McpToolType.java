@@ -77,7 +77,7 @@ public enum McpToolType {
     INSPECT_METRIC(
         "inspect_metric",
         "Inspect Metric",
-        "Inspect a published governed metric before querying: measure expression, fact table, allowed dimensions with table/column mappings, time field, confirmed join paths, parameters, and a copyable query_metric example. Use this after search_semantics when unsure about metric parameters or dimensions.",
+        "Inspect a published governed metric before querying: measure expression, fact table, allowed dimensions with table/column mappings, time field, confirmed join paths, parameters, and a copyable query_metric example. For structured metrics, groupable_dimensions lists valid grouping choices; use filterable_fields for filters in arguments.",
         InspectMetricArgs.class,
         "{\"readOnlyHint\":true}",
         true
