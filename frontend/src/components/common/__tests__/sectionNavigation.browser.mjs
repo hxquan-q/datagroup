@@ -184,7 +184,10 @@ test("mobile exposes every subject group with a touch target and keyboard route 
   await page.getByRole("menu").getByRole("menuitem", { name: labels.tabs.impact }).waitFor();
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
-  assert.equal(await newTrigger.evaluate((el) => el === document.activeElement), true);
+  await page.waitForFunction(
+    (el) => el === document.activeElement,
+    await newTrigger.elementHandle(),
+  );
   await page.goBack();
   await trigger.waitFor();
   await trigger.tap();

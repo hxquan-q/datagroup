@@ -91,7 +91,12 @@ async function fixture(
       const response = page.waitForResponse(
         (resp) => new URL(resp.url()).pathname === columns && resp.status() === status,
       );
-      await page.getByRole("button", { name: en.common.refresh, exact: true }).first().click();
+      if (mobile) {
+        await page.getByRole("button", { name: en.common.actions, exact: true }).tap();
+        await page.getByRole("menuitem", { name: en.common.refresh, exact: true }).tap();
+      } else {
+        await page.getByRole("button", { name: en.common.refresh, exact: true }).first().click();
+      }
       await response;
     },
   };
