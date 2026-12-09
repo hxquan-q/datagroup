@@ -2104,6 +2104,7 @@ export default {
       previewRun: "渲染",
       previewParamPlaceholder: "输入测试值...",
       previewEmptyValues: "请输入至少一个测试值",
+      previewEmptyResult: "渲染结果为空。",
       previewTextResult: "渲染结果",
       deleteConfirm: "删除后 MCP Client 将无法调用此工具，确认删除？",
       readOnlyPreset: "纯只读问数预设",

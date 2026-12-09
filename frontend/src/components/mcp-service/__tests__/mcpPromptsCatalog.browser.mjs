@@ -320,6 +320,7 @@ for (const [width, height, lang] of [
       return route.fulfill({
         json: {
           rendered: request.template
+            .replaceAll("{{#if ctx}}Note{{/if}}", "")
             .replaceAll("{{_date}}", "2026-12-10")
             .replaceAll("{{line}}", request.values.line ?? ""),
         },
@@ -358,13 +359,21 @@ for (const [width, height, lang] of [
       await dialog.getByRole("button", { name: i18n.common.cancel, exact: true }).click();
       await dialog.waitFor({ state: "hidden" });
     }
+    await text.fill("{{#if ctx}}Note{{/if}}");
+    await preview.click();
+    const emptyResult = dialog.getByText(i18n.mcpService.tool.previewEmptyResult, { exact: true });
+    assert.equal(await emptyResult.count(), 0);
+    await run.click();
+    await emptyResult.waitFor();
+    assert.deepEqual(requests.at(-1).values, {});
+    await dialog.getByRole("button", { name: i18n.common.cancel, exact: true }).click();
     await text.fill("Line: {{line}}");
     await page.getByRole("button", { name: i18n.mcpService.tool.addParam, exact: true }).click();
     await page.getByRole("textbox", { name: i18n.common.name, exact: true }).last().fill("line");
     await preview.click();
     await run.click();
     await page.getByText(i18n.mcpService.tool.previewEmptyValues, { exact: true }).waitFor();
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 3);
     await dialog.getByPlaceholder(i18n.mcpService.tool.previewParamPlaceholder).fill("A1");
     await run.click();
     await dialog.locator("pre").getByText("Line: A1", { exact: true }).waitFor();
