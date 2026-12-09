@@ -119,13 +119,13 @@ const authVisible = ref(false);
 </script>
 
 <template>
-  <div class="settings-column">
-    <WorkSurface :title="t('subject.subjectInfo')">
+  <WorkSurface density="compact" class="settings-column">
+    <PageSection :title="t('subject.subjectInfo')">
       <InfoList :items="facts" />
-    </WorkSurface>
+    </PageSection>
 
-    <WorkSurface :title="t('subject.nameAliasesDescription')">
-      <el-form label-position="top" class="flex flex-col gap-4" @submit.prevent>
+    <PageSection :title="t('subject.nameAliasesDescription')">
+      <el-form label-position="top" class="flex flex-col gap-3" @submit.prevent>
         <el-form-item :label="t('common.name')" required class="!mb-0">
           <el-input v-model="form.name" :placeholder="t('common.placeholder.name')" />
         </el-form-item>
@@ -159,7 +159,7 @@ const authVisible = ref(false);
           <el-input
             v-model="form.description"
             type="textarea"
-            :rows="4"
+            :rows="3"
             :placeholder="t('common.placeholder.description')"
           />
         </el-form-item>
@@ -169,26 +169,23 @@ const authVisible = ref(false);
           {{ t("common.save") }}
         </el-button>
       </FormActionBar>
-    </WorkSurface>
+    </PageSection>
 
-    <WorkSurface
+    <PageSection
       :title="t('permission.title')"
       :description="t('subjectWorkspace.settings.accessSubtitle')"
     >
       <template #actions>
         <el-button round @click="authVisible = true">{{ t("permission.button") }}</el-button>
       </template>
-    </WorkSurface>
+    </PageSection>
+  </WorkSurface>
 
-    <AuthDialog v-model:visible="authVisible" resource-type="SUBJECT" :resource-id="subjectId" />
-  </div>
+  <AuthDialog v-model:visible="authVisible" resource-type="SUBJECT" :resource-id="subjectId" />
 </template>
 
 <style scoped>
 .settings-column {
-  display: flex;
   max-width: 760px;
-  flex-direction: column;
-  gap: 24px;
 }
 </style>
