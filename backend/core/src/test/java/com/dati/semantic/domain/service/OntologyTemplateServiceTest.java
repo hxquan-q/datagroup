@@ -82,12 +82,59 @@ class OntologyTemplateServiceTest {
         existing.setId("c1");
         existing.setSubjectId("subject");
         existing.setCode("work_order");
+        var mapping = new SubjectTablePO();
+        mapping.setTableId("t1");
+        existing.setSubjectTable(mapping);
+        existing.setPrimaryKeyColumn("F_id");
         when(concepts.findBySubjectId("subject")).thenReturn(List.of(existing));
 
         var preview = service.preview("subject", "mes_manufacturing");
         var workOrder = preview.concepts().get(0);
         assertThat(workOrder.status()).isEqualTo("EXISTING");
         assertThat(workOrder.tableId()).isEqualTo("t1");
+    }
+
+    @Test
+    void previewUsesAnExistingConceptsMappedTableWhenChoosingTheJoin() {
+        var existing = new ConceptPO();
+        existing.setCode("work_order");
+        existing.setId("order");
+        var mapping = new SubjectTablePO();
+        mapping.setTableId("custom");
+        existing.setSubjectTable(mapping);
+        existing.setPrimaryKeyColumn("local_id");
+        existing.setDisplayColumn("order_number");
+        stubSubject(List.of(table("custom", "local_orders"), table("nominal", "t_mo"),
+            table("pass", "t_mes_passstaion")),
+            List.of(join("custom-join", "custom", "id", "pass", "order_id"),
+                join("nominal-join", "nominal", "id", "pass", "old_order_id")), List.of(existing));
+        var passColumns = List.of(column("pass", "F_id"), column("pass", "FBarcode"));
+        when(columns.findByTableIdIn(any())).thenReturn(List.of(passColumns.get(0), passColumns.get(1),
+            column("custom", "local_id"), column("custom", "order_number"))).thenReturn(passColumns);
+
+        var preview = service.preview("subject", "mes_manufacturing");
+        assertThat(preview.concepts().getFirst().tableId()).isEqualTo("custom");
+        assertThat(preview.concepts().getFirst().tableName()).isEqualTo("local_orders");
+        assertThat(preview.concepts().getFirst().primaryKeyColumn()).isEqualTo("local_id");
+        assertThat(preview.concepts().getFirst().displayColumn()).isEqualTo("order_number");
+        assertThat(preview.concepts().getFirst().candidates()).extracting(OntologyTemplateService.TableOption::tableId)
+            .containsExactly("custom");
+        assertThat(preview.relations().getFirst().tableRelationId()).isEqualTo("custom-join");
+        assertThat(service.preview("subject", "mes_manufacturing").relations().getFirst().status()).isEqualTo("BLOCKED");
+    }
+
+    @Test
+    void previewBlocksRelationsWhenAnEndpointCannotBeCreated() {
+        stubSubject(List.of(table("order", "t_mo"), table("pass", "t_mes_passstaion")),
+            List.of(join("join", "order", "id", "pass", "order_id")), List.of());
+        when(columns.findByTableIdIn(any())).thenReturn(List.of(column("order", "F_id"), column("order", "FCode")));
+        var preview = service.preview("subject", "mes_manufacturing");
+        var endpoint = preview.concepts().stream().filter(item -> item.code().equals("pass_station")).findFirst().orElseThrow();
+        assertThat(endpoint.status()).isEqualTo("COLUMN_MISSING");
+        assertThat(endpoint.tableId()).isNull();
+        assertThat(endpoint.candidates()).isEmpty();
+        assertThat(preview.relations().getFirst().status()).isEqualTo("BLOCKED");
+        assertThat(preview.relations().getFirst().tableRelationId()).isNull();
     }
 
     @Test
