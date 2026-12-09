@@ -68,6 +68,31 @@ describe("service release multi-scope preflight", () => {
     expect(refreshed.serviceRows).toBe(original.serviceRows);
   });
 
+  it("does not start queued topic GETs after aborting a large full preflight", async () => {
+    vi.mocked(getDataScope).mockResolvedValue({
+      items: Array.from({ length: 8 }, (_, i) => ({
+        scope_type: "SUBJECT",
+        reference_id: `subject-${i}`,
+      })),
+      resolved_data_sources: [],
+    });
+    vi.mocked(getSubjectPublishCheck).mockImplementation(
+      (_id, signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+        }),
+    );
+    const controller = new AbortController();
+    const progress = vi.fn();
+    const loading = loadServiceReleaseCheck("service", controller.signal, progress);
+    await vi.waitFor(() => expect(getSubjectPublishCheck).toHaveBeenCalledTimes(4));
+    const canceled = expect(loading).rejects.toMatchObject({ name: "AbortError" });
+    controller.abort();
+    await canceled;
+    expect(getSubjectPublishCheck).toHaveBeenCalledTimes(4);
+    expect(progress).toHaveBeenCalledExactlyOnceWith({ completed: 0, total: 8 });
+  });
+
   it("deduplicates by reference and never mixes a direct source with a subject", () => {
     expect(uniqueServiceScope([...items, items[0]!], "SUBJECT").map(({ id }) => id)).toEqual([
       "a",

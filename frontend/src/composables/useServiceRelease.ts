@@ -269,6 +269,38 @@ async function readScopedReleaseSubject(
   }
 }
 
+export interface ServiceReleaseProgress {
+  completed: number;
+  total: number;
+}
+
+// This queue is per service check, not a claim about production rate limits.
+const SUBJECT_PREFLIGHT_CONCURRENCY = 4;
+
+async function readScopedReleaseQueue(
+  subjects: readonly Pick<ScopedReleaseSubject, "id" | "name">[],
+  signal?: AbortSignal,
+  onProgress?: (progress: ServiceReleaseProgress) => void,
+) {
+  signal?.throwIfAborted();
+  const results = new Array<ScopedReleaseSubject>(subjects.length);
+  let next = 0;
+  let completed = 0;
+  onProgress?.({ completed, total: subjects.length });
+  await Promise.all(
+    Array.from({ length: Math.min(subjects.length, SUBJECT_PREFLIGHT_CONCURRENCY) }, async () => {
+      while (next < subjects.length) {
+        signal?.throwIfAborted();
+        const index = next++;
+        results[index] = await readScopedReleaseSubject(subjects[index]!, signal);
+        signal?.throwIfAborted();
+        onProgress?.({ completed: ++completed, total: subjects.length });
+      }
+    }),
+  );
+  return results;
+}
+
 function summarizeServiceReleaseCheck(
   data: Pick<ServiceReleaseCheck, "serviceRows" | "subjects" | "sources">,
 ): ServiceReleaseCheck {
@@ -289,15 +321,19 @@ function summarizeServiceReleaseCheck(
 export async function retryMissingServiceReleaseSubjects(
   baseline: ServiceReleaseCheck,
   signal?: AbortSignal,
+  onProgress?: (progress: ServiceReleaseProgress) => void,
 ): Promise<ServiceReleaseCheck> {
-  const subjects = await Promise.all(
-    baseline.subjects.map((subject) =>
-      subject.check === null ? readScopedReleaseSubject(subject, signal) : subject,
-    ),
+  const retried = new Map(
+    (
+      await readScopedReleaseQueue(
+        baseline.subjects.filter((subject) => !subject.check),
+        signal,
+        onProgress,
+      )
+    ).map((subject) => [subject.id, subject]),
   );
-  signal?.throwIfAborted();
   return summarizeServiceReleaseCheck({
-    subjects,
+    subjects: baseline.subjects.map((subject) => retried.get(subject.id) ?? subject),
     sources: baseline.sources,
     serviceRows: baseline.serviceRows,
   });
@@ -306,16 +342,17 @@ export async function retryMissingServiceReleaseSubjects(
 export async function loadServiceReleaseCheck(
   serviceId: string,
   signal?: AbortSignal,
+  onProgress?: (progress: ServiceReleaseProgress) => void,
 ): Promise<ServiceReleaseCheck> {
   const [scope, tools] = await Promise.all([
     getDataScope(serviceId, signal),
     listTools(serviceId, signal),
   ]);
   const items = scope.items ?? [];
-  const subjects = await Promise.all(
-    uniqueServiceScope(items, "SUBJECT").map((subject) =>
-      readScopedReleaseSubject(subject, signal),
-    ),
+  const subjects = await readScopedReleaseQueue(
+    uniqueServiceScope(items, "SUBJECT"),
+    signal,
+    onProgress,
   );
   const serviceRows = buildReleaseChecks({
     scopeEmpty: items.length === 0,

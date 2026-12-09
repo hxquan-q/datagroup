@@ -27,6 +27,7 @@ import {
   loadServiceReleaseCheck,
   retryMissingServiceReleaseSubjects,
   type ServiceReleaseCheck,
+  type ServiceReleaseProgress,
   type DraftChange,
 } from "~/composables/useServiceRelease";
 
@@ -52,11 +53,32 @@ watch(
 const queryClient = useQueryClient();
 const servicePath = computed(() => `/mcp-services/${encodeURIComponent(props.serviceId)}`);
 
+const readProgress = ref<ServiceReleaseProgress>();
+let progressOwner: symbol | undefined;
+async function withReadProgress<T>(
+  signal: AbortSignal,
+  perform: (update: (progress: ServiceReleaseProgress) => void) => Promise<T>,
+) {
+  const token = Symbol();
+  progressOwner = token;
+  readProgress.value = undefined;
+  try {
+    return await perform((progress) => {
+      if (!signal.aborted && progressOwner === token) readProgress.value = progress;
+    });
+  } finally {
+    if (progressOwner === token) {
+      progressOwner = undefined;
+      readProgress.value = undefined;
+    }
+  }
+}
 // The gate reads subject drafts edited on other pages, so every visit re-checks without
 // showing the previous visit's result while the new check runs.
 const check = useQuery({
   queryKey: computed(() => mcpReleaseKeys.check(props.serviceId)),
-  queryFn: ({ signal }) => loadServiceReleaseCheck(props.serviceId, signal),
+  queryFn: ({ signal, queryKey: [, , id] }) =>
+    withReadProgress(signal, (update) => loadServiceReleaseCheck(id, signal, update)),
   staleTime: 0,
   gcTime: 0,
   meta: { inlineError: true },
@@ -114,7 +136,9 @@ async function retryFailedSubjects() {
   retryRequest = request;
   retryingSubjects.value = true;
   try {
-    const refreshed = await retryMissingServiceReleaseSubjects(report, request.signal);
+    const refreshed = await withReadProgress(request.signal, (update) =>
+      retryMissingServiceReleaseSubjects(report, request.signal, update),
+    );
     if (
       request.signal.aborted ||
       retryRequest !== request ||
@@ -273,6 +297,7 @@ const statusTone = computed<StatusTone>(() =>
       :failed="check.isError.value"
       :active-version="activeVersion"
       :retrying-subjects="retryingSubjects"
+      :read-progress="readProgress"
       :requires-full-refresh="requiresFullRefresh"
       @refresh="refreshPreflight"
       @retry-failed="retryFailedSubjects"
