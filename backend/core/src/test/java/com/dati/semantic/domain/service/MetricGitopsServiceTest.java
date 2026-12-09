@@ -134,7 +134,8 @@ class MetricGitopsServiceTest {
         assertThat(result.created()).isEqualTo(1);
         assertThat(result.updated()).isZero();
         assertThat(result.codes()).containsExactly("fpy");
-        verify(metricService).createMetric(eq("subject-1"), any());
+        verify(metricService).createMetric(eq("subject-1"), argThat(metric ->
+            metric.getTimeout() == 30 && metric.getMaxRows() == 1000));
         verify(metricService, never()).updateMetric(any(), any());
     }
 
@@ -151,7 +152,25 @@ class MetricGitopsServiceTest {
 
         assertThat(result.updated()).isEqualTo(1);
         assertThat(result.created()).isZero();
-        verify(metricService).updateMetric(eq("metric-1"), any());
+        verify(metricService).updateMetric(eq("metric-1"), argThat(metric ->
+            metric.getTimeout() == null && metric.getMaxRows() == null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"max_rows: 1.5", "max_rows: 4294967297", "timeout: slow", "timeout: true"})
+    void rejectsInvalidQueryBudget(String field) {
+        assertThatThrownBy(() -> gitopsService.importYaml("subject-1", "metrics: [{code: fpy, " + field + "}]"))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER))
+            .hasMessageContaining(field.substring(0, field.indexOf(':')));
+        verifyNoInteractions(metricService);
+    }
+
+    @Test
+    void acceptsNumericAndQuotedIntegerBudgets() {
+        gitopsService.importYaml("subject-1", "metrics: [{code: fpy, timeout: 15, max_rows: ' 250 '}]");
+        verify(metricService).createMetric(eq("subject-1"), argThat(metric ->
+            metric.getTimeout() == 15 && metric.getMaxRows() == 250));
     }
 
     @Test

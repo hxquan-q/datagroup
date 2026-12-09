@@ -309,8 +309,8 @@ public class MetricGitopsService {
             }
             metric.setParameters(parameters);
         }
-        metric.setTimeout(intOrNull(item.get("timeout")));
-        metric.setMaxRows(intOrNull(item.get("max_rows")));
+        metric.setTimeout(optionalInteger(item, "timeout"));
+        metric.setMaxRows(optionalInteger(item, "max_rows"));
         return metric;
     }
 
@@ -347,18 +347,14 @@ public class MetricGitopsService {
         }
     }
 
-    private static Integer intOrNull(Object value) {
-        if (value instanceof Number number) {
-            return number.intValue();
+    private static Integer optionalInteger(Map<?, ?> item, String field) {
+        Object value = item.get(field);
+        if (value == null) return null;
+        try {
+            return Integer.valueOf(value.toString().trim());
+        } catch (NumberFormatException e) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, field + " must be an integer");
         }
-        if (value instanceof String text) {
-            try {
-                return Integer.parseInt(text.trim());
-            } catch (NumberFormatException e) {
-                return null;
-            }
-        }
-        return null;
     }
 
     private static String str(Object value) {
