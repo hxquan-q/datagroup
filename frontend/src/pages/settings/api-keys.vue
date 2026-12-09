@@ -43,6 +43,12 @@ watch([filters, matchedKeys, loading, loadFailed], ([query, matches, busy, faile
   if (!busy && !failed && query.page > lastPage) void navigate({ ...query, page: lastPage }, true);
 });
 
+function changePage(page: number) {
+  const query = filters.value;
+  const replacingInvalidPage = query.page > maxCatalogPage(matchedKeys.value.length, query.size);
+  void navigate({ ...query, page }, replacingInvalidPage);
+}
+
 function searchKeys() {
   const q = keyword.value.trim();
   keyword.value = q;
@@ -73,16 +79,21 @@ const createdKeyDialog = computed({
   },
 });
 
+let latestRead = 0;
 async function loadKeys() {
+  const read = ++latestRead;
   loading.value = true;
   try {
-    keys.value = await listApiKeys();
+    const items = await listApiKeys();
+    if (read !== latestRead) return;
+    keys.value = items;
     loadFailed.value = false;
   } catch (error) {
+    if (read !== latestRead) return;
     loadFailed.value = true;
     notifyError(error, t("common.loadFailed"));
   } finally {
-    loading.value = false;
+    if (read === latestRead) loading.value = false;
   }
 }
 
@@ -125,6 +136,7 @@ async function removeKey(key: ApiKey) {
   if (!accepted) return;
   try {
     await deleteApiKey(key.id);
+    keys.value = keys.value.filter((item) => item.id !== key.id);
     ElMessage.success(t("apiKeys.deleted"));
     await loadKeys();
   } catch (error: any) {
@@ -159,7 +171,7 @@ onMounted(loadKeys);
     :page="filters.page"
     :page-size="filters.size"
     :loading="loading"
-    @page-change="navigate({ ...filters, page: $event })"
+    @page-change="changePage"
     @page-size-change="navigate({ ...filters, size: $event, page: 1 })"
   >
     <template #toolbar>
