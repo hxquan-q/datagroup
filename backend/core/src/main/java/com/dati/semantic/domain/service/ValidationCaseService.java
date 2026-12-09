@@ -283,15 +283,16 @@ public class ValidationCaseService {
     private void runSingleAssertion(ValidationCasePO po, MetricPO metric) {
         validateDimensions(po, metric);
         SqlExecution execution = executeMetric(po, metric);
-        int returnedRows = firstSelectRows(execution);
+        var first = firstSelect(execution);
         boolean sqlSuccess = execution.results() != null && execution.results().stream().allMatch(StatementResult::success);
         if (!sqlSuccess) {
             po.setLastStatus("ERROR");
             po.setLastMessage(firstError(execution));
         } else {
-            applyAssertion(po, execution, returnedRows);
+            applyAssertion(po, execution, first);
         }
-        Map<String, Object> resultEvidence = new HashMap<>(evidence(execution, returnedRows));
+        boolean truncated = "NON_EMPTY".equals(po.getAssertionType()) ? first != null && first.truncated() : isTruncated(execution);
+        Map<String, Object> resultEvidence = evidence(execution, first, truncated);
         resultEvidence.put("relation_fingerprint", relationFingerprint(po.getSubjectId()));
         po.setLastEvidence(resultEvidence);
     }
@@ -445,7 +446,8 @@ public class ValidationCaseService {
         return scope;
     }
 
-    private void applyAssertion(ValidationCasePO po, SqlExecution execution, int returnedRows) {
+    private void applyAssertion(ValidationCasePO po, SqlExecution execution, StatementResult.SelectResult first) {
+        int returnedRows = first == null ? 0 : first.returnedRows();
         String assertionType = po.getAssertionType() == null ? "EXECUTION_SUCCESS" : po.getAssertionType();
         switch (assertionType) {
             case "EXECUTION_SUCCESS" -> {
@@ -456,6 +458,9 @@ public class ValidationCaseService {
                 if (returnedRows > 0) {
                     po.setLastStatus("PASS");
                     po.setLastMessage("execution returned rows");
+                } else if (first != null && first.truncated()) {
+                    po.setLastStatus("ERROR");
+                    po.setLastMessage("non-empty assertion could not be verified: result was truncated before a complete row was returned");
                 } else {
                     po.setLastStatus("FAIL");
                     po.setLastMessage("expected non-empty result but query returned zero rows");
@@ -534,13 +539,12 @@ public class ValidationCaseService {
         po.setLastMessage(matches ? "metric value matched within tolerance" : "metric value is outside the configured tolerance");
     }
 
-    private int firstSelectRows(SqlExecution execution) {
-        if (execution.results() == null) return 0;
+    private StatementResult.SelectResult firstSelect(SqlExecution execution) {
+        if (execution.results() == null) return null;
         return execution.results().stream()
             .filter(result -> "SELECT".equals(result.type()) && result.success())
             .map(result -> (StatementResult.SelectResult) result)
-            .map(StatementResult.SelectResult::returnedRows)
-            .findFirst().orElse(0);
+            .findFirst().orElse(null);
     }
 
     private String firstError(SqlExecution execution) {
@@ -549,20 +553,15 @@ public class ValidationCaseService {
             .filter(message -> message != null && !message.isBlank()).findFirst().orElse("SQL execution failed");
     }
 
-    private Map<String, Object> evidence(SqlExecution execution, int returnedRows) {
+    private Map<String, Object> evidence(SqlExecution execution, StatementResult.SelectResult first, boolean truncated) {
         Map<String, Object> evidence = new HashMap<>();
-        evidence.put("returned_rows", returnedRows);
-        evidence.put("truncated", execution.results() != null && execution.results().stream()
-            .anyMatch(result -> result instanceof StatementResult.SelectResult select && select.truncated()));
+        evidence.put("returned_rows", first == null ? 0 : first.returnedRows());
+        evidence.put("truncated", truncated);
         evidence.put("sql_fingerprint", Integer.toHexString(execution.executedSql() == null ? 0 : execution.executedSql().hashCode()));
-        execution.results().stream()
-            .filter(result -> result instanceof StatementResult.SelectResult)
-            .map(result -> (StatementResult.SelectResult) result)
-            .findFirst()
-            .ifPresent(result -> {
-                evidence.put("columns", result.columns());
-                evidence.put("sample_rows", result.rows() == null ? List.of() : result.rows().stream().limit(5).toList());
-            });
+        if (first != null) {
+            evidence.put("columns", first.columns());
+            evidence.put("sample_rows", first.rows() == null ? List.of() : first.rows().stream().limit(5).toList());
+        }
         return evidence;
     }
 

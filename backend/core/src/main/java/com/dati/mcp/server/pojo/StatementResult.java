@@ -20,8 +20,12 @@ public interface StatementResult {
             truncated ? truncationNotice(rows.size()) : null, null);
     }
 
-    private static String truncationNotice(int rowLimit) {
-        return "Truncated to the first " + rowLimit
+    private static String truncationNotice(int returnedRows) {
+        if (returnedRows == 0) {
+            return "No complete rows were returned within the result byte limit. Select fewer or smaller columns, "
+                + "or use an aggregate such as COUNT for an exact count.";
+        }
+        return "Truncated to the first " + returnedRows
             + " rows (result limit). More rows match this query: add LIMIT/OFFSET, filters,"
             + " or aggregate in SQL (COUNT/SUM) for exact results.";
     }

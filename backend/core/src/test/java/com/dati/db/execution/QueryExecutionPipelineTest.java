@@ -103,6 +103,16 @@ class QueryExecutionPipelineTest {
     }
 
     @Test
+    void omittedHeaderDoesNotClaimAnEmptyQueryMatchedRows() {
+        var tinyBudget = new QueryExecutionPipeline(5, 8, 15, 500_000, new QueryTableRules(tables), TestFixtures.noRowPolicies());
+        var result = tinyBudget.execute(source, "SELECT id AS long_column_label FROM observations WHERE id = 0",
+            List.of(), 5, 15, 500_000, analysis -> {}).getFirst();
+        assertThat(result.truncated()).isTrue();
+        assertThat(result.rows()).isEmpty();
+        assertThat(result.notice()).contains("byte limit").doesNotContain("More rows match");
+    }
+
+    @Test
     void requiresTimeWindowBeforeOpeningAQueryConnection() {
         var rule = new TableInfoPO();
         rule.setName("observations");

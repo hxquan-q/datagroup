@@ -430,6 +430,30 @@ class ValidationCaseServiceTest {
     }
 
     @Test
+    void nonEmptyDistinguishesIncompleteEvidenceFromAnEmptyResult() {
+        var item = existingCase("NON_EMPTY");
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        when(validationCaseDAO.findBySubjectIdIn(List.of("subject-1"))).thenReturn(List.of(item));
+        var column = List.of("payload");
+        when(queryMetricExecutor.execute(any())).thenReturn(
+            metricExecution(new SqlExecution("SELECT payload", List.of(StatementResult.select(column, List.of(), true)), List.of())),
+            metricExecution(new SqlExecution("SELECT payload", List.of(StatementResult.select(column, List.of(List.of("a")), true)), List.of())),
+            metricExecution(new SqlExecution("SELECT first; SELECT second", List.of(
+                StatementResult.select(column, List.of(), false), StatementResult.select(column, List.of(), true)), List.of())));
+
+        var incomplete = service.runCase("case-1");
+        assertThat(incomplete.getLastStatus()).isEqualTo("ERROR");
+        assertThat(incomplete.getLastMessage()).contains("truncated");
+        assertThat(incomplete.getLastEvidence()).containsEntry("returned_rows", 0).containsEntry("truncated", true);
+        assertThat(service.publishValidationIssues(List.of("subject-1"))).hasSize(1);
+        assertThat(service.runCase("case-1").getLastStatus()).isEqualTo("PASS");
+        assertThat(service.publishValidationIssues(List.of("subject-1"))).isEmpty();
+        var empty = service.runCase("case-1");
+        assertThat(empty.getLastStatus()).isEqualTo("FAIL");
+        assertThat(empty.getLastEvidence()).containsEntry("returned_rows", 0).containsEntry("truncated", false);
+    }
+
+    @Test
     @DisplayName("run fails assertion when NON_EMPTY returns zero rows")
     void runFailsWhenEmpty() {
         ValidationCasePO existing = existingCase("NON_EMPTY");
