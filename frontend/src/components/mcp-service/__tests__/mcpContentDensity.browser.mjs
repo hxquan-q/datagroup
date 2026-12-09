@@ -310,3 +310,47 @@ test(
     assert.deepEqual(errors, []);
   },
 );
+
+test("compact subject settings preserve aliases, save and the permissions action", async (t) => {
+  const { page, errors, writes } = await fixture(t, 390);
+  await page.goto(new URL("/subjects/assembly/settings", origin).href);
+  const settings = page.locator(".app-main .settings-column");
+  const editor = settings.getByRole("region", { name: en.subject.nameAliasesDescription });
+  const save = editor.getByRole("button", { name: en.common.save, exact: true });
+  await editor.getByText("Quality report", { exact: true }).waitFor();
+  assert.equal(
+    await settings.locator(".work-surface").count(),
+    0,
+    "only one frame groups the settings",
+  );
+  assert.equal(await settings.getByRole("region").count(), 3);
+  assert.ok(await save.isDisabled());
+
+  await editor.getByRole("button", { name: en.common.addAlias }).click();
+  const aliasInput = editor.locator("input").nth(1);
+  await aliasInput.fill("Inspection summary");
+  await aliasInput.press("Enter");
+  await editor.getByText("Inspection summary", { exact: true }).waitFor();
+  await editor.getByPlaceholder(en.common.placeholder.name).fill("Reviewed assembly");
+  await save.click();
+  await page.getByRole("heading", { name: "Reviewed assembly", exact: true }).waitFor();
+  assert.ok(await save.isDisabled());
+
+  await settings.getByRole("button", { name: en.permission.button, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: en.permission.title, exact: true });
+  await dialog.getByText(en.permission.empty, { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  assert.deepEqual(writes, [
+    [
+      "/v1/subjects/assembly",
+      {
+        name: "Reviewed assembly",
+        description: subject.description,
+        aliases: [...subject.aliases, "Inspection summary"],
+      },
+    ],
+  ]);
+  assert.deepEqual(errors, []);
+});
