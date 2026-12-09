@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import { useMediaQuery } from "@vueuse/core";
-import { keepPreviousData, useQuery } from "@tanstack/vue-query";
+import { useQuery } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { get } from "~/api/http";
+import { get, normalizeError } from "~/api/http";
+import { maxCatalogPage } from "~/utils/catalog-query";
 import type { components } from "~/api/openapi.types";
 import { formatDateTime } from "~/composables/datetime";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
@@ -25,6 +26,8 @@ defineOptions({ inheritAttrs: false });
 const route = useRoute("/mcp-services/[id]/audit");
 const { t, te } = useI18n();
 const page = ref(1);
+const pageSize = 10;
+const total = ref(0);
 const tool = ref("");
 const toolDraft = ref("");
 type AuditStatus = "all" | "SUCCESS" | "ERROR";
@@ -75,39 +78,63 @@ function channelLabel(channel?: string) {
 }
 watch([tool, status, time, serviceId], () => {
   page.value = 1;
+  total.value = 0;
 });
-const { data, isPending, isFetching, isError, refetch } = useQuery<
+const { data, isPending, isFetching, isError, error, refetch } = useQuery<
   AuditPage,
   Error,
   AuditPage,
   typeof queryKey.value
 >({
   meta: { inlineError: true },
-  placeholderData: (previousData, previousQuery) => {
-    const previousKey = previousQuery?.queryKey;
-    return previousKey?.[1] === serviceId.value &&
-      previousKey[3] === tool.value &&
-      previousKey[4] === status.value &&
-      previousKey[5] === from.value &&
-      previousKey[6] === to.value
-      ? keepPreviousData(previousData)
-      : undefined;
-  },
   queryKey,
-  queryFn: ({ signal, queryKey: [, id, currentPage, name, currentStatus, start, end] }) =>
-    get<AuditPage>(
-      `/v1/mcp-services/${encodeURIComponent(id)}/audit-logs`,
-      {
-        page: currentPage,
-        size: 10,
-        tool_name: name || undefined,
-        status: currentStatus === "all" ? undefined : currentStatus,
-        from: start,
-        to: end,
-      },
-      signal,
-    ),
+  queryFn: async ({
+    client,
+    signal,
+    queryKey: [, id, currentPage, name, currentStatus, start, end],
+  }) => {
+    try {
+      return await get<AuditPage>(
+        `/v1/mcp-services/${encodeURIComponent(id)}/audit-logs`,
+        {
+          page: currentPage,
+          size: pageSize,
+          tool_name: name || undefined,
+          status: currentStatus === "all" ? undefined : currentStatus,
+          from: start,
+          to: end,
+        },
+        signal,
+      );
+    } catch (cause) {
+      const { status } = normalizeError(cause);
+      if (status === 401 || status === 403) {
+        client.setQueriesData<AuditPage | null>({ queryKey: ["mcp-audit", id] }, null, {
+          updatedAt: 0,
+        });
+      }
+      throw cause;
+    }
+  },
 });
+watch(
+  [data, isFetching, error],
+  ([result, fetching, failure]) => {
+    if (failure) {
+      const { status } = normalizeError(failure);
+      if (status === 401 || status === 403) {
+        total.value = 0;
+        return;
+      }
+    }
+    if (!result) return;
+    total.value = result.total ?? 0;
+    if (fetching || failure) return;
+    const lastPage = maxCatalogPage(total.value, pageSize);
+    if (page.value > lastPage) page.value = lastPage;
+  },
+  { immediate: true },
+);
 function retry() {
   panel.value?.focus({ preventScroll: true });
   void refetch();
@@ -124,9 +151,11 @@ function retry() {
     </template>
     <DataTableShell
       :loading="isFetching && !isPending && !isError"
-      :total="isError ? 0 : (data?.total ?? 0)"
+      :total="total"
+      :show-range="!isPending && !isError"
       :page="page"
-      :page-sizes="[10]"
+      :page-size="pageSize"
+      :page-sizes="[pageSize]"
       :viewport-label="t('mcpService.audit.recordsLabel')"
       :viewport-key="viewportKey"
       catalog
