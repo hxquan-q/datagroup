@@ -149,6 +149,7 @@ export default {
   },
 
   ontology: {
+    backToList: "返回概念列表",
     title: "概念",
     subtitle: "定义领域概念，并通过已有表关系连接它们。",
     detail: "概念详情",

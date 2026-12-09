@@ -366,28 +366,30 @@ watch(
     <p class="text-xs text-[var(--ep-text-color-secondary)]">
       {{ t("mcpService.stats.scopeNote") }}
     </p>
-    <!-- Top Row: Metric Overview Cards -->
-    <div
+    <WorkspaceColumns
       v-loading="statsLoading"
-      class="console-card-grid console-card-grid--stretch [--console-card-column:168px]"
+      :columns="['repeat(4, minmax(0, 1fr))']"
+      :stacked="['repeat(2, minmax(0, 1fr))']"
+      :collapse="900"
+      gap="16"
     >
-      <div class="console-card">
+      <WorkSurface density="compact">
         <div class="metric-label">{{ t("mcpService.stats.totalCalls") }}</div>
         <div class="metric-value font-semibold">
           {{ stats?.total_calls ?? 0 }}
           <span class="metric-unit">{{ t("mcpService.stats.times") }}</span>
         </div>
-      </div>
+      </WorkSurface>
 
-      <div class="console-card">
+      <WorkSurface density="compact">
         <div class="metric-label">{{ t("mcpService.stats.todayCalls") }}</div>
         <div class="metric-value font-semibold">
           {{ stats?.today_calls ?? 0 }}
           <span class="metric-unit">{{ t("mcpService.stats.times") }}</span>
         </div>
-      </div>
+      </WorkSurface>
 
-      <div class="console-card">
+      <WorkSurface density="compact">
         <div class="flex items-center justify-between gap-2">
           <span class="metric-label">{{ t("mcpService.stats.successRate") }}</span>
           <StatusBadge v-if="successRateHealth" :tone="successRateHealth.tone">
@@ -397,31 +399,32 @@ watch(
         <div class="metric-value font-semibold">
           {{ stats ? `${stats.success_rate}%` : "-" }}
         </div>
-      </div>
+      </WorkSurface>
 
-      <div class="console-card">
+      <WorkSurface density="compact">
         <div class="metric-label">{{ t("mcpService.stats.avgDuration") }}</div>
         <div class="metric-value font-semibold">
           {{ stats?.avg_duration_ms ?? 0 }}
           <span class="metric-unit">{{ t("mcpService.stats.ms") }}</span>
         </div>
-      </div>
-    </div>
+      </WorkSurface>
+    </WorkspaceColumns>
 
-    <!-- Middle Row: 15-day trend & Tool distribution -->
-    <div class="console-card-grid console-card-grid--stretch [--console-card-column:420px]">
+    <WorkspaceColumns :columns="['repeat(2, minmax(0, 1fr))']" :collapse="900" gap="16">
       <!-- 15-Day Trend -->
-      <div class="console-card">
-        <h3 class="console-card-title">{{ t("mcpService.stats.trendTitle") }}</h3>
+      <WorkSurface density="compact" :level="3" :title="t('mcpService.stats.trendTitle')">
         <div v-if="!stats?.daily_trend?.length" class="py-6">
           <el-empty :description="t('mcpService.stats.emptyStats')" :image-size="60" />
         </div>
         <BaseChart v-else :option="trendOption" variant="bar-line" height="280px" />
-      </div>
+      </WorkSurface>
 
       <!-- Tool Distribution -->
-      <div class="console-card">
-        <h3 class="console-card-title">{{ t("mcpService.stats.toolDistributionTitle") }}</h3>
+      <WorkSurface
+        density="compact"
+        :level="3"
+        :title="t('mcpService.stats.toolDistributionTitle')"
+      >
         <div v-if="!stats?.tool_distribution?.length" class="py-6">
           <el-empty :description="t('mcpService.stats.emptyStats')" :image-size="60" />
         </div>
@@ -447,8 +450,8 @@ watch(
             </tbody>
           </table>
         </details>
-      </div>
-    </div>
+      </WorkSurface>
+    </WorkspaceColumns>
     <!-- Bottom Section: Invocation Logs Table -->
     <PageSection
       :title="t('mcpService.stats.logsTitle')"

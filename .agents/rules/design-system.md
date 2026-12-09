@@ -193,6 +193,21 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 - Release-check lists (MCP 发布与版本, subject 发布影响, metric evidence) share the global `.check-list` / `.check-row` / `.check-lines` / `.check-fix` classes; placeholder and empty states use `.surface-placeholder` / `.surface-empty`.
 - Page-level section navigation (settings, detail pages) is one `SectionNav`. Do not add a second section nav or a page-level tab rail inside a section.
 
+### Route layout ownership
+
+| Route family | Page template | Content layout |
+|---|---|---|
+| Login | `AuthShell` | Authentication form |
+| Workbench | `ListPageShell` with `DetailPageShell` heading | `WorkspaceColumns` and `WorkSurface` |
+| Data sources, subjects, MCP directories | `ListPageShell` | `DataTableShell` with toolbar and pagination or a resource grid |
+| Data dictionary | `ObjectWorkbenchShell` | Schema tree and field panel |
+| Subject, MCP service and settings sections | Parent `WorkspaceShell` with `SectionNav` | Sections inherit the parent header and scroll region. Lists use `DataTableShell`, forms use `PageSection` and `FormActionBar`, overviews use `WorkspaceColumns` and `WorkSurface`. |
+| Subject metrics and concepts | `MasterDetailWorkspace` inside the subject section | Independent list and detail bodies; narrow screens select a record and return to the list. |
+| Metric, validation case, tool and prompt editors | `EditorPageShell` | Fields, optional aside, save and cancel actions |
+| Data Q&A and MCP playground | `ConversationPane` | Toolbar, transcript and composer. Q&A adds `ConversationWorkspaceShell` for history and artifact preview; the playground inherits its service section. |
+
+Redirect routes use the destination's template.
+
 ### 6.6 Page building blocks
 
 Compose page content from the shared blocks in `components/common` instead of hand-styled headings, fact grids, button rows and tags.
@@ -210,21 +225,19 @@ Compose page content from the shared blocks in `components/common` instead of ha
 | `ListIdentityCell` | The name column of a list table | Name on the first line, technical identifier (ID, code, schema via `#meta`) on a copyable second line. Add `copyable-label` when the name itself is what users paste elsewhere, such as physical table names. Give the column at least `240px`. |
 | `CopyButton` | Any other copy affordance | Icon-only, with an accessible label naming what is copied. |
 
-**Column templates.** `WorkspaceColumns` owns every column template and its breakpoints. Pass `columns` as CSS tracks, `collapse` as one of the supported widths, and `stacked` when the collapsed layout keeps more than one track:
+**Column templates.** `WorkspaceColumns` owns natural-height overview grids and its breakpoints. Pass `columns` as CSS tracks, `collapse` as one of the supported widths, and `stacked` when the collapsed layout keeps more than one track:
 
 | `collapse` | Used by |
 |---|---|
 | `640` | Subject overview (`1fr / 1fr`); every layout is a single column below the same width |
-| `680` | Concept tree beside the selected concept (`minmax(136px, 220px) / 1fr`) |
 | `900` | Subject release impact (`2fr / 1fr`) |
 | `1024` | Workbench (`2fr / 1fr`), MCP service overview (`1fr / 1fr`), MCP release and version (`2fr / 1fr`) |
-| `1040` | Metrics (`240px / 1fr / 320px`, stacked as `220px / 1fr`) |
 
 The component writes one static `@container` query per width, because a query condition cannot read a custom property. Below `640px` every workspace is one column and `data-span` falls back to normal flow.
 
 **Content height.** Panels follow their content: a short panel beside a tall one ends where its content ends, and no panel stretches to the bottom of the viewport. Use the shared section workspace scroll region or `.app-main` on ordinary pages. Chat, the metric/subject/tool editors and the datasource tables workbench are app-style screens with their own viewport height; they keep their internal scrolling.
 
-For a **bounded master/detail workbench** (for example, subject metrics), use `MasterDetailWorkspace` instead of the natural-height grid. Its list and detail headers, filters, tabs, and action footers do not scroll. Only its two named body regions do; the shared `SectionWorkspace` delegates vertical ownership and does not become a third scrollbar. At narrow content widths show either the list or the selected detail, and retain the data flow, return route, and focus. Do not use this pattern for ordinary single-content pages.
+For a **bounded master/detail workbench** (subject metrics and concepts), use `MasterDetailWorkspace` instead of the natural-height grid. Its list and detail headers, filters, tabs, and action footers do not scroll. Only its two named body regions do; the shared `SectionWorkspace` delegates vertical ownership and does not become a third scrollbar. At narrow content widths show either the list or the selected detail, and retain the data flow, return route, and focus. Do not use this pattern for ordinary single-content pages.
 
 ### 6.7 Semantic chips and overflow
 

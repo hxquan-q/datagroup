@@ -186,6 +186,13 @@ defineExpose({ compact, focusList, focusDetail });
   scrollbar-gutter: stable;
 }
 
+@media (height < 30rem) {
+  .master-detail-header,
+  .master-detail-footer {
+    padding-block: 4px;
+  }
+}
+
 .master-detail-body:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;

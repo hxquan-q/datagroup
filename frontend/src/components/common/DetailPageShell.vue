@@ -24,7 +24,11 @@ onBeforeUnmount(() => {
   <header class="detail-shell">
     <div class="detail-shell-main">
       <!-- The header shows the breadcrumbs on wider screens. -->
-      <WorkspaceBreadcrumbs class="detail-shell-breadcrumb" :items="breadcrumbs" />
+      <WorkspaceBreadcrumbs
+        v-if="breadcrumbs.length"
+        class="detail-shell-breadcrumb"
+        :items="breadcrumbs"
+      />
 
       <div v-if="title || $slots.badges" class="detail-shell-title-row">
         <h1 v-if="title" :tabindex="focusableTitle ? -1 : undefined">{{ title }}</h1>

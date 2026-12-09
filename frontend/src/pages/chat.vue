@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConversationPane from "~/components/layouts/ConversationPane.vue";
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { refDebounced, until, useLocalStorage, useMediaQuery } from "@vueuse/core";
@@ -416,13 +417,13 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
         @keydown.esc.stop="closeHistory"
       />
     </template>
-    <section
+    <ConversationPane
       class="chat-main"
       :class="{ 'history-open': historyOpen }"
       :inert="previewOnly"
       aria-labelledby="chat-title"
     >
-      <header class="chat-header">
+      <template #toolbar>
         <Button
           ref="historyControl"
           type="button"
@@ -457,7 +458,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
         >
           <Plus aria-hidden="true" />{{ t("assistantChat.newChat") }}
         </Button>
-      </header>
+      </template>
 
       <Empty v-if="unavailable" role="status">
         <EmptyTitle>{{ t("assistantChat.unavailable") }}</EmptyTitle>
@@ -592,7 +593,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           </div>
         </div>
       </template>
-    </section>
+    </ConversationPane>
     <template #preview>
       <aside
         v-if="artifact"
@@ -644,22 +645,6 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
 <style scoped>
 .chat-history {
   border-right: 1px solid var(--border);
-}
-
-.chat-main {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.chat-header {
-  display: flex;
-  min-height: 3.25rem;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--border);
 }
 
 .composer-region {

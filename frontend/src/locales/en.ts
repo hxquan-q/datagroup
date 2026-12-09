@@ -150,6 +150,7 @@ export default {
   },
 
   ontology: {
+    backToList: "Back to concepts",
     title: "Concepts",
     subtitle: "Define business concepts and connect them through existing table relationships.",
     detail: "Concept detail",

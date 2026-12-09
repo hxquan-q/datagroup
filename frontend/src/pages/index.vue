@@ -90,21 +90,20 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 </script>
 
 <template>
-  <div class="workspace-page workbench-page">
-    <header class="workbench-heading">
-      <div class="workbench-heading-main">
-        <h1>{{ t("workbench.title") }}</h1>
-        <HeaderFacts :items="facts" size="large" />
-      </div>
-      <div class="workbench-heading-actions">
-        <span v-if="updatedTime" class="workbench-updated">
-          {{ t("workbench.updatedAt", { time: updatedTime }) }}
-        </span>
-        <el-button round :icon="RotateCw" :loading="refreshing" @click="refresh">
-          {{ t("common.refresh") }}
-        </el-button>
-      </div>
-    </header>
+  <ListPageShell class="workbench-page">
+    <template #heading>
+      <DetailPageShell :title="t('workbench.title')" :breadcrumbs="[]">
+        <template #meta><HeaderFacts :items="facts" size="large" /></template>
+        <template #actions>
+          <span v-if="updatedTime" class="workbench-updated">
+            {{ t("workbench.updatedAt", { time: updatedTime }) }}
+          </span>
+          <el-button round :icon="RotateCw" :loading="refreshing" @click="refresh">
+            {{ t("common.refresh") }}
+          </el-button>
+        </template>
+      </DetailPageShell>
+    </template>
 
     <p v-if="failed" class="workbench-alert" role="alert">{{ t("workbench.loadFailed") }}</p>
 
@@ -268,41 +267,10 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
         </table>
       </WorkSurface>
     </WorkspaceColumns>
-  </div>
+  </ListPageShell>
 </template>
 
 <style scoped>
-.workbench-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.workbench-heading-main {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.workbench-heading h1 {
-  margin: 0;
-  color: var(--ink-primary);
-  font-size: var(--font-size-page);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  text-wrap: balance;
-}
-
-.workbench-heading-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 16px;
-}
-
 .workbench-updated {
   color: var(--ink-muted);
   font-size: var(--font-size-support);
@@ -461,16 +429,5 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   border-radius: var(--radius-control);
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-@media (width < 768px) {
-  .workbench-heading {
-    flex-direction: column;
-  }
-
-  .workbench-heading-actions {
-    width: 100%;
-    justify-content: space-between;
-  }
 }
 </style>

@@ -160,16 +160,17 @@ async function remove(table: TableInfoVO) {
 
 <template>
   <section ref="container" class="linked-tables" :aria-label="t('subject.linkedTables.title')">
-    <header class="linked-heading">
-      <div class="min-w-0">
-        <h2>{{ t("subject.linkedTables.title") }}</h2>
-        <p>{{ t("subject.linkedTables.subtitle") }}</p>
-      </div>
-      <Button v-if="editable" type="button" @click="picker = true">
-        <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
-        {{ t("subject.addTable") }}
-      </Button>
-    </header>
+    <PageSection
+      :title="t('subject.linkedTables.title')"
+      :description="t('subject.linkedTables.subtitle')"
+    >
+      <template v-if="editable" #actions>
+        <Button type="button" @click="picker = true">
+          <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
+          {{ t("subject.addTable") }}
+        </Button>
+      </template>
+    </PageSection>
     <DataTableShell
       catalog
       :page="filters.page"
@@ -341,26 +342,9 @@ async function remove(table: TableInfoVO) {
 </template>
 
 <style scoped>
-.linked-heading {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-block-end: 12px;
-}
-.linked-heading h2 {
-  color: var(--ink-primary);
-  font-size: var(--font-size-section);
-  font-weight: 600;
-}
-.linked-heading p,
 .linked-access {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
-}
-.linked-heading p {
-  margin-block-start: 4px;
 }
 .linked-skeleton,
 .linked-row {

@@ -508,7 +508,7 @@ if (!baseline) {
 }
 
 test("concepts use the available desktop height with separate list and detail scrolling", async (t) => {
-  const { page, open, content, check } = await fixture(t, { width: 1366, height: 768 });
+  const { page, open, check } = await fixture(t, { width: 1366, height: 768 });
   const concepts = Array.from({ length: 35 }, (_, i) => ({
     id: "concept-" + i,
     code: "repair_" + i,
@@ -528,12 +528,16 @@ test("concepts use the available desktop height with separate list and detail sc
   }
   await page.route("**/tables/repairs/relation-columns", (r) => r.fulfill({ json: [] }));
   await open("/subjects/quality/concepts");
-  const catalog = page.locator(".concept-items");
+  const catalog = page.locator('[data-master-detail-body="list"]');
   await catalog.getByRole("button").first().waitFor();
-  const detail = page.locator(".concept-description");
+  const detail = page.locator('[data-master-detail-body="detail"]');
   const measurements = await page.evaluate(() => {
     const end = (selector) => document.querySelector(selector).getBoundingClientRect().bottom;
-    return [end(".concept-panes nav"), end(".concept-description"), end("[data-section-scroll]")];
+    return [
+      end('[data-master-detail-pane="list"]'),
+      end('[data-master-detail-pane="detail"]'),
+      end("[data-section-bounded-content]"),
+    ];
   });
   assert.ok(Math.abs(measurements[0] - measurements[1]) <= 1);
   assert.ok(Math.abs(measurements[1] - measurements[2]) < 16);
@@ -542,6 +546,42 @@ test("concepts use the available desktop height with separate list and detail sc
   assert.equal(await scrollOf(detail), 0);
   await detail.evaluate((el) => (el.scrollTop = 120));
   assert.ok((await scrollOf(detail)) > 0);
-  assert.equal(await scrollOf(content), 0);
+  assert.equal(await scrollOf(page.locator("[data-section-bounded-content]")), 0);
+  check();
+});
+
+test("compact concepts preserve the filter and keyboard focus when returning from detail", async (t) => {
+  const { page, open, check } = await fixture(t, { width: 390, height: 844 });
+  const concepts = ["Equipment", "Repair"].map((name) => ({
+    id: name,
+    name,
+    code: name.toLowerCase(),
+    table_id: "repairs",
+    definition: name,
+    synonyms: [],
+    primary_key_column: "id",
+  }));
+  await page.route("**/v1/subjects/quality/concepts?**", (r) =>
+    r.fulfill({ json: paged(concepts) }),
+  );
+  for (const path of ["relations", "concept-relations"])
+    await page.route("**/v1/subjects/quality/" + path + "?**", (r) => r.fulfill({ json: paged() }));
+  await page.route("**/tables/repairs/relation-columns", (r) => r.fulfill({ json: [] }));
+  await open("/subjects/quality/concepts");
+  const filter = page.getByPlaceholder(en.ontology.filter);
+  await filter.fill("repair");
+  const item = page
+    .locator("[data-master-detail-body=list]")
+    .getByRole("button", { name: /Repair/i });
+  await item.press("Enter");
+  const back = page.getByRole("button", { name: en.ontology.backToList });
+  await page.waitForFunction(
+    (label) => document.activeElement?.textContent?.trim() === label,
+    en.ontology.backToList,
+  );
+  await back.press("Enter");
+  await item.waitFor();
+  assert.equal(await filter.inputValue(), "repair");
+  assert.ok(await item.evaluate((el) => el === document.activeElement));
   check();
 });

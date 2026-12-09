@@ -448,3 +448,16 @@ test("unconfigured metric fields expand on demand and stay scoped to the selecti
   assert.equal(await trigger.count(), 0);
   await detail.getByText("mfg.units", { exact: true }).waitFor();
 });
+
+test("landscape keeps a full catalog row reachable above the footer", async (t) => {
+  const { page, locale } = await fixture(t, { width: 844, height: 390, count: 35 });
+  const list = page.getByRole("region", {
+    name: locale.subjectWorkspace.metrics.listLabel,
+    exact: true,
+  });
+  const item = list.getByRole("button").first();
+  await item.waitFor();
+  const region = await list.boundingBox();
+  const row = await item.boundingBox();
+  assert.ok(region && row && region.height >= row.height);
+});

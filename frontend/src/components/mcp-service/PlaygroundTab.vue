@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConversationPane from "~/components/layouts/ConversationPane.vue";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Check, ChevronDown, Copy, FlaskConical, History, RotateCcw, Trash2 } from "@lucide/vue";
@@ -326,11 +327,11 @@ function handleRetry(turnIdx: number) {
 </script>
 
 <template>
-  <div
-    class="flex w-full min-w-0 max-w-3xl flex-col"
+  <ConversationPane
+    class="w-full max-w-3xl"
     :class="{ 'h-full min-h-[360px] md:min-h-[420px]': !emptySession }"
   >
-    <div class="flex shrink-0 flex-wrap items-center justify-end gap-1 pb-2">
+    <template #toolbar>
       <el-popover v-model:visible="historyOpen" placement="bottom-end" :width="300" trigger="click">
         <template #reference>
           <el-button link type="primary" :aria-label="t('playground.history')">
@@ -371,7 +372,7 @@ function handleRetry(turnIdx: number) {
       >
         <RotateCcw :size="13" class="mr-1" />{{ t("playground.reset") }}
       </el-button>
-    </div>
+    </template>
 
     <Conversation class="flex-1 min-h-0">
       <ConversationContent :class="emptySession ? 'p-0' : undefined">
@@ -555,5 +556,5 @@ function handleRetry(turnIdx: number) {
         <PromptInputSubmit v-else :disabled="restoring" :status="'ready'" />
       </PromptInputFooter>
     </PromptInput>
-  </div>
+  </ConversationPane>
 </template>

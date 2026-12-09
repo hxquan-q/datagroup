@@ -41,6 +41,7 @@ declare module 'vue' {
     ConceptGraph: typeof import('./components/subject/ConceptGraph.vue')['default']
     ConfirmDialogHost: typeof import('./components/common/ConfirmDialogHost.vue')['default']
     ConsoleToolbar: typeof import('./components/common/ConsoleToolbar.vue')['default']
+    ConversationPane: typeof import('./components/layouts/ConversationPane.vue')['default']
     CopyButton: typeof import('./components/common/CopyButton.vue')['default']
     CustomToolList: typeof import('./components/mcp-service/CustomToolList.vue')['default']
     DataScopeTab: typeof import('./components/mcp-service/DataScopeTab.vue')['default']

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { useMediaQuery } from "@vueuse/core";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -18,11 +18,13 @@ import { getSubjectTables } from "~/api/subject";
 import { listRelationColumns, listTableRelations } from "~/api/table-relation";
 import { ontologyKeys, relationColumnKeys } from "~/api/query-keys";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
+import MasterDetailWorkspace from "~/components/common/MasterDetailWorkspace.vue";
 import ConceptGraph from "~/components/subject/ConceptGraph.vue";
 import OntologyEditorDrawer from "~/components/subject/OntologyEditorDrawer.vue";
 import OntologyTemplateDrawer from "~/components/subject/OntologyTemplateDrawer.vue";
 import { tableRelationLabel } from "~/components/subject/conceptGraphLogic";
 import { useConcepts } from "~/components/subject/useConcepts";
+import { Button } from "~/components/ui/button";
 import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
@@ -61,6 +63,9 @@ const relations = computed(() => relationsQuery.data.value ?? []);
 const tables = computed(() => tablesQuery.data.value ?? []);
 const tableRelations = computed(() => joinsQuery.data.value ?? []);
 const selected = ref("");
+const detailOpen = ref(false);
+const workspace = useTemplateRef<InstanceType<typeof MasterDetailWorkspace>>("workspace");
+const [DefineDetail, RenderDetail] = createReusableTemplate();
 const templateImportOpen = ref(false);
 const search = ref("");
 const view = ref("detail");
@@ -131,6 +136,7 @@ const relationById = computed(() => new Map(tableRelations.value.map((item) => [
 watch(
   () => props.subjectId,
   () => {
+    detailOpen.value = false;
     selected.value = "";
     focus.value = "";
     drawer.value = undefined;
@@ -157,6 +163,14 @@ function refresh(subjectId = props.subjectId) {
 function choose(id: string) {
   if (id) selected.value = id;
   view.value = "detail";
+  detailOpen.value = true;
+  void nextTick(() => {
+    if (workspace.value?.compact) void workspace.value.focusDetail();
+  });
+}
+function returnToList() {
+  detailOpen.value = false;
+  void workspace.value?.focusList();
 }
 function graphFocus(id: string) {
   selected.value = id;
@@ -254,54 +268,7 @@ async function remove(kind: "concept" | "relation", id: string) {
           :focus="focus"
           @focus="graphFocus"
         />
-        <WorkspaceColumns
-          v-else
-          class="concept-panes"
-          :columns="
-            view === 'detail' ? ['var(--object-list-track)', 'minmax(0, 1fr)'] : ['minmax(0, 1fr)']
-          "
-          :collapse="680"
-          gap="16"
-        >
-          <nav v-if="view === 'detail'" :aria-label="t('ontology.title')" class="min-w-0">
-            <div class="concept-tree">
-              <el-input
-                v-model="search"
-                clearable
-                :placeholder="t('ontology.filter')"
-                :aria-label="t('ontology.filter')"
-              />
-              <ul v-if="visible.length" class="concept-items">
-                <li v-for="item in visible" :key="item.id">
-                  <button
-                    type="button"
-                    class="concept-item"
-                    :aria-current="item.id === selected ? 'true' : undefined"
-                    @click="choose(item.id)"
-                  >
-                    <span class="break-words" :title="item.name">{{ item.name }}</span>
-                    <span class="concept-item-code" :title="item.code">{{ item.code }}</span>
-                  </button>
-                </li>
-              </ul>
-              <p v-else class="mt-3 text-[var(--ink-secondary)]">
-                {{ t("subjectWorkspace.noMatches") }}
-              </p>
-            </div>
-            <label class="concept-picker gap-2">
-              {{ t("ontology.title") }}
-              <select
-                :value="selected"
-                class="concept-select"
-                @change="choose(($event.target as HTMLSelectElement).value)"
-              >
-                <option v-for="item in concepts" :key="item.id" :value="item.id">
-                  {{ item.name }}
-                </option>
-              </select>
-            </label>
-          </nav>
-
+        <DefineDetail>
           <div v-if="active || view === 'graph'" class="concept-description">
             <PageSection
               v-if="view === 'detail' && active"
@@ -432,7 +399,50 @@ async function remove(kind: "concept" | "relation", id: string) {
               </ul>
             </PageSection>
           </div>
-        </WorkspaceColumns>
+        </DefineDetail>
+        <MasterDetailWorkspace
+          v-if="view === 'detail'"
+          ref="workspace"
+          :detail-open="detailOpen"
+          :list-label="t('ontology.title')"
+          :detail-label="active?.name || t('ontology.detail')"
+          :list-scroll-key="search"
+          :detail-scroll-key="selected"
+        >
+          <template #list-header>
+            <el-input
+              v-model="search"
+              clearable
+              :placeholder="t('ontology.filter')"
+              :aria-label="t('ontology.filter')"
+            />
+          </template>
+          <template #list-body>
+            <ul v-if="visible.length" class="concept-items">
+              <li v-for="item in visible" :key="item.id">
+                <button
+                  type="button"
+                  class="concept-item"
+                  :aria-current="item.id === selected ? 'true' : undefined"
+                  @click="choose(item.id)"
+                >
+                  <span class="break-words" :title="item.name">{{ item.name }}</span>
+                  <span class="concept-item-code" :title="item.code">{{ item.code }}</span>
+                </button>
+              </li>
+            </ul>
+            <p v-else class="mt-3 text-[var(--ink-secondary)]">
+              {{ t("subjectWorkspace.noMatches") }}
+            </p>
+          </template>
+          <template v-if="workspace?.compact" #detail-header>
+            <Button size="sm" variant="ghost" data-pane-focus @click="returnToList">
+              {{ t("ontology.backToList") }}
+            </Button>
+          </template>
+          <template #detail-body><RenderDetail /></template>
+        </MasterDetailWorkspace>
+        <RenderDetail v-else-if="!desktop" />
       </template>
     </div>
 
@@ -474,50 +484,14 @@ async function remove(kind: "concept" | "relation", id: string) {
   gap: 12px;
 }
 
-.concept-panes {
-  border-block: 1px solid var(--stroke-default);
-  background: var(--surface-default);
+.concepts-detail-view {
+  flex: 1 1 auto;
+  min-block-size: 0;
 }
 
 .concept-description,
-.concept-panes nav {
-  min-inline-size: 0;
-  padding: 12px;
-}
-
 .concept-items {
-  margin-block-start: 8px;
-}
-
-@container (width >= 680px) {
-  .concepts-detail-view .concept-panes {
-    flex: 1 1 auto;
-    min-block-size: 0;
-  }
-
-  .concepts-detail-view :deep(.workspace-columns-grid) {
-    block-size: 100%;
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-    column-gap: 0;
-  }
-
-  .concept-panes nav {
-    border-inline-end: 1px solid var(--stroke-default);
-    min-height: 0;
-  }
-
-  .concept-panes .concept-tree {
-    display: flex;
-    block-size: 100%;
-    flex-direction: column;
-  }
-
-  .concept-items,
-  .concept-description {
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
+  padding: 12px;
 }
 
 .concept-view-tabs {
@@ -530,12 +504,6 @@ async function remove(kind: "concept" | "relation", id: string) {
   display: flex;
   min-width: 0;
   flex-direction: column;
-}
-.concept-tree {
-  display: none;
-}
-.concept-picker {
-  display: grid;
 }
 .entity-row {
   display: grid;
@@ -565,14 +533,6 @@ async function remove(kind: "concept" | "relation", id: string) {
   }
   .entity-actions {
     justify-content: flex-end;
-  }
-}
-@container (width >= 680px) {
-  .concept-tree {
-    display: block;
-  }
-  .concept-picker {
-    display: none;
   }
 }
 .concept-item {
@@ -610,14 +570,5 @@ async function remove(kind: "concept" | "relation", id: string) {
 }
 .concept-link:hover {
   text-decoration: underline;
-}
-.concept-select {
-  width: 100%;
-  min-width: 0;
-  padding: 8px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-default);
-  color: var(--ink-primary);
 }
 </style>

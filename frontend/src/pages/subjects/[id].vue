@@ -286,17 +286,6 @@ async function runValidations() {
 </template>
 
 <style scoped>
-@media (width >= 768px) and (height >= 40rem) {
-  .surface-tab:has(> .concepts-detail-view) {
-    block-size: 100%;
-  }
-
-  .surface-tab > .concepts-detail-view {
-    flex: 1 1 auto;
-    min-block-size: 0;
-  }
-}
-
 .surface-tab {
   display: flex;
   flex-direction: column;
