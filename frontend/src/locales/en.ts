@@ -1374,6 +1374,7 @@ export default {
     newValueTag: "New",
     synonyms: "Synonyms",
     synonymPlaceholder: "Synonym",
+    retryLookup: "Retry",
     noValues: 'No values yet, click "Extract from Database" or add manually',
     savingValueChanges: "Saving values. Editing is paused.",
     noValueSearchResult: "No matching value, click Add to create one",

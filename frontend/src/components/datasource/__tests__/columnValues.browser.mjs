@@ -16,6 +16,7 @@ after(() => browser?.close());
 async function fixture(
   t,
   {
+    readValues,
     slow,
     failed = false,
     denyInitial = false,
@@ -127,6 +128,8 @@ async function fixture(
       size: Number(url.searchParams.get("size")),
     };
     calls.push(query);
+    const custom = readValues?.(query, calls);
+    if (custom) return route.fulfill({ status: custom.status ?? 200, json: custom.body });
     const data = {
       data: [
         ...(savedValues.get(table) ?? []),
@@ -283,6 +286,88 @@ async function fixture(
     writes,
   };
 }
+
+test("a successful empty filter is distinct from an unavailable lookup and retry preserves the keyword", async (t) => {
+  const error = "The value lookup service is temporarily unavailable";
+  const { calls, dialog, open, page, search } = await fixture(t, {
+    readValues: (query, reads) => {
+      if (query.keyword === "no-match") {
+        return { body: { data: [], page: query.page, size: query.size, total: 0 } };
+      }
+      if (
+        query.keyword === "flaky" &&
+        reads.filter((read) => read.keyword === "flaky").length === 1
+      ) {
+        return { status: 503, body: { message: error } };
+      }
+    },
+  });
+  await open("alpha");
+  const alpha = dialog("alpha");
+  await alpha.getByText("alpha-all-1", { exact: true }).waitFor();
+  const noMatches = alpha.getByText(en.column.noValueSearchResult, { exact: true });
+  const alert = alpha.getByRole("alert");
+  await search("alpha").fill("no-match");
+  await noMatches.waitFor();
+  assert.equal(await alert.count(), 0);
+  await search("alpha").fill("flaky");
+  await page.getByText(error, { exact: true }).waitFor();
+  assert.deepEqual(
+    {
+      filter: await search("alpha").inputValue(),
+      noMatches: await noMatches.isVisible(),
+      retry: await alert.getByRole("button", { name: "Retry", exact: true }).isVisible(),
+    },
+    { filter: "flaky", noMatches: false, retry: true },
+  );
+  await alert.getByRole("button", { name: "Retry", exact: true }).press("Enter");
+  await alpha.getByText("alpha-flaky-1", { exact: true }).waitFor();
+  assert.equal(await alert.count(), 0);
+  assert.deepEqual(
+    calls.map(({ keyword, page }) => [keyword, page]),
+    [
+      ["", 1],
+      ["no-match", 1],
+      ["flaky", 1],
+      ["flaky", 1],
+    ],
+  );
+});
+
+test("retrying an unavailable later page reloads its original page without showing stale results", async (t) => {
+  const error = "Page lookup did not respond";
+  const { calls, dialog, open, page } = await fixture(t, {
+    readValues: (query, reads) => {
+      if (query.page === 2 && reads.filter((read) => read.page === 2).length === 1)
+        return { status: 503, body: { message: error } };
+    },
+  });
+  await open("alpha");
+  const alpha = dialog("alpha");
+  await alpha.getByText("alpha-all-1", { exact: true }).waitFor();
+  await alpha.locator(".data-table-pagination").getByText("2", { exact: true }).click();
+  await page.getByText(error, { exact: true }).waitFor();
+  const alert = alpha.getByRole("alert");
+  assert.deepEqual(
+    {
+      staleRow: await alpha.getByText("alpha-all-1", { exact: true }).isVisible(),
+      pager: await alpha.locator(".data-table-pagination").isVisible(),
+      retry: await alert.getByRole("button", { name: "Retry", exact: true }).isVisible(),
+    },
+    { staleRow: false, pager: false, retry: true },
+  );
+  await alert.getByRole("button", { name: "Retry", exact: true }).click();
+  await alpha.getByText("alpha-all-2", { exact: true }).waitFor();
+  assert.equal(await alert.count(), 0);
+  assert.deepEqual(
+    calls.map(({ page, size }) => [page, size]),
+    [
+      [1, 10],
+      [2, 10],
+      [2, 10],
+    ],
+  );
+});
 
 test("cancelling a draft queries the newest deferred keyword exactly once", async (t) => {
   const { calls, dialog, open, page, search } = await fixture(t);

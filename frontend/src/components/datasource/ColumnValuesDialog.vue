@@ -8,6 +8,9 @@ import { useColumnValuesEditor } from "~/composables/useColumnValuesEditor";
 import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
+import Alert from "~/components/ui/alert/Alert.vue";
+import AlertDescription from "~/components/ui/alert/AlertDescription.vue";
+import AlertTitle from "~/components/ui/alert/AlertTitle.vue";
 
 const props = defineProps<{ datasourceId: string; tableId: string }>();
 const { t } = useI18n();
@@ -15,6 +18,8 @@ const {
   currentColumn,
   valuesDialogVisible,
   valuesLoading,
+  valuesLoadError,
+  retryValueLookup,
   valueSearchKeyword,
   valuesPage,
   valuesPageSize,
@@ -154,10 +159,23 @@ defineExpose({ open });
       </p>
 
       <!-- 值列表表格 -->
+      <Alert v-if="valuesLoadError" variant="destructive" class="mb-3" :aria-busy="valuesLoading">
+        <AlertTitle>{{ t("common.loadFailed") }}</AlertTitle>
+        <AlertDescription>{{ valuesLoadError }}</AlertDescription>
+        <el-button
+          size="small"
+          plain
+          class="col-start-2 mt-2 justify-self-start"
+          :disabled="valuesLoading || hasDraftRow"
+          @click="retryValueLookup"
+        >
+          {{ t("column.retryLookup") }}
+        </el-button>
+      </Alert>
       <DataTableShell
         compact
         :loading="valuesLoading"
-        :total="valuesTotal"
+        :total="valuesLoadError ? 0 : valuesTotal"
         :page="valuesPage"
         :page-size="valuesPageSize"
         :page-sizes="valuePageSizes"
@@ -260,13 +278,14 @@ defineExpose({ open });
             </template>
           </el-table-column>
           <template #empty>
-            <Empty class="py-4">
+            <Empty v-if="!valuesLoadError && !valuesLoading" class="py-4">
               <EmptyHeader>
                 <EmptyDescription>
                   {{ valueSearchKeyword ? t("column.noValueSearchResult") : t("column.noValues") }}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
+            <span v-else aria-hidden="true"></span>
           </template>
         </el-table>
       </DataTableShell>
