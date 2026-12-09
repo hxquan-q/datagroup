@@ -1375,6 +1375,10 @@ export default {
     noMatch: "No matches",
     selectTable: "Select a table",
     noTableSelected: "Select a table on the left to view its columns",
+    sourceDetailsFailed: "Could not load data source details",
+    sourceDetailsFailedHint:
+      "Retry to open the default table, or select a table from the directory.",
+    retrySourceDetails: "Retry data source details",
     columnTotal: "Columns",
     importedTables: "Imported tables",
   },
