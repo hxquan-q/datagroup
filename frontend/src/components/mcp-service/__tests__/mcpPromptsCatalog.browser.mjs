@@ -1,0 +1,239 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import en from "../../../locales/en.ts";
+import zh from "../../../locales/zh.ts";
+
+const origin = new URL(process.env.MCP_PROMPT_ORIGIN || "http://127.0.0.1:5173");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+const base = "/mcp-services/fixture-prompts";
+const api = "/v1" + base;
+const fixture = {
+  id: "quality",
+  service_id: "fixture-prompts",
+  name: "manufacturing_quality_inspection_and_operational_traceability_month_end_events_with_reference_parameters",
+  description: "Synthetic quality summary",
+  content: "Summarize {{team}} checks",
+  enabled: true,
+  parameters: [{ name: "team", required: true }],
+};
+let browser;
+
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.MCP_PROMPT_CHROMIUM });
+});
+after(() => browser?.close());
+
+async function open(
+  t,
+  {
+    width = 1440,
+    height = 900,
+    lang = "en",
+    acl = 200,
+    replies = [],
+    rows = [fixture],
+    query = "",
+    allowEdit = false,
+  } = {},
+) {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    colorScheme: lang === "zh" ? "dark" : "light",
+    hasTouch: width < 768,
+    reducedMotion: "reduce",
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(6500);
+  const errors = [];
+  const refusals = [];
+  const edits = [];
+  const state = { reads: 0 };
+  let entries = structuredClone(rows);
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript((locale) => {
+    localStorage.setItem("access_token", "fixture-token");
+    localStorage.setItem("locale", locale);
+  }, lang);
+  await context.route("**/*", async (interception) => {
+    const request = interception.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    if (url.origin !== origin.origin || url.pathname.endsWith("/mcp")) {
+      refusals.push(method + " " + url.pathname);
+      return interception.abort();
+    }
+    if (!["GET", "HEAD"].includes(method)) {
+      if (allowEdit && method === "PUT" && url.pathname === api + "/prompts/" + fixture.id) {
+        const body = request.postDataJSON();
+        edits.push(body);
+        entries = entries.map((entry) =>
+          entry.id === fixture.id ? { ...entry, enabled: body.enabled } : entry,
+        );
+        return interception.fulfill({ json: { id: fixture.id } });
+      }
+      refusals.push(method + " " + url.pathname);
+      return interception.abort();
+    }
+    if (!url.pathname.startsWith("/v1/")) return interception.continue();
+    if (url.pathname === "/v1/acls/MCP_SERVICE/fixture-prompts") {
+      return interception.fulfill({ status: acl, json: [] });
+    }
+    if (url.pathname === api + "/prompts") {
+      const reply = replies[state.reads++];
+      if (reply?.wait) await reply.wait;
+      if (reply?.status)
+        return interception.fulfill({
+          status: reply.status,
+          json: { message: "Synthetic read unavailable" },
+        });
+      return interception.fulfill({ json: reply?.data ?? entries });
+    }
+    const fixtures = {
+      "/v1/auth/me": { id: "tester", name: "Tester" },
+      "/v1/system/config": {},
+      "/v1/assistant/access": { admin: false },
+      [api]: {
+        id: "fixture-prompts",
+        name: "Synthetic prompt service",
+        code: "synthetic_prompt_service",
+        status: "PUBLISHED",
+        active_version_number: 4,
+        endpoint_path: "/synthetic_prompt_service/mcp",
+      },
+      [api + "/diff"]: { has_changes: false, modified_components: [] },
+    };
+    return interception.fulfill({ json: fixtures[url.pathname] ?? {} });
+  });
+  await page.goto(new URL(base + "/prompts" + query, origin).href);
+  await page.getByRole("heading", { name: "Synthetic prompt service" }).waitFor();
+  t.after(() => {
+    assert.deepEqual(errors, []);
+    assert.deepEqual(refusals, []);
+  });
+  return { page, i18n: lang === "zh" ? zh : en, state, edits };
+}
+
+for (const [width, height, lang] of [
+  [1440, 900, "en"],
+  [1024, 476, "en"],
+  [390, 820, "zh"],
+]) {
+  test(`one confirmed read backs the prompt page, and Retry recovers ${width} × ${height} ${lang}`, async (t) => {
+    let release;
+    const wait = new Promise((resolve) => {
+      release = resolve;
+    });
+    t.after(() => release());
+    const { page, i18n, state, edits } = await open(t, {
+      width,
+      height,
+      lang,
+      acl: 403,
+      query: "?prompt_q=Synthetic",
+      replies: [{ status: 503, wait }],
+    });
+    const labels = i18n.mcpService.prompt;
+    await page.getByRole("status").filter({ hasText: labels.loading }).waitFor({ timeout: 3000 });
+    assert.equal(state.reads, 1);
+    assert.equal(await page.getByRole("link", { name: labels.addPrompt }).count(), 0);
+    assert.equal(await page.getByText(labels.emptySearch, { exact: true }).count(), 0);
+    release();
+    const area = page.getByRole("region", { name: labels.title });
+    await area.getByRole("heading", { name: labels.failed, exact: true }).waitFor();
+    assert.equal(
+      await area.getByText(labels.totalCount.replace("{count}", "0"), { exact: true }).count(),
+      0,
+    );
+    assert.equal(await area.getByText(labels.empty, { exact: true }).count(), 0);
+    await area.getByRole("button", { name: labels.retry }).press("Enter");
+    await area.getByText(fixture.name, { exact: true }).waitFor();
+    assert.equal(state.reads, 2);
+    assert.equal(
+      await area.getByRole("searchbox", { name: labels.searchLabel }).inputValue(),
+      "Synthetic",
+    );
+    assert.equal(await area.getByText(labels.readOnly, { exact: true }).isVisible(), true);
+    assert.equal(await area.getByRole("link", { name: labels.addPrompt }).count(), 0);
+    assert.equal(await area.getByRole("switch").count(), 0);
+    assert.equal(await area.evaluate((el) => el.contains(document.activeElement)), true);
+    assert.equal(await area.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+    assert.deepEqual(edits, []);
+  });
+}
+
+test("true empty, denied and a malformed directory are not interchangeable", async (t) => {
+  for (const [options, kind] of [
+    [{ rows: [] }, "empty"],
+    [{ replies: [{ status: 403 }] }, "inaccessible"],
+    [{ replies: [{ data: { items: [] } }] }, "failed"],
+  ]) {
+    const { page, i18n, state, edits } = await open(t, options);
+    const labels = i18n.mcpService.prompt;
+    const area = page.getByRole("region", { name: labels.title });
+    await area.getByRole("heading", { name: labels[kind], exact: true }).waitFor();
+    assert.equal(
+      await area.getByRole("button", { name: labels.retry }).count(),
+      kind === "failed" ? 1 : 0,
+    );
+    assert.equal(
+      await area.getByText(labels.totalCount.replace("{count}", "0"), { exact: true }).count(),
+      kind === "empty" ? 1 : 0,
+    );
+    assert.equal(state.reads, 1);
+    assert.deepEqual(edits, []);
+  }
+});
+
+test("an editor can filter, navigate, cancel deletion and toggle the existing draft", async (t) => {
+  const { page, i18n, state, edits } = await open(t, {
+    width: 390,
+    query: "?prompt_q=NoMatch",
+    allowEdit: true,
+  });
+  const labels = i18n.mcpService.prompt;
+  const area = page.getByRole("region", { name: labels.title });
+  await area.getByRole("heading", { name: labels.emptySearch, exact: true }).waitFor();
+  await area.getByRole("button", { name: i18n.common.clearSearch }).press("Enter");
+  const search = area.getByRole("searchbox", { name: labels.searchLabel });
+  await area.getByText(fixture.name, { exact: true }).waitFor();
+  assert.equal(await search.evaluate((el) => el === document.activeElement), true);
+  assert.equal(await area.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+  await search.fill("Synthetic");
+  await page.waitForURL((url) => url.searchParams.get("prompt_q") === "Synthetic");
+  const add = area.getByRole("link", { name: labels.addPrompt });
+  await add.press("Enter");
+  await page.waitForURL(
+    (url) =>
+      url.pathname.endsWith("/prompts/new") && url.searchParams.get("prompt_q") === "Synthetic",
+  );
+  await page.goBack();
+  const link = area.getByRole("link", { name: fixture.name });
+  await link.press("Enter");
+  await page.waitForURL(
+    (url) =>
+      url.pathname.endsWith("/prompts/" + fixture.id) &&
+      url.searchParams.get("prompt_q") === "Synthetic",
+  );
+  await page.goBack();
+  const remove = area.getByRole("button", {
+    name: labels.deleteNamed.replace("{name}", fixture.name),
+  });
+  await remove.press("Enter");
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: i18n.common.cancel }).press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await remove.evaluate((el) => el === document.activeElement), true);
+  assert.deepEqual(edits, []);
+  const toggle = area.getByRole("switch", {
+    name: labels.toggleNamed.replace("{name}", fixture.name),
+  });
+  assert.equal(await toggle.getAttribute("aria-checked"), "true");
+  await toggle.press("Space");
+  await area.getByText(labels.disabled, { exact: true }).waitFor();
+  assert.equal(await toggle.getAttribute("aria-checked"), "false");
+  assert.equal(edits.length, 1);
+  assert.equal(edits[0].enabled, false);
+  assert.ok(state.reads >= 2);
+});

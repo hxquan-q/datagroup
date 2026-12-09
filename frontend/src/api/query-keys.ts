@@ -42,6 +42,10 @@ export const mcpUsageKeys = {
 };
 
 /** Reads of the release tab; publish and rollback invalidate the whole prefix. */
+export const mcpPromptKeys = {
+  list: (serviceId: string) => ["mcp-prompts", serviceId] as const,
+};
+
 export const mcpReleaseKeys = {
   all: ["mcp-release"] as const,
   check: (serviceId: string) => [...mcpReleaseKeys.all, "check", serviceId] as const,

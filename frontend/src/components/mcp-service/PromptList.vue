@@ -1,141 +1,237 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { computed, nextTick, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute, useRouter } from "vue-router";
-import { Plus, Search, SquarePen as Edit, Trash2 as Delete } from "@lucide/vue";
-import type { McpPromptVO } from "~/api/mcp-prompt";
+import { useRoute } from "vue-router";
+import { Plus, Search, Trash2 } from "@lucide/vue";
+import { toast } from "vue-sonner";
 import { notifyError } from "~/api/http";
+import { updatePrompt, deletePrompt, type McpPromptVO } from "~/api/mcp-prompt";
 import { useQueryState } from "~/composables/useWorkspaceRoute";
-import { updatePrompt, deletePrompt } from "~/api/mcp-prompt";
+import { confirm } from "~/composables/confirm";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Switch } from "~/components/ui/switch";
 
 const { t } = useI18n();
 const route = useRoute();
-const router = useRouter();
-const props = defineProps<{ prompts: McpPromptVO[]; serviceId: string }>();
-const emit = defineEmits<{ (e: "refresh"): void }>();
+const props = defineProps<{
+  prompts: McpPromptVO[];
+  serviceId: string;
+  editable: boolean;
+  refreshing: boolean;
+}>();
+const emit = defineEmits<{ refresh: [] }>();
+const searchId = useId();
+const pendingId = ref<string>();
 
 const { q: searchQuery } = useQueryState("prompt", { q: "" });
-
+const filter = computed(() => searchQuery.value.trim().toLowerCase());
 const filteredPrompts = computed(() => {
-  const q = searchQuery.value.toLowerCase();
-  if (!q) return props.prompts;
+  if (!filter.value) return props.prompts;
   return props.prompts.filter(
-    (p) => p.name.toLowerCase().includes(q) || (p.description || "").toLowerCase().includes(q),
+    (prompt) =>
+      prompt.name.toLowerCase().includes(filter.value) ||
+      (prompt.description || "").toLowerCase().includes(filter.value),
   );
 });
 
-const handleToggle = async (prompt: McpPromptVO) => {
+function editorLocation(promptId: string) {
+  return {
+    path: `/mcp-services/${encodeURIComponent(props.serviceId)}/prompts/${encodeURIComponent(promptId)}`,
+    query: route.query,
+  };
+}
+
+async function clearSearch() {
+  searchQuery.value = "";
+  await nextTick();
+  document.getElementById(searchId)?.focus();
+}
+
+async function handleToggle(prompt: McpPromptVO, enabled: boolean) {
+  if (!props.editable || props.refreshing || pendingId.value) return;
+  pendingId.value = prompt.id;
   try {
     await updatePrompt(props.serviceId, prompt.id, {
       name: prompt.name,
       content: prompt.content,
-      enabled: !prompt.enabled,
+      enabled,
       parameters: prompt.parameters,
     });
-    prompt.enabled = !prompt.enabled;
-    ElMessage.success(t("common.saveSuccess"));
+    toast.success(t("common.saveSuccess"));
     emit("refresh");
-  } catch (e: any) {
-    notifyError(e, t("common.operationFailed"));
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  } finally {
+    pendingId.value = undefined;
   }
-};
+}
 
-const openEditor = (promptId: string) =>
-  router.push({
-    path: `/mcp-services/${encodeURIComponent(props.serviceId)}/prompts/${encodeURIComponent(promptId)}`,
-    query: route.query,
-  });
-
-const handleDelete = async (prompt: McpPromptVO) => {
+async function handleDelete(prompt: McpPromptVO) {
+  if (!props.editable || props.refreshing || pendingId.value) return;
+  pendingId.value = prompt.id;
   try {
-    await ElMessageBox.confirm(
-      t("mcpService.prompt.deleteConfirm", { name: prompt.name }),
-      t("common.warning"),
-      {
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      },
-    );
+    const confirmed = await confirm({
+      title: t("mcpService.prompt.deleteConfirm", { name: prompt.name }),
+      confirmText: t("common.delete"),
+      tone: "danger",
+    });
+    if (!confirmed || !props.editable || props.refreshing) return;
     await deletePrompt(props.serviceId, prompt.id);
-    ElMessage.success(t("common.deleteSuccess"));
+    toast.success(t("common.deleteSuccess"));
     emit("refresh");
-  } catch (e: any) {
-    notifyError(e, t("common.operationFailed"));
+    document.getElementById(searchId)?.focus();
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  } finally {
+    pendingId.value = undefined;
   }
-};
+}
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="flex min-w-0 flex-col gap-3">
     <ConsoleToolbar>
-      <div class="toolbar-fields">
-        <el-input
-          v-model="searchQuery"
-          :placeholder="t('mcpService.prompt.searchPlaceholder')"
-          clearable
-          class="search-input"
-          :prefix-icon="Search"
-        />
-        <span class="text-xs text-[var(--ep-text-color-secondary)]">{{
-          t("mcpService.prompt.totalCount", { count: props.prompts.length })
-        }}</span>
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <div class="relative min-w-0 flex-[1_1_12rem] max-md:basis-full">
+          <label :for="searchId" class="sr-only">{{ t("mcpService.prompt.searchLabel") }}</label>
+          <Search
+            :size="15"
+            :stroke-width="1.75"
+            aria-hidden="true"
+            class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-secondary)]"
+          />
+          <Input
+            :id="searchId"
+            v-model="searchQuery"
+            type="search"
+            :placeholder="t('mcpService.prompt.searchPlaceholder')"
+            class="ps-8 max-md:min-h-10"
+          />
+        </div>
+        <p role="status" class="m-0 text-xs text-[var(--ink-secondary)]">
+          {{ t("mcpService.prompt.totalCount", { count: props.prompts.length }) }}
+        </p>
       </div>
-      <template #actions>
-        <el-button :icon="Plus" @click="openEditor('new')">{{
-          t("mcpService.prompt.addPrompt")
-        }}</el-button>
+      <template v-if="editable" #actions>
+        <Button as-child class="max-md:min-h-10">
+          <RouterLink :to="editorLocation('new')">
+            <Plus :size="15" :stroke-width="1.75" aria-hidden="true" />
+            {{ t("mcpService.prompt.addPrompt") }}
+          </RouterLink>
+        </Button>
       </template>
     </ConsoleToolbar>
 
-    <el-empty
-      v-if="filteredPrompts.length === 0 && searchQuery"
-      :description="t('mcpService.prompt.emptySearch')"
+    <CollectionFeedback
+      v-if="!prompts.length"
+      kind="empty"
+      :title="t('mcpService.prompt.empty')"
+      :description="t('mcpService.prompt.emptyHint')"
     />
-    <el-empty
-      v-else-if="filteredPrompts.length === 0"
-      :description="t('mcpService.prompt.empty')"
-    />
-
-    <div v-else class="console-card-grid">
-      <div v-for="prompt in filteredPrompts" :key="prompt.id" class="console-card">
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2 mb-1">
-            <span class="console-card-title truncate" :title="prompt.name">{{ prompt.name }}</span>
-            <span class="shrink-0 text-xs text-[var(--ep-text-color-secondary)]">{{
-              t("mcpService.prompt.paramCount", { count: prompt.parameters?.length ?? 0 })
-            }}</span>
-          </div>
-          <p class="console-card-description" :title="prompt.description">
-            {{ prompt.description }}
-          </p>
-        </div>
-        <div class="console-card-actions">
-          <el-button
-            link
-            type="primary"
-            :icon="Edit"
-            :aria-label="t('common.edit')"
-            @click="openEditor(prompt.id)"
+    <CollectionFeedback
+      v-else-if="!filteredPrompts.length"
+      kind="filtered"
+      :title="t('mcpService.prompt.emptySearch')"
+      :description="t('mcpService.prompt.emptySearchHint')"
+    >
+      <Button variant="outline" class="max-md:min-h-10" @click="clearSearch">
+        {{ t("common.clearSearch") }}
+      </Button>
+    </CollectionFeedback>
+    <ul
+      v-else
+      :aria-label="t('mcpService.prompt.title')"
+      class="m-0 list-none divide-y divide-[var(--stroke-default)] rounded-[var(--radius-panel)] border border-[var(--stroke-default)] bg-[var(--surface-base)] p-0"
+    >
+      <li v-for="prompt in filteredPrompts" :key="prompt.id" class="prompt-row">
+        <div class="grid min-w-0 gap-1">
+          <ListIdentityCell
+            :label="prompt.name"
+            :to="editable ? editorLocation(prompt.id) : undefined"
+            wrap-label-on-mobile
           />
-          <el-button
-            link
-            type="danger"
-            :icon="Delete"
-            :aria-label="t('common.delete')"
+          <p v-if="prompt.description" class="prompt-description">{{ prompt.description }}</p>
+        </div>
+        <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <span class="text-xs text-[var(--ink-secondary)]">
+            {{ t("mcpService.prompt.paramCount", { count: prompt.parameters?.length ?? 0 }) }}
+          </span>
+          <StatusBadge :tone="prompt.enabled ? 'success' : 'neutral'" dot>
+            {{ t(prompt.enabled ? "mcpService.prompt.enabled" : "mcpService.prompt.disabled") }}
+          </StatusBadge>
+        </div>
+        <div v-if="editable" class="prompt-actions">
+          <Switch
+            :model-value="prompt.enabled"
+            :aria-label="t('mcpService.prompt.toggleNamed', { name: prompt.name })"
+            :disabled="refreshing || !!pendingId"
+            @update:model-value="(enabled) => handleToggle(prompt, enabled)"
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            class="size-8 max-md:size-10"
+            :aria-label="t('mcpService.prompt.deleteNamed', { name: prompt.name })"
+            :aria-disabled="refreshing || !!pendingId || undefined"
             @click="handleDelete(prompt)"
-          />
-          <el-switch :model-value="prompt.enabled" @change="handleToggle(prompt)" />
+          >
+            <Trash2 :size="15" :stroke-width="1.75" aria-hidden="true" />
+          </Button>
         </div>
-      </div>
-    </div>
+      </li>
+    </ul>
   </div>
 </template>
 
 <style scoped>
-.search-input {
-  flex: 1 1 180px;
-  min-width: 0;
+.prompt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(min-content, 210px) auto;
+  align-items: center;
+  gap: 8px 12px;
+  min-block-size: 56px;
+  padding: 8px 12px;
+}
+
+.prompt-description {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  overflow-wrap: anywhere;
+}
+
+.prompt-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (width < 1024px) {
+  .prompt-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .prompt-row > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width < 768px) {
+  .prompt-actions {
+    justify-content: flex-start;
+  }
+
+  .prompt-actions :deep([role="switch"]) {
+    position: relative;
+  }
+
+  .prompt-actions :deep([role="switch"]::before) {
+    position: absolute;
+    inset: -10px -2px;
+    content: "";
+  }
 }
 </style>

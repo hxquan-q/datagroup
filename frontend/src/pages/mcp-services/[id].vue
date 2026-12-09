@@ -18,7 +18,6 @@ import {
   getMcpServiceDiff,
 } from "~/api/mcp-service";
 import { normalizeError, notifyError } from "~/api/http";
-import { listPrompts } from "~/api/mcp-prompt";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
 import { connectionReturnToToolGuide } from "~/components/mcp-service/mcp-tool-discovery-route";
@@ -31,6 +30,7 @@ import {
 } from "~/components/mcp-service/mcp-overview-destinations";
 import { useDetailTabs } from "~/composables/useWorkspaceRoute";
 import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
+import { useMcpPrompts } from "~/composables/useMcpPrompts";
 import { useRecordVisit } from "~/composables/useRecentVisits";
 import { countDraftChanges } from "~/composables/useSubjectWorkbench";
 import { assistantAccess } from "~/api/assistantChat";
@@ -74,7 +74,10 @@ const diff = ref<McpServiceDiffVO | null>(null);
 /** The last diff request failed; the release tab shows that instead of waiting. */
 const diffFailed = ref(false);
 const statusChanging = ref(false);
-const promptCount = ref(0);
+const promptQuery = useMcpPrompts(serviceId);
+const promptCount = computed(() =>
+  promptQuery.isSuccess.value ? promptQuery.data.value?.length : undefined,
+);
 const connectionRead = computed(() => (statusChanging.value ? "loading" : serviceRead.value));
 
 const { tab: segment, section } = useDetailTabs("/mcp-services", { indexTab: "overview" });
@@ -189,16 +192,8 @@ const loadDiff = async () => {
   }
 };
 
-const loadPrompts = async () => {
-  try {
-    promptCount.value = (await listPrompts(serviceId)).length;
-  } catch (error) {
-    notifyError(error, t("common.loadFailed"));
-  }
-};
-
 const refreshAll = async () => {
-  await Promise.all([loadService(), loadDiff(), loadPrompts()]);
+  await Promise.all([loadService(), loadDiff(), promptQuery.refetch()]);
 };
 
 const queryClient = useQueryClient();
@@ -275,7 +270,7 @@ watch(
   },
   { immediate: true, flush: "post" },
 );
-onMounted(refreshAll);
+onMounted(() => Promise.all([loadService(), loadDiff()]));
 onBeforeUnmount(() => serviceReadController?.abort());
 </script>
 
