@@ -3,6 +3,7 @@ package com.dati;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.SemanticEntityType;
@@ -133,7 +134,8 @@ class DbtMetricIndexTransactionTest {
         var preview = imports.preview(SUBJECT, yaml);
         importerTransaction.executeWithoutResult(status -> {
             assertThatThrownBy(() -> guardedImport.apply(SUBJECT, yaml, preview.token(), List.of("metric:stations_total")))
-                .isInstanceOf(DatiException.class).hasMessageContaining("DBT_PREVIEW_STALE");
+                .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode())
+                .isEqualTo(ErrorCode.SM_DBT_PREVIEW_STALE));
             status.setRollbackOnly();
         });
         assertThat(metrics.getMetricsBySubjectIds(List.of(SUBJECT))).singleElement()

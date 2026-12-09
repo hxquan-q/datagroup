@@ -1,6 +1,7 @@
 package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableInfoPO;
@@ -160,7 +161,8 @@ class DbtImportServiceTest {
         }).when(persistence).refresh(existing, LockModeType.PESSIMISTIC_WRITE);
 
         assertThatThrownBy(() -> service.apply("sub", YAML, preview.token(), List.of("metric:orders_count", "metric:sales_total")))
-            .isInstanceOf(DatiException.class).hasMessageContaining("DBT_PREVIEW_STALE");
+            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode())
+                .isEqualTo(ErrorCode.SM_DBT_PREVIEW_STALE));
         verifyNoInteractions(metricService, relationService);
     }
 
@@ -180,7 +182,8 @@ class DbtImportServiceTest {
 
         assertThatThrownBy(() -> service.apply("sub", YAML, preview.token(),
             List.of("metric:orders_count", "relation:sales:customer:customers")))
-            .isInstanceOf(DatiException.class).hasMessageContaining("DBT_PREVIEW_STALE");
+            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode())
+                .isEqualTo(ErrorCode.SM_DBT_PREVIEW_STALE));
         verifyNoInteractions(metricService, relationService);
     }
 
@@ -242,6 +245,34 @@ class DbtImportServiceTest {
         assertThatThrownBy(() -> service.apply("sub", yaml, preview.token(), List.of("metric:average_order")))
             .isInstanceOf(DatiException.class);
         verifyNoInteractions(metricService, relationService);
+    }
+
+    @Test
+    void previewTracksOnlyBoundColumnTypesAndCanBeRetriedWithoutWriteSideEffects() {
+        var amount = column("fact", "amount");
+        amount.setColumnType("DECIMAL");
+        var unrelated = column("fact", "unrelated");
+        unrelated.setColumnType("VARCHAR");
+        var imported = List.of(column("fact", "ordered_at"), column("fact", "channel"), amount,
+            column("fact", "id"), column("fact", "customer_id"), column("dim", "id"), unrelated);
+        when(columns.findByTableIdIn(any())).thenReturn(imported, imported, imported.reversed(),
+            imported.reversed(), imported);
+        var original = service.preview("sub", YAML);
+        unrelated.setColumnType("INTEGER");
+        assertThat(service.preview("sub", YAML).token()).isEqualTo(original.token());
+        amount.setColumnType("DOUBLE");
+
+        assertThatThrownBy(() -> service.apply("sub", YAML, original.token(), List.of("metric:sales_total")))
+            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode())
+                .isEqualTo(ErrorCode.SM_DBT_PREVIEW_STALE));
+        verifyNoInteractions(metricService, relationService);
+
+        var revised = service.preview("sub", YAML);
+        assertThat(revised.token()).isNotEqualTo(original.token());
+        assertThat(service.apply("sub", YAML, revised.token(), List.of("metric:sales_total")).items())
+            .containsExactly("metric:sales_total");
+        verify(metricService).createMetric(eq("sub"), any(Metric.class));
+        verifyNoInteractions(relationService);
     }
 
     @Test
