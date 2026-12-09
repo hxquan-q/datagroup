@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.datasource.domain.model.ColumnDef;
 import com.dati.datasource.domain.service.TableMetadataService.TableMeta;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.TableInfoPO;
@@ -11,6 +12,7 @@ import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.model.param.SearchMetadataArgs;
 import com.dati.mcp.domain.model.McpServiceSnapshot.TableRelationDraft;
 import com.dati.mcp.server.pojo.SearchHit;
+import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.domain.service.SemanticSearchService;
 import com.dati.semantic.domain.service.SemanticSearchService.SearchResult;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,11 +43,14 @@ class SearchMetadataExecutorTest {
     @Mock
     private TableInfoDAO tableInfoDAO;
 
+    @Mock
+    private RowPolicyService rowPolicyService;
+
     private SearchMetadataExecutor executor;
 
     @BeforeEach
     void setUp() {
-        executor = new SearchMetadataExecutor(semanticSearchService, tableInfoDAO);
+        executor = new SearchMetadataExecutor(semanticSearchService, tableInfoDAO, rowPolicyService);
     }
 
     private ToolExecutionContext ctx(SearchMetadataArgs args, List<McpServiceDataScope> scopes) {
@@ -111,6 +116,31 @@ class SearchMetadataExecutorTest {
             .extracting(com.dati.datasource.domain.model.TableDef::table)
             .containsExactly("orders");
     }
+    @Test
+    @DisplayName("hides sample values of row-protected tables")
+    void hidesSampleValuesForProtectedTable() {
+        McpServiceDataScope scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.DATA_SOURCE);
+        scope.setReferenceId("ds-1");
+        scope.setResolvedTables(List.of(new McpResolvedTable("ds-1", "public", "orders")));
+        TableInfoPO ordersTable = new TableInfoPO();
+        ordersTable.setId("t-1");
+        ordersTable.setDataSourceId("ds-1");
+        ordersTable.setSchema("public");
+        ordersTable.setName("orders");
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(ordersTable));
+        TableMeta orders = new TableMeta("t-1", "public", "orders", null, List.of(), "ds-1",
+            List.of(new ColumnDef("id", "integer", "pk", List.of(), List.of("1"))));
+        when(semanticSearchService.search(List.of("orders"), List.of(), List.of(), List.of("t-1")))
+            .thenReturn(new SearchResult(List.of(new SemanticSearchService.DataSourceGroup(
+                "ds-1", "ds", "POSTGRESQL", "public", null, List.of(orders))), List.of()));
+        when(rowPolicyService.hasEnabledPolicy("ds-1", "public", "orders")).thenReturn(true);
+
+        SearchHit hit = (SearchHit) executor.execute(ctx(new SearchMetadataArgs(List.of("orders")), List.of(scope)));
+
+        assertThat(hit.dataSources().getFirst().tables().getFirst().columns().getFirst().sampleValues()).isEmpty();
+    }
+
     @Test
     @DisplayName("returns published relations whose endpoints are inside scope")
     void returnsScopedPublishedRelations() {

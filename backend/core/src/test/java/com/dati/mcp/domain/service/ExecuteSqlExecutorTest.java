@@ -49,7 +49,7 @@ class ExecuteSqlExecutorTest {
 
     @BeforeEach
     void setUp() {
-        executor = new ExecuteSqlExecutor(scopeValidator, dataSourceService, new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(tableInfoDAO)));
+        executor = new ExecuteSqlExecutor(scopeValidator, dataSourceService, new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(tableInfoDAO), TestFixtures.noRowPolicies()));
     }
 
     private PreparedStatement mockSuccessfulStatement() throws SQLException {

@@ -1,5 +1,7 @@
 package com.dati.semantic.repository.po;
 
+import com.dati.semantic.domain.model.ValidationPublishEvidence;
+
 import com.dati.base.pojo.BaseResourcePO;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,7 +25,7 @@ import java.util.Map;
 @FieldNameConstants
 @Entity
 @Table(name = "validation_case")
-public class ValidationCasePO extends BaseResourcePO {
+public class ValidationCasePO extends BaseResourcePO implements ValidationPublishEvidence {
     @Serial private static final long serialVersionUID = 1L;
     @Column(name = "subject_id", nullable = false, length = 64)
     private String subjectId;

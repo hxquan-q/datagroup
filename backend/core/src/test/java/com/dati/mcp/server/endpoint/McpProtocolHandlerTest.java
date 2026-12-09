@@ -53,7 +53,7 @@ class McpProtocolHandlerTest {
         when(executor.getToolType()).thenReturn(com.dati.mcp.domain.model.McpToolType.SEARCH_METADATA);
         handler = new McpProtocolHandler(
             new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
-                new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null)),
+                new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null, null)),
             new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(executor)),
             new ToolResultConverter(), new PromptDefinitionConverter(), new com.dati.mcp.domain.service.ToolResultCache(),
             org.mockito.Mockito.mock(com.dati.permission.domain.service.PermissionService.class),

@@ -21,11 +21,19 @@ import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.model.ToolParameter;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.mcp.repository.po.McpServiceSnapshotPO;
+import com.dati.mcp.domain.service.RowPolicyEnforcer;
+import com.dati.permission.domain.service.RowPolicyService;
+import org.mockito.Mockito;
 
 import java.time.Instant;
 import java.util.List;
 
 public class TestFixtures {
+
+    /** Row policy enforcer for a deployment without row policies: every SQL runs unchanged. */
+    public static RowPolicyEnforcer noRowPolicies() {
+        return new RowPolicyEnforcer(Mockito.mock(RowPolicyService.class), null, null, null, null, null);
+    }
 
     public static final String TEST_USER_ID = "test-user-001";
     public static final String TEST_DATASOURCE_ID = "ds-001";

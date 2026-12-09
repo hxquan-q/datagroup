@@ -64,6 +64,7 @@ public class McpServiceAssembler extends BaseAssembler {
         vo.setEndpointPath(base + "/" + service.getCode() + "/mcp");
         vo.setToolCount((int) mcpToolService.countToolsByServiceId(service.getId()));
         vo.setActiveVersionNumber(service.getActiveVersionNumber());
+        vo.setActiveVersionId(service.getActiveVersionId());
         return vo;
     }
 
