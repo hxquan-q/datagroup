@@ -1,6 +1,18 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
+import { Check, ChevronDown } from "@lucide/vue";
+import { useMediaQuery } from "@vueuse/core";
+import { computed } from "vue";
 import type { RouteLocationRaw } from "vue-router";
+import { Button } from "~/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "~/components/ui/dropdown-menu";
 
 export interface SectionNavItem {
   key: string;
@@ -23,45 +35,77 @@ const props = defineProps<{
   label: string;
 }>();
 
-const nav = ref<HTMLElement>();
-
-// On phones the nav is a scrolling row; keep the current section in view.
-function revealActive() {
-  const link = nav.value?.querySelector(".is-active");
-  if (!nav.value || !link) return;
-  const bounds = nav.value.getBoundingClientRect();
-  const { left, right } = link.getBoundingClientRect();
-  if (left < bounds.left) nav.value.scrollLeft -= bounds.left - left + 16;
-  else if (right > bounds.right) nav.value.scrollLeft += right - bounds.right + 16;
-}
-
-onMounted(revealActive);
-watch(() => [props.active, props.groups], revealActive, { flush: "post" });
+const compact = useMediaQuery("(width < 768px)");
+const activeItem = computed(() =>
+  props.groups.flatMap((group) => group.items).find((item) => item.key === props.active),
+);
 </script>
 
 <template>
-  <!-- A column of grouped links beside the content; a scrolling row on phones. -->
-  <nav ref="nav" class="section-nav" :aria-label="label">
-    <div
-      v-for="group in groups"
-      :key="group.key"
-      class="section-nav-group"
-      :role="group.label ? 'group' : undefined"
-      :aria-label="group.label"
-    >
-      <p v-if="group.label" class="section-nav-caption" aria-hidden="true">{{ group.label }}</p>
-      <RouterLink
-        v-for="item in group.items"
-        :key="item.key"
-        :to="item.to"
-        class="section-nav-link"
-        :class="{ 'is-active': item.key === active }"
-        :aria-current="item.key === active ? 'page' : undefined"
+  <nav class="section-nav" :aria-label="label">
+    <DropdownMenu v-if="compact">
+      <DropdownMenuTrigger as-child>
+        <Button class="section-nav-trigger" type="button" variant="outline">
+          <span>{{ label }}</span>
+          <strong v-if="activeItem" class="section-nav-current">{{ activeItem.label }}</strong>
+          <ChevronDown :size="16" :stroke-width="1.75" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        :collision-padding="12"
+        class="w-(--reka-dropdown-menu-trigger-width) max-h-(--reka-dropdown-menu-content-available-height) overflow-y-auto overscroll-contain"
       >
-        <span class="section-nav-label">{{ item.label }}</span>
-        <span v-if="item.badge !== undefined" class="section-nav-badge">{{ item.badge }}</span>
-      </RouterLink>
-    </div>
+        <template v-for="(group, index) in groups" :key="group.key">
+          <DropdownMenuSeparator v-if="index" />
+          <DropdownMenuGroup :aria-label="group.label">
+            <DropdownMenuLabel v-if="group.label" class="section-nav-menu-caption">
+              {{ group.label }}
+            </DropdownMenuLabel>
+            <DropdownMenuItem v-for="item in group.items" :key="item.key" as-child>
+              <RouterLink
+                :to="item.to"
+                class="section-nav-menu-link"
+                :aria-current="item.key === active ? 'page' : undefined"
+              >
+                <Check
+                  :class="{ invisible: item.key !== active }"
+                  :size="16"
+                  :stroke-width="1.75"
+                  aria-hidden="true"
+                />
+                <span class="section-nav-menu-label">{{ item.label }}</span>
+                <span v-if="item.badge !== undefined" class="section-nav-badge">{{
+                  item.badge
+                }}</span>
+              </RouterLink>
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </template>
+      </DropdownMenuContent>
+    </DropdownMenu>
+    <template v-else>
+      <div
+        v-for="group in groups"
+        :key="group.key"
+        class="section-nav-group"
+        :role="group.label ? 'group' : undefined"
+        :aria-label="group.label"
+      >
+        <p v-if="group.label" class="section-nav-caption" aria-hidden="true">{{ group.label }}</p>
+        <RouterLink
+          v-for="item in group.items"
+          :key="item.key"
+          :to="item.to"
+          class="section-nav-link"
+          :class="{ 'is-active': item.key === active }"
+          :aria-current="item.key === active ? 'page' : undefined"
+        >
+          <span class="section-nav-label">{{ item.label }}</span>
+          <span v-if="item.badge !== undefined" class="section-nav-badge">{{ item.badge }}</span>
+        </RouterLink>
+      </div>
+    </template>
   </nav>
 </template>
 
@@ -134,33 +178,43 @@ watch(() => [props.active, props.groups], revealActive, { flush: "post" });
   font-variant-numeric: tabular-nums;
 }
 
-@media (width < 768px) {
-  .section-nav,
-  .section-nav-group {
-    flex-direction: row;
-    gap: 4px;
-  }
+.section-nav-trigger {
+  width: 100%;
+  min-height: var(--list-row-height);
+  justify-content: flex-start;
+  gap: 12px;
+  color: var(--ink-secondary);
+}
 
-  .section-nav {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
+.section-nav-current {
+  overflow: hidden;
+  margin-inline-start: auto;
+  color: var(--ink-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .section-nav::-webkit-scrollbar {
-    display: none;
-  }
+.section-nav-menu-caption {
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  font-weight: 600;
+}
 
-  .section-nav-group {
-    flex: 0 0 auto;
-  }
+.section-nav-menu-link {
+  min-height: var(--list-row-height);
+  cursor: pointer;
+  color: var(--ink-primary);
+  text-decoration: none;
+}
 
-  .section-nav-caption {
-    display: none;
-  }
+.section-nav-menu-link[aria-current="page"] {
+  font-weight: 600;
+}
 
-  .section-nav-link {
-    min-height: var(--list-row-height);
-    flex: 0 0 auto;
-  }
+.section-nav-menu-label {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
 }
 </style>
