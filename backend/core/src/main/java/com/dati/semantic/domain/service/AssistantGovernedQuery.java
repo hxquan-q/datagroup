@@ -24,6 +24,8 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.semantic.domain.model.OntologyGraph;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
+import com.dati.semantic.domain.model.AssistantArtifacts.MetricEvidence;
+import com.dati.common.template.PreparedSql.ParameterUse;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
@@ -65,7 +67,7 @@ public class AssistantGovernedQuery {
     }
 
     public MetricInspection inspect(String serviceId, String metric) {
-        return (MetricInspection) execute(serviceId, McpToolType.INSPECT_METRIC, Map.of("metric", metric), null);
+        return (MetricInspection) execute(serviceId, activeService(serviceId, Permission.VIEW), McpToolType.INSPECT_METRIC, Map.of("metric", metric), null);
     }
 
     public OntologyGraph ontology(String serviceId, java.util.function.Predicate<String> includeSubject) {
@@ -113,10 +115,12 @@ public class AssistantGovernedQuery {
         if (!(args.get("metric") instanceof String metric) || metric.isBlank() || !QUERY_FIELDS.containsAll(args.keySet())) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "governed metric arguments");
         }
-        var result = (MetricExecution) execute(serviceId, McpToolType.QUERY_METRIC, args, deadlineNanos);
+        var active = activeService(serviceId, Permission.VIEW);
+        var result = (MetricExecution) execute(serviceId, active, McpToolType.QUERY_METRIC, args, deadlineNanos);
+        var evidence = evidence(result, active.getActiveVersionNumber());
         var rows = result.execution().results().stream()
             .filter(item -> item instanceof StatementResult.SelectResult select && select.success())
-            .map(item -> view((StatementResult.SelectResult) item)).limit(1).toList();
+            .map(item -> view((StatementResult.SelectResult) item, evidence)).limit(1).toList();
         var replay = result.replayArguments();
         if (replay == null || rows.isEmpty()) {
             return new QueryRun(rows, null);
@@ -127,8 +131,20 @@ public class AssistantGovernedQuery {
         return new QueryRun(rows, Map.copyOf(inputs));
     }
 
-    private ToolTestData execute(String serviceId, McpToolType type, Map<String, Object> args, Long deadlineNanos) {
-        var active = activeService(serviceId, Permission.VIEW);
+    private MetricEvidence evidence(MetricExecution result, Integer version) {
+        var metric = result.metric();
+        if (metric == null) return null;
+        Map<String, Object> filters = new LinkedHashMap<>(result.appliedDefaults());
+        if (result.replayArguments() != null) {
+            result.replayArguments().arguments().forEach((key, value) -> {
+                if (result.execution().usedParameters().get(key) == ParameterUse.VALUE) filters.put(key, value);
+            });
+        }
+        return new MetricEvidence(metric.name(), metric.code(), metric.revision(), version,
+            metric.timeZone(), result.dimensions(), filters);
+    }
+
+    private ToolTestData execute(String serviceId, McpServicePO active, McpToolType type, Map<String, Object> args, Long deadlineNanos) {
         var content = activeSnapshot(serviceId, active);
         var readable = new HashMap<String, Boolean>();
         try {
@@ -167,12 +183,12 @@ public class AssistantGovernedQuery {
         return content.getMetrics() == null ? List.of() : content.getMetrics();
     }
 
-    private QueryResult view(StatementResult.SelectResult result) {
+    private QueryResult view(StatementResult.SelectResult result, MetricEvidence evidence) {
         var columns = result.columns().stream().limit(MAX_COLUMNS).toList();
         var rows = result.rows().stream().limit(MAX_ROWS)
             .map(row -> row.stream().limit(MAX_COLUMNS).map(AssistantGovernedQuery::boundedCell).toList()).toList();
         return new QueryResult(columns, rows, result.truncated() || result.rows().size() > MAX_ROWS
-            || result.columns().size() > MAX_COLUMNS);
+            || result.columns().size() > MAX_COLUMNS, evidence);
     }
 
     static Object boundedCell(Object value) {

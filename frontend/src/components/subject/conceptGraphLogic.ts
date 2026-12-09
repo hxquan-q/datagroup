@@ -1,4 +1,5 @@
 import type { Concept, ConceptRelation } from "~/api/ontology";
+import type { TableInfoVO } from "~/api/subject";
 import type { TableRelationVO } from "~/api/table-relation";
 
 export function matchingTableRelations(
@@ -30,8 +31,12 @@ export function conceptNeighborhood(id: string, relations: readonly ConceptRelat
   };
 }
 
-export function tableRelationLabel(relation: TableRelationVO) {
-  return `${relation.fact_table_name || relation.fact_table_id}.${relation.fact_column} → ${relation.dimension_table_name || relation.dimension_table_id}.${relation.dimension_column}`;
+export function tableRelationLabel(relation: TableRelationVO, tables: readonly TableInfoVO[] = []) {
+  function qualified(id: string, fallback?: string) {
+    const table = tables.find((item) => item.id === id);
+    return table ? [table.schema, table.name].filter(Boolean).join(".") : fallback || id;
+  }
+  return `${qualified(relation.fact_table_id, relation.fact_table_name)}.${relation.fact_column} → ${qualified(relation.dimension_table_id, relation.dimension_table_name)}.${relation.dimension_column}`;
 }
 
 type Point = { x: number; y: number };

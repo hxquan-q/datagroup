@@ -151,6 +151,26 @@ const option = computed<EChartsOption>(() => {
         </el-button>
       </div>
     </header>
+    <div
+      v-if="result.evidence"
+      class="flex flex-wrap gap-x-3 gap-y-1 break-all text-xs text-[var(--ink-secondary)]"
+    >
+      <span>{{ result.evidence.name }} ({{ result.evidence.code }})</span>
+      <span v-if="result.evidence.revision != null">{{
+        t("assistantChat.resultMetricRevision", { revision: result.evidence.revision })
+      }}</span>
+      <span v-if="result.evidence.service_version != null">{{
+        t("assistantChat.resultServiceVersion", { version: result.evidence.service_version })
+      }}</span>
+      <span v-if="result.evidence.dimensions.length"
+        >{{ t("mcpService.toolTest.metricDimensionsLabel") }} ·
+        {{ result.evidence.dimensions.join(", ") }}</span
+      >
+      <span v-for="(value, key) in result.evidence.filters" :key="key"
+        >{{ key }} = {{ Array.isArray(value) ? value.join(", ") : value }}</span
+      >
+      <span v-if="result.evidence.time_zone">{{ result.evidence.time_zone }}</span>
+    </div>
     <p v-if="!result.rows.length">{{ t("assistantChat.emptyResult") }}</p>
     <template v-else>
       <figure v-if="chart">

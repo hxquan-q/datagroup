@@ -16,7 +16,20 @@ export type AssistantSource = {
   subject_id: string;
 };
 export type AssistantCell = string | number | boolean | null;
-export type AssistantResult = { columns: string[]; rows: AssistantCell[][]; truncated: boolean };
+export type AssistantResult = {
+  columns: string[];
+  rows: AssistantCell[][];
+  truncated: boolean;
+  evidence?: {
+    name: string;
+    code: string;
+    revision?: number;
+    service_version?: number;
+    time_zone?: string;
+    dimensions: string[];
+    filters: Record<string, AssistantCell | AssistantCell[]>;
+  } | null;
+};
 export type AssistantQueryReference = { id: string; arguments: { metric: string } };
 export type AssistantProposal = {
   id: string;

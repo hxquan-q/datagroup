@@ -2951,6 +2951,7 @@ export interface components {
             columns?: string[];
             rows?: unknown[][];
             truncated?: boolean;
+            evidence?: components["schemas"]["MetricEvidence"];
         };
         ErrorResponse: {
             code?: string;
@@ -3838,6 +3839,19 @@ export interface components {
             principal_name?: string;
             permission?: string;
             created_by?: string;
+        };
+        MetricEvidence: {
+            name?: string;
+            code?: string;
+            /** Format: int32 */
+            revision?: number;
+            /** Format: int32 */
+            service_version?: number;
+            time_zone?: string;
+            dimensions?: string[];
+            filters?: {
+                [key: string]: unknown;
+            };
         };
     };
     responses: never;

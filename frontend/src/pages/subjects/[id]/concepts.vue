@@ -13,6 +13,7 @@ import {
   listConceptRelations,
   type Concept,
   type ConceptRelation,
+  type ConceptRelationInput,
 } from "~/api/ontology";
 import { getSubjectTables } from "~/api/subject";
 import { listRelationColumns, listTableRelations } from "~/api/table-relation";
@@ -23,6 +24,8 @@ import ConceptGraph from "~/components/subject/ConceptGraph.vue";
 import OntologyEditorDrawer from "~/components/subject/OntologyEditorDrawer.vue";
 import OntologyTemplateDrawer from "~/components/subject/OntologyTemplateDrawer.vue";
 import { tableRelationLabel } from "~/components/subject/conceptGraphLogic";
+import { relationCandidates } from "~/components/subject/ontologyCandidates";
+import type { TableInfoVO } from "~/api/subject";
 import { useConcepts } from "~/components/subject/useConcepts";
 import { Button } from "~/components/ui/button";
 import Empty from "~/components/ui/empty/Empty.vue";
@@ -62,6 +65,13 @@ const concepts = computed(() => conceptsQuery.data.value ?? []);
 const relations = computed(() => relationsQuery.data.value ?? []);
 const tables = computed(() => tablesQuery.data.value ?? []);
 const tableRelations = computed(() => joinsQuery.data.value ?? []);
+const candidateTables = computed(() => {
+  const mapped = new Set(concepts.value.map((item) => item.table_id));
+  return tables.value.filter((table) => !mapped.has(table.id));
+});
+const candidateJoins = computed(() =>
+  relationCandidates(concepts.value, tableRelations.value, relations.value),
+);
 const selected = ref("");
 const detailOpen = ref(false);
 const workspace = useTemplateRef<InstanceType<typeof MasterDetailWorkspace>>("workspace");
@@ -84,6 +94,8 @@ const drawer = ref<{
   mode: "concept" | "relation";
   concept?: Concept;
   relation?: ConceptRelation;
+  candidateTable?: TableInfoVO;
+  candidateJoin?: ConceptRelationInput;
 }>();
 const active = computed(() => concepts.value.find(({ id }) => id === selected.value));
 const columnsQuery = useQuery({
@@ -182,7 +194,16 @@ function tableName(id: string) {
 }
 function physicalRelationName(id: string) {
   const item = relationById.value.get(id);
-  return item ? tableRelationLabel(item) : id;
+  return item ? tableRelationLabel(item, tables.value) : id;
+}
+function reviewCandidate(key: string) {
+  if (key.startsWith("table:")) {
+    const table = candidateTables.value.find((item) => item.id === key.slice(6));
+    if (table) drawer.value = { mode: "concept", candidateTable: table };
+  } else {
+    const join = candidateJoins.value.find((item) => item.table_relation_id === key.slice(5));
+    if (join) drawer.value = { mode: "relation", candidateJoin: join };
+  }
 }
 function saved(_id: string, conceptId: string) {
   drawer.value = undefined;
@@ -232,6 +253,33 @@ async function remove(kind: "concept" | "relation", id: string) {
           @click="drawer = { mode: createMode }"
           >{{ createLabel }}</el-button
         >
+        <el-select
+          model-value=""
+          filterable
+          class="w-48"
+          :placeholder="t('ontology.reviewCandidates')"
+          :aria-label="t('ontology.reviewCandidates')"
+          :disabled="loading || failed"
+          :no-data-text="t('ontology.noCandidates')"
+          @change="reviewCandidate"
+        >
+          <el-option-group v-if="candidateTables.length" :label="t('ontology.mappedTable')">
+            <el-option
+              v-for="table in candidateTables"
+              :key="table.id"
+              :value="'table:' + table.id"
+              :label="[table.schema, table.name].filter(Boolean).join('.')"
+            />
+          </el-option-group>
+          <el-option-group v-if="candidateJoins.length" :label="t('ontology.physicalRelation')">
+            <el-option
+              v-for="join in candidateJoins"
+              :key="join.table_relation_id"
+              :value="'join:' + join.table_relation_id"
+              :label="physicalRelationName(join.table_relation_id)"
+            />
+          </el-option-group>
+        </el-select>
         <el-button :disabled="loading || failed" @click="templateImportOpen = true">
           {{ t("ontology.template.title") }}
         </el-button>
@@ -470,6 +518,8 @@ async function remove(kind: "concept" | "relation", id: string) {
       :mode="drawer.mode"
       :concept="drawer.concept"
       :relation="drawer.relation"
+      :candidate-table="drawer.candidateTable"
+      :candidate-join="drawer.candidateJoin"
       :initial-from="selected"
       :tables="tables"
       :concepts="concepts"

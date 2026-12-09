@@ -327,7 +327,10 @@ class McpServicePublishServiceTest {
             .satisfies(metric -> assertThat(metric.revision()).isEqualTo(expected));
         assertThat(assistant.detail(serviceId, "fpy").revision()).isEqualTo(expected);
         assertThat(assistant.inspect(serviceId, "fpy").metric().revision()).isEqualTo(expected);
-        assertThat(assistant.query(serviceId, Map.of("metric", "fpy")).getFirst().rows()).containsExactly(List.of(expected));
+        var answer = assistant.query(serviceId, Map.of("metric", "fpy")).getFirst();
+        assertThat(answer.rows()).containsExactly(List.of(expected));
+        assertThat(answer.evidence().revision()).isEqualTo(expected);
+        assertThat(answer.evidence().serviceVersion()).isEqualTo(testServicePO.getActiveVersionNumber());
 
         var rpc = endpoint.handle(testServicePO.getCode(), """
             {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"query_metric","arguments":{"metric":"fpy"}}}

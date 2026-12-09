@@ -59,7 +59,10 @@ class AssistantGovernedQueryTest {
         var content = stubActiveSnapshot();
         Map<String, Object> args = Map.of("metric", "m1");
         var select = StatementResult.select(List.of("line", "count"), List.of(List.of("L1", 17)), false);
-        var data = new MetricExecution(null, Map.of(), List.of(), new SqlExecution("SELECT private", List.of(select), null));
+        var metric = new MetricExecution.MetricInfo("m1", "subject", "aov", "Average order value", null,
+            null, "day", "sold_on", "UTC", List.of("category"), 3);
+        var data = new MetricExecution(metric, Map.of("grant", "internal"), List.of("category"),
+            new SqlExecution("SELECT private", List.of(select), null));
         long deadline = 123L;
         var type = McpToolType.QUERY_METRIC;
         var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
@@ -69,6 +72,11 @@ class AssistantGovernedQueryTest {
         verify(permissions).requireMcpService("service", Permission.VIEW);
         assertThat(result.columns()).containsExactly("line", "count");
         assertThat(result.rows()).containsExactly(List.of("L1", 17));
+        assertThat(result.evidence().name()).isEqualTo("Average order value");
+        assertThat(result.evidence().code()).isEqualTo("aov");
+        assertThat(result.evidence().serviceVersion()).isEqualTo(12);
+        assertThat(result.evidence().dimensions()).containsExactly("category");
+        assertThat(result.evidence().filters()).isEmpty();
     }
 
     @Test
@@ -78,13 +86,19 @@ class AssistantGovernedQueryTest {
             Map.of("line", List.of("denied", "allowed"), "unused", Map.of("private", "not needed")));
         var replay = new QueryMetricArgs("m1", Map.of("line", List.of("allowed")), List.of());
         var select = StatementResult.select(List.of("count"), List.of(List.of(17)), false);
-        var data = new MetricExecution(null, Map.of(), List.of(), new SqlExecution("SELECT private", List.of(select), null), replay);
+        var metric = new MetricExecution.MetricInfo("m1", "subject", "yield", "Yield", null,
+            null, "day", "sold_on", "UTC", List.of(), 1);
+        var data = new MetricExecution(metric, Map.of("line", List.of("allowed"), "grant", "internal"), List.of(),
+            new SqlExecution("SELECT private", List.of(select), null,
+                Map.of("line", com.dati.common.template.PreparedSql.ParameterUse.VALUE)), replay);
         var type = McpToolType.QUERY_METRIC;
         var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
         when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
         when(tools.execute(eq("service"), eq(content), eq(tool), eq(submitted), eq(123L), any())).thenReturn(data);
 
-        assertThat(query.run("service", submitted, 123L).replayArguments())
+        var result = query.run("service", submitted, 123L);
+        assertThat(result.results().getFirst().evidence().filters()).containsExactlyEntriesOf(Map.of("line", List.of("allowed")));
+        assertThat(result.replayArguments())
             .containsExactlyInAnyOrderEntriesOf(Map.of("metric", "m1", "arguments", Map.of("line", List.of("allowed"))));
     }
 
@@ -132,6 +146,7 @@ class AssistantGovernedQueryTest {
         McpServicePO service = TestFixtures.createTestMcpServicePO();
         service.setStatus(McpServiceStatus.PUBLISHED);
         service.setActiveVersionId("v1");
+        service.setActiveVersionNumber(12);
         var content = new SnapshotContent();
         when(services.findById("service")).thenReturn(Optional.of(service));
         when(snapshots.get("service", "v1")).thenReturn(content);

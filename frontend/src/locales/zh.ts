@@ -149,6 +149,13 @@ export default {
   },
 
   ontology: {
+    reviewCandidates: "从元数据建模",
+    noCandidates: "当前主题没有待确认的表或关联",
+    tableEvidence: "候选来源：主题表 {table}。",
+    keyEvidence: "元数据声明的单列主键为 {key}，请核对业务粒度。",
+    compositeKey: "登记主键由 {keys} 共同组成。请选择可独立标识实体的替代列，或取消建模。",
+    keyUnresolved: "元数据未提供单列主键，请核对业务标识后选择。",
+    joinEvidence: "候选来源：已登记的表关联 {join}。请核对方向和基数。",
     backToList: "返回概念列表",
     title: "概念",
     subtitle: "定义领域概念，并通过已有表关系连接它们。",
@@ -740,6 +747,8 @@ export default {
     timeout: "请求超时（秒）",
   },
   assistantChat: {
+    resultMetricRevision: "指标修订 {revision}",
+    resultServiceVersion: "服务发布版本 v{version}",
     requestOptions: "提问设置",
     backToOptions: "返回提问设置",
     filterOptions: "筛选选项",

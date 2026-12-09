@@ -43,7 +43,7 @@ public abstract class AbstractDbClient implements DbClient {
 
         List<Table> tables = new ArrayList<>();
         try (Connection connection = HikariPoolManager.getConnection(jdbcConnector);
-             ResultSet resultSet = connection.getMetaData().getTables(actualCatalog, actualSchema, null, new String[]{"TABLE", "VIEW"})) {
+             ResultSet resultSet = connection.getMetaData().getTables(actualCatalog, literalPattern(connection, actualSchema), null, new String[]{"TABLE", "VIEW"})) {
             while (resultSet.next()) {
                 String tableName = resultSet.getString(TABLE_COLUMN);
                 String tableComment = resultSet.getString("REMARKS");
@@ -66,7 +66,8 @@ public abstract class AbstractDbClient implements DbClient {
         String actualSchema = isCatalogAsSchema() ? null : schema;
 
         List<Column> columns = new ArrayList<>();
-        try (ResultSet resultSet = connection.getMetaData().getColumns(actualCatalog, actualSchema, table, null)) {
+        try (ResultSet resultSet = connection.getMetaData().getColumns(actualCatalog,
+                literalPattern(connection, actualSchema), literalPattern(connection, table), null)) {
             while (resultSet.next()) {
                 columns.add(new Column(
                     resultSet.getString("COLUMN_NAME"),
@@ -109,6 +110,13 @@ public abstract class AbstractDbClient implements DbClient {
             }
         }
         return keys;
+    }
+
+    private static String literalPattern(Connection connection, String name) throws SQLException {
+        if (name == null) return null;
+        String escape = connection.getMetaData().getSearchStringEscape();
+        if (escape == null || escape.isEmpty()) return name;
+        return name.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%");
     }
 
     private String referencedSchema(ResultSet rs) throws SQLException {

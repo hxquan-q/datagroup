@@ -29,7 +29,9 @@ import com.dati.permission.repository.po.UserDataGrantPO;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.repository.dao.SubjectDAO;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import com.dati.mcp.domain.model.McpServiceSnapshot.TableRelationDraft;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -95,15 +97,75 @@ class QueryMetricMysqlTest {
         }
     }
 
+    @Test
+    void categoryAovCountsAnOrderOncePerCategoryAndHonorsTheCalendarYear() throws SQLException {
+        var source = new DataSource();
+        source.setType(DbType.MYSQL);
+        source.setJdbcUrl(System.getenv("DATI_TEST_MYSQL_URL"));
+        source.setUsername(System.getenv().getOrDefault("DATI_TEST_MYSQL_USERNAME", "root"));
+        source.setPassword(System.getenv().getOrDefault("DATI_TEST_MYSQL_PASSWORD", ""));
+        var suffix = UUID.randomUUID().toString().replace("-", "");
+        String fact = "aov_lines_" + suffix, product = "aov_products_" + suffix;
+        try (var setup = DriverManager.getConnection(source.getJdbcUrl(), source.getUsername(), source.getPassword());
+             var sql = setup.createStatement()) {
+            String schema = setup.getCatalog();
+            source.setDefaultSchema(schema);
+            sql.execute("CREATE TABLE " + product + " (id INT PRIMARY KEY, category VARCHAR(20))");
+            try {
+                sql.execute("CREATE TABLE " + fact + " (order_no INT, product_id INT, sold_on DATETIME, amount DECIMAL(10,2))");
+                sql.execute("INSERT INTO " + product + " VALUES (1,'A'),(2,'B')");
+                sql.execute("INSERT INTO " + fact + " VALUES (1,1,'2025-01-01',30),(1,1,'2025-01-02',70),"
+                    + "(2,1,'2025-12-31',50),(1,2,'2025-12-31',80),(3,1,'2026-01-01',900),(4,2,'2024-12-31',600)");
+                var dbClient = new com.dati.db.client.MysqlDbClient();
+                assertThat(dbClient.getColumns(setup, schema, fact)).extracting(com.dati.db.Column::name)
+                    .containsExactly("order_no", "product_id", "sold_on", "amount");
+                var scope = new McpServiceDataScope();
+                scope.setScopeType(McpDataScopeType.DATA_SOURCE);
+                scope.setReferenceId("source");
+                scope.setResolvedTables(List.of(new McpResolvedTable("source", schema, fact), new McpResolvedTable("source", schema, product)));
+                var metric = new MetricDraft("m", "subject", "source", "aov", "Average order value", null,
+                    List.of(), null, "day", "sold_on", "UTC", List.of("category"),
+                    List.of(new MetricDimension("category", schema, product, "category", null)),
+                    null, "SUM(amount)", "COUNT(DISTINCT order_no)", null, schema, fact, null, List.of(), 10, 100, 1);
+                var join = new TableRelationDraft("subject", "f", "source", schema, fact, "product_id", "p",
+                    "source", schema, product, "id", "MANY_TO_ONE", null, 1);
+                var sources = mock(DataSourceService.class);
+                when(sources.getDataSourceInternal("source")).thenReturn(Optional.of(source));
+                var executor = executor(sources, mock(UserDataGrantDAO.class));
+                List<Map<String, Object>> windows = List.of(Map.of(), Map.of("start_time", "2025-01-01", "end_time", "2026-01-01"));
+                for (var window : windows) {
+                    var args = new QueryMetricArgs("aov", window, List.of("category"));
+                    var ctx = new ToolExecutionContext("svc", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+                        args, List.of(scope), List.of(metric), List.of(join));
+                    var execution = (MetricExecution) executor.execute(ctx);
+                    var result = (SelectResult) execution.execution().results().getFirst();
+                    assertThat(result.success()).as("governed query: %s", result.errorMessage()).isTrue();
+                    assertThat(result.rows()).extracting(List::getFirst).containsExactlyInAnyOrder("A", "B");
+                    String filter = window.isEmpty() ? "" : " WHERE l.sold_on >= '2025-01-01' AND l.sold_on < '2026-01-01'";
+                    try (var reference = sql.executeQuery("SELECT p.category, SUM(l.amount)/COUNT(DISTINCT l.order_no) FROM "
+                        + fact + " l JOIN " + product + " p ON l.product_id=p.id" + filter + " GROUP BY p.category")) {
+                        while (reference.next()) {
+                            String category = reference.getString(1);
+                            var row = result.rows().stream().filter(r -> category.equals(r.getFirst())).findFirst().orElseThrow();
+                            assertRatio(row, 1, reference.getBigDecimal(2).toPlainString());
+                            if (!window.isEmpty()) assertRatio(row, 1, category.equals("A") ? "75" : "80");
+                        }
+                    }
+                }
+            } finally {
+                HikariPoolManager.close(new JdbcConnector(source));
+                sql.execute("DROP TABLE IF EXISTS " + fact);
+                sql.execute("DROP TABLE " + product);
+            }
+        }
+    }
+
     private void verifyMetrics(DataSource source, String table) {
         var sources = mock(DataSourceService.class);
         when(sources.getDataSourceInternal("source")).thenReturn(Optional.of(source));
         var grants = mock(UserDataGrantDAO.class);
         var columnTime = new MetricTrendTime(sources);
-        var sqlExecutor = new ParameterizedSqlExecutor(new ScopeValidator(mock(SubjectDAO.class)), sources,
-            new HandlebarsStyleParser(), new SqlRenderer(), new SystemVariableResolver(),
-                    new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(mock(TableInfoDAO.class)), TestFixtures.noRowPolicies()));
-        var executor = new QueryMetricExecutor(sqlExecutor, grants, mock(PermissionService.class), columnTime);
+        var executor = executor(sources, grants);
         var scope = new McpServiceDataScope();
         scope.setScopeType(McpDataScopeType.DATA_SOURCE);
         scope.setReferenceId("source");
@@ -168,6 +230,13 @@ class QueryMetricMysqlTest {
                 .isInstanceOfSatisfying(ToolExecuteException.class,
                     error -> assertThat(error.getToolError()).isEqualTo(ToolError.PARAM_INVALID));
         }
+    }
+
+    private static QueryMetricExecutor executor(DataSourceService sources, UserDataGrantDAO grants) {
+        var sqlExecutor = new ParameterizedSqlExecutor(new ScopeValidator(mock(SubjectDAO.class)), sources,
+            new HandlebarsStyleParser(), new SqlRenderer(), new SystemVariableResolver(),
+            new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(mock(TableInfoDAO.class)), TestFixtures.noRowPolicies()));
+        return new QueryMetricExecutor(sqlExecutor, grants, mock(PermissionService.class), new MetricTrendTime(sources));
     }
 
     private static MetricDraft metric(String table, String timeField) {

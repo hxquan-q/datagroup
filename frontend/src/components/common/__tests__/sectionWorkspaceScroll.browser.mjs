@@ -512,6 +512,61 @@ if (!baseline) {
   }
 }
 
+for (const locale of ["en", "zh"]) {
+  test(`metadata candidate stays editable until confirmed (${locale})`, async (t) => {
+    const { page, open, check, capture, labels } = await fixture(t, {
+      width: 1366,
+      height: 768,
+      locale,
+    });
+    const table = {
+      id: "products",
+      name: "DimProduct",
+      schema: "retail_dw",
+      description: "Retail product",
+      datasource_id: "factory",
+    };
+    await page.route("**/v1/subjects/quality/tables?**", (r) =>
+      r.fulfill({ json: paged([table]) }),
+    );
+    for (const resource of ["relations", "concept-relations"])
+      await page.route("**/v1/subjects/quality/" + resource + "?**", (r) =>
+        r.fulfill({ json: paged() }),
+      );
+    await page.route("**/tables/products/relation-columns", (r) =>
+      r.fulfill({ json: [{ name: "product_key", primary_key: true }] }),
+    );
+    await open("/subjects/quality/concepts");
+    async function choose() {
+      await page.getByRole("combobox", { name: labels.ontology.reviewCandidates }).click();
+      await page.getByRole("option", { name: "retail_dw.DimProduct" }).click();
+      await page.getByText(labels.ontology.keyEvidence.replace("{key}", "product_key")).waitFor();
+    }
+    await choose();
+    await capture("candidate-" + locale);
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: labels.common.cancel })
+      .last()
+      .click();
+    check();
+    await choose();
+    const saved = [];
+    await page.route("**/v1/subjects/quality/concepts", (r) => {
+      saved.push(r.request().postDataJSON());
+      return r.fulfill({ json: { id: "concept-product" } });
+    });
+    await page.getByRole("dialog").getByLabel(labels.common.name, { exact: true }).fill("Product");
+    await page.getByRole("dialog").getByRole("button", { name: labels.common.save }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].table_id, "products");
+    assert.equal(saved[0].primary_key_column, "product_key");
+    assert.equal(saved[0].name, "Product");
+    check();
+  });
+}
+
 test("concepts use the available desktop height with separate list and detail scrolling", async (t) => {
   const { page, open, check } = await fixture(t, { width: 1366, height: 768 });
   const concepts = Array.from({ length: 35 }, (_, i) => ({

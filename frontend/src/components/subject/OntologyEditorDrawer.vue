@@ -25,6 +25,7 @@ import {
 import { listRelationColumns, type TableRelationVO } from "~/api/table-relation";
 import { relationColumnKeys } from "~/api/query-keys";
 import type { TableInfoVO } from "~/api/subject";
+import { conceptCandidate, primaryKeyCandidate } from "./ontologyCandidates";
 import { matchingTableRelations, tableRelationLabel } from "./conceptGraphLogic";
 
 const props = defineProps<{
@@ -37,6 +38,8 @@ const props = defineProps<{
   concept?: Concept;
   relation?: ConceptRelation;
   initialFrom?: string;
+  candidateTable?: TableInfoVO;
+  candidateJoin?: ConceptRelationInput;
 }>();
 const emit = defineEmits<{ close: []; saved: [id: string, conceptId: string] }>();
 const { t } = useI18n();
@@ -48,6 +51,7 @@ const concept = ref<ConceptInput>({
   table_id: props.concept?.table_id ?? "",
   primary_key_column: props.concept?.primary_key_column ?? "",
   display_column: props.concept?.display_column ?? "",
+  ...(props.candidateTable ? conceptCandidate(props.candidateTable) : {}),
 });
 const relation = ref<ConceptRelationInput>({
   name: props.relation?.name ?? "",
@@ -56,6 +60,7 @@ const relation = ref<ConceptRelationInput>({
   to_concept_id: props.relation?.to_concept_id ?? "",
   cardinality: props.relation?.cardinality ?? "ONE_TO_MANY",
   table_relation_id: props.relation?.table_relation_id ?? "",
+  ...props.candidateJoin,
 });
 const entity = computed(() => (props.mode === "concept" ? concept.value : relation.value));
 const initial = JSON.stringify(entity.value);
@@ -79,6 +84,26 @@ const columnsQuery = useQuery({
   enabled: () => props.mode === "concept" && Boolean(concept.value.table_id),
 });
 const columns = computed(() => columnsQuery.data.value ?? []);
+const declaredKeys = computed(() =>
+  columns.value.filter((column) => column.primary_key).map((column) => column.name),
+);
+const candidateKey = computed(() => primaryKeyCandidate(columns.value));
+const reviewingTable = computed(() =>
+  Boolean(props.candidateTable && props.candidateTable.id === concept.value.table_id),
+);
+const candidateJoinEvidence = computed(() => {
+  const join = props.tableRelations.find(
+    (item) => item.id === props.candidateJoin?.table_relation_id,
+  );
+  return join && tableRelationLabel(join, props.tables);
+});
+watch(
+  () => reviewingTable.value && candidateKey.value,
+  (key) => {
+    if (key && !concept.value.primary_key_column) concept.value.primary_key_column = key;
+  },
+  { immediate: true },
+);
 const columnsLoading = columnsQuery.isFetching;
 const saving = ref(false);
 const form = ref<FormInstance>();
@@ -201,6 +226,27 @@ function close() {
           <DialogDescription class="mt-1 text-sm text-[var(--ink-secondary)]">
             {{ t(mode === "concept" ? "ontology.conceptHint" : "ontology.relationHint") }}
           </DialogDescription>
+          <p v-if="reviewingTable && candidateTable" class="mt-2 text-sm">
+            {{
+              t("ontology.tableEvidence", {
+                table: [candidateTable.schema, candidateTable.name].filter(Boolean).join("."),
+              })
+            }}
+            <span v-if="columnsQuery.isError.value"
+              >{{ t("ontology.loadFailed") }}
+              <el-button link @click="columnsQuery.refetch()">{{ t("common.refresh") }}</el-button>
+            </span>
+            <span v-else-if="!columnsLoading">{{
+              candidateKey
+                ? t("ontology.keyEvidence", { key: candidateKey })
+                : declaredKeys.length > 1
+                  ? t("ontology.compositeKey", { keys: declaredKeys.join(", ") })
+                  : t("ontology.keyUnresolved")
+            }}</span>
+          </p>
+          <p v-if="candidateJoinEvidence" class="mt-2 text-sm">
+            {{ t("ontology.joinEvidence", { join: candidateJoinEvidence }) }}
+          </p>
         </header>
         <el-form
           v-if="mode === 'concept'"
@@ -349,7 +395,7 @@ function close() {
               <el-option
                 v-for="item in joins"
                 :key="item.id"
-                :label="tableRelationLabel(item)"
+                :label="tableRelationLabel(item, tables)"
                 :value="item.id"
               />
             </el-select>
@@ -375,7 +421,7 @@ function close() {
           <el-button
             type="primary"
             :loading="saving"
-            :disabled="!dirty || columnsLoading"
+            :disabled="(!dirty && !candidateTable && !candidateJoin) || columnsLoading"
             @click="submit"
             >{{ t("common.save") }}</el-button
           >

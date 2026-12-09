@@ -150,6 +150,14 @@ export default {
   },
 
   ontology: {
+    reviewCandidates: "Model from metadata",
+    noCandidates: "No tables or joins to review in this subject",
+    tableEvidence: "Candidate from subject table {table}.",
+    keyEvidence: "Declared single-column primary key: {key}. Verify the business grain.",
+    compositeKey:
+      "The declared key combines {keys}. Choose an independently unique business identifier or cancel.",
+    keyUnresolved: "No single-column primary key is declared. Review the business identifier.",
+    joinEvidence: "Candidate from registered join {join}. Verify its direction and cardinality.",
     backToList: "Back to concepts",
     title: "Concepts",
     subtitle: "Define business concepts and connect them through existing table relationships.",
@@ -753,6 +761,8 @@ export default {
     timeout: "Timeout (seconds)",
   },
   assistantChat: {
+    resultMetricRevision: "Metric revision {revision}",
+    resultServiceVersion: "Service release v{version}",
     requestOptions: "Request options",
     backToOptions: "Back to request options",
     filterOptions: "Filter options",

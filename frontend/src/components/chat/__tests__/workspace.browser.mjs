@@ -252,6 +252,61 @@ test("a running conversation reopened from another tab recovers without submitti
   assert.ok(reads >= 2);
 });
 
+test("question history shows the metric and release used for that answer", async (t) => {
+  const { page } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      readOnly: true,
+      sessionDetail: (conversation) => ({
+        conversation,
+        turns: [
+          {
+            id: "year",
+            message: "Which category had the highest AOV last year?",
+            reply: "Category B.\n<!-- query_result:1 -->",
+            status: "SUCCEEDED",
+            proposals: [],
+            artifacts: {
+              sources: [],
+              queries: [],
+              results: [
+                {
+                  columns: ["category", "aov"],
+                  rows: [
+                    ["A", 75],
+                    ["B", 80],
+                  ],
+                  truncated: false,
+                  evidence: {
+                    name: "Average order value",
+                    code: "aov",
+                    revision: 3,
+                    service_version: 12,
+                    time_zone: "UTC",
+                    dimensions: ["category"],
+                    filters: { start_time: "2025-01-01", end_time: "2026-01-01" },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    },
+  );
+  const result = page.locator(".query-result");
+  for (const value of [
+    "Average order value (aov)",
+    "Metric revision 3",
+    "Service release v12",
+    "start_time = 2025-01-01",
+    "end_time = 2026-01-01",
+  ]) {
+    await result.getByText(value, { exact: true }).waitFor();
+  }
+});
+
 function longConversation(conversation) {
   const fence = String.fromCharCode(96).repeat(3);
   const svg =
