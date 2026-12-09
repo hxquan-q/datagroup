@@ -35,7 +35,7 @@
 
 :root {
   --xiaoai-blue: var(--brand-primary);
-  --xiaoai-page-max: 100%;
+  --xiaoai-page-max: 1680px;
 }
 
 body {
@@ -434,13 +434,15 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   }
 }
 
-.list-page {
+.list-page,
+.workspace-page {
   display: flex;
   width: min(var(--xiaoai-page-max), 100%);
-  margin: 0 auto;
+  min-width: 0;
   flex-direction: column;
-  gap: 24px;
-  padding: 24px 24px 24px;
+  gap: var(--workspace-block-space);
+  margin-inline: auto;
+  padding: var(--workspace-block-space) var(--workspace-gutter);
 }
 
 @media (width >= 768px) {
@@ -1189,10 +1191,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 
 /* ============ Responsive ============ */
 @media (width < 768px) {
-  .list-page {
-    padding: 20px;
-  }
-
   .page-heading,
   .detail-header {
     align-items: stretch;

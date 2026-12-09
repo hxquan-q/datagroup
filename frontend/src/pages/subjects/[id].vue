@@ -156,10 +156,7 @@ async function runValidations() {
 </script>
 
 <template>
-  <div
-    v-loading="detail.isPending.value"
-    class="subject-workspace flex flex-1 flex-col gap-4 p-5 md:gap-6 md:p-6"
-  >
+  <div v-loading="detail.isPending.value" class="workspace-page flex-1">
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
       :title="subject?.name || subjectId"
@@ -206,11 +203,6 @@ async function runValidations() {
 </template>
 
 <style scoped>
-.subject-workspace {
-  width: min(var(--xiaoai-page-max), 100%);
-  margin: 0 auto;
-}
-
 .surface-tab {
   display: flex;
   flex-direction: column;

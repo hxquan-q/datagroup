@@ -1,93 +1,72 @@
 <script lang="ts" setup>
-import { isDark, toggleDark } from "~/composables/dark";
-import { BookOpen, KeyRound, LogOut, Menu, Moon, Sparkles, Sun } from "@lucide/vue";
 import { computed, inject } from "vue";
+import { BookOpen, ChevronDown, Globe2, KeyRound, LogOut, Moon, Sparkles, Sun } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import { useRouter } from "vue-router";
+import { useRoute } from "vue-router";
+import { Avatar, AvatarFallback } from "~/components/ui/avatar";
+import { Button } from "~/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "~/components/ui/dropdown-menu";
+import { isDark, toggleDark } from "~/composables/dark";
+import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
 import { type AppLang, setI18nLanguage } from "~/plugins/i18n";
 import { useAuthStore } from "~/stores/auth";
-import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
+import { activeWorkspaceEntry } from "./workspaceNavigation";
 
-const { t, locale } = useI18n();
-const authStore = useAuthStore();
-const router = useRouter();
-const breadcrumbs = inject(workspaceBreadcrumbs);
-
-const localeLabel = computed(() => (locale.value === "zh" ? "中文" : "EN"));
-const userDisplayName = computed(() => authStore.user?.display_name || authStore.user?.name || "");
-const appVersion = __APP_VERSION__;
-interface Props {
+defineProps<{
   mobileNavigation: boolean;
-  navigationOpen: boolean;
+  rail: boolean;
   assistantAvailable: boolean;
   assistantOpen: boolean;
-}
+}>();
+defineEmits<{ toggleAssistant: [] }>();
 
-interface Emits {
-  (e: "openNavigation"): void;
-  (e: "toggleAssistant"): void;
-}
-
-defineProps<Props>();
-defineEmits<Emits>();
-
-async function changeLocale(lang: AppLang) {
-  await setI18nLanguage(lang);
-}
-
-function handleCommand(command: string) {
-  if (command === "logout") {
-    authStore.logout();
-  } else if (command === "api-keys") {
-    router.push("/settings/api-keys");
-  } else if (command === "help") {
-    goToDocs();
-  }
-}
-
-function goToDocs() {
-  const target = locale.value === "en" ? "/docs/en/" : "/docs/";
-  window.open(target, "_blank");
+const { t, locale } = useI18n();
+const auth = useAuthStore();
+const route = useRoute();
+const breadcrumbs = inject(workspaceBreadcrumbs);
+const docs = computed(() => (locale.value === "en" ? "/docs/en/" : "/docs/"));
+const localeLabel = computed(() => (locale.value === "zh" ? "中文" : "EN"));
+const userDisplayName = computed(
+  () => auth.user?.display_name || auth.user?.name || t("layout.header.accountMenu"),
+);
+const active = computed(() => activeWorkspaceEntry(route.path));
+const appVersion = __APP_VERSION__;
+function setLanguage(value: AppLang) {
+  void setI18nLanguage(value);
 }
 </script>
 
 <template>
-  <header class="app-header">
-    <button
-      v-if="mobileNavigation"
-      type="button"
-      class="header-icon-button"
-      :aria-label="t('layout.side.openNavigation')"
-      :title="t('layout.side.openNavigation')"
-      :aria-expanded="navigationOpen"
-      aria-haspopup="dialog"
-      @click="$emit('openNavigation')"
-    >
-      <Menu :size="20" />
-    </button>
-    <RouterLink to="/" class="brand-lockup" aria-label="XIAOAI">
-      <span class="brand-mark">
-        <img src="/xiaoai.svg" alt="" class="size-7 object-contain" />
-      </span>
-      <span class="brand-copy">
+  <header class="app-header" :class="{ 'header-is-rail': rail }">
+    <div class="header-brand-region">
+      <slot name="navigation-trigger" />
+      <RouterLink to="/" class="brand-lockup" :aria-label="t('layout.header.brand')">
+        <img src="/xiaoai.svg" alt="" class="brand-mark" />
         <span class="brand-name">{{ t("layout.header.brand") }}</span>
-        <span class="brand-tagline">{{ t("home.brandTagline") }}</span>
-      </span>
-      <span class="version-badge">v{{ appVersion }}</span>
-    </RouterLink>
+      </RouterLink>
+    </div>
 
-    <WorkspaceBreadcrumbs
-      v-if="breadcrumbs?.length"
-      class="header-breadcrumbs"
-      :items="breadcrumbs"
-    />
+    <div class="header-context">
+      <WorkspaceBreadcrumbs v-if="breadcrumbs?.length" :items="breadcrumbs" />
+      <span v-else-if="active" class="header-location">{{ t(`layout.side.${active.key}`) }}</span>
+    </div>
 
-    <div class="header-actions">
-      <button
+    <div class="header-actions" role="group" :aria-label="t('layout.header.toolbar')">
+      <Button
         v-if="assistantAvailable"
         id="assistant-dock-trigger"
         type="button"
-        class="header-icon-button"
+        variant="ghost"
+        size="icon"
         :aria-label="t('assistantChat.platformTitle')"
         :title="`${t('assistantChat.platformTitle')} (⌘/Ctrl+K)`"
         :aria-expanded="assistantOpen"
@@ -95,267 +74,250 @@ function goToDocs() {
         aria-keyshortcuts="Meta+K Control+K"
         @click="$emit('toggleAssistant')"
       >
-        <Sparkles :size="17" />
-      </button>
-      <button
+        <Sparkles :size="17" :stroke-width="1.75" aria-hidden="true" />
+      </Button>
+      <Button
         type="button"
-        class="header-icon-button"
+        variant="ghost"
+        size="icon"
         :title="t('layout.header.theme')"
         :aria-label="t('layout.header.theme')"
+        :aria-pressed="isDark"
         @click="toggleDark()"
       >
-        <Sun v-if="isDark" :size="17" />
-        <Moon v-else :size="17" />
-      </button>
+        <Sun v-if="isDark" :size="17" :stroke-width="1.75" aria-hidden="true" />
+        <Moon v-else :size="17" :stroke-width="1.75" aria-hidden="true" />
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger as-child>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="language-control"
+            :aria-label="t('layout.header.language')"
+          >
+            <Globe2 :size="16" :stroke-width="1.75" aria-hidden="true" />
+            {{ localeLabel }}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuRadioGroup
+            :model-value="locale"
+            @update:model-value="setLanguage($event as AppLang)"
+          >
+            <DropdownMenuRadioItem value="en">English</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="zh">中文</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
-      <el-dropdown trigger="click" @command="(cmd: AppLang) => changeLocale(cmd)">
-        <button type="button" class="header-text-button" :aria-label="localeLabel">
-          {{ localeLabel }}
-        </button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="en">English</el-dropdown-item>
-            <el-dropdown-item command="zh">中文</el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-
-      <button
-        type="button"
-        class="header-icon-button header-help"
-        :title="t('layout.header.help')"
+      <Button
+        v-if="!mobileNavigation || !auth.isLoggedIn"
+        as-child
+        variant="ghost"
+        size="icon"
         :aria-label="t('layout.header.help')"
-        @click="goToDocs"
+        :title="t('layout.header.help')"
       >
-        <BookOpen :size="17" />
-      </button>
-
-      <el-dropdown v-if="authStore.isLoggedIn" trigger="click" @command="handleCommand">
-        <button type="button" class="user-trigger" :aria-label="userDisplayName">
-          <el-avatar :size="28" class="user-avatar">
-            {{ userDisplayName.charAt(0).toUpperCase() }}
-          </el-avatar>
-          <span class="user-name">{{ userDisplayName }}</span>
-        </button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item v-if="mobileNavigation" command="help">
-              <el-icon><BookOpen :size="15" /></el-icon>
-              <span>{{ t("layout.header.help") }}</span>
-            </el-dropdown-item>
-            <el-dropdown-item command="api-keys">
-              <el-icon><KeyRound :size="15" /></el-icon>
-              <span>{{ t("apiKeys.title") }}</span>
-            </el-dropdown-item>
-            <el-dropdown-item command="logout">
-              <el-icon><LogOut :size="15" /></el-icon>
-              <span>{{ t("auth.logout") }}</span>
-            </el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-      <RouterLink v-else to="/login" class="login-link">
-        <el-button type="primary" size="small">{{ t("auth.login") }}</el-button>
-      </RouterLink>
+        <a :href="docs" target="_blank" rel="noopener noreferrer">
+          <BookOpen :size="17" :stroke-width="1.75" aria-hidden="true" />
+        </a>
+      </Button>
+      <DropdownMenu v-if="auth.isLoggedIn">
+        <DropdownMenuTrigger as-child>
+          <Button
+            type="button"
+            variant="ghost"
+            class="account-control"
+            :aria-label="t('layout.header.accountMenu')"
+            :title="userDisplayName"
+          >
+            <Avatar size="sm" class="header-avatar">
+              <AvatarFallback>{{ userDisplayName.slice(0, 1).toUpperCase() }}</AvatarFallback>
+            </Avatar>
+            <span class="account-name">{{ userDisplayName }}</span>
+            <ChevronDown
+              :size="13"
+              :stroke-width="1.75"
+              class="account-chevron"
+              aria-hidden="true"
+            />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" class="header-account-menu">
+          <DropdownMenuLabel>
+            <span class="header-account-name">{{ userDisplayName }}</span>
+            <span class="header-version">v{{ appVersion }}</span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem v-if="mobileNavigation" as-child>
+            <a :href="docs" target="_blank" rel="noopener noreferrer"
+              ><BookOpen aria-hidden="true" />{{ t("layout.header.help") }}</a
+            >
+          </DropdownMenuItem>
+          <DropdownMenuItem as-child>
+            <RouterLink to="/settings/api-keys"
+              ><KeyRound aria-hidden="true" />{{ t("apiKeys.title") }}</RouterLink
+            >
+          </DropdownMenuItem>
+          <DropdownMenuItem @select="auth.logout()"
+            ><LogOut aria-hidden="true" />{{ t("auth.logout") }}</DropdownMenuItem
+          >
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button v-else as-child size="sm">
+        <RouterLink to="/login">{{ t("auth.login") }}</RouterLink>
+      </Button>
     </div>
   </header>
 </template>
 
 <style scoped>
 .app-header {
-  height: 44px;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 0 20px 0 18px;
-  border-bottom: 1px solid var(--xiaoai-header-border);
-  background: var(--xiaoai-header-bg);
   position: relative;
   z-index: 20;
-}
-
-.brand-lockup {
-  display: flex;
+  display: grid;
+  min-height: var(--console-topbar-size);
+  grid-template-columns: var(--console-sidebar-size) minmax(0, 1fr) auto;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 10px;
+  border-block-end: 1px solid var(--stroke-default);
+  background: var(--surface-default);
+}
+.header-brand-region {
+  display: flex;
   min-width: 0;
-  color: var(--ep-text-color-primary);
+  align-items: center;
+  gap: 4px;
+  padding-inline: 16px 8px;
+}
+.brand-lockup {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-control);
+  color: var(--ink-primary);
   text-decoration: none;
 }
-
+.brand-lockup:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 .brand-mark {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
 }
-
-.brand-copy {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.1;
-  min-width: 0;
-}
-
 .brand-name {
+  overflow: hidden;
   font-size: var(--font-size-body);
   font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
-.brand-tagline {
-  margin-top: 3px;
-  max-width: 168px;
-  overflow: hidden;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
+  letter-spacing: 0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.version-badge {
-  margin-left: 2px;
-  padding: 2px 6px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
-  color: var(--ink-secondary);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-support);
-  line-height: 16px;
+.header-context {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  padding-inline: var(--workspace-gutter) 8px;
 }
-
+.header-context :deep(nav) {
+  width: 100%;
+  min-width: 0;
+}
+.header-location {
+  color: var(--ink-secondary);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  padding-inline: 8px var(--workspace-gutter);
 }
-
-.header-icon-button,
-.header-text-button,
-.user-trigger {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ep-text-color-regular);
-  cursor: pointer;
-  transition: all 160ms ease;
+.header-actions .account-control {
+  max-width: 170px;
+  height: 36px;
+  gap: 6px;
+  padding-inline: 4px 8px;
+  margin-inline-start: 4px;
 }
-
-.header-icon-button {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border-radius: var(--radius-pill);
-}
-
-.header-breadcrumbs {
-  flex: 1;
-  min-width: 0;
-  margin: 0 16px;
-}
-@media (width < 768px) {
-  .header-breadcrumbs {
-    display: none;
-  }
-}
-
-.header-text-button {
-  height: 34px;
-  padding: 0 10px;
-  border-radius: var(--radius-pill);
-  font-size: var(--font-size-body);
-  font-weight: 500;
-}
-
-.header-icon-button:hover,
-.header-text-button:hover,
-.user-trigger:hover {
-  border-color: var(--ep-border-color-lighter);
-  background: var(--ep-fill-color-light);
-  color: var(--ep-text-color-primary);
-}
-
-.header-icon-button:focus-visible,
-.header-text-button:focus-visible,
-.user-trigger:focus-visible,
-.brand-lockup:focus-visible {
-  outline: 2px solid var(--ep-color-primary);
-  outline-offset: 2px;
-}
-
-.user-trigger {
-  display: flex;
-  height: 34px;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 8px 3px 4px;
-  border-radius: var(--radius-pill);
-}
-
-.user-avatar {
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
-  color: var(--ink-primary);
-  font-size: var(--font-size-support);
+.header-avatar {
+  width: 27px;
+  height: 27px;
   font-weight: 600;
 }
-
-.user-name {
-  max-width: 120px;
+.account-name,
+.header-account-name {
+  display: block;
+  min-width: 0;
   overflow: hidden;
-  font-size: var(--font-size-body);
-  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.login-link {
-  text-decoration: none;
+.account-chevron {
+  flex: none;
 }
-
-@media (width >= 768px) {
-  .brand-mark {
-    width: 30px;
-    height: 30px;
-  }
-
-  .header-icon-button {
-    width: 30px;
-    height: 30px;
+.header-account-menu {
+  max-width: min(264px, calc(100vw - 24px));
+}
+.header-version {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-support);
+  font-weight: 400;
+}
+.header-is-rail .header-brand-region {
+  justify-content: center;
+  padding-inline: 0;
+}
+.header-is-rail .brand-name {
+  display: none;
+}
+@media (width < 1100px) {
+  .account-name {
+    display: none;
   }
 }
-
 @media (width < 768px) {
   .app-header {
-    height: 56px;
-    gap: 8px;
-    padding: 0 12px;
-    background: color-mix(in srgb, var(--xiaoai-header-bg) 88%, transparent);
-    backdrop-filter: blur(18px);
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-
-  .brand-lockup {
-    margin-inline-end: auto;
+  .header-brand-region {
+    padding-inline: 6px 0;
   }
-
+  .header-context,
+  .language-control svg,
+  .account-chevron {
+    display: none;
+  }
   .brand-mark {
-    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
   }
-
   .header-actions {
-    gap: 2px;
+    gap: 0;
+    padding-inline: 2px 6px;
   }
-
-  .brand-tagline,
-  .version-badge,
-  .user-name,
-  .header-help {
+  .header-actions button,
+  .header-actions a {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .header-actions .account-control {
+    margin-inline-start: 0;
+    padding-inline: 4px;
+  }
+}
+@media (width < 360px) {
+  .brand-name {
     display: none;
   }
 }
