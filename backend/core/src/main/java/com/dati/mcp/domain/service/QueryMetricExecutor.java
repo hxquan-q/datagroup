@@ -159,7 +159,23 @@ public class QueryMetricExecutor implements ToolExecutor {
             metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.owner(),
             metric.grain(), metric.timeField(), metric.timeZone(), metric.allowedDimensions(), metric.revision());
         return new MetricExecution(info, parameters, dimensions, execution, args.timeGrain(),
+            boundPublishedDefaults(metric, args, execution.usedParameters()),
             replayArguments(metric, args, parameters, execution.usedParameters(), temporalWindow, dimensions));
+    }
+
+    private Map<String, String> boundPublishedDefaults(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs args,
+                                                       Map<String, ParameterUse> used) {
+        Map<String, String> defaults = new LinkedHashMap<>();
+        for (MetricParameter parameter : metric.parameters()) {
+            String name = parameter.getName();
+            if (name == null || "dimensions".equals(name) || name.equals(metric.permissionDimension())
+                || SystemVariableResolver.isSystemVariable(name) || args.arguments().get(name) != null
+                || parameter.getDefaultValue() == null || used.get(name) != ParameterUse.VALUE) {
+                continue;
+            }
+            defaults.put(name, parameter.getDefaultValue());
+        }
+        return defaults;
     }
 
     private QueryMetricArgs replayArguments(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs args,

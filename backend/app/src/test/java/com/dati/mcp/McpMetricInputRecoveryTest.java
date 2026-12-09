@@ -13,6 +13,7 @@ import com.dati.mcp.domain.service.McpServicePublishService;
 import com.dati.mcp.domain.service.McpServiceService;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.MetricDimension;
+import com.dati.semantic.domain.model.MetricParameter;
 import com.dati.semantic.domain.service.MetricService;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
@@ -30,6 +31,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.net.http.HttpRequest;
 import java.sql.DriverManager;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -46,6 +48,7 @@ class McpMetricInputRecoveryTest {
     private static final String GROUP_METRIC = "inspection_group_count";
     private static final String LABEL_METRIC = "inspection_labeled_count";
     private static final String CASE_METRIC = "inspection_case_labels";
+    private static final String DEFAULT_METRIC = "inspection_default_outcome";
     private static final String SUBJECT = "metric-input-subject";
     private static final String SOURCE = "metric-input-source";
     private static final String DATA_URL = "jdbc:h2:mem:mcp-metric-input-data";
@@ -335,6 +338,60 @@ class McpMetricInputRecoveryTest {
         }
     }
 
+    @Test
+    void sdkExplainsOnlyPublishedDefaultsThatActuallyFilteredTheResult() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            assertThat(client.listTools(null).tools()).filteredOn(tool -> tool.name().equals("query_metric"))
+                .singleElement().satisfies(tool -> assertThat(tool.annotations().readOnlyHint()).isTrue());
+            var inspection = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", DEFAULT_METRIC)));
+            assertThat(inspection.isError()).isFalse();
+            var inspected = JsonUtils.parseJson(JsonUtils.toJson(inspection.structuredContent()));
+            assertThat(inspected.path("parameters").toString()).contains("outcome", "PASS");
+
+            var omitted = query(client, DEFAULT_METRIC, List.of("plant"), Map.of());
+            assertThat(omitted.isError()).isFalse();
+            assertThat(select(omitted).path("rows").toString()).isEqualTo("[[\"NORTH\",2]]");
+            var payload = JsonUtils.parseJson(JsonUtils.toJson(omitted.structuredContent()));
+            assertThat(payload.path("applied_defaults").toString())
+                .as("the count is narrowed by the published default, which must be explained")
+                .isEqualTo("{\"outcome\":\"PASS\"}");
+            assertThat(omitted.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+                text -> assertThat(JsonUtils.parseJson(text.text()).path("applied_defaults"))
+                    .isEqualTo(payload.path("applied_defaults")));
+
+            var nullArgs = new HashMap<String, Object>();
+            nullArgs.put("outcome", null);
+            var missing = query(client, DEFAULT_METRIC, List.of("plant"), nullArgs);
+            assertThat(missing.isError()).isFalse();
+            assertThat(select(missing)).isEqualTo(select(omitted));
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(missing.structuredContent())).path("applied_defaults"))
+                .isEqualTo(payload.path("applied_defaults"));
+
+            var explicit = query(client, DEFAULT_METRIC, List.of("plant"), Map.of("outcome", "FAIL"));
+            assertThat(explicit.isError()).isFalse();
+            assertThat(select(explicit).path("rows").toString()).isEqualTo("[[\"NORTH\",1]]");
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(explicit.structuredContent())).has("applied_defaults")).isFalse();
+
+            var sameAsDefault = query(client, DEFAULT_METRIC, List.of("plant"), Map.of("outcome", "PASS"));
+            assertThat(sameAsDefault.isError()).isFalse();
+            assertThat(select(sameAsDefault)).isEqualTo(select(omitted));
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(sameAsDefault.structuredContent())).has("applied_defaults")).isFalse();
+
+            var clearFilter = query(client, DEFAULT_METRIC, List.of("plant"), Map.of("outcome", ""));
+            assertThat(clearFilter.isError()).isFalse();
+            assertThat(select(clearFilter).path("rows").toString()).isEqualTo("[[\"NORTH\",3]]");
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(clearFilter.structuredContent())).has("applied_defaults")).isFalse();
+
+            var empty = query(client, DEFAULT_METRIC, List.of("plant"), Map.of("stage", "NOT_OBSERVED"));
+            assertThat(empty.isError()).isFalse();
+            assertThat(select(empty).path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select(empty).path("rows").size()).isZero();
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(empty.structuredContent())).path("applied_defaults"))
+                .isEqualTo(payload.path("applied_defaults"));
+        }
+    }
+
     private McpSyncClient connectMcp() {
         var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
             .endpoint("/" + CODE + "/mcp").openConnectionOnStartup(false)
@@ -442,6 +499,16 @@ class McpMetricInputRecoveryTest {
             metric.setDimensionMappings(List.of(plant,
                 new MetricDimension("state", "factory", "inspections", "outcome_code", "Inspection outcome"),
                 new MetricDimension("State", "factory", "inspections", "review_stage", "Review stage")));
+            metrics.createMetric(SUBJECT, metric);
+            metric.setCode(DEFAULT_METRIC);
+            metric.setName("Inspections with a published outcome default");
+            metric.setAllowedDimensions(List.of("plant"));
+            metric.setDimensionMappings(List.of(plant, outcome,
+                new MetricDimension("stage", "factory", "inspections", "review_stage", "Review stage")));
+            metric.setParameters(List.of(
+                new MetricParameter("outcome", "String", false, "PASS", "Inspection outcome"),
+                new MetricParameter("plant", "String", false, "SOUTH", "Plant"),
+                new MetricParameter("unused", "String", false, "NOT_APPLIED", "Unused parameter")));
             metrics.createMetric(SUBJECT, metric);
 
             var service = new McpService();

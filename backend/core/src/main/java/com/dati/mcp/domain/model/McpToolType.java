@@ -55,7 +55,8 @@ public enum McpToolType {
             + "MySQL trends support day, ISO week (starts Monday), or month as advertised by the metric. "
             + "Pass an explicit half-open window [start_time, end_time) in arguments when using time_grain. "
             + "In the result, metric.grain describes the metric definition; time_grain is the applied calendar bucket "
-            + "or null when the query does not apply one. Use execution.results[].columns for the database's actual column labels.",
+            + "or null when the query does not apply one. Use execution.results[].columns for the database's actual column labels. "
+            + "When present, applied_defaults lists published parameter defaults bound by this query.",
         QueryMetricArgs.class,
         "{\"readOnlyHint\":true}",
         true
