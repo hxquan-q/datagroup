@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, useId, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import { useMediaQuery } from "@vueuse/core";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
@@ -8,7 +8,6 @@ import { get } from "~/api/http";
 import type { components } from "~/api/openapi.types";
 import { formatDateTime } from "~/composables/datetime";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
-import { claimSectionWorkspaceBodies } from "~/components/common/sectionWorkspaceBodies";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
@@ -40,16 +39,6 @@ const dateEndId = formId + "-end";
 const panel = ref<HTMLElement>();
 const compact = useMediaQuery("(width < 768px)");
 const bounded = useMediaQuery("(min-width: 768px) and (min-height: 30rem)");
-const claim = inject(claimSectionWorkspaceBodies, undefined);
-watch(
-  bounded,
-  (fit, _previous, onCleanup) => {
-    if (!fit) return;
-    const release = claim?.();
-    if (release) onCleanup(release);
-  },
-  { immediate: true },
-);
 const from = computed(() => time.value?.[0]?.toISOString());
 const to = computed(() => time.value?.[1]?.toISOString());
 const filtered = computed(() => Boolean(tool.value || status.value !== "all" || from.value));

@@ -457,6 +457,14 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   flex-direction: column;
 }
 
+/* Embedded catalogs share the space left by the section heading and navigation. */
+.section-workspace-content[data-section-bounded-content] .section-catalog {
+  display: flex;
+  flex: 1 1 0;
+  min-block-size: 0;
+  flex-direction: column;
+}
+
 .section-workspace-content:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;

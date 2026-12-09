@@ -4,7 +4,6 @@ import { CircleAlert, LoaderCircle, Plus, RefreshCw, Unlink } from "@lucide/vue"
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { useRoute, useRouter } from "vue-router";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
 import { canManageSubject } from "~/api/permission";
 import { normalizeError } from "~/api/error";
@@ -19,37 +18,20 @@ import ListToolbar from "~/components/common/ListToolbar.vue";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { confirm } from "~/composables/confirm";
-import {
-  maxCatalogPage,
-  readSimpleCatalogQuery,
-  simpleCatalogQuery,
-  type SimpleCatalogQuery,
-} from "~/utils/catalog-query";
+import { maxCatalogPage } from "~/utils/catalog-query";
+import { useSectionCatalog } from "~/composables/useSectionCatalog";
 import SubjectTablePicker from "./SubjectTablePicker.vue";
 import { invalidateSubjectLinks } from "./subject-table-cache";
 
 const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const { t } = useI18n();
-const route = useRoute();
-const router = useRouter();
 const client = useQueryClient();
 const mobile = useMediaQuery("(width < 768px)");
 const container = ref<HTMLElement>();
 const { width } = useElementSize(container);
 const picker = ref(false);
 const removing = ref(false);
-const filters = computed(() =>
-  readSimpleCatalogQuery({
-    q: route.query.table_q ?? null,
-    page: route.query.table_page ?? null,
-    size: route.query.table_size ?? null,
-  }),
-);
-const keyword = ref(filters.value.q);
-watch(
-  () => filters.value.q,
-  (q) => (keyword.value = q),
-);
+const { filters, keyword, navigate } = useSectionCatalog("table");
 
 const tables = useQuery({
   queryKey: computed(() => subjectKeys.linkedTables(props.subjectId, filters.value)),
@@ -89,14 +71,6 @@ const accessLabel = computed(() => {
   return access.data.value === "viewer" ? "subject.linkedTables.readOnly" : "";
 });
 
-function navigate(next: SimpleCatalogQuery, replace = false) {
-  const { q, page, size } = simpleCatalogQuery(next);
-  const target = {
-    path: "/subjects/" + encodeURIComponent(props.subjectId) + "/tables",
-    query: { ...route.query, table_q: q, table_page: page, table_size: size },
-  };
-  return replace ? router.replace(target) : router.push(target);
-}
 watch(
   [invalidPage, lastPage, tables.isFetching, tables.isError],
   ([invalid, page, fetching, error]) => {
@@ -159,7 +133,11 @@ async function remove(table: TableInfoVO) {
 </script>
 
 <template>
-  <section ref="container" class="linked-tables" :aria-label="t('subject.linkedTables.title')">
+  <section
+    ref="container"
+    class="linked-tables section-catalog"
+    :aria-label="t('subject.linkedTables.title')"
+  >
     <PageSection
       :title="t('subject.linkedTables.title')"
       :description="t('subject.linkedTables.subtitle')"
@@ -173,6 +151,8 @@ async function remove(table: TableInfoVO) {
     </PageSection>
     <DataTableShell
       catalog
+      :viewport-label="t('subject.linkedTables.title')"
+      :viewport-key="filters.q"
       :page="filters.page"
       :page-size="filters.size"
       :total="invalidPage ? 0 : total"

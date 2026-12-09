@@ -32,6 +32,7 @@ describe("workspace detail navigation", () => {
     expect(await guardDetailNavigation(to, from, true, confirm)).toBe(true);
     expect(guardDetailNavigation(from, from, true, confirm)).toBe(true);
     expect(guardDetailNavigation(to, from, false, confirm)).toBe(true);
+    expect(guardDetailNavigation({ path: "/login" }, from, true, confirm)).toBe(true);
     expect(confirm).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { confirm } from "~/composables/confirm";
-import { computed, nextTick, onMounted, ref } from "vue";
-import { useEventBus } from "@vueuse/core";
-import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
+import { computed, nextTick, ref, watch } from "vue";
+import { useSectionCatalog } from "~/composables/useSectionCatalog";
+import { subjectKeys } from "~/api/query-keys";
+import { maxCatalogPage } from "~/utils/catalog-query";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { FormInstance, FormRules } from "element-plus";
 import { ElMessage } from "element-plus";
 import { Link2, Plus, Search } from "@lucide/vue";
@@ -38,12 +40,28 @@ interface Props {
 const props = defineProps<Props>();
 const emit = defineEmits<{ refresh: [] }>();
 
-const loading = ref(false);
-const termList = ref<TermVO[]>([]);
-const searchKeyword = ref("");
-const page = ref(1);
-const pageSize = ref(10);
-const total = ref(0);
+const { filters, keyword: searchKeyword, navigate } = useSectionCatalog("term");
+const client = useQueryClient();
+const directory = useQuery({
+  queryKey: computed(() => subjectKeys.terms(props.subjectId, filters.value)),
+  queryFn: ({ queryKey: [, id, , { page, size, q }], signal }) =>
+    getTermsBySubject(id, page, size, q || undefined, signal),
+  meta: { inlineError: true },
+});
+const termList = computed(() => directory.data.value?.data ?? []);
+const total = computed(() => directory.data.value?.total ?? 0);
+const loading = directory.isFetching;
+const refreshTerms = () =>
+  client.invalidateQueries({ queryKey: subjectKeys.termLists(props.subjectId) });
+watch(
+  [directory.data, loading, directory.isError, filters],
+  ([data, fetching, failed, query]) => {
+    if (!data || fetching || failed) return;
+    const lastPage = maxCatalogPage(data.total, query.size);
+    if (query.page > lastPage) void navigate({ ...query, page: lastPage }, true);
+  },
+  { immediate: true },
+);
 
 const termDialogVisible = ref(false);
 const termDialogLoading = ref(false);
@@ -116,47 +134,17 @@ const removeTermAlias = (alias: string) => {
   termFormData.value.aliases = termFormData.value.aliases?.filter((a) => a !== alias) || [];
 };
 
-const loadTerms = async () => {
-  try {
-    loading.value = true;
-    const keywordParam = searchKeyword.value.trim() || undefined;
-    const response = await getTermsBySubject(
-      props.subjectId,
-      page.value,
-      pageSize.value,
-      keywordParam,
-    );
-    termList.value = response.data ?? [];
-    total.value = response.total ?? 0;
-  } catch (error) {
-    console.error("Failed to load terms:", error);
-    notifyError(error, t("common.loadFailed"));
-  } finally {
-    loading.value = false;
-  }
-};
+function handleSearch() {
+  const q = searchKeyword.value.trim();
+  searchKeyword.value = q;
+  if (filters.value.page === 1 && q === filters.value.q) void directory.refetch();
+  else void navigate({ ...filters.value, q, page: 1 });
+}
 
-const handleSearch = () => {
-  page.value = 1;
-  loadTerms();
-};
-
-const handleClearSearch = () => {
+function handleClearSearch() {
   searchKeyword.value = "";
-  page.value = 1;
-  loadTerms();
-};
-
-const handlePageChange = (p: number) => {
-  page.value = p;
-  loadTerms();
-};
-
-const handlePageSizeChange = (ps: number) => {
-  pageSize.value = ps;
-  page.value = 1;
-  loadTerms();
-};
+  handleSearch();
+}
 
 const getTermRelations = (term?: TermVO) => {
   return term?.relations || [];
@@ -380,7 +368,6 @@ const handleSubmitTerm = async () => {
 
     handleCloseTermDialog();
     emit("refresh");
-    await loadTerms();
   } catch (error: any) {
     console.error("Submit term failed:", error);
     notifyError(error, t("common.operationFailed"));
@@ -400,7 +387,6 @@ const handleDeleteTerm = async (term: TermVO) => {
     await deleteTerm(term.id);
     ElMessage.success(t("subject.deleteTermSuccess"));
     emit("refresh");
-    await loadTerms();
   } catch (error: any) {
     console.error("Failed to delete term:", error);
     notifyError(error, t("common.operationFailed"));
@@ -562,7 +548,7 @@ const handleSubmitRelation = async () => {
       }),
     );
 
-    await loadTerms();
+    await refreshTerms();
     resetRelationEditorState();
     relationDialogVisible.value = false;
   } catch (error: any) {
@@ -583,28 +569,26 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
   try {
     await unlinkTermRelation(termId, relation.id);
     ElMessage.success(t("subject.removeRelationSuccess"));
-    await loadTerms();
+    await refreshTerms();
   } catch (error: any) {
     console.error("Failed to remove relation:", error);
     notifyError(error, t("common.operationFailed"));
   }
 };
-
-onMounted(() => {
-  loadTerms();
-});
-useEventBus(assistantWorkspaceChange).on(loadTerms);
 </script>
 
 <template>
-  <div>
+  <div class="section-catalog">
     <DataTableShell
+      catalog
+      :viewport-label="t('subjectWorkspace.assets.terms')"
+      :viewport-key="filters.q"
       :loading="loading"
       :total="total"
-      :page="page"
-      :page-size="pageSize"
-      @page-change="handlePageChange"
-      @page-size-change="handlePageSizeChange"
+      :page="filters.page"
+      :page-size="filters.size"
+      @page-change="navigate({ ...filters, page: $event })"
+      @page-size-change="navigate({ ...filters, size: $event, page: 1 })"
     >
       <template #toolbar>
         <ListToolbar
@@ -620,7 +604,21 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
           </template>
         </ListToolbar>
       </template>
-      <el-table :data="termList" class="console-responsive-table console-list-table">
+      <div
+        v-if="directory.isError.value"
+        role="status"
+        class="flex flex-wrap items-center justify-between gap-2 p-3"
+      >
+        {{ t("common.loadFailed") }}
+        <el-button :loading="loading" @click="directory.refetch()">{{
+          t("common.refresh")
+        }}</el-button>
+      </div>
+      <el-table
+        v-if="!directory.isError.value || termList.length"
+        :data="termList"
+        class="console-responsive-table console-list-table"
+      >
         <!-- @vue-generic {TermVO} -->
         <el-table-column prop="name" :label="t('common.name')" min-width="160">
           <template #default="{ row }">
@@ -753,7 +751,7 @@ useEventBus(assistantWorkspaceChange).on(loadTerms);
           </template>
         </el-table-column>
         <template #empty>
-          <el-empty :description="t('subject.noTerms')" />
+          <el-empty :description="t(filters.q ? 'common.noSearchResults' : 'subject.noTerms')" />
         </template>
       </el-table>
     </DataTableShell>

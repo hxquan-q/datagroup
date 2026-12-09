@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from "element-plus";
@@ -81,6 +82,8 @@ const dirty = computed(
     (publicBaseUrl.value.trim() !== (settings.value.public_base_url ?? "") ||
       accessScope.value !== settings.value.access_scope),
 );
+
+useLeaveGuard(dirty);
 
 function syncSettings(value: NetworkAccessSettings) {
   settings.value = value;

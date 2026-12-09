@@ -208,6 +208,8 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 
 Redirect routes use the destination's template.
 
+For paginated directories inside a section, give `DataTableShell` a localized `viewport-label` and an applied `viewport-key`. Intermediate column wrappers use `section-catalog`. The table claims its section on desktop, keeps the toolbar and pagination visible, and returns scrolling to the section on phones and short windows. Store submitted filters and pagination in the URL so reload and browser Back restore the directory. Editable settings use the shared leave guard until a save or explicit discard clears the draft.
+
 ### 6.6 Page building blocks
 
 Compose page content from the shared blocks in `components/common` instead of hand-styled headings, fact grids, button rows and tags.

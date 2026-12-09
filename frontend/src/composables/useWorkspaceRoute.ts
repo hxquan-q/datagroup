@@ -24,7 +24,7 @@ export function guardDetailNavigation(
   dirty: boolean,
   confirmDiscard: () => Promise<boolean>,
 ) {
-  return !dirty || to.path === from.path ? true : confirmDiscard();
+  return !dirty || to.path === "/login" || to.path === from.path ? true : confirmDiscard();
 }
 
 /**

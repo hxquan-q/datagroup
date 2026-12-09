@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { confirm } from "~/composables/confirm";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { ElMessage, type FormInstance, type FormRules } from "element-plus";
 import { Plus, Copy as DocumentCopy } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
@@ -16,7 +16,8 @@ import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 import { useAuthStore } from "~/stores/auth";
-import { useListRoute } from "~/composables/useWorkspaceRoute";
+import { useSectionCatalog } from "~/composables/useSectionCatalog";
+import { maxCatalogPage } from "~/utils/catalog-query";
 
 const { t } = useI18n();
 const authStore = useAuthStore();
@@ -24,33 +25,28 @@ const authStore = useAuthStore();
 const loading = ref(false);
 const loadFailed = ref(false);
 const keys = ref<ApiKey[]>([]);
-const listRoute = useListRoute();
-const keyword = ref(listRoute.initial.keyword);
-const appliedKeyword = ref(listRoute.initial.keyword);
-const page = ref(listRoute.initial.page);
-const pageSize = ref(listRoute.initial.size);
+const { filters, keyword, navigate } = useSectionCatalog();
 const matchedKeys = computed(() =>
   keys.value.filter((key) =>
-    key.name.toLocaleLowerCase().includes(appliedKeyword.value.toLocaleLowerCase()),
+    key.name.toLocaleLowerCase().includes(filters.value.q.toLocaleLowerCase()),
   ),
 );
 const visibleKeys = computed(() =>
-  matchedKeys.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
+  matchedKeys.value.slice(
+    (filters.value.page - 1) * filters.value.size,
+    filters.value.page * filters.value.size,
+  ),
 );
 
-function changePage(next: number) {
-  page.value = next;
-  listRoute.sync(appliedKeyword.value, page.value, pageSize.value);
-}
-
-function changePageSize(size: number) {
-  pageSize.value = size;
-  changePage(1);
-}
+watch([filters, matchedKeys, loading, loadFailed], ([query, matches, busy, failed]) => {
+  const lastPage = maxCatalogPage(matches.length, query.size);
+  if (!busy && !failed && query.page > lastPage) void navigate({ ...query, page: lastPage }, true);
+});
 
 function searchKeys() {
-  appliedKeyword.value = keyword.value.trim();
-  changePage(1);
+  const q = keyword.value.trim();
+  keyword.value = q;
+  void navigate({ ...filters.value, q, page: 1 });
 }
 
 const dialogVisible = ref(false);
@@ -82,8 +78,6 @@ async function loadKeys() {
   try {
     keys.value = await listApiKeys();
     loadFailed.value = false;
-    const lastPage = Math.max(1, Math.ceil(matchedKeys.value.length / pageSize.value));
-    if (page.value > lastPage) changePage(lastPage);
   } catch (error) {
     loadFailed.value = true;
     notifyError(error, t("common.loadFailed"));
@@ -159,12 +153,15 @@ onMounted(loadKeys);
 
 <template>
   <DataTableShell
+    catalog
+    :viewport-label="t('apiKeys.title')"
+    :viewport-key="filters.q"
     :total="matchedKeys.length"
-    :page="page"
-    :page-size="pageSize"
+    :page="filters.page"
+    :page-size="filters.size"
     :loading="loading"
-    @page-change="changePage"
-    @page-size-change="changePageSize"
+    @page-change="navigate({ ...filters, page: $event })"
+    @page-size-change="navigate({ ...filters, size: $event, page: 1 })"
   >
     <template #toolbar>
       <ListToolbar
@@ -256,7 +253,7 @@ onMounted(loadKeys);
         <Empty class="py-4">
           <EmptyHeader>
             <EmptyDescription>
-              {{ t(appliedKeyword ? "common.noSearchResults" : "apiKeys.emptyList") }}
+              {{ t(filters.q ? "common.noSearchResults" : "apiKeys.emptyList") }}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

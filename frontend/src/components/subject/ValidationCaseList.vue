@@ -411,7 +411,7 @@ const detailFacts = computed<InfoListItem[]>(() => {
         }}
       </Button>
     </template>
-    <div ref="root" data-catalog-page class="quality-results min-w-0 space-y-3">
+    <div ref="root" class="quality-results min-w-0 space-y-3">
       <dl v-if="!list.isPending.value && (!list.isError.value || stale)" class="quality-summary">
         <div>
           <dt>{{ t("validation.workbench.filters.PASS") }}</dt>

@@ -380,8 +380,13 @@ if (!baseline) {
       await f.page.getByText(control, { exact: true }).first().waitFor();
       const nav = f.page.getByRole("navigation", { name: label, exact: true });
       const before = await nav.boundingBox();
-      await wheel(f.page, await f.content.boundingBox(), 450);
-      await waitScrolled(f.page, f.content, 100);
+      const body = f.page.locator("[data-catalog-content]");
+      const footer = f.page.locator(".data-table-footer");
+      const footerY = (await footer.boundingBox()).y;
+      await wheel(f.page, await body.boundingBox(), 450);
+      await waitScrolled(f.page, body, 100);
+      assert.equal((await footer.boundingBox()).y, footerY);
+      assert.equal(await f.content.count(), 0);
       const after = await nav.boundingBox();
       assert.ok(Math.abs(before.y - after.y) <= 1);
       assert.equal(await scrollOf(f.main), 0);
@@ -649,8 +654,18 @@ test("network settings recover from a failed read and discard the address draft"
   await page.getByRole("button", { name: en.common.refresh, exact: true }).click();
   const address = page.getByLabel(en.networkAccess.baseUrl, { exact: true });
   await address.fill("https://draft.example");
+  const beforeUnload = await page.evaluate(
+    () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+  );
+  assert.equal(beforeUnload, true);
   await page.getByRole("button", { name: en.common.discard, exact: true }).click();
   assert.equal(await address.inputValue(), "https://service.example");
+  assert.equal(
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ),
+    true,
+  );
   assert.equal(reads, 2);
   check();
 });
@@ -712,4 +727,61 @@ test("dictionary suggestions belong to the selected file and current instruction
   await page.getByRole("button", { name: en.common.remove, exact: true }).click();
   assert.ok(await generate.isEnabled());
   check();
+});
+
+test("term search survives reload and Back; a failed filter can be retried in place", async (t) => {
+  const f = await fixture(t, { width: 1366, height: 768 });
+  let refuse = true;
+  await f.page.route("**/v1/subjects/quality/terms?**", (route) => {
+    const q = new URL(route.request().url()).searchParams.get("keyword");
+    if (q === "inspection" && refuse) {
+      refuse = false;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    return route.fulfill({ json: paged(q ? [terms[1]] : terms) });
+  });
+  await f.open(subjectRoute);
+  const input = f.page.getByPlaceholder(en.common.search, { exact: true });
+  await input.fill("inspection");
+  await input.press("Enter");
+  await f.page.waitForURL((u) => u.searchParams.get("term_q") === "inspection");
+  await f.page
+    .getByRole("status")
+    .filter({ hasText: en.common.loadFailed })
+    .getByRole("button")
+    .click();
+  await f.page.getByText(terms[1].name, { exact: true }).waitFor();
+  await f.page.reload();
+  await f.page.getByText(terms[1].name, { exact: true }).waitFor();
+  assert.equal(await input.inputValue(), "inspection");
+  await f.page.goBack();
+  await f.page.getByText(terms[0].name, { exact: true }).waitFor();
+  assert.equal(await input.inputValue(), "");
+  f.check();
+});
+
+test("cancel navigation preserves a network draft and discard opens the selected section", async (t) => {
+  const { page, open } = await fixture(t, { width: 1366, height: 768 });
+  await page.route("**/v1/system/network-access", (route) =>
+    route.fulfill({
+      json: {
+        public_base_url: "https://saved.example",
+        access_scope: "LOCAL",
+        listen_address: "127.0.0.1",
+        listen_port: 8085,
+        interfaces: [],
+      },
+    }),
+  );
+  await open("/settings/network-access");
+  const address = page.getByLabel(en.networkAccess.baseUrl, { exact: true });
+  await address.fill("https://draft.example");
+  const keys = page.locator('.section-nav a[href$="/api-keys"]').first();
+  await keys.click();
+  const box = page.locator(".ep-message-box");
+  await box.getByRole("button", { name: en.common.cancel, exact: true }).click();
+  assert.equal(await address.inputValue(), "https://draft.example");
+  await keys.click();
+  await box.getByRole("button", { name: en.common.discard, exact: true }).click();
+  await page.waitForURL((u) => u.pathname.endsWith("/api-keys"));
 });

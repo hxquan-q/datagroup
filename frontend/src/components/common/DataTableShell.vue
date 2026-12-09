@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { useMediaQuery, useWindowSize } from "@vueuse/core";
-import { computed, ref, watch } from "vue";
+import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+
+import { claimSectionWorkspaceBodies } from "./sectionWorkspaceBodies";
 
 const { t } = useI18n();
 const { width } = useWindowSize();
@@ -37,6 +39,16 @@ const props = withDefaults(defineProps<Props>(), {
 const viewport = ref<HTMLElement>();
 const canFitViewport = useMediaQuery("(min-width: 768px) and (min-height: 30rem)");
 const scrollsInPlace = computed(() => Boolean(props.viewportLabel) && canFitViewport.value);
+
+const claimSection = inject(claimSectionWorkspaceBodies, undefined);
+watch(
+  scrollsInPlace,
+  (bounded, _, onCleanup) => {
+    const release = bounded ? claimSection?.() : undefined;
+    if (release) onCleanup(release);
+  },
+  { immediate: true },
+);
 
 watch(
   [() => props.viewportKey, () => props.page, () => props.pageSize],
@@ -301,12 +313,12 @@ const emit = defineEmits<{
 }
 
 @media (width >= 768px) and (height >= 30rem) {
-  :where([data-catalog-page]) > .data-table-shell--viewport {
+  .data-table-shell--viewport {
     flex: 1 1 0%;
     min-block-size: 0;
   }
 
-  :where([data-catalog-page]) > .data-table-shell--viewport > .data-table-body {
+  .data-table-shell--viewport > .data-table-body {
     display: block;
     flex: 1 1 0%;
     min-block-size: 0;
@@ -316,7 +328,7 @@ const emit = defineEmits<{
     scrollbar-gutter: stable;
   }
 
-  :where([data-catalog-page]) > .data-table-shell--viewport > .data-table-body:focus-visible {
+  .data-table-shell--viewport > .data-table-body:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
   }
