@@ -136,11 +136,19 @@ function choose(id: string) {
         size="sm"
         class="min-h-9 min-w-0 max-w-full sm:min-h-0"
         :disabled="disabled"
-        :aria-label="t('assistantChat.requestOptions')"
+        :aria-label="
+          selectedService
+            ? t('assistantChat.requestOptions') +
+              ' · ' +
+              t('assistantChat.selectedService', { name: selectedService.name })
+            : t('assistantChat.requestOptions')
+        "
       >
         <SlidersHorizontal aria-hidden="true" />
         <span class="truncate">{{
-          selectedService?.name || effectiveModel?.name || t("assistantChat.requestOptions")
+          selectedService
+            ? t("assistantChat.selectedService", { name: selectedService.name })
+            : effectiveModel?.name || t("assistantChat.requestOptions")
         }}</span>
       </Button>
     </PopoverTrigger>

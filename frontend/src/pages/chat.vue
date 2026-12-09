@@ -70,6 +70,16 @@ const commandInput = ref<InstanceType<typeof ChatCommandTextarea>>();
 const loadFailed = ref(false);
 const loadAttempt = ref(0);
 const serviceId = ref<string>();
+const requestedService = computed(() =>
+  !requestedId.value && typeof route.query.service === "string" ? route.query.service : undefined,
+);
+const activeServiceId = computed({
+  get: () => requestedService.value || serviceId.value,
+  set: (id: string | undefined) => {
+    serviceId.value = id;
+    if (requestedService.value && requestedService.value !== id) void navigate(undefined, true);
+  },
+});
 const modelId = ref<string>();
 const reasoningEffort = ref<AssistantReasoningEffort>();
 const editTarget = ref<AssistantTurn>();
@@ -84,7 +94,11 @@ const previewOnly = computed(() => !!artifact.value && replacesMain.value);
 let previewOpener: HTMLElement | undefined;
 const prompts = computed(
   () =>
-    ["suggestion1", serviceId.value ? "serviceSuggestion" : "suggestion2", "suggestion3"] as const,
+    [
+      "suggestion1",
+      activeServiceId.value ? "serviceSuggestion" : "suggestion2",
+      "suggestion3",
+    ] as const,
 );
 
 const history = useQuery({
@@ -148,15 +162,21 @@ const {
 } = useAssistantChat({
   traceEnabled: true,
   context: () =>
-    mcpEnabled.value && serviceId.value ? { mcp_service_id: serviceId.value } : undefined,
+    mcpEnabled.value && activeServiceId.value
+      ? { mcp_service_id: activeServiceId.value }
+      : undefined,
   modelOptions: () => ({ model_id: modelId.value, reasoning_effort: reasoningEffort.value }),
   historyChanged: () => {
     void queryClient.invalidateQueries({ queryKey: assistantChatKeys.histories(auth.user?.id) });
   },
   conversationCreated: (id) => {
-    if (router.currentRoute.value.path === "/chat" && !requestedId.value) void navigate(id, true);
+    if (router.currentRoute.value.path === "/chat" && !requestedId.value) {
+      serviceId.value = activeServiceId.value;
+      void navigate(id, true);
+    }
   },
   conversationDeleted: () => {
+    serviceId.value = undefined;
     clearPreview();
     void navigate(undefined, true);
   },
@@ -252,6 +272,43 @@ watch(services.data, (items) => {
   if (items && !items.some(({ id }) => id === serviceId.value)) serviceId.value = undefined;
 });
 
+const linkAttempt = ref(0);
+const checkingService = ref(false);
+const verifiedService = ref<string>();
+watch(
+  [requestedService, linkAttempt, () => auth.user?.id],
+  async ([id, , user], _, onCleanup) => {
+    verifiedService.value = undefined;
+    checkingService.value = !!id;
+    if (!id || !user) return;
+    let active = true;
+    onCleanup(() => {
+      active = false;
+    });
+    const capability = await capabilities.refetch({ cancelRefetch: false });
+    if (!active) return;
+    if (capability.isSuccess && capability.data.mcp_enabled) {
+      const catalog = await services.refetch({ cancelRefetch: false });
+      if (!active) return;
+      if (catalog.isSuccess && catalog.data.some((item) => item.id === id))
+        verifiedService.value = id;
+    }
+    checkingService.value = false;
+  },
+  { immediate: true },
+);
+const serviceBlocked = computed(
+  () =>
+    !!requestedService.value &&
+    (verifiedService.value !== requestedService.value ||
+      !mcpEnabled.value ||
+      !services.data.value?.some((item) => item.id === requestedService.value)),
+);
+
+function continueWithoutService() {
+  activeServiceId.value = undefined;
+}
+
 function navigate(id?: string, replace = false) {
   const destination = { path: "/chat", query: id ? { c: id } : {} };
   return replace ? router.replace(destination) : router.push(destination);
@@ -264,6 +321,7 @@ function startNew() {
   else {
     newChat(true);
     serviceId.value = undefined;
+    if (requestedService.value) void navigate();
   }
 }
 
@@ -467,6 +525,23 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           <Button @click="startNew">{{ t("assistantChat.newChat") }}</Button>
         </EmptyContent>
       </Empty>
+      <Empty v-else-if="serviceBlocked" role="status">
+        <EmptyTitle>{{
+          t(
+            checkingService
+              ? "assistantChat.checkingService"
+              : "assistantChat.requestedServiceUnavailable",
+          )
+        }}</EmptyTitle>
+        <EmptyContent class="flex-row flex-wrap justify-center">
+          <Button v-if="!checkingService" variant="outline" @click="linkAttempt++">{{
+            t("common.refresh")
+          }}</Button>
+          <Button variant="link" @click="continueWithoutService">{{
+            t("assistantChat.continueWithoutService")
+          }}</Button>
+        </EmptyContent>
+      </Empty>
       <template v-else>
         <ChatTranscript
           v-if="!welcome"
@@ -537,7 +612,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
                   :commands-enabled="commandsEnabled"
                   :mentions-enabled="mcpEnabled"
                   :services="services.data.value ?? []"
-                  @mention="serviceId = $event"
+                  @mention="activeServiceId = $event"
                 />
               </template>
               <template #tools>
@@ -545,7 +620,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
                   <ChatRequestOptions
                     v-model:model-id="modelId"
                     v-model:reasoning-effort="reasoningEffort"
-                    v-model:service-id="serviceId"
+                    v-model:service-id="activeServiceId"
                     :models="models"
                     :effective-model="effectiveModel"
                     :mcp-enabled="mcpEnabled"
