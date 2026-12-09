@@ -1977,6 +1977,12 @@ export default {
       clickToConfig: "Click to configure table access scope",
     },
     tool: {
+      card: {
+        prebuilt: "Built-in",
+        custom: "Custom",
+        draftEnabled: "Enabled in draft",
+        draftDisabled: "Disabled in draft",
+      },
       discovery: {
         title: "Discover the live tool list",
         description: "Start with a read-only metadata request in your connected MCP client.",

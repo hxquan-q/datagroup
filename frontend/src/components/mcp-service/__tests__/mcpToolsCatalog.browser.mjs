@@ -33,13 +33,15 @@ async function toolCatalog(
   t,
   {
     mobile,
+    width = mobile ? 390 : 1440,
+    height = 900,
     replies = [],
     service: servicePatch = {},
     suffix = "/tools?kind=custom&tool_q=Inventory",
   },
 ) {
   const context = await browser.newContext({
-    viewport: { width: mobile ? 390 : 1440, height: 900 },
+    viewport: { width, height },
     colorScheme: mobile ? "dark" : "light",
     permissions: ["clipboard-read", "clipboard-write"],
   });
@@ -387,3 +389,88 @@ for (const mobile of [false, true]) {
     },
   );
 }
+
+const beforeCards = process.env.MCP_TOOL_CARD_BEFORE === "1";
+const customLongName = "read_fixture_inventory_by_warehouse_" + "long_field_".repeat(8);
+const customLongTitle = "物流仓储作业项目跨部门批次库存周转预警集中查询与运营分析汇总";
+const customLongTool = {
+  ...boardTool,
+  id: "tool-stock-long",
+  title: customLongTitle,
+  name: customLongName,
+};
+const prebuiltInventory = {
+  ...boardTool,
+  id: "LIST_TABLES",
+  tool_type: "LIST_TABLES",
+  name: "list_tables_and_terms",
+  enabled: true,
+};
+
+for (const [width, mobile] of [
+  [1440, false],
+  [1024, false],
+  [390, true],
+]) {
+  test("a long tool identity separates business and technical names at " + width, async (t) => {
+    const { page, locale, effects } = await toolCatalog(t, {
+      mobile,
+      width,
+      suffix: "/tools?kind=custom",
+      replies: [{ data: { prebuilt: [prebuiltInventory], custom: [customLongTool] } }],
+    });
+    const card = page.locator(".console-card").filter({ hasText: customLongTitle });
+    const title = card.getByText(customLongTitle, { exact: true });
+    const technical = card.getByText(customLongName, { exact: true });
+    await title.waitFor();
+    const business = await title.boundingBox();
+    const identifier = await technical.boundingBox();
+    const cardBox = await card.boundingBox();
+    if (beforeCards) {
+      assert.ok(Math.abs(business.y - identifier.y) <= 4);
+      assert.ok(await title.evaluate((node) => node.scrollWidth > node.clientWidth));
+      assert.ok(await technical.evaluate((node) => node.scrollWidth > node.clientWidth));
+    } else {
+      const labels = locale.mcpService.tool.card;
+      assert.ok(identifier.y > business.y + business.height - 1);
+      assert.ok(business.width >= cardBox.width * 0.75);
+      assert.ok(identifier.width >= cardBox.width * 0.75);
+      assert.ok(await technical.evaluate((node) => node.scrollWidth <= node.clientWidth));
+      assert.equal(await technical.getAttribute("title"), customLongName);
+      assert.equal(await card.getByRole("heading", { name: customLongTitle }).count(), 1);
+      await card.getByText(labels.custom, { exact: true }).waitFor();
+      await card.getByText(labels.draftDisabled, { exact: true }).waitFor();
+    }
+    assert.equal(
+      await page.locator("main").evaluate((node) => node.scrollWidth <= node.clientWidth),
+      true,
+    );
+    if (shots)
+      await page.screenshot({
+        path: path.join(
+          shots,
+          "mcp-tool-card-" + (beforeCards ? "before-" : "after-") + width + ".png",
+        ),
+      });
+    checkEffects(effects, 1);
+  });
+}
+
+test(
+  "built-in and custom cards retain their actual identifiers and draft state",
+  { skip: beforeCards },
+  async (t) => {
+    const { page, locale, effects } = await toolCatalog(t, {
+      mobile: true,
+      suffix: "/tools",
+      replies: [{ data: { prebuilt: [prebuiltInventory], custom: [customLongTool] } }],
+    });
+    const labels = locale.mcpService.tool;
+    const card = page.locator(".console-card").filter({ hasText: prebuiltInventory.name });
+    await card.getByText(prebuiltInventory.name, { exact: true }).waitFor();
+    await card.getByText(labels.card.prebuilt, { exact: true }).waitFor();
+    await card.getByText(labels.card.draftEnabled, { exact: true }).waitFor();
+    await page.getByText(labels.catalog.draftNotice, { exact: true }).waitFor();
+    checkEffects(effects, 1);
+  },
+);
