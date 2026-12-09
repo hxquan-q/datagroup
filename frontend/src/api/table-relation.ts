@@ -55,10 +55,12 @@ export function listTableRelations(
 export function listTableRelationRecommendations(
   subjectId: string,
   limit = 50,
+  signal?: AbortSignal,
 ): Promise<TableRelationRecommendationVO[]> {
   return get<TableRelationRecommendationVO[]>(
     `/v1/subjects/${encodeURIComponent(subjectId)}/relations/recommendations`,
     { limit },
+    signal,
   );
 }
 

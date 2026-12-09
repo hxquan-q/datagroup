@@ -10,6 +10,7 @@ import zh from "../../../locales/zh.ts";
 const origin = new URL(process.env.RELATION_EDITOR_ORIGIN || "http://127.0.0.1:5173");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
 const baseline = Boolean(process.env.RELATION_EDITOR_BEFORE);
+const graphBaseline = process.env.RELATION_GRAPH_BEFORE === "1";
 const shots = process.env.RELATION_EDITOR_SHOTS;
 const topic = {
   id: "quality",
@@ -77,6 +78,8 @@ async function fixture(
     width = 1440,
     mobile = false,
     viewer = false,
+    waitForAccess,
+    waitForRecommendations,
     failList = false,
     failColumns = false,
     failSave = false,
@@ -94,6 +97,8 @@ async function fixture(
   const errors = [];
   const calls = [];
   const writes = [];
+  const recommendationReads = [];
+  let canEdit = !viewer;
   const rows = [{ ...existing }];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(
@@ -114,9 +119,15 @@ async function fixture(
     if (pathname === "/v1/auth/me") return json({ id: "test", name: "Tester" });
     if (pathname === "/v1/subjects/quality") return json(topic);
     if (pathname === "/v1/acls/SUBJECT/quality" && method === "HEAD") {
-      return route.fulfill({ status: viewer ? 403 : 200, contentType: "application/json" });
+      if (waitForAccess) await waitForAccess;
+      return route.fulfill({ status: canEdit ? 200 : 403, contentType: "application/json" });
     }
-    if (pathname === "/v1/subjects/quality/relations/recommendations") return json([]);
+    if (pathname === "/v1/subjects/quality/relations/recommendations") {
+      const authorized = canEdit;
+      recommendationReads.push({ authorized });
+      if (waitForRecommendations) await waitForRecommendations;
+      return authorized ? json([]) : route.fulfill({ status: 403, json: {} });
+    }
     if (pathname === "/v1/subjects/quality/relations" && method === "GET") {
       const size = Number(url.searchParams.get("size")) || 20;
       if (size === 20 && failList) {
@@ -167,6 +178,10 @@ async function fixture(
     errors,
     calls,
     writes,
+    recommendationReads,
+    revokeEdit: () => {
+      canEdit = false;
+    },
     open: () =>
       page.goto(new URL("/subjects/quality/relations?relation_view=table&q=kept", origin).href),
     dialog: (edit = false) =>
@@ -356,5 +371,133 @@ if (!baseline) {
     await page.getByRole("tab", { name: locale.relation.graphView, exact: true }).click();
     await page.getByText(locale.relation.inspector, { exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get("q"), "kept");
+  });
+}
+
+for (const mobile of [false, true]) {
+  test(`readonly relation graph uses current search and node focus on ${mobile ? 390 : 1440}px`, async (t) => {
+    const { page, locale, calls, writes, errors, recommendationReads } = await fixture(t, {
+      width: mobile ? 390 : 1440,
+      mobile,
+      viewer: true,
+    });
+    const width = mobile ? 390 : 1440;
+    const forbiddenRead = graphBaseline
+      ? page.waitForResponse((response) => response.url().includes("/relations/recommendations"))
+      : undefined;
+    await page.goto(new URL("/subjects/quality/relations?relation_view=graph", origin).href);
+    await page.getByText(locale.subject.linkedTables.readOnly, { exact: true }).waitFor();
+    if (forbiddenRead) assert.equal((await forbiddenRead).status(), 403);
+    const recommend = page.getByRole("button", {
+      name: locale.relation.recommendButton,
+      exact: true,
+    });
+    assert.equal(await recommend.count(), graphBaseline ? 1 : 0);
+    const canvas = page.locator(".relation-canvas");
+    const allNodes = canvas.locator(".vue-flow__node-table");
+    const order = canvas.locator('.vue-flow__node-table[data-id="orders"]');
+    const archived = canvas.locator('.vue-flow__node-table[data-id="orders-old"]');
+    const stats = (n) => canvas.getByText(`${n}/4 ${locale.relation.graphTables}`, { exact: true });
+    await order.waitFor();
+    await stats(4).waitFor();
+    await canvas.locator(".vue-flow__edge").first().waitFor();
+    assert.equal(await allNodes.count(), 4);
+    const search = page.getByPlaceholder(locale.relation.searchTables, { exact: true });
+    await search.fill("orders_archive");
+    await stats(1).waitFor();
+    await order.waitFor({ state: "detached" });
+    await archived.waitFor();
+    assert.equal(await allNodes.count(), 1);
+    assert.equal(await canvas.locator(".vue-flow__edge").count(), 0);
+
+    await search.fill("");
+    await stats(4).waitFor();
+    await order.waitFor();
+    const focus = canvas.getByRole("button", { name: /^orders ×$/ });
+    const column = order.locator(".table-column-row", { hasText: "customer_id" });
+    await order.locator(".table-node-header").click();
+    await focus.waitFor();
+    await column.waitFor();
+    assert.ok((await order.getAttribute("class")).includes("relation-node-focused"));
+    assert.equal(await order.locator(".table-column-row").count(), 1);
+    await focus.press("Enter");
+    await focus.waitFor({ state: "hidden" });
+    await order.press("Enter");
+    await focus.waitFor();
+    await column.waitFor();
+    assert.equal(
+      await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth),
+      true,
+    );
+    assert.ok(calls.every((id) => id === "orders" || id === "customers"));
+    assert.deepEqual(recommendationReads, graphBaseline ? [{ authorized: false }] : []);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+    if (shots) await capture(page, "relation-graph-readonly-" + width);
+  });
+}
+
+if (!graphBaseline) {
+  test("editor graph recommendations start only after EDIT is confirmed and cancel on revocation", async (t) => {
+    const access = Promise.withResolvers();
+    const items = Promise.withResolvers();
+    t.after(() => {
+      access.resolve();
+      items.resolve();
+    });
+    const { page, locale, recommendationReads, revokeEdit, writes, errors } = await fixture(t, {
+      waitForAccess: access.promise,
+      waitForRecommendations: items.promise,
+    });
+    await page.goto(new URL("/subjects/quality/relations?relation_view=graph", origin).href);
+    const graph = page.locator(".relation-canvas");
+    await graph.locator(".vue-flow__edge").first().waitFor();
+    assert.deepEqual(recommendationReads, []);
+    const recommend = page.getByRole("button", {
+      name: locale.relation.recommendButton,
+      exact: true,
+    });
+    assert.equal(await recommend.count(), 0);
+
+    const started = page.waitForRequest((request) =>
+      request.url().includes("/relations/recommendations"),
+    );
+    access.resolve();
+    await started;
+    await recommend.waitFor();
+
+    const aborted = page.waitForEvent("requestfailed", {
+      predicate: (request) => request.url().includes("/relations/recommendations"),
+    });
+    revokeEdit();
+    await page.getByRole("button", { name: locale.common.refresh, exact: true }).click();
+    await page.getByText(locale.subject.linkedTables.readOnly, { exact: true }).waitFor();
+    await aborted;
+    assert.equal(await recommend.count(), 0);
+    assert.deepEqual(recommendationReads, [{ authorized: true }]);
+    items.resolve();
+    await graph.locator(".vue-flow__edge").first().waitFor();
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  });
+
+  test("editor table recommendations load only after opening them", async (t) => {
+    const { page, locale, open, recommendationReads, writes, errors } = await fixture(t);
+    await open();
+    const recommend = page.getByRole("button", {
+      name: locale.relation.recommendButton,
+      exact: true,
+    });
+    await recommend.waitFor();
+    assert.deepEqual(recommendationReads, []);
+    const sent = page.waitForResponse((response) =>
+      response.url().includes("/relations/recommendations"),
+    );
+    await recommend.press("Enter");
+    assert.equal((await sent).status(), 200);
+    await page.getByRole("dialog", { name: locale.relation.recommendTitle }).waitFor();
+    assert.deepEqual(recommendationReads, [{ authorized: true }]);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
   });
 }

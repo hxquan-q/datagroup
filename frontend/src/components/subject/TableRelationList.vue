@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
@@ -118,6 +118,11 @@ const recommending = ref(false);
 const confirmingKey = ref("");
 const recommendations = ref<TableRelationRecommendationVO[]>([]);
 const selectedRecommendations = ref<TableRelationRecommendationVO[]>([]);
+let recommendationRead: AbortController | undefined;
+let recommendationScopeActive = true;
+const shouldLoadRecommendations = computed(
+  () => editable.value && (viewMode.value === "graph" || recommendVisible.value),
+);
 const batchConfirming = ref(false);
 function goToPage(value: number, replace = false) {
   const location = {
@@ -146,11 +151,10 @@ function relationsChanged() {
 
 function refreshAll() {
   void queryClient.invalidateQueries({ queryKey: relationColumnKeys.subject(props.subjectId) });
-  void access.refetch();
+  void access.refetch().then(() => loadRecommendations());
   if (viewMode.value === "table") void list.refetch();
   else void graph.refetch();
   void tablesResource.refetch();
-  void loadRecommendations();
 }
 
 function openCreate() {
@@ -186,22 +190,60 @@ function evidenceLabel(code: string) {
   return t(`relation.evidenceLabels.${code}`);
 }
 
+function cancelRecommendationRead() {
+  recommendationRead?.abort();
+  recommendationRead = undefined;
+  recommending.value = false;
+}
+
 async function loadRecommendations() {
+  if (!recommendationScopeActive || !shouldLoadRecommendations.value || recommendationRead) return;
+  const read = new AbortController();
+  recommendationRead = read;
   recommending.value = true;
   try {
-    recommendations.value = await listTableRelationRecommendations(props.subjectId, 50);
+    const rows = await listTableRelationRecommendations(props.subjectId, 50, read.signal);
+    if (recommendationRead === read && shouldLoadRecommendations.value) {
+      recommendations.value = rows;
+    }
   } catch (error) {
-    notifyError(error, t("common.loadFailed"));
+    if (recommendationRead === read && shouldLoadRecommendations.value) {
+      notifyError(error, t("common.loadFailed"));
+    }
   } finally {
-    recommending.value = false;
+    if (recommendationRead === read) {
+      recommendationRead = undefined;
+      recommending.value = false;
+    }
   }
 }
 
-async function openRecommendations() {
-  recommendVisible.value = true;
+function openRecommendations() {
+  if (!editable.value) return;
   selectedRecommendations.value = [];
-  await loadRecommendations();
+  recommendVisible.value = true;
+  void loadRecommendations();
 }
+
+// The recommendations endpoint requires EDIT even when viewing an otherwise readable graph.
+watch(
+  shouldLoadRecommendations,
+  (needed) => {
+    if (needed) void loadRecommendations();
+    else cancelRecommendationRead();
+  },
+  { immediate: true },
+);
+watch(editable, (allowed) => {
+  if (allowed) return;
+  recommendVisible.value = false;
+  selectedRecommendations.value = [];
+  recommendations.value = [];
+});
+onScopeDispose(() => {
+  recommendationScopeActive = false;
+  cancelRecommendationRead();
+});
 
 async function confirmRecommendation(item: TableRelationRecommendationVO) {
   if (!editable.value || confirmingKey.value || batchConfirming.value) return;
@@ -277,8 +319,6 @@ async function remove(row: TableRelationVO) {
     if (error !== "cancel" && error !== "close") notifyError(error, t("common.operationFailed"));
   }
 }
-
-onMounted(loadRecommendations);
 </script>
 
 <template>
@@ -308,7 +348,7 @@ onMounted(loadRecommendations);
           <span v-if="accessLabel" class="text-xs text-muted-foreground" role="status">{{
             t(accessLabel)
           }}</span>
-          <Button type="button" variant="outline" @click="openRecommendations">
+          <Button v-if="editable" type="button" variant="outline" @click="openRecommendations">
             <WandSparkles :size="16" :stroke-width="1.75" aria-hidden="true" />
             {{ t("relation.recommendButton") }}
           </Button>
