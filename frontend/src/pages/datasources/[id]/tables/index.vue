@@ -16,6 +16,7 @@ import { datasourceKeys } from "~/api/query-keys";
 import { deleteTable, type TableInfoVO } from "~/api/tableinfo";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import DatasourceWorkspaceControls from "~/components/datasource/DatasourceWorkspaceControls.vue";
+import ObjectWorkbenchShell from "~/components/layouts/ObjectWorkbenchShell.vue";
 import { Button } from "~/components/ui/button";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useDatasourceDetail, useDatasourceTables } from "~/composables/useDatasourceTables";
@@ -155,7 +156,10 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
 </script>
 
 <template>
-  <ListPageShell class="workbench-page">
+  <ObjectWorkbenchShell
+    :filled="tables.length > 0"
+    :busy="tablesQuery.isPending.value || detailQuery.isPending.value"
+  >
     <template #heading>
       <DetailPageShell :breadcrumbs="breadcrumbs" :title="datasource?.name || datasourceId">
         <template #meta>
@@ -187,14 +191,9 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
       </DetailPageShell>
     </template>
 
-    <section
-      v-loading="tablesQuery.isPending.value || detailQuery.isPending.value"
-      class="workbench"
-      :class="{ 'is-empty': noImportedTables }"
-    >
+    <template #state>
       <el-empty
         v-if="tablesQuery.isError.value && !tablesQuery.data.value"
-        class="workbench-state"
         :description="t('common.loadFailed')"
       >
         <el-button round @click="tablesQuery.refetch()">{{ t("common.refresh") }}</el-button>
@@ -210,130 +209,64 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
           {{ t("tableInfo.addTable") }}
         </Button>
       </CollectionFeedback>
-      <div v-else-if="tablesQuery.data.value" class="workbench-grid">
-        <DatasourceTableTree
-          :tables="orderedTables"
-          :active="activeTable?.id"
-          @select="selectTable"
-        />
-        <div class="workbench-divider" aria-hidden="true" />
-        <TableColumnPanel
-          v-if="activeTable"
-          ref="tablePanel"
-          :datasource-id="datasourceId"
-          :datasource-name="datasource?.name || datasourceId"
-          :table="activeTable"
-          :removing="removing"
-          @sync="openSync"
-          @edit="openMetadata"
-          @remove="removeTable"
-        />
-        <CollectionFeedback
-          v-else-if="sourceDetailsUnavailable"
-          kind="error"
-          :title="t('tableInfo.sourceDetailsFailed')"
-          :description="t('tableInfo.sourceDetailsFailedHint')"
-        >
-          <Button
-            variant="outline"
-            :disabled="detailQuery.isFetching.value"
-            @click="retrySourceDetails"
-          >
-            {{ t("tableInfo.retrySourceDetails") }}
-          </Button>
-        </CollectionFeedback>
-        <el-empty
-          v-else
-          class="workbench-state"
-          :description="t('tableInfo.noTableSelected')"
-          :image-size="96"
-        />
-      </div>
-    </section>
+    </template>
 
-    <SyncColumnsDialog ref="syncDialog" :datasource-id="datasourceId" />
-    <TableMetadataDialog ref="metadataDialog" :datasource-id="datasourceId" />
-    <AddTablesDialog
-      :key="datasourceId"
-      ref="addDialog"
+    <template #picker>
+      <DatasourceTableTree
+        :tables="orderedTables"
+        :active="activeTable?.id"
+        @select="selectTable"
+      />
+    </template>
+
+    <TableColumnPanel
+      v-if="activeTable"
+      ref="tablePanel"
       :datasource-id="datasourceId"
-      :default-schema="datasource?.default_schema"
-      @added="refresh"
+      :datasource-name="datasource?.name || datasourceId"
+      :table="activeTable"
+      :removing="removing"
+      @sync="openSync"
+      @edit="openMetadata"
+      @remove="removeTable"
     />
-    <MetadataSyncLogDrawer v-model="syncLogVisible" :datasource-id="datasourceId" />
-  </ListPageShell>
+    <template v-if="!activeTable" #fallback>
+      <CollectionFeedback
+        v-if="sourceDetailsUnavailable"
+        kind="error"
+        :title="t('tableInfo.sourceDetailsFailed')"
+        :description="t('tableInfo.sourceDetailsFailedHint')"
+      >
+        <Button
+          variant="outline"
+          :disabled="detailQuery.isFetching.value"
+          @click="retrySourceDetails"
+        >
+          {{ t("tableInfo.retrySourceDetails") }}
+        </Button>
+      </CollectionFeedback>
+      <el-empty v-else :description="t('tableInfo.noTableSelected')" :image-size="96" />
+    </template>
+
+    <template #overlays>
+      <SyncColumnsDialog ref="syncDialog" :datasource-id="datasourceId" />
+      <TableMetadataDialog ref="metadataDialog" :datasource-id="datasourceId" />
+      <AddTablesDialog
+        :key="datasourceId"
+        ref="addDialog"
+        :datasource-id="datasourceId"
+        :default-schema="datasource?.default_schema"
+        @added="refresh"
+      />
+      <MetadataSyncLogDrawer v-model="syncLogVisible" :datasource-id="datasourceId" />
+    </template>
+  </ObjectWorkbenchShell>
 </template>
 
 <style scoped>
-.workbench-page {
-  height: 100%;
-}
-
-.workbench-page :deep(.detail-shell-title-row h1) {
-  font-size: var(--font-size-page);
-  letter-spacing: -0.02em;
-}
-
-.workbench-page :deep(.detail-shell-actions) {
-  flex-shrink: 0;
-}
-
-.workbench {
-  display: flex;
-  flex: 1;
-  min-height: 480px;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-panel);
-  background: var(--ep-bg-color);
-}
-
-.workbench.is-empty {
-  flex: none;
-  min-height: 0;
-}
-
 @media (width < 768px) {
   .first-table-action {
-    min-height: var(--list-row-height);
-  }
-}
-
-.workbench-grid {
-  display: grid;
-  flex: 1;
-  min-height: 0;
-  grid-template-columns: var(--workbench-tree-width) 1px minmax(0, 1fr);
-}
-
-.workbench-divider {
-  background: var(--stroke-default);
-}
-
-.workbench-state {
-  flex: 1;
-}
-
-@media (width < 768px) {
-  .workbench-page {
-    height: auto;
-  }
-
-  .workbench-page :deep(.detail-shell-actions .ep-button--primary) {
-    min-height: var(--list-row-height);
-  }
-
-  .workbench {
-    min-height: 0;
-  }
-
-  .workbench-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .workbench-divider {
-    height: 1px;
+    min-block-size: var(--list-row-height);
   }
 }
 </style>

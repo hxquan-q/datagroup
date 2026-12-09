@@ -35,9 +35,18 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function workbench(t, width, { empty = false, locale = width === 390 ? "zh" : "en" } = {}) {
+async function workbench(
+  t,
+  width,
+  {
+    empty = false,
+    locale = width === 390 ? "zh" : "en",
+    height = width === 390 ? 650 : 800,
+    dense = false,
+  } = {},
+) {
   const context = await browser.newContext({
-    viewport: { width, height: width === 390 ? 650 : 800 },
+    viewport: { width, height },
     colorScheme: width === 390 ? "dark" : "light",
     reducedMotion: "reduce",
     hasTouch: width === 390,
@@ -49,6 +58,15 @@ async function workbench(t, width, { empty = false, locale = width === 390 ? "zh
     localStorage.setItem("access_token", "synthetic");
     localStorage.setItem("locale", locale);
   }, locale);
+  const fixtureTables = dense
+    ? [
+        table,
+        ...Array.from({ length: 30 }, (_, i) => {
+          const code = String(i + 1).padStart(2, "0");
+          return { ...table, id: `station-${code}`, name: `warehouse_station_${code}` };
+        }),
+      ]
+    : [table];
   const writes = [];
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -67,6 +85,18 @@ async function workbench(t, width, { empty = false, locale = width === 390 ? "zh
       return route.abort();
     }
     const json = (data) => route.fulfill({ json: data });
+    const tableId = url.pathname.match(/\/tables\/([^/]+)\/columns$/)?.[1];
+    if (tableId && fixtureTables.some((item) => item.id === tableId)) {
+      if (!dense) return json(paged([{ id: "station", name: "station_id", column_type: "text" }]));
+      return json(
+        paged(
+          Array.from({ length: 36 }, (_, i) => {
+            const index = String(i + 1).padStart(2, "0");
+            return { id: `field-${index}`, name: `${tableId}_field_${index}`, column_type: "text" };
+          }),
+        ),
+      );
+    }
     switch (url.pathname) {
       case "/v1/auth/me":
         return json({ id: "tester", name: "Tester" });
@@ -77,9 +107,7 @@ async function workbench(t, width, { empty = false, locale = width === 390 ? "zh
       case root:
         return json(datasource);
       case `${root}/tables`:
-        return json(paged(empty ? [] : [table]));
-      case `${root}/tables/${table.id}/columns`:
-        return json(paged([{ id: "station", name: "station_id", column_type: "text" }]));
+        return json(paged(empty ? [] : fixtureTables));
       case `${root}/schemas`:
         return json([datasource.default_schema]);
       case `${root}/metadata-sync-logs`:
@@ -95,7 +123,7 @@ async function workbench(t, width, { empty = false, locale = width === 390 ? "zh
       await page.screenshot({
         path: path.join(
           shots,
-          `datasource-workspace-${beforeFix ? "before" : "after"}-${width}-${name}.png`,
+          `datasource-workspace-${beforeFix ? "before" : "after"}-${width}x${height}-${name}.png`,
         ),
         animations: "disabled",
       });
@@ -150,3 +178,125 @@ for (const width of [1440, 1024, 390]) {
     });
   }
 }
+
+async function scrollTarget(page, locator, delta) {
+  const box = await locator.boundingBox();
+  assert.ok(box?.height > 0, "a real viewport is available to scroll");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, delta);
+}
+
+async function workArea(page) {
+  return page.evaluate(() => {
+    const measure = (selector) => {
+      const node = document.querySelector(selector);
+      const { top, bottom } = node.getBoundingClientRect();
+      return { top, bottom, offset: node.scrollTop, range: node.scrollHeight - node.clientHeight };
+    };
+
+    return {
+      title: measure(".workbench-page h1"),
+      main: measure("#main-content"),
+      treeHead: measure(".tree-head"),
+      tree: measure(".tree-scroll"),
+      panel: measure(".workbench"),
+      fieldHead: measure(".panel-toolbar"),
+      fieldTable: measure(".column-panel .ep-table__body-wrapper .ep-scrollbar__wrap"),
+      footer: measure(".column-panel .data-table-footer"),
+      pageScroll: window.scrollY,
+    };
+  });
+}
+
+for (const height of [476, 615]) {
+  test(`one table and field do not move the source heading at 1024×${height}`, async (t) => {
+    const { page, open, capture, writes, errors } = await workbench(t, 1024, { height });
+    await open();
+    await page.getByRole("button", { name: "station_id", exact: true }).first().waitFor();
+    await page.locator(".workbench .ep-loading-mask").first().waitFor({ state: "hidden" });
+    const before = await workArea(page);
+    await scrollTarget(page, page.locator(".workbench-page h1"), 300);
+
+    if (beforeFix) {
+      await page.waitForFunction(() => document.querySelector("#main-content").scrollTop > 0);
+    } else {
+      // No route overflow exists, so wheel input cannot move the header or steal another scroll lane.
+      assert.equal(before.main.range, 0);
+      const after = await workArea(page);
+      assert.equal(after.main.offset, 0);
+      assert.equal(after.pageScroll, 0);
+      assert.equal(after.title.top, before.title.top);
+      assert.ok(after.panel.bottom <= height && after.panel.bottom >= height - 24);
+      assert.ok(after.footer.bottom <= after.panel.bottom);
+      assert.equal(await page.locator("[data-object-workbench-rail].ep-aside").count(), 1);
+      const field = page.getByRole("button", { name: "station_id", exact: true }).first();
+      const fieldBox = await field.boundingBox();
+      assert.ok(
+        fieldBox.y >= after.fieldTable.top &&
+          fieldBox.y + fieldBox.height <= after.fieldTable.bottom,
+        "the first field fits in the actual scrolling viewport, not a clipped DOM row",
+      );
+      assert.ok(
+        await field.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }),
+      );
+    }
+
+    await capture("short-wheel");
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("crowded short workbench scrolls the table catalogue and field rows separately", async (t) => {
+  if (beforeFix) return t.skip("only used to capture matched before snapshots");
+  const { page, open, i18n, writes, errors } = await workbench(t, 1024, {
+    height: 476,
+    dense: true,
+  });
+  await open();
+  await page.getByRole("button", { name: "measurements_field_01", exact: true }).first().waitFor();
+  const body = page.locator(".column-panel .ep-table__body-wrapper .ep-scrollbar__wrap");
+  const tree = page.getByRole("tree");
+  const before = await workArea(page);
+  assert.ok(before.tree.range > 100 && before.fieldTable.range > 100);
+  await scrollTarget(page, tree, 270);
+  await page.waitForFunction(() => document.querySelector(".tree-scroll").scrollTop > 100);
+  const leftMoved = await workArea(page);
+  assert.equal(leftMoved.fieldTable.offset, 0);
+  await scrollTarget(page, body, 320);
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".column-panel .ep-table__body-wrapper .ep-scrollbar__wrap")
+        .scrollTop > 100,
+  );
+  const rightMoved = await workArea(page);
+  assert.equal(rightMoved.tree.offset, leftMoved.tree.offset);
+  assert.equal(rightMoved.main.offset, 0);
+  assert.equal(rightMoved.pageScroll, 0);
+  assert.deepEqual(rightMoved.treeHead, before.treeHead);
+  assert.deepEqual(rightMoved.fieldHead, before.fieldHead);
+  assert.deepEqual(rightMoved.footer, before.footer);
+
+  // Searching the real table catalog changes the real selected table, keeps return context,
+  // and the field-search result belongs to that table (it is not an old filtered table row).
+  const search = page.getByRole("textbox", { name: i18n.tableInfo.treeSearchPlaceholder });
+  await search.fill("warehouse_station_30");
+  await tree.getByRole("treeitem", { name: "warehouse_station_30" }).waitFor();
+  await tree.focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(
+    (url) =>
+      url.searchParams.get("q") === "warehouse" && url.searchParams.get("table") === "station-30",
+  );
+  await page.getByRole("button", { name: "station-30_field_01", exact: true }).first().waitFor();
+  await page.getByRole("textbox", { name: i18n.column.searchPlaceholder }).fill("field_36");
+  await page.getByRole("button", { name: "station-30_field_36", exact: true }).first().waitFor();
+  assert.equal(await page.getByText("measurements_field_01", { exact: true }).count(), 0);
+  assert.equal((await workArea(page)).main.offset, 0);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});

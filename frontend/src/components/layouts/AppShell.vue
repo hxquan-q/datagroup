@@ -88,6 +88,14 @@ defineExpose({ resetContent });
   overflow: clip;
 }
 
+/* An object workbench supplies its own existing catalog and detail data lanes on desktop.
+   Without a usable catalog (or on a phone), the app main keeps natural document flow. */
+@media (width >= 768px) {
+  .app-main.ep-main:has(> [data-object-workbench][data-workbench-filled]) {
+    overflow: clip;
+  }
+}
+
 /* Keep the current page's position while the assistant is the only active reading pane. */
 .assistant-content-active .app-main:not(:has(> .sectioned-workspace > .section-layout)),
 .assistant-content-active .section-workspace-content,
