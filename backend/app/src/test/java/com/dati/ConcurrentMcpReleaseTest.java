@@ -76,7 +76,7 @@ class ConcurrentMcpReleaseTest {
                     first.get();
                     throw new AssertionError("The first transaction did not reach the allocator");
                 }
-                var second = jobs.submit(() -> asOwner(() -> publisher.rollback(SERVICE, 1, "Concurrent restore")));
+                var second = jobs.submit(() -> asOwner(() -> publisher.rollback(SERVICE, 1, null, "Concurrent restore")));
                 awaitAllocatorContention(publishingSession.get(), secondRead);
                 letFirstFinish.countDown();
                 released = first.get(WAIT_SECONDS, TimeUnit.SECONDS);
@@ -101,7 +101,7 @@ class ConcurrentMcpReleaseTest {
         assertThat(jdbc.queryForObject("select name from mcp_service where id = ?", String.class, SERVICE))
             .isEqualTo(DRAFT_NAME);
 
-        var restored = asOwner(() -> publisher.rollback(SERVICE, 1, "Retry on current version"));
+        var restored = asOwner(() -> publisher.rollback(SERVICE, 1, null, "Retry on current version"));
         assertThat(restored.getVersionNumber()).isEqualTo(3);
         assertThat(restored.getContent().getServiceInfo().getName()).isEqualTo(ORIGINAL_NAME);
         assertThat(asOwner(() -> publisher.getSnapshots(SERVICE))).extracting(McpServiceSnapshot::getVersionNumber)
