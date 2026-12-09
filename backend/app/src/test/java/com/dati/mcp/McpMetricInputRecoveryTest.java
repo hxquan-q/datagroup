@@ -32,7 +32,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.bean.override.convention.TestBean;
 
 import java.net.http.HttpRequest;
 import java.sql.DriverManager;
@@ -45,7 +45,6 @@ import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doAnswer;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "server.address=127.0.0.1", "spring.datasource.url=jdbc:h2:mem:mcp-metric-input-meta;MODE=MySQL;DB_CLOSE_DELAY=-1"
@@ -79,7 +78,8 @@ class McpMetricInputRecoveryTest {
     @Autowired private McpToolService tools;
     @Autowired private MetricService metrics;
     @Autowired private ToolResultCache resultCache;
-    @MockitoSpyBean private SystemVariableResolver systemVariables;
+    @TestBean(name = "systemVariableResolver", methodName = "controlledSystemVariables", enforceOverride = true)
+    private SystemVariableResolver systemVariables;
 
     private String apiKey;
     private User actor;
@@ -499,14 +499,7 @@ class McpMetricInputRecoveryTest {
     @Test
     void sdkKeepsCachedDefaultProvenanceAndUsesTheCurrentDayInRepeatedQueries() {
         var fixture = asOwner(this::publishCacheFixture);
-        var day = new AtomicReference<>("2026-05-01");
-        doAnswer(invocation -> {
-            Map<String, Object> resolved = new HashMap<>();
-            var original = (Map<?, ?>) invocation.callRealMethod();
-            original.forEach((key, value) -> resolved.put(String.valueOf(key), value));
-            resolved.put("_date", day.get());
-            return resolved;
-        }).when(systemVariables).resolve();
+        var day = ((DateControlledSystemVariables) systemVariables).date;
 
         try (var client = connectMcp(CACHE_CODE)) {
             assertThat(client.initialize().meta()).containsEntry(
@@ -541,6 +534,7 @@ class McpMetricInputRecoveryTest {
                 .isEqualTo(select(empty));
 
             Map<String, Object> window = Map.of("start_time", "2026-05-01", "end_time", "2026-06-01");
+            day.set("2026-05-01");
             var current = query(client, CLOCK_METRIC, List.of(), window);
             assertThat(current.isError()).isFalse();
             assertThat(select(current).path("rows").path(0).path(0).asInt()).isEqualTo(1);
@@ -549,6 +543,28 @@ class McpMetricInputRecoveryTest {
             assertThat(next.isError()).isFalse();
             assertThat(select(next).path("rows").path(0).path(0).asInt())
                 .as("same explicit request now uses the next day without a data change or republish").isZero();
+        } finally {
+            day.set(null);
+        }
+    }
+
+    private static SystemVariableResolver controlledSystemVariables() {
+        return new DateControlledSystemVariables();
+    }
+
+    private static final class DateControlledSystemVariables extends SystemVariableResolver {
+        private final AtomicReference<String> date = new AtomicReference<>();
+
+        @Override
+        public Map<String, Object> resolve() {
+            var variables = super.resolve();
+            var controlledDate = date.get();
+            if (controlledDate == null) {
+                return variables;
+            }
+            var controlled = new HashMap<>(variables);
+            controlled.put("_date", controlledDate);
+            return controlled;
         }
     }
 
