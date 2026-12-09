@@ -90,6 +90,20 @@ class ToolResultCacheTest {
         assertSame(originalUnrelated, selectResult(unrelated, SQL_ARGS, 3));
     }
 
+    @Test
+    @DisplayName("Row permission changes evict every cached result")
+    void rowPermissionChangeEvictsEverything() {
+        var first = new ToolResultCache.Scope("svc1", 1, "alice", "scope-a", Set.of("sub1"), Set.of("ds1"));
+        var other = new ToolResultCache.Scope("svc2", 1, "bob", "scope-b", Set.of("sub2"), Set.of("ds2"));
+        var original = selectResult(first, SQL_ARGS, 1);
+        var originalOther = selectResult(other, SQL_ARGS, 1);
+
+        cache.onRowPermissionChanged(new com.dati.permission.domain.model.RowPermissionChangedEvent());
+
+        assertNotSame(original, selectResult(first, SQL_ARGS, 2));
+        assertNotSame(originalOther, selectResult(other, SQL_ARGS, 2));
+    }
+
     private ToolTestData selectResult(ToolResultCache.Scope scope, Map<String, Object> arguments, int value) {
         return cache.getOrExecute(scope, McpToolType.EXECUTE_SQL, "execute_sql", arguments,
             java.time.ZoneOffset.UTC, () -> select(value));

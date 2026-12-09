@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.TestFixtures;
 import com.dati.datasource.domain.model.DataSource;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.datasource.repository.dao.TableInfoDAO;
@@ -74,7 +75,7 @@ class ExecuteSqlExecutorSchemaScopeIntegrationTest {
         }
 
         ScopeValidator scopeValidator = new ScopeValidator(subjectDAO);
-        executor = new ExecuteSqlExecutor(scopeValidator, dataSourceService, new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(tableInfoDAO)));
+        executor = new ExecuteSqlExecutor(scopeValidator, dataSourceService, new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, new QueryTableRules(tableInfoDAO), TestFixtures.noRowPolicies()));
     }
 
     @AfterEach

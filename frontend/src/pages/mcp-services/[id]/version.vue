@@ -1,29 +1,31 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import McpReleaseHistory from "~/components/mcp-service/McpReleaseHistory.vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { ChevronRight, RotateCw } from "@lucide/vue";
-import { notifyError } from "~/api/http";
+import { normalizeError, notifyError } from "~/api/http";
+import { canManageMcpService } from "~/api/permission";
+import McpReleasePreflight from "~/components/mcp-service/McpReleasePreflight.vue";
 import {
   getMcpServiceSnapshots,
   publishMcpService,
   rollbackMcpService,
   type McpServiceDiffVO,
-  type McpServiceSnapshotVO,
   type McpServiceVO,
 } from "~/api/mcp-service";
-import { mcpReleaseKeys, subjectKeys, workbenchKeys } from "~/api/query-keys";
-import { runSubjectValidations, type ValidationRunSummary } from "~/api/validation-case";
+import { mcpReleaseKeys } from "~/api/query-keys";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
-import { useRelativeDay } from "~/composables/datetime";
+import {
+  MCP_OVERVIEW_ANCHORS,
+  focusMcpOverviewDestination,
+} from "~/components/mcp-service/mcp-overview-destinations";
 import {
   buildDraftChanges,
   loadServiceReleaseCheck,
-  subjectIssuePath,
   type DraftChange,
-  type ReleaseCheckRow,
-  type ReleaseIssueLine,
 } from "~/composables/useServiceRelease";
 
 defineOptions({ inheritAttrs: false });
@@ -36,7 +38,15 @@ const props = defineProps<{
 const emit = defineEmits<{ refresh: [] }>();
 
 const { t } = useI18n();
-const relativeDay = useRelativeDay();
+const route = useRoute();
+watch(
+  () => route.hash,
+  async (hash) => {
+    await nextTick();
+    focusMcpOverviewDestination(hash, ["check", "history"]);
+  },
+  { immediate: true, flush: "post" },
+);
 const queryClient = useQueryClient();
 const servicePath = computed(() => `/mcp-services/${encodeURIComponent(props.serviceId)}`);
 
@@ -47,7 +57,25 @@ const check = useQuery({
   queryFn: ({ signal }) => loadServiceReleaseCheck(props.serviceId, signal),
   staleTime: 0,
   gcTime: 0,
+  meta: { inlineError: true },
 });
+const access = useQuery({
+  queryKey: computed(() => [...mcpReleaseKeys.check(props.serviceId), "edit-access"] as const),
+  queryFn: async ({ signal }) => {
+    try {
+      return await canManageMcpService(props.serviceId, signal);
+    } catch (error) {
+      if (normalizeError(error).status === 403) return false;
+      throw error;
+    }
+  },
+  staleTime: 0,
+  retry: false,
+  meta: { inlineError: true },
+});
+const editable = computed(
+  () => access.data.value === true && !access.isFetching.value && !access.isError.value,
+);
 const snapshots = useQuery({
   queryKey: computed(() => mcpReleaseKeys.snapshots(props.serviceId)),
   queryFn: ({ signal }) => getMcpServiceSnapshots(props.serviceId, signal),
@@ -61,13 +89,26 @@ const latestVersion = computed(
 const changes = computed(() => buildDraftChanges(props.diff));
 const blockers = computed(() => check.data.value?.blockers ?? 0);
 const blocked = computed(() => blockers.value > 0);
-const subjectIds = computed(() => check.data.value?.subjectIds ?? []);
-// A diff kept from before a failed reload may be stale, so it cannot be published.
+// An unavailable, in-progress or incomplete report cannot authorize publishing.
 const canPublish = computed(
-  () => !!props.diff?.has_changes && !props.diffFailed && !check.isPending.value && !blocked.value,
+  () =>
+    editable.value &&
+    !!props.diff?.has_changes &&
+    !props.diffFailed &&
+    check.isSuccess.value &&
+    !check.isFetching.value &&
+    check.data.value?.complete === true &&
+    !blocked.value,
 );
 
 const hint = computed<{ tone: StatusTone; text: string }>(() => {
+  if (access.isPending.value || access.isFetching.value)
+    return { tone: "neutral", text: t("mcpService.release.workbench.checkingAccess") };
+  if (!editable.value) return { tone: "neutral", text: t("mcpService.release.workbench.noEdit") };
+  if (check.isPending.value || check.isFetching.value)
+    return { tone: "neutral", text: t("mcpService.release.workbench.checking") };
+  if (check.isError.value || !check.data.value?.complete)
+    return { tone: "warning", text: t("mcpService.release.workbench.hintPartial") };
   if (blocked.value) return { tone: "warning", text: t("mcpService.release.hintBlocked") };
   if (props.diffFailed) return { tone: "neutral", text: t("mcpService.release.hintDiffFailed") };
   if (props.diff && !props.diff.has_changes) {
@@ -89,7 +130,6 @@ const changeLink = (change: DraftChange) =>
 
 const releaseNote = ref("");
 const publishing = ref(false);
-const rollingBack = ref<number | null>(null);
 
 // The parent's refresh also reloads the workbench and subject impact tabs.
 async function afterRelease() {
@@ -98,6 +138,8 @@ async function afterRelease() {
 }
 
 async function publish() {
+  if (!canPublish.value || publishing.value) return;
+  const target = props.serviceId;
   const status = props.service?.status;
   try {
     await ElMessageBox.confirm(
@@ -118,9 +160,10 @@ async function publish() {
   } catch {
     return;
   }
+  if (!canPublish.value || props.serviceId !== target || publishing.value) return;
   publishing.value = true;
   try {
-    await publishMcpService(props.serviceId, { release_note: releaseNote.value.trim() });
+    await publishMcpService(target, { release_note: releaseNote.value.trim() });
     ElMessage.success(
       status === "DISABLED"
         ? t("mcpService.publishSuccessDisabled")
@@ -134,98 +177,6 @@ async function publish() {
     publishing.value = false;
   }
 }
-
-async function rollback(snapshot: McpServiceSnapshotVO) {
-  try {
-    await ElMessageBox.confirm(
-      t("mcpService.rollbackConfirmMsg", { version: snapshot.version_number }),
-      t("mcpService.rollbackConfirmTitle"),
-      {
-        confirmButtonText: t("common.rollback"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      },
-    );
-  } catch {
-    return;
-  }
-  rollingBack.value = snapshot.version_number;
-  try {
-    await rollbackMcpService(props.serviceId, { target_version_number: snapshot.version_number });
-    ElMessage.success(t("mcpService.rollbackSuccess"));
-    await afterRelease();
-  } catch (error) {
-    notifyError(error, t("common.operationFailed"));
-  } finally {
-    rollingBack.value = null;
-  }
-}
-
-const validating = ref(false);
-const runs = ref<{ subjectId: string; summary: ValidationRunSummary }[] | null>(null);
-const runTotals = computed(() => {
-  if (!runs.value) return null;
-  const sum = (pick: (summary: ValidationRunSummary) => number) =>
-    runs.value!.reduce((total, run) => total + pick(run.summary), 0);
-  return {
-    total: sum((summary) => summary.total),
-    pass: sum((summary) => summary.pass),
-    fail: sum((summary) => summary.fail + summary.error),
-    failures: runs.value.flatMap((run) =>
-      run.summary.failures.map((failure) => ({ ...failure, subjectId: run.subjectId })),
-    ),
-  };
-});
-
-/**
- * Runs every scoped subject's validations and waits for all of them, so the release check and
- * subject queries refresh once the last run has finished. A failed run is reported; the summary
- * shows the runs that finished.
- */
-async function revalidate() {
-  validating.value = true;
-  const ids = [...subjectIds.value];
-  const settled = await Promise.allSettled(
-    ids.map(async (subjectId) => ({ subjectId, summary: await runSubjectValidations(subjectId) })),
-  );
-  const failure = settled.find((result) => result.status === "rejected");
-  if (failure) notifyError(failure.reason, t("common.operationFailed"));
-  const finished = settled.flatMap((result) =>
-    result.status === "fulfilled" ? [result.value] : [],
-  );
-  if (finished.length) runs.value = finished;
-  await Promise.all([
-    check.refetch(),
-    queryClient.invalidateQueries({ queryKey: workbenchKeys.all }),
-    ...ids.map((subjectId) =>
-      queryClient.invalidateQueries({ queryKey: subjectKeys.subject(subjectId) }),
-    ),
-  ]);
-  validating.value = false;
-}
-
-const rowBadge = (row: ReleaseCheckRow): { tone: StatusTone; text: string } => {
-  if (row.blockers) {
-    return { tone: "danger", text: t("mcpService.release.blockers", { count: row.blockers }) };
-  }
-  if (row.warnings) {
-    return { tone: "warning", text: t("mcpService.release.warnings", { count: row.warnings }) };
-  }
-  return { tone: "success", text: t("mcpService.release.pass") };
-};
-
-const lineText = (line: ReleaseIssueLine) =>
-  line.message ?? t(`mcpService.release.codes.${line.code}`, { count: line.count });
-
-const lineLink = (line: ReleaseIssueLine) => {
-  if (line.code === "SCOPE_EMPTY") return `${servicePath.value}/scope`;
-  if (line.code === "WRITE_TOOLS_ENABLED") return `${servicePath.value}/tools`;
-  return line.subjectId ? subjectIssuePath(line.subjectId, line.code, line.resourceId) : undefined;
-};
-
-const validationLink = computed(() =>
-  subjectIds.value.length ? subjectIssuePath(subjectIds.value[0], "VALIDATION_FAILED") : undefined,
-);
 
 const statusLabel = computed(() => {
   switch (props.service?.status) {
@@ -247,7 +198,17 @@ const statusTone = computed<StatusTone>(() =>
 </script>
 
 <template>
-  <WorkspaceColumns :columns="['minmax(0, 2fr)', 'minmax(0, 1fr)']" :collapse="1024">
+  <WorkspaceColumns :columns="['minmax(0, 1.75fr)', 'minmax(0, 1fr)']" :collapse="900">
+    <McpReleasePreflight
+      :id="MCP_OVERVIEW_ANCHORS.check"
+      :service-id="serviceId"
+      :report="check.data.value"
+      :pending="check.isPending.value"
+      :checking="check.isFetching.value"
+      :failed="check.isError.value"
+      :active-version="activeVersion"
+      @refresh="check.refetch()"
+    />
     <WorkSurface :title="t('mcpService.release.changesTitle')">
       <template #actions>
         <span class="surface-aside">
@@ -270,7 +231,7 @@ const statusTone = computed<StatusTone>(() =>
         <colgroup>
           <col class="w-[24%]" />
           <col />
-          <col class="w-[16%]" />
+          <col class="w-[25%]" />
         </colgroup>
         <thead>
           <tr>
@@ -302,7 +263,7 @@ const statusTone = computed<StatusTone>(() =>
         }}
       </p>
 
-      <label class="release-note">
+      <label v-if="editable" class="release-note">
         <span>{{ t("mcpService.releaseNote") }}</span>
         <el-input
           v-model="releaseNote"
@@ -321,6 +282,7 @@ const statusTone = computed<StatusTone>(() =>
           {{ hint.text }}
         </span>
         <el-button
+          v-if="editable"
           round
           :type="blocked ? 'default' : 'primary'"
           :loading="publishing"
@@ -332,137 +294,17 @@ const statusTone = computed<StatusTone>(() =>
       </div>
     </WorkSurface>
 
-    <WorkSurface
-      :title="t('mcpService.release.checkTitle')"
-      :description="t('mcpService.release.checkSubtitle')"
-    >
-      <template #actions>
-        <StatusBadge v-if="check.data.value && blocked" tone="danger">
-          {{ t("mcpService.release.blockers", { count: blockers }) }}
-        </StatusBadge>
-        <StatusBadge v-else-if="check.data.value" tone="success">
-          {{ t("mcpService.release.ready") }}
-        </StatusBadge>
-      </template>
-
-      <div v-if="check.isPending.value" v-loading="true" class="surface-placeholder" />
-      <p v-else-if="check.isError.value" class="surface-empty">
-        {{ t("mcpService.release.checkFailed") }}
-      </p>
-      <ul v-else class="check-list">
-        <li v-for="row in check.data.value!.rows" :key="row.key" class="check-row">
-          <div class="check-row-head">
-            <span>{{ t(`mcpService.release.rows.${row.key}`) }}</span>
-            <StatusBadge :tone="rowBadge(row).tone">{{ rowBadge(row).text }}</StatusBadge>
-          </div>
-          <ul v-if="row.lines.length" class="check-lines">
-            <li v-for="line in row.lines" :key="`${line.code}-${line.blocking}-${line.message}`">
-              <span :class="{ 'is-blocking': line.blocking }">{{ lineText(line) }}</span>
-              <RouterLink v-if="lineLink(line)" :to="lineLink(line)!" class="check-fix">
-                {{ t("mcpService.release.fix") }}
-              </RouterLink>
-            </li>
-          </ul>
-        </li>
-      </ul>
-
-      <div v-if="runTotals" class="run-summary" role="status">
-        <p>
-          {{
-            t("mcpService.release.runSummary", {
-              total: runTotals.total,
-              pass: runTotals.pass,
-              fail: runTotals.fail,
-            })
-          }}
-        </p>
-        <ul v-if="runTotals.failures.length" class="check-lines">
-          <li v-for="failure in runTotals.failures.slice(0, 5)" :key="failure.case_id">
-            <span class="is-blocking" :title="failure.message">
-              {{ failure.case_name }}{{ failure.message ? ` · ${failure.message}` : "" }}
-            </span>
-          </li>
-        </ul>
-      </div>
-
-      <p v-if="blocked && activeVersion" class="surface-note">
-        {{ t("mcpService.release.draftOnly", { version: activeVersion }) }}
-      </p>
-      <div v-if="subjectIds.length" class="check-footer">
-        <RouterLink v-if="validationLink" :to="validationLink" class="surface-link">
-          {{ t("mcpService.release.validationDetail") }}
-          <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
-        </RouterLink>
-        <el-button
-          round
-          :type="blocked ? 'primary' : 'default'"
-          :icon="RotateCw"
-          :loading="validating"
-          :disabled="check.isPending.value"
-          @click="revalidate"
-        >
-          {{ t("mcpService.release.revalidate") }}
-        </el-button>
-      </div>
-    </WorkSurface>
-
-    <WorkSurface :title="t('mcpService.release.historyTitle')">
-      <div v-if="snapshots.isPending.value" v-loading="true" class="surface-placeholder" />
-      <p v-else-if="snapshots.isError.value" class="surface-empty">
-        {{ t("common.loadFailed") }}
-      </p>
-      <p v-else-if="!snapshots.data.value?.length" class="surface-empty">
-        {{ t("mcpService.emptyVersionHistory") }}
-      </p>
-      <template v-else>
-        <table class="summary-table">
-          <colgroup>
-            <col class="w-[26%]" />
-            <col />
-            <col class="w-[20%]" />
-            <col class="w-[14%]" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">{{ t("mcpService.versionNumber") }}</th>
-              <th scope="col">{{ t("mcpService.releaseNote") }}</th>
-              <th scope="col" class="is-num">{{ t("mcpService.release.publishedAt") }}</th>
-              <th scope="col" class="is-num">{{ t("mcpService.release.actions") }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="snapshot in snapshots.data.value" :key="snapshot.id">
-              <td>
-                <span class="version-cell">
-                  v{{ snapshot.version_number }}
-                  <StatusBadge v-if="snapshot.version_number === activeVersion" dot tone="success">
-                    {{ t("mcpService.activeTag") }}
-                  </StatusBadge>
-                </span>
-              </td>
-              <td :title="snapshot.release_note" :class="{ 'is-muted': !snapshot.release_note }">
-                {{ snapshot.release_note || "—" }}
-              </td>
-              <td class="is-num">{{ relativeDay(snapshot.created_at) }}</td>
-              <td class="is-num">
-                <span v-if="snapshot.version_number === activeVersion" class="is-muted">—</span>
-                <el-button
-                  v-else
-                  link
-                  type="primary"
-                  :loading="rollingBack === snapshot.version_number"
-                  :disabled="rollingBack !== null || publishing"
-                  @click="rollback(snapshot)"
-                >
-                  {{ t("common.rollback") }}
-                </el-button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="surface-note">{{ t("mcpService.release.rollbackNote") }}</p>
-      </template>
-    </WorkSurface>
+    <McpReleaseHistory
+      :id="MCP_OVERVIEW_ANCHORS.history"
+      :service-id="serviceId"
+      :service="service"
+      :snapshots="snapshots.data.value ?? []"
+      :loading="snapshots.isPending.value"
+      :load-failed="snapshots.isError.value"
+      :publishing="publishing"
+      @restored="afterRelease"
+      @refreshed="emit('refresh')"
+    />
 
     <WorkSurface :title="t('mcpService.release.accessTitle')">
       <dl class="access-list">
@@ -507,8 +349,7 @@ const statusTone = computed<StatusTone>(() =>
 }
 
 .diff-failed,
-.release-footer,
-.check-footer {
+.release-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -546,25 +387,6 @@ const statusTone = computed<StatusTone>(() =>
   display: inline-flex;
   align-items: baseline;
   gap: 12px;
-}
-
-.run-summary {
-  display: flex;
-  flex-direction: column;
-  padding-top: 12px;
-  border-top: 1px solid var(--stroke-default);
-}
-
-.run-summary p {
-  margin: 0;
-  color: var(--ink-primary);
-  font-size: var(--font-size-body);
-}
-
-.run-summary .check-lines li span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .access-list {

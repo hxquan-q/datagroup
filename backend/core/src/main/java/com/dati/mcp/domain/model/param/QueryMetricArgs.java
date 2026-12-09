@@ -21,7 +21,7 @@ public record QueryMetricArgs(
     @JsonPropertyDescription("Metric ID, stable code, business name, or alias from search_semantics")
     String metric,
 
-    @JsonPropertyDescription("Metric-specific parameter and filter values keyed by name. Only the parameters and filterable_fields returned by inspect_metric are accepted; copy inspect_metric's example. Structured time windows use start_time inclusive and end_time exclusive.")
+    @JsonPropertyDescription("Metric-specific parameter and filter values keyed by name. Only the parameters and filterable_fields returned by inspect_metric are accepted; copy inspect_metric's example. Structured time windows use start_time inclusive and end_time exclusive. For an open-ended window omit the unused bound instead of passing a blank string.")
     Map<String, Object> arguments,
 
     @Size(max = 20, message = "must contain at most 20 items")

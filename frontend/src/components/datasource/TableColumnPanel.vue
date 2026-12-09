@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Search } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
-import { computed, ref, useTemplateRef, watch } from "vue";
+import type { InputInstance } from "element-plus";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import type { TableColumnVO } from "~/api/column";
@@ -23,12 +24,14 @@ const props = defineProps<{
 const emit = defineEmits<{ sync: []; edit: []; remove: [] }>();
 
 const { t } = useI18n();
-const queryClient = useQueryClient();
 const columnsQuery = useTableColumns(
   () => props.datasourceId,
   () => props.table.id,
 );
-const metadataDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("metadata");
+const metadataDialog = useTemplateRef<{
+  open: (column: TableColumnVO, session: number) => void;
+}>("metadata");
+const columnSearch = useTemplateRef<InputInstance>("columnSearch");
 const valuesDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("values");
 
 const route = useRoute();
@@ -116,6 +119,16 @@ const emptyText = computed(() => {
   if (columnsQuery.isPending.value) return "";
   return keyword.value ? t("tableInfo.noMatch") : t("column.emptyList");
 });
+const fieldListStatus = computed(() => {
+  let message: string;
+  if (columnsQuery.isFetching.value) message = t("common.loading");
+  else if (columnsDenied.value) message = t("common.noPermission");
+  else if (columnsQuery.isError.value) message = t("common.loadFailed");
+  else if (!filteredColumns.value.length) message = emptyText.value;
+  else message = t("common.total", { total: filteredColumns.value.length });
+
+  return message ? `${t("tableInfo.columnTotal")}: ${message}` : "";
+});
 
 watch(keyword, () => (page.value = 1));
 watch(
@@ -144,11 +157,63 @@ watch(
 function refreshColumns() {
   return queryClient.invalidateQueries({
     queryKey: tableInfoKeys.table(props.datasourceId, props.table.id),
+type MetadataTarget = { datasourceId: string; tableId: string; session: number };
+let session = 0;
+let metadataReturn:
+  | (MetadataTarget & {
+      columnId: string | undefined;
+      opener: Element | null;
+      closed: boolean;
+      refreshed: boolean;
+    })
+  | undefined;
+
+function restoreMetadataFocus() {
+  const target = metadataReturn;
+  if (!target?.closed || !target.refreshed) return;
+  metadataReturn = undefined;
+  if (
+    target.datasourceId !== props.datasourceId ||
+    target.tableId !== props.table.id ||
+    !target.columnId ||
+    pagedColumns.value.some((column) => column.id === target.columnId)
+  ) {
+    return;
+  }
+
+  // The default dialog focus return is correct while the original row survives.
+  // If it vanished, only move focus that was lost or left on its recycled element.
+  const active = document.activeElement;
+  if (active === document.body || active === target.opener) columnSearch.value?.focus();
+}
+
+async function refreshColumns(target: MetadataTarget) {
+  await queryClient.invalidateQueries({
+    queryKey: tableInfoKeys.table(target.datasourceId, target.tableId),
   });
+  await nextTick();
+  if (metadataReturn?.session !== target.session) return;
+  metadataReturn.refreshed = true;
+  restoreMetadataFocus();
+}
+
+function metadataClosed(closedSession: number) {
+  if (metadataReturn?.session !== closedSession) return;
+  metadataReturn.closed = true;
+  restoreMetadataFocus();
 }
 
 function openMetadata(column: TableColumnVO) {
-  metadataDialog.value?.open(column);
+  metadataReturn = {
+    datasourceId: props.datasourceId,
+    tableId: props.table.id,
+    session: ++session,
+    columnId: column.id,
+    opener: document.activeElement,
+    closed: false,
+    refreshed: false,
+  };
+  metadataDialog.value?.open(column, session);
 }
 
 function openValues(column: TableColumnVO) {
@@ -195,6 +260,7 @@ function openValues(column: TableColumnVO) {
 
     <div class="workbench-row panel-toolbar">
       <el-input
+        ref="columnSearch"
         v-model="keyword"
         class="panel-search"
         :placeholder="t('column.searchPlaceholder')"
@@ -209,6 +275,9 @@ function openValues(column: TableColumnVO) {
       {{ t("column.valueMatchingHint") }}
     </p>
 
+    <!-- Keep the live region mounted outside the busy table, including during retries. -->
+    <p class="sr-only" role="status" aria-atomic="true">{{ fieldListStatus }}</p>
+
     <el-empty
       v-if="columnsDenied || (columnsQuery.isError.value && !columnsQuery.data.value)"
       class="panel-state"
@@ -219,6 +288,7 @@ function openValues(column: TableColumnVO) {
     <DataTableShell
       v-else
       :loading="columnsQuery.isPending.value"
+      :aria-busy="columnsQuery.isFetching.value"
       :total="filteredColumns.length"
       :page="page"
       :page-size="PAGE_SIZE"
@@ -246,6 +316,7 @@ function openValues(column: TableColumnVO) {
       :table-id="table.id"
       :table-name="qualifiedName"
       @saved="refreshColumns"
+      @closed="metadataClosed"
     />
     <ColumnValuesDialog ref="values" :datasource-id="datasourceId" :table-id="table.id" />
   </section>
@@ -466,6 +537,21 @@ function openValues(column: TableColumnVO) {
 
 @media (width < 768px) {
   .panel-head {
+    flex-wrap: wrap;
+  }
+
+  .panel-title {
+    display: grid;
+    width: 100%;
+    gap: 4px;
+  }
+
+  .panel-title-name {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .panel-actions {
     flex-wrap: wrap;
   }
 

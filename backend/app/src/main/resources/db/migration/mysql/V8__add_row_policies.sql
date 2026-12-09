@@ -1,0 +1,14 @@
+create table user_attribute_def (created_at datetime(6) not null, updated_at datetime(6) not null, id varchar(36) not null, attribute_key varchar(64) not null, created_by varchar(64), display_name varchar(64) not null, updated_by varchar(64), description varchar(1024), attribute_type enum ('BOOLEAN','NUMBER','STRING') not null, primary key (id)) engine=InnoDB;
+create table user_attribute_value (created_at datetime(6) not null, updated_at datetime(6) not null, attribute_id varchar(36) not null, id varchar(36) not null, created_by varchar(64), updated_by varchar(64), user_id varchar(64) not null, value_text varchar(1024), primary key (id)) engine=InnoDB;
+create table row_policy (enabled bit not null, created_at datetime(6) not null, updated_at datetime(6) not null, data_source_id varchar(36) not null, id varchar(36) not null, created_by varchar(64), updated_by varchar(64), schema_name varchar(128) not null, table_name varchar(128) not null, description varchar(1024), predicate varchar(4000) not null, primary key (id)) engine=InnoDB;
+create table row_policy_attribute_ref (created_at datetime(6) not null, updated_at datetime(6) not null, attribute_id varchar(36) not null, id varchar(36) not null, policy_id varchar(36) not null, created_by varchar(64), updated_by varchar(64), primary key (id)) engine=InnoDB;
+create table row_permission_audit_log (created_at datetime(6) not null, updated_at datetime(6) not null, id varchar(36) not null, target_id varchar(36), created_by varchar(64), operator_id varchar(64), operator_name varchar(64), updated_by varchar(64), target_key varchar(128), new_value text, old_value text, action enum ('CREATE','DELETE','DISABLE','ENABLE','UPDATE') not null, target_type enum ('ATTRIBUTE_DEF','ATTRIBUTE_VALUE','ROW_POLICY') not null, primary key (id)) engine=InnoDB;
+alter table user_attribute_def add constraint uk_user_attribute_def_key unique (attribute_key);
+create index idx_user_attribute_value_attribute on user_attribute_value (attribute_id);
+alter table user_attribute_value add constraint uk_user_attribute_value unique (user_id, attribute_id);
+create index idx_row_policy_data_source on row_policy (data_source_id);
+alter table row_policy add constraint uk_row_policy_table unique (data_source_id, schema_name, table_name);
+create index idx_row_policy_attribute_ref_attribute on row_policy_attribute_ref (attribute_id);
+alter table row_policy_attribute_ref add constraint uk_row_policy_attribute_ref unique (policy_id, attribute_id);
+create index idx_row_permission_audit_target on row_permission_audit_log (target_type, target_id);
+create index idx_row_permission_audit_created on row_permission_audit_log (created_at);

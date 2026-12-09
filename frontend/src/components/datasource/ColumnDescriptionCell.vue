@@ -39,10 +39,12 @@ const { t } = useI18n();
       </button>
     </DialogTrigger>
 
-    <DialogContent class="w-[calc(100vw-2rem)] max-w-xl p-4 sm:p-6">
-      <DialogHeader class="min-w-0 pr-6 text-left">
+    <DialogContent
+      class="flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-2rem)] max-w-xl flex-col p-4 sm:p-6"
+    >
+      <DialogHeader class="min-w-0 shrink-0 pr-6 text-left">
         <DialogTitle>{{ t("column.viewDescription") }}</DialogTitle>
-        <DialogDescription class="font-mono [overflow-wrap:anywhere]">
+        <DialogDescription class="max-h-[25dvh] overflow-y-auto font-mono [overflow-wrap:anywhere]">
           {{ tableName }} / {{ columnName }}
         </DialogDescription>
       </DialogHeader>
@@ -56,7 +58,7 @@ const { t } = useI18n();
         {{ description }}
       </div>
 
-      <DialogFooter data-slot="dialog-footer" class="flex-row items-center justify-end">
+      <DialogFooter data-slot="dialog-footer" class="shrink-0 flex-row items-center justify-end">
         <CopyButton
           class="size-9!"
           :text="description"
@@ -93,6 +95,7 @@ const { t } = useI18n();
 
 .description-body {
   min-width: 0;
+  min-height: 0;
   max-height: 55dvh;
   overflow: auto;
   padding: 12px 14px;

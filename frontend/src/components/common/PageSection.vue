@@ -8,8 +8,8 @@ const headingId = useId();
 
 <template>
   <section class="page-section" :aria-labelledby="title ? headingId : undefined">
-    <header v-if="title || $slots.actions" class="page-section-header">
-      <div class="min-w-0">
+    <header v-if="title || description || $slots.actions" class="page-section-header">
+      <div class="page-section-heading">
         <component :is="`h${level ?? 2}`" v-if="title" :id="headingId" class="page-section-title">
           {{ title }}
         </component>
@@ -34,12 +34,19 @@ const headingId = useId();
   border-top: 1px solid var(--stroke-default);
 }
 
+/* The heading keeps at least 10rem; actions that do not fit beside it wrap onto their own line. */
 .page-section-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px 16px;
   margin-bottom: 12px;
+}
+
+.page-section-heading {
+  flex: 1 1 10rem;
+  min-width: 0;
 }
 
 .page-section-title {

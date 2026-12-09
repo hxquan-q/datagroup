@@ -28,8 +28,8 @@ DRAFT ──publish──▶ PUBLISHED ──disable──▶ DISABLED
 ## 版本管理
 
 - `GET /v1/mcp-services/{id}/diff`:**发布前**调用,对比草稿与当前线上版本的差异(工具/数据范围变更)
-- `GET .../snapshots` → 快照列表(version_number、release_note)
-- `POST .../rollback` → body `{target_version_number, release_note?}` 回滚到指定版本
+- `GET .../snapshots` → 快照列表（`id`、`version_number`、`release_note`）
+- `POST .../rollback` → body `{target_version_number, target_snapshot_id?, release_note?}`。历史有同号版本时仅凭版本号会返回 `409 / MS027`，此时在同一服务的快照列表中选定一条，将其 `id` 传入 `target_snapshot_id`。
 - 回滚内部会做发布;回滚后如需上线,注意当前状态(参考状态机)
 
 ## 工具(Tools)

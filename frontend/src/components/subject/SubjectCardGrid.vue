@@ -1,48 +1,125 @@
 <script setup lang="ts">
-import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
-import { Layers } from "@lucide/vue";
+import { Database } from "@lucide/vue";
 import type { SubjectVO } from "~/api/subject";
+import ListCellText from "~/components/common/ListCellText.vue";
+import SubjectRowActions from "./SubjectRowActions.vue";
 
-const props = defineProps<{
+defineProps<{
   subjects: SubjectVO[];
-  hasFilter?: boolean;
-  /** Destination of one card; the list state is carried by the caller. */
   to: (subject: SubjectVO) => RouteLocationRaw;
 }>();
-
+const emit = defineEmits<{ edit: [SubjectVO]; delete: [SubjectVO]; authorize: [SubjectVO] }>();
 const { t } = useI18n();
-
-const emptyDescription = computed(() =>
-  props.hasFilter ? t("common.noSearchResults") : t("subject.noSubject"),
-);
-
-function primaryDesc(subject: SubjectVO): string {
-  return subject.description || subject.datasource_name || "-";
-}
 </script>
 
 <template>
-  <ResourceCardGrid :count="subjects.length" :empty="emptyDescription">
-    <ResourceCard v-for="subject in subjects" :key="subject.id" :to="to(subject)">
-      <template #icon><Layers :size="20" :stroke-width="1.75" /></template>
-      <div class="card-stat-row">
-        <span class="card-count">{{ subject.table_count ?? 0 }}</span>
-        <span class="card-unit">{{ t("common.tableUnit") }}</span>
+  <ResourceCardGrid :count="subjects.length">
+    <article v-for="subject in subjects" :key="subject.id" class="resource-card subject-card">
+      <div class="subject-card-heading">
+        <h2 :title="subject.name">
+          <RouterLink :to="to(subject)" class="block min-w-0 truncate">
+            {{ subject.name }}
+          </RouterLink>
+        </h2>
+        <SubjectRowActions
+          :id="subject.id"
+          :name="subject.name"
+          @edit="emit('edit', subject)"
+          @authorize="emit('authorize', subject)"
+          @delete="emit('delete', subject)"
+        />
       </div>
 
-      <h3 class="card-name" :title="subject.name">{{ subject.name }}</h3>
-      <p class="card-desc">
-        <span class="card-summary" :title="primaryDesc(subject)">{{ primaryDesc(subject) }}</span>
-        <span
-          v-if="subject.description && subject.datasource_name"
-          class="card-meta"
-          :title="subject.datasource_name"
-        >
-          {{ subject.datasource_name }}
-        </span>
+      <div class="subject-card-source" :aria-label="t('subject.datasource')">
+        <Database :size="15" :stroke-width="1.75" aria-hidden="true" />
+        <ListCellText
+          :value="subject.datasource_name || subject.datasource_id || null"
+          :mono="!subject.datasource_name"
+        />
+      </div>
+      <p v-if="subject.description" class="subject-card-description" :title="subject.description">
+        {{ subject.description }}
       </p>
-    </ResourceCard>
+      <div class="subject-card-footer">
+        <span v-if="subject.table_count != null" class="shrink-0 tabular-nums">
+          {{ t("subject.directory.tableCount", { count: subject.table_count }) }}
+        </span>
+        <span v-else class="shrink-0">{{ t("subject.directory.countUnknown") }}</span>
+        <ListCellText
+          v-if="subject.aliases?.length"
+          :value="t('subject.directory.aliasList', { aliases: subject.aliases.join(', ') })"
+        />
+      </div>
+    </article>
   </ResourceCardGrid>
 </template>
+
+<style scoped>
+.subject-card {
+  display: flex;
+  min-width: 0;
+  min-height: 126px;
+  flex-direction: column;
+  padding: 12px 16px;
+  cursor: default;
+}
+.subject-card:hover {
+  transform: none;
+}
+.subject-card-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.subject-card-heading h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.subject-card-heading a {
+  color: var(--brand-link);
+}
+.subject-card-heading a:hover {
+  text-decoration: underline;
+}
+.subject-card-heading a:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.subject-card-source,
+.subject-card-footer {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+.subject-card-source svg {
+  flex: none;
+}
+.subject-card-description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-block-start: 8px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  overflow-wrap: anywhere;
+}
+.subject-card-footer {
+  margin-block-start: auto;
+  padding-block-start: 8px;
+}
+.subject-card-footer > span + span {
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--stroke-default);
+}
+</style>

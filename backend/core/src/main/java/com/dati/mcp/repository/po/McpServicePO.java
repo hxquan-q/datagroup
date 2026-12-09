@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldNameConstants;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.io.Serial;
 
@@ -17,6 +18,7 @@ import java.io.Serial;
 @Getter
 @FieldNameConstants
 @Entity
+@DynamicUpdate
 @Table(name = "mcp_service")
 public class McpServicePO extends BaseResourcePO {
 

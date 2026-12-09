@@ -21,12 +21,13 @@ import {
   summarizeValidations,
   useSubjectCounts,
   useSubjectDetail,
+  useSubjectEditAccess,
   useSubjectServices,
   useSubjectValidations,
 } from "~/composables/useSubjectWorkbench";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
-const SURFACE_TABS = ["overview", "metrics", "impact", "settings"];
+const SURFACE_TABS = ["overview", "metrics", "concepts", "dictionary", "impact", "settings"];
 
 const { t } = useI18n();
 const route = useRoute("/subjects/[id]");
@@ -36,6 +37,7 @@ const subjectId = computed(() => route.params.id);
 const detail = useSubjectDetail(subjectId);
 const counts = useSubjectCounts(subjectId);
 const validations = useSubjectValidations(subjectId);
+const { editable: validationEditable } = useSubjectEditAccess(subjectId);
 const services = useSubjectServices(subjectId);
 const subject = computed(() => detail.data.value);
 useRecordVisit("subject", subjectId, () => subject.value?.name);
@@ -56,7 +58,7 @@ const sections = computed<SectionNavGroup[]>(() => [
       section("tables", t("subjectWorkspace.assets.tables"), counts.data.value?.tables),
       section("metrics", t("subjectWorkspace.assets.metrics"), counts.data.value?.metrics),
       section("terms", t("subjectWorkspace.assets.terms"), counts.data.value?.terms),
-      section("concepts", t("subjectWorkspace.assets.concepts")),
+      section("concepts", t("subjectWorkspace.assets.concepts"), counts.data.value?.concepts),
       section("dictionary", t("subjectWorkspace.assets.dictionary")),
     ],
   },
@@ -84,7 +86,11 @@ const breadcrumbs = computed(() => [
 ]);
 
 const validationSummary = computed(() =>
-  validations.data.value ? summarizeValidations(validations.data.value) : null,
+  validations.data.value
+    ? summarizeValidations(
+        validations.data.value.filter((item) => item.subject_id === subjectId.value),
+      )
+    : null,
 );
 
 const headerFacts = computed<HeaderFact[]>(() => {
@@ -133,9 +139,11 @@ const running = ref(false);
 const runCount = ref(0);
 
 async function runValidations() {
+  if (!validationEditable.value || !validationSummary.value?.enabled || running.value) return;
+  const subject = subjectId.value;
   running.value = true;
   try {
-    const summary = await runSubjectValidations(subjectId.value);
+    const summary = await runSubjectValidations(subject);
     const failed = summary.fail + summary.error;
     ElMessage({
       type: failed ? "warning" : "success",
@@ -156,10 +164,7 @@ async function runValidations() {
 </script>
 
 <template>
-  <div
-    v-loading="detail.isPending.value"
-    class="subject-workspace flex flex-1 flex-col gap-4 p-5 md:gap-6 md:p-6"
-  >
+  <div v-loading="detail.isPending.value" class="workspace-page flex-1">
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
       :title="subject?.name || subjectId"
@@ -168,7 +173,7 @@ async function runValidations() {
       <template #meta>
         <HeaderFacts :items="headerFacts" />
       </template>
-      <template #actions>
+      <template v-if="validationEditable" #actions>
         <el-button
           type="primary"
           round
@@ -206,11 +211,6 @@ async function runValidations() {
 </template>
 
 <style scoped>
-.subject-workspace {
-  width: min(var(--xiaoai-page-max), 100%);
-  margin: 0 auto;
-}
-
 .surface-tab {
   display: flex;
   flex-direction: column;

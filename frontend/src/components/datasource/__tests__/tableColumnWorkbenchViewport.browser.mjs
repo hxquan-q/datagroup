@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
+import zh from "../../../locales/zh.ts";
 
 const origin = new URL(process.env.COLUMN_WORKBENCH_ORIGIN || "http://127.0.0.1:5173");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
@@ -21,7 +22,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function fixture(t, mobile, listedRows = rows) {
+async function fixture(t, mobile, listedRows = rows, locale = "en") {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     isMobile: mobile,
@@ -32,10 +33,10 @@ async function fixture(t, mobile, listedRows = rows) {
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   const lookedUp = [];
-  await page.addInitScript(() => {
+  await page.addInitScript((locale) => {
     localStorage.setItem("access_token", "column-workbench-browser-fixture");
-    localStorage.setItem("locale", "en");
-  });
+    localStorage.setItem("locale", locale);
+  }, locale);
   await page.route("**/v1/**", (route) => {
     const { pathname } = new URL(route.request().url());
     const json = (body) => route.fulfill({ json: body });
@@ -59,15 +60,15 @@ async function fixture(t, mobile, listedRows = rows) {
   return { page, panel: page.getByRole("region", { name: "sample.orders" }), lookedUp };
 }
 
-async function openValues(page, panel, index, mobile) {
+async function openValues(page, panel, index, mobile, copy = en) {
   const row = panel
     .getByRole("row")
     .filter({ has: page.getByText(`field_${index}`, { exact: true }) });
-  const manage = row.getByRole("button", { name: en.column.manageValues, exact: true });
+  const manage = row.getByRole("button", { name: copy.column.manageValues, exact: true });
   if (mobile) await manage.tap();
   else await manage.click();
   const dialog = page.getByRole("dialog", {
-    name: en.column.manageValuesTitle.replace("{columnName}", `field_${index}`),
+    name: copy.column.manageValuesTitle.replace("{columnName}", `field_${index}`),
   });
   await dialog.getByText("Ready", { exact: true }).waitFor();
   if (mobile) {
@@ -75,6 +76,7 @@ async function openValues(page, panel, index, mobile) {
     const box = await dialog.boundingBox();
     assert.ok(box && box.x >= -1 && box.x + box.width <= viewport.width + 1);
   }
+  return dialog;
 }
 
 test("390px touch can open the only column's values, with the footer below the row", async (t) => {
@@ -93,5 +95,41 @@ for (const mobile of [true, false]) {
     await openValues(page, panel, 21, mobile);
     assert.equal(await panel.getByText("field_20", { exact: true }).count(), 0);
     assert.deepEqual(lookedUp, [`${columns}/column-21/values`]);
+  });
+}
+
+for (const { mobile, locale, copy } of [
+  { mobile: true, locale: "en", copy: en },
+  { mobile: true, locale: "zh", copy: zh },
+  { mobile: false, locale: "en", copy: en },
+]) {
+  test(`${mobile ? "390px touch" : "1440px desktop"} ${locale} has a usable value search next to both actions`, async (t) => {
+    const { page, panel } = await fixture(t, mobile, rows.slice(0, 1), locale);
+    const dialog = await openValues(page, panel, 1, mobile, copy);
+    const visibleInput = dialog.getByPlaceholder(copy.column.valueSearchPlaceholder);
+    const bounds = await visibleInput.boundingBox();
+    assert.ok(
+      bounds &&
+        bounds.width >= 95 &&
+        bounds.x >= 0 &&
+        bounds.x + bounds.width <= page.viewportSize().width,
+      `Search has no usable input width: ${JSON.stringify(bounds)}`,
+    );
+    if (mobile) await visibleInput.tap();
+    else await visibleInput.click();
+    const request = page.waitForRequest((req) => {
+      const url = new URL(req.url());
+      return (
+        url.pathname === `${columns}/column-1/values` && url.searchParams.get("keyword") === "ready"
+      );
+    });
+    await page.keyboard.insertText("ready");
+    await request;
+    for (const name of [copy.column.extractButton, copy.column.manualAdd]) {
+      const button = dialog.getByRole("button", { name, exact: true });
+      assert.ok(await button.isVisible());
+      const box = await button.boundingBox();
+      assert.ok(box && box.x >= 0 && box.x + box.width <= page.viewportSize().width);
+    }
   });
 }
