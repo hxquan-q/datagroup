@@ -2374,6 +2374,7 @@ export default {
     connectivity: "连通性自检",
     connectivityHint: "选一个已发布的服务，由服务端请求上面的对外地址。",
     service: "已发布的 MCP 服务",
+    serviceListFailed: "已发布的 MCP 服务列表加载失败。",
     noServices: "没有已发布的 MCP 服务",
     check: "检查连通性",
     reachable: "已收到 HTTP 响应",

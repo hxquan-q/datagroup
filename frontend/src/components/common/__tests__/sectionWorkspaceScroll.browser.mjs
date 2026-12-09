@@ -968,3 +968,81 @@ test("a failed concept read offers recovery before reporting an empty subject", 
   await page.getByText(labels.ontology.empty, { exact: true }).waitFor();
   check();
 });
+
+for (const size of [
+  { width: 1366, height: 768, locale: "en" },
+  { width: 390, height: 844, locale: "zh" },
+]) {
+  test(`the network form stays usable while its service picker recovers at ${size.width}px`, async (t) => {
+    const { page, open, labels, capture, check } = await fixture(t, size);
+    let settingReads = 0;
+    let serviceReads = 0;
+    const pending = Promise.withResolvers();
+    t.after(() => pending.resolve());
+    await page.route("**/v1/system/network-access", (route) => {
+      assert.equal(route.request().method(), "GET");
+      settingReads++;
+      return route.fulfill({
+        json: {
+          public_base_url: "https://service.example",
+          access_scope: "LOCAL",
+          listen_address: "127.0.0.1",
+          listen_port: 8085,
+          interfaces: [],
+        },
+      });
+    });
+    await page.route("**/v1/mcp-services?**", async (route) => {
+      if (++serviceReads === 1) {
+        await pending.promise;
+        return route.fulfill({ status: 503, json: {} });
+      }
+      return route.fulfill({ json: paged([service]) });
+    });
+    await open("/settings/network-access");
+    const address = page.getByLabel(labels.networkAccess.baseUrl, { exact: true });
+    try {
+      await address.fill("https://draft.example", { timeout: 3500 });
+    } finally {
+      pending.resolve();
+    }
+    const retry = page.getByRole("button", { name: labels.common.refresh, exact: true });
+    await retry.waitFor();
+    assert.equal(await address.inputValue(), "https://draft.example");
+    await capture("network-service-retry");
+    await retry.click();
+    await page.getByRole("combobox", { name: labels.networkAccess.service }).waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: labels.networkAccess.check, exact: true })
+        .isDisabled(),
+      true,
+    );
+    assert.equal(await address.inputValue(), "https://draft.example");
+    await page.getByRole("button", { name: labels.common.discard, exact: true }).click();
+    assert.equal(
+      await page.getByRole("button", { name: labels.networkAccess.check, exact: true }).isEnabled(),
+      true,
+    );
+    assert.equal(settingReads, 1);
+    assert.equal(serviceReads, 2);
+    check();
+  });
+}
+
+test("network configuration and services are never requested after admin access is denied", async (t) => {
+  const { page, open, check } = await fixture(t, { width: 1366, height: 768 });
+  const reads = [];
+  await page.route("**/v1/system/network-access/access", (route) =>
+    route.fulfill({ json: { admin: false } }),
+  );
+  await page.route(/\/v1\/(system\/network-access$|mcp-services\?)/, (route) => {
+    reads.push(route.request().url());
+    return route.abort();
+  });
+  await open("/settings/network-access");
+  await page.getByText(en.common.noPermission, { exact: true }).waitFor();
+  assert.equal(await page.getByLabel(en.networkAccess.baseUrl, { exact: true }).count(), 0);
+  assert.deepEqual(reads, []);
+  check();
+});
