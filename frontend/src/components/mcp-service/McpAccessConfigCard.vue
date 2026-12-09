@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { ChevronRight, CircleAlert, Download, Info, Terminal } from "@lucide/vue";
+import { ArrowUpRight, CircleAlert, Download, Info, Terminal } from "@lucide/vue";
 import type { RouteLocationRaw } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
@@ -82,9 +82,16 @@ const blockedMessage = computed(() => {
 <template>
   <WorkSurface :title="t('mcpService.accessConfig.title')">
     <template v-if="serviceRead === 'loaded' && connection.state === 'ready'" #actions>
-      <RouterLink to="/settings/api-keys" class="surface-link">
+      <RouterLink
+        to="/settings/api-keys"
+        class="surface-link"
+        target="_blank"
+        rel="noopener noreferrer"
+        :aria-label="t('mcpService.accessConfig.manageApiKeysNewTab')"
+        :title="t('mcpService.accessConfig.manageApiKeysNewTab')"
+      >
         {{ t("mcpService.accessConfig.manageApiKeys") }}
-        <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+        <ArrowUpRight :size="15" :stroke-width="1.75" aria-hidden="true" />
       </RouterLink>
     </template>
 

@@ -1552,6 +1552,7 @@ export default {
       title: "Connect an external agent",
       endpointTitle: "Service endpoint",
       manageApiKeys: "Manage API keys",
+      manageApiKeysNewTab: "Manage API keys (opens in a new tab)",
       clientTitle: "Client configuration",
       externalOrigin: "External origin",
       originHint:
