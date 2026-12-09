@@ -4,6 +4,7 @@ import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { notifyError } from "~/api/http";
 import { previewTemplate } from "~/api/template-preview";
+import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import ParameterInput from "./ParameterInput.vue";
 
 const { t } = useI18n();
@@ -17,6 +18,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "update:modelValue", v: boolean): void;
 }>();
+
+const booleanChoices = [
+  { value: "", label: "mcpService.tool.annotationUnset" },
+  { value: true, label: "mcpService.tool.annotationYes" },
+  { value: false, label: "mcpService.tool.annotationNo" },
+] as const;
 
 const previewValues = reactive<Record<string, any>>({});
 const result = ref<string | null>(null);
@@ -99,19 +106,22 @@ const resultRef = ref<HTMLElement>();
             :label="p.name"
             :required="p.required"
           >
-            <el-radio-group
+            <RadioGroup
               v-if="mode === 'SQL' && p.type === 'Boolean'"
               v-model="previewValues[p.name]"
               :aria-label="p.name"
+              orientation="horizontal"
+              class="flex flex-wrap items-center gap-x-4"
             >
-              <el-radio-button value="">{{ t("mcpService.tool.annotationUnset") }}</el-radio-button>
-              <el-radio-button :value="true">{{
-                t("mcpService.tool.annotationYes")
-              }}</el-radio-button>
-              <el-radio-button :value="false">{{
-                t("mcpService.tool.annotationNo")
-              }}</el-radio-button>
-            </el-radio-group>
+              <label
+                v-for="choice in booleanChoices"
+                :key="choice.label"
+                class="inline-flex cursor-pointer items-center gap-1.5 max-md:min-h-11"
+              >
+                <RadioGroupItem :value="choice.value" :aria-label="t(choice.label)" />
+                {{ t(choice.label) }}
+              </label>
+            </RadioGroup>
             <ParameterInput
               v-else
               :parameter="p"
