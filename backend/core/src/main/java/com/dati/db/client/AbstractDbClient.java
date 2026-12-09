@@ -31,6 +31,10 @@ public abstract class AbstractDbClient implements DbClient {
         return false;
     }
 
+    protected String[] discoverableTableTypes() {
+        return new String[]{"TABLE", "VIEW"};
+    }
+
     @Override
     public List<String> getSchemas(JdbcConnector jdbcConnector) throws SQLException {
         return isCatalogAsSchema() ? getCatalogs(jdbcConnector) : getStandardSchemas(jdbcConnector);
@@ -43,7 +47,7 @@ public abstract class AbstractDbClient implements DbClient {
 
         List<Table> tables = new ArrayList<>();
         try (Connection connection = HikariPoolManager.getConnection(jdbcConnector);
-             ResultSet resultSet = connection.getMetaData().getTables(actualCatalog, literalPattern(connection, actualSchema), null, new String[]{"TABLE", "VIEW"})) {
+             ResultSet resultSet = connection.getMetaData().getTables(actualCatalog, literalPattern(connection, actualSchema), null, discoverableTableTypes())) {
             while (resultSet.next()) {
                 String tableName = resultSet.getString(TABLE_COLUMN);
                 String tableComment = resultSet.getString("REMARKS");

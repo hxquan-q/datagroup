@@ -3,6 +3,7 @@ package com.dati.db.client;
 import com.dati.db.DbType;
 import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
+import com.dati.db.Table;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -13,9 +14,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
+import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -25,6 +29,26 @@ import static org.mockito.Mockito.when;
 class ClickhouseDbClientTest {
 
     private final ClickhouseDbClient clickhouseDbClient = new ClickhouseDbClient();
+
+    @Test
+    void discoversClickHouseTableEnginesAndMaterializedViews() throws SQLException {
+        var connector = new JdbcConnector("jdbc:clickhouse://localhost:8123/default", "default", "");
+        var connection = mock(Connection.class);
+        var metadata = mock(DatabaseMetaData.class);
+        when(connection.getMetaData()).thenReturn(metadata);
+        when(metadata.getTables(isNull(), eq("default"), isNull(), any(String[].class))).thenAnswer(call -> {
+            var types = Arrays.asList(call.getArgument(3, String[].class));
+            assertThat(types).contains("TABLE", "VIEW", "MEMORY TABLE", "LOG TABLE", "REMOTE TABLE", "MATERIALIZED VIEW");
+            var rows = mock(ResultSet.class);
+            when(rows.next()).thenReturn(true, false);
+            when(rows.getString("TABLE_NAME")).thenReturn("events");
+            return rows;
+        });
+        try (var pools = mockStatic(HikariPoolManager.class)) {
+            pools.when(() -> HikariPoolManager.getConnection(connector)).thenReturn(connection);
+            assertThat(clickhouseDbClient.getTables(connector, "default")).extracting(Table::name).containsExactly("events");
+        }
+    }
 
     @Test
     @DisplayName("getDbType should return CLICKHOUSE")
