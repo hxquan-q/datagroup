@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { confirmLeavingWorkspace } from "~/composables/useWorkspaceRoute";
 import { isDark, toggleDark } from "~/composables/dark";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
 import { type AppLang, setI18nLanguage } from "~/plugins/i18n";
@@ -40,6 +41,9 @@ const userDisplayName = computed(
 );
 const active = computed(() => activeWorkspaceEntry(route.path));
 const appVersion = __APP_VERSION__;
+async function signOut() {
+  if (await confirmLeavingWorkspace()) auth.logout();
+}
 function setLanguage(value: AppLang) {
   void setI18nLanguage(value);
 }
@@ -161,7 +165,7 @@ function setLanguage(value: AppLang) {
               ><KeyRound aria-hidden="true" />{{ t("apiKeys.title") }}</RouterLink
             >
           </DropdownMenuItem>
-          <DropdownMenuItem @select="auth.logout()"
+          <DropdownMenuItem @select="signOut"
             ><LogOut aria-hidden="true" />{{ t("auth.logout") }}</DropdownMenuItem
           >
         </DropdownMenuContent>

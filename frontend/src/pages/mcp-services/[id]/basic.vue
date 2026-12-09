@@ -119,7 +119,7 @@ async function save() {
 </script>
 
 <template>
-  <WorkSurface density="compact">
+  <WorkSurface fill-available density="compact">
     <PageSection
       :title="t('mcpService.tab.basic')"
       :description="t('mcpService.configuration.basicDescription')"
@@ -162,7 +162,6 @@ async function save() {
           :model="form"
           :rules="rules"
           label-position="top"
-          class="basic-form"
           @submit.prevent="save"
         >
           <McpServiceIdentityFields
@@ -206,10 +205,6 @@ async function save() {
 </template>
 
 <style scoped>
-.basic-form {
-  width: min(100%, 38rem);
-}
-
 .basic-access {
   margin: 0 0 12px;
   color: var(--ink-secondary);

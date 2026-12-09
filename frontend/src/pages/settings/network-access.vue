@@ -160,7 +160,7 @@ async function check() {
 </script>
 
 <template>
-  <div v-loading="loading" class="min-h-[200px]">
+  <WorkSurface v-loading="loading" fill-available density="compact">
     <Empty v-if="denied" class="min-h-[240px]">
       <EmptyHeader>
         <EmptyTitle>{{ t("common.noPermission") }}</EmptyTitle>
@@ -171,12 +171,7 @@ async function check() {
         :title="t('networkAccess.advertisedAddress')"
         :description="t('networkAccess.advertisedAddressHint')"
       >
-        <el-form
-          class="max-w-[760px]"
-          label-position="top"
-          :disabled="saving || checking"
-          @submit.prevent="save"
-        >
+        <el-form label-position="top" :disabled="saving || checking" @submit.prevent="save">
           <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
             <el-form-item class="!mb-0" :label="t('networkAccess.baseUrl')">
               <el-input v-model="publicBaseUrl" maxlength="255" clearable />
@@ -208,7 +203,7 @@ async function check() {
         :description="t('networkAccess.connectivityHint')"
       >
         <el-form
-          class="flex max-w-[760px] flex-wrap items-end gap-2"
+          class="flex flex-wrap items-end gap-2"
           label-position="top"
           @submit.prevent="check"
         >
@@ -323,7 +318,7 @@ async function check() {
       </EmptyHeader>
       <el-button @click="loadSettings">{{ t("common.refresh") }}</el-button>
     </Empty>
-  </div>
+  </WorkSurface>
 </template>
 
 <style scoped>

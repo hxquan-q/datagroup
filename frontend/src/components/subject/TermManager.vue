@@ -27,6 +27,7 @@ import {
   unlinkTermRelation,
   updateTerm,
 } from "~/api/subject";
+import { normalizeError, resolveErrorMessage } from "~/api/error";
 import { allPages, notifyError } from "~/api/http";
 import { listTableColumns, type TableColumnVO } from "~/api/column";
 
@@ -46,6 +47,12 @@ const directory = useQuery({
   queryKey: computed(() => subjectKeys.terms(props.subjectId, filters.value)),
   queryFn: ({ queryKey: [, id, , { page, size, q }], signal }) =>
     getTermsBySubject(id, page, size, q || undefined, signal),
+  placeholderData: (previous, query) => {
+    const previousKey = query?.queryKey;
+    if (!previousKey || previousKey[1] !== props.subjectId || previousKey[3].q !== filters.value.q)
+      return undefined;
+    return previous;
+  },
   meta: { inlineError: true },
 });
 const termList = computed(() => directory.data.value?.data ?? []);
@@ -56,7 +63,7 @@ const refreshTerms = () =>
 watch(
   [directory.data, loading, directory.isError, filters],
   ([data, fetching, failed, query]) => {
-    if (!data || fetching || failed) return;
+    if (!data || fetching || failed || directory.isPlaceholderData.value) return;
     const lastPage = maxCatalogPage(data.total, query.size);
     if (query.page > lastPage) void navigate({ ...query, page: lastPage }, true);
   },
@@ -609,7 +616,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
         role="status"
         class="flex flex-wrap items-center justify-between gap-2 p-3"
       >
-        {{ t("common.loadFailed") }}
+        {{ resolveErrorMessage(normalizeError(directory.error.value), t("common.loadFailed")) }}
         <el-button :loading="loading" @click="directory.refetch()">{{
           t("common.refresh")
         }}</el-button>
@@ -617,6 +624,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
       <el-table
         v-if="!directory.isError.value || termList.length"
         :data="termList"
+        :inert="directory.isPlaceholderData.value"
         class="console-responsive-table console-list-table"
       >
         <!-- @vue-generic {TermVO} -->

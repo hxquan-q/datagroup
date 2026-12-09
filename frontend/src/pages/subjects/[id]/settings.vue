@@ -148,7 +148,7 @@ const authVisible = ref(false);
 </script>
 
 <template>
-  <WorkSurface density="compact" class="settings-column">
+  <WorkSurface fill-available density="compact" class="settings-column">
     <PageSection :title="t('subject.subjectInfo')">
       <InfoList :items="facts" />
     </PageSection>

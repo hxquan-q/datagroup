@@ -272,7 +272,7 @@ async function runValidations() {
       data-section-workspace-view
       :class="[
         SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel',
-        { 'fill-section': ['settings', 'impact', 'concepts', 'validation'].includes(segment) },
+        { 'fill-section': ['impact', 'concepts', 'validation'].includes(segment) },
       ]"
     >
       <RouterView v-slot="{ Component }">

@@ -27,6 +27,14 @@ export function guardDetailNavigation(
   return !dirty || to.path === "/login" || to.path === from.path ? true : confirmDiscard();
 }
 
+const activeDrafts = new Set<() => boolean | Promise<boolean>>();
+
+/** Sign-out must settle the active editor before the auth store clears its session. */
+export async function confirmLeavingWorkspace() {
+  for (const check of activeDrafts) if (!(await check())) return false;
+  return true;
+}
+
 /**
  * Asks before leaving a page with unsaved edits: in-app navigation shows a confirm
  * dialog, closing or reloading the tab shows the browser prompt.
@@ -61,8 +69,16 @@ export function useLeaveGuard(dirty: Readonly<Ref<boolean>>) {
     event.preventDefault();
     event.returnValue = "";
   }
-  onMounted(() => window.addEventListener("beforeunload", onUnload));
-  onUnmounted(() => window.removeEventListener("beforeunload", onUnload));
+  const check = () => !dirty.value || confirmDiscard();
+  onMounted(() => {
+    activeDrafts.add(check);
+    window.addEventListener("beforeunload", onUnload);
+  });
+  onUnmounted(() => {
+    activeDrafts.delete(check);
+    window.removeEventListener("beforeunload", onUnload);
+  });
+  return check;
 }
 
 /** Dirty flag for a form: compares the current value with the snapshot taken by markClean. */

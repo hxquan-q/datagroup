@@ -68,7 +68,7 @@ async function apply(item: AssistantDraftItem) {
 </script>
 
 <template>
-  <WorkSurface :title="t('assistant.dictionary')">
+  <WorkSurface fill-available :title="t('assistant.dictionary')">
     <div class="flex flex-col gap-4">
       <form class="dictionary-form flex flex-col gap-4" @submit.prevent="preview">
         <div class="flex flex-wrap items-center gap-3">
@@ -157,12 +157,6 @@ async function apply(item: AssistantDraftItem) {
 </template>
 
 <style scoped>
-/* The upload form keeps the reading width of the other settings forms; the preview table
-   below it still gets the full panel. */
-.dictionary-form {
-  max-width: 760px;
-}
-
 .dictionary-file {
   min-width: 0;
   overflow: hidden;

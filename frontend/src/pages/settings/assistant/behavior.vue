@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import {
   ElMessage,
-  ElMessageBox,
   type FormInstance,
   type FormRules,
   type InputNumberInstance,
 } from "element-plus";
 import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { onBeforeRouteLeave } from "vue-router";
+import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
 import {
   getAssistantSettings,
   updateAssistantSettings,
@@ -69,6 +68,8 @@ const dirty = computed(() => {
   );
 });
 
+const confirmDiscard = useLeaveGuard(dirty);
+
 async function switchScope(next: string | number | boolean | undefined) {
   if (
     (next !== "chat" && next !== "platform") ||
@@ -81,17 +82,7 @@ async function switchScope(next: string | number | boolean | undefined) {
   }
   switchingScope.value = true;
   try {
-    if (dirty.value) {
-      try {
-        await ElMessageBox.confirm(t("common.discardChanges"), t("common.unsavedChanges"), {
-          type: "warning",
-          confirmButtonText: t("common.discard"),
-          cancelButtonText: t("common.cancel"),
-        });
-      } catch {
-        return;
-      }
-    }
+    if (!(await confirmDiscard())) return;
 
     activeScope.value = next;
     const record = next === "platform" ? platformQuery.data.value : chatQuery.data.value;
@@ -106,18 +97,6 @@ async function switchScope(next: string | number | boolean | undefined) {
     switchingScope.value = false;
   }
 }
-
-onBeforeRouteLeave((to) => {
-  if (!dirty.value || to.path === "/login") return true;
-  return ElMessageBox.confirm(t("common.discardChanges"), t("common.unsavedChanges"), {
-    type: "warning",
-    confirmButtonText: t("common.discard"),
-    cancelButtonText: t("common.cancel"),
-  }).then(
-    () => true,
-    () => false,
-  );
-});
 
 function setForm(record: AssistantSettingsVO) {
   const next = {
@@ -169,7 +148,7 @@ async function saveBehavior() {
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-4">
+  <WorkSurface fill-available density="compact">
     <el-skeleton v-if="isPending" :rows="5" animated />
     <Empty v-else-if="isError" class="min-h-[200px]">
       <EmptyHeader>
@@ -204,7 +183,7 @@ async function saveBehavior() {
         ref="behavior-form"
         :model="form"
         :rules="rules"
-        class="w-full max-w-[760px]"
+        class="w-full"
         label-position="top"
         :disabled="saving"
         @submit.prevent="saveBehavior"
@@ -285,7 +264,7 @@ async function saveBehavior() {
         </FormActionBar>
       </el-form>
     </PageSection>
-  </div>
+  </WorkSurface>
 </template>
 
 <style scoped>

@@ -736,7 +736,7 @@ test("term search survives reload and Back; a failed filter can be retried in pl
     const q = new URL(route.request().url()).searchParams.get("keyword");
     if (q === "inspection" && refuse) {
       refuse = false;
-      return route.fulfill({ status: 503, json: {} });
+      return route.fulfill({ status: 503, json: { message: "Temporary term read failure" } });
     }
     return route.fulfill({ json: paged(q ? [terms[1]] : terms) });
   });
@@ -747,7 +747,7 @@ test("term search survives reload and Back; a failed filter can be retried in pl
   await f.page.waitForURL((u) => u.searchParams.get("term_q") === "inspection");
   await f.page
     .getByRole("status")
-    .filter({ hasText: en.common.loadFailed })
+    .filter({ hasText: "Temporary term read failure" })
     .getByRole("button")
     .click();
   await f.page.getByText(terms[1].name, { exact: true }).waitFor();
@@ -784,4 +784,69 @@ test("cancel navigation preserves a network draft and discard opens the selected
   await keys.click();
   await box.getByRole("button", { name: en.common.discard, exact: true }).click();
   await page.waitForURL((u) => u.pathname.endsWith("/api-keys"));
+});
+
+test("sign-out keeps the session and form draft until discard is confirmed", async (t) => {
+  const { page, open } = await fixture(t, { width: 1366, height: 768 });
+  await page.route("**/v1/system/network-access", (route) =>
+    route.fulfill({
+      json: {
+        public_base_url: "https://saved.example",
+        access_scope: "LOCAL",
+        listen_address: "127.0.0.1",
+        listen_port: 8085,
+        interfaces: [],
+      },
+    }),
+  );
+  await open("/settings/network-access");
+  const address = page.getByLabel(en.networkAccess.baseUrl, { exact: true });
+  await address.fill("https://draft.example");
+  async function signOut() {
+    await page.getByRole("button", { name: en.layout.header.accountMenu }).click();
+    await page.getByRole("menuitem", { name: en.auth.logout }).click();
+  }
+  await signOut();
+  const box = page.locator(".ep-message-box");
+  await box.getByRole("button", { name: en.common.cancel, exact: true }).click();
+  assert.equal(await address.inputValue(), "https://draft.example");
+  assert.ok(await page.evaluate(() => Boolean(localStorage.getItem("access_token"))));
+  await signOut();
+  await box.getByRole("button", { name: en.common.discard, exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/login");
+  assert.equal(await page.evaluate(() => localStorage.getItem("access_token")), null);
+});
+
+test("a slow next term page keeps its footer and never edits a previous-page row", async (t) => {
+  const { page, open } = await fixture(t, { width: 1366, height: 768 });
+  const gate = Promise.withResolvers();
+  t.after(gate.resolve);
+  await page.route("**/v1/subjects/quality/terms?**", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const second = params.get("page") === "2";
+    if (second) await gate.promise;
+    return route.fulfill({
+      json: {
+        data: second ? terms.slice(10) : terms.slice(0, 10),
+        total: terms.length,
+        total_pages: 2,
+      },
+    });
+  });
+  await open(subjectRoute);
+  const footer = page.locator(".data-table-footer"),
+    next = footer.locator(".btn-next");
+  await next.waitFor();
+  const before = await footer.boundingBox();
+  await Promise.all([
+    page.waitForRequest(
+      (r) => r.url().includes("/terms?") && new URL(r.url()).searchParams.get("page") === "2",
+    ),
+    next.click(),
+  ]);
+  await page.locator(".section-catalog .ep-table[inert]").waitFor();
+  assert.equal((await footer.boundingBox()).y, before.y);
+  gate.resolve();
+  await page.getByText(terms[10].name, { exact: true }).waitFor();
+  assert.equal(await page.locator(".section-catalog .ep-table[inert]").count(), 0);
 });

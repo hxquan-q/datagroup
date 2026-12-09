@@ -457,6 +457,20 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   flex-direction: column;
 }
 
+@media (width >= 768px) {
+  .section-workspace-content > .work-surface--fill,
+  .section-workspace-content > [data-section-workspace-view]:has(> .work-surface--fill) {
+    min-block-size: 100%;
+  }
+  .section-workspace-content > [data-section-workspace-view]:has(> .work-surface--fill) {
+    display: flex;
+    flex-direction: column;
+  }
+  [data-section-workspace-view] > .work-surface--fill {
+    flex: 1 0 auto;
+  }
+}
+
 /* Embedded catalogs share the space left by the section heading and navigation. */
 .section-workspace-content[data-section-bounded-content] .section-catalog {
   display: flex;

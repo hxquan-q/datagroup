@@ -22,6 +22,8 @@ const props = defineProps<{
   variant?: "surface" | "card";
   /** Tighter insets and intervals for short forms and operational sections. */
   density?: "compact";
+  /** Occupies the full content lane of a section-based editor. */
+  fillAvailable?: boolean;
   /** Root element of a headless panel; `div` when it sits in a list or a grid track of its own. */
   as?: "section" | "div";
 }>();
@@ -35,7 +37,7 @@ const headed = () => Boolean(props.title || props.description || slots.actions);
     :is="headed() ? 'div' : (props.as ?? 'section')"
     :class="[
       variant === 'card' ? 'object-card' : 'work-surface',
-      { 'work-surface--compact': density === 'compact' },
+      { 'work-surface--compact': density === 'compact', 'work-surface--fill': fillAvailable },
     ]"
   >
     <PageSection
