@@ -104,7 +104,7 @@ async function fixture(t, mobile, locale = mobile ? "zh" : "en", options = {}) {
   const section = mobile ? "governance" : "structure";
   if (options.startFromList) {
     await page.goto(new URL("/datasources", origin).href);
-    await page.getByRole("button", { name: "Plant catalog", exact: true }).tap();
+    await page.getByRole("link", { name: "Plant catalog", exact: true }).tap();
   } else {
     const url = new URL(`/datasources/plant/tables?table=inventory&section=${section}`, origin);
     if (options.directDescription)
@@ -202,3 +202,49 @@ test("closing a pasted description link clears only its own query without leavin
   assert.deepEqual(reads, [columns]);
   assert.deepEqual(writes, []);
 });
+
+for (const mobile of [true, false]) {
+  test(`${mobile ? "390px touch" : "1440px keyboard"} can replay a reader URL after narrowing the field filter`, async (t) => {
+    const { page, panel, copy, labels, reads, writes } = await fixture(t, mobile);
+    const filter = panel.getByRole("textbox", { name: copy.column.searchPlaceholder });
+    const opener = panel.getByRole("button", { name: labels.open, exact: true });
+    const reader = page.getByRole("dialog", { name: labels.reader, exact: true });
+    await filter.fill("stock");
+    if (mobile) await opener.tap();
+    else await opener.press("Enter");
+    await reader.waitFor();
+
+    await page.goBack();
+    await reader.waitFor({ state: "hidden" });
+    await filter.fill("pending");
+    await panel.getByRole("button", { name: "pending_note", exact: true }).waitFor();
+    await opener.waitFor({ state: "hidden" });
+
+    await page.goForward();
+    const linked = new URL(page.url());
+    assert.equal(linked.searchParams.get("fieldDescription"), "sku");
+    assert.equal(linked.searchParams.get("table"), "inventory");
+    await reader.waitFor();
+    assert.equal(
+      await reader.getByRole("region", { name: copy.column.description }).textContent(),
+      description,
+    );
+    if (mobile) {
+      await reader
+        .locator('[data-slot="dialog-footer"]')
+        .getByRole("button", { name: copy.common.close, exact: true })
+        .tap();
+    } else {
+      await page.keyboard.press("Escape");
+    }
+    await reader.waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).searchParams.has("fieldDescription"), false);
+    assert.equal(await filter.inputValue(), "pending");
+    await panel.getByRole("button", { name: "pending_note", exact: true }).waitFor();
+    assert.equal(await opener.count(), 0);
+    const input = await filter.elementHandle();
+    await page.waitForFunction((fieldSearch) => document.activeElement === fieldSearch, input);
+    assert.deepEqual(reads, [columns]);
+    assert.deepEqual(writes, []);
+  });
+}

@@ -9,6 +9,7 @@ import type { TableColumnVO } from "~/api/column";
 import { normalizeError } from "~/api/http";
 import { tableInfoKeys } from "~/api/query-keys";
 import type { TableInfoVO } from "~/api/tableinfo";
+import ColumnDescriptionCell from "~/components/datasource/ColumnDescriptionCell.vue";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { formatDateTime } from "~/composables/datetime";
 import { useTableColumns } from "~/composables/useDatasourceTables";
@@ -98,14 +99,20 @@ const columnsDenied = computed(
   () => columnsQuery.isError.value && normalizeError(columnsQuery.error.value).status === 403,
 );
 const columns = computed(() => (columnsDenied.value ? [] : (columnsQuery.data.value ?? [])));
-const descriptionLinkUnavailable = computed(() => {
+const linkedDescription = computed(() => {
   const field = descriptionField.value;
-  if (!field || !columnsQuery.isSuccess.value || columnsQuery.isFetching.value) return false;
-
-  return !columns.value.some(
+  if (!field) return;
+  return columns.value.find(
     (column) => (column.id ?? column.name) === field && Boolean(column.description?.trim()),
   );
 });
+const descriptionLinkUnavailable = computed(
+  () =>
+    !!descriptionField.value &&
+    columnsQuery.isSuccess.value &&
+    !columnsQuery.isFetching.value &&
+    !linkedDescription.value,
+);
 const primaryKeys = computed(() =>
   columns.value.filter((column) => column.primary_key).map((column) => column.name),
 );
@@ -129,14 +136,19 @@ const pagedColumns = computed(() =>
   filteredColumns.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
 );
 const descriptionPage = computed(() => {
-  const field = descriptionField.value;
-  if (!field || section.value === "values") return;
+  const column = linkedDescription.value;
+  if (!column || section.value === "values") return;
 
-  const index = filteredColumns.value.findIndex(
-    (column) => (column.id ?? column.name) === field && Boolean(column.description?.trim()),
-  );
+  const index = filteredColumns.value.indexOf(column);
   return index < 0 ? undefined : Math.floor(index / PAGE_SIZE) + 1;
 });
+// History may reopen a valid reader after the user has narrowed the table.
+// Read the same loaded field without changing which rows the filter shows.
+const descriptionOutsideGrid = computed(() =>
+  section.value !== "values" && descriptionPage.value === undefined
+    ? linkedDescription.value
+    : undefined,
+);
 // 加载中不给空状态文案，避免“暂无列”透过 loading 遮罩露出来
 const emptyText = computed(() => {
   if (columnsQuery.isPending.value) return "";
@@ -344,6 +356,15 @@ function openValues(column: TableColumnVO) {
       />
     </DataTableShell>
 
+    <ColumnDescriptionCell
+      v-if="descriptionOutsideGrid"
+      :column-name="descriptionOutsideGrid.name"
+      :table-name="qualifiedName"
+      :description="descriptionOutsideGrid.description"
+      open
+      standalone
+      @update:open="toggleDescription(descriptionOutsideGrid, $event)"
+    />
     <ColumnMetadataDialog
       ref="metadata"
       :datasource-id="datasourceId"
