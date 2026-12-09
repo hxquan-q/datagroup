@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
-import type { ElInput } from "element-plus";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Pencil, Plus, Search, Trash2, X } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantConversation } from "~/api/assistantChat";
@@ -21,9 +23,9 @@ const emit = defineEmits<{
   close: [];
 }>();
 const { t } = useI18n();
-const searchInput = useTemplateRef<InstanceType<typeof ElInput>>("searchInput");
+const searchInput = useTemplateRef<InstanceType<typeof Input>>("searchInput");
 
-defineExpose({ focusSearch: () => searchInput.value?.focus() });
+defineExpose({ focusSearch: () => searchInput.value?.$el.focus() });
 
 const groups = computed(() => {
   const today = new Date();
@@ -49,41 +51,56 @@ const groups = computed(() => {
 <template>
   <aside
     id="chat-history"
-    class="flex min-h-0 min-w-0 flex-col gap-4 bg-[var(--background)] p-4"
+    class="flex min-h-0 min-w-0 flex-col gap-3 bg-[var(--surface-canvas)] p-4"
     :aria-label="t('assistantChat.history')"
   >
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex min-h-8 items-center justify-between gap-2">
       <h2 class="text-sm font-semibold">{{ t("assistantChat.history") }}</h2>
-      <el-button
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
         class="history-close"
-        text
         :aria-label="t('assistantChat.close')"
         @click="emit('close')"
-      >
-        <X :size="18" />
-      </el-button>
+        ><X aria-hidden="true"
+      /></Button>
     </div>
-    <el-button plain type="primary" :disabled="busy" @click="emit('create')">
-      <Plus :size="16" class="mr-1.5" />{{ t("assistantChat.newChat") }}
-    </el-button>
-    <el-input
-      ref="searchInput"
-      v-model="search"
-      clearable
-      :placeholder="t('assistantChat.search')"
-      :aria-label="t('assistantChat.search')"
+    <Button
+      type="button"
+      variant="outline"
+      class="justify-start"
+      :disabled="busy"
+      @click="emit('create')"
     >
-      <template #prefix><Search :size="15" /></template>
-    </el-input>
+      <Plus aria-hidden="true" />{{ t("assistantChat.newChat") }}
+    </Button>
+    <div class="relative">
+      <Search
+        aria-hidden="true"
+        class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+      <Input
+        ref="searchInput"
+        v-model="search"
+        type="search"
+        class="rounded-full pl-9"
+        :placeholder="t('assistantChat.search')"
+        :aria-label="t('assistantChat.search')"
+      />
+    </div>
     <div class="min-h-0 flex-1 overflow-y-auto" :aria-busy="loading">
-      <template v-if="failed">
-        <p class="text-sm text-muted-foreground">{{ t("common.loadFailed") }}</p>
-        <el-button link type="primary" @click="emit('reload')">{{ t("common.refresh") }}</el-button>
-      </template>
-      <p v-else-if="loading" class="text-sm text-muted-foreground" role="status">
-        {{ t("common.loading") }}
-      </p>
-      <p v-else-if="!groups.length" class="text-sm text-muted-foreground">
+      <div v-if="failed" class="space-y-1 px-2 text-xs">
+        <p role="status">{{ t("common.loadFailed") }}</p>
+        <Button type="button" variant="link" @click="emit('reload')">{{
+          t("common.refresh")
+        }}</Button>
+      </div>
+      <div v-else-if="loading" class="space-y-3 px-2" role="status">
+        <span class="sr-only">{{ t("common.loading") }}</span>
+        <Skeleton class="h-3 w-1/2" /><Skeleton class="h-3 w-5/6" /><Skeleton class="h-3 w-4/6" />
+      </div>
+      <p v-else-if="!groups.length" class="px-2 text-xs text-muted-foreground" role="status">
         {{ t(search.trim() ? "assistantChat.noMatches" : "assistantChat.noSessions") }}
       </p>
       <section v-for="group in groups" v-else :key="group.key" class="mb-4">
@@ -99,7 +116,7 @@ const groups = computed(() => {
           >
             <button
               type="button"
-              class="history-title min-w-0 flex-1 truncate rounded-lg px-2 py-2.5 text-left text-sm"
+              class="history-title min-w-0 flex-1 truncate rounded-lg min-h-11 px-2 py-2.5 text-left text-sm"
               :disabled="busy"
               :title="item.title || t('assistantChat.untitled')"
               :aria-current="activeId === item.id ? 'true' : undefined"
@@ -141,9 +158,13 @@ const groups = computed(() => {
   display: none;
 }
 
-.history-item:hover,
-.history-item.is-current {
+.history-item:hover {
   background: var(--accent);
+}
+
+.history-item.is-current {
+  background: var(--brand-soft);
+  color: var(--brand-link);
 }
 
 .history-item.is-current > button {
@@ -185,6 +206,10 @@ const groups = computed(() => {
 @media (max-width: 960px) {
   .history-close {
     display: inline-flex;
+  }
+  .history-action {
+    width: 2.75rem;
+    height: 2.75rem;
   }
 }
 </style>

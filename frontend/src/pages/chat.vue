@@ -2,8 +2,9 @@
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { refDebounced, until, useLocalStorage, useMediaQuery } from "@vueuse/core";
-import { AtSign, BrainCircuit, Cpu, PanelLeftClose, PanelLeftOpen, Slash } from "@lucide/vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { PanelLeftClose, PanelLeftOpen, Plus, Slash, CornerDownLeft } from "@lucide/vue";
+import { toast } from "vue-sonner";
+import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -17,7 +18,18 @@ import {
 import { notifyError } from "~/api/http";
 import { listMcpServices, type McpServiceVO } from "~/api/mcp-service";
 import { assistantChatKeys } from "~/api/query-keys";
-import { Suggestion } from "~/components/ai-elements/suggestion";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Textarea } from "~/components/ui/textarea";
+import { Empty, EmptyContent, EmptyTitle } from "~/components/ui/empty";
+import ChatRequestOptions from "~/components/chat/ChatRequestOptions.vue";
 import ChatCommandTextarea from "~/components/chat/ChatCommandTextarea.vue";
 import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatHistory from "~/components/chat/ChatHistory.vue";
@@ -65,7 +77,10 @@ const artifactRegion = ref<HTMLElement>();
 const replacesMain = useMediaQuery("(max-width: 1279px)");
 const previewOnly = computed(() => !!artifact.value && replacesMain.value);
 let previewOpener: HTMLElement | undefined;
-const prompts = ["suggestion1", "suggestion2", "suggestion3"] as const;
+const prompts = computed(
+  () =>
+    ["suggestion1", serviceId.value ? "serviceSuggestion" : "suggestion2", "suggestion3"] as const,
+);
 
 const history = useQuery({
   queryKey: computed(() => assistantChatKeys.history(auth.user?.id, keyword.value)),
@@ -142,6 +157,14 @@ const {
 });
 const switching = computed(() => requestedId.value !== current.value && !busy.value);
 const unavailable = computed(() => switching.value && loadFailed.value);
+const welcome = computed(
+  () =>
+    !loading.value &&
+    !switching.value &&
+    !visibleTurns.value.length &&
+    !busy.value &&
+    !notice.value,
+);
 const title = computed(
   () =>
     history.data.value?.find(({ id }) => id === current.value)?.title ??
@@ -245,19 +268,16 @@ async function retry(turn: AssistantTurn) {
   const id = current.value;
   const count = laterTurns(turn);
   if (count) {
-    try {
-      await ElMessageBox.confirm(
-        t("assistantChat.replaceWarning", { count }),
-        t("assistantChat.replaceTitle"),
-        {
-          type: "warning",
-          confirmButtonText: t("assistantChat.replaceConfirm"),
-          cancelButtonText: t("common.cancel"),
-        },
-      );
-    } catch {
+    if (
+      !(await confirm({
+        title: t("assistantChat.replaceTitle"),
+        description: t("assistantChat.replaceWarning", { count }),
+        confirmText: t("assistantChat.replaceConfirm"),
+        cancelText: t("common.cancel"),
+        tone: "danger",
+      }))
+    )
       return;
-    }
   }
   if (current.value === id) {
     clearPreview();
@@ -302,8 +322,8 @@ async function closePreview() {
 
 async function copyReply(turn: AssistantTurn) {
   if (turn.reply && (await copyToClipboard(assistantReportPlainText(turn.reply)))) {
-    ElMessage.success(t("assistantChat.copiedReply"));
-  } else ElMessage.error(t("assistantChat.copyFailed"));
+    toast.success(t("assistantChat.copiedReply"));
+  } else toast.error(t("assistantChat.copyFailed"));
 }
 
 async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedback>) {
@@ -353,35 +373,52 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
       aria-labelledby="chat-title"
     >
       <header class="chat-header">
-        <el-button
+        <Button
           ref="historyControl"
-          class="history-control"
+          type="button"
+          variant="ghost"
+          size="icon"
+          class="shrink-0"
           :title="t(historyVisible ? 'assistantChat.hideHistory' : 'assistantChat.history')"
-          text
           :aria-label="t(historyVisible ? 'assistantChat.hideHistory' : 'assistantChat.history')"
           :aria-expanded="historyVisible"
           aria-controls="chat-history"
           @click="toggleHistory"
         >
-          <PanelLeftClose v-if="historyVisible" :size="18" />
-          <PanelLeftOpen v-else :size="18" />
-        </el-button>
-        <h1 id="chat-title" class="truncate text-sm font-semibold">
+          <PanelLeftClose v-if="historyVisible" aria-hidden="true" /><PanelLeftOpen
+            v-else
+            aria-hidden="true"
+          />
+        </Button>
+        <h1
+          id="chat-title"
+          class="min-w-0 flex-1 truncate text-sm font-semibold"
+          :title="switching ? undefined : title"
+        >
           {{ switching ? t("assistantChat.title") : title }}
         </h1>
+        <Button
+          v-if="!historyVisible && !welcome"
+          type="button"
+          size="sm"
+          variant="outline"
+          :disabled="busy || loading"
+          @click="startNew"
+        >
+          <Plus aria-hidden="true" />{{ t("assistantChat.newChat") }}
+        </Button>
       </header>
 
-      <div v-if="unavailable" class="grid flex-1 place-content-center gap-3 px-6 text-center">
-        <p>{{ t("assistantChat.unavailable") }}</p>
-        <div class="flex flex-wrap justify-center gap-2">
-          <el-button @click="loadAttempt++">{{ t("common.refresh") }}</el-button>
-          <el-button plain type="primary" @click="startNew">{{
-            t("assistantChat.newChat")
-          }}</el-button>
-        </div>
-      </div>
+      <Empty v-if="unavailable" role="status">
+        <EmptyTitle>{{ t("assistantChat.unavailable") }}</EmptyTitle>
+        <EmptyContent class="flex-row justify-center">
+          <Button variant="outline" @click="loadAttempt++">{{ t("common.refresh") }}</Button>
+          <Button @click="startNew">{{ t("assistantChat.newChat") }}</Button>
+        </EmptyContent>
+      </Empty>
       <template v-else>
         <ChatTranscript
+          v-if="!welcome"
           :key="transcriptRevision"
           :turns="visibleTurns"
           :busy="busy"
@@ -406,143 +443,92 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           @retry="retry"
           @feedback="feedback"
           @preview="openPreview"
-        >
-          <template #empty>
-            <div class="mx-auto flex max-w-xl flex-col items-center gap-3 py-8 text-center">
-              <h2 class="text-2xl font-semibold leading-tight sm:text-3xl">
+        />
+        <div class="composer-region" :class="{ 'is-welcome': welcome }">
+          <div class="chat-composer">
+            <div v-if="welcome" class="mb-5 space-y-2">
+              <h2 class="text-[length:var(--font-size-page)] leading-tight font-semibold">
                 {{ t("assistantChat.welcome") }}
               </h2>
               <p class="text-sm leading-relaxed text-muted-foreground">
                 {{
                   t(
-                    mcpEnabled
+                    mcpEnabled && services.data.value?.length
                       ? "assistantChat.welcomeDetail"
                       : "assistantChat.welcomeDetailWithoutMcp",
                   )
                 }}
               </p>
-              <div class="mt-3 flex flex-wrap justify-center gap-2">
-                <Suggestion
+            </div>
+            <ChatComposer
+              :key="composerRevision"
+              :busy="busy"
+              :loading="loading || switching"
+              :input="input"
+              @send="send(false, $event)"
+              @stop="stop"
+            >
+              <template #textarea>
+                <ChatCommandTextarea
+                  ref="commandInput"
+                  :disabled="busy || loading || switching"
+                  :commands-enabled="commandsEnabled"
+                  :mentions-enabled="mcpEnabled"
+                  :services="services.data.value ?? []"
+                  @mention="serviceId = $event"
+                />
+              </template>
+              <template #tools>
+                <div class="flex min-w-0 flex-1 items-center gap-1" @click.stop>
+                  <ChatRequestOptions
+                    v-model:model-id="modelId"
+                    v-model:reasoning-effort="reasoningEffort"
+                    v-model:service-id="serviceId"
+                    :models="models"
+                    :effective-model="effectiveModel"
+                    :mcp-enabled="mcpEnabled"
+                    :services="services.data.value ?? []"
+                    :loading-services="services.isPending.value"
+                    :failed-services="services.isError.value"
+                    :failed-capabilities="capabilities.isError.value"
+                    :disabled="busy || loading || switching"
+                    @reload="
+                      capabilities.isError.value ? capabilities.refetch() : services.refetch()
+                    "
+                  />
+                  <Button
+                    v-if="commandsEnabled"
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    :disabled="busy || loading || switching"
+                    :aria-label="t('assistantChat.commandMenu')"
+                    :title="t('assistantChat.commandMenu')"
+                    @click="commandInput?.openCommands()"
+                    ><Slash aria-hidden="true"
+                  /></Button>
+                </div>
+              </template>
+            </ChatComposer>
+            <section v-if="welcome" class="mt-5" aria-labelledby="starter-heading">
+              <h3 id="starter-heading" class="mb-2 text-xs font-semibold text-muted-foreground">
+                {{ t("assistantChat.tryQuestion") }}
+              </h3>
+              <div class="flex flex-wrap gap-2">
+                <Button
                   v-for="prompt in prompts"
                   :key="prompt"
-                  :suggestion="t(`assistantChat.${prompt}`)"
-                  @click="send(false, t(`assistantChat.${prompt}`))"
-                />
-              </div>
-            </div>
-          </template>
-        </ChatTranscript>
-        <div class="chat-composer">
-          <ChatComposer
-            :key="composerRevision"
-            :busy="busy"
-            :loading="loading || switching"
-            :input="input"
-            @send="send(false, $event)"
-            @stop="stop"
-          >
-            <template #textarea>
-              <ChatCommandTextarea
-                ref="commandInput"
-                :disabled="busy || loading || switching"
-                :commands-enabled="commandsEnabled"
-                :mentions-enabled="mcpEnabled"
-                :services="services.data.value ?? []"
-                @mention="serviceId = $event"
-              />
-            </template>
-            <template #tools>
-              <div class="agent-controls" @click.stop>
-                <el-select
-                  v-if="models.length"
-                  v-model="modelId"
-                  class="model-select"
-                  filterable
-                  clearable
-                  size="small"
-                  :disabled="busy || loading || switching"
-                  :aria-label="t('assistantChat.model')"
-                  :placeholder="effectiveModel?.name ?? t('assistantChat.defaultModel')"
-                >
-                  <template #prefix><Cpu :size="13" /></template>
-                  <el-option
-                    v-for="model in models"
-                    :key="model.id"
-                    :value="model.id"
-                    :label="model.name"
-                  >
-                    <span class="mr-3">{{ model.name }}</span>
-                    <span class="text-xs text-muted-foreground">{{ model.provider_name }}</span>
-                  </el-option>
-                </el-select>
-                <el-select
-                  v-if="efforts.length"
-                  v-model="reasoningEffort"
-                  class="effort-select"
-                  size="small"
-                  clearable
-                  :disabled="busy || loading || switching"
-                  :aria-label="t('assistantChat.reasoningEffort')"
-                  :placeholder="
-                    t(
-                      effectiveModel?.default_reasoning_effort
-                        ? `assistantChat.effort.${effectiveModel.default_reasoning_effort}`
-                        : 'assistantChat.reasoningEffort',
-                    )
-                  "
-                >
-                  <template #prefix><BrainCircuit :size="13" /></template>
-                  <el-option
-                    v-for="effort in efforts"
-                    :key="effort"
-                    :value="effort"
-                    :label="t(`assistantChat.effort.${effort}`)"
-                  />
-                </el-select>
-                <el-select
-                  v-if="mcpEnabled"
-                  v-model="serviceId"
-                  class="service-select"
-                  clearable
-                  filterable
-                  size="small"
-                  :aria-label="t('assistantChat.service')"
-                  :placeholder="t('assistantChat.service')"
-                  :no-data-text="t('assistantChat.noServices')"
-                  :loading="services.isPending.value"
-                  :disabled="busy || loading || switching || services.isError.value"
-                >
-                  <template #prefix><AtSign :size="13" /></template>
-                  <el-option
-                    v-for="item in services.data.value"
-                    :key="item.id"
-                    :value="item.id"
-                    :label="item.name"
-                  />
-                </el-select>
-                <button
-                  v-if="commandsEnabled"
                   type="button"
-                  class="command-button"
-                  :disabled="busy || loading || switching"
-                  :aria-label="t('assistantChat.commandMenu')"
-                  :title="t('assistantChat.commandMenu')"
-                  @click="commandInput?.openCommands()"
-                >
-                  <Slash :size="13" />
-                </button>
-                <el-button
-                  v-if="capabilities.isError.value || (mcpEnabled && services.isError.value)"
-                  link
-                  size="small"
-                  type="primary"
-                  @click="capabilities.isError.value ? capabilities.refetch() : services.refetch()"
-                >
-                  {{ t("common.refresh") }}
-                </el-button>
+                  variant="outline"
+                  size="sm"
+                  class="h-auto min-h-10 max-w-full justify-start whitespace-normal py-1.5 text-left sm:min-h-8"
+                  @click="commandInput?.insertPrompt(t(`assistantChat.${prompt}`))"
+                  >{{ t(`assistantChat.${prompt}`)
+                  }}<CornerDownLeft aria-hidden="true" class="text-muted-foreground"
+                /></Button>
               </div>
-            </template>
-          </ChatComposer>
+            </section>
+          </div>
         </div>
       </template>
     </section>
@@ -556,28 +542,37 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
     >
       <ChatArtifactPanel :artifact="artifact" @close="closePreview" />
     </aside>
-    <el-dialog v-model="editorOpen" :title="t('assistantChat.editTurn')" width="min(36rem, 92vw)">
-      <el-input
-        v-model="editedText"
-        :aria-label="t('assistantChat.message')"
-        type="textarea"
-        :rows="5"
-        maxlength="8000"
-      />
-      <p v-if="replacedCount" class="mt-3 text-sm text-[var(--ep-color-warning-dark-2)]">
-        {{ t("assistantChat.replaceWarning", { count: replacedCount }) }}
-      </p>
-      <template #footer>
-        <el-button @click="editorOpen = false">{{ t("common.cancel") }}</el-button>
-        <el-button
-          type="primary"
-          :disabled="busy || !editedText.trim() || editedText.trim() === editTarget?.message"
-          @click="resend"
-        >
-          {{ t(replacedCount ? "assistantChat.replaceConfirm" : "assistantChat.resend") }}
-        </el-button>
-      </template>
-    </el-dialog>
+    <Dialog v-model:open="editorOpen">
+      <DialogContent class="w-[min(36rem,92vw)]">
+        <DialogHeader
+          ><DialogTitle>{{ t("assistantChat.editTurn") }}</DialogTitle>
+          <DialogDescription v-if="replacedCount">{{
+            t("assistantChat.replaceWarning", { count: replacedCount })
+          }}</DialogDescription>
+          <DialogDescription v-else class="sr-only">{{
+            t("assistantChat.resend")
+          }}</DialogDescription>
+        </DialogHeader>
+        <Textarea
+          v-model="editedText"
+          :aria-label="t('assistantChat.message')"
+          :rows="5"
+          maxlength="8000"
+        />
+        <DialogFooter>
+          <Button type="button" variant="outline" @click="editorOpen = false">{{
+            t("common.cancel")
+          }}</Button>
+          <Button
+            type="button"
+            :disabled="busy || !editedText.trim() || editedText.trim() === editTarget?.message"
+            @click="resend"
+          >
+            {{ t(replacedCount ? "assistantChat.replaceConfirm" : "assistantChat.resend") }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 
@@ -604,10 +599,10 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
 
 .chat-header {
   display: flex;
-  min-height: 3.5rem;
+  min-height: 3.25rem;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 1.25rem;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--border);
 }
 
@@ -615,56 +610,31 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
   grid-template-columns: minmax(0, 1fr);
 }
 
-.history-control {
-  display: inline-flex;
+.composer-region {
+  flex: none;
+  min-width: 0;
 }
-
+.composer-region.is-welcome {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
 .chat-composer {
   width: 100%;
   max-width: 48rem;
   margin-inline: auto;
-  padding: 0 1.25rem 1rem;
+  padding: 0 clamp(1rem, 3vw, 1.5rem) max(1rem, env(safe-area-inset-bottom));
 }
-
+.is-welcome .chat-composer {
+  margin-block: auto;
+  padding-block: 2rem;
+}
 .chat-composer :deep([data-slot="input-group"]) {
   overflow: visible;
-}
-
-.agent-controls {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.model-select,
-.service-select {
-  width: min(11rem, 39vw);
-}
-
-.effort-select {
-  width: 7.5rem;
-}
-
-.command-button {
-  display: grid;
-  width: 1.75rem;
-  height: 1.5rem;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  color: var(--muted-foreground);
-}
-
-.command-button:not(:disabled):hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-
-.command-button:disabled {
-  opacity: 0.55;
+  border-radius: var(--radius-panel);
+  background: var(--surface-default);
 }
 
 .chat-preview {
@@ -702,10 +672,6 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
   .chat-history:not(.is-open),
   .chat-main.history-open {
     display: none;
-  }
-
-  .history-control {
-    display: inline-flex;
   }
 }
 </style>

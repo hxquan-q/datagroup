@@ -31,7 +31,7 @@ const tables = computed(() => tablesQuery.data.value ?? []);
 
 const syncDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("syncDialog");
 const metadataDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("metadataDialog");
-const addDialog = useTemplateRef<{ open: () => Promise<void> }>("addDialog");
+const addDialog = useTemplateRef<{ open: () => void }>("addDialog");
 // 同步记录抽屉的开关记在地址栏里，工作台的“查看同步”带 ?syncLog=1 进来时直接打开
 const syncLogQuery = useQueryField("syncLog");
 const syncLogVisible = computed({
@@ -100,7 +100,7 @@ function openMetadata() {
 }
 
 function openAdd() {
-  void addDialog.value?.open();
+  addDialog.value?.open();
 }
 
 async function removeTable() {
@@ -214,6 +214,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
       @saved="refreshTables"
     />
     <AddTablesDialog
+      :key="datasourceId"
       ref="addDialog"
       :datasource-id="datasourceId"
       :default-schema="datasource?.default_schema"

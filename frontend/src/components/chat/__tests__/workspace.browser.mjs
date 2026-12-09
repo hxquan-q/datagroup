@@ -1,0 +1,185 @@
+// Start the frontend on loopback, then run: node --test src/components/chat/__tests__/workspace.browser.mjs
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import zh from "../../../locales/zh.ts";
+
+const origin = new URL(process.env.CHAT_TEST_ORIGIN || "http://127.0.0.1:5173");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+const shots = process.env.CHAT_TEST_SCREENSHOTS;
+let browser;
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.CHAT_TEST_CHROMIUM });
+  if (shots) await mkdir(shots, { recursive: true });
+});
+after(() => browser?.close());
+
+async function workspace(
+  t,
+  viewport,
+  { dark = false, locale = "en", services = [{ id: "sales", name: "Sales service" }] } = {},
+) {
+  const context = await browser.newContext({ viewport, colorScheme: dark ? "dark" : "light" });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(30000);
+  page.setDefaultNavigationTimeout(60000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const requests = [];
+  const session = {
+    id: "qa-session",
+    title: locale === "zh" ? zh.assistantChat.serviceSuggestion.repeat(3) : "Quarterly review",
+    updated_at: "2025-01-01T12:00:00Z",
+  };
+  const models = [
+    {
+      id: "default",
+      name: "Default model",
+      provider_name: "Local",
+      is_default: true,
+      reasoning_efforts: [],
+      default_reasoning_effort: null,
+    },
+    {
+      id: "analyst",
+      name: "Analyst model",
+      provider_name: "Test provider",
+      is_default: false,
+      reasoning_efforts: ["low", "high"],
+      default_reasoning_effort: "low",
+    },
+  ];
+  await page.addInitScript((lang) => {
+    localStorage.setItem("access_token", "browser-fixture");
+    localStorage.setItem("locale", lang);
+  }, locale);
+  await page.route("**/v1/**", async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const json = (data) => route.fulfill({ json: data });
+    switch (pathname) {
+      case "/v1/auth/me":
+        return json({ id: "tester", name: "Tester" });
+      case "/v1/system/config":
+        return json({});
+      case "/v1/assistant/capabilities":
+        return json({ models, commands_enabled: true, mcp_enabled: true });
+      case "/v1/mcp-services":
+        return json({ total: services.length, data: services });
+      case "/v1/assistant/sessions":
+        return json(route.request().method() === "POST" ? session : [session]);
+      case "/v1/assistant/chat": {
+        const request = route.request().postDataJSON();
+        requests.push(request);
+        const result = {
+          llm_configured: true,
+          turn: {
+            id: "turn",
+            message: request.message,
+            reply: "Answer received.",
+            status: "SUCCEEDED",
+            proposals: [],
+            artifacts: { sources: [], results: [], queries: [] },
+          },
+        };
+        return route.fulfill({
+          contentType: "text/event-stream",
+          body: "event: done\ndata: " + JSON.stringify(result) + "\n\n",
+        });
+      }
+      default:
+        return route.fulfill({ status: 404, json: {} });
+    }
+  });
+  await page.goto(new URL("/chat", origin).href, { waitUntil: "domcontentloaded" });
+  await page
+    .getByRole("button", {
+      name: locale === "zh" ? zh.assistantChat.requestOptions : "Request options",
+    })
+    .waitFor();
+  return { page, requests, errors };
+}
+
+test("first question is editable; applied options reach the streamed request and the composer docks", async (t) => {
+  const { page, requests, errors } = await workspace(t, { width: 1366, height: 768 });
+  const message = page.locator('textarea[name="message"]');
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  assert.equal(await send.isDisabled(), true);
+  assert.equal(await page.locator("#chat-history").isVisible(), true);
+  if (shots) await page.screenshot({ path: path.join(shots, "ask-desktop.png") });
+  await page.getByRole("button", { name: "How is first pass yield calculated?" }).click();
+  assert.equal(await message.inputValue(), "How is first pass yield calculated?");
+  assert.equal(await message.evaluate((el) => el === document.activeElement), true);
+  assert.deepEqual(requests, []);
+  await message.fill("Compare first pass yield by line.");
+  const options = page.getByRole("button", { name: "Request options" });
+  await options.click();
+  await page.getByRole("button", { name: /^Model/ }).click();
+  await page.getByPlaceholder("Filter options").fill("Analyst");
+  await page.getByRole("option", { name: /Analyst model/ }).click();
+  await page.getByRole("button", { name: /^Reasoning effort/ }).click();
+  await page.getByRole("option", { name: "High" }).click();
+  await page.getByRole("button", { name: /^MCP query service/ }).click();
+  await page.getByRole("option", { name: "Sales service" }).click();
+  await page.keyboard.press("Escape");
+  await send.click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.deepEqual(requests, [
+    {
+      conversation_id: "qa-session",
+      message: "Compare first pass yield by line.",
+      context: { mcp_service_id: "sales" },
+      model_id: "analyst",
+      reasoning_effort: "high",
+    },
+  ]);
+  assert.equal(await page.getByText("Try a question").count(), 0);
+  const form = await message.boundingBox();
+  assert.ok(form.y > 768 * 0.65);
+  assert.deepEqual(errors, []);
+});
+
+test("compact dark workspace keeps history reachable without horizontal overflow", async (t) => {
+  const { page, errors } = await workspace(t, { width: 390, height: 844 }, { dark: true });
+  assert.equal(await page.locator("html").evaluate((el) => el.classList.contains("dark")), true);
+  assert.equal(await page.locator("#chat-history").isVisible(), false);
+  const toggle = page.getByRole("button", { name: "History", exact: true });
+  await toggle.click();
+  const search = page.getByRole("searchbox", { name: "Search history" });
+  assert.equal(await search.evaluate((el) => el === document.activeElement), true);
+  await search.press("Escape");
+  assert.equal(await toggle.evaluate((el) => el === document.activeElement), true);
+  assert.equal(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+  if (shots) await page.screenshot({ path: path.join(shots, "ask-mobile-dark.png") });
+  const options = page.getByRole("button", { name: "Request options" });
+  await options.click();
+  const bounds = await page.getByRole("dialog", { name: "Request options" }).boundingBox();
+  assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390);
+  assert.deepEqual(errors, []);
+});
+
+test("the Chinese workspace handles long session names and an empty published service list", async (t) => {
+  const { page, errors } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    { locale: "zh", services: [] },
+  );
+  await page.getByText(zh.assistantChat.welcomeDetailWithoutMcp, { exact: true }).waitFor();
+  const title = page.locator(".history-title");
+  assert.equal(await title.evaluate((el) => el.scrollWidth > el.clientWidth), true);
+  if (shots) await page.screenshot({ path: path.join(shots, "ask-desktop-zh.png") });
+  const options = page.getByRole("button", { name: zh.assistantChat.requestOptions });
+  await options.click();
+  const emptyServices = page.getByRole("button", { name: new RegExp(zh.assistantChat.noServices) });
+  await emptyServices.waitFor();
+  assert.equal(await emptyServices.isDisabled(), true);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.locator("html.dark").waitFor();
+  await page.locator("#chat-history").waitFor({ state: "hidden" });
+  if (shots) await page.screenshot({ path: path.join(shots, "ask-mobile-zh.png") });
+  assert.deepEqual(errors, []);
+});
