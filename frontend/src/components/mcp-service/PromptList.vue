@@ -5,7 +5,7 @@ import { useRoute } from "vue-router";
 import { Plus, Search, Trash2 } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import { notifyError } from "~/api/http";
-import { updatePrompt, deletePrompt, type McpPromptVO } from "~/api/mcp-prompt";
+import { deletePrompt, setPromptEnabled, type McpPromptVO } from "~/api/mcp-prompt";
 import { useQueryState } from "~/composables/useWorkspaceRoute";
 import { confirm } from "~/composables/confirm";
 import { Button } from "~/components/ui/button";
@@ -52,12 +52,7 @@ async function handleToggle(prompt: McpPromptVO, enabled: boolean) {
   if (!props.editable || props.refreshing || pendingId.value) return;
   pendingId.value = prompt.id;
   try {
-    await updatePrompt(props.serviceId, prompt.id, {
-      name: prompt.name,
-      content: prompt.content,
-      enabled,
-      parameters: prompt.parameters,
-    });
+    await setPromptEnabled(props.serviceId, prompt.id, enabled);
     toast.success(t("common.saveSuccess"));
     emit("refresh");
   } catch (error) {

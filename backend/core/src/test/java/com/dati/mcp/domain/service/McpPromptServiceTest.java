@@ -3,6 +3,7 @@ package com.dati.mcp.domain.service;
 import com.dati.TestFixtures;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.JsonUtils;
 import com.dati.common.template.CompiledTemplate;
 import com.dati.common.template.TemplateParseException;
 import com.dati.common.template.TemplateParser;
@@ -253,6 +254,35 @@ class McpPromptServiceTest {
         verify(promptDAO).save(testPromptPO);
         assertThat(testPromptPO.getContent()).isEqualTo("plain text");
         assertThat(testPromptPO.getParameters()).isEqualTo("[]");
+    }
+
+    @Test
+    @DisplayName("Update Prompt - activation alone preserves the latest definition")
+    void updatePrompt_activationOnly_preservesLatestDefinition() {
+        String latestName = "reviewed_handoff";
+        String latestContent = "Summarize the latest {{shift}} handoff.";
+        String latestDescription = "Revised by another editor.";
+        String latestParameters = "[{\"name\":\"shift\",\"description\":\"Shift identifier\",\"required\":true}]";
+        testPromptPO.setName(latestName);
+        testPromptPO.setContent(latestContent);
+        testPromptPO.setDescription(latestDescription);
+        testPromptPO.setParameters(latestParameters);
+        when(promptDAO.findByServiceIdAndId(TestFixtures.TEST_MCP_SERVICE_ID, TestFixtures.TEST_MCP_PROMPT_ID))
+            .thenReturn(Optional.of(testPromptPO));
+
+        McpPrompt activation = new McpPrompt();
+        activation.setServiceId(TestFixtures.TEST_MCP_SERVICE_ID);
+        activation.setId(TestFixtures.TEST_MCP_PROMPT_ID);
+        // Assembler sets omitted parameters to null; [] would clear the saved definition.
+        activation.setParameters(null);
+        promptService.updatePrompt(activation, false);
+
+        verify(promptDAO).save(testPromptPO);
+        assertThat(testPromptPO.getEnabled()).isFalse();
+        assertThat(testPromptPO.getName()).isEqualTo(latestName);
+        assertThat(testPromptPO.getContent()).isEqualTo(latestContent);
+        assertThat(testPromptPO.getDescription()).isEqualTo(latestDescription);
+        assertThat(JsonUtils.parseJson(testPromptPO.getParameters())).isEqualTo(JsonUtils.parseJson(latestParameters));
     }
 
     @Test

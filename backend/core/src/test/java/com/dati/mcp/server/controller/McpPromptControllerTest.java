@@ -1,7 +1,6 @@
 package com.dati.mcp.server.controller;
 
 import com.dati.TestFixtures;
-import com.dati.mcp.domain.model.McpPrompt;
 import com.dati.mcp.domain.service.McpPromptService;
 import com.dati.mcp.server.assembler.McpPromptAssembler;
 import com.dati.mcp.server.pojo.McpPromptRequest;
@@ -20,8 +19,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -68,15 +69,20 @@ class McpPromptControllerTest {
             .andExpect(jsonPath("$.id").value(TestFixtures.TEST_MCP_PROMPT_ID));
     }
 
-    @Test @DisplayName("PUT /prompts/{id} - update")
+    @Test @DisplayName("PUT /prompts/{id} - accepts activation without template fields")
     void update() throws Exception {
-        when(promptAssembler.toModel(any(McpPromptRequest.class))).thenReturn(new McpPrompt());
-        doNothing().when(promptService).updatePrompt(any(), any());
+        when(promptAssembler.toModel(any(McpPromptRequest.class)))
+            .thenAnswer(call -> new McpPromptAssembler().toModel(call.getArgument(0)));
         mockMvc.perform(put("/v1/mcp-services/{id}/prompts/{pid}", TestFixtures.TEST_MCP_SERVICE_ID, TestFixtures.TEST_MCP_PROMPT_ID)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"enabled\":false}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(TestFixtures.TEST_MCP_PROMPT_ID));
+        verify(promptService).updatePrompt(argThat(prompt ->
+            TestFixtures.TEST_MCP_PROMPT_ID.equals(prompt.getId())
+                && TestFixtures.TEST_MCP_SERVICE_ID.equals(prompt.getServiceId())
+                && prompt.getName() == null && prompt.getDescription() == null
+                && prompt.getContent() == null && prompt.getParameters() == null), eq(false));
     }
 
     @Test @DisplayName("DELETE /prompts/{id} - delete")

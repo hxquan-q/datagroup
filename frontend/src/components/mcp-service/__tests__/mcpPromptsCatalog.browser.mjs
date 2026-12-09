@@ -68,8 +68,10 @@ async function open(
       if (allowEdit && method === "PUT" && url.pathname === api + "/prompts/" + fixture.id) {
         const body = request.postDataJSON();
         edits.push(body);
+        // Like the existing endpoint, apply only non-null draft fields present in the request.
+        const patch = Object.fromEntries(Object.entries(body).filter(([, value]) => value != null));
         entries = entries.map((entry) =>
-          entry.id === fixture.id ? { ...entry, enabled: body.enabled } : entry,
+          entry.id === fixture.id ? { ...entry, ...patch } : entry,
         );
         return interception.fulfill({ json: { id: fixture.id } });
       }
@@ -112,7 +114,18 @@ async function open(
     assert.deepEqual(errors, []);
     assert.deepEqual(refusals, []);
   });
-  return { page, i18n: lang === "zh" ? zh : en, state, edits };
+  return {
+    page,
+    i18n: lang === "zh" ? zh : en,
+    state,
+    edits,
+    applyAnotherEdit(next) {
+      entries = entries.map((entry) => (entry.id === next.id ? structuredClone(next) : entry));
+    },
+    savedPrompt() {
+      return structuredClone(entries.find((entry) => entry.id === fixture.id));
+    },
+  };
 }
 
 for (const [width, height, lang] of [
@@ -237,3 +250,40 @@ test("an editor can filter, navigate, cancel deletion and toggle the existing dr
   assert.equal(edits[0].enabled, false);
   assert.ok(state.reads >= 2);
 });
+
+for (const [width, height, lang] of [
+  [1440, 820, "en"],
+  [390, 700, "zh"],
+]) {
+  test(`prompt activation does not overwrite a later template edit on ${width}px`, async (t) => {
+    const { page, i18n, edits, state, applyAnotherEdit, savedPrompt } = await open(t, {
+      width,
+      height,
+      lang,
+      allowEdit: true,
+    });
+    const labels = i18n.mcpService.prompt;
+    const area = page.getByRole("region", { name: labels.title });
+    const toggle = area.getByRole("switch", {
+      name: labels.toggleNamed.replace("{name}", fixture.name),
+    });
+    await toggle.waitFor();
+    assert.equal(await toggle.getAttribute("aria-checked"), "true");
+
+    const latest = {
+      ...fixture,
+      name: "updated_handoff_summary",
+      description: "Updated by an editor while the catalog is already open.",
+      content: "Read the approved {{shift}} inspection handoff.",
+      parameters: [{ name: "shift", required: true }],
+    };
+    applyAnotherEdit(latest);
+
+    await toggle.press("Space");
+    await area.getByText(labels.disabled, { exact: true }).waitFor();
+    assert.deepEqual(edits, [{ enabled: false }]);
+    assert.deepEqual(savedPrompt(), { ...latest, enabled: false });
+    await area.getByRole("link", { name: latest.name, exact: true }).waitFor();
+    assert.ok(state.reads >= 2);
+  });
+}
