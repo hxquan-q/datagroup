@@ -4,17 +4,19 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { useEventBus } from "@vueuse/core";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { notifyError } from "~/api/http";
+import { normalizeError, notifyError } from "~/api/http";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import { runSubjectValidations } from "~/api/validation-case";
 import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
 import type { SectionNavGroup } from "~/components/common/SectionNav.vue";
+import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useRecordVisit } from "~/composables/useRecentVisits";
 import {
@@ -35,11 +37,15 @@ const queryClient = useQueryClient();
 const subjectId = computed(() => route.params.id);
 
 const detail = useSubjectDetail(subjectId);
-const counts = useSubjectCounts(subjectId);
-const validations = useSubjectValidations(subjectId);
-const { editable: validationEditable } = useSubjectEditAccess(subjectId);
-const services = useSubjectServices(subjectId);
-const subject = computed(() => detail.data.value);
+const inaccessible = computed(
+  () => detail.isError.value && [401, 403, 404].includes(normalizeError(detail.error.value).status),
+);
+const subject = computed(() => (inaccessible.value ? undefined : detail.data.value));
+const subjectReady = computed(() => Boolean(subject.value));
+const counts = useSubjectCounts(subjectId, subjectReady);
+const validations = useSubjectValidations(subjectId, subjectReady);
+const { editable: validationEditable } = useSubjectEditAccess(subjectId, subjectReady);
+const services = useSubjectServices(subjectId, subjectReady);
 useRecordVisit("subject", subjectId, () => subject.value?.name);
 
 const refresh = () =>
@@ -80,10 +86,24 @@ const sections = computed<SectionNavGroup[]>(() => [
   },
 ]);
 
+const listLocation = computed(() => workspaceListLocation("/subjects", route.query));
 const breadcrumbs = computed(() => [
-  { label: t("subject.title"), to: workspaceListLocation("/subjects", route.query) },
-  { label: subject.value?.name || subjectId.value },
+  { label: t("subject.title"), to: listLocation.value },
+  { label: subject.value?.name ?? t("subjectWorkspace.detail.title") },
 ]);
+const workspace = ref<HTMLElement>();
+
+async function retryDetail(event: MouseEvent) {
+  const trigger = event.currentTarget;
+  const fromKeyboard = event.detail === 0;
+  const id = subjectId.value;
+  const result = await detail.refetch();
+  if (!fromKeyboard || result.isError || subjectId.value !== id) return;
+  await nextTick();
+  if (document.activeElement === trigger || document.activeElement === document.body) {
+    workspace.value?.querySelector<HTMLElement>('h1[tabindex="-1"]')?.focus();
+  }
+}
 
 const validationSummary = computed(() =>
   validations.data.value
@@ -164,16 +184,17 @@ async function runValidations() {
 </script>
 
 <template>
-  <div v-loading="detail.isPending.value" class="workspace-page flex-1">
+  <div ref="workspace" class="workspace-page flex-1">
     <DetailPageShell
       :breadcrumbs="breadcrumbs"
-      :title="subject?.name || subjectId"
+      :title="subject?.name ?? t('subjectWorkspace.detail.title')"
       :description="subject?.description || undefined"
+      focusable-title
     >
-      <template #meta>
+      <template v-if="subject" #meta>
         <HeaderFacts :items="headerFacts" />
       </template>
-      <template v-if="validationEditable" #actions>
+      <template v-if="subject && validationEditable" #actions>
         <el-button
           type="primary"
           round
@@ -186,7 +207,48 @@ async function runValidations() {
       </template>
     </DetailPageShell>
 
-    <div class="section-layout">
+    <WorkSurface
+      v-if="!subject && !detail.isError.value"
+      as="div"
+      role="status"
+      :aria-label="t('subjectWorkspace.detail.loading')"
+    >
+      <Skeleton class="h-4 w-32 motion-reduce:animate-none" aria-hidden="true" />
+      <Skeleton class="h-4 w-full max-w-84 motion-reduce:animate-none" aria-hidden="true" />
+      <Skeleton class="h-4 w-2/3 max-w-56 motion-reduce:animate-none" aria-hidden="true" />
+    </WorkSurface>
+    <WorkSurface v-else-if="!subject" as="div">
+      <CollectionFeedback
+        kind="error"
+        announce
+        :title="
+          t(inaccessible ? 'subjectWorkspace.detail.unavailable' : 'subjectWorkspace.detail.failed')
+        "
+        :description="
+          t(
+            inaccessible
+              ? 'subjectWorkspace.detail.unavailableHint'
+              : 'subjectWorkspace.detail.failedHint',
+          )
+        "
+      >
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <Button
+            v-if="!inaccessible"
+            type="button"
+            variant="outline"
+            :disabled="detail.isFetching.value"
+            @click="retryDetail"
+          >
+            {{ t("subjectWorkspace.detail.retry") }}
+          </Button>
+          <Button as-child variant="ghost">
+            <RouterLink :to="listLocation">{{ t("subjectWorkspace.detail.back") }}</RouterLink>
+          </Button>
+        </div>
+      </CollectionFeedback>
+    </WorkSurface>
+    <div v-else class="section-layout">
       <SectionNav
         :groups="sections"
         :active="segment"

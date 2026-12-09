@@ -416,6 +416,17 @@ export default {
       release: "Release & settings",
     },
     sectionsLabel: "Subject sections",
+    detail: {
+      title: "Subject workspace",
+      loading: "Loading subject workspace",
+      unavailable: "Subject unavailable",
+      unavailableHint:
+        "This subject may have been removed or you may not have permission to view it.",
+      failed: "Couldn’t load the subject",
+      failedHint: "Retry to open the current section, or return to the subject list.",
+      retry: "Retry loading",
+      back: "Back to subjects",
+    },
     overview: {
       viewAll: "View all",
       validationEnabled: "Enabled cases",
