@@ -394,6 +394,7 @@ class ColumnServiceTest {
         existingGenre.setColumnType("VARCHAR");
         existingGenre.setCreatedBy("original-user");
         existingGenre.setExtractValueEnabled(true);
+        existingGenre.setUniqueKey(true);
 
         when(columnInfoDAO.findByTableId(TestFixtures.TEST_TABLE_ID))
             .thenReturn(List.of(existingGenre));
@@ -418,7 +419,8 @@ class ColumnServiceTest {
                 List<ColumnInfoPO> columns = (List<ColumnInfoPO>) list;
                 ColumnInfoPO savedCol = columns.getFirst();
                 return "existing_genre_id".equals(savedCol.getId())
-                    && "original-user".equals(savedCol.getCreatedBy());
+                    && "original-user".equals(savedCol.getCreatedBy())
+                    && !savedCol.isUniqueKey();
             }));
             verify(columnInfoDAO, never()).deleteByTableId(any());
         }

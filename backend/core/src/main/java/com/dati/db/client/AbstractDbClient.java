@@ -146,19 +146,19 @@ public abstract class AbstractDbClient implements DbClient {
     }
 
     private static Set<String> singleColumnUniqueIndexes(Connection connection, String catalog, String schema, String table) throws SQLException {
-        Map<String, Set<String>> columnsByIndex = new HashMap<>();
+        Map<String, List<String>> columnsByIndex = new HashMap<>();
         try (ResultSet rs = connection.getMetaData().getIndexInfo(catalog, schema, table, true, false)) {
             while (rs.next()) {
-                if (rs.getBoolean("NON_UNIQUE") || rs.getShort("TYPE") == java.sql.DatabaseMetaData.tableIndexStatistic) continue;
+                if (rs.getBoolean("NON_UNIQUE") || rs.getShort("TYPE") == java.sql.DatabaseMetaData.tableIndexStatistic
+                    || value(rs.getString("FILTER_CONDITION")) != null) continue;
                 String indexName = rs.getString("INDEX_NAME");
                 String columnName = rs.getString("COLUMN_NAME");
-                if (indexName == null || columnName == null) continue;
-                columnsByIndex.computeIfAbsent(indexName, ignored -> new HashSet<>()).add(columnName);
+                if (indexName != null) columnsByIndex.computeIfAbsent(indexName, ignored -> new ArrayList<>()).add(columnName);
             }
         }
         Set<String> result = new HashSet<>();
-        for (Set<String> columns : columnsByIndex.values()) {
-            if (columns.size() == 1) result.addAll(columns);
+        for (var columns : columnsByIndex.values()) {
+            if (columns.size() == 1 && columns.getFirst() != null) result.add(columns.getFirst());
         }
         return result;
     }
