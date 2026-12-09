@@ -73,7 +73,7 @@ public class InspectMetricExecutor implements ToolExecutor {
         }
         return new MetricInspection(detail, dimensions, parameters, joins.joinPaths(), joins.joinRejections(),
             grains, List.copyOf(filters), groupable, ctx.metricQueryAvailable() ? example(metric, grains, groupable) : null,
-            ctx.ontology().select(metric.subjectId()::equals, OntologyGraph.TOOL_LIMIT));
+            ctx.ontology().forMetric(metric.subjectId(), metric.metricId(), OntologyGraph.TOOL_LIMIT));
     }
 
     public static MetricInspection.MetricDetail describe(McpServiceSnapshot.MetricDraft metric) {

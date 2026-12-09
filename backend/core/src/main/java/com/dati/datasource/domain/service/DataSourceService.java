@@ -33,6 +33,7 @@ import java.sql.SQLException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -136,7 +137,7 @@ public class DataSourceService {
             throw new DatiException(ErrorCode.DS_PASSWORD_REQUIRED_FOR_UPDATE);
         }
         boolean connectionChanged = connectionIdentityChanged
-                || !newPassword.equals(current.getPassword());
+                || !Objects.equals(newPassword, current.getPassword());
 
         String schema = null;
         if (connectionChanged) {
