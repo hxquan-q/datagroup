@@ -324,6 +324,11 @@ public class ToolResultCache {
         if (data == null) {
             return false;
         }
+        if (type == McpToolType.QUERY_METRIC && data instanceof MetricExecution metric && metric.execution() != null) {
+            // A clock-dependent metric can change meaning while its request arguments remain the same.
+            var used = metric.execution().usedParameters();
+            if (used != null && (used.containsKey("_date") || used.containsKey("_now"))) return false;
+        }
         List<StatementResult> statements = statementsOf(data);
         if (statements == null) {
             return !SQL_TOOLS.contains(type) && type != McpToolType.QUERY_METRIC;
