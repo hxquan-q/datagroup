@@ -187,6 +187,27 @@ class McpMetricInputRecoveryTest {
         }
     }
 
+    @Test
+    void sdkResultDimensionsMatchColumnsForRepeatedGroupingAndHalfOpenDates() {
+        try (var client = connectMcp()) {
+            client.initialize();
+            Map<String, Object> dates = Map.of("start_time", "2026-05-07", "end_time", "2026-06-01");
+            var doubled = query(client, List.of("plant", "plant"), dates);
+            assertThat(doubled.isError()).isFalse();
+            var select = select(doubled);
+            assertThat(select.path("columns").toString()).isEqualTo("[\"plant\",\"metric_value\"]");
+            assertThat(select.path("rows").toString()).isEqualTo("[[\"NORTH\",1]]");
+
+            var result = JsonUtils.parseJson(JsonUtils.toJson(doubled.structuredContent()));
+            assertThat(result.path("dimensions").toString()).isEqualTo("[\"plant\"]");
+            assertThat(result.path("parameters").path("dimensions").toString()).isEqualTo("[\"plant\"]");
+
+            var canonical = query(client, List.of("plant"), dates);
+            assertThat(canonical.isError()).isFalse();
+            assertThat(select(canonical)).isEqualTo(select);
+        }
+    }
+
     private McpSyncClient connectMcp() {
         var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
             .endpoint("/" + CODE + "/mcp").openConnectionOnStartup(false)

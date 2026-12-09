@@ -172,10 +172,14 @@ final class StructuredMetricSqlBuilder {
         }
     }
 
+    static List<String> projectedDimensions(QueryMetricArgs query) {
+        return query.dimensions().stream().distinct().toList();
+    }
+
     static String build(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Integer rowLimit, boolean timestamp,
                         String timestampZone,
                         List<McpServiceSnapshot.TableRelationDraft> relations, Map<String, Object> arguments) {
-        List<String> requestedDimensions = query.dimensions();
+        List<String> selectedDimensions = projectedDimensions(query);
         String measureExpression = effectiveMeasure(metric);
         for (String expression : new String[]{metric.measureExpression(), metric.numeratorExpression(), metric.denominatorExpression()}) {
             if (expression != null && (expression.contains(";") || expression.contains("--")
@@ -186,7 +190,7 @@ final class StructuredMetricSqlBuilder {
         Map<String, MetricDimension> mappings = dimensionMappings(metric);
 
         Set<String> activeDimensionNames = new LinkedHashSet<>();
-        for (String dimension : requestedDimensions) {
+        for (String dimension : selectedDimensions) {
             MetricDimension mapping = mappings.get(dimension);
             if (mapping == null) {
                 throw new ToolExecuteException(ToolError.PARAM_INVALID,
@@ -227,7 +231,6 @@ final class StructuredMetricSqlBuilder {
             dimensionAliases.put(dimensionName, alias);
         }
 
-        List<String> selectedDimensions = requestedDimensions.stream().distinct().toList();
         List<String> projections = new ArrayList<>();
         List<String> groups = new ArrayList<>();
         if (query.timeGrain() != null) {
