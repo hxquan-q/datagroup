@@ -62,8 +62,10 @@ public class InspectMetricExecutor implements ToolExecutor {
         var filters = new LinkedHashSet<String>();
         if (detail.structured()) {
             mappings.keySet().stream().filter(name -> !rejectedDimensions.contains(name)).forEach(filters::add);
-            if (metric.timeField() != null && !metric.timeField().isBlank()) {
+            if (StructuredMetricSqlBuilder.hasImplicitTimeBound(metric, StructuredMetricSqlBuilder.START_TIME)) {
                 filters.add(StructuredMetricSqlBuilder.START_TIME);
+            }
+            if (StructuredMetricSqlBuilder.hasImplicitTimeBound(metric, StructuredMetricSqlBuilder.END_TIME)) {
                 filters.add(StructuredMetricSqlBuilder.END_TIME);
             }
         } else {
