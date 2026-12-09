@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -36,9 +37,15 @@ const props = defineProps<{
 const emit = defineEmits<{ refresh: [] }>();
 
 const { t } = useI18n();
+const route = useRoute();
 const relativeDay = useRelativeDay();
 const queryClient = useQueryClient();
 const servicePath = computed(() => `/mcp-services/${encodeURIComponent(props.serviceId)}`);
+// Keep the directory query on same-service links so its breadcrumb can restore the list.
+const serviceTabLink = (tab?: string) => ({
+  path: tab ? `${servicePath.value}/${tab}` : servicePath.value,
+  query: route.query,
+});
 
 // The gate reads subject drafts edited on other pages, so every visit re-checks without
 // showing the previous visit's result while the new check runs.
@@ -85,7 +92,7 @@ const hint = computed<{ tone: StatusTone; text: string }>(() => {
 
 const componentLabel = (component: string) => t(`mcpService.release.components.${component}`);
 const changeLink = (change: DraftChange) =>
-  change.tab && change.kind !== "deleted" ? `${servicePath.value}/${change.tab}` : undefined;
+  change.tab && change.kind !== "deleted" ? serviceTabLink(change.tab) : undefined;
 
 const releaseNote = ref("");
 const publishing = ref(false);
@@ -218,8 +225,8 @@ const lineText = (line: ReleaseIssueLine) =>
   line.message ?? t(`mcpService.release.codes.${line.code}`, { count: line.count });
 
 const lineLink = (line: ReleaseIssueLine) => {
-  if (line.code === "SCOPE_EMPTY") return `${servicePath.value}/scope`;
-  if (line.code === "WRITE_TOOLS_ENABLED") return `${servicePath.value}/tools`;
+  if (line.code === "SCOPE_EMPTY") return serviceTabLink("scope");
+  if (line.code === "WRITE_TOOLS_ENABLED") return serviceTabLink("tools");
   return line.subjectId ? subjectIssuePath(line.subjectId, line.code) : undefined;
 };
 
@@ -486,7 +493,7 @@ const statusTone = computed<StatusTone>(() =>
           </dd>
         </div>
       </dl>
-      <RouterLink :to="servicePath" class="surface-link">
+      <RouterLink :to="serviceTabLink()" class="surface-link">
         {{ t("mcpService.release.clientConfig") }}
         <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
       </RouterLink>
