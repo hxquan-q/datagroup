@@ -25,6 +25,8 @@ import com.dati.semantic.repository.dao.ValidationCaseDAO;
 import com.dati.semantic.repository.mapper.MetricMapper;
 import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectPO;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -40,6 +42,8 @@ import java.util.regex.Pattern;
 public class MetricService {
 
     private static final Pattern CODE_PATTERN = Pattern.compile("^[a-z][a-z0-9_]{0,127}$");
+    private static final Pattern SUBJECT_CODE_CONSTRAINT = Pattern.compile(
+        "(?:[^.]+\\.)*uk_metric_subject_code(?:_index_\\d+)?", Pattern.CASE_INSENSITIVE);
 
     private final MetricDAO metricDAO;
     private final SubjectDAO subjectDAO;
@@ -79,7 +83,15 @@ public class MetricService {
         metric.setSubjectId(subjectId);
         metric.setDataSourceId(subject.getDatasourceId());
         metric.setRevision(1);
-        MetricPO saved = metricDAO.saveAndFlush(MetricMapper.toPO(metric));
+        MetricPO saved;
+        try {
+            saved = metricDAO.saveAndFlush(MetricMapper.toPO(metric));
+        } catch (DataIntegrityViolationException error) {
+            if (isDuplicateSubjectCode(error)) {
+                throw new DatiException(ErrorCode.SM_METRIC_CODE_EXISTS, metric.getCode());
+            }
+            throw error;
+        }
         indexMetric(saved);
         return MetricMapper.toMetric(saved);
     }
@@ -143,6 +155,17 @@ public class MetricService {
         metricDAO.delete(po);
         metricDAO.flush();
         afterMetricCommit(() -> search.deleteById("metric:" + id));
+    }
+
+    private static boolean isDuplicateSubjectCode(DataIntegrityViolationException error) {
+        for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation
+                && violation.getConstraintName() != null
+                && SUBJECT_CODE_CONSTRAINT.matcher(violation.getConstraintName()).matches()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void indexMetric(MetricPO metric) {
