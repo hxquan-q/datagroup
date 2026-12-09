@@ -382,7 +382,7 @@ if (!baseline) {
     await failed.page.getByRole("heading", { name: en.mcpService.directory.loadFailed }).waitFor();
     await failed.page.getByRole("button", { name: en.mcpService.directory.retry }).click();
     await failed.primaryLink().waitFor();
-    await failed.page.getByRole("button", { name: en.common.viewCards }).click();
+    await failed.page.getByRole("radio", { name: en.common.viewCards }).click();
     const card = failed.page.getByRole("article").filter({ has: failed.primaryLink() });
     await card.getByText("29", { exact: true }).waitFor();
     const trend = card.getByRole("button", { name: new RegExp(primary.name) });
@@ -512,7 +512,7 @@ if (!baseline) {
       assert.equal(await nameLink(longNorth).count(), 0);
       if (!process.env.MCP_DIRECTORY_SHORT_BEFORE) {
         await page
-          .getByRole("button", { name: labels.common.viewCards, exact: true })
+          .getByRole("radio", { name: labels.common.viewCards, exact: true })
           .press("Enter");
         const card = page.getByRole("article").filter({ has: nameLink(longSouth) });
         await card.waitFor();

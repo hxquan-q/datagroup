@@ -1,89 +1,60 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
 import { LayoutGrid, Table2 } from "@lucide/vue";
+import { RadioGroupItem, RadioGroupRoot } from "reka-ui";
+import { Button } from "~/components/ui/button";
 
-defineProps<{
-  modelValue: "table" | "cards";
-}>();
-
-const emit = defineEmits<{
-  "update:modelValue": [value: "table" | "cards"];
-}>();
-
+const mode = defineModel<"table" | "cards">({ required: true });
 const { t } = useI18n();
+const options = [
+  { value: "table", label: "common.viewTable", icon: Table2 },
+  { value: "cards", label: "common.viewCards", icon: LayoutGrid },
+] as const;
 </script>
 
 <template>
-  <div class="view-toggle" role="group" :aria-label="t('common.viewToggle')">
-    <button
-      type="button"
-      class="view-toggle-btn"
-      :class="{ active: modelValue === 'table' }"
-      :aria-label="t('common.viewTable')"
-      :aria-pressed="modelValue === 'table'"
-      :title="t('common.viewTable')"
-      @click="emit('update:modelValue', 'table')"
-    >
-      <Table2 :size="16" />
-    </button>
-    <button
-      type="button"
-      class="view-toggle-btn"
-      :class="{ active: modelValue === 'cards' }"
-      :aria-label="t('common.viewCards')"
-      :aria-pressed="modelValue === 'cards'"
-      :title="t('common.viewCards')"
-      @click="emit('update:modelValue', 'cards')"
-    >
-      <LayoutGrid :size="16" />
-    </button>
-  </div>
+  <RadioGroupRoot
+    v-model="mode"
+    orientation="horizontal"
+    class="view-toggle"
+    :aria-label="t('common.viewToggle')"
+  >
+    <RadioGroupItem v-for="option in options" :key="option.value" as-child :value="option.value">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        class="view-toggle-btn"
+        :aria-label="t(option.label)"
+        :title="t(option.label)"
+        @keydown.enter.prevent="mode = option.value"
+      >
+        <component :is="option.icon" aria-hidden="true" />
+      </Button>
+    </RadioGroupItem>
+  </RadioGroupRoot>
 </template>
 
 <style scoped>
 .view-toggle {
   display: inline-flex;
+  align-items: center;
   gap: 2px;
   padding: 2px;
+  border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);
-  background: var(--surface-subtle);
+  background: var(--surface-default);
 }
 
-.view-toggle-btn {
-  display: inline-flex;
-  width: 30px;
-  height: 26px;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ink-secondary);
-  cursor: pointer;
-  transition:
-    background var(--xiaoai-motion),
-    box-shadow var(--xiaoai-motion),
-    color var(--xiaoai-motion);
-}
-
-.view-toggle-btn:hover {
-  color: var(--ink-primary);
-}
-
-.view-toggle-btn.active {
+.view-toggle-btn[data-state="checked"] {
   background: var(--brand-soft);
   color: var(--brand-link);
 }
 
-.view-toggle-btn:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 @media (width < 768px) {
   .view-toggle-btn {
-    width: 34px;
-    height: 32px;
+    width: var(--list-row-height);
+    height: var(--list-row-height);
   }
 }
 </style>

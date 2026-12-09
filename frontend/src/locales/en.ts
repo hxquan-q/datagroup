@@ -472,6 +472,7 @@ export default {
       jumpToDetail: "Jump to selected metric",
       backToList: "Back to metric list",
       moreActions: "More metric actions",
+      unconfiguredFields: "Unconfigured fields ({count})",
       unmappedDimension: "No explicit field mapping",
       joinDescription: "Inspect saved join paths and limitations for cross-table dimensions.",
       noReportedIssues: "No issues reported",

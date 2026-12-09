@@ -273,7 +273,7 @@ if (!baseline) {
     await page.getByText(messages.subject.directory.access.error, { exact: true }).waitFor();
     assert.equal(await page.getByRole("menuitem", { name: messages.common.delete }).count(), 0);
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: messages.common.viewCards }).click();
+    await page.getByRole("radio", { name: messages.common.viewCards }).click();
     await topic().waitFor();
     const card = page.getByRole("article").filter({ has: topic() });
     await card.waitFor();

@@ -187,9 +187,17 @@ for (const config of [{ vw: 1440 }, { vw: 1024, h: 768 }, { vw: 390, h: 844, mob
       await capture(page, "no-results-1440");
       await page.getByRole("button", { name: i18n.common.clearSearch, exact: true }).last().click();
       await link.waitFor();
-      const cards = page.getByRole("button", { name: i18n.common.viewCards });
-      await cards.click();
+      const views = page.getByRole("radiogroup", { name: i18n.common.viewToggle });
+      const cards = views.getByRole("radio", { name: i18n.common.viewCards });
+      const table = views.getByRole("radio", { name: i18n.common.viewTable });
+      assert.ok(await table.isChecked());
+      await table.focus();
+      await table.press("ArrowRight");
       await page.getByRole("heading", { name: factory.name }).waitFor();
+      assert.ok(await cards.isChecked());
+      await cards.press("ArrowLeft");
+      await link.waitFor();
+      assert.ok(await table.isChecked());
       assert.ok(calls.some(({ q, p }) => q === "nothing" && p === 1));
       assert.ok(calls.some(({ q, p }) => q === "" && p === 2));
     }

@@ -39,6 +39,12 @@ const second = {
   name: "Rework rate",
   code: "rework_rate",
   description: "Worked again.",
+  fact_schema: null,
+  fact_table_name: null,
+  time_field: null,
+  grain: null,
+  allowed_dimensions: [],
+  dimension_mappings: [],
 };
 const results = (data) => ({ data, total: data.length, total_pages: 1 });
 let browser;
@@ -417,3 +423,28 @@ for (const dims of [
     assert.equal(marks[1].roots[0].footerBottom, marks[2].roots[0].footerBottom);
   });
 }
+
+test("unconfigured metric fields expand on demand and stay scoped to the selection", async (t) => {
+  const { page, locale } = await fixture(t);
+  await page.getByRole("button", { name: /Rework rate/ }).click();
+  const detail = page.locator("[data-master-detail-pane='detail']");
+  await detail.getByRole("heading", { name: second.name }).waitFor();
+  const label = locale.subjectWorkspace.metrics.unconfiguredFields.replace("{count}", "4");
+  const trigger = detail.getByRole("button", { name: label, exact: true });
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  await trigger.press("Enter");
+  for (const field of [
+    locale.metric.factTable,
+    locale.metric.timeField,
+    locale.metric.grain,
+    locale.metric.allowedDimensions,
+  ]) {
+    await detail.getByText(field, { exact: true }).waitFor();
+  }
+  await trigger.press("Space");
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  await page.getByRole("button", { name: new RegExp(first.name) }).click();
+  await detail.getByRole("heading", { name: first.name }).waitFor();
+  assert.equal(await trigger.count(), 0);
+  await detail.getByText("mfg.units", { exact: true }).waitFor();
+});

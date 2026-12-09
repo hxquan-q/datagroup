@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ChevronDown } from "@lucide/vue";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { MetricVO } from "~/api/metric";
@@ -34,7 +36,7 @@ const mapping = computed<InfoListItem[]>(() => {
   const { fact_schema, fact_table_name, time_field, time_zone, grain } = props.metric;
   const factTable = [fact_schema, fact_table_name].filter(Boolean).join(".");
   const timeField = time_field ? [time_field, time_zone].filter(Boolean).join(" · ") : "";
-  const rows: InfoListItem[] = [
+  return [
     {
       key: "factTable",
       label: t("metric.factTable"),
@@ -49,10 +51,15 @@ const mapping = computed<InfoListItem[]>(() => {
     },
     { key: "grain", label: t("metric.grain"), value: grain },
   ];
-  return rows.filter((row) => row.value != null && row.value !== "");
 });
 
+const configuredMapping = computed(() => mapping.value.filter((row) => row.value));
 const dimensions = computed(() => metricDimensionRows(props.metric));
+const missingLabels = computed(() => {
+  const labels = mapping.value.filter((row) => !row.value).map((row) => row.label);
+  if (!dimensions.value.length) labels.push(t("metric.allowedDimensions"));
+  return labels;
+});
 </script>
 
 <template>
@@ -65,9 +72,9 @@ const dimensions = computed(() => metricDimensionRows(props.metric));
       </p>
     </div>
 
-    <div v-if="mapping.length" class="definition-section">
+    <div v-if="configuredMapping.length" class="definition-section">
       <h3>{{ t("subjectWorkspace.metrics.mapping") }}</h3>
-      <InfoList layout="inline" :items="mapping" />
+      <InfoList layout="inline" :items="configuredMapping" />
     </div>
 
     <div class="definition-section">
@@ -81,10 +88,10 @@ const dimensions = computed(() => metricDimensionRows(props.metric));
       <p v-else class="definition-text is-muted">—</p>
     </div>
 
-    <div class="definition-columns">
-      <div class="definition-section">
+    <div v-if="dimensions.length || metric.aliases?.length" class="definition-columns">
+      <div v-if="dimensions.length" class="definition-section">
         <h3>{{ t("metric.allowedDimensions") }}</h3>
-        <dl v-if="dimensions.length" class="dimension-list">
+        <dl class="dimension-list">
           <div v-for="item in dimensions" :key="item.name" class="dimension-row">
             <dt>{{ item.name }}</dt>
             <dd>
@@ -94,11 +101,10 @@ const dimensions = computed(() => metricDimensionRows(props.metric));
             </dd>
           </div>
         </dl>
-        <p v-else class="definition-text is-muted">—</p>
       </div>
-      <div class="definition-section">
+      <div v-if="metric.aliases?.length" class="definition-section">
         <h3>{{ t("common.aliases") }}</h3>
-        <div v-if="metric.aliases?.length" class="chip-row">
+        <div class="chip-row">
           <el-tag
             v-for="alias in metric.aliases"
             :key="alias"
@@ -109,9 +115,19 @@ const dimensions = computed(() => metricDimensionRows(props.metric));
             {{ alias }}
           </el-tag>
         </div>
-        <p v-else class="definition-text is-muted">—</p>
       </div>
     </div>
+    <Collapsible v-if="missingLabels.length" class="missing-fields">
+      <CollapsibleTrigger class="missing-trigger">
+        <ChevronDown aria-hidden="true" :size="15" />
+        {{ t("subjectWorkspace.metrics.unconfiguredFields", { count: missingLabels.length }) }}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul class="missing-labels">
+          <li v-for="label in missingLabels" :key="label">{{ label }}</li>
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   </div>
 </template>
 
@@ -214,5 +230,31 @@ const dimensions = computed(() => metricDimensionRows(props.metric));
 }
 .dimension-row code {
   font-family: var(--font-mono);
+}
+
+.missing-fields {
+  border-block-start: 1px solid var(--stroke-default);
+}
+.missing-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--list-row-height);
+  color: var(--brand-link);
+  cursor: pointer;
+}
+.missing-trigger[data-state="closed"] svg {
+  transform: rotate(-90deg);
+}
+.missing-trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.missing-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-inline-start: 21px;
+  color: var(--ink-secondary);
 }
 </style>
