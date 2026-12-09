@@ -112,6 +112,7 @@ public class McpServicePublishService {
         var candidate = buildCurrentSnapshotContent(servicePO, scopes);
         lockCurrentVersion(servicePO);
         requireNoBlockers(publishGate.inspectFrozenPermissionBindings(candidate));
+        requireNoBlockers(publishGate.inspectFrozenValidationEvidence(subjectIds, candidate));
         return doPublish(servicePO, releaseNote, candidate);
     }
 
