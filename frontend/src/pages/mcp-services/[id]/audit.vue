@@ -74,7 +74,7 @@ function channelLabel(channel?: string) {
   return te(key) ? t(key) : channel;
 }
 const lastTotal = ref(0);
-watch([tool, status, time, serviceId], () => {
+watch([tool, status, from, to, serviceId], () => {
   lastTotal.value = 0;
   page.value = 1;
 });
