@@ -6,6 +6,7 @@ import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.model.param.SearchSemanticsArgs;
 import com.dati.mcp.server.pojo.SemanticCatalog;
 import com.dati.semantic.domain.model.MetricParameter;
+import com.dati.semantic.domain.model.OntologyGraph;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.ArrayList;
 
 import com.dati.mcp.domain.model.McpServiceSnapshot.TableRelationDraft;
 import com.dati.datasource.domain.service.TableMetadataService;
@@ -58,6 +60,26 @@ class SearchSemanticsExecutorTest {
             "Quality daily first pass yield", List.of("FPY", "质量合格率"), "owner",
             "day", "FDate", "Asia/Shanghai", List.of("workshop"),
             "SELECT 1", List.of(new com.dati.semantic.domain.model.MetricParameter("start", "String", true, null, null)), 30, 1000, 1);
+    }
+
+    @Test
+    void findsAnExactConceptSynonymAcrossSubjectsBeforeTheGraphLimit() {
+        var nodes = new ArrayList<OntologyGraph.Node>();
+        for (int i = 0; i < OntologyGraph.TOOL_LIMIT; i++) {
+            nodes.add(new OntologyGraph.Node("subject-1", "id-" + i, "c" + i, "FPY report " + i, null,
+                List.of(), "t", "id", null));
+        }
+        var target = new OntologyGraph.Node("subject-2", "yield", "first_pass_yield", "First pass yield", null,
+            List.of("FPY"), "t2", "id", null);
+        nodes.add(target);
+        var ctx = new ToolExecutionContext("svc", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(List.of(" fPy ")), List.of(), List.of(metric()), List.of(), null,
+            new OntologyGraph(nodes, List.of(), List.of()));
+
+        var result = (SemanticCatalog) executor.execute(ctx);
+        assertThat(result.metrics()).hasSize(1);
+        assertThat(result.ontology().concepts()).hasSize(OntologyGraph.TOOL_LIMIT);
+        assertThat(result.ontology().concepts().getFirst()).isEqualTo(target);
     }
 
     @Test

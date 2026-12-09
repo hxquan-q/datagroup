@@ -33,7 +33,7 @@ const values = computed(() =>
       }),
   ),
 );
-const result = ref("");
+const result = ref<string | null>(null);
 const loading = ref(false);
 let activePreview: AbortController | undefined;
 
@@ -41,7 +41,7 @@ function clearPreview() {
   activePreview?.abort();
   activePreview = undefined;
   loading.value = false;
-  result.value = "";
+  result.value = null;
 }
 
 watch([values, () => props.template, () => props.mode], clearPreview, { flush: "sync" });
@@ -145,19 +145,24 @@ const resultRef = ref<HTMLElement>();
         </el-form>
 
         <!-- Rendered result -->
-        <div v-if="result" ref="resultRef" aria-live="polite">
+        <div v-if="result !== null" ref="resultRef" aria-live="polite">
           <div class="mb-1.5 flex items-center justify-between gap-3">
             <span class="text-xs text-[var(--ep-text-color-secondary)]">
               {{ t("mcpService.tool.previewTextResult") }}
             </span>
             <CopyButton
+              v-if="result"
               :text="result"
               :label="t('common.copyNamed', { name: t('mcpService.tool.previewTextResult') })"
             />
           </div>
           <pre
+            v-if="result"
             class="m-0 max-h-60 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-[var(--radius-control)] border border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-lighter)] px-4 py-3 font-mono text-xs leading-relaxed text-[var(--ep-text-color-regular)]"
             >{{ result }}</pre>
+          <p v-else class="text-sm text-muted-foreground">
+            {{ t("mcpService.tool.previewEmptyResult") }}
+          </p>
         </div>
       </div>
     </div>

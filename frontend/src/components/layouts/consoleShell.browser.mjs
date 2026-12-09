@@ -291,13 +291,21 @@ for (const mobile of [false, true]) {
       (await submit.boundingBox()).y + (await submit.boundingBox()).height <= viewport.height,
     );
     await submit.click();
-    assert.equal(await account.evaluate((el) => document.activeElement === el), true);
+    await page.waitForFunction(
+      (el) => document.activeElement === el,
+      await account.elementHandle(),
+    );
     assert.equal(await account.getAttribute("aria-invalid"), "true");
-    assert.ok(await account.getAttribute("aria-describedby"));
+    assert.equal(
+      await account.evaluate(
+        (el) => document.getElementById(el.getAttribute("aria-describedby"))?.textContent,
+      ),
+      i18n.common.required.replace("{name}", i18n.common.username),
+    );
     assert.equal(attempts, 0);
     await account.fill("fixture-user");
     await account.press("Enter");
-    assert.equal(await secret.evaluate((el) => document.activeElement === el), true);
+    await page.waitForFunction((el) => document.activeElement === el, await secret.elementHandle());
     await secret.fill("fixture-input");
     await secret.press("Enter");
     await page.getByRole("alert").filter({ hasText: "Fixture sign-in rejected" }).waitFor();

@@ -2208,6 +2208,7 @@ export default {
       previewRun: "Render",
       previewParamPlaceholder: "Enter a test value...",
       previewEmptyValues: "Please enter at least one test value",
+      previewEmptyResult: "The rendered result is empty.",
       previewTextResult: "Result",
       deleteConfirm: "Deleting will prevent agents from calling this tool. Confirm?",
       readOnlyPreset: "Read-only preset",
