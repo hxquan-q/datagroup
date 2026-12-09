@@ -4,7 +4,7 @@ import { useMediaQuery } from "@vueuse/core";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { get } from "~/api/http";
+import { get, normalizeError } from "~/api/http";
 import type { components } from "~/api/openapi.types";
 import { formatDateTime } from "~/composables/datetime";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
@@ -73,10 +73,12 @@ function channelLabel(channel?: string) {
   const key = `mcpService.audit.channels.${channel}`;
   return te(key) ? t(key) : channel;
 }
+const lastTotal = ref(0);
 watch([tool, status, time, serviceId], () => {
+  lastTotal.value = 0;
   page.value = 1;
 });
-const { data, isPending, isFetching, isError, refetch } = useQuery<
+const { data, isPending, isFetching, isError, error, refetch } = useQuery<
   AuditPage,
   Error,
   AuditPage,
@@ -108,6 +110,21 @@ const { data, isPending, isFetching, isError, refetch } = useQuery<
       signal,
     ),
 });
+watch(
+  [data, error],
+  ([result, failure]) => {
+    if (failure) {
+      const { status, kind } = normalizeError(failure);
+      if (status < 500 && kind !== "network" && kind !== "timeout") lastTotal.value = 0;
+    } else if (result) {
+      lastTotal.value = result.total ?? 0;
+    }
+  },
+  { immediate: true },
+);
+const paginationTotal = computed(() =>
+  isError.value || !data.value ? (page.value > 1 ? lastTotal.value : 0) : (data.value.total ?? 0),
+);
 function retry() {
   panel.value?.focus({ preventScroll: true });
   void refetch();
@@ -124,12 +141,12 @@ function retry() {
     </template>
     <DataTableShell
       :loading="isFetching && !isPending && !isError"
-      :total="isError ? 0 : (data?.total ?? 0)"
+      :total="paginationTotal"
       :page="page"
       :page-sizes="[10]"
       :viewport-label="t('mcpService.audit.recordsLabel')"
       :viewport-key="viewportKey"
-      catalog
+      :catalog="!isError"
       @page-change="page = $event"
     >
       <template #toolbar>
