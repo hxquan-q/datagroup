@@ -11,6 +11,7 @@ const origin = new URL(process.env.MCP_RELEASE_ORIGIN || "http://127.0.0.1:5173"
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
 const beforeChanges = Boolean(process.env.MCP_RELEASE_BEFORE);
 const scaleBefore = Boolean(process.env.MCP_RELEASE_SCALE_BEFORE);
+const coverageBefore = Boolean(process.env.MCP_RELEASE_COVERAGE_BEFORE);
 const shots = process.env.MCP_RELEASE_SHOTS;
 let browser;
 const service = {
@@ -766,5 +767,109 @@ if (!scaleBefore) {
     assert.equal(f.scopeReadPaths.length, 4);
     assert.equal(await f.page.locator("#mcp-release-preflight").count(), 0);
     assert.deepEqual(f.writes, []);
+  });
+}
+
+for (const mobile of [false, true]) {
+  test(`large-scope coverage keeps exact evidence and keyboard return at ${mobile ? 390 : 1440}px`, async (t) => {
+    const f = await fixture(t, {
+      mobile,
+      viewer: true,
+      typed: true,
+      extraSubjects: 12,
+      scopeDelay: 90,
+    });
+    const { page, locale } = f;
+    const copy = locale.mcpService.release.workbench;
+    await f.open("?mcp_q=wide+scope&mcp_release_subject=returns");
+    const target = page.getByRole("link", {
+      name: copy.subjectCase.replace("{name}", checkCase.name),
+      exact: true,
+    });
+    await target.waitFor();
+    const coverage = copy.subjectCoverage.replace("{available}", "14").replace("{total}", "14");
+    const label = `large-${coverageBefore ? "before" : "after"}-${mobile ? 390 : 1440}`;
+    if (coverageBefore) {
+      assert.equal(await page.getByText(coverage, { exact: true }).count(), 0);
+      await capture(page, label);
+      return;
+    }
+    await page.getByText(coverage, { exact: true }).waitFor();
+    assert.equal(f.scopeReadPaths.length, 14);
+    assert.equal(f.getPeakScopeReads(), 4);
+    await target.press("Enter");
+    const evidence = page.getByRole("dialog", { name: checkCase.name, exact: true });
+    await evidence.getByText(checkCase.last_message, { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("case_selected"), checkCase.id);
+    await evidence.getByRole("link", { name: copy.backToService, exact: true }).press("Enter");
+    const chosen = page.getByRole("button", { name: new RegExp(returns.name) });
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("data-release-selected") === "true",
+    );
+    await page.getByText(coverage, { exact: true }).waitFor();
+    assert.equal(await chosen.evaluate((el) => el === document.activeElement), true);
+    assert.equal(new URL(page.url()).searchParams.get("mcp_q"), "wide scope");
+    assert.equal(f.scopeReadPaths.length, 28);
+    assert.equal(f.getPeakScopeReads(), 4);
+    await capture(page, label);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      true,
+    );
+    assert.deepEqual(f.writes, []);
+  });
+
+  test(`targeted partial retry at ${mobile ? 390 : 1440}px preserves the active healthy evidence and only refetches one subject`, async (t) => {
+    const f = await fixture(t, {
+      mobile,
+      typed: true,
+      viewer: true,
+      denied: true,
+      extraSubjects: 12,
+      scopeDelay: 230,
+    });
+    const { page, locale } = f;
+    const copy = locale.mcpService.release.workbench;
+    await f.open("?mcp_release_subject=assembly");
+    const healthy = page.getByRole("link", {
+      name: copy.subjectCase.replace("{name}", checkCase.name),
+      exact: true,
+    });
+    await healthy.waitFor();
+    assert.equal(f.scopeReadPaths.length, 14);
+    await page
+      .getByText(copy.subjectCoverage.replace("{available}", "13").replace("{total}", "14"), {
+        exact: true,
+      })
+      .waitFor();
+    const linkNode = await healthy.elementHandle();
+    const oldServiceReads = f.reads.filter(
+      ([, url]) => url === "/v1/mcp-services/multi/data-scope",
+    ).length;
+    f.allowChecks();
+    await page
+      .getByRole("button", { name: copy.retryFailed.replace("{count}", "1"), exact: true })
+      .press("Enter");
+    await healthy.focus();
+    await page
+      .getByText(copy.subjectCoverage.replace("{available}", "14").replace("{total}", "14"), {
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(
+      await linkNode.evaluate((el) => el.isConnected && document.activeElement === el),
+      true,
+    );
+    assert.equal(new URL(page.url()).searchParams.get("mcp_release_subject"), "assembly");
+    assert.deepEqual(f.scopeReadPaths.slice(14), ["/v1/subjects/returns/publish-check"]);
+    assert.equal(
+      f.reads.filter(([, url]) => url === "/v1/mcp-services/multi/data-scope").length,
+      oldServiceReads,
+    );
+    assert.deepEqual(f.writes, []);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      true,
+    );
   });
 }

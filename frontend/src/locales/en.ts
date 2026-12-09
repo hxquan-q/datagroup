@@ -1679,6 +1679,7 @@ export default {
     },
     release: {
       workbench: {
+        subjectCoverage: "{available} of {total} subject reports available in this preflight.",
         subjectReads: "Subject reports: {done} of {total} reads finished.",
         retryFailed: "Retry failed subjects ({count})",
         retryingFailed: "Retrying failed subjects…",
