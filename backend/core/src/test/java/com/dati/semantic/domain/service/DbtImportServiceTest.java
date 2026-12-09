@@ -6,6 +6,7 @@ import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.Metric;
+import com.dati.semantic.domain.model.MetricParameter;
 import com.dati.semantic.domain.model.TableRelation;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
@@ -138,6 +139,31 @@ class DbtImportServiceTest {
         assertThat(patch.getValue().getFirstPassDedup()).isNotNull();
         assertThat(patch.getValue().getFirstPassDedup().isEmpty()).isTrue();
         verifyNoInteractions(relationService);
+    }
+
+    @Test
+    void parameterizedMetricConflictRejectsTheEntireSelectedBatchBeforeAnyWrites() {
+        var existing = new MetricPO();
+        existing.setId("existing");
+        existing.setCode("sales_total");
+        existing.setName("Sales Total");
+        existing.setRevision(2);
+        var parameter = new MetricParameter();
+        parameter.setName("customer_group");
+        parameter.setRequired(true);
+        existing.setParameters(List.of(parameter));
+        when(metrics.findBySubjectId("sub")).thenReturn(List.of(existing));
+
+        var preview = service.preview("sub", YAML);
+        assertThat(preview.items()).filteredOn(item -> item.id().equals("metric:sales_total")).singleElement()
+            .satisfies(item -> {
+                assertThat(item.status()).isEqualTo(DbtImportService.Status.CONFLICT);
+                assertThat(item.issues()).extracting(DbtImportService.Issue::code)
+                    .containsExactly("EXISTING_PARAMETERIZED_METRIC");
+            });
+        assertThatThrownBy(() -> service.apply("sub", YAML, preview.token(), List.of("metric:orders_count", "metric:sales_total")))
+            .isInstanceOf(DatiException.class).hasMessageContaining("DBT_INVALID_SELECTION");
+        verifyNoInteractions(metricService, relationService);
     }
 
     @ParameterizedTest

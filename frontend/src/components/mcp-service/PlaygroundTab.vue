@@ -65,12 +65,26 @@ interface ChatTurn {
 const turns = ref<ChatTurn[]>([]);
 const models = ref<AssistantCapabilities["models"]>([]);
 const sessions = ref<PlaygroundSessionVO[]>([]);
-const activeSessionId = ref("");
 const historyOpen = ref(false);
+const restoring = ref(false);
+
+interface SessionWorkspace {
+  id?: string;
+  pendingSave: Promise<void>;
+}
+
+const createWorkspace = (id?: string): SessionWorkspace => ({ id, pendingSave: Promise.resolve() });
+const knownWorkspaces = new Map<string, SessionWorkspace>();
+let workspace = createWorkspace();
+let restoreController: AbortController | undefined;
+let listRevision = 0;
+let disposed = false;
 
 async function refreshSessions() {
+  const revision = ++listRevision;
   try {
-    sessions.value = await listPlaygroundSessions(props.serviceId);
+    const items = await listPlaygroundSessions(props.serviceId);
+    if (!disposed && revision === listRevision) sessions.value = items;
   } catch {
     /* history unavailable */
   }
@@ -85,49 +99,72 @@ interface StoredTurn {
   stats?: { tools: number; seconds: number };
 }
 
-async function persistSession() {
-  try {
-    const transcript: StoredTurn[] = turns.value.map((turn) => ({
-      role: turn.role,
-      content: turn.content,
-      reasoning: turn.reasoning,
-      toolCalls: turn.toolCalls,
-      stats: turn.stats,
-    }));
-    const firstUser = turns.value.find((turn) => turn.role === "user");
-    const title = (firstUser?.content ?? "chat").slice(0, 60);
-    const resp = await savePlaygroundSession(
-      props.serviceId,
-      title,
-      JSON.stringify(transcript),
-      activeSessionId.value || undefined,
-    );
-    activeSessionId.value = resp.id;
-    refreshSessions();
-  } catch {
-    /* persistence is best-effort */
-  }
+function persistSession() {
+  const owner = workspace;
+  const transcript: StoredTurn[] = turns.value.map((turn) => ({
+    role: turn.role,
+    content: turn.content,
+    reasoning: turn.reasoning,
+    toolCalls: turn.toolCalls,
+    stats: turn.stats,
+  }));
+  const title = (turns.value.find((turn) => turn.role === "user")?.content ?? "chat").slice(0, 60);
+  const snapshot = JSON.stringify(transcript);
+
+  // Each visible conversation keeps its own series of writes, including the first id allocation.
+  owner.pendingSave = owner.pendingSave
+    .then(async () => {
+      const saved = await savePlaygroundSession(props.serviceId, title, snapshot, owner.id);
+      owner.id = saved.id;
+      knownWorkspaces.set(saved.id, owner);
+      if (!disposed) void refreshSessions();
+    })
+    .catch(() => {
+      /* persistence is best-effort */
+    });
+}
+
+function cancelRestore() {
+  restoreController?.abort();
+  restoreController = undefined;
+  restoring.value = false;
 }
 
 async function handleRestore(sessionId: string) {
   if (sending.value) return;
+  restoreController?.abort();
+  const controller = new AbortController();
+  restoreController = controller;
+  restoring.value = true;
   try {
-    const detail = await getPlaygroundSession(props.serviceId, sessionId);
+    const existing = knownWorkspaces.get(sessionId);
+    await existing?.pendingSave;
+    if (controller.signal.aborted) return;
+    const detail = await getPlaygroundSession(props.serviceId, sessionId, controller.signal);
+    if (controller.signal.aborted) return;
+    if (detail.id !== sessionId) throw new Error("Unexpected playground session identity");
     const stored = JSON.parse(detail.transcript ?? "[]") as StoredTurn[];
-    turns.value = stored.map((turn) => ({ ...turn, id: nextTurnId++ }));
-    activeSessionId.value = sessionId;
+    const restored = stored.map((turn) => ({ ...turn, id: nextTurnId++ }));
+    workspace = existing ?? createWorkspace(sessionId);
+    knownWorkspaces.set(sessionId, workspace);
+    turns.value = restored;
     historyOpen.value = false;
   } catch (error) {
-    notifyError(error, t("playground.sendFailed"));
+    if (!controller.signal.aborted) notifyError(error, t("playground.sendFailed"));
+  } finally {
+    if (restoreController === controller) cancelRestore();
   }
 }
 
 async function handleDeleteSession(sessionId: string, event: Event) {
   event.stopPropagation();
+  if (sending.value || restoring.value) return;
   try {
+    await knownWorkspaces.get(sessionId)?.pendingSave;
     await deletePlaygroundSession(props.serviceId, sessionId);
-    if (activeSessionId.value === sessionId) activeSessionId.value = "";
-    refreshSessions();
+    knownWorkspaces.delete(sessionId);
+    if (workspace.id === sessionId) workspace = createWorkspace();
+    void refreshSessions();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   }
@@ -161,7 +198,7 @@ let activeAbort: AbortController | null = null;
 
 async function handleSend(text?: string) {
   const message = (text ?? input.value).trim();
-  if (!message || sending.value) return;
+  if (!message || sending.value || restoring.value) return;
   input.value = "";
   composerRevision.value++;
   sending.value = true;
@@ -247,11 +284,17 @@ function handleStop() {
   activeAbort?.abort();
 }
 
-onBeforeUnmount(handleStop);
+onBeforeUnmount(() => {
+  disposed = true;
+  handleStop();
+  cancelRestore();
+});
 
 function handleReset() {
+  if (sending.value) return;
+  cancelRestore();
   turns.value = [];
-  activeSessionId.value = "";
+  workspace = createWorkspace();
 }
 
 const copiedTurnId = ref(0);
@@ -268,7 +311,7 @@ async function handleCopy(turn: ChatTurn) {
 }
 
 function handleRetry(turnIdx: number) {
-  if (sending.value) return;
+  if (sending.value || restoring.value) return;
   // Resend the closest preceding user message, dropping everything after it.
   for (let i = turnIdx - 1; i >= 0; i--) {
     if (turns.value[i].role === "user") {
@@ -308,6 +351,7 @@ function handleRetry(turnIdx: number) {
               type="button"
               class="p-0.5 text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-color-danger)] cursor-pointer"
               :aria-label="t('playground.deleteSession')"
+              :disabled="sending || restoring"
               @click="handleDeleteSession(session.id, $event)"
             >
               <Trash2 :size="12" />
@@ -315,7 +359,12 @@ function handleRetry(turnIdx: number) {
           </div>
         </div>
       </el-popover>
-      <el-button link type="primary" :disabled="turns.length === 0" @click="handleReset">
+      <el-button
+        link
+        type="primary"
+        :disabled="sending || (turns.length === 0 && !restoring)"
+        @click="handleReset"
+      >
         <RotateCcw :size="13" class="mr-1" />{{ t("playground.reset") }}
       </el-button>
     </div>
@@ -429,7 +478,7 @@ function handleRetry(turnIdx: number) {
       <ConversationScrollButton />
     </Conversation>
 
-    <Suggestions v-if="!sending && !turns.length" class="px-1 py-1">
+    <Suggestions v-if="!sending && !restoring && !turns.length" class="px-1 py-1">
       <Suggestion
         v-for="key in ['suggestion1', 'suggestion2', 'suggestion3']"
         :key="key"
@@ -446,7 +495,7 @@ function handleRetry(turnIdx: number) {
     >
       <PromptInputBody>
         <PromptInputTextarea
-          :disabled="sending"
+          :disabled="sending || restoring"
           maxlength="4000"
           :placeholder="t('playground.placeholder')"
         />
@@ -494,7 +543,7 @@ function handleRetry(turnIdx: number) {
         >
           {{ t("playground.stop") }}
         </button>
-        <PromptInputSubmit v-else :status="'ready'" />
+        <PromptInputSubmit v-else :disabled="restoring" :status="'ready'" />
       </PromptInputFooter>
     </PromptInput>
   </div>

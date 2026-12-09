@@ -112,6 +112,7 @@ declare module 'vue' {
     MetadataUpdateResult: typeof import('./components/mcp-service/tool-test/results/MetadataUpdateResult.vue')['default']
     MetricCatalog: typeof import('./components/subject/MetricCatalog.vue')['default']
     MetricDefinition: typeof import('./components/subject/MetricDefinition.vue')['default']
+    MetricEditorMappings: typeof import('./components/subject/MetricEditorMappings.vue')['default']
     MetricEvidence: typeof import('./components/subject/MetricEvidence.vue')['default']
     MetricExecutionResult: typeof import('./components/mcp-service/tool-test/results/MetricExecutionResult.vue')['default']
     MetricInspectionResult: typeof import('./components/mcp-service/tool-test/results/MetricInspectionResult.vue')['default']

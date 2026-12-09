@@ -216,6 +216,10 @@ final class DbtImportPlanner {
         if (existing != null && existing.getPermissionDimension() != null && !existing.getPermissionDimension().isBlank()) {
             issues.add(issue("EXISTING_GOVERNED_METRIC", code, "A metric with a row-permission mapping must be updated manually."));
         }
+        if (existing != null && existing.getParameters() != null && !existing.getParameters().isEmpty()) {
+            issues.add(issue("EXISTING_PARAMETERIZED_METRIC", code,
+                "dbt cannot port local metric parameters automatically; update this metric manually."));
+        }
         String id = "metric:" + code;
         if (!issues.isEmpty() || target == null) return draft(id, Kind.METRIC, name, bindings, issues);
         if (existing != null) {

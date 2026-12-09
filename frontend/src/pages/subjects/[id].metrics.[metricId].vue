@@ -4,22 +4,30 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onScopeDispose, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
-import { ElMessage } from "element-plus";
-import type { FormInstance, FormRules } from "element-plus";
-import type { MetricParameter, MetricPayload, MetricVO } from "~/api/metric";
+import { toast } from "vue-sonner";
+import type { MetricDimension, MetricPayload, MetricVO } from "~/api/metric";
 import { createMetric, getMetric, updateMetric } from "~/api/metric";
 import { subjectKeys } from "~/api/query-keys";
 import { getSubject } from "~/api/subject";
-import { notifyError } from "~/api/http";
+import { normalizeError } from "~/api/http";
+import { resolveErrorMessage } from "~/api/error";
+import { Input } from "~/components/ui/input";
+import { Textarea } from "~/components/ui/textarea";
+import MetricEditorMappings from "~/components/subject/MetricEditorMappings.vue";
+import {
+  checkMetricEditor,
+  type EditorIssue,
+  type MetricEditorTab,
+} from "~/components/subject/metricEditorValidation";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import { useConcepts } from "~/components/subject/useConcepts";
 import { useDirtySnapshot, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
-type MetricForm = MetricPayload & { sql_template: string };
+type MetricForm = MetricPayload & { sql_template: string; dimension_mappings: MetricDimension[] };
 
 const { t } = useI18n();
 const route = useRoute("/subjects/[id].metrics.[metricId]");
@@ -45,31 +53,59 @@ const { data: concepts, isFetching: conceptsLoading } = useConcepts(
 
 const form = ref<MetricForm>(emptyForm());
 const parametersJson = ref("[]");
-const firstPassForm = ref<FormInstance>();
 const firstPass = ref({ json: "" });
-const firstPassRules: FormRules<{ json: string }> = {
-  json: [
-    {
-      trigger: "blur",
-      validator: (_rule, value: string, callback) => {
-        if (value.trim()) {
-          try {
-            const parsed = JSON.parse(value);
-            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-              callback();
-              return;
-            }
-          } catch {
-            // Invalid JSON is reported by the form item.
-          }
-          callback(new Error(t("metric.firstPassInvalid")));
-          return;
-        }
-        callback();
-      },
-    },
-  ],
-};
+const tab = ref<MetricEditorTab>("identity");
+const issue = ref<EditorIssue>();
+const submitError = ref("");
+const errorRegion = ref<HTMLElement>();
+const tabItems = computed(() => [
+  { key: "identity", label: t("metric.editor.identityTab") },
+  { key: "calculation", label: t("metric.editor.calculationTab") },
+  { key: "dimensions", label: t("metric.editor.dimensionsTab") },
+  { key: "execution", label: t("metric.editor.executionTab") },
+]);
+
+function setTab(value: string) {
+  const candidate = tabItems.value.find((item) => item.key === value);
+  if (candidate) tab.value = candidate.key as MetricEditorTab;
+}
+
+const issueText = computed(() => {
+  const problem = issue.value;
+  if (!problem) return "";
+  switch (problem.reason) {
+    case "required":
+      return t("common.required", {
+        name: problem.field === "code" ? t("metric.code") : t("common.name"),
+      });
+    case "definition":
+      return t("metric.definitionRequired");
+    case "mapping":
+      return t("metric.dimensionMappingRequired");
+    case "firstPass":
+      return t("metric.firstPassInvalid");
+    case "json":
+      return t("metric.parametersInvalid");
+    case "parameterFields":
+      return t("metric.parameterTypeRequired");
+    case "duplicate":
+      return t("metric.parameterDuplicate", { name: problem.name });
+    case "range":
+      return t("metric.editor.range", { max: problem.max });
+  }
+  return "";
+});
+const invalid = (field: EditorIssue["field"]) => issue.value?.field === field || undefined;
+const described = (field: EditorIssue["field"]) =>
+  invalid(field) ? "metric-editor-error" : undefined;
+const parameterCount = computed(() => {
+  try {
+    const parsed: unknown = JSON.parse(parametersJson.value.trim() || "[]");
+    return Array.isArray(parsed) ? parsed.length : null;
+  } catch {
+    return null;
+  }
+});
 const { dirty, markClean } = useDirtySnapshot(() => [
   form.value,
   parametersJson.value,
@@ -88,24 +124,16 @@ const breadcrumbs = computed(() => [
   { label: t("metric.title"), to: backTo.value },
   { label: title.value },
 ]);
-const mappingColumns = computed(() => [
-  { key: "name", label: t("metric.dimensionName") },
-  { key: "schema", label: t("metric.dimensionSchema") },
-  { key: "table", label: t("metric.dimensionTable") },
-  { key: "column", label: t("metric.dimensionColumn") },
-]);
 const reviewFacts = computed<InfoListItem[]>(() => [
-  { key: "code", label: t("metric.code"), value: form.value.code, mono: true },
-  { key: "name", label: t("common.name"), value: form.value.name },
+  { key: "code", label: t("metric.code"), value: form.value.code, mono: true, copyable: true },
   { key: "owner", label: t("metric.owner"), value: form.value.owner },
   { key: "grain", label: t("metric.grain"), value: form.value.grain },
   {
-    key: "allowed-dimensions",
+    key: "dims",
     label: t("metric.allowedDimensions"),
-    value: form.value.allowed_dimensions?.join(", "),
-    wrap: true,
+    value: form.value.allowed_dimensions?.length ?? 0,
   },
-  { key: "parameters", label: t("metric.parameters"), value: form.value.parameters?.length || 0 },
+  { key: "parameters", label: t("metric.parameters"), value: parameterCount.value },
 ]);
 
 function emptyForm(): MetricForm {
@@ -153,7 +181,10 @@ function fill(value: MetricVO | null) {
     time_field: value.time_field || "",
     time_zone: value.time_zone || "",
     allowed_dimensions: [...(value.allowed_dimensions || [])],
-    dimension_mappings: (value.dimension_mappings || []).map((item) => ({ ...item })),
+    dimension_mappings: (value.dimension_mappings || []).map(({ tableName, ...item }) => ({
+      ...item,
+      table_name: item.table_name ?? tableName,
+    })),
     measure_expression: value.measure_expression || "",
     numerator_expression: value.numerator_expression || "",
     denominator_expression: value.denominator_expression || "",
@@ -162,151 +193,113 @@ function fill(value: MetricVO | null) {
     fact_table_name: value.fact_table_name || "",
     sql_template: value.sql_template || "",
     parameters: value.parameters || [],
-    timeout: value.timeout || 30,
-    max_rows: value.max_rows || 1000,
+    timeout: value.timeout ?? 30,
+    max_rows: value.max_rows ?? 1000,
   };
   parametersJson.value = JSON.stringify(value.parameters || [], null, 2);
 }
 
+let activeLoad: AbortController | undefined;
+onScopeDispose(() => activeLoad?.abort());
+
 async function load() {
+  activeLoad?.abort();
+  const request = new AbortController();
+  activeLoad = request;
+  const subjectKey = subjectId.value;
+  const metricKey = metricId.value;
   loading.value = true;
   loadFailed.value = false;
+  submitError.value = "";
+  issue.value = undefined;
+  tab.value = "identity";
+  metric.value = null;
   try {
     const [subject, current] = await Promise.all([
-      getSubject(subjectId.value),
-      isEdit.value ? getMetric(metricId.value) : Promise.resolve(null),
+      getSubject(subjectKey, request.signal),
+      metricKey !== "new" ? getMetric(metricKey, request.signal) : Promise.resolve(null),
     ]);
+    if (request.signal.aborted) return;
     subjectName.value = subject.name;
+    if (current && (current.subject_id !== subjectKey || current.id !== metricKey)) {
+      loadFailed.value = true;
+      return;
+    }
     metric.value = current;
     fill(current);
     markClean();
   } catch {
-    loadFailed.value = true;
+    if (!request.signal.aborted) loadFailed.value = true;
   } finally {
-    loading.value = false;
+    if (activeLoad === request) loading.value = false;
   }
 }
 
 watch([subjectId, metricId], load, { immediate: true });
+watch(
+  [form, parametersJson, firstPass],
+  () => {
+    issue.value = undefined;
+    submitError.value = "";
+  },
+  { deep: true },
+);
 
-function validateBasic(): boolean {
-  if (!form.value.code?.trim() || !form.value.name?.trim()) {
-    ElMessage.warning(t("metric.basicRequired"));
-    return false;
-  }
-  return true;
-}
-
-function parseParameters(): MetricParameter[] | null {
-  try {
-    const parsed = JSON.parse(parametersJson.value || "[]");
-    if (!Array.isArray(parsed)) throw new Error("not-array");
-    const names = new Set<string>();
-    for (const item of parsed) {
-      if (!item || typeof item !== "object" || !item.name?.trim() || !item.type?.trim()) {
-        ElMessage.error(t("metric.parameterTypeRequired"));
-        return null;
-      }
-      if (names.has(item.name)) {
-        ElMessage.error(t("metric.parameterDuplicate", { name: item.name }));
-        return null;
-      }
-      names.add(item.name);
-    }
-    return parsed;
-  } catch {
-    ElMessage.error(t("metric.parametersInvalid"));
-    return null;
-  }
-}
-
-function validateDefinition(): boolean {
-  const hasSql = Boolean(form.value.sql_template?.trim());
-  const hasRatio = Boolean(
-    form.value.numerator_expression?.trim() && form.value.denominator_expression?.trim(),
-  );
-  const hasStructured = Boolean(
-    (form.value.measure_expression?.trim() || hasRatio) && form.value.fact_table_name?.trim(),
-  );
-  if (!hasSql && !hasStructured) {
-    ElMessage.warning(t("metric.definitionRequired"));
-    return false;
-  }
-  if (!hasSql && hasStructured) {
-    const invalid = (form.value.dimension_mappings || []).some(
-      (item) => !item.name?.trim() || !item.table_name?.trim() || !item.column?.trim(),
-    );
-    if (invalid) {
-      ElMessage.warning(t("metric.dimensionMappingRequired"));
-      return false;
-    }
-  }
-  const parameters = parseParameters();
-  if (!parameters) return false;
-  form.value.parameters = parameters;
-  return true;
-}
-
-function addDimensionMapping() {
-  form.value.dimension_mappings = [
-    ...(form.value.dimension_mappings || []),
-    { name: "", schema: "", table_name: "", column: "", description: "" },
-  ];
-}
-
-function removeDimensionMapping(index: number) {
-  form.value.dimension_mappings = (form.value.dimension_mappings || []).filter(
-    (_, itemIndex) => itemIndex !== index,
-  );
+async function focusProblem(problem: EditorIssue) {
+  issue.value = problem;
+  tab.value = problem.tab;
+  await nextTick();
+  const control =
+    problem.field === "mapping"
+      ? document.querySelector<HTMLElement>('.mapping-list input[aria-invalid="true"]')
+      : document.getElementById(`metric-field-${problem.field}`);
+  const target = control ?? errorRegion.value;
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "nearest" });
 }
 
 async function save() {
-  if (!validateBasic() || !validateDefinition()) return;
-  if (!(await firstPassForm.value?.validate().catch(() => false))) return;
+  if (saving.value || loadFailed.value || loading.value || (isEdit.value && !metric.value)) return;
+  submitError.value = "";
+  const check = checkMetricEditor(form.value, parametersJson.value, firstPass.value.json);
+  if (!check.valid) {
+    await focusProblem(check.issue);
+    return;
+  }
+  const edited = metric.value;
+  const subjectKey = subjectId.value;
+  const editorPath = route.path;
   saving.value = true;
   try {
     const payload: MetricPayload = {
       ...form.value,
       code: form.value.code?.trim(),
       name: form.value.name.trim(),
-      description: form.value.description || "",
-      owner: form.value.owner || "",
-      grain: form.value.grain || "",
-      time_field: form.value.time_field || "",
-      time_zone: form.value.time_zone || "",
-      dimension_mappings: (form.value.dimension_mappings || []).filter((item) => item.name?.trim()),
-      measure_expression: form.value.measure_expression || "",
-      numerator_expression: form.value.numerator_expression || "",
-      denominator_expression: form.value.denominator_expression || "",
-      permission_dimension: form.value.permission_dimension || "",
-      fact_schema: form.value.fact_schema || "",
-      fact_table_name: form.value.fact_table_name || "",
-      sql_template: form.value.sql_template,
+      parameters: check.parameters,
+      dimension_mappings: form.value.dimension_mappings.filter((item) => item.name?.trim()),
     };
-    if (firstPass.value.json.trim()) {
-      payload.first_pass_dedup = JSON.parse(firstPass.value.json);
-    } else if (metric.value?.first_pass_dedup) {
-      payload.first_pass_dedup = {};
-    }
+    if (check.firstPass) payload.first_pass_dedup = check.firstPass;
+    else if (edited?.first_pass_dedup) payload.first_pass_dedup = {};
+
     let savedId: string;
-    if (metric.value) {
-      const updatePayload = { ...payload };
-      delete updatePayload.code;
-      savedId = (await updateMetric(metric.value.id, updatePayload)).id;
+    if (edited) {
+      delete payload.code;
+      savedId = (await updateMetric(edited.id, payload)).id;
     } else {
-      savedId = (await createMetric(subjectId.value, payload)).id;
+      savedId = (await createMetric(subjectKey, payload)).id;
     }
-    ElMessage.success(t(metric.value ? "metric.updateSuccess" : "metric.createSuccess"));
+    void queryClient.invalidateQueries({ queryKey: subjectKeys.subject(subjectKey) });
+    if (route.path !== editorPath) return;
+    toast.success(t(edited ? "metric.updateSuccess" : "metric.createSuccess"));
     markClean();
-    // The workspace may still cache this subject's metrics, counts and publish check.
-    void queryClient.invalidateQueries({ queryKey: subjectKeys.subject(subjectId.value) });
     await nextTick();
-    // The workspace opens on the saved metric. A created metric replaces the blank /new entry
-    // so Back does not reopen an empty form.
     const saved = { ...backTo.value, query: { ...route.query, metric: savedId } };
-    await (metric.value ? router.push(saved) : router.replace(saved));
+    await (edited ? router.push(saved) : router.replace(saved));
   } catch (error) {
-    notifyError(error, t("common.operationFailed"));
+    if (route.path !== editorPath) return;
+    submitError.value = resolveErrorMessage(normalizeError(error), t("common.operationFailed"));
+    await nextTick();
+    errorRegion.value?.focus();
   } finally {
     saving.value = false;
   }
@@ -317,192 +310,413 @@ async function save() {
   <EditorPageShell
     :breadcrumbs="breadcrumbs"
     :title="title"
+    :description="t('metric.editor.subtitle')"
     :back="backTo"
     :creating="!isEdit"
     :dirty="dirty"
     :saving="saving"
     :loading="loading"
     :load-failed="loadFailed"
+    :save-disabled="isEdit && !dirty"
+    footer-actions
     @save="save"
     @retry="load"
   >
-    <el-form
-      ref="firstPassForm"
-      :model="firstPass"
-      :rules="firstPassRules"
-      label-position="top"
-      class="metric-form"
-    >
-      <PageSection :level="3" :title="t('metric.sectionBasic')">
-        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('metric.code')" required>
-            <el-input v-model="form.code" :disabled="isEdit" placeholder="quality_daily_fpy" />
-          </el-form-item>
-          <el-form-item :label="t('common.name')" required>
-            <el-input v-model="form.name" :placeholder="t('metric.namePlaceholder')" />
-          </el-form-item>
-          <el-form-item :label="t('common.aliases')" class="col-span-full">
-            <el-input-tag
-              v-model="form.aliases"
-              :placeholder="t('metric.aliasesPlaceholder')"
-              class="w-full"
-            />
-          </el-form-item>
-          <el-form-item :label="t('metric.owner')">
-            <el-input v-model="form.owner" :placeholder="t('metric.ownerPlaceholder')" />
-          </el-form-item>
-          <el-form-item :label="t('metric.grain')">
-            <el-input v-model="form.grain" />
-          </el-form-item>
-          <el-form-item :label="t('ontology.owningConcept')" class="col-span-full">
-            <el-select
-              v-model="form.concept_id"
-              :loading="conceptsLoading"
-              :value-on-clear="''"
-              clearable
-              filterable
-              class="w-full"
-            >
-              <el-option
-                v-for="item in concepts"
-                :key="item.id"
-                :label="`${item.name} (${item.code})`"
-                :value="item.id"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item :label="t('common.description')" class="col-span-full">
-            <el-input
-              v-model="form.description"
-              type="textarea"
-              :rows="3"
-              :placeholder="t('metric.descriptionPlaceholder')"
-            />
-          </el-form-item>
-        </div>
-      </PageSection>
-
-      <PageSection :level="3" :title="t('metric.structuredTitle')">
-        <template #actions>
-          <el-button round size="small" @click="addDimensionMapping">
-            {{ t("metric.addDimensionMapping") }}
-          </el-button>
-        </template>
-        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-3">
-          <el-form-item :label="t('metric.timeField')">
-            <el-input v-model="form.time_field" />
-          </el-form-item>
-          <el-form-item :label="t('metric.timeZone')">
-            <el-input v-model="form.time_zone" />
-          </el-form-item>
-          <el-form-item :label="t('metric.allowedDimensions')">
-            <el-input-tag
-              v-model="form.allowed_dimensions"
-              :placeholder="t('metric.dimensionsPlaceholder')"
-              class="w-full"
-            />
-          </el-form-item>
-          <el-form-item :label="t('metric.measureExpression')">
-            <el-input v-model="form.measure_expression" />
-          </el-form-item>
-          <el-form-item :label="t('metric.numeratorExpression')">
-            <el-input v-model="form.numerator_expression" />
-          </el-form-item>
-          <el-form-item :label="t('metric.denominatorExpression')">
-            <el-input v-model="form.denominator_expression" />
-          </el-form-item>
-          <el-form-item :label="t('metric.permissionDimension')">
-            <el-select
-              v-model="form.permission_dimension"
-              clearable
-              :placeholder="t('metric.permissionDimensionPlaceholder')"
-              class="w-full"
-            >
-              <el-option
-                v-for="item in (form.dimension_mappings || []).filter((d) => d.name?.trim())"
-                :key="item.name"
-                :label="item.name"
-                :value="item.name"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item :label="t('metric.factSchema')">
-            <el-input v-model="form.fact_schema" />
-          </el-form-item>
-          <el-form-item :label="t('metric.factTable')">
-            <el-input v-model="form.fact_table_name" />
-          </el-form-item>
-          <el-form-item prop="json" :label="t('metric.firstPassDedup')" class="col-span-full">
-            <el-input
-              v-model="firstPass.json"
-              type="textarea"
-              :rows="2"
-              class="mono-input"
-              placeholder='{"partition_columns":["barcode","station"],"order_columns":["occurred_at","id"]}'
-            />
-            <p class="field-help">{{ t("metric.firstPassHelp") }}</p>
-          </el-form-item>
-        </div>
-        <EditableRowsTable
-          v-if="form.dimension_mappings?.length"
-          :rows="form.dimension_mappings"
-          :columns="mappingColumns"
-          @remove="removeDimensionMapping"
+    <form class="metric-form" novalidate @submit.prevent="save">
+      <SegmentedTabs
+        :model-value="tab"
+        :tabs="tabItems"
+        :aria-label="t('metric.editor.tabsLabel')"
+        @update:model-value="setTab"
+      />
+      <div
+        v-if="submitError || (issue && issue.tab === tab)"
+        id="metric-editor-error"
+        ref="errorRegion"
+        class="metric-editor-error"
+        role="alert"
+        tabindex="-1"
+      >
+        {{ submitError || issueText }}
+      </div>
+      <div role="tabpanel" :aria-label="tabItems.find((item) => item.key === tab)?.label">
+        <PageSection
+          v-if="tab === 'identity'"
+          :title="t('metric.editor.identityTitle')"
+          :description="t('metric.editor.identityHint')"
         >
-          <template #name="{ row }">
-            <el-input v-model="row.name" :aria-label="t('metric.dimensionName')" />
-          </template>
-          <template #schema="{ row }">
-            <el-input v-model="row.schema" :aria-label="t('metric.dimensionSchema')" />
-          </template>
-          <template #table="{ row }">
-            <el-input v-model="row.table_name" :aria-label="t('metric.dimensionTable')" />
-          </template>
-          <template #column="{ row }">
-            <el-input v-model="row.column" :aria-label="t('metric.dimensionColumn')" />
-          </template>
-        </EditableRowsTable>
-      </PageSection>
+          <div class="metric-field-grid">
+            <div class="metric-field">
+              <label for="metric-field-name">{{ t("common.name") }}</label>
+              <Input
+                id="metric-field-name"
+                v-model="form.name"
+                required
+                :maxlength="64"
+                :placeholder="t('metric.namePlaceholder')"
+                :aria-invalid="invalid('name')"
+                :aria-describedby="described('name')"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-code">{{ t("metric.code") }}</label>
+              <Input
+                id="metric-field-code"
+                v-model="form.code"
+                :readonly="isEdit"
+                required
+                :maxlength="128"
+                class="metric-mono"
+                spellcheck="false"
+                placeholder="quality_daily_fpy"
+                :aria-invalid="invalid('code')"
+                :aria-describedby="described('code') || (isEdit ? 'metric-code-hint' : undefined)"
+              />
+              <p v-if="isEdit" id="metric-code-hint" class="field-help">
+                {{ t("metric.editor.immutableCode") }}
+              </p>
+            </div>
+            <div class="metric-field metric-field-wide">
+              <label for="metric-field-description">{{ t("common.description") }}</label>
+              <Textarea
+                id="metric-field-description"
+                v-model="form.description"
+                :rows="3"
+                :maxlength="1024"
+                :placeholder="t('metric.descriptionPlaceholder')"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-owner">{{ t("metric.owner") }}</label>
+              <Input
+                id="metric-field-owner"
+                v-model="form.owner"
+                :maxlength="128"
+                :placeholder="t('metric.ownerPlaceholder')"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-concept">{{ t("ontology.owningConcept") }}</label>
+              <el-select
+                id="metric-field-concept"
+                v-model="form.concept_id"
+                :aria-label="t('ontology.owningConcept')"
+                :loading="conceptsLoading"
+                :value-on-clear="''"
+                clearable
+                filterable
+                class="w-full"
+              >
+                <el-option
+                  v-for="item in concepts"
+                  :key="item.id"
+                  :label="`${item.name} (${item.code})`"
+                  :value="item.id"
+                />
+              </el-select>
+            </div>
+            <div class="metric-field metric-field-wide">
+              <label for="metric-field-aliases">{{ t("common.aliases") }}</label>
+              <el-input-tag
+                id="metric-field-aliases"
+                v-model="form.aliases"
+                :aria-label="t('common.aliases')"
+                :placeholder="t('metric.aliasesPlaceholder')"
+              />
+            </div>
+          </div>
+        </PageSection>
 
-      <PageSection :level="3" :title="t('metric.sectionExecution')">
-        <SqlTemplateEditor v-model="form.sql_template" :label="t('metric.sqlTemplate')" />
-        <el-form-item :label="t('metric.parametersJson')" class="mt-4">
-          <el-input
-            v-model="parametersJson"
-            type="textarea"
-            :rows="7"
-            spellcheck="false"
-            class="mono-input"
-          />
-        </el-form-item>
-        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('metric.timeout')">
-            <el-input-number v-model="form.timeout" :min="1" :max="300" class="w-full" />
-          </el-form-item>
-          <el-form-item :label="t('metric.maxRows')">
-            <el-input-number v-model="form.max_rows" :min="1" :max="10000" class="w-full" />
-          </el-form-item>
-        </div>
-      </PageSection>
-    </el-form>
+        <PageSection
+          v-else-if="tab === 'calculation'"
+          :title="t('metric.editor.calculationTitle')"
+          :description="t('metric.editor.calculationHint')"
+        >
+          <div class="metric-field-grid">
+            <div class="metric-field">
+              <label for="metric-field-fact-table">{{ t("metric.factTable") }}</label>
+              <Input
+                id="metric-field-fact-table"
+                v-model="form.fact_table_name"
+                class="metric-mono"
+                :maxlength="128"
+                :aria-invalid="invalid('fact-table')"
+                :aria-describedby="described('fact-table')"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-fact-schema">{{ t("metric.factSchema") }}</label>
+              <Input
+                id="metric-field-fact-schema"
+                v-model="form.fact_schema"
+                class="metric-mono"
+                :maxlength="128"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-time">{{ t("metric.timeField") }}</label>
+              <Input
+                id="metric-field-time"
+                v-model="form.time_field"
+                class="metric-mono"
+                :maxlength="128"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-time-zone">{{ t("metric.timeZone") }}</label>
+              <Input
+                id="metric-field-time-zone"
+                v-model="form.time_zone"
+                class="metric-mono"
+                :maxlength="64"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-grain">{{ t("metric.grain") }}</label>
+              <Input id="metric-field-grain" v-model="form.grain" :maxlength="128" />
+            </div>
+            <div class="metric-field metric-field-wide metric-field-divider">
+              <h3 class="metric-field-heading">{{ t("metric.editor.expressionTitle") }}</h3>
+            </div>
+            <div class="metric-field metric-field-wide">
+              <label for="metric-field-measure">{{ t("metric.measureExpression") }}</label>
+              <Textarea
+                id="metric-field-measure"
+                v-model="form.measure_expression"
+                class="metric-mono"
+                :rows="2"
+                :aria-invalid="invalid('measure')"
+                :aria-describedby="described('measure')"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-numerator">{{ t("metric.numeratorExpression") }}</label>
+              <Textarea
+                id="metric-field-numerator"
+                v-model="form.numerator_expression"
+                class="metric-mono"
+                :rows="2"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-denominator">{{ t("metric.denominatorExpression") }}</label>
+              <Textarea
+                id="metric-field-denominator"
+                v-model="form.denominator_expression"
+                class="metric-mono"
+                :rows="2"
+              />
+            </div>
+            <div class="metric-field metric-field-wide">
+              <label for="metric-field-first-pass">{{ t("metric.firstPassDedup") }}</label>
+              <Textarea
+                id="metric-field-first-pass"
+                v-model="firstPass.json"
+                class="metric-mono"
+                :rows="3"
+                spellcheck="false"
+                :aria-invalid="invalid('first-pass')"
+                :aria-describedby="described('first-pass') || 'metric-first-pass-help'"
+              />
+              <p id="metric-first-pass-help" class="field-help">{{ t("metric.firstPassHelp") }}</p>
+            </div>
+          </div>
+        </PageSection>
+
+        <PageSection
+          v-else-if="tab === 'dimensions'"
+          :title="t('metric.editor.dimensionsTitle')"
+          :description="t('metric.editor.dimensionsHint')"
+        >
+          <div class="metric-field-grid">
+            <div class="metric-field">
+              <label for="metric-field-dimensions">{{ t("metric.allowedDimensions") }}</label>
+              <el-input-tag
+                id="metric-field-dimensions"
+                v-model="form.allowed_dimensions"
+                :aria-label="t('metric.allowedDimensions')"
+                :placeholder="t('metric.dimensionsPlaceholder')"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-permission">{{ t("metric.permissionDimension") }}</label>
+              <el-select
+                id="metric-field-permission"
+                v-model="form.permission_dimension"
+                clearable
+                :value-on-clear="''"
+                :aria-label="t('metric.permissionDimension')"
+                :placeholder="t('metric.permissionDimensionPlaceholder')"
+                class="w-full"
+              >
+                <el-option
+                  v-for="name in [
+                    ...new Set(
+                      form.dimension_mappings.map((row) => row.name).filter((name) => name?.trim()),
+                    ),
+                  ]"
+                  :key="name"
+                  :label="name"
+                  :value="name"
+                />
+              </el-select>
+              <p class="field-help">{{ t("metric.editor.permissionHint") }}</p>
+            </div>
+            <MetricEditorMappings
+              v-model="form.dimension_mappings"
+              :invalid="invalid('mapping')"
+              class="metric-field-wide metric-field-divider"
+            />
+          </div>
+        </PageSection>
+
+        <PageSection
+          v-else
+          :title="t('metric.editor.executionTitle')"
+          :description="t('metric.editor.executionHint')"
+        >
+          <div class="metric-field-grid">
+            <SqlTemplateEditor
+              v-model="form.sql_template"
+              :label="t('metric.sqlTemplate')"
+              class="metric-field-wide"
+            />
+            <div class="metric-field metric-field-wide">
+              <label for="metric-field-parameters">{{ t("metric.parametersJson") }}</label>
+              <Textarea
+                id="metric-field-parameters"
+                v-model="parametersJson"
+                :rows="6"
+                class="metric-mono"
+                spellcheck="false"
+                :aria-invalid="invalid('parameters')"
+                :aria-describedby="described('parameters')"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-timeout">{{ t("metric.timeout") }}</label>
+              <el-input-number
+                id="metric-field-timeout"
+                v-model="form.timeout"
+                :min="1"
+                :max="300"
+                :step="1"
+                :precision="0"
+                class="!w-full"
+                :aria-invalid="invalid('timeout')"
+                :aria-describedby="described('timeout')"
+              />
+            </div>
+            <div class="metric-field">
+              <label for="metric-field-max-rows">{{ t("metric.maxRows") }}</label>
+              <el-input-number
+                id="metric-field-max-rows"
+                v-model="form.max_rows"
+                :min="1"
+                :max="10000"
+                :step="1"
+                :precision="0"
+                class="!w-full"
+                :aria-invalid="invalid('max-rows')"
+                :aria-describedby="described('max-rows')"
+              />
+            </div>
+          </div>
+        </PageSection>
+      </div>
+    </form>
 
     <template #aside>
-      <PageSection :level="3" :title="t('metric.reviewTitle')">
+      <PageSection
+        :title="t('metric.editor.summaryTitle')"
+        :description="t('metric.editor.summaryHint')"
+      >
         <InfoList :items="reviewFacts" />
       </PageSection>
+    </template>
+    <template #footer-status>
+      <span v-if="!dirty">{{ t("metric.editor.draftStatus") }}</span>
     </template>
   </EditorPageShell>
 </template>
 
 <style scoped>
+.metric-form {
+  display: grid;
+  min-width: 0;
+  gap: 24px;
+}
+.metric-form :deep(.segmented-tabs) {
+  width: fit-content;
+  max-width: 100%;
+}
+.metric-field-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.metric-field {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.metric-field-wide {
+  grid-column: 1 / -1;
+}
+.metric-field-divider {
+  margin-block-start: 8px;
+  padding-block-start: 16px;
+  border-top: 1px solid var(--stroke-default);
+}
+.metric-field label,
+.metric-field-heading {
+  color: var(--ink-primary);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+.metric-field input[readonly] {
+  background: var(--surface-subtle);
+}
+.metric-field .metric-mono {
+  font-family: var(--font-mono);
+}
 .field-help {
-  margin: 4px 0 0;
-  color: var(--ep-text-color-secondary);
+  margin: 0;
+  color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 1.5;
 }
-
-.mono-input :deep(textarea) {
-  font-family: var(--font-mono);
+.metric-editor-error {
+  padding: 8px 12px;
+  border-inline-start: 2px solid var(--color-destructive);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--color-destructive);
+  font-size: var(--font-size-body);
+}
+.metric-field :deep(input),
+.metric-field :deep(textarea) {
+  scroll-margin-block: 72px;
+}
+@media (width < 680px) {
+  .metric-form {
+    gap: 16px;
+  }
+  .metric-form :deep(.segmented-tabs) {
+    width: 100%;
+  }
+  .metric-form :deep(.segmented-tab) {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding-inline: 8px;
+  }
+  .metric-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .metric-field :deep(input) {
+    min-height: 36px;
+  }
 }
 </style>
