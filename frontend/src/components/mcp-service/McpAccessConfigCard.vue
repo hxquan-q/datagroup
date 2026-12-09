@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { ArrowUpRight, CircleAlert, Download, Info, Terminal } from "@lucide/vue";
+import { ArrowLeft, ArrowUpRight, CircleAlert, Download, Info, Terminal } from "@lucide/vue";
 import type { RouteLocationRaw } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
@@ -18,6 +18,7 @@ const props = defineProps<{
   canManageService: boolean;
   releasesTo: RouteLocationRaw;
   directoryTo: RouteLocationRaw;
+  toolGuideReturn?: RouteLocationRaw;
 }>();
 const emit = defineEmits<{ retry: [] }>();
 const panel = ref<HTMLElement>();
@@ -95,6 +96,14 @@ const blockedMessage = computed(() => {
       </RouterLink>
     </template>
 
+    <RouterLink
+      v-if="toolGuideReturn"
+      :to="toolGuideReturn"
+      class="surface-link access-tool-return"
+    >
+      <ArrowLeft :size="15" :stroke-width="1.75" aria-hidden="true" />
+      {{ t("mcpService.accessConfig.backToToolGuide") }}
+    </RouterLink>
     <div ref="panel" tabindex="-1" class="access-panel">
       <div v-if="serviceRead === 'loading'" class="access-stack gap-2" role="status">
         <p class="access-hint">{{ t("mcpService.accessConfig.loadingDetails") }}</p>
@@ -327,6 +336,10 @@ const blockedMessage = computed(() => {
 </template>
 
 <style scoped>
+.access-tool-return {
+  width: fit-content;
+  margin-bottom: 12px;
+}
 .access-panel {
   min-width: 0;
   outline-offset: 4px;
@@ -456,6 +469,7 @@ const blockedMessage = computed(() => {
   color: var(--ink-primary);
 }
 @media (width < 768px) {
+  .access-tool-return,
   .access-state-action,
   .access-body :deep(.copy-button) {
     min-width: 40px;

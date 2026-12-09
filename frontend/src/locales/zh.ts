@@ -1483,6 +1483,7 @@ export default {
     serviceInfo: "服务信息",
     nameAndDescription: "名称与描述",
     accessConfig: {
+      backToToolGuide: "返回工具目录引导",
       loadingDetails: "正在确认服务状态…",
       loadFailed: "无法加载服务详情",
       retryDetails: "重新加载",
