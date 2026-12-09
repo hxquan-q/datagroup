@@ -263,10 +263,11 @@ public class ValidationCaseService {
             if (dataSourceMissing) {
                 throw new DatiException(ErrorCode.DS_NOT_FOUND, metric.getDataSourceId());
             }
+            var scope = validationScope(po.getSubjectId());
             if (baseline != null) {
-                reconcile(po, metric, baseline);
+                reconcile(po, metric, baseline, scope);
             } else {
-                runSingleAssertion(po, metric);
+                runSingleAssertion(po, metric, scope);
             }
         } catch (Exception e) {
             po.setLastStatus("ERROR");
@@ -280,9 +281,9 @@ public class ValidationCaseService {
         return dataSourceMissing && usesTolerance(result.getAssertionType()) ? redactMetricValue(result) : result;
     }
 
-    private void runSingleAssertion(ValidationCasePO po, MetricPO metric) {
+    private void runSingleAssertion(ValidationCasePO po, MetricPO metric, ValidationScope scope) {
         validateDimensions(po, metric);
-        SqlExecution execution = executeMetric(po, metric);
+        SqlExecution execution = executeMetric(po, metric, scope);
         var first = firstSelect(execution);
         boolean sqlSuccess = execution.results() != null && execution.results().stream().allMatch(StatementResult::success);
         if (!sqlSuccess) {
@@ -293,25 +294,25 @@ public class ValidationCaseService {
         }
         boolean truncated = "NON_EMPTY".equals(po.getAssertionType()) ? first != null && first.truncated() : isTruncated(execution);
         Map<String, Object> resultEvidence = evidence(execution, first, truncated);
-        resultEvidence.put("relation_fingerprint", relationFingerprint(po.getSubjectId()));
+        resultEvidence.put("relation_fingerprint", relationFingerprint(scope.relations()));
         po.setLastEvidence(resultEvidence);
     }
 
-    private void reconcile(ValidationCasePO po, MetricPO metric, MetricPO baseline) {
-        BigDecimal actual = reconciliationValue(po, metric, "metric");
-        BigDecimal expected = reconciliationValue(po, baseline, "baseline metric");
+    private void reconcile(ValidationCasePO po, MetricPO metric, MetricPO baseline, ValidationScope scope) {
+        BigDecimal actual = reconciliationValue(po, metric, "metric", scope);
+        BigDecimal expected = reconciliationValue(po, baseline, "baseline metric", scope);
         compareValues(po, actual, expected);
         po.setLastEvidence(Map.of("metric_value", actual.toPlainString(), "baseline_value", expected.toPlainString(),
-            "relation_fingerprint", relationFingerprint(po.getSubjectId())));
+            "relation_fingerprint", relationFingerprint(scope.relations())));
     }
 
-    private BigDecimal reconciliationValue(ValidationCasePO po, MetricPO metric, String label) {
+    private BigDecimal reconciliationValue(ValidationCasePO po, MetricPO metric, String label, ValidationScope scope) {
         try {
             if (!dataSourceDAO.existsById(metric.getDataSourceId())) {
                 throw new DatiException(ErrorCode.DS_NOT_FOUND, metric.getDataSourceId());
             }
             validateDimensions(po, metric);
-            SqlExecution execution = executeMetric(po, metric);
+            SqlExecution execution = executeMetric(po, metric, scope);
             if (execution.results() == null || execution.results().stream().anyMatch(result -> !result.success())) {
                 throw new IllegalArgumentException(firstError(execution));
             }
@@ -403,25 +404,24 @@ public class ValidationCaseService {
         }
     }
 
-    private SqlExecution executeMetric(ValidationCasePO po, MetricPO metric) {
+    private SqlExecution executeMetric(ValidationCasePO po, MetricPO metric, ValidationScope scope) {
         Map<String, Object> arguments = new HashMap<>(po.getArguments() != null ? po.getArguments() : Map.of());
         List<String> dimensions = po.getDimensions() != null ? po.getDimensions() : List.of();
-        McpServiceDataScope scope = subjectScope(po.getSubjectId());
         com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft draft = McpServiceSnapshotMapper.toMetricDraft(
             MetricMapper.toMetric(metric));
-        List<com.dati.mcp.domain.model.McpServiceSnapshot.TableRelationDraft> relations =
-            relationSnapshotService.buildRelationDrafts(List.of(po.getSubjectId()), List.of(scope));
         ToolExecutionContext ctx = new ToolExecutionContext("validation-case", McpToolType.QUERY_METRIC,
             new ToolConfig.QueryMetricConfig(),
             new com.dati.mcp.domain.model.param.QueryMetricArgs(metric.getId(), arguments, dimensions),
-            List.of(scope), List.of(draft), relations);
+            scope.dataScopes(), List.of(draft), scope.relations());
         MetricExecution execution = (MetricExecution) queryMetricExecutor.execute(ctx);
         return execution.execution();
     }
 
-    private String relationFingerprint(String subjectId) {
-        McpServiceDataScope scope = subjectScope(subjectId);
-        return relationFingerprint(relationSnapshotService.buildRelationDrafts(List.of(subjectId), List.of(scope)));
+    private record ValidationScope(List<McpServiceDataScope> dataScopes, List<McpServiceSnapshot.TableRelationDraft> relations) {}
+
+    private ValidationScope validationScope(String subjectId) {
+        var dataScopes = List.of(subjectScope(subjectId));
+        return new ValidationScope(dataScopes, relationSnapshotService.buildRelationDrafts(List.of(subjectId), dataScopes));
     }
 
     private static String relationFingerprint(List<McpServiceSnapshot.TableRelationDraft> relations) {
@@ -579,7 +579,7 @@ public class ValidationCaseService {
         return publishValidationIssues(enabled,
             id -> metricDAO.findById(id).map(metric -> new MetricVersion(
                 metric.getSubjectId(), metric.getDataSourceId(), metric.getRevision())).orElse(null),
-            this::relationFingerprint);
+            subjectId -> relationFingerprint(validationScope(subjectId).relations()));
     }
 
     /** Compares fresh validation records to the exact metrics and relationships being activated. */

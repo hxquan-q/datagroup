@@ -15,6 +15,7 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.service.ParameterizedSqlExecutor;
 import com.dati.mcp.domain.service.ScopeValidator;
+import com.dati.mcp.domain.service.ToolExecutionContext;
 import com.dati.mcp.domain.service.SystemVariableResolver;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.domain.model.Permission;
@@ -44,6 +45,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -292,6 +294,33 @@ class ValidationCaseServiceTest {
 
         assertThat(service.runCasesBySubject("subject-1").fail()).isEqualTo(1);
         assertThat(item.getLastEvidence()).containsEntry("metric_value", "102").containsEntry("baseline_value", "100");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void publicationRequiresARecheckWhenRelationsChangeDuringExecution(boolean reconciliation) {
+        var item = reconciliation ? reconciliationCase() : existingCase("NON_EMPTY");
+        if (!reconciliation) when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        when(validationCaseDAO.findBySubjectIdIn(List.of("subject-1"))).thenReturn(List.of(item));
+        var added = new McpServiceSnapshot.TableRelationDraft("subject-1", "fact", "ds-1", "sales", "orders",
+            "product_id", "dim", "ds-1", "sales", "product", "id", "MANY_TO_ONE", null, 1);
+        var currentRelations = new java.util.ArrayList<McpServiceSnapshot.TableRelationDraft>();
+        when(relationSnapshotService.buildRelationDrafts(any(), any())).thenAnswer(call -> List.copyOf(currentRelations));
+        var executed = new java.util.ArrayList<List<McpServiceSnapshot.TableRelationDraft>>();
+        when(queryMetricExecutor.execute(any())).thenAnswer(call -> {
+            ToolExecutionContext context = call.getArgument(0);
+            executed.add(context.relations());
+            if (currentRelations.isEmpty()) currentRelations.add(added);
+            return scalar(100);
+        });
+
+        assertThat(service.runCase("case-1").getLastStatus()).isEqualTo("PASS");
+        assertThat(service.publishValidationIssues(List.of("subject-1")))
+            .extracting(ValidationCaseService.PublishValidationIssue::kind)
+            .containsExactly(ValidationCaseService.PublishValidationKind.STALE);
+        assertThat(executed).hasSize(reconciliation ? 2 : 1).allMatch(List::isEmpty);
+        assertThat(service.runCase("case-1").getLastStatus()).isEqualTo("PASS");
+        assertThat(service.publishValidationIssues(List.of("subject-1"))).isEmpty();
     }
 
     private ValidationCasePO reconciliationCase() {
