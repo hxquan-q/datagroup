@@ -357,14 +357,12 @@ for (const width of [1366, 390]) {
   for (const state of ["pending", "failed", "ready"]) {
     test(`behavior scope navigation while Ask Data is ${state} at ${width}px`, async (t) => {
       const { page, ui, open, writes, errors } = await fixture(t, width);
-      const requested = Promise.withResolvers();
       const release = Promise.withResolvers();
       t.after(() => release.resolve());
       let reads = 0;
       await page.route("**" + assistantApi + "?scope=chat", async (route) => {
         if (route.request().method() !== "GET") return route.fallback();
         reads++;
-        requested.resolve();
         if (reads === 1 && state !== "ready") {
           if (state === "pending") await release.promise;
           return route.fulfill({ status: 503, json: {} });
@@ -372,8 +370,10 @@ for (const width of [1366, 390]) {
         return route.fallback();
       });
 
-      await open(settingsPage);
-      await requested.promise;
+      await Promise.all([
+        page.waitForRequest("**" + assistantApi + "?scope=chat"),
+        open(settingsPage),
+      ]);
       const retry = page.getByRole("button", { name: ui.common.refresh, exact: true });
       const prompt = page.getByRole("textbox", {
         name: ui.assistantSettings.systemPrompt,
