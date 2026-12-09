@@ -25,7 +25,6 @@ import org.springframework.data.domain.PageImpl;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,12 +60,14 @@ class ColumnValueServiceTest {
         config.setColumnValueSampleLimit(1000);
         config.setColumnValueLengthLimit(256);
         service = new ColumnValueService(columnInfoDAO, tableInfoDAO, columnValueDAO,
-            jdbcMetaService, semanticIndexService, config, permissionService, rowPolicyService);
+            jdbcMetaService, new ColumnValueIndex(columnInfoDAO, columnValueDAO, semanticIndexService),
+            config, permissionService, rowPolicyService);
 
         column = new ColumnInfoPO();
         column.setId("col1");
         column.setTableId("table1");
         column.setName("line");
+        lenient().when(columnInfoDAO.lockById("col1")).thenReturn(Optional.of(column));
         table = new TableInfoPO();
         table.setId("table1");
         table.setDataSourceId("ds1");
@@ -89,9 +90,8 @@ class ColumnValueServiceTest {
             savedRows.add(po);
             return po;
         });
-        when(jdbcMetaService.executeSql(eq("ds1"), anyString()))
-            .thenReturn(List.of(Map.of("line", "L1"), Map.of("line", "L2")));
-        when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
+        when(jdbcMetaService.sampleColumnValues("ds1", null, "mes_inspection", "line", 1000))
+            .thenReturn(List.of("L1", "L2"));
 
         service.extractValues("ds1", "table1", "col1", false);
 
@@ -107,9 +107,8 @@ class ColumnValueServiceTest {
         ColumnValuePO existing = new ColumnValuePO();
         existing.setValue("L1");
         when(columnValueDAO.findByColumnId("col1")).thenReturn(List.of(existing));
-        when(jdbcMetaService.executeSql(eq("ds1"), anyString()))
-            .thenReturn(List.of(Map.of("line", "L1"), Map.of("line", "L2")));
-        when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
+        when(jdbcMetaService.sampleColumnValues("ds1", null, "mes_inspection", "line", 1000))
+            .thenReturn(List.of("L1", "L2"));
 
         service.extractValues("ds1", "table1", "col1", false);
 
@@ -121,8 +120,7 @@ class ColumnValueServiceTest {
     void overwriteClearsFirst() throws SQLException {
         stubPath();
         when(columnValueDAO.findByColumnId("col1")).thenReturn(List.of());
-        when(jdbcMetaService.executeSql(eq("ds1"), anyString())).thenReturn(List.of());
-        when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
+        when(jdbcMetaService.sampleColumnValues("ds1", null, "mes_inspection", "line", 1000)).thenReturn(List.of());
 
         service.extractValues("ds1", "table1", "col1", true);
 
@@ -136,7 +134,6 @@ class ColumnValueServiceTest {
         ColumnValueService.ValueItem item = new ColumnValueService.ValueItem();
         item.setValue("L1");
         item.setSynonyms(List.of("line one"));
-        when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
         when(columnValueDAO.findByColumnId("col1")).thenReturn(List.of());
         ColumnValuePO owned = new ColumnValuePO();
         owned.setId("gone");
@@ -211,7 +208,6 @@ class ColumnValueServiceTest {
         when(columnValueDAO.findByDataSourceId("ds1")).thenReturn(List.of(po));
         column.setExtractValueEnabled(true);
         when(columnInfoDAO.findById("col1")).thenReturn(Optional.of(column));
-        when(semanticIndexService.findByTableFieldAndType(any(), any(), any())).thenReturn(List.of());
         when(columnValueDAO.findByColumnId("col1")).thenReturn(List.of(po));
 
         int columns = service.reindexDataSource("ds1");

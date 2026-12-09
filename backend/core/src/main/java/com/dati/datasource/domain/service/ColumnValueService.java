@@ -13,10 +13,7 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.domain.service.RowPolicyService;
-import com.dati.semantic.domain.SemanticEntityType;
-import com.dati.semantic.search.SemanticSearchEngine;
-import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
-import com.dati.semantic.search.SemanticSearchDocument;
+import com.dati.semantic.domain.service.SemanticIndexUpdates;
 import lombok.Data;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
@@ -42,7 +39,7 @@ public class ColumnValueService {
     private final TableInfoDAO tableInfoDAO;
     private final ColumnValueDAO columnValueDAO;
     private final JdbcMetaService jdbcMetaService;
-    private final SemanticSearchEngine semanticIndexService;
+    private final ColumnValueIndex index;
     private final ColumnValueConfig columnValueConfig;
     private final PermissionService permissionService;
     private final RowPolicyService rowPolicyService;
@@ -52,7 +49,7 @@ public class ColumnValueService {
             TableInfoDAO tableInfoDAO,
             ColumnValueDAO columnValueDAO,
             JdbcMetaService jdbcMetaService,
-            SemanticSearchEngine semanticIndexService,
+            ColumnValueIndex index,
             ColumnValueConfig columnValueConfig,
             PermissionService permissionService,
             RowPolicyService rowPolicyService) {
@@ -60,7 +57,7 @@ public class ColumnValueService {
         this.tableInfoDAO = tableInfoDAO;
         this.columnValueDAO = columnValueDAO;
         this.jdbcMetaService = jdbcMetaService;
-        this.semanticIndexService = semanticIndexService;
+        this.index = index;
         this.columnValueConfig = columnValueConfig;
         this.permissionService = permissionService;
         this.rowPolicyService = rowPolicyService;
@@ -83,17 +80,9 @@ public class ColumnValueService {
         Integer sampleLimit = columnValueConfig.getColumnValueSampleLimit();
         Integer lengthLimit = columnValueConfig.getColumnValueLengthLimit();
 
-        String sql = String.format("SELECT DISTINCT %s FROM %s LIMIT %d",
-                columnPO.getName(), tablePO.getName(), sampleLimit);
-
-        List<Map<String, Object>> results = jdbcMetaService.executeSql(tablePO.getDataSourceId(), sql);
-
-        for (Map<String, Object> row : results) {
-            Object value = row.get(columnPO.getName());
-            if (value == null) {
-                continue;
-            }
-            String strValue = value.toString();
+        List<String> results = jdbcMetaService.sampleColumnValues(tablePO.getDataSourceId(), tablePO.getSchema(),
+                tablePO.getName(), columnPO.getName(), sampleLimit);
+        for (String strValue : results) {
             if (strValue.length() > lengthLimit) {
                 strValue = strValue.substring(0, lengthLimit);
             }
@@ -186,12 +175,8 @@ public class ColumnValueService {
     }
 
     private void reindexColumn(ColumnInfoPO columnPO) {
-        semanticIndexService.deleteByIds(semanticIndexService.findByTableFieldAndType(
-            columnPO.getTableId(), columnPO.getName(), SemanticEntityType.FIELD_VALUE)
-            .stream().map(SemanticSearchDocument::getId).toList());
-        List<SemanticSearchDocument> docs = columnValueDAO.findByColumnId(columnPO.getId()).stream()
-            .map(value -> SemanticDocumentMapper.fromFieldValue(columnPO, value)).toList();
-        semanticIndexService.saveBatch(docs);
+        String columnId = columnPO.getId();
+        SemanticIndexUpdates.afterCommit(() -> index.refresh(columnId));
     }
 
     private static ValueItem toValueItem(ColumnValuePO po) {

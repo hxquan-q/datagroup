@@ -3,11 +3,11 @@ package com.dati.semantic.domain.service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-final class SemanticIndexUpdates {
+public final class SemanticIndexUpdates {
     private SemanticIndexUpdates() {}
 
     /** The search index follows the enclosing transaction, including batched imports. */
-    static void afterCommit(Runnable update) {
+    public static void afterCommit(Runnable update) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             update.run();
             return;

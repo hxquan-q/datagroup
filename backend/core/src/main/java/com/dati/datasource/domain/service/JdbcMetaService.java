@@ -16,12 +16,11 @@ import com.dati.db.JdbcUrl;
 import com.dati.db.Table;
 import com.dati.db.client.DbClient;
 import com.dati.db.client.DbClientFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 @Service
 public class JdbcMetaService {
@@ -60,11 +59,29 @@ public class JdbcMetaService {
         return dbClient.getImportedKeys(new JdbcConnector(dataSource), schema, table);
     }
 
-    public List<Map<String, Object>> executeSql(String dataSourceId, String sql) throws SQLException {
+    public List<String> sampleColumnValues(String dataSourceId, String schema, String table, String column, int limit)
+            throws SQLException {
         DataSourcePO dataSourcePO = dataSourceDAO.findById(dataSourceId).orElseThrow();
         JdbcConnector jdbcConnector = new JdbcConnector(DSMapper.toDataSource(dataSourcePO));
-        JdbcTemplate jdbcTemplate = new JdbcTemplate(HikariPoolManager.getDataSource(jdbcConnector));
-        return jdbcTemplate.queryForList(sql);
+        try (var connection = HikariPoolManager.getConnection(jdbcConnector);
+             var statement = connection.createStatement()) {
+            String quote = connection.getMetaData().getIdentifierQuoteString();
+            String qualified = quoted(table, quote);
+            if (schema != null && !schema.isBlank()) qualified = quoted(schema, quote) + "." + qualified;
+            String sql = "SELECT DISTINCT " + quoted(column, quote) + " FROM " + qualified + " LIMIT " + limit;
+            var values = new ArrayList<String>();
+            try (var rows = statement.executeQuery(sql)) {
+                while (rows.next()) {
+                    Object value = rows.getObject(1);
+                    if (value != null) values.add(value.toString());
+                }
+            }
+            return values;
+        }
+    }
+
+    private static String quoted(String identifier, String quote) {
+        return quote + identifier.replace(quote, quote + quote) + quote;
     }
 
     /**
