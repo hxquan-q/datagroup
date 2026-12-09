@@ -1335,6 +1335,7 @@ export default {
     synonyms: "Synonyms",
     synonymPlaceholder: "Synonym",
     noValues: 'No values yet, click "Extract from Database" or add manually',
+    savingValueChanges: "Saving values. Editing is paused.",
     noValueSearchResult: "No matching value, click Add to create one",
     valueRequired: "Please enter a value",
     valueDuplicate: "Value already exists",

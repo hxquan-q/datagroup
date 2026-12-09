@@ -144,6 +144,14 @@ defineExpose({ open });
         {{ t("column.sampleLimitHint", { limit: sampleLimit }) }}
       </div>
 
+      <p
+        v-if="savingValues"
+        role="status"
+        class="mb-3 text-xs text-[var(--ep-text-color-secondary)]"
+      >
+        {{ t("column.savingValueChanges") }}
+      </p>
+
       <!-- 值列表表格 -->
       <DataTableShell
         compact
@@ -157,6 +165,7 @@ defineExpose({ open });
       >
         <el-table
           :data="displayedColumnValues"
+          :aria-busy="savingValues"
           class="console-responsive-table console-list-table w-full"
           :max-height="tableMaxHeight"
         >
@@ -189,7 +198,7 @@ defineExpose({ open });
                   v-for="syn in row.synonyms"
                   :key="syn"
                   size="small"
-                  closable
+                  :closable="!savingValues"
                   @close="removeSynonym(row, syn)"
                 >
                   {{ syn }}
@@ -199,13 +208,20 @@ defineExpose({ open });
                 <el-input
                   v-if="row._editing"
                   v-model="row._synonymInput"
+                  :disabled="savingValues"
                   class="!w-24"
                   size="small"
                   :placeholder="t('column.synonymPlaceholder')"
                   @keyup.enter="handleSynonymConfirm(row)"
                   @blur="handleSynonymConfirm(row)"
                 />
-                <el-button v-else link size="small" @click="showSynonymInput(row)">
+                <el-button
+                  v-else
+                  link
+                  size="small"
+                  :disabled="savingValues"
+                  @click="showSynonymInput(row)"
+                >
                   + {{ t("common.add") }}
                 </el-button>
               </div>
@@ -230,7 +246,13 @@ defineExpose({ open });
                     {{ t("common.cancel") }}
                   </el-button>
                 </template>
-                <el-button v-else link type="danger" @click="handleDeleteValue(row)">
+                <el-button
+                  v-else
+                  link
+                  type="danger"
+                  :disabled="savingValues"
+                  @click="handleDeleteValue(row)"
+                >
                   {{ t("common.delete") }}
                 </el-button>
               </div>

@@ -299,6 +299,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const handleAddDraftValue = () => {
+    if (savingValues.value) return;
     if (draftValue.value) {
       focusDraftValueInput();
       return;
@@ -316,6 +317,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const handleConfirmDraftValue = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     if (!row._isDraft) return;
 
     const validationError = validateColumnValue(row.value, row);
@@ -338,6 +340,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const handleDeleteValue = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     if (row._isDraft) {
       handleCancelDraftValue();
       return;
@@ -357,6 +360,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
 
   // 同义词编辑
   const handleSynonymConfirm = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     const normalizedInput = row._synonymInput?.trim() ?? "";
     if (!normalizedInput) {
       row._editing = false;
@@ -390,11 +394,13 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   };
 
   const showSynonymInput = (row: EditableColumnValue) => {
+    if (savingValues.value) return;
     row._editing = true;
     row._synonymInput = "";
   };
 
   const removeSynonym = (row: EditableColumnValue, syn: string) => {
+    if (savingValues.value) return;
     if (!row.synonyms) return;
     row.synonyms = row.synonyms.filter((s) => s !== syn);
     markDirtyValue(row);
