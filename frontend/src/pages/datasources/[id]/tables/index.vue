@@ -4,7 +4,7 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { History, Plus, RefreshCw as Refresh } from "@lucide/vue";
+import { Plus } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useEventBus } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -15,6 +15,7 @@ import { notifyError } from "~/api/http";
 import { datasourceKeys } from "~/api/query-keys";
 import { deleteTable, type TableInfoVO } from "~/api/tableinfo";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
+import DatasourceWorkspaceControls from "~/components/datasource/DatasourceWorkspaceControls.vue";
 import { Button } from "~/components/ui/button";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useDatasourceDetail, useDatasourceTables } from "~/composables/useDatasourceTables";
@@ -162,12 +163,11 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
           </span>
         </template>
         <template #actions>
-          <el-button round :icon="Refresh" :loading="tablesQuery.isFetching.value" @click="refresh">
-            {{ t("common.refresh") }}
-          </el-button>
-          <el-button round :icon="History" @click="syncLogVisible = true">
-            {{ t("metadataSync.title") }}
-          </el-button>
+          <DatasourceWorkspaceControls
+            :refreshing="tablesQuery.isFetching.value"
+            @refresh="refresh"
+            @history="syncLogVisible = true"
+          />
           <el-button v-if="!noImportedTables" round type="primary" :icon="Plus" @click="openAdd">
             {{ t("tableInfo.addTable") }}
           </el-button>
@@ -261,6 +261,10 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
   letter-spacing: -0.02em;
 }
 
+.workbench-page :deep(.detail-shell-actions) {
+  flex-shrink: 0;
+}
+
 .workbench {
   display: flex;
   flex: 1;
@@ -301,6 +305,10 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
 @media (width < 768px) {
   .workbench-page {
     height: auto;
+  }
+
+  .workbench-page :deep(.detail-shell-actions .ep-button--primary) {
+    min-height: var(--list-row-height);
   }
 
   .workbench {
