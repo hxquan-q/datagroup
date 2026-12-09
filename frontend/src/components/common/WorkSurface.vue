@@ -20,6 +20,8 @@ const props = defineProps<{
   level?: 2 | 3;
   /** `card` is a collection card with the card radius and shadow, `surface` a work panel. */
   variant?: "surface" | "card";
+  /** Tighter insets and intervals for short forms and operational sections. */
+  density?: "compact";
   /** Root element of a headless panel; `div` when it sits in a list or a grid track of its own. */
   as?: "section" | "div";
 }>();
@@ -31,7 +33,10 @@ const headed = () => Boolean(props.title || props.description || slots.actions);
 <template>
   <component
     :is="headed() ? 'div' : (props.as ?? 'section')"
-    :class="variant === 'card' ? 'object-card' : 'work-surface'"
+    :class="[
+      variant === 'card' ? 'object-card' : 'work-surface',
+      { 'work-surface--compact': density === 'compact' },
+    ]"
   >
     <PageSection
       v-if="headed()"
@@ -57,6 +62,26 @@ const headed = () => Boolean(props.title || props.description || slots.actions);
   min-width: 0;
   flex-direction: column;
   gap: 16px;
+}
+
+/* Compact callers keep the same surface and heading hierarchy. */
+.work-surface--compact {
+  gap: 12px;
+  padding: 16px;
+}
+
+.work-surface--compact > :deep(.page-section > .page-section-header) {
+  margin-bottom: 8px;
+}
+
+/* Headless work surfaces use dividers, not a second frame, between their sections. */
+.work-surface--compact > :deep(.page-section + .page-section) {
+  margin-top: 0;
+  padding-top: 12px;
+}
+
+.work-surface--compact .work-surface-body {
+  gap: 12px;
 }
 
 /* A link keeps the width of its label, and the action bar takes its spacing from the gap. */

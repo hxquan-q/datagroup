@@ -3,7 +3,7 @@ import { useId, useTemplateRef } from "vue";
 import type { InputInstance } from "element-plus";
 import { useI18n } from "vue-i18n";
 
-defineProps<{ includeCode?: boolean; disabled?: boolean }>();
+defineProps<{ includeCode?: boolean; disabled?: boolean; compact?: boolean }>();
 const code = defineModel<string | undefined>("code");
 const name = defineModel<string>("name", { required: true });
 const description = defineModel<string | undefined>("description");
@@ -14,7 +14,7 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
 </script>
 
 <template>
-  <div class="identity-fields">
+  <div class="identity-fields" :class="{ 'identity-fields--compact': compact }">
     <el-form-item
       v-if="includeCode"
       :label="t('mcpService.serviceCode')"
@@ -53,7 +53,7 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
         :aria-label="t('common.description')"
         :disabled="disabled"
         :placeholder="t('common.placeholder.description')"
-        :rows="4"
+        :rows="compact ? 3 : 4"
         type="textarea"
         maxlength="500"
         show-word-limit
@@ -68,6 +68,10 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
   width: min(100%, 38rem);
   min-width: 0;
   gap: 20px;
+}
+
+.identity-fields--compact {
+  gap: 12px;
 }
 
 .identity-fields :deep(.ep-form-item) {

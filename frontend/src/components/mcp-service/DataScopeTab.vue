@@ -7,6 +7,7 @@ import type { DataScopeAccessMode, DataScopeItem } from "~/api/mcp-service";
 import { getDataScope, saveDataScope } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { allowedSchemasOf, isSchemaScopeMode } from "~/utils/data-scope";
+import { Empty, EmptyDescription } from "~/components/ui/empty";
 
 const { t } = useI18n();
 
@@ -132,30 +133,35 @@ onMounted(() => {
 </script>
 
 <template>
-  <div v-loading="loading" class="flex flex-col gap-4">
-    <div class="console-card-toolbar justify-end">
+  <WorkSurface density="compact" :title="t('mcpService.tab.dataScope')" v-loading="loading">
+    <template #actions>
       <el-button :icon="Plus" :disabled="saving" @click="addDialogVisible = true">
         {{ t("mcpService.dataScope.addScope") }}
       </el-button>
-    </div>
+    </template>
 
-    <el-empty v-if="items.length === 0" :description="t('mcpService.dataScope.empty')" />
+    <Empty
+      v-if="!loading && items.length === 0"
+      class="items-start px-0 py-2 text-left md:px-0 md:py-2"
+    >
+      <EmptyDescription>{{ t("mcpService.dataScope.empty") }}</EmptyDescription>
+    </Empty>
 
-    <div v-else class="console-card-grid">
-      <div
+    <ul v-else class="m-0 list-none divide-y divide-(--stroke-default) p-0">
+      <li
         v-for="(item, index) in items"
         :key="item.id || `${item.scope_type}-${item.reference_id}-${index}`"
-        class="console-card"
+        class="scope-entry"
       >
         <div class="flex min-w-0 flex-1 items-start gap-3">
-          <el-icon class="scope-icon" :class="item.scope_type === 'SUBJECT' ? 'subject' : ''">
+          <el-icon class="scope-icon">
             <span v-if="item.scope_type === 'DATA_SOURCE'" class="icon-[codicon--database]"></span>
             <IconMenu v-else />
           </el-icon>
           <div class="flex min-w-0 flex-col gap-1.5">
             <div class="flex min-w-0 items-center gap-2">
               <router-link
-                class="console-card-title truncate hover:underline"
+                class="scope-name truncate hover:underline"
                 :title="item.reference_name"
                 :to="
                   item.scope_type === 'SUBJECT'
@@ -205,9 +211,10 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="console-card-actions">
+        <div class="scope-actions">
           <el-button
             link
+            class="scope-remove"
             type="danger"
             :icon="Delete"
             :disabled="saving"
@@ -216,8 +223,8 @@ onMounted(() => {
             {{ t("common.delete") }}
           </el-button>
         </div>
-      </div>
-    </div>
+      </li>
+    </ul>
 
     <ScopePicker v-model="addDialogVisible" :existing-items="items" @confirm="handleConfirmAdd" />
 
@@ -227,27 +234,47 @@ onMounted(() => {
       :saving="saving"
       @confirm="handleAccessConfirm"
     />
-  </div>
+  </WorkSurface>
 </template>
 
 <style scoped>
-.scope-icon {
-  display: inline-flex;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
+.scope-entry {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-panel);
-  background: var(--ep-fill-color-lighter);
-  color: var(--ep-color-primary);
+  gap: 8px 12px;
+  padding-block: 8px;
 }
-.scope-icon.subject {
-  color: var(--ep-color-success);
+
+.scope-icon {
+  width: 18px;
+  height: 20px;
+  flex: 0 0 auto;
+  color: var(--ink-secondary);
+}
+
+.scope-name {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.scope-actions {
+  align-self: center;
+}
+
+@media (width < 768px) {
+  .scope-remove,
+  .scope-access-pill {
+    min-height: 44px;
+  }
 }
 
 .scope-access-pill {
   display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  text-align: start;
   align-items: center;
   gap: 6px;
   padding: 2px 8px;
@@ -300,7 +327,8 @@ onMounted(() => {
   color: var(--ep-color-primary);
   font-family: var(--font-mono);
   font-size: var(--font-size-support);
-  max-width: 240px;
+  min-width: 0;
+  max-width: min(100%, 240px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

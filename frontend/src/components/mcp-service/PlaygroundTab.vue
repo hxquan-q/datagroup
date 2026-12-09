@@ -192,6 +192,7 @@ function pickModel(id: string) {
 }
 const input = ref("");
 const sending = ref(false);
+const emptySession = computed(() => !turns.value.length && !sending.value && !restoring.value);
 const composerRevision = ref(0);
 let nextTurnId = 1;
 let activeAbort: AbortController | null = null;
@@ -325,7 +326,10 @@ function handleRetry(turnIdx: number) {
 </script>
 
 <template>
-  <div class="mx-auto flex h-full min-h-[360px] w-full min-w-0 max-w-3xl flex-col md:min-h-[420px]">
+  <div
+    class="flex w-full min-w-0 max-w-3xl flex-col"
+    :class="{ 'h-full min-h-[360px] md:min-h-[420px]': !emptySession }"
+  >
     <div class="flex shrink-0 flex-wrap items-center justify-end gap-1 pb-2">
       <el-popover v-model:visible="historyOpen" placement="bottom-end" :width="300" trigger="click">
         <template #reference>
@@ -370,18 +374,23 @@ function handleRetry(turnIdx: number) {
     </div>
 
     <Conversation class="flex-1 min-h-0">
-      <ConversationContent>
-        <ConversationEmptyState v-if="!turns.length && !sending">
-          <div class="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <div
-              class="w-11 h-11 rounded-control bg-[var(--surface-subtle)] flex items-center justify-center"
-            >
-              <FlaskConical :size="20" class="text-[var(--ep-color-primary)]" />
+      <ConversationContent :class="emptySession ? 'p-0' : undefined">
+        <ConversationEmptyState
+          v-if="!turns.length && !sending"
+          class="size-auto items-start justify-start px-0 py-4 text-left"
+        >
+          <div class="flex min-w-0 items-start gap-3">
+            <FlaskConical
+              :size="18"
+              class="mt-1 shrink-0 text-(--ink-secondary)"
+              aria-hidden="true"
+            />
+            <div class="min-w-0">
+              <h2 class="m-0 text-body font-semibold">{{ t("playground.emptyTitle") }}</h2>
+              <p class="m-0 mt-1 text-xs leading-relaxed text-(--ink-secondary)">
+                {{ t("playground.empty") }}
+              </p>
             </div>
-            <p class="text-sm font-semibold">{{ t("playground.emptyTitle") }}</p>
-            <p class="text-body text-muted-foreground leading-relaxed max-w-[340px]">
-              {{ t("playground.empty") }}
-            </p>
           </div>
         </ConversationEmptyState>
 
