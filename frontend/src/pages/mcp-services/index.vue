@@ -208,7 +208,11 @@ function handleDialogSuccess(id: string) {
           @clear="clearSearch"
         >
           <template #actions>
-            <div class="directory-filters">
+            <div
+              class="directory-filters"
+              role="group"
+              :aria-label="t('mcpService.directory.filtersLabel')"
+            >
               <DropdownMenu>
                 <DropdownMenuTrigger as-child>
                   <Button
@@ -399,8 +403,11 @@ function handleDialogSuccess(id: string) {
     flex-wrap: wrap;
     gap: 4px;
   }
+  .directory-filters {
+    flex-wrap: wrap;
+  }
   .directory-filter {
-    min-height: 40px;
+    min-height: var(--list-row-height);
     padding-inline: 9px;
   }
   .directory-refresh {

@@ -3,19 +3,11 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
 import type { McpServicePayload } from "~/api/mcp-service";
+import McpServiceIdentityFields from "./McpServiceIdentityFields.vue";
 
 const { t } = useI18n();
 
-interface Props {
-  modelValue: McpServicePayload;
-}
-
-interface Emits {
-  (e: "update:modelValue", value: McpServicePayload): void;
-}
-
-defineProps<Props>();
-defineEmits<Emits>();
+const modelValue = defineModel<McpServicePayload>({ required: true });
 
 const formRef = ref<FormInstance>();
 
@@ -82,26 +74,11 @@ defineExpose({
     class="mcp-service-form"
     @submit.prevent
   >
-    <el-form-item :label="t('mcpService.serviceCode')" prop="code">
-      <el-input v-model="modelValue.code" maxlength="64" show-word-limit />
-    </el-form-item>
-    <el-form-item :label="t('common.name')" prop="name">
-      <el-input
-        v-model="modelValue.name"
-        :placeholder="t('common.placeholder.name')"
-        maxlength="64"
-        show-word-limit
-      />
-    </el-form-item>
-    <el-form-item :label="t('common.description')" prop="description">
-      <el-input
-        v-model="modelValue.description"
-        :placeholder="t('common.placeholder.description')"
-        :rows="4"
-        type="textarea"
-        maxlength="500"
-        show-word-limit
-      />
-    </el-form-item>
+    <McpServiceIdentityFields
+      v-model:code="modelValue.code"
+      v-model:name="modelValue.name"
+      v-model:description="modelValue.description"
+      include-code
+    />
   </el-form>
 </template>

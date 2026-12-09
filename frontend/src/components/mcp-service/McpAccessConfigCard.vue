@@ -18,6 +18,7 @@ const props = defineProps<{
   canManageService: boolean;
   releasesTo: RouteLocationRaw;
   directoryTo: RouteLocationRaw;
+  availabilityTo: RouteLocationRaw;
   toolGuideReturn?: RouteLocationRaw;
 }>();
 const emit = defineEmits<{ retry: [] }>();
@@ -156,15 +157,22 @@ const blockedMessage = computed(() => {
               t("mcpService.accessConfig.viewReleases")
             }}</RouterLink>
           </Button>
-          <p v-else-if="connection.state === 'disabled'" class="access-hint">
-            {{
-              t(
-                canManageService
-                  ? "mcpService.accessConfig.enableFromHeader"
-                  : "mcpService.accessConfig.askServiceManager",
-              )
-            }}
-          </p>
+          <template v-else-if="connection.state === 'disabled'">
+            <Button
+              v-if="canManageService"
+              as-child
+              variant="outline"
+              size="sm"
+              class="access-state-action w-fit"
+            >
+              <RouterLink :to="availabilityTo">
+                {{ t("mcpService.configuration.manageAvailability") }}
+              </RouterLink>
+            </Button>
+            <p v-else class="access-hint">
+              {{ t("mcpService.accessConfig.askServiceManager") }}
+            </p>
+          </template>
         </div>
       </div>
       <div v-else class="access-stack access-body">

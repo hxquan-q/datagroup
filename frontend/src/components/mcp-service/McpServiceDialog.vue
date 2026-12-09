@@ -94,42 +94,37 @@ const handleCancel = () => {
   <el-dialog
     v-model="visible"
     :title="t('mcpService.createTitle')"
-    width="640px"
+    width="min(640px, calc(100vw - 24px))"
     :close-on-click-modal="false"
     destroy-on-close
   >
-    <McpServiceForm ref="formRef" v-model="formData" />
+    <PageSection :title="t('mcpService.nameAndDescription')" :level="3">
+      <McpServiceForm ref="formRef" v-model="formData" />
+    </PageSection>
 
-    <div class="mt-5 border-t border-[var(--ep-border-color-lighter)] pt-4">
-      <div class="flex items-center justify-between gap-4">
-        <div>
-          <h3 class="text-sm font-semibold text-[var(--ep-text-color-primary)]">
-            <span class="required-mark">*</span>{{ t("mcpService.create.dataScopeSection") }}
-          </h3>
-          <span class="mt-0.5 block text-xs text-[var(--ep-text-color-secondary)]">
-            {{ t("mcpService.dataScope.subtitle") }}
-          </span>
-        </div>
-        <el-button :icon="Plus" @click="scopePickerVisible = true">
+    <PageSection
+      :title="t('mcpService.create.dataScopeSection')"
+      :description="t('mcpService.dataScope.subtitle')"
+      :level="3"
+    >
+      <template #actions>
+        <el-button round :icon="Plus" @click="scopePickerVisible = true">
           {{ t("mcpService.create.addDataScope") }}
         </el-button>
-      </div>
+      </template>
 
-      <div
-        v-if="(formData.data_scopes?.length ?? 0) === 0"
-        class="mt-3 rounded-lg border border-dashed border-[var(--ep-border-color)] px-4 py-5 text-center text-xs text-[var(--ep-text-color-secondary)]"
-      >
+      <div v-if="(formData.data_scopes?.length ?? 0) === 0" class="scope-empty">
         {{ t("mcpService.create.emptyDataScope") }}
       </div>
 
-      <div v-else class="mt-3 flex flex-col gap-2">
-        <div
+      <ul v-else class="scope-selection">
+        <li
           v-for="(item, index) in formData.data_scopes"
           :key="`${item.scope_type}-${item.reference_id}`"
-          class="flex items-center justify-between gap-3 rounded-lg border border-[var(--ep-border-color-lighter)] px-3 py-2"
+          class="scope-row"
         >
           <div class="flex min-w-0 items-center gap-2">
-            <el-icon class="text-[var(--ep-color-primary)]">
+            <el-icon class="text-[var(--ink-secondary)]" aria-hidden="true">
               <span
                 v-if="item.scope_type === 'DATA_SOURCE'"
                 class="icon-[codicon--database]"
@@ -143,16 +138,24 @@ const handleCancel = () => {
               {{ item.scope_type === "DATA_SOURCE" ? t("common.dataSource") : t("common.subject") }}
             </StatusBadge>
           </div>
-          <el-button link type="danger" :icon="Delete" @click="handleRemoveScope(index)">
+          <el-button
+            link
+            type="danger"
+            :icon="Delete"
+            :aria-label="
+              t('mcpService.configuration.removeScope', {
+                name: item.reference_name || item.reference_id,
+              })
+            "
+            @click="handleRemoveScope(index)"
+          >
             {{ t("common.delete") }}
           </el-button>
-        </div>
-      </div>
+        </li>
+      </ul>
 
-      <p class="mt-2 text-xs text-[var(--ep-text-color-secondary)]">
-        {{ t("mcpService.create.dataScopeAccessModeHint") }}
-      </p>
-    </div>
+      <p class="scope-note">{{ t("mcpService.create.dataScopeAccessModeHint") }}</p>
+    </PageSection>
 
     <ScopePicker
       v-model="scopePickerVisible"
@@ -161,8 +164,8 @@ const handleCancel = () => {
     />
 
     <template #footer>
-      <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="submitting" @click="handleSubmit">
+      <el-button round @click="handleCancel">{{ t("common.cancel") }}</el-button>
+      <el-button round type="primary" :loading="submitting" @click="handleSubmit">
         {{ t("common.create") }}
       </el-button>
     </template>
@@ -170,8 +173,33 @@ const handleCancel = () => {
 </template>
 
 <style scoped>
-.required-mark {
-  margin-right: 4px;
-  color: var(--ep-color-danger);
+.scope-empty,
+.scope-note {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 1.5;
+}
+
+.scope-note {
+  margin-top: 8px;
+}
+
+.scope-selection {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scope-row {
+  display: flex;
+  min-height: var(--table-row-min);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.scope-row + .scope-row {
+  border-block-start: 1px solid var(--stroke-default);
 }
 </style>

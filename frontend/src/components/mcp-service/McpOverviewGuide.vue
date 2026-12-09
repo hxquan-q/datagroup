@@ -30,7 +30,7 @@ const guide = computed(() =>
 </script>
 
 <template>
-  <WorkSurface :title="t('mcpService.overviewGuide.title')" class="mcp-overview-guide">
+  <PageSection :title="t('mcpService.overviewGuide.title')" class="mcp-overview-guide">
     <div class="overview-guide-copy">
       <p role="status">{{ t(`mcpService.overviewGuide.${guide.note}`) }}</p>
       <p v-if="diffFailed && guide.destinations.length">
@@ -40,13 +40,7 @@ const guide = computed(() =>
 
     <div v-if="guide.destinations.length" class="overview-guide-actions">
       <template v-for="(destination, index) in guide.destinations" :key="destination">
-        <Button
-          v-if="index === 0"
-          as-child
-          variant="outline"
-          size="sm"
-          class="overview-guide-primary"
-        >
+        <Button v-if="index === 0" as-child size="sm" class="overview-guide-primary">
           <RouterLink :to="mcpOverviewLocation(serviceId, destination, query)">
             {{ t(`mcpService.overviewGuide.${destination}`) }}
             <ArrowRight :size="15" :stroke-width="1.75" aria-hidden="true" />
@@ -61,12 +55,12 @@ const guide = computed(() =>
         </RouterLink>
       </template>
     </div>
-  </WorkSurface>
+  </PageSection>
 </template>
 
 <style scoped>
 .mcp-overview-guide {
-  margin-bottom: 16px;
+  padding-block: 2px 0;
 }
 .overview-guide-copy {
   display: grid;
@@ -77,6 +71,11 @@ const guide = computed(() =>
 .overview-guide-copy p {
   margin: 0;
 }
+.overview-guide-primary,
+.overview-guide-primary:hover {
+  color: var(--brand-on-primary);
+}
+
 .overview-guide-actions {
   display: flex;
   flex-wrap: wrap;
@@ -87,7 +86,7 @@ const guide = computed(() =>
 @media (width < 768px) {
   .overview-guide-primary,
   .overview-guide-link {
-    min-height: 40px;
+    min-height: var(--list-row-height);
   }
 }
 </style>

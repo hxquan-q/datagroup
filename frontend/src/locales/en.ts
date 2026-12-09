@@ -1531,6 +1531,27 @@ export default {
   },
 
   mcpService: {
+    configuration: {
+      removeScope: "Remove {name} from the service scope",
+      basicDescription:
+        "Change the name and description used to identify this service in the console.",
+      codeHint:
+        "Use lowercase letters, digits, hyphens or underscores. The code cannot be changed after creation.",
+      identity: "Technical identifiers",
+      identityDescription:
+        "Use these identifiers when referring to the service in integrations or support.",
+      availability: "Service availability",
+      availabilityDescription:
+        "Disabling pauses access for external clients. It does not remove the published release.",
+      resumeDescription: "Enable the service to restore external access to its published release.",
+      draftDescription:
+        "External clients can use a service only after a version is published and enabled.",
+      manageAvailability: "Manage service availability",
+      view: "Read only. Editing requires service Edit access.",
+      checking: "Checking whether you can edit this service…",
+      unconfirmed: "Edit access couldn’t be confirmed. Service information remains read only.",
+      retryDescription: "Retry to load this service’s configuration.",
+    },
     title: "MCP Services",
     serviceName: "Service Name",
     serviceCode: "Service Code",
@@ -1629,6 +1650,7 @@ export default {
     emptyList: "No MCP services yet",
     emptySearchResult: "No matching MCP services",
     directory: {
+      filtersLabel: "Service filters",
       subtitle: "Find MCP services for external agents. Use Can manage to grant access or delete.",
       endpoint: "Endpoint reference",
       copyEndpoint: "Copy endpoint reference for {name}",

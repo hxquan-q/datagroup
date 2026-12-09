@@ -72,12 +72,12 @@ function trendPoints(index: number) {
       <p class="mcp-card-code font-mono" :title="service.code">{{ service.code }}</p>
       <McpDirectoryStatus :status="service.status" :version="service.active_version_number" />
 
-      <div class="card-stat-row card-stat-row--split">
+      <div class="card-stat-row card-stat-row--split mcp-card-telemetry">
         <div class="card-count-block" :title="t('mcpService.stats.scopeNote')">
-          <div class="card-count">
+          <div class="card-count mcp-card-telemetry-count">
             <Skeleton
               v-if="isStatsPending(index)"
-              class="h-6 w-12"
+              class="h-4 w-10"
               :aria-label="t('mcpService.directory.loadingUsage')"
             />
             <template v-else-if="statsOf(index)">{{ statsOf(index)?.total_calls }}</template>
@@ -144,7 +144,6 @@ function trendPoints(index: number) {
 <style scoped>
 .mcp-card {
   min-width: 0;
-  min-height: 158px;
   padding: 16px;
   cursor: default;
 }
@@ -196,6 +195,17 @@ function trendPoints(index: number) {
     flex: none;
   }
 }
+.mcp-card-telemetry {
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--stroke-default);
+}
+
+.mcp-card-telemetry-count {
+  font-size: var(--font-size-section);
+  letter-spacing: normal;
+  line-height: 1.25;
+}
+
 .mcp-card-unavailable {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
