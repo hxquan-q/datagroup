@@ -510,3 +510,54 @@ for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
     assert.deepEqual(errors, []);
   });
 }
+
+test("a failed data source lookup retries the same search without losing the topic draft", async (t) => {
+  const { page, open, messages, errors, writes } = await fixture(t, {
+    width: 390,
+    mobile: true,
+  });
+  let attempts = 0;
+  const reads = [];
+  await page.route("**/v1/data-sources?**", (route) => {
+    assert.equal(route.request().method(), "GET");
+    const term = new URL(route.request().url()).searchParams.get("keyword");
+    reads.push(term);
+    if (term === "ledger" && ++attempts <= 2) return route.fulfill({ status: 503, json: {} });
+    const data = term
+      ? [{ id: "ledger-id", name: "Ledger warehouse" }]
+      : [{ id: "seed", name: "Initial warehouse" }];
+    return route.fulfill({ json: { data, total: 1, total_pages: 1 } });
+  });
+  await open();
+  await page.getByRole("button", { name: messages.subject.createButton }).click();
+  const dialog = page.getByRole("dialog", { name: messages.subject.createTitle });
+  const name = dialog.getByPlaceholder(messages.common.placeholder.name);
+  await name.fill("Quarterly ledger");
+  const picker = dialog.getByRole("combobox");
+  await picker.click();
+  await page.getByRole("option", { name: "Initial warehouse" }).waitFor();
+  await picker.fill("ledger");
+  const retry = page
+    .getByRole("status")
+    .filter({ hasText: messages.datasource.catalog.loadFailed })
+    .getByRole("button", { name: messages.common.refresh, exact: true });
+  await retry.waitFor();
+  assert.equal(await page.getByRole("option").count(), 0);
+  assert.equal(await picker.inputValue(), "ledger");
+  const repeated = page.waitForResponse(
+    (r) => new URL(r.url()).searchParams.get("keyword") === "ledger" && r.status() === 503,
+  );
+  await picker.press("Enter");
+  await repeated;
+  await retry.waitFor();
+  await capture(page, "source-search-retry");
+  await retry.click();
+  await page.getByRole("option", { name: "Ledger warehouse" }).click();
+  assert.equal(await name.inputValue(), "Quarterly ledger");
+  assert.equal(attempts, 3);
+  await dialog.getByRole("button", { name: messages.common.cancel, exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(reads.filter(Boolean), ["ledger", "ledger", "ledger"]);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});

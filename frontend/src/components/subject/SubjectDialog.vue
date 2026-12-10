@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, useId, onBeforeUnmount } from "vue";
 import { ElMessage } from "element-plus";
+import { Button } from "~/components/ui/button";
 import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
 import type { SubjectVO, CreateSubjectRequest, UpdateSubjectRequest } from "~/api/subject";
@@ -28,6 +29,7 @@ const formRef = ref<FormInstance>();
 const submitting = ref(false);
 const datasources = ref<DatasourceVO[]>([]);
 const datasourceLoading = ref(false);
+const failedKeyword = ref<string>();
 
 const formData = ref<CreateSubjectRequest>({
   name: "",
@@ -100,7 +102,8 @@ function invalidateSearch() {
   return ++searchVersion;
 }
 
-async function loadDatasources(version: number, keyword?: string) {
+async function loadDatasources(version: number, keyword = "") {
+  failedKeyword.value = undefined;
   try {
     datasourceLoading.value = true;
     const response = await listDataSources(1, 20, keyword || undefined);
@@ -125,19 +128,32 @@ async function loadDatasources(version: number, keyword?: string) {
     datasources.value = list;
   } catch (error) {
     if (version !== searchVersion) return;
-    console.error("Failed to load datasources:", error);
-    notifyError(error, t("common.loadFailed"));
+    if (isEdit.value) {
+      notifyError(error, t("common.loadFailed"));
+    } else {
+      datasources.value = [];
+      failedKeyword.value = keyword;
+    }
   } finally {
     if (version === searchVersion) datasourceLoading.value = false;
   }
 }
 
 function onSearchDatasources(query: string) {
+  failedKeyword.value = undefined;
   const version = invalidateSearch();
   datasourceLoading.value = true;
   searchTimer = setTimeout(() => {
     void loadDatasources(version, query.trim());
   }, 300);
+}
+
+function retryDatasourceSearch(event: Event) {
+  if (failedKeyword.value === undefined) return;
+  if (event instanceof KeyboardEvent && (event.isComposing || event.keyCode === 229)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  void loadDatasources(invalidateSearch(), failedKeyword.value);
 }
 
 onBeforeUnmount(invalidateSearch);
@@ -293,9 +309,24 @@ const handleCancel = () => {
           remote
           :debounce="0"
           :remote-method="onSearchDatasources"
+          @keydown.enter.capture="retryDatasourceSearch"
           class="w-full"
         >
           <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
+          <template v-if="failedKeyword !== undefined" #empty>
+            <div role="status" class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+              {{ t("datasource.catalog.loadFailed") }}
+              <Button
+                type="button"
+                variant="outline"
+                class="max-md:min-h-11"
+                @mousedown.prevent
+                @click="retryDatasourceSearch"
+              >
+                {{ t("common.refresh") }}
+              </Button>
+            </div>
+          </template>
         </el-select>
       </el-form-item>
     </el-form>
