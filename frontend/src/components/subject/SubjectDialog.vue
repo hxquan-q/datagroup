@@ -30,6 +30,7 @@ const submitting = ref(false);
 const datasources = ref<DatasourceVO[]>([]);
 const datasourceLoading = ref(false);
 const failedKeyword = ref<string>();
+const datasourcePickerOpen = ref(false);
 
 const formData = ref<CreateSubjectRequest>({
   name: "",
@@ -128,7 +129,7 @@ async function loadDatasources(version: number, keyword = "") {
     datasources.value = list;
   } catch (error) {
     if (version !== searchVersion) return;
-    if (isEdit.value) {
+    if (isEdit.value || !keyword) {
       notifyError(error, t("common.loadFailed"));
     } else {
       datasources.value = [];
@@ -150,7 +151,11 @@ function onSearchDatasources(query: string) {
 
 function retryDatasourceSearch(event: Event) {
   if (failedKeyword.value === undefined) return;
-  if (event instanceof KeyboardEvent && (event.isComposing || event.keyCode === 229)) return;
+  if (
+    event instanceof KeyboardEvent &&
+    (!datasourcePickerOpen.value || event.isComposing || event.keyCode === 229)
+  )
+    return;
   event.preventDefault();
   event.stopPropagation();
   void loadDatasources(invalidateSearch(), failedKeyword.value);
@@ -309,6 +314,7 @@ const handleCancel = () => {
           remote
           :debounce="0"
           :remote-method="onSearchDatasources"
+          @visible-change="datasourcePickerOpen = $event"
           @keydown.enter.capture="retryDatasourceSearch"
           class="w-full"
         >
