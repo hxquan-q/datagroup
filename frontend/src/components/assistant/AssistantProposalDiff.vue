@@ -4,7 +4,13 @@ import { useQuery } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import { getMetric } from "~/api/metric";
 import { getTermDetail } from "~/api/subject";
-import { mapAssistantDiff, readCurrentDiffField, type ReviewProposal } from "./assistantDiff";
+import { Input } from "~/components/ui/input";
+import {
+  mapAssistantDiff,
+  readCurrentDiffField,
+  secretLabel,
+  type ReviewProposal,
+} from "./assistantDiff";
 
 const props = defineProps<{
   proposal: ReviewProposal;
@@ -13,7 +19,9 @@ const props = defineProps<{
   conflict: boolean;
 }>();
 const emit = defineEmits<{ select: [checked: boolean] }>();
-const { t } = useI18n();
+/** The entered secret lives with the review so a failed apply can retry with it. */
+const secret = defineModel<string>("secret", { default: "" });
+const { t, te } = useI18n();
 const change = computed(() => props.proposal.change);
 const { data: current } = useQuery({
   queryKey: computed(() => ["assistant-diff-source", change.value.kind, change.value.target_id]),
@@ -36,14 +44,14 @@ const diff = computed(() =>
     readCurrentDiffField(current.value ?? undefined, change.value.field),
   ),
 );
-const showBefore = computed(() => diff.value.fields.some((field) => field.before !== undefined));
-const actionLabel = computed(() =>
-  diff.value.action === "create"
-    ? "common.add"
-    : diff.value.action === "delete"
-      ? "common.delete"
-      : "common.edit",
+const showBefore = computed(
+  () => !diff.value.remove && diff.value.fields.some((field) => field.before !== undefined),
 );
+const secretKey = computed(() => secretLabel(props.proposal.secret));
+const kindLabel = computed(() => {
+  const key = `assistantChat.kinds.${diff.value.kind}`;
+  return te(key) ? t(key) : diff.value.kind;
+});
 </script>
 
 <template>
@@ -57,23 +65,18 @@ const actionLabel = computed(() =>
           type="checkbox"
           :checked="selected"
           :disabled="busy"
-          :aria-label="
-            t('assistantChat.selectChange', {
-              target: diff.target,
-              field: diff.fields[0]?.label ? t(diff.fields[0].label) : diff.fields[0]?.field,
-            })
-          "
+          :aria-label="t('assistantChat.selectChange', { target: diff.target })"
           @change="emit('select', ($event.target as HTMLInputElement).checked)"
         />
         <strong>{{ diff.target }}</strong>
       </label>
       <strong v-else>{{ diff.target }}</strong>
-      <span class="diff-kind">
-        {{ t(actionLabel) }}
-        · {{ t(`assistantChat.${diff.kind}`) }}
-      </span>
+      <span class="diff-kind">{{ kindLabel }}</span>
     </header>
-    <table>
+    <p v-if="diff.remove" class="diff-note">
+      {{ t("assistantChat.willDelete", { target: diff.target }) }}
+    </p>
+    <table v-else-if="diff.fields.length">
       <thead>
         <tr>
           <th scope="col">{{ t("assistant.field") }}</th>
@@ -89,6 +92,16 @@ const actionLabel = computed(() =>
         </tr>
       </tbody>
     </table>
+    <div v-if="secretKey && proposal.status === 'PENDING'" class="diff-secret">
+      <label :for="`secret-${proposal.id}`">{{ t(secretKey) }}</label>
+      <Input
+        :id="`secret-${proposal.id}`"
+        v-model="secret"
+        type="password"
+        autocomplete="new-password"
+        :disabled="busy"
+      />
+    </div>
     <p v-if="diff.reason" class="diff-note">{{ diff.reason }}</p>
     <p v-if="conflict" role="alert" class="diff-note text-[var(--ep-color-danger)]">
       {{ t("assistantChat.conflict") }}
@@ -138,6 +151,17 @@ const actionLabel = computed(() =>
 
 .diff-note {
   padding: 6px 8px;
+}
+
+.diff-secret {
+  display: grid;
+  gap: 4px;
+  padding: 6px 8px;
+  border-block-start: 1px solid var(--stroke-default);
+}
+
+.diff-secret label {
+  color: var(--ink-secondary);
 }
 
 table {

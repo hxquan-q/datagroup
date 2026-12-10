@@ -234,13 +234,18 @@ async function decideBatch(
   proposals: AssistantProposal[],
   ids: string[],
   action: "apply" | "reject",
+  secrets: Record<string, string> = {},
 ) {
   if (batchBusy.value) return;
   batchBusy.value = true;
   let changed = false;
   try {
     for (const proposal of proposals) {
-      if (ids.includes(proposal.id) && (await decide(proposal, action)) && action === "apply")
+      if (
+        ids.includes(proposal.id) &&
+        (await decide(proposal, action, secrets[proposal.id])) &&
+        action === "apply"
+      )
         changed = true;
     }
   } finally {
@@ -576,7 +581,7 @@ function openSettings() {
                   :busy="proposalBusy"
                   :conflicts="conflicts"
                   :batch-busy="batchBusy"
-                  @decide="(ids, action) => decideBatch(proposals, ids, action)"
+                  @decide="(ids, action, secrets) => decideBatch(proposals, ids, action, secrets)"
                 />
               </template>
               <template #empty>

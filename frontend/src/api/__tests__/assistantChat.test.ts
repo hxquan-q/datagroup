@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   cancelAssistantTurn,
   createAssistantConversation,
+  decideAssistantProposal,
   listAssistantCapabilities,
   listAssistantConversations,
   rerunAssistantQuery,
@@ -158,6 +159,35 @@ it("sends the session mode and keyword, plus explicit null feedback", async () =
   } finally {
     get.mockRestore();
     put.mockRestore();
+  }
+});
+
+it("sends the collected secret only when applying a proposal", async () => {
+  const request = vi.spyOn(http, "post").mockResolvedValue({ id: "p" });
+  try {
+    await decideAssistantProposal("p/1", "apply", "sk-1");
+    await decideAssistantProposal("p/1", "apply");
+    await decideAssistantProposal("p/1", "reject", "sk-1");
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/v1/assistant/proposals/p%2F1/apply",
+      { secret: "sk-1" },
+      expect.anything(),
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      "/v1/assistant/proposals/p%2F1/apply",
+      undefined,
+      expect.anything(),
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      3,
+      "/v1/assistant/proposals/p%2F1/reject",
+      undefined,
+      expect.anything(),
+    );
+  } finally {
+    request.mockRestore();
   }
 });
 

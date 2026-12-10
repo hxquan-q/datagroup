@@ -266,11 +266,11 @@ export function useAssistantChat(options: Options) {
     stopCurrent();
   }
 
-  async function decide(proposal: AssistantProposal, action: "apply" | "reject") {
+  async function decide(proposal: AssistantProposal, action: "apply" | "reject", secret?: string) {
     if (proposalBusy.value.has(proposal.id) || proposal.status !== "PENDING") return false;
     proposalBusy.value.add(proposal.id);
     try {
-      const saved = await decideAssistantProposal(proposal.id, action);
+      const saved = await decideAssistantProposal(proposal.id, action, secret);
       Object.assign(proposal, saved);
       conflicts.value.delete(proposal.id);
       return true;

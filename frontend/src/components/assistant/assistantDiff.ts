@@ -1,10 +1,26 @@
 import type { AssistantProposal } from "~/api/assistantChat";
 import type { AssistantDraftItem } from "~/api/assistant";
 
-export type ReviewProposal = Omit<AssistantProposal, "change"> & {
-  change: Omit<AssistantProposal["change"], "kind"> & {
-    kind: AssistantProposal["change"]["kind"] | "column";
+export type ReviewProposal = Omit<AssistantProposal, "result_id" | "secret" | "change"> &
+  Partial<Pick<AssistantProposal, "result_id" | "secret">> & {
+    change: Omit<AssistantProposal["change"], "kind"> & { kind: string };
   };
+
+export type ProposalDiffField = {
+  field: string;
+  /** i18n key for the field name; absent when the field has no label. */
+  label?: string;
+  before?: string;
+  after: string;
+};
+
+export type ProposalDiff = {
+  kind: string;
+  target: string;
+  reason: string;
+  action: string;
+  remove: boolean;
+  fields: ProposalDiffField[];
 };
 
 const fieldLabels: Record<string, string> = {
@@ -15,66 +31,77 @@ const fieldLabels: Record<string, string> = {
   numerator_expression: "metric.numeratorExpression",
   denominator_expression: "metric.denominatorExpression",
   first_pass_dedup: "metric.firstPassDedup",
-};
-
-const ontologyFields: Record<string, string> = {
   code: "ontology.code",
   name: "common.name",
   definition: "ontology.definition",
   synonyms: "ontology.synonyms",
-  table_id: "ontology.mappedTable",
   primary_key_column: "ontology.primaryKey",
   display_column: "ontology.displayColumn",
-  from_concept_id: "ontology.from",
-  to_concept_id: "ontology.to",
   cardinality: "ontology.cardinality",
-  table_relation_id: "ontology.physicalRelation",
+  model_name: "assistantSettings.modelName",
+  base_url: "assistantChat.fields.baseUrl",
 };
 
-function ontologyValues(raw?: string | null): Record<string, unknown> {
-  if (!raw || raw === "DELETE") return {};
+/** Machine references carry an id suffix and are never shown on a card. */
+export function isVisibleField(field: string) {
+  return !field.endsWith("_id");
+}
+
+export function fieldLabel(field: string) {
+  return fieldLabels[field];
+}
+
+export function displayValue(value: unknown): string {
+  if (value == null) return "";
+  if (Array.isArray(value)) return value.map(displayValue).join(", ");
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function parseObject(raw?: string | null): Record<string, unknown> | undefined {
+  if (!raw || raw === "DELETE") return undefined;
   try {
-    return JSON.parse(raw) ?? {};
+    const value: unknown = JSON.parse(raw);
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
   } catch {
-    return {};
+    return undefined;
   }
 }
 
-function showValue(value: unknown) {
-  return Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : "";
-}
-
-export function mapAssistantDiff(change: ReviewProposal["change"], current?: string) {
-  if (change.kind.startsWith("concept_")) {
-    const before = ontologyValues(change.current_value);
-    const after = ontologyValues(change.proposed_value);
-    return {
-      kind: change.kind.startsWith("concept_relation_") ? "conceptRelation" : "concept",
-      target: change.target_name,
-      reason: change.reason,
-      action: change.field,
-      fields: Object.entries(ontologyFields)
-        .filter(([field]) => showValue(before[field]) !== showValue(after[field]))
-        .map(([field, label]) => ({
-          field,
-          label,
-          before: change.field === "create" ? undefined : showValue(before[field]),
-          after: showValue(after[field]),
-        })),
-    };
+export function mapAssistantDiff(change: ReviewProposal["change"], current?: string): ProposalDiff {
+  const remove = change.field === "delete";
+  const after = parseObject(change.proposed_value);
+  const before = parseObject(change.current_value);
+  const fields: ProposalDiffField[] = [];
+  if (after) {
+    for (const [field, value] of Object.entries(after)) {
+      if (!isVisibleField(field)) continue;
+      const next = displayValue(value);
+      const previous = before ? displayValue(before[field]) : undefined;
+      fields.push({
+        field,
+        label: fieldLabel(field),
+        before: before && previous !== next ? previous : undefined,
+        after: next,
+      });
+    }
+  } else if (!remove) {
+    fields.push({
+      field: change.field,
+      label: fieldLabel(change.field),
+      before: change.current_value ?? current,
+      after: change.proposed_value,
+    });
   }
   return {
     kind: change.kind,
     target: change.target_name,
     reason: change.reason,
-    fields: [
-      {
-        field: change.field,
-        label: fieldLabels[change.field],
-        before: change.current_value ?? current,
-        after: change.proposed_value,
-      },
-    ],
+    action: change.field,
+    remove,
+    fields,
   };
 }
 
@@ -101,4 +128,19 @@ export function dictionaryAfter(
         .filter(Boolean),
     ),
   ].join(", ");
+}
+
+/** i18n key of the secret a proposal asks for; null when it needs none. */
+export function secretLabel(secret: ReviewProposal["secret"]) {
+  return secret ? `assistantChat.secret.${secret}` : null;
+}
+
+/** Non-empty secrets keyed by proposal id, ready to send with a batch apply. */
+export function collectSecrets(ids: string[], secrets: Record<string, string | undefined>) {
+  const payload: Record<string, string> = {};
+  for (const id of ids) {
+    const secret = secrets[id];
+    if (secret) payload[id] = secret;
+  }
+  return payload;
 }

@@ -37,15 +37,16 @@ export type AssistantResult = {
   } | null;
 };
 export type AssistantQueryReference = { id: string; arguments: { metric: string } };
+export type AssistantSecret = "api_key" | "database_password";
 export type AssistantProposal = {
   id: string;
   status: "PENDING" | "APPLIED" | "REJECTED" | "SUPERSEDED";
+  /** Id of the object a create proposal made; the model reads it on its next turn. */
+  result_id: string | null;
+  /** Which credential the card must collect before applying, if any. */
+  secret: AssistantSecret | null;
   change: {
-    kind:
-      | "metric"
-      | "term"
-      | `concept_${"create" | "update" | "delete"}`
-      | `concept_relation_${"create" | "update" | "delete"}`;
+    kind: string;
     target_id?: string;
     target_name: string;
     field: string;
@@ -156,8 +157,15 @@ export const rerunAssistantQuery = (conversationId: string, turnId: string, quer
     undefined,
     CLIENT_TIMEOUT,
   );
-export const decideAssistantProposal = (id: string, decision: "apply" | "reject") =>
-  post<AssistantProposal>(`${root}/proposals/${encodeURIComponent(id)}/${decision}`);
+export const decideAssistantProposal = (
+  id: string,
+  decision: "apply" | "reject",
+  secret?: string,
+) =>
+  post<AssistantProposal>(
+    `${root}/proposals/${encodeURIComponent(id)}/${decision}`,
+    decision === "apply" && secret ? { secret } : undefined,
+  );
 
 export async function streamAssistantTurn(
   request: TurnRequest,
