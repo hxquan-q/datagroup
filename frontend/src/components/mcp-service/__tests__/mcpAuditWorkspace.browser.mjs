@@ -286,6 +286,78 @@ for (const [width, height] of [
 }
 
 for (const width of [1366, 390]) {
+  test(`usage refresh labels the last result until recovery at ${width}px`, async (t) => {
+    const responses = [17, 503, 29, 403, 503];
+    let attempts = 0;
+    const { page, labels, reads } = await open(t, {
+      width,
+      height: width === 390 ? 844 : 768,
+      lang: width === 390 ? "zh" : "en",
+      external: true,
+      statsRead: () => {
+        const value = responses[attempts++];
+        if (value === 503 || value === 403) return { status: value, json: {} };
+        return {
+          json: {
+            total_calls: value,
+            today_calls: value === 17 ? 4 : 9,
+            success_rate: value === 17 ? 94 : 97,
+            avg_duration_ms: value === 17 ? 37 : 52,
+            daily_trend: [],
+            tool_distribution: [],
+          },
+        };
+      },
+    });
+    const logs = page.getByRole("region", { name: labels.stats.logsTitle, exact: true });
+    const record = logs.getByText("fixture_tool_1", { exact: true });
+    const refresh = logs.getByRole("button", { name: labels.stats.refresh, exact: true });
+    const retry = page.getByRole("button", { name: labels.stats.retryStats, exact: true });
+    const stale = page.getByText(labels.stats.staleStats, { exact: true });
+    const metrics = page.locator(".metric-value");
+    const values = async () =>
+      (await metrics.allInnerTexts()).map((text) => text.replace(/\s+/g, ""));
+    const previous = [
+      "17" + labels.stats.times,
+      "4" + labels.stats.times,
+      "94%",
+      "37" + labels.stats.ms,
+    ];
+    await record.waitFor();
+    await metrics.first().waitFor();
+    assert.deepEqual(await values(), previous);
+    await refresh.click();
+    await stale.waitFor();
+    assert.deepEqual(await values(), previous);
+    await record.waitFor();
+    assert.deepEqual([attempts, reads.length], [2, 2]);
+    await retry.click();
+    await stale.waitFor({ state: "hidden" });
+    assert.deepEqual(await values(), [
+      "29" + labels.stats.times,
+      "9" + labels.stats.times,
+      "97%",
+      "52" + labels.stats.ms,
+    ]);
+    assert.deepEqual([attempts, reads.length], [3, 2]);
+    await refresh.click();
+    const failed = page.getByText(labels.stats.statsLoadError, { exact: true });
+    await failed.waitFor();
+    assert.equal(await metrics.count(), 0);
+    await Promise.all([
+      page.waitForResponse(
+        (r) => new URL(r.url()).pathname === api + "/stats" && r.status() === 503,
+      ),
+      retry.click(),
+    ]);
+    await failed.waitFor();
+    assert.equal(await stale.count(), 0);
+    assert.equal(await metrics.count(), 0);
+    assert.deepEqual([attempts, reads.length], [5, 3]);
+  });
+}
+
+for (const width of [1366, 390]) {
   for (const total of [0, 17]) {
     test(`usage statistics recover to ${total} without reloading logs at ${width}px`, async (t) => {
       const pending = Promise.withResolvers();

@@ -4,7 +4,7 @@ import { useQueries } from "@tanstack/vue-query";
 import { ArrowUpRight } from "@lucide/vue";
 import type { RouteLocationRaw } from "vue-router";
 import type { McpServiceVO } from "~/api/mcp-service";
-import { getMcpUsageStats, type McpUsageStatsVO } from "~/api/mcp-usage";
+import { queryMcpUsageStats, type McpUsageStatsVO } from "~/api/mcp-usage";
 import { mcpUsageKeys } from "~/api/query-keys";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -32,8 +32,7 @@ const statsQueries = useQueries({
   queries: () =>
     props.services.map((service) => ({
       queryKey: mcpUsageKeys.stats(service.id, TREND_DAYS),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        getMcpUsageStats(service.id, TREND_DAYS, signal),
+      queryFn: queryMcpUsageStats,
       staleTime: 60_000,
       meta: { inlineError: true },
     })),

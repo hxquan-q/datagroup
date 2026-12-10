@@ -1931,6 +1931,7 @@ export default {
       retryLogs: "重新加载调用明细",
       logsFilterHint: "请修改工具名称或状态筛选，查看其他外部调用。",
       logsEmptyHint: "近 15 天暂无外部客户端调用记录。",
+      staleStats: "刷新失败，当前显示上次成功读取的统计。",
       statsLoadError: "调用统计加载失败",
       retryStats: "重试统计",
       emptyStats: "暂无统计数据",
