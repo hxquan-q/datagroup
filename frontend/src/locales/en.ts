@@ -796,7 +796,7 @@ export default {
     platformTitle: "Platform Assistant",
     platformEmptyTitle: "Your platform assistant",
     platformEmpty:
-      "I can inspect table schemas and relations, import data dictionaries, configure subjects, terms, and metrics in natural language, and manage model providers and models. Every write requires your confirmation before saving.",
+      "I can connect databases and import tables, describe tables and fields, import data dictionaries, configure subjects with their terms, metrics, table relations, and concepts, create, adjust, and publish MCP services, and add model providers and models. Every change starts as a proposal and takes effect only after you confirm it.",
     newChat: "New chat",
     history: "History",
     settings: "Assistant settings",

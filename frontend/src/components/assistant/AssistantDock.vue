@@ -38,6 +38,8 @@ import {
   workbenchKeys,
 } from "~/api/query-keys";
 import { getSubject, listSubjects, type SubjectVO } from "~/api/subject";
+import { getDataSource } from "~/api/datasource";
+import { getMcpService } from "~/api/mcp-service";
 import { getMetric } from "~/api/metric";
 import { getTableInfo } from "~/api/tableinfo";
 import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
@@ -72,6 +74,7 @@ const subjectId = computed(() => context.value?.subject_id);
 const metricId = computed(() => context.value?.metric_id);
 const datasourceId = computed(() => context.value?.datasource_id);
 const tableId = computed(() => context.value?.table_id);
+const serviceId = computed(() => context.value?.mcp_service_id);
 const { data: currentSubject } = useQuery({
   queryKey: computed(() => ["assistant-context-subject", subjectId.value]),
   enabled: computed(() => open.value && !!subjectId.value),
@@ -92,6 +95,16 @@ const { data: table } = useQuery({
   enabled: computed(() => open.value && !!datasourceId.value && !!tableId.value),
   queryFn: ({ signal }) => getTableInfo(datasourceId.value!, tableId.value!, signal),
 });
+const { data: dataSource } = useQuery({
+  queryKey: computed(() => datasourceKeys.detail(datasourceId.value ?? "")),
+  enabled: computed(() => open.value && !!datasourceId.value),
+  queryFn: ({ signal }) => getDataSource(datasourceId.value!, signal),
+});
+const { data: service } = useQuery({
+  queryKey: computed(() => ["assistant-context-service", serviceId.value]),
+  enabled: computed(() => open.value && !!serviceId.value),
+  queryFn: ({ signal }) => getMcpService(serviceId.value!, signal),
+});
 const chips = computed(() => [
   [
     "assistantChat.contextSubject",
@@ -104,8 +117,11 @@ const chips = computed(() => [
       (metric.value?.subject_id === subjectId.value ? metric.value?.name : undefined)) ||
       metricId.value,
   ],
-  ["assistantChat.contextDatasource", context.value?.datasource_id],
-  ["assistantChat.contextService", context.value?.mcp_service_id],
+  [
+    "assistantChat.contextDatasource",
+    datasourceId.value && (dataSource.value?.name || datasourceId.value),
+  ],
+  ["assistantChat.contextService", serviceId.value && (service.value?.name || serviceId.value)],
 ]);
 const queryClient = useQueryClient();
 const workspaceChanges = useEventBus(assistantWorkspaceChange);
