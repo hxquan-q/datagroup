@@ -4,7 +4,7 @@ import { useMediaQuery } from "@vueuse/core";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { get } from "~/api/http";
+import { get, normalizeError } from "~/api/http";
 import type { components } from "~/api/openapi.types";
 import { formatDateTime } from "~/composables/datetime";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
@@ -73,10 +73,12 @@ function channelLabel(channel?: string) {
   const key = `mcpService.audit.channels.${channel}`;
   return te(key) ? t(key) : channel;
 }
-watch([tool, status, time, serviceId], () => {
+const lastTotal = ref(0);
+watch([tool, status, from, to, serviceId], () => {
+  lastTotal.value = 0;
   page.value = 1;
 });
-const { data, isPending, isFetching, isError, refetch } = useQuery<
+const { data, isPending, isFetching, isError, isPlaceholderData, error, refetch } = useQuery<
   AuditPage,
   Error,
   AuditPage,
@@ -108,6 +110,24 @@ const { data, isPending, isFetching, isError, refetch } = useQuery<
       signal,
     ),
 });
+watch(
+  [data, error, isPlaceholderData],
+  ([result, failure, placeholder]) => {
+    if (failure) {
+      const { status, kind } = normalizeError(failure);
+      const transient =
+        kind === "network" ||
+        kind === "timeout" ||
+        status === 408 ||
+        status === 429 ||
+        status >= 500;
+      if (!transient) lastTotal.value = 0;
+    } else if (result && !placeholder) {
+      lastTotal.value = result.total ?? 0;
+    }
+  },
+  { immediate: true },
+);
 function retry() {
   panel.value?.focus({ preventScroll: true });
   void refetch();
@@ -124,12 +144,12 @@ function retry() {
     </template>
     <DataTableShell
       :loading="isFetching && !isPending && !isError"
-      :total="isError ? 0 : (data?.total ?? 0)"
+      :total="isError && page === 1 ? 0 : lastTotal"
       :page="page"
       :page-sizes="[10]"
       :viewport-label="t('mcpService.audit.recordsLabel')"
       :viewport-key="viewportKey"
-      catalog
+      :catalog="!isError"
       @page-change="page = $event"
     >
       <template #toolbar>

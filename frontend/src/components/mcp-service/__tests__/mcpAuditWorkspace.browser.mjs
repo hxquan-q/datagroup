@@ -16,7 +16,16 @@ after(() => browser?.close());
 
 async function open(
   t,
-  { width, height, lang = "en", count = 25, fail = false, external = false, statsRead } = {},
+  {
+    width,
+    height,
+    lang = "en",
+    count = 25,
+    fail = false,
+    secondPageErrors = [],
+    external = false,
+    statsRead,
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -52,9 +61,10 @@ async function open(
     if (url.pathname === api + (external ? "/invocation-logs" : "/audit-logs")) {
       const query = Object.fromEntries(url.searchParams);
       reads.push(query);
-      if (fail && reads.length === 1) {
+      const errorStatus = query.page === "2" ? secondPageErrors.shift() : undefined;
+      if ((fail && reads.length === 1) || errorStatus) {
         return interception.fulfill({
-          status: 503,
+          status: errorStatus ?? 503,
           json: { message: "Synthetic unavailable audit store" },
         });
       }
@@ -413,3 +423,86 @@ for (const width of [1366, 390]) {
     });
   }
 }
+
+for (const [width, height, lang] of [
+  [1366, 768, "en"],
+  [390, 844, "zh"],
+]) {
+  for (const action of ["back", "retry"]) {
+    test(`audit page two 503: ${action} at ${width}px`, async (t) => {
+      const { page, labels, reads } = await open(t, {
+        width,
+        height,
+        lang,
+        count: 18,
+        secondPageErrors: [503],
+      });
+      const table = page.locator(".data-table-shell");
+      const footer = table.locator(".data-table-footer");
+      const rows = table.getByText(/^fixture_tool_\d+$/);
+      const checkRows = async (start, count) => {
+        await table.getByText("fixture_tool_" + start, { exact: true }).waitFor();
+        assert.deepEqual(
+          await rows.allTextContents(),
+          Array.from({ length: count }, (_, i) => "fixture_tool_" + (start + i)),
+        );
+      };
+      await checkRows(1, 10);
+      await footer.getByRole("listitem").filter({ hasText: /^2$/ }).press("Enter");
+      await table.getByRole("heading", { name: labels.audit.loadError, exact: true }).waitFor();
+      assert.equal(await rows.count(), 0);
+      assert.deepEqual(
+        reads.map((r) => r.page),
+        ["1", "2"],
+      );
+      if (action === "back") {
+        const prev = footer.getByRole("button", {
+          name: lang === "zh" ? "上一页" : "Go to previous page",
+          exact: true,
+        });
+        assert.equal(await prev.isVisible(), true);
+        await prev.press("Enter");
+        await checkRows(1, 10);
+        assert.deepEqual(
+          reads.map((r) => r.page),
+          ["1", "2"],
+        );
+      } else {
+        await table.getByRole("button", { name: labels.audit.retry }).press("Enter");
+        await checkRows(11, 8);
+        assert.deepEqual(
+          reads.map((r) => r.page),
+          ["1", "2", "2"],
+        );
+      }
+    });
+  }
+}
+
+test("audit page two cannot recover a forbidden count from a placeholder", async (t) => {
+  const { page, labels, reads } = await open(t, {
+    width: 1366,
+    height: 768,
+    count: 18,
+    secondPageErrors: [403, 503],
+  });
+  const table = page.locator(".data-table-shell");
+  const footer = table.locator(".data-table-footer");
+  await table.getByText("fixture_tool_1", { exact: true }).waitFor();
+  await footer.getByRole("listitem").filter({ hasText: /^2$/ }).press("Enter");
+  const retry = table.getByRole("button", { name: labels.audit.retry });
+  await retry.waitFor();
+  assert.equal(await footer.count(), 0);
+  await Promise.all([
+    page.waitForResponse(
+      (r) => new URL(r.url()).pathname === api + "/audit-logs" && r.status() === 503,
+    ),
+    retry.press("Enter"),
+  ]);
+  await retry.waitFor();
+  assert.equal(await footer.count(), 0);
+  assert.deepEqual(
+    reads.map((r) => r.page),
+    ["1", "2", "2"],
+  );
+});
