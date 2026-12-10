@@ -7,6 +7,8 @@
 > `{"code": "...", "name": "...", "data_scopes": [{"scope_type": "DATA_SOURCE", "reference_id": "<datasourceId>"}]}`
 > 不带 `data_scopes` → 400；服务数据范围为空时调用 `/publish` → 400
 >
+> **预置工具测试约定**：管理端 `GET /v1/mcp-services/{id}/tools` 返回已启用和已关闭的工具。为验证执行结果，在调用 `/tools/{toolType}/test` 前先查看该工具；若已关闭，用 `PUT /v1/mcp-services/{id}/tools/{toolType}` 提交 `{"enabled":true}`。验证默认状态或禁用行为时保留用例指定的开关。
+>
 > **种子数据源约定**：种子数据源必须已设置 `default_schema`（如 `public`），否则 schema-less 表引用（`SELECT * FROM genre`）无法通过 `ScopeValidator` 表级解析，工具测试会误报 SCOPE_ERROR。
 >
 > **路径约定**：数据源接口路径为 `/v1/data-sources`（带连字符）、表列表为 `/v1/data-sources/{id}/tables`；术语列表为 `/v1/subjects/{subjectId}/terms`（无全局 `/v1/terms` 端点）。
@@ -259,10 +261,13 @@
 **前置：** 已登录，种子数据源已就绪
 
 1. 搜索种子数据源 → 创建 MCP 服务（携带 `data_scopes` 绑定该数据源）
-2. **懒初始化默认配置**：GET `/v1/mcp-services/{id}/tools` → prebuilt **7 个**：SEARCH_METADATA / GET_TABLE_INFO / LIST_TABLES / EXECUTE_SQL `enabled`=**true**；**UPDATE_TABLE_INFO / UPDATE_COLUMN_INFO / UPSERT_TERM `enabled`=false（写工具默认关闭，需显式启用）**；SEARCH_METADATA / GET_TABLE_INFO 的 config 为 `{"timeout": 30}`；LIST_TABLES 的 config 为 `{}`（无 per-service 配置）；EXECUTE_SQL config 含 `sql_policy.allow_select`=true（其余 false）、`timeout`=30、`max_rows`=1000；UPDATE_TABLE_INFO / UPDATE_COLUMN_INFO / UPSERT_TERM 的 config 为 `{}`（无 per-service 配置，无 DB 记录时使用代码默认值）
+2. 请求 `GET /v1/mcp-services/{id}/tools`，确认新服务的 `custom` 为空，`prebuilt` 中的 13 个工具各出现一次。
+   - 默认启用 3 个：`SEARCH_SEMANTICS`、`INSPECT_METRIC`、`QUERY_METRIC`。
+   - 默认关闭 10 个：`SEARCH_METADATA`、`GET_TABLE_INFO`、`LIST_TABLES`、`EXECUTE_SQL`、`EXECUTE_QUERY_BATCH`、`GET_SAMPLE_DATA`、`SEARCH_OBJECTS`、`UPDATE_TABLE_INFO`、`UPDATE_COLUMN_INFO`、`UPSERT_TERM`。
+   - `SEARCH_METADATA` 和 `GET_TABLE_INFO` 的默认配置均为 `{"timeout":30}`。`EXECUTE_SQL` 和 `EXECUTE_QUERY_BATCH` 默认超时 30 秒、最多返回 1,000 行、`max_explain_rows=5000000`，SQL 策略中仅 `allow_select` 为 true。其余工具的默认配置为 `{}`。
 3. **更新 EXECUTE_SQL 配置**：PUT `/v1/mcp-services/{id}/tools/EXECUTE_SQL`，body：`{"tool_type": "EXECUTE_SQL", "enabled": true, "config": "{\"sql_policy\":{\"allow_select\":true,\"allow_update\":true,\"allow_multi\":true},\"timeout\":60,\"max_rows\":500}"}`（config 为 JSON 字符串）→ 200
    - GET `/tools` 回读：EXECUTE_SQL config 与提交一致（`allow_update`=true、`allow_multi`=true、`timeout`=60、`max_rows`=500）
-4. **预置工具开关（部分更新）**：PUT `/tools/SEARCH_METADATA`，body：`{"tool_type": "SEARCH_METADATA", "enabled": false}`（不带 config）→ 200；GET `/tools` 回读 SEARCH_METADATA `enabled`=false，config 仍为 `{"timeout": 30}`
+4. **预置工具开关（部分更新）**：向 `PUT /tools/SEARCH_METADATA` 提交 `{"enabled":true}`，回读列表确认已启用；再仅提交 `{"enabled":false}`，确认已关闭，配置仍为 `{"timeout":30}`。
    - 对 EXECUTE_SQL 同样验证：PUT `/tools/EXECUTE_SQL` 仅传 `{"enabled": false}`（不带 config）→ 200，config 仍为步骤3 的自定义值（timeout=60、max_rows=500）；不带 tool_type 也应成功（BUG-20261022-014）
 5. **disabled 工具测试被拦**：POST `/tools/SEARCH_METADATA/test`，args `{"keywords": ["Rock"]}` → HTTP 200（工具测试错误走 200 + error 结构，非 HTTP 错误码），`success`=false，`error.error_category`=PARAM_ERROR（TOOL_DISABLED）
 6. 删除服务（清理）
@@ -364,7 +369,7 @@
 8. **主题外关键词（scope 过滤）**：args `{"keywords": ["<mcp.subject.outside_keyword>"]}` → success=true，`data.data_sources` 与 `data.terms` 均为空数组（不报错）
 9. **GET_TABLE_INFO 主题内表（正向）**：args `{"tables": [{"data_source_id": "<dsId>", "table": "<mcp.subject.term.relation_table>"}]}` → success=true，`data.tables` 非空，columns 与 `mcp.subject.table_columns.<同表>` 一致
 10. **EXECUTE_SQL 主题内表（正向）**：args `{"data_source_id": "<dsId>", "sql": "<mcp.subject.select_sql>"}` → success=true，results[0] SELECT、rows 非空（表级 scope 通过）
-11. **服务详情**：GET `/v1/mcp-services/{id}` → `tool_count`=7（7 个预置工具，无自定义）
+11. 请求 `GET /v1/mcp-services/{id}`，核对 `tool_count` 等于管理端工具列表中 `prebuilt` 和 `custom` 的条目数之和。本用例只有 13 个预置工具，切换工具开关后计数仍为 13。
 12. 删除服务（清理）
 
 ---
