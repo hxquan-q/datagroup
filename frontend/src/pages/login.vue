@@ -48,12 +48,9 @@ const signIn = handleSubmit(
 
 <template>
   <AuthShell>
-    <header class="mb-6">
-      <h1 id="login-title" class="text-[length:var(--font-size-page)] font-semibold">
-        {{ t("auth.loginTitle") }}
-      </h1>
-      <p class="mt-1 text-sm text-muted-foreground">{{ t("home.consoleLabel") }}</p>
-    </header>
+    <h1 id="login-title" class="mb-6 text-[length:var(--font-size-page)] font-semibold">
+      {{ t("auth.loginTitle") }}
+    </h1>
     <form ref="form" novalidate class="grid gap-4" @submit.prevent="signIn" @input="rejected = ''">
       <FormField v-slot="{ componentField, errorMessage }" name="username">
         <FormItem>

@@ -322,11 +322,7 @@ async function remove(row: TableRelationVO) {
 </script>
 
 <template>
-  <PageSection
-    class="relation-workspace"
-    :title="t('relation.title')"
-    :description="t('relation.subtitle')"
-  >
+  <PageSection class="relation-workspace" :title="t('relation.title')">
     <template #actions>
       <Button v-if="editable" type="button" @click="openCreate">
         <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />

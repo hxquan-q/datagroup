@@ -159,11 +159,7 @@ const handleDelete = async (datasource: DatasourceVO) => {
 </script>
 
 <template>
-  <ListPageShell
-    fill-available
-    :title="t('datasource.title')"
-    :description="t('datasource.subtitle')"
-  >
+  <ListPageShell fill-available :title="t('datasource.title')">
     <template #actions>
       <Button type="button" @click="handleCreate">
         <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />

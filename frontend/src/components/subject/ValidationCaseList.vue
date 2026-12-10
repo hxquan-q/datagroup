@@ -399,11 +399,7 @@ const detailFacts = computed<InfoListItem[]>(() => {
 </script>
 
 <template>
-  <PageSection
-    class="quality-workspace"
-    :title="t('validation.title')"
-    :description="t('validation.subtitle')"
-  >
+  <PageSection class="quality-workspace" :title="t('validation.title')">
     <template #actions>
       <Button v-if="editable" type="button" @click="openEditor('new')">
         <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />{{

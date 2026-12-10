@@ -164,10 +164,7 @@ const authVisible = ref(false);
       </form>
     </PageSection>
 
-    <PageSection
-      :title="t('permission.title')"
-      :description="t('subjectWorkspace.settings.accessSubtitle')"
-    >
+    <PageSection :title="t('permission.title')">
       <template #actions>
         <Button type="button" variant="outline" @click="authVisible = true">
           {{ t("permission.button") }}

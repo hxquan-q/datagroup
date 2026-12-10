@@ -10,7 +10,7 @@ describe("ListPageShell", () => {
     const app = createSSRApp(() =>
       h(
         ListPageShell,
-        { title: "Data Sources", description: "Manage connections" },
+        { title: "Data Sources" },
         {
           actions: () => h("button", "Create"),
           default: () => h("table"),
@@ -21,7 +21,7 @@ describe("ListPageShell", () => {
     const html = clean(await renderToString(app));
     expect(html).toContain('class="list-page table-page"');
     expect(html).toMatch(
-      /<header[^>]*><div><h1>Data Sources<\/h1><p>Manage connections<\/p><\/div><div[^>]*><button>Create<\/button><\/div><\/header><table>/,
+      /<header[^>]*><h1>Data Sources<\/h1><div[^>]*><button>Create<\/button><\/div><\/header><table>/,
     );
   });
 

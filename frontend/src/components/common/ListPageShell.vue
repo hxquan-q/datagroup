@@ -1,7 +1,6 @@
 <script setup lang="ts">
 interface Props {
   title?: string;
-  description?: string;
   /** A directory with a dedicated scrollable body and a footer in the available workspace. */
   fillAvailable?: boolean;
 }
@@ -13,10 +12,7 @@ defineProps<Props>();
   <div class="list-page table-page" :data-catalog-page="fillAvailable ? '' : undefined">
     <slot name="heading">
       <header v-if="title" class="page-heading">
-        <div>
-          <h1>{{ title }}</h1>
-          <p v-if="description">{{ description }}</p>
-        </div>
+        <h1>{{ title }}</h1>
         <div v-if="$slots.actions" class="heading-actions">
           <slot name="actions" />
         </div>

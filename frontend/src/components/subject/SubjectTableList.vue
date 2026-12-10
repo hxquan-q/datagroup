@@ -138,10 +138,7 @@ async function remove(table: TableInfoVO) {
     class="linked-tables section-catalog"
     :aria-label="t('subject.linkedTables.title')"
   >
-    <PageSection
-      :title="t('subject.linkedTables.title')"
-      :description="t('subject.linkedTables.subtitle')"
-    >
+    <PageSection :title="t('subject.linkedTables.title')">
       <template v-if="editable" #actions>
         <Button type="button" @click="picker = true">
           <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />

@@ -157,11 +157,7 @@ function saved() {
 </script>
 
 <template>
-  <ListPageShell
-    fill-available
-    :title="t('subject.title')"
-    :description="t('subject.directory.subtitle')"
-  >
+  <ListPageShell fill-available :title="t('subject.title')">
     <template #actions>
       <Button type="button" @click="openEditor()">
         <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />

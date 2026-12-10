@@ -3,7 +3,6 @@ export default {
     heroTitle: "为 Agent 接入数据库",
     heroDesc: "将数据库转为安全、语义增强的 MCP 服务，让 Agent 灵活分析与维护数据。",
     brandTagline: "小爱智能问数平台",
-    consoleLabel: "数据语义控制台",
     workflow: {
       step1Title: "接入数据源",
     },
@@ -386,7 +385,6 @@ export default {
     },
     // 页面标题
     title: "数据源管理",
-    subtitle: "管理和配置数据源连接",
     createTitle: "创建数据源",
     editTitle: "编辑数据源",
 
@@ -581,9 +579,6 @@ export default {
       checkTitle: "主题发布检查",
       checkSubtitle: "服务发布时会校验这些项",
     },
-    settings: {
-      accessSubtitle: "管理可以查看和编辑此主题的用户",
-    },
   },
   subject: {
     // 页面标题
@@ -631,7 +626,6 @@ export default {
     createButton: "创建主题",
     searchPlaceholder: "搜索名称、别名或 ID…",
     directory: {
-      subtitle: "按业务主题管理关联表、术语与指标。",
       linkedTables: "关联表",
       tableCount: "{count} 张关联表",
       countUnknown: "关联表数量不可用",
@@ -655,7 +649,6 @@ export default {
     },
     linkedTables: {
       title: "关联表",
-      subtitle: "查看用于该主题指标、术语和关系的表。",
       search: "搜索关联表…",
       pickerSearch: "表名或说明",
       loading: "正在加载关联表",
@@ -1054,7 +1047,6 @@ export default {
 
   relation: {
     title: "表关系",
-    subtitle: "维护事实表与维表的关联键和基数，为语义计算和联表校验提供已审核关系",
     createButton: "新建关系",
     recommendButton: "智能推荐",
     recommendTitle: "推荐表关系",
@@ -1230,7 +1222,6 @@ export default {
     sectionQuestion: "问法与指标",
     sectionAssertion: "断言",
     editRestricted: "你没有该指标数据源的查看权限，期望值和容差已隐藏，不能编辑此样例。",
-    subtitle: "沉淀业务问法、执行断言、健康状态和失败证据，验证指标口径是否持续正确",
     createButton: "新建样例",
     createTitle: "新建验证样例",
     editTitle: "编辑验证样例",
@@ -1506,10 +1497,8 @@ export default {
   mcpService: {
     configuration: {
       removeScope: "从服务范围移除 {name}",
-      basicDescription: "设置控制台中显示的服务名称和描述。",
       codeHint: "可使用小写字母、数字、连字符或下划线。创建后不可修改。",
       identity: "技术标识",
-      identityDescription: "集成或排查问题时，可使用这些标识定位服务。",
       availability: "服务可用性",
       availabilityDescription: "停用会暂停外部客户端访问，不会删除已发布版本。",
       resumeDescription: "启用后，外部客户端可重新访问已发布版本。",
@@ -1616,7 +1605,6 @@ export default {
     emptySearchResult: "无匹配的 MCP 服务",
     directory: {
       filtersLabel: "服务筛选",
-      subtitle: "查找供外部 Agent 使用的服务。通过「可管理」进行授权或删除。",
       endpoint: "端点地址",
       copyEndpoint: "复制 {name} 的端点地址",
       configuredTools: "已配置工具",
@@ -1957,7 +1945,6 @@ export default {
     dataScope: {
       addScope: "添加数据范围",
       addDialogTitle: "添加数据范围",
-      subtitle: "为当前 MCP 服务选择可访问的数据源和主题",
       empty: "暂无数据范围配置",
       readFailed: "无法加载数据范围",
       readFailedHint: "当前配置尚未确认，请重新加载后再修改范围。",

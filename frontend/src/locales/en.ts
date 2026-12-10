@@ -4,7 +4,6 @@ export default {
     heroDesc:
       "Turn databases into secure, semantically enriched MCP servers — enabling agents to flexibly analyze and maintain data.",
     brandTagline: "Intelligent Data Q&A Platform",
-    consoleLabel: "Semantic Data Console",
     workflow: {
       step1Title: "Connect Data Sources",
     },
@@ -391,7 +390,6 @@ export default {
     },
     // Page Titles
     title: "Data Sources",
-    subtitle: "Manage and configure data source connections",
     createTitle: "Create Data Source",
     editTitle: "Edit Data Source",
 
@@ -591,9 +589,6 @@ export default {
       checkTitle: "Subject release check",
       checkSubtitle: "Service releases check these items",
     },
-    settings: {
-      accessSubtitle: "Manage who can view and edit this subject",
-    },
   },
   subject: {
     // Page Titles
@@ -641,7 +636,6 @@ export default {
     createButton: "New Subject",
     searchPlaceholder: "Search name, alias or ID…",
     directory: {
-      subtitle: "Organize linked tables, business terms and metrics by topic.",
       linkedTables: "Linked tables",
       tableCount: "{count} linked table | {count} linked tables",
       countUnknown: "Linked table count unavailable",
@@ -666,7 +660,6 @@ export default {
     },
     linkedTables: {
       title: "Linked tables",
-      subtitle: "Tables attached to this subject for metrics, terms and relationships.",
       search: "Search linked tables…",
       pickerSearch: "Table name or description",
       loading: "Loading linked tables",
@@ -1094,8 +1087,6 @@ export default {
 
   relation: {
     title: "Table Relations",
-    subtitle:
-      "Maintain reviewed fact-to-dimension join keys and cardinality for semantic execution and validation",
     createButton: "New Relation",
     recommendButton: "Recommend",
     recommendTitle: "Recommended Table Relations",
@@ -1279,8 +1270,6 @@ export default {
     sectionAssertion: "Assertion",
     editRestricted:
       "You can't view this metric's data source, so the expected value and tolerances are hidden and this case can't be edited.",
-    subtitle:
-      "Regression questions, executable assertions, health status, and evidence for governed metrics",
     createButton: "New Case",
     createTitle: "Create Validation Case",
     editTitle: "Edit Validation Case",
@@ -1563,13 +1552,9 @@ export default {
   mcpService: {
     configuration: {
       removeScope: "Remove {name} from the service scope",
-      basicDescription:
-        "Change the name and description used to identify this service in the console.",
       codeHint:
         "Use lowercase letters, digits, hyphens or underscores. The code cannot be changed after creation.",
       identity: "Technical identifiers",
-      identityDescription:
-        "Use these identifiers when referring to the service in integrations or support.",
       availability: "Service availability",
       availabilityDescription:
         "Disabling pauses access for external clients. It does not remove the published release.",
@@ -1689,7 +1674,6 @@ export default {
     emptySearchResult: "No matching MCP services",
     directory: {
       filtersLabel: "Service filters",
-      subtitle: "Find MCP services for external agents. Use Can manage to grant access or delete.",
       endpoint: "Endpoint reference",
       copyEndpoint: "Copy endpoint reference for {name}",
       configuredTools: "Configured tools",
@@ -2050,7 +2034,6 @@ export default {
     dataScope: {
       addScope: "Add Data Scope",
       addDialogTitle: "Add Data Scope",
-      subtitle: "Choose the data sources and subjects this MCP service can access",
       empty: "No data scope configured",
       readFailed: "Could not load data scope",
       readFailedHint:

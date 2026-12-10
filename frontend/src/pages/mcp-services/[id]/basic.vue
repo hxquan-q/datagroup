@@ -120,10 +120,7 @@ async function save() {
 
 <template>
   <WorkSurface fill-available density="compact">
-    <PageSection
-      :title="t('mcpService.tab.basic')"
-      :description="t('mcpService.configuration.basicDescription')"
-    >
+    <PageSection :title="t('mcpService.tab.basic')">
       <div
         v-if="serviceRead === 'loading'"
         class="grid gap-3"
@@ -193,10 +190,7 @@ async function save() {
     </PageSection>
 
     <template v-if="serviceRead === 'loaded' && service">
-      <PageSection
-        :title="t('mcpService.configuration.identity')"
-        :description="t('mcpService.configuration.identityDescription')"
-      >
+      <PageSection :title="t('mcpService.configuration.identity')">
         <InfoList :items="identity" />
       </PageSection>
       <slot name="availability" />

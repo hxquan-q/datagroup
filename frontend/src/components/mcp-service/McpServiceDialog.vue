@@ -102,11 +102,7 @@ const handleCancel = () => {
       <McpServiceForm ref="formRef" v-model="formData" />
     </PageSection>
 
-    <PageSection
-      :title="t('mcpService.create.dataScopeSection')"
-      :description="t('mcpService.dataScope.subtitle')"
-      :level="3"
-    >
+    <PageSection :title="t('mcpService.create.dataScopeSection')" :level="3">
       <template #actions>
         <el-button round :icon="Plus" @click="scopePickerVisible = true">
           {{ t("mcpService.create.addDataScope") }}

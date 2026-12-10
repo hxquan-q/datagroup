@@ -8,6 +8,8 @@ XIAOAI is a professional data product, not a marketing site. Use a cool gray can
 
 ## 1. Design Principles
 
+Group each action with the object it affects. Use a semantic heading for the object and an accessible name for the action so people and agents can identify both. Remove slogans, repeated instructions and decorative labels. Keep text that explains a constraint, a consequence or how to recover from an error.
+
 1. **Clarity before decoration**: every visual treatment must improve scanning, orientation, or confidence.
 2. **One solid primary action per viewport**: use outlined, text, or icon actions for supporting actions.
 3. **Use real product state**: dashboards and Hero cards should show live counts, service names, endpoints, and statuses whenever available.
