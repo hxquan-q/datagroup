@@ -339,3 +339,88 @@ if (!baseline) {
     await capture(empty.page, "empty-1440");
   });
 }
+
+for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
+  test(`subject data source search keeps only the latest results at ${config.width}px`, async (t) => {
+    const { page, open, messages, errors, writes } = await fixture(t, config);
+    const slow = Promise.withResolvers();
+    t.after(() => slow.resolve());
+    await page.route("**/v1/data-sources?**", async (route) => {
+      assert.equal(route.request().method(), "GET");
+      const term = new URL(route.request().url()).searchParams.get("keyword");
+      if (term === "old") await slow.promise;
+      await route.fulfill({
+        json: {
+          total: 1,
+          total_pages: 1,
+          data: [
+            {
+              id: term || "initial",
+              name:
+                term === "old"
+                  ? "Old warehouse"
+                  : term === "new"
+                    ? "New warehouse"
+                    : "Initial warehouse",
+            },
+          ],
+        },
+      });
+    });
+    await open();
+    await page.getByRole("button", { name: messages.subject.createButton }).click();
+    const dialog = page.getByRole("dialog", { name: messages.subject.createTitle });
+    const picker = dialog.getByRole("combobox");
+    await picker.click();
+    const first = page.waitForRequest(
+      (req) => new URL(req.url()).searchParams.get("keyword") === "old",
+    );
+    await picker.fill("old");
+    await first;
+    await picker.fill("new");
+    const current = page.getByRole("option", { name: "New warehouse", exact: true });
+    const oldResponse = page.waitForResponse(
+      (r) => new URL(r.url()).searchParams.get("keyword") === "old",
+    );
+    try {
+      await current.waitFor();
+    } finally {
+      slow.resolve();
+    }
+    await (await oldResponse).finished();
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    assert.equal(await picker.inputValue(), "new");
+    assert.equal(await current.isVisible(), true);
+    assert.equal(await page.getByRole("option", { name: "Old warehouse", exact: true }).count(), 0);
+    await capture(page, "source-search-latest-" + config.width);
+    await current.click();
+    assert.equal(await dialog.getByText("New warehouse", { exact: true }).isVisible(), true);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  });
+
+  test(`a single subject data source search selects its result at ${config.width}px`, async (t) => {
+    const { page, open, messages, writes, errors } = await fixture(t, config);
+    const terms = [];
+    await page.route("**/v1/data-sources?**", (route) => {
+      assert.equal(route.request().method(), "GET");
+      const keyword = new URL(route.request().url()).searchParams.get("keyword");
+      if (keyword) terms.push(keyword);
+      const data = keyword === "ledger" ? [{ id: "ledger-id", name: "Ledger warehouse" }] : [];
+      return route.fulfill({ json: { data, total: data.length, total_pages: 1 } });
+    });
+    await open();
+    await page.getByRole("button", { name: messages.subject.createButton }).click();
+    const dialog = page.getByRole("dialog", { name: messages.subject.createTitle });
+    const picker = dialog.getByRole("combobox");
+    await picker.click();
+    await picker.fill("ledger");
+    await page.getByRole("option", { name: "Ledger warehouse", exact: true }).click();
+    await dialog.getByText("Ledger warehouse", { exact: true }).waitFor();
+    assert.deepEqual(terms, ["ledger"]);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  });
+}

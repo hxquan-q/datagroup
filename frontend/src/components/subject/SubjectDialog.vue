@@ -76,7 +76,7 @@ watch(
 
 watch(
   () => props.modelValue,
-  async (newVal) => {
+  (newVal) => {
     if (newVal) {
       if (!props.subject) {
         resetForm();
@@ -84,17 +84,27 @@ watch(
       nextTick(() => {
         formRef.value?.clearValidate();
       });
-      await loadDatasources();
+      void loadDatasources(++searchVersion);
+    } else {
+      invalidateSearch();
     }
   },
 );
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-async function loadDatasources(keyword?: string) {
+let searchVersion = 0;
+
+function invalidateSearch() {
+  if (searchTimer) clearTimeout(searchTimer);
+  return ++searchVersion;
+}
+
+async function loadDatasources(version: number, keyword?: string) {
   try {
     datasourceLoading.value = true;
     const response = await listDataSources(1, 20, keyword || undefined);
+    if (version !== searchVersion) return;
     const list = response.data || [];
 
     if (formData.value.datasource_id) {
@@ -114,23 +124,23 @@ async function loadDatasources(keyword?: string) {
     }
     datasources.value = list;
   } catch (error) {
+    if (version !== searchVersion) return;
     console.error("Failed to load datasources:", error);
     notifyError(error, t("common.loadFailed"));
   } finally {
-    datasourceLoading.value = false;
+    if (version === searchVersion) datasourceLoading.value = false;
   }
 }
 
 function onSearchDatasources(query: string) {
-  if (searchTimer) clearTimeout(searchTimer);
+  const version = invalidateSearch();
+  datasourceLoading.value = true;
   searchTimer = setTimeout(() => {
-    loadDatasources(query.trim());
+    void loadDatasources(version, query.trim());
   }, 300);
 }
 
-onBeforeUnmount(() => {
-  if (searchTimer) clearTimeout(searchTimer);
-});
+onBeforeUnmount(invalidateSearch);
 
 function resetForm() {
   formData.value = {
@@ -268,6 +278,7 @@ const handleCancel = () => {
           :loading="datasourceLoading"
           filterable
           remote
+          :debounce="0"
           :remote-method="onSearchDatasources"
           class="w-full"
         >
