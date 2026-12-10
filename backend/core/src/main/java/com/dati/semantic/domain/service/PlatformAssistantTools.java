@@ -38,6 +38,7 @@ import java.util.Set;
 /**
  * Tools only the Platform Assistant is offered: read-only inspection of the platform, and
  * propose_platform_action, which drafts a change from {@link AssistantProposalRegistry} for the user to confirm.
+ * Its description lists only the kinds; describe_platform_action gives the target and payload of one kind.
  */
 @Service
 public class PlatformAssistantTools {
@@ -55,6 +56,7 @@ public class PlatformAssistantTools {
     private final PermissionService permissionService;
     private final OntologyGraphService ontologyGraph;
     private final DatasourceAssistantProposals datasources;
+    private final McpAssistantProposals mcpServices;
     private final AssistantProposalRegistry registry;
 
     public PlatformAssistantTools(
@@ -63,7 +65,8 @@ public class PlatformAssistantTools {
             SubjectTableDAO subjectTableDAO, TableRelationDAO tableRelationDAO,
             AssistantProviderDAO providerDAO, AssistantModelDAO modelDAO,
             PermissionService permissionService, OntologyGraphService ontologyGraph,
-            DatasourceAssistantProposals datasources, AssistantProposalRegistry registry) {
+            DatasourceAssistantProposals datasources, McpAssistantProposals mcpServices,
+            AssistantProposalRegistry registry) {
         this.dataSourceDAO = dataSourceDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.columnInfoDAO = columnInfoDAO;
@@ -75,6 +78,7 @@ public class PlatformAssistantTools {
         this.permissionService = permissionService;
         this.ontologyGraph = ontologyGraph;
         this.datasources = datasources;
+        this.mcpServices = mcpServices;
         this.registry = registry;
     }
 
@@ -281,6 +285,22 @@ public class PlatformAssistantTools {
         return JsonUtils.toJson(Map.of("providers", rows));
     }
 
+    public String listMcpServices(String keyword) {
+        return JsonUtils.toJson(mcpServices.listServices(keyword));
+    }
+
+    public String inspectMcpService(String serviceId) {
+        if (serviceId.isBlank()) {
+            return "{\"error\":\"service_id is required\"}";
+        }
+        return JsonUtils.toJson(mcpServices.inspectService(serviceId));
+    }
+
+    /** The target_id and payload a propose_platform_action kind takes. */
+    public String describePlatformAction(String kind) {
+        return JsonUtils.toJson(Map.of("kind", kind, "usage", registry.describe(kind)));
+    }
+
     public String proposePlatformAction(JsonNode args, List<Proposal> proposals) {
         proposals.add(registry.propose(args.path("kind").asText(""), args.path("target_id").asText(""),
             args.path("payload"), args.path("reason").asText("")));
@@ -314,9 +334,19 @@ public class PlatformAssistantTools {
                 "required", List.of("subject_id"))));
         list.add(tool("list_model_providers", "Admin only: list configured AI model providers and their child models",
             Map.of("type", "object", "properties", Map.of())));
+        list.add(tool("list_mcp_services", "List MCP services the current user can view, with status, active "
+                + "version and the number of enabled tools",
+            Map.of("type", "object", "properties", Map.of("keyword", Map.of("type", "string")))));
+        list.add(tool("inspect_mcp_service", "Inspect an MCP service: endpoint, data scope, prebuilt tools, "
+                + "unpublished changes and the publish check (blockers stop publishing)",
+            Map.of("type", "object", "properties", Map.of("service_id", Map.of("type", "string")),
+                "required", List.of("service_id"))));
+        list.add(tool("describe_platform_action", "Show the target_id and payload a propose_platform_action kind takes",
+            Map.of("type", "object", "properties", Map.of("kind", Map.of("type", "string")),
+                "required", List.of("kind"))));
         list.add(tool("propose_platform_action",
-            "Draft a platform change for the user to confirm in the UI; never writes directly. Kinds: "
-                + registry.describe() + ".",
+            "Draft a platform change for the user to confirm in the UI; never writes directly. When unsure of a "
+                + "kind's target_id or payload, call describe_platform_action first.",
             Map.of("type", "object", "properties", Map.of(
                 "kind", Map.of("type", "string", "enum", registry.kinds()),
                 "target_id", Map.of("type", "string"),

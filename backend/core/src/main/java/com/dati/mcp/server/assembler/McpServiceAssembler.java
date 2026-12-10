@@ -61,11 +61,20 @@ public class McpServiceAssembler extends BaseAssembler {
         super.copyBaseInfo(service, vo);
         vo.setCode(service.getCode());
         vo.setStatus(service.getStatus() != null ? service.getStatus().name() : null);
-        vo.setEndpointPath(base + "/" + service.getCode() + "/mcp");
+        vo.setEndpointPath(endpointPath(base, service.getCode()));
         vo.setToolCount((int) mcpToolService.countToolsByServiceId(service.getId()));
         vo.setActiveVersionNumber(service.getActiveVersionNumber());
         vo.setActiveVersionId(service.getActiveVersionId());
         return vo;
+    }
+
+    /** The URL MCP clients call for the service with this code. */
+    public String endpointPath(String code) {
+        return endpointPath(effectiveBaseUrl(), code);
+    }
+
+    private static String endpointPath(String base, String code) {
+        return base + "/" + code + "/mcp";
     }
 
     private String effectiveBaseUrl() {

@@ -113,7 +113,7 @@ class AssistantChatServiceTest {
         platformTools = new PlatformAssistantTools(mock(DataSourceDAO.class), mock(TableInfoDAO.class),
             mock(ColumnInfoDAO.class), mock(TableForeignKeyDAO.class), mock(SubjectTableDAO.class),
             mock(TableRelationDAO.class), mock(AssistantProviderDAO.class), mock(AssistantModelDAO.class),
-            permissionService, mock(OntologyGraphService.class), datasources, registry);
+            permissionService, mock(OntologyGraphService.class), datasources, mock(McpAssistantProposals.class), registry);
         service = new AssistantChatService(llmClient, subjectDAO, metricDAO, termDAO,
             permissionService, scopes, queries, platformTools);
     }
@@ -583,8 +583,10 @@ class AssistantChatServiceTest {
         chat(AssistantMode.chat, List.of(Map.of("role", "user", "content", "hi")), null, ignored -> {});
         chat(AssistantMode.platform, List.of(Map.of("role", "user", "content", "hi")), null, ignored -> {});
 
-        assertThat(offered.get(0)).isNotEmpty().doesNotContain("propose_platform_action", "list_ontology", "list_remote_tables");
-        assertThat(offered.get(1)).contains("propose_platform_action", "list_ontology", "list_remote_tables");
+        assertThat(offered.get(0)).isNotEmpty().doesNotContain("propose_platform_action", "describe_platform_action",
+            "list_ontology", "list_remote_tables", "list_mcp_services", "inspect_mcp_service");
+        assertThat(offered.get(1)).contains("propose_platform_action", "describe_platform_action", "list_ontology",
+            "list_remote_tables", "list_mcp_services", "inspect_mcp_service");
     }
 
     @Test

@@ -82,6 +82,7 @@ class PlatformAssistantToolsTest {
     @Mock RowPolicyService rowPolicyService;
     @Mock ApplicationEventPublisher events;
     @Mock MetadataSyncService metadataSyncService;
+    @Mock McpAssistantProposals mcpServices;
 
     private PlatformAssistantTools tools;
     private User user;
@@ -96,7 +97,8 @@ class PlatformAssistantToolsTest {
             new OntologyAssistantProposals(conceptDAO, conceptRelationDAO, ontology, permissionService), datasources));
         tools = new PlatformAssistantTools(
             dataSourceDAO, tableInfoDAO, columnInfoDAO, tableForeignKeyDAO,
-            subjectTableDAO, tableRelationDAO, providerDAO, modelDAO, permissionService, graph, datasources, registry
+            subjectTableDAO, tableRelationDAO, providerDAO, modelDAO, permissionService, graph, datasources,
+            mcpServices, registry
         );
         user = new User();
         user.setId("u1");
@@ -110,7 +112,7 @@ class PlatformAssistantToolsTest {
     }
 
     @Test
-    @DisplayName("propose_platform_action offers every registered kind and only drafts the change")
+    @DisplayName("propose_platform_action offers every registered kind, describe_platform_action documents one, and only drafts the change")
     void proposePlatformActionDraftsRegisteredKinds() {
         var schema = tools.toolSchemas().stream()
             .map(tool -> (Map<?, ?>) tool.get("function"))
@@ -118,7 +120,10 @@ class PlatformAssistantToolsTest {
             .findFirst().orElseThrow();
         assertThat(JsonUtils.toJson(schema.get("parameters"))).contains("concept_create", "concept_relation_delete",
             "datasource_create", "tables_import", "metadata_sync");
-        assertThat(schema.get("description").toString()).contains("concept_create (target_id=subject_id");
+        assertThat(schema.get("description").toString()).contains("describe_platform_action");
+        assertThat(JsonUtils.parseJson(tools.describePlatformAction("concept_create")).path("usage").asText())
+            .startsWith("target_id=subject_id");
+        assertThatThrownBy(() -> tools.describePlatformAction("subject_drop")).isInstanceOf(DatiException.class);
 
         var proposals = new ArrayList<Proposal>();
         var args = JsonUtils.parseJson("""

@@ -18,6 +18,7 @@ import com.dati.mcp.repository.po.McpInvocationLogPO;
 import com.dati.mcp.server.assembler.McpDataScopeAssembler;
 import com.dati.mcp.server.assembler.McpServiceAssembler;
 import com.dati.mcp.server.assembler.McpUsageAssembler;
+import com.dati.mcp.server.pojo.DataScopeItemVO;
 import com.dati.mcp.server.pojo.DataScopeRequest;
 import com.dati.mcp.server.pojo.DataScopeResponse;
 import com.dati.mcp.server.pojo.McpInvocationLogVO;
@@ -93,14 +94,7 @@ public class McpServiceController {
         service.setCode(request.getCode());
         service.setName(request.getName());
         service.setDescription(request.getDescription());
-        List<McpServiceDataScope> scopes = request.getDataScopes().stream().map(item -> {
-            McpServiceDataScope scope = new McpServiceDataScope();
-            scope.setScopeType(item.getScopeType());
-            scope.setReferenceId(item.getReferenceId());
-            scope.setAccessMode(item.getAccessMode());
-            scope.setAllowedSchemas(item.getAllowedSchemas());
-            return scope;
-        }).toList();
+        List<McpServiceDataScope> scopes = request.getDataScopes().stream().map(DataScopeItemVO::toScope).toList();
         mcpServiceAssembler.fillUsersFromRequest(service);
         return new IdResponse(mcpServiceService.createMcpService(service, scopes));
     }
@@ -145,12 +139,8 @@ public class McpServiceController {
     public IdResponse saveDataScope(@PathVariable String id,
                                      @Valid @RequestBody DataScopeRequest request) {
         List<McpServiceDataScope> scopes = request.getItems().stream().map(item -> {
-            McpServiceDataScope scope = new McpServiceDataScope();
+            McpServiceDataScope scope = item.toScope();
             scope.setServiceId(id);
-            scope.setScopeType(item.getScopeType());
-            scope.setReferenceId(item.getReferenceId());
-            scope.setAccessMode(item.getAccessMode());
-            scope.setAllowedSchemas(item.getAllowedSchemas());
             return scope;
         }).toList();
         dataScopeService.saveDataScope(id, scopes);

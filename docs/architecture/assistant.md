@@ -56,12 +56,17 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 | `list_table_relations` | 列出主题下的表关联关系并解析表名 | 校验主题访问权限 |
 | `list_ontology` | 读取主题草稿中的概念、概念关系与指标概念标签 | 校验主题访问权限 |
 | `list_model_providers` | 列出已配置的模型提供商及其下属模型 | 仅管理员可调用；仅返回 `has_api_key`，永不返回密钥明文 |
+| `list_mcp_services` | 按关键词（匹配名称）列出 MCP 服务，最多 50 个，返回 `{services:[{id,code,name,status,active_version_number,editable,enabled_tools}],truncated}`；`enabled_tools` 只计已启用的工具，不同于列表接口里恒为预置工具总数加自定义工具数的 `tool_count` | 复用服务列表的可见性过滤 |
+| `inspect_mcp_service` | 查看一个服务：`{id,code,name,description,status,endpoint_path,active_version_number,scopes:[{scope_type,reference_id,access_mode,allowed_schemas,name}],tools:[{type,name,enabled,write}],custom_tools,changes:{has_changes,modified_components},publish_check:{blockers:[{code,message}],warnings:[{code,message}]}}`；`tools` 只列预置工具，自定义工具只给数量 | 需要服务查看权限，以及范围内每个主题、数据源的查看权限（与发布相同） |
+| `describe_platform_action` | 返回一种提案的 `target_id` 和 payload 说明 `{kind,usage}` | 未知类型返回 `SM_ASSISTANT_INVALID_DRAFT` |
+
+`publish_check` 来自 `McpServicePublishService.previewPublish`，和 `publish()` 走同一组检查、同样的顺序：范围为空（`SCOPE_EMPTY`），然后是范围内每个主题的 `SubjectPublishGate.inspectDraft`，都通过时再检查冻结后的候选快照（行权限绑定、验证证据）。`blockers` 是发布会在第一道不通过的检查处报出的问题；`warnings` 是各主题的警告，加上开启写工具时的 `WRITE_TOOLS_ENABLED`，它们不拦截发布。
 
 ### 3.2 受控写操作提案（`propose_platform_action`）
 
 所有平台写操作均遵循 **先探查 → 生成提案 → 界面展示 diff/参数 → 用户显式确认 → 领域服务重检权限并落库** 的两阶段机制，助手在用户确认前不得声称已保存。
 
-每一类提案由一个 `AssistantProposalHandler` 实现，`AssistantProposalRegistry` 按 `kind` 汇总，工具 Schema 的 `kind` 枚举和说明都由它生成；新增一类提案只需新增一个处理器。确认时：
+每一类提案由一个 `AssistantProposalHandler` 实现，`AssistantProposalRegistry` 按 `kind` 汇总，工具 Schema 的 `kind` 枚举由它生成；新增一类提案只需新增一个处理器。`propose_platform_action` 的说明只有一句话，各类提案的 `target_id` 和 payload 由 `describe_platform_action` 按需返回，这样平台模式的工具 Schema 不随提案类型增多而变长。确认时：
 
 - 登记表先取目标的当前版本和值（`current()`），与起草时记录的 `object_version`、`current_value` 不一致就返回 409 `SM_ASSISTANT_CONFLICT`，不写入；新建类提案没有目标，不做这一步。
 - 新建类提案返回新对象的 ID，存入 `assistant_proposal.result_id`，接口以 `result_id` 返回；下一轮对话把本会话最近 30 条提案的结果以 JSON 附在系统提示末尾（`{"kind","target","status":"applied|rejected|pending|failed","created_id","error"}`），模型据此在后续步骤使用新对象的 ID。结果不以助手消息的形式出现，避免模型在回复中模仿这种格式。
@@ -83,6 +88,11 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 | `datasource_create` | 连接一个数据库 | payload 是数据源新建接口的请求体去掉密码，起草时按 `CreateDataSourceRequest` 的字段约束和 `JdbcUrl.parse` 校验，不连库；确认时走 `DataSourceService.addDataSource`，先测连接，失败不保存；密码由确认卡片收取 |
 | `tables_import` | 把一个 schema 的表导入平台 | 需要数据源编辑权限；起草时实时列出该 schema 的表，不存在的表名报错，已导入的表跳过；确认时走 `TableService.batchAddTables`，按数据源 `updated_at` 检查版本 |
 | `metadata_sync` | 重新同步已导入表的列和外键 | 需要数据源编辑权限；走 `MetadataSyncService.syncDataSourceManually`，同步日志为 `FAILED` 时确认失败 |
+| `mcp_service_create` | 在主题或数据源上新建 MCP 服务 | payload 是服务新建接口的请求体 `{code,name,description,data_scopes}`，起草时按 `McpServiceCreateRequest` 的字段约束和 `McpServiceService.validateNewService`（与新建共用：编码格式、编码唯一、范围非空、每个引用的查看权限、范围归一化）校验，错误码与接口相同；确认时走 `createMcpService` |
+| `mcp_scope_update` | 整体替换服务的数据范围 | 需要服务编辑权限；校验同新建；版本是当前范围归一化后的指纹，起草后范围被改过则确认返回 409；确认时走 `saveDataScope`，改的是草稿 |
+| `mcp_tool_toggle` | 开关一个预置工具 | 需要服务编辑权限；只能开关预置工具；三个写工具（`UPDATE_TABLE_INFO`、`UPDATE_COLUMN_INFO`、`UPSERT_TERM`）只能关不能开，开启要到服务的工具页手动操作；确认时走 `McpToolService.updatePrebuiltTool` |
+| `mcp_publish` | 发布服务草稿 | 需要服务编辑权限；起草时跑 `inspect_mcp_service` 同一套检查，有 blocker 返回 `MS_SERVICE_VALIDATION_FAILED` 和各条消息，草稿与当前版本相同返回「nothing to publish」；版本是候选快照内容的指纹，起草后草稿被改过确认返回 409；确认时走 `publish()` |
+| `mcp_service_disable` / `mcp_service_enable` | 停用已发布的服务 / 启用已停用的服务 | 需要服务编辑权限；状态不对返回 `MS_SERVICE_STATUS_INVALID`；确认时重读状态，变了返回 409 |
 
 确认卡片按以下约定通用渲染：
 
@@ -91,12 +101,20 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 - `subject_tables_add` 的 `field` 为 `add_tables`、`current_value` 为空，`subject_tables_remove` 的 `field` 为 `remove_tables`、`current_value` 是计数；两者的 `proposed_value` 都是 `{"tables":[…],"table_ids":[…]}`。
 - 计数的键：`tables`（主题与表的关联）、`terms`、`term_relations`、`metrics`、`validation_cases`、`table_relations`、`concepts`、`concept_relations`。概念和概念关系由外键级联删除，也计入。
 - 数据源类提案：`datasource_create` 的 `proposed_value` 是 `{name,description,type,jdbc_url,username}`；`tables_import` 的 `field` 为 `import_tables`、`current_value` 为空，`proposed_value` 是 `{"schema":…,"tables":[表名…]}`，只含尚未导入的表；`metadata_sync` 的 `field` 为 `sync`、`current_value` 为空，`proposed_value` 是数据源名称。
+- MCP 服务类提案：范围的可读形式是 `主题 <名称>` 或 `数据源 <名称>`，`SCHEMA_SCOPE` 再加 ` · schema a, b`；`scope_refs` 是确认时写入的归一化范围项 `[{scope_type,reference_id,access_mode,allowed_schemas}]`，卡片不显示。
+  - `mcp_service_create`：`proposed_value` 是 `{code,name,description,scopes:[…],scope_refs:[…]}`。
+  - `mcp_scope_update`：`field` 为 `scopes`，`current_value` 是 `{"scopes":[…]}`，`proposed_value` 是 `{"scopes":[…],"scope_refs":[…]}`。
+  - `mcp_tool_toggle`：`field` 为 `tool_state`，`target_name` 是 `<服务名> / <对外工具名>`，`current_value`、`proposed_value` 是 `enabled` 或 `disabled`。
+  - `mcp_publish`：`field` 为 `publish`，`current_value` 是 `{"active_version":n|null,"changes":[改动部分]}`，`proposed_value` 是 `{"release_note":…,"changes":[…],"warnings":[警告消息]}`；改动部分取 `GET /{id}/diff` 的 `modified_components`，首次发布为 `INITIAL_RELEASE`。
+  - `mcp_service_disable` / `mcp_service_enable`：`field` 为 `status`，`current_value` 是当前状态，`proposed_value` 是 `DISABLED` 或 `PUBLISHED`。
 
 从接入数据库到组建主题的顺序是：`datasource_create` → `list_remote_tables` 选表 → `tables_import` → `list_tables` 取得导入后的表 ID → `subject_create`（带 `table_ids`）→ `table_update` / `column_update` 补说明 → `relation_create` → `metric_create`，后一步使用系统提示末尾提案结果里的 `created_id`。
 
-确认在 `AssistantProposalService.decide` 开启的事务里执行，这个事务锁住提案行；记录失败原因的事务要等它回滚、释放行锁后才开始，所以不会和它互相等待。`datasource_create` 的连接探测在确认事务内进行，最长 10 秒（`JdbcConnections.PROBE_TIMEOUT`），期间提案行保持锁定，重复点击确认只会新建一个数据源。`metadata_sync` 调用的 `syncDataSourceManually` 不加入调用方事务，每张表和同步日志各自提交，与接口和定时同步一致。
+把数据交付成 MCP 服务的顺序是：`list_mcp_services` 查重 → `mcp_service_create`（范围取自 `list_subjects` / `list_datasources`）→ 需要时 `mcp_tool_toggle` 开关只读工具 → `inspect_mcp_service` 看 blocker 和改动 → `mcp_publish`。发布后助手告诉用户 `endpoint_path`，调用方用自己在设置页创建的个人 API Key 鉴权；助手不创建密钥。
 
-未纳入提案的操作（如编辑或删除数据源、已有模型提供商/模型）由系统提示词引导用户前往对应页面手动完成。
+确认在 `AssistantProposalService.decide` 开启的事务里执行，这个事务锁住提案行；记录失败原因的事务要等它回滚、释放行锁后才开始，所以不会和它互相等待。`datasource_create` 的连接探测在确认事务内进行，最长 10 秒（`JdbcConnections.PROBE_TIMEOUT`），期间提案行保持锁定，重复点击确认只会新建一个数据源。`metadata_sync` 调用的 `syncDataSourceManually` 不加入调用方事务，每张表和同步日志各自提交，与接口和定时同步一致。`mcp_publish` 调用的 `publish()` 加入确认事务：它声明的 `READ_COMMITTED` 在加入已有事务时不生效，确认事务按数据库默认隔离级别运行（PostgreSQL、H2 为读已提交，MySQL 为可重复读）。可重复读下发布照样安全：起草后有人发布或回滚过，`current()` 读到的当前版本已经不同，确认返回 409；确认事务首次读到服务行之后才发生的发布或回滚，由 `publish()` 的加锁读发现 `active_version_id` 变了并返回 `MS_SERVICE_VERSION_CONFLICT`，所以之后从事务快照读到的最大版本号不会过期；服务行锁持有到确认提交，确认在发布之后只更新提案行；快照缓存在 `@TransactionalEventListener` 里失效，等确认提交后才执行。
+
+未纳入提案的操作（如编辑或删除数据源、已有模型提供商/模型，删除或回滚 MCP 服务，自定义 SQL 工具、提示词、API Key、访问授权，开启写工具）由系统提示词引导用户前往对应页面手动完成。
 
 ---
 

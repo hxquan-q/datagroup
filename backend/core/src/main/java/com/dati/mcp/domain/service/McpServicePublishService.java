@@ -2,6 +2,7 @@ package com.dati.mcp.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.HashUtils;
 import com.dati.common.JsonUtils;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.TableInfoPO;
@@ -102,18 +103,71 @@ public class McpServicePublishService {
         if (scopes.isEmpty()) {
             throw new DatiException(ErrorCode.MS_SERVICE_DATA_SCOPE_EMPTY, serviceId);
         }
-        List<String> subjectIds = scopes.stream()
-                .filter(scope -> scope.getScopeType() == McpDataScopeType.SUBJECT)
-                .map(McpServiceDataScope::getReferenceId)
-                .distinct()
-                .toList();
+        List<String> subjectIds = subjectIds(scopes);
         requireNoBlockers(subjectIds.stream().flatMap(id -> publishGate.inspectDraft(id).blockers().stream()).toList());
 
         var candidate = buildCurrentSnapshotContent(servicePO, scopes);
         lockCurrentVersion(servicePO);
-        requireNoBlockers(publishGate.inspectFrozenPermissionBindings(candidate));
-        requireNoBlockers(publishGate.inspectFrozenValidationEvidence(subjectIds, candidate));
+        requireNoBlockers(frozenBlockers(subjectIds, candidate));
         return doPublish(servicePO, releaseNote, candidate);
+    }
+
+    /**
+     * What publishing the draft would meet now, without publishing it. {@code blockers} are the issues publish would
+     * stop at, from its first failing check: an empty scope, then the subject gate, then the frozen candidate.
+     * {@code warnings} never stop publish: the subject gate's warnings, and enabled write tools, which let the
+     * service's MCP clients change platform metadata. {@code draftVersion} identifies the content publish would
+     * freeze and changes with any edit of it.
+     */
+    public record PublishPreview(List<SubjectPublishGate.Issue> blockers, List<SubjectPublishGate.Issue> warnings,
+                                 String draftVersion) {}
+
+    /** Previews publishing the service's draft; requires VIEW on the service and on every scope it references. */
+    public PublishPreview previewPublish(String serviceId) {
+        McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
+                .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
+        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.VIEW, servicePO.getCreatedBy());
+        List<McpServiceDataScope> scopes = dataScopeService.getDataScope(serviceId);
+        dataScopeService.validateScopePermission(scopes);
+        var candidate = buildCurrentSnapshotContent(servicePO, scopes);
+        String draftVersion = HashUtils.sha256Hex(JsonUtils.toJson(candidate));
+        List<SubjectPublishGate.Issue> warnings = new ArrayList<>();
+        List<String> writeTools = candidate.getPrebuiltTools().stream()
+                .filter(tool -> tool.enabled() && tool.toolType().isGovernanceOnly())
+                .map(tool -> tool.toolType().getToolName())
+                .toList();
+        if (!writeTools.isEmpty()) {
+            warnings.add(new SubjectPublishGate.Issue("WRITE_TOOLS_ENABLED", serviceId, "Write tools are enabled ("
+                + String.join(", ", writeTools) + "): MCP clients of this service can change platform metadata"));
+        }
+        if (scopes.isEmpty()) {
+            return new PublishPreview(List.of(new SubjectPublishGate.Issue("SCOPE_EMPTY", serviceId,
+                "The service has no data scope; add a subject or data source before publishing")), List.copyOf(warnings),
+                draftVersion);
+        }
+        List<String> subjectIds = subjectIds(scopes);
+        var reports = subjectIds.stream().map(publishGate::inspectDraft).toList();
+        List<SubjectPublishGate.Issue> blockers = reports.stream().flatMap(report -> report.blockers().stream()).toList();
+        if (blockers.isEmpty()) {
+            blockers = frozenBlockers(subjectIds, candidate);
+        }
+        reports.forEach(report -> warnings.addAll(report.warnings()));
+        return new PublishPreview(blockers, List.copyOf(warnings), draftVersion);
+    }
+
+    private static List<String> subjectIds(List<McpServiceDataScope> scopes) {
+        return scopes.stream()
+                .filter(scope -> scope.getScopeType() == McpDataScopeType.SUBJECT)
+                .map(McpServiceDataScope::getReferenceId)
+                .distinct()
+                .toList();
+    }
+
+    /** Blockers of the candidate snapshot as frozen: its row-filter bindings first, then its validation evidence. */
+    private List<SubjectPublishGate.Issue> frozenBlockers(List<String> subjectIds,
+                                                          McpServiceSnapshot.SnapshotContent candidate) {
+        var bindings = publishGate.inspectFrozenPermissionBindings(candidate);
+        return bindings.isEmpty() ? publishGate.inspectFrozenValidationEvidence(subjectIds, candidate) : bindings;
     }
 
     private static void requireNoBlockers(List<SubjectPublishGate.Issue> blockers) {

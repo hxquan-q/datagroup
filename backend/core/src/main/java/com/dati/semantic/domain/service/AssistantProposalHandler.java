@@ -14,7 +14,7 @@ public interface AssistantProposalHandler {
 
     Set<String> kinds();
 
-    /** Payload documentation for one kind, embedded in the propose_platform_action tool description. */
+    /** The target_id and payload one kind takes, returned by the describe_platform_action tool. */
     String describe(String kind);
 
     /** Drafts a change after checking the user may make it; throws SM_ASSISTANT_INVALID_DRAFT for a bad payload. */

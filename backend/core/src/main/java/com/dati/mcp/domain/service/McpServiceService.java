@@ -73,21 +73,7 @@ public class McpServiceService {
 
     @Transactional
     public String createMcpService(McpService service, List<McpServiceDataScope> scopes) {
-        String code = service.getCode();
-        if (code == null || code.isBlank()) {
-            throw new DatiException(ErrorCode.MS_SERVICE_CODE_REQUIRED);
-        }
-        if (!CODE_PATTERN.matcher(code).matches()) {
-            throw new DatiException(ErrorCode.MS_SERVICE_CODE_INVALID);
-        }
-        if (mcpServiceDAO.existsByCode(code)) {
-            throw new DatiException(ErrorCode.MS_SERVICE_CODE_EXISTS, code);
-        }
-        if (scopes == null || scopes.isEmpty()) {
-            throw new DatiException(ErrorCode.MS_SERVICE_DATA_SCOPE_REQUIRED);
-        }
-        dataScopeService.validateScopePermission(scopes);
-        dataScopeService.normalizeAndValidateScopes(scopes);
+        validateNewService(service, scopes);
         service.setStatus(McpServiceStatus.DRAFT);
         McpServicePO po = McpServiceMapper.toPO(service);
         po = mcpServiceDAO.save(po);
@@ -107,6 +93,33 @@ public class McpServiceService {
                 return config;
             }).toList());
         return po.getId();
+    }
+
+    /** Runs every check of {@link #createMcpService} without writing anything; normalizes the scopes in place. */
+    public void validateNewService(McpService service, List<McpServiceDataScope> scopes) {
+        String code = service.getCode();
+        if (code == null || code.isBlank()) {
+            throw new DatiException(ErrorCode.MS_SERVICE_CODE_REQUIRED);
+        }
+        if (!CODE_PATTERN.matcher(code).matches()) {
+            throw new DatiException(ErrorCode.MS_SERVICE_CODE_INVALID);
+        }
+        if (mcpServiceDAO.existsByCode(code)) {
+            throw new DatiException(ErrorCode.MS_SERVICE_CODE_EXISTS, code);
+        }
+        validateScopes(scopes);
+    }
+
+    /**
+     * Checks the scopes a service is created or re-scoped with and normalizes them in place: there is at least one,
+     * and the current user can view each data source or subject they reference.
+     */
+    public void validateScopes(List<McpServiceDataScope> scopes) {
+        if (scopes == null || scopes.isEmpty()) {
+            throw new DatiException(ErrorCode.MS_SERVICE_DATA_SCOPE_REQUIRED);
+        }
+        dataScopeService.validateScopePermission(scopes);
+        dataScopeService.normalizeAndValidateScopes(scopes);
     }
 
     @Transactional

@@ -66,10 +66,12 @@ class AssistantProposalRegistryTest {
     }
 
     @Test
-    @DisplayName("kinds are listed sorted and documented for the tool description")
+    @DisplayName("kinds are listed sorted, each documented by its handler")
     void listsAndDescribesEveryKind() {
         assertThat(registry.kinds()).containsExactly("note_create", "note_update");
-        assertThat(registry.describe()).contains("note_create (doc of note_create)", "note_update (doc of note_update)");
+        assertThat(registry.describe("note_update")).isEqualTo("doc of note_update");
+        assertThatThrownBy(() -> registry.describe("note_delete")).isInstanceOfSatisfying(DatiException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_ASSISTANT_INVALID_DRAFT));
         assertThat(registry.secret("note_create")).isEqualTo(AssistantSecret.api_key);
         assertThat(registry.secret("note_update")).isNull();
     }

@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 
 /**
  * Every kind of change the platform assistant can propose, each owned by one handler. Applying a proposal
@@ -39,11 +38,9 @@ public class AssistantProposalRegistry {
         return List.copyOf(handlers.keySet());
     }
 
-    /** Payload documentation of every kind, for the propose_platform_action tool description. */
-    public String describe() {
-        return handlers.entrySet().stream()
-            .map(entry -> entry.getKey() + " (" + entry.getValue().describe(entry.getKey()) + ")")
-            .collect(Collectors.joining("; "));
+    /** The target and payload documentation of one kind; throws SM_ASSISTANT_INVALID_DRAFT for an unknown kind. */
+    public String describe(String kind) {
+        return handler(kind).describe(kind);
     }
 
     public Proposal propose(String kind, String targetId, JsonNode payload, String reason) {
