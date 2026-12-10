@@ -14,6 +14,8 @@ export type ProposalDiffField = {
   after: string;
 };
 
+export type ProposalCascade = { field: string; label?: string; count: number };
+
 export type ProposalDiff = {
   kind: string;
   target: string;
@@ -21,6 +23,8 @@ export type ProposalDiff = {
   action: string;
   remove: boolean;
   fields: ProposalDiffField[];
+  /** Objects removed along with the target, as counted by the drafted change. */
+  cascade: ProposalCascade[];
 };
 
 const fieldLabels: Record<string, string> = {
@@ -40,11 +44,37 @@ const fieldLabels: Record<string, string> = {
   cardinality: "ontology.cardinality",
   model_name: "assistantSettings.modelName",
   base_url: "assistantChat.fields.baseUrl",
+  tables: "subjectWorkspace.assets.tables",
+  metrics: "subjectWorkspace.assets.metrics",
+  terms: "subjectWorkspace.assets.terms",
+  term_relations: "assistantChat.fields.termRelations",
+  table_relations: "assistantChat.fields.tableRelations",
+  validation_cases: "assistantChat.fields.validationCases",
+  concepts: "subjectWorkspace.assets.concepts",
+  concept_relations: "assistantChat.fields.conceptRelations",
+  concept: "ontology.concept",
+  fact_schema: "metric.factSchema",
+  fact_table_name: "metric.factTable",
+  fact_column: "relation.factColumn",
+  dimension_column: "relation.dimensionColumn",
+  measure_expression: "metric.measureExpression",
+  dimension_mappings: "assistantChat.fields.dimensionMappings",
+  permission_dimension: "metric.permissionDimension",
+  sql_template: "metric.sqlTemplate",
+  parameters: "metric.parameters",
+  timeout: "metric.timeout",
+  max_rows: "metric.maxRows",
 };
 
-/** Machine references carry an id suffix and are never shown on a card. */
+/** Actions that drop the target itself rather than editing its fields. */
+const deleteActions = new Set(["delete"]);
+
+/** Actions whose current_value counts the objects that go with the target. */
+const cascadeActions = new Set(["delete", "remove_tables"]);
+
+/** Machine references carry an id suffix (single or plural) and are never shown on a card. */
 export function isVisibleField(field: string) {
-  return !field.endsWith("_id");
+  return !field.endsWith("_id") && !field.endsWith("_ids");
 }
 
 export function fieldLabel(field: string) {
@@ -56,6 +86,23 @@ export function displayValue(value: unknown): string {
   if (Array.isArray(value)) return value.map(displayValue).join(", ");
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
+}
+
+function displayDimension(value: unknown) {
+  if (!value || typeof value !== "object") return displayValue(value);
+  const { name, schema, table_name: table, column } = value as Record<string, unknown>;
+  const qualified = [schema, table, column].filter((part) => typeof part === "string").join(".");
+  return qualified ? `${displayValue(name)}（${qualified}）` : displayValue(name);
+}
+
+function displayField(field: string, value: unknown) {
+  if (field !== "dimension_mappings" || !Array.isArray(value)) return displayValue(value);
+  return value.map(displayDimension).join("\n");
+}
+
+/** An empty list carries nothing to show, so its row is dropped. */
+function isEmptyList(value: unknown) {
+  return Array.isArray(value) && value.length === 0;
 }
 
 function parseObject(raw?: string | null): Record<string, unknown> | undefined {
@@ -71,19 +118,21 @@ function parseObject(raw?: string | null): Record<string, unknown> | undefined {
 }
 
 export function mapAssistantDiff(change: ReviewProposal["change"], current?: string): ProposalDiff {
-  const remove = change.field === "delete";
+  const remove = deleteActions.has(change.field);
   const after = parseObject(change.proposed_value);
   const before = parseObject(change.current_value);
+  const cascade = cascadeActions.has(change.field) && before ? countCascade(before) : [];
   const fields: ProposalDiffField[] = [];
   if (after) {
     for (const [field, value] of Object.entries(after)) {
-      if (!isVisibleField(field)) continue;
-      const next = displayValue(value);
-      const previous = before ? displayValue(before[field]) : undefined;
+      if (!isVisibleField(field) || isEmptyList(value)) continue;
+      const next = displayField(field, value);
+      const previous =
+        before && Object.hasOwn(before, field) ? displayValue(before[field]) : undefined;
       fields.push({
         field,
         label: fieldLabel(field),
-        before: before && previous !== next ? previous : undefined,
+        before: previous !== undefined && previous !== next ? previous : undefined,
         after: next,
       });
     }
@@ -100,9 +149,46 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
     target: change.target_name,
     reason: change.reason,
     action: change.field,
-    remove,
+    remove: change.field === "delete",
     fields,
+    cascade,
   };
+}
+
+function countCascade(counts: Record<string, unknown>): ProposalCascade[] {
+  return Object.keys(counts)
+    .filter((field) => {
+      const value = counts[field];
+      return isVisibleField(field) && typeof value === "number" && value > 0;
+    })
+    .sort((a, b) => cascadeOrder(a) - cascadeOrder(b))
+    .map((field) => ({ field, label: cascadeLabel(field), count: counts[field] as number }));
+}
+
+/** A subject keeps its tables; a delete only drops the association with them. */
+const cascadeLabelOverrides: Record<string, string> = {
+  tables: "assistantChat.fields.relatedTables",
+};
+
+function cascadeLabel(field: string) {
+  return cascadeLabelOverrides[field] ?? fieldLabel(field);
+}
+
+/** Shared order of the objects a delete takes with it, so cards read the same way. */
+const cascadeOrderKeys = [
+  "tables",
+  "terms",
+  "term_relations",
+  "metrics",
+  "validation_cases",
+  "table_relations",
+  "concepts",
+  "concept_relations",
+];
+
+function cascadeOrder(field: string) {
+  const index = cascadeOrderKeys.indexOf(field);
+  return index < 0 ? cascadeOrderKeys.length : index;
 }
 
 export function readCurrentDiffField(entity: object | undefined, field: string) {

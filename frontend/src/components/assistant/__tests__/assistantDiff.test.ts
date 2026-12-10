@@ -27,6 +27,7 @@ describe("assistant proposal diffs", () => {
         description: "按月汇总销售额",
         datasource_id: "ds-1",
         table_ids: ["t-1", "t-2"],
+        tables: ["public.orders"],
       }),
       reason: "新建主题",
     });
@@ -38,7 +39,7 @@ describe("assistant proposal diffs", () => {
       fields: [
         { field: "name", label: "common.name", after: "销售分析" },
         { field: "description", label: "common.description", after: "按月汇总销售额" },
-        { field: "table_ids", label: undefined, after: "t-1, t-2" },
+        { field: "tables", label: "subjectWorkspace.assets.tables", after: "public.orders" },
       ],
     });
   });
@@ -54,6 +55,7 @@ describe("assistant proposal diffs", () => {
     expect(result.fields.map(({ field }) => field)).toEqual(["host", "port"]);
     expect(result.fields.map(({ label }) => label)).toEqual([undefined, undefined]);
     expect(isVisibleField("concept_id")).toBe(false);
+    expect(isVisibleField("table_ids")).toBe(false);
     expect(isVisibleField("code")).toBe(true);
   });
 
@@ -76,6 +78,147 @@ describe("assistant proposal diffs", () => {
       reason: change.reason,
       fields: [{ field: "aliases", label: "common.aliases", before: "Yield", after: "FPY" }],
     });
+  });
+
+  it("labels the concept of a metric create proposal", () => {
+    const result = mapAssistantDiff({
+      kind: "metric_create",
+      target_name: "销售额",
+      field: "create",
+      proposed_value: JSON.stringify({
+        name: "销售额",
+        concept: "订单",
+        timeout: 30,
+        max_rows: 1000,
+      }),
+      reason: "",
+    });
+    expect(result.fields.map(({ field, label }) => [field, label])).toEqual([
+      ["name", "common.name"],
+      ["concept", "ontology.concept"],
+      ["timeout", "metric.timeout"],
+      ["max_rows", "metric.maxRows"],
+    ]);
+  });
+
+  it("lists what a delete takes with it in the fixed key order", () => {
+    const result = mapAssistantDiff({
+      kind: "subject_delete",
+      target_name: "销售分析",
+      field: "delete",
+      current_value: JSON.stringify({
+        concept_relations: 4,
+        concepts: 6,
+        table_relations: 2,
+        validation_cases: 3,
+        metrics: 5,
+        term_relations: 1,
+        terms: 12,
+        tables: 3,
+        empty_relations: 0,
+      }),
+      proposed_value: "DELETE",
+      reason: "",
+    });
+    expect(result.remove).toBe(true);
+    expect(result.fields).toEqual([]);
+    expect(result.cascade).toEqual([
+      { field: "tables", label: "assistantChat.fields.relatedTables", count: 3 },
+      { field: "terms", label: "subjectWorkspace.assets.terms", count: 12 },
+      { field: "term_relations", label: "assistantChat.fields.termRelations", count: 1 },
+      { field: "metrics", label: "subjectWorkspace.assets.metrics", count: 5 },
+      { field: "validation_cases", label: "assistantChat.fields.validationCases", count: 3 },
+      { field: "table_relations", label: "assistantChat.fields.tableRelations", count: 2 },
+      { field: "concepts", label: "subjectWorkspace.assets.concepts", count: 6 },
+      { field: "concept_relations", label: "assistantChat.fields.conceptRelations", count: 4 },
+    ]);
+  });
+
+  it("shows no cascade line when a remove_tables draft has nothing to remove", () => {
+    const result = mapAssistantDiff({
+      kind: "subject_tables_remove",
+      target_name: "销售分析",
+      field: "remove_tables",
+      current_value: "{}",
+      proposed_value: JSON.stringify({ tables: ["public.orders"], table_ids: ["t-1"] }),
+      reason: "",
+    });
+    expect(result.cascade).toEqual([]);
+    expect(result.fields.map(({ field }) => field)).toEqual(["tables"]);
+  });
+
+  it("drops an empty table list from a subject that picks no table", () => {
+    const result = mapAssistantDiff({
+      kind: "subject_create",
+      target_name: "空主题",
+      field: "create",
+      proposed_value: JSON.stringify({ name: "空主题", tables: [], table_ids: [] }),
+      reason: "",
+    });
+    expect(result.fields).toEqual([{ field: "name", label: "common.name", after: "空主题" }]);
+  });
+
+  it("keeps a remove_tables cascade in the shared order", () => {
+    const result = mapAssistantDiff({
+      kind: "subject_tables_remove",
+      target_name: "销售分析",
+      field: "remove_tables",
+      current_value: JSON.stringify({
+        concept_relations: 3,
+        term_relations: 1,
+        concepts: 2,
+        table_relations: 2,
+      }),
+      proposed_value: JSON.stringify({ tables: ["public.orders"] }),
+      reason: "",
+    });
+    expect(result.cascade.map(({ field }) => field)).toEqual([
+      "term_relations",
+      "table_relations",
+      "concepts",
+      "concept_relations",
+    ]);
+  });
+
+  it("keeps the table list on a remove_tables card and lists its cascade", () => {
+    const result = mapAssistantDiff({
+      kind: "subject_tables_remove",
+      target_name: "销售分析",
+      field: "remove_tables",
+      current_value: JSON.stringify({ table_relations: 2, term_relations: 1 }),
+      proposed_value: JSON.stringify({ tables: ["public.orders"], table_ids: ["t-1"] }),
+      reason: "",
+    });
+    expect(result.remove).toBe(false);
+    expect(result.fields).toEqual([
+      {
+        field: "tables",
+        label: "subjectWorkspace.assets.tables",
+        before: undefined,
+        after: "public.orders",
+      },
+    ]);
+    expect(result.cascade.map(({ count }) => count)).toEqual([1, 2]);
+  });
+
+  it("renders dimension mappings as one named row each instead of JSON", () => {
+    const result = mapAssistantDiff({
+      kind: "metric_create",
+      target_name: "销售额",
+      field: "create",
+      proposed_value: JSON.stringify({
+        name: "销售额",
+        measure_expression: "SUM(amount)",
+        dimension_mappings: [
+          { name: "日期", schema: "public", table_name: "dim_date", column: "date_key" },
+          { name: "门店", schema: "public", table_name: "dim_store", column: "store_id" },
+        ],
+      }),
+      reason: "",
+    });
+    expect(result.fields.find(({ field }) => field === "dimension_mappings")?.after).toBe(
+      "日期（public.dim_date.date_key）\n门店（public.dim_store.store_id）",
+    );
   });
 
   it("only falls back to fetched values when the payload omits a before value", () => {

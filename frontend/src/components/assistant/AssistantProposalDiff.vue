@@ -9,6 +9,7 @@ import {
   mapAssistantDiff,
   readCurrentDiffField,
   secretLabel,
+  type ProposalCascade,
   type ReviewProposal,
 } from "./assistantDiff";
 
@@ -52,6 +53,10 @@ const kindLabel = computed(() => {
   const key = `assistantChat.kinds.${diff.value.kind}`;
   return te(key) ? t(key) : diff.value.kind;
 });
+
+function cascadeItem({ label, field, count }: ProposalCascade) {
+  return t("assistantChat.cascadeItem", { label: label ? t(label) : field, count });
+}
 </script>
 
 <template>
@@ -76,7 +81,7 @@ const kindLabel = computed(() => {
     <p v-if="diff.remove" class="diff-note">
       {{ t("assistantChat.willDelete", { target: diff.target }) }}
     </p>
-    <table v-else-if="diff.fields.length">
+    <table v-if="diff.fields.length">
       <thead>
         <tr>
           <th scope="col">{{ t("assistant.field") }}</th>
@@ -92,6 +97,13 @@ const kindLabel = computed(() => {
         </tr>
       </tbody>
     </table>
+    <p v-if="diff.cascade.length" class="diff-note">
+      {{
+        t("assistantChat.cascadeDelete", {
+          items: diff.cascade.map(cascadeItem).join(t("assistantChat.cascadeSeparator")),
+        })
+      }}
+    </p>
     <div v-if="secretKey && proposal.status === 'PENDING'" class="diff-secret">
       <label :for="`secret-${proposal.id}`">{{ t(secretKey) }}</label>
       <Input
