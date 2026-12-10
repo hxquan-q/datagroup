@@ -4,6 +4,7 @@ import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { notifyError } from "~/api/http";
 import { previewTemplate } from "~/api/template-preview";
+import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import ParameterInput from "./ParameterInput.vue";
 
 const { t } = useI18n();
@@ -17,6 +18,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "update:modelValue", v: boolean): void;
 }>();
+
+const booleanChoices = [
+  { value: "", label: "mcpService.tool.annotationUnset" },
+  { value: "true", label: "mcpService.tool.annotationYes" },
+  { value: "false", label: "mcpService.tool.annotationNo" },
+] as const;
 
 const previewValues = reactive<Record<string, any>>({});
 const result = ref<string | null>(null);
@@ -36,7 +43,9 @@ watch(
 );
 
 const doPreview = async () => {
-  const hasValue = Object.values(previewValues).some((v) => v !== "" && v !== null);
+  const hasValue = Object.values(previewValues).some(
+    (v) => v !== "" && v !== null && (props.mode === "TEXT" || v !== undefined),
+  );
   if (!hasValue && (props.mode === "SQL" || props.parameters.length > 0)) {
     ElMessage.warning(t("mcpService.tool.previewEmptyValues"));
     return;
@@ -44,7 +53,7 @@ const doPreview = async () => {
 
   const parsed: Record<string, any> = {};
   for (const [k, v] of Object.entries(previewValues)) {
-    if (v === "" || v === null || v === undefined || v === false) {
+    if (v === "" || v === null || v === undefined || (props.mode === "TEXT" && v === false)) {
       parsed[k] = null;
       continue;
     }
@@ -97,7 +106,25 @@ const resultRef = ref<HTMLElement>();
             :label="p.name"
             :required="p.required"
           >
+            <RadioGroup
+              v-if="mode === 'SQL' && p.type === 'Boolean'"
+              :model-value="String(previewValues[p.name] ?? '')"
+              @update:model-value="previewValues[p.name] = $event === '' ? '' : $event === 'true'"
+              :aria-label="p.name"
+              orientation="horizontal"
+              class="flex flex-wrap items-center gap-x-4"
+            >
+              <label
+                v-for="choice in booleanChoices"
+                :key="choice.label"
+                class="inline-flex cursor-pointer items-center gap-1.5 max-md:min-h-11"
+              >
+                <RadioGroupItem :value="choice.value" :aria-label="t(choice.label)" />
+                {{ t(choice.label) }}
+              </label>
+            </RadioGroup>
             <ParameterInput
+              v-else
               :parameter="p"
               :model-value="previewValues[p.name]"
               @update:model-value="previewValues[p.name] = $event"
