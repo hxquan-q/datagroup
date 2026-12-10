@@ -1,20 +1,48 @@
-# 客户端兼容说明（v0.12.0 → v0.13.0）
+# 客户端兼容说明
+
+## v0.13.0 → v0.14.0
+
+对比基线：上一发布版 `v0.13.0`（commit `f4961606`）与候选版 `0.14.0`。证据：`v0.13.0` 的 `docs/api/openapi.json` 与候选构建实际输出的 `/v3/api-docs` 逐项对比（候选快照与构建输出除版本号外一致）；MCP 工具定义对比 `McpToolType`。
+
+### REST API（/v1）
+
+- 操作数 159 → 171，路径数 110 → 116，新增 12 个操作，无路径或 HTTP 方法删除，无 schema 删除，已有字段没有变成必填。
+- 新增能力：行级权限（`/v1/data-sources/{dataSourceId}/row-policies`，含预览）、用户属性（`/v1/user-attribute-defs`、`/v1/users/{userId}/attributes`）、用户列表（`GET /v1/users`）。
+- 新增的可选响应字段：`McpAuditEvent.arguments`/`error_message`、`McpServiceVO.active_version_id`、`QueryResult.evidence`、`QueryReference.subject_id`、`MetricInfo.description`、`AssistantTrace.completion`；`RollbackRequest` 新增可选 `target_snapshot_id`。
+- 枚举扩展：`tool_type` 新增 `SEARCH_OBJECTS`，网络接口 `kind` 新增 `LINK_LOCAL`、`PUBLIC`。按固定枚举解析这两个字段的客户端需要接受新值。
+- **删除字段**：`AssistantSettingsRequest`/`AssistantSettingsVO` 去掉 `max_rounds`（对应迁移 V9 删除 `assistant_settings.max_rounds` 列）。请求里继续带这个字段会被忽略，读取它的客户端会拿不到值。
+
+### MCP 工具面
+
+- 新增预置工具 `search_objects`：检索 MySQL 数据源中一个 schema 的表、视图、存储过程和函数、触发器、事件，可返回完整建表或过程定义。默认关闭，需要在服务里逐个开启，所以已发布服务的 `tools/list` 不会因升级而变化。
+- `execute_query_batch` 新增可选参数 `params`，`params[i]` 是第 i 条语句的绑定值；不传时行为与 0.14.0 之前相同。
+- 其余工具名称和参数不变；`search_semantics`、`query_metric`、`inspect_metric` 的工具说明补充了结果字段的解释，`inspect_metric` 增加 `readOnlyHint` 注解。
+- 配置了行级权限策略的数据源，MCP 查询结果会按策略过滤；未配置时结果不变。
+
+### 元数据库迁移
+
+- V7：`mcp_audit_log` 加 `arguments`、`error_message` 两列。
+- V8：新增行级权限和用户属性相关的 5 张表。
+- V9：删除 `assistant_settings.max_rounds` 列。这是本版唯一的非加法迁移，升级后旧版 JAR 无法直接连接已迁移的库，回滚必须按手册从升级前备份恢复。
+- V10（仅 PostgreSQL）：放宽 `tool_type` 的 CHECK 约束以接受 `SEARCH_OBJECTS`。
+
+## v0.12.0 → v0.13.0
 
 对比基线：上一发布版 `v0.12.0`（commit `18d5431f`）与候选版 `0.13.0`（本 PR 构建）。证据：两版 `docs/api/openapi.json` 全量路径/方法/schema 对比；MCP 运行时 `tools/list`/`tools/call` 实测以 `48c135f0` 为旧版基线（issue #116 指定的起点，晚于 v0.12.0 tag，已含 #103 的治理工具内部化，见 `0.13.0-record.md`）。
 
-## REST API（/v1）
+### REST API（/v1）
 
 - 路径数 83 → 107，**纯新增**：无路径删除、无 HTTP 方法变更、无 schema 删除。
 - 新增能力：本体（concepts / concept-relations）、发布预检（publish-check）、MCP playground、审计日志（audit-logs）、数据授权（data-grants）、网络访问设置（network-access）、指标 join-plan、GitOps/dbt 导入导出等。
 - 结论：v0.12.0 客户端的全部既有调用在 0.13.0 保持不变；新字段均为可选。
 
-## MCP 工具面
+### MCP 工具面
 
 - `update_table_metadata`、`update_column_metadata`、`upsert_business_term` 已转为**内部治理工具**：不再出现在 `tools/list`，`tools/call` 直接调用返回 `Unknown tool`（`McpToolType.isGovernanceOnly()`，由 #103 引入）。
 - v0.12.0 的 `tools/list` 曾公开这 3 个工具；从包含 #103 的版本起对外隐藏。**依赖这 3 个工具的外部客户端需改用平台管理端或管理 API 完成元数据治理。**
 - 其余 prebuilt 工具（`search_tables_and_terms`/`get_table_schema`/`list_tables_and_terms`/`execute_sql` 及语义指标工具 `search_semantics`/`query_metric`/`inspect_metric`）名称、参数与返回结构不变；同一已发布快照在 `48c135f0` 与 0.13.0 上的 `tools/list` 逐字一致。v0.12.0 tag（`18d5431f`）的代码没有 `isGovernanceOnly`，其 `tools/list` 会比 `48c135f0` 多出上条 3 个治理工具；从 v0.12.0 直接升级的客户端同样按上条处理（v0.12.0 tag 与候选版之间未做逐版本 MCP 实测，以本说明与 `0.13.0-record.md` 的实测基线为准）。
 - `tools/call` 响应为纯增量：0.13.0 的 `SEMANTIC_CATALOG` 新增可选 `ontology` 字段（概念图，Ontology PR 2），旧客户端忽略未知字段即可，无需改造。
 
-## 验收用例同步
+### 验收用例同步
 
 - `e2e-tests/test-cases/mcp-endpoint.md` 已更新：TC-END-002/012 断言治理 3 工具不出现在公开列表，TC-END-013 改为断言 `tools/call` 按未知工具拒绝。
