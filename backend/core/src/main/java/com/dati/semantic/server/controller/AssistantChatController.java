@@ -63,6 +63,7 @@ public class AssistantChatController {
                               @JsonProperty("reasoning_effort") AssistantReasoningEffort reasoningEffort) {}
     public record CreateConversationRequest(@NotNull AssistantMode mode) {}
     public record RenameRequest(String title) {}
+    public record ApplyProposalRequest(@Schema(nullable = true) String secret) {}
     public record FeedbackRequest(@JsonProperty(value = "feedback", required = true)
                                   @Schema(nullable = true) Feedback feedback) {}
 
@@ -219,16 +220,20 @@ public class AssistantChatController {
         return task;
     }
 
-    @Operation(operationId = "applyAssistantProposal")
+    @Operation(operationId = "applyAssistantProposal", description = """
+        Applies a pending proposal. Send the credential the proposal's secret field names as secret; it is used
+        for this call only and never stored or returned.
+        Returns 409 SM_ASSISTANT_CONFLICT when the target changed after the proposal was drafted.
+        """)
     @PostMapping("/proposals/{id}/apply")
-    public SavedProposal apply(@PathVariable String id) {
-        return proposals.decide(actor(), id, true);
+    public SavedProposal apply(@PathVariable String id, @RequestBody(required = false) ApplyProposalRequest request) {
+        return proposals.decide(actor(), id, true, request == null ? null : request.secret());
     }
 
     @Operation(operationId = "rejectAssistantProposal")
     @PostMapping("/proposals/{id}/reject")
     public SavedProposal reject(@PathVariable String id) {
-        return proposals.decide(actor(), id, false);
+        return proposals.decide(actor(), id, false, null);
     }
 
     private String actor() {

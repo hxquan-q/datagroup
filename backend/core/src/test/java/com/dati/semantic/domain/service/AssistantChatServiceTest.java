@@ -1,6 +1,9 @@
 package com.dati.semantic.domain.service;
 
 import com.dati.common.JsonUtils;
+import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.datasource.repository.dao.DataSourceDAO;
+import com.dati.datasource.repository.dao.TableForeignKeyDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.mcp.domain.model.McpDataScopeType;
 import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
@@ -18,7 +21,9 @@ import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.domain.model.AssistantTrace.Phase;
 import com.dati.semantic.domain.model.AssistantTrace.ToolEvent;
 import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
-import com.dati.semantic.domain.service.AssistantChatService.Proposal;
+import com.dati.semantic.repository.dao.AssistantModelDAO;
+import com.dati.semantic.repository.dao.AssistantProviderDAO;
+import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.TermDAO;
@@ -68,6 +73,7 @@ class AssistantChatServiceTest {
     private PermissionService permissionService;
     private AssistantToolScope scopes;
     private AssistantGovernedQuery queries;
+    private PlatformAssistantTools platformTools;
     private AssistantChatService service;
     private AssistantConfigService.ChatModel model = new AssistantConfigService.ChatModel(
         new AssistantConfigService.EffectiveConfig("http://localhost/v1", null, "chosen", "database"), null);
@@ -100,8 +106,14 @@ class AssistantChatServiceTest {
         scopes = mock(AssistantToolScope.class);
         queries = mock(AssistantGovernedQuery.class);
         when(scopes.resolve(null, true)).thenReturn(new AssistantToolScope.Scope(null, null, false));
+        var registry = new AssistantProposalRegistry(List.of(
+            new CatalogFieldProposals(metricDAO, termDAO, metricService, termService, permissionService)));
+        platformTools = new PlatformAssistantTools(mock(DataSourceDAO.class), mock(TableInfoDAO.class),
+            mock(ColumnInfoDAO.class), mock(TableForeignKeyDAO.class), mock(SubjectTableDAO.class),
+            mock(TableRelationDAO.class), mock(AssistantProviderDAO.class), mock(AssistantModelDAO.class),
+            permissionService, mock(OntologyGraphService.class), registry);
         service = new AssistantChatService(llmClient, subjectDAO, metricDAO, termDAO,
-            metricService, termService, permissionService, scopes, queries);
+            permissionService, scopes, queries, platformTools);
     }
 
     private void seedCatalog() {
@@ -497,42 +509,44 @@ class AssistantChatServiceTest {
     }
 
     @Test
-    @DisplayName("propose_change creates a proposal without writing")
-    void proposeChange() {
+    @DisplayName("proposal records reach the model in the system prompt, not as a conversation message")
+    void proposalRecordsJoinTheSystemPrompt() {
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(finalReply("Done"));
+        String records = "[{\"kind\":\"subject_create\",\"target\":\"Sales\",\"status\":\"applied\",\"created_id\":\"s-9\"}]";
+
+        chat(AssistantMode.platform, List.of(
+            Map.of("role", "system", "content", records),
+            Map.of("role", "user", "content", "Add tables to it")), null, ignored -> {});
+
+        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.captor();
+        verify(llmClient).chat(eq(model), messages.capture(), anyList(), any(), any(), any());
+        assertThat(messages.getValue()).filteredOn(message -> "system".equals(message.get("role"))).singleElement()
+            .satisfies(message -> assertThat(message.get("content")).asString().contains(records));
+        assertThat(messages.getValue().get(1)).containsEntry("role", "user").containsEntry("content", "Add tables to it");
+    }
+
+    @Test
+    @DisplayName("the platform assistant drafts a metric edit without writing, and its tools keep their names in the trace")
+    void platformAssistantDraftsWithoutWriting() {
         seedCatalog();
-        when(permissionService.canSubject("s1", Permission.EDIT)).thenReturn(true);
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
-            .thenReturn(toolCallResult("propose_change",
-                "{\"kind\": \"metric\", \"target_id\": \"m1\", \"field\": \"description\","
-                    + " \"proposed_value\": \"ratio of first-pass units\", \"reason\": \"user asked\"}"))
+            .thenReturn(toolCallResult("list_ontology", "{\"subject_id\": \"s1\"}"))
+            .thenReturn(toolCallResult("propose_platform_action",
+                "{\"kind\": \"metric\", \"target_id\": \"m1\", \"reason\": \"user asked\","
+                    + " \"payload\": {\"field\": \"description\", \"value\": \"ratio of first-pass units\"}}"))
             .thenReturn(finalReply("Drafted the change, please confirm"));
 
         ChatReply reply = chat(AssistantMode.platform,
             List.of(Map.of("role", "user", "content", "update fpy description")), null, ignored -> {});
 
-        assertThat(reply.proposals()).hasSize(1);
-        Proposal p = reply.proposals().get(0);
-        assertThat(p.kind()).isEqualTo("metric");
-        assertThat(p.targetId()).isEqualTo("m1");
-        assertThat(p.proposedValue()).isEqualTo("ratio of first-pass units");
+        assertThat(reply.proposals()).singleElement().satisfies(p -> {
+            assertThat(p.kind()).isEqualTo("metric");
+            assertThat(p.targetId()).isEqualTo("m1");
+            assertThat(p.field()).isEqualTo("description");
+            assertThat(p.proposedValue()).isEqualTo("ratio of first-pass units");
+        });
+        assertThat(calledTools).containsExactly("list_ontology", "propose_platform_action");
         verify(metricService, never()).updateMetric(any(), any());
-    }
-
-    @Test
-    @DisplayName("propose_change is rejected without edit permission")
-    void proposeChangeNoPermission() {
-        seedCatalog();
-        when(permissionService.canSubject("s1", Permission.EDIT)).thenReturn(false);
-        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
-            .thenReturn(toolCallResult("propose_change",
-                "{\"kind\": \"metric\", \"target_id\": \"m1\", \"field\": \"description\","
-                    + " \"proposed_value\": \"x\", \"reason\": \"r\"}"))
-            .thenReturn(finalReply("No permission"));
-
-        ChatReply reply = chat(AssistantMode.platform, List.of(Map.of("role", "user", "content", "change it")), null,
-            ignored -> {});
-
-        assertThat(reply.proposals()).isEmpty();
     }
 
     @Test
@@ -549,62 +563,28 @@ class AssistantChatServiceTest {
         chat(AssistantMode.chat, List.of(Map.of("role", "user", "content", "hi")), null, ignored -> {});
         chat(AssistantMode.platform, List.of(Map.of("role", "user", "content", "hi")), null, ignored -> {});
 
-        assertThat(offered.get(0)).isNotEmpty().doesNotContain("propose_change");
-        assertThat(offered.get(1)).contains("propose_change");
+        assertThat(offered.get(0)).isNotEmpty().doesNotContain("propose_platform_action", "list_ontology");
+        assertThat(offered.get(1)).contains("propose_platform_action", "list_ontology");
     }
 
     @Test
-    @DisplayName("a chat-mode call to propose_change drafts nothing")
+    @DisplayName("a chat-mode call to propose_platform_action drafts nothing")
     void chatModeCannotDraftChanges() {
         seedCatalog();
-        when(permissionService.canSubject("s1", Permission.EDIT)).thenReturn(true);
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
-            .thenReturn(toolCallResult("propose_change",
-                "{\"kind\": \"metric\", \"target_id\": \"m1\", \"field\": \"description\","
-                    + " \"proposed_value\": \"x\", \"reason\": \"r\"}"))
+            .thenReturn(toolCallResult("propose_platform_action",
+                "{\"kind\": \"metric\", \"target_id\": \"m1\", \"reason\": \"r\","
+                    + " \"payload\": {\"field\": \"description\", \"value\": \"x\"}}"))
             .thenReturn(finalReply("Please use the platform assistant"));
 
         ChatReply reply = chat(List.of(Map.of("role", "user", "content", "change it")), null, ignored -> {});
 
         assertThat(reply.proposals()).isEmpty();
-        assertThat(reply.trace().tools()).singleElement()
-            .satisfies(tool -> assertThat(tool.status()).isEqualTo(AssistantTrace.Status.failed));
-    }
-
-    @Test
-    @DisplayName("applyProposal writes through the domain service and detects a stale preview")
-    void applyProposal() {
-        seedCatalog();
-        Proposal p = new Proposal("metric", "m1", "FPY", "description", "", "new desc", "r", "1@null");
-
-        assertThat(service.applyProposal(p)).isEqualTo("applied");
-        org.mockito.ArgumentCaptor<com.dati.semantic.domain.model.Metric> captor =
-            org.mockito.ArgumentCaptor.forClass(com.dati.semantic.domain.model.Metric.class);
-        verify(metricService).updateMetric(eq("m1"), captor.capture());
-        assertThat(captor.getValue().getDimensionMappings()).isNull();
-        assertThat(captor.getValue().getAliases()).isNull();
-        assertThat(captor.getValue().getParameters()).isNull();
-
-        MetricPO after = metricDAO.findById("m1").orElseThrow();
-        after.setDescription("new desc");
-        assertThatThrownBy(() -> service.applyProposal(p)).isInstanceOf(DatiException.class)
-            .extracting(error -> ((DatiException) error).getStatus()).isEqualTo(409);
-    }
-
-    @Test
-    void assistantNullProposalExplicitlyClearsFirstPassRule() {
-        seedCatalog();
-        var metric = metricDAO.findById("m1").orElseThrow();
-        metric.setFirstPassDedup(new com.dati.semantic.domain.model.FirstPassDedup(
-            List.of("barcode"), List.of("occurred_at", "id"), null));
-        var proposal = new Proposal("metric", "m1", "FPY", "first_pass_dedup",
-            com.dati.common.JsonUtils.toJson(metric.getFirstPassDedup()), "null", "r", "1@null");
-
-        assertThat(service.applyProposal(proposal)).isEqualTo("applied");
-        var patch = org.mockito.ArgumentCaptor.forClass(com.dati.semantic.domain.model.Metric.class);
-        verify(metricService).updateMetric(eq("m1"), patch.capture());
-        assertThat(patch.getValue().getFirstPassDedup()).isNotNull();
-        assertThat(patch.getValue().getFirstPassDedup().isEmpty()).isTrue();
+        assertThat(reply.trace().tools()).singleElement().satisfies(tool -> {
+            assertThat(tool.status()).isEqualTo(AssistantTrace.Status.failed);
+            assertThat(tool.name()).isEqualTo("unknown_tool");
+        });
+        verify(metricDAO, never()).findById("m1");
     }
 
     @Test
@@ -628,7 +608,7 @@ class AssistantChatServiceTest {
         var resolver = new AssistantToolScope(permissionService, subjectDAO, mock(SubjectTableDAO.class),
             mock(TableInfoDAO.class), scopeDAO);
         var scopedChat = new AssistantChatService(llmClient, subjectDAO, metricDAO, termDAO,
-            metricService, termService, permissionService, resolver, queries);
+            permissionService, resolver, queries, platformTools);
 
         when(queries.search("old-service", "yield", null)).thenReturn(List.of(
             new com.dati.mcp.server.pojo.SemanticCatalog.SemanticMetric("m1", "s1", "fpy", "Published yield",

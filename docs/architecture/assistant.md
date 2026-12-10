@@ -15,7 +15,7 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 | 模型配置 | 共用管理员维护的「供应商 → 多模型」目录 | 共用管理员维护的「供应商 → 多模型」目录 |
 | 默认行为 | 开启受治理 MCP 查询 | 关闭外部 MCP 查询，加载平台配置系统提示词 |
 | 数据边界 | 严格基于已发布的不可变语义快照与受控能力 | 经平台领域服务与权限体系执行只读探查与提案草拟 |
-| 写操作机制 | 无：不提供任何写工具，模型越权调用也会被拒绝 | 通过 `propose_change` + `propose_platform_action` 发起平台级受控写操作提案 |
+| 写操作机制 | 无：不提供任何写工具，模型越权调用也会被拒绝 | 通过 `propose_platform_action` 发起平台级受控写操作提案 |
 | 会话 | 只列出 `mode = chat` 的会话 | 只列出 `mode = platform` 的会话 |
 
 会话的模式在创建时写入 `assistant_session.mode`（`POST /v1/assistant/sessions` 的 `mode` 必填），之后的对话、重跑查询和历史列表都按会话自身的模式执行，请求里不再携带模式。
@@ -43,7 +43,7 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 
 ## 3. 平台助手工具集与安全边界
 
-平台助手工具封装在 `PlatformAssistantTools` 中，`propose_change` 与这些工具**仅在 `platform` 模式下注入工具 Schema 并允许执行**；在 `chat` 模式下即使模型调用也会被 `AssistantChatService` 拒绝。
+平台助手工具封装在 `PlatformAssistantTools` 中，这些工具**仅在 `platform` 模式下注入工具 Schema 并允许执行**；`AssistantChatService` 只执行本轮提供给模型的工具，`chat` 模式下即使模型调用也会被拒绝。
 
 ### 3.1 只读探查工具
 
@@ -58,15 +58,22 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 
 ### 3.2 受控写操作提案（`propose_platform_action`）
 
-所有平台写操作均遵循 **先探查 → 生成提案 → 界面展示 diff/参数 → 用户显式确认 → 领域服务重检权限并落库** 的两阶段机制，助手在用户确认前不得声称已保存：
+所有平台写操作均遵循 **先探查 → 生成提案 → 界面展示 diff/参数 → 用户显式确认 → 领域服务重检权限并落库** 的两阶段机制，助手在用户确认前不得声称已保存。
+
+每一类提案由一个 `AssistantProposalHandler` 实现，`AssistantProposalRegistry` 按 `kind` 汇总，工具 Schema 的 `kind` 枚举和说明都由它生成；新增一类提案只需新增一个处理器。确认时：
+
+- 登记表先取目标的当前版本和值（`current()`），与起草时记录的 `object_version`、`current_value` 不一致就返回 409 `SM_ASSISTANT_CONFLICT`，不写入；新建类提案没有目标，不做这一步。
+- 新建类提案返回新对象的 ID，存入 `assistant_proposal.result_id`，接口以 `result_id` 返回；下一轮对话把本会话最近 30 条提案的结果以 JSON 附在系统提示末尾（`{"kind","target","status":"applied|rejected|pending","created_id"}`），模型据此在后续步骤使用新对象的 ID。结果不以助手消息的形式出现，避免模型在回复中模仿这种格式。
+- 需要密钥的提案（如 `provider_create` 的 API Key）在提案上标出 `secret`，由确认卡片收取，随 `POST /v1/assistant/proposals/{id}/apply` 的请求体 `{secret}` 传入，只用于本次应用，不进入对话、草稿或日志；对话里给出的 `api_key` 会被拒绝。
 
 | 提案类型（`kind`） | 对应操作 | 关键约束 |
 |---|---|---|
+| `metric` / `term` | 修改指标或术语的单个字段（`payload={field,value}`） | 走 `MetricService` / `TermService`；与当前值相同则不写入 |
 | `subject_create` / `subject_update` | 新增或修改业务主题 | 新增必填 `datasource_id` 并写入创建者；更新保留原有别名不被清空 |
 | `term_create` / `term_delete` | 新增或删除业务术语 | 走 `TermService` 权限与校验 |
 | `relation_create` / `relation_delete` | 新增或删除表关联关系 | 走 `TableRelationService` 校验 |
 | `column_update` | 更新字段说明与别名 | 走 `ColumnService` 校验与同步 |
-| `provider_create` / `provider_model_create` | 新增模型提供商或下属模型 | 仅管理员可操作；主键由持久化层自动生成 |
+| `provider_create` / `provider_model_create` | 新增模型提供商或下属模型 | 仅管理员可操作；API Key 由确认卡片收取并加密存储 |
 
 未纳入提案的操作（如删除主题、修改表关系、编辑或删除已有模型提供商/模型）由系统提示词引导用户前往对应设置页面手动完成。
 

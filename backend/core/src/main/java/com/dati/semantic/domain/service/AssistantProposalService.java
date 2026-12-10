@@ -15,24 +15,29 @@ import java.time.Instant;
 @Service
 public class AssistantProposalService {
     private final AssistantProposalDAO proposals;
-    private final AssistantChatService chat;
+    private final AssistantProposalRegistry registry;
 
-    public AssistantProposalService(AssistantProposalDAO proposals, AssistantChatService chat) {
+    public AssistantProposalService(AssistantProposalDAO proposals, AssistantProposalRegistry registry) {
         this.proposals = proposals;
-        this.chat = chat;
+        this.registry = registry;
     }
 
+    /**
+     * Applies or rejects a pending proposal of the user. {@code secret} is the credential typed into the
+     * confirmation card; it reaches the handler and is not stored.
+     */
     @Transactional
-    public SavedProposal decide(String userId, String id, boolean apply) {
+    public SavedProposal decide(String userId, String id, boolean apply, String secret) {
         var stored = proposals.lockOwned(id, userId).orElseThrow(() -> new DatiException(ErrorCode.NOT_FOUND));
-        var draft = JsonUtils.fromJson(stored.getDraft(), Proposal.class);
         var status = apply ? Status.APPLIED : Status.REJECTED;
-        if (stored.getStatus() == status) return new SavedProposal(id, status, draft);
+        if (stored.getStatus() == status) return SavedProposal.of(stored, registry);
         if (stored.getStatus() != Status.PENDING) throw new DatiException(ErrorCode.SM_ASSISTANT_CONFLICT);
-        if (apply) chat.applyProposal(draft);
+        if (apply) {
+            stored.setResultId(registry.apply(JsonUtils.fromJson(stored.getDraft(), Proposal.class), secret));
+        }
         stored.setStatus(status);
         stored.setDecidedBy(userId);
         stored.setDecidedAt(Instant.now());
-        return new SavedProposal(id, status, draft);
+        return SavedProposal.of(stored, registry);
     }
 }

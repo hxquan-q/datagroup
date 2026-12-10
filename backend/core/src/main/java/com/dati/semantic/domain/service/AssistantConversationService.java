@@ -9,6 +9,7 @@ import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
+import com.dati.semantic.domain.model.AssistantSecret;
 import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
 import com.dati.semantic.domain.service.AssistantChatService.Proposal;
@@ -20,6 +21,7 @@ import com.dati.semantic.repository.po.AssistantSessionPO;
 import com.dati.semantic.repository.po.AssistantProposalPO;
 import com.dati.semantic.repository.po.AssistantMessagePO;
 import com.dati.semantic.repository.po.AssistantMessagePO.Feedback;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,16 +46,35 @@ public class AssistantConversationService {
 
     public enum Status { FAILED, RUNNING, SUCCEEDED }
 
+    /** Most recent proposal outcomes a started turn carries to the model. */
+    private static final int MAX_PROPOSAL_RECORDS = 30;
+
     public record Conversation(String id, String title, String updatedAt, AssistantMode mode) {}
     public record ConversationDetail(Conversation conversation, List<Turn> turns) {}
     public record Turn(String id, String message, @Schema(nullable = true) String reply, Status status,
                        List<SavedProposal> proposals, AssistantArtifacts artifacts,
                        @Schema(nullable = true) String replyId, @Schema(nullable = true) Feedback feedback,
                        AssistantTrace trace) {}
+    /**
+     * A turn ready for the model. {@code history} starts with a system entry holding the conversation's
+     * proposal outcomes as JSON when it has any, followed by user and assistant messages.
+     */
     public record StartedTurn(String conversationId, String turnId, String attemptId, AssistantMode mode,
                               AssistantPageContext context, List<Map<String, String>> history) {}
     public record TurnResult(Turn turn, boolean llmConfigured) {}
-    public record SavedProposal(String id, AssistantProposalPO.Status status, Proposal change) {}
+    /**
+     * A stored proposal. {@code resultId} is the object an applied proposal created; {@code secret} names the
+     * credential the confirmation card asks for.
+     */
+    public record SavedProposal(String id, AssistantProposalPO.Status status, Proposal change,
+                                @JsonProperty("result_id") @Schema(nullable = true) String resultId,
+                                @Schema(nullable = true) AssistantSecret secret) {
+        static SavedProposal of(AssistantProposalPO proposal, AssistantProposalRegistry registry) {
+            var change = JsonUtils.fromJson(proposal.getDraft(), Proposal.class);
+            return new SavedProposal(proposal.getId(), proposal.getStatus(), change, proposal.getResultId(),
+                registry.secret(change.kind()));
+        }
+    }
 
     private record Messages(AssistantMessagePO prompt, AssistantMessagePO answer) {
         Status status() {
@@ -67,13 +89,16 @@ public class AssistantConversationService {
     private final AssistantMessageDAO messages;
     private final AssistantProposalDAO proposals;
     private final PermissionService permissions;
+    private final AssistantProposalRegistry registry;
 
     public AssistantConversationService(AssistantSessionDAO sessions, AssistantMessageDAO messages,
-                                        AssistantProposalDAO proposals, PermissionService permissions) {
+                                        AssistantProposalDAO proposals, PermissionService permissions,
+                                        AssistantProposalRegistry registry) {
         this.sessions = sessions;
         this.messages = messages;
         this.proposals = proposals;
         this.permissions = permissions;
+        this.registry = registry;
     }
 
     @Transactional
@@ -199,13 +224,36 @@ public class AssistantConversationService {
         messages.save(prompt);
         session.setUpdatedAt(now);
 
+        var outcomes = proposals.findByConversationIdAndStatusNotOrderByCreatedAtAsc(id, AssistantProposalPO.Status.SUPERSEDED)
+            .stream().map(AssistantConversationService::outcome).toList();
         List<Map<String, String>> history = new ArrayList<>();
+        if (!outcomes.isEmpty()) {
+            history.add(Map.of("role", "system", "content",
+                JsonUtils.toJson(outcomes.subList(Math.max(0, outcomes.size() - MAX_PROPOSAL_RECORDS), outcomes.size()))));
+        }
         stored.reversed().stream().filter(turn -> turn.answer() != null).limit(9).toList().reversed().forEach(turn -> {
             history.add(Map.of("role", "user", "content", turn.prompt().getContent()));
             history.add(Map.of("role", "assistant", "content", turn.answer().getContent()));
         });
         history.add(Map.of("role", "user", "content", prompt.getContent()));
         return new StartedTurn(id, prompt.getId(), attemptId, session.getMode(), context, List.copyOf(history));
+    }
+
+    /** What became of one proposal, including the id of the object it created. */
+    private static Map<String, String> outcome(AssistantProposalPO proposal) {
+        var change = JsonUtils.fromJson(proposal.getDraft(), Proposal.class);
+        Map<String, String> outcome = new LinkedHashMap<>();
+        outcome.put("kind", change.kind());
+        outcome.put("target", change.targetName());
+        outcome.put("status", switch (proposal.getStatus()) {
+            case APPLIED -> "applied";
+            case REJECTED -> "rejected";
+            default -> "pending";
+        });
+        if (proposal.getResultId() != null) {
+            outcome.put("created_id", proposal.getResultId());
+        }
+        return outcome;
     }
 
     private void discardReply(Messages target) {
@@ -378,6 +426,6 @@ public class AssistantConversationService {
     }
 
     private SavedProposal view(AssistantProposalPO proposal) {
-        return new SavedProposal(proposal.getId(), proposal.getStatus(), JsonUtils.fromJson(proposal.getDraft(), Proposal.class));
+        return SavedProposal.of(proposal, registry);
     }
 }

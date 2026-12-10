@@ -6,6 +6,7 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
+import com.dati.semantic.domain.model.AssistantSecret;
 import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.repository.po.AssistantMessagePO.Feedback;
 import com.dati.semantic.domain.model.AssistantArtifacts;
@@ -53,7 +54,7 @@ class AssistantConversationServiceTest {
     @Autowired
     private jakarta.persistence.EntityManager entityManager;
     @MockitoBean
-    private AssistantChatService chat;
+    private AssistantProposalRegistry registry;
     @MockitoBean
     private PermissionService permissions;
 
@@ -68,15 +69,45 @@ class AssistantConversationServiceTest {
         assertThat(service.read("alice", conversation.id()).turns()).singleElement()
             .satisfies(item -> assertThat(item.proposals()).containsExactlyElementsOf(saved.turn().proposals()));
 
-        assertThatThrownBy(() -> proposalService.decide("bob", applied, true)).isInstanceOf(DatiException.class);
-        assertThat(proposalService.decide("alice", applied, true).status().name()).isEqualTo("APPLIED");
-        assertThat(proposalService.decide("alice", rejected, false).status().name()).isEqualTo("REJECTED");
-        verify(chat).applyProposal(draft);
+        assertThatThrownBy(() -> proposalService.decide("bob", applied, true, null)).isInstanceOf(DatiException.class);
+        assertThat(proposalService.decide("alice", applied, true, null).status().name()).isEqualTo("APPLIED");
+        assertThat(proposalService.decide("alice", rejected, false, null).status().name()).isEqualTo("REJECTED");
+        verify(registry).apply(draft, null);
         service.delete("alice", conversation.id());
         assertThat(proposals.findById(applied)).hasValueSatisfying(item -> {
             assertThat(item.getDecidedBy()).isEqualTo("alice");
             assertThat(item.getDecidedAt()).isNotNull();
         });
+    }
+
+    @Test
+    void anAppliedCreateStoresTheNewIdAndTheNextTurnTellsTheModel() {
+        var conversation = service.create("alice", AssistantMode.platform);
+        var turn = service.start("alice", conversation.id(), "Create a sales subject and a provider", false, null, null, TIMEOUT);
+        var subject = new Proposal("subject_create", "ds-1", "Sales", "create", "", "{\"name\":\"Sales\"}", "asked", "new");
+        var provider = new Proposal("provider_create", "providers", "DeepSeek", "create", "", "{\"name\":\"DeepSeek\"}", "asked", "new");
+        var term = new Proposal("term_delete", "term-1", "FPY", "delete", "FPY", "DELETE", "asked", "v1");
+        when(registry.secret("provider_create")).thenReturn(AssistantSecret.api_key);
+        var drafted = service.finish("alice", turn, new ChatReply("Drafted three changes", List.of(subject, provider, term), true,
+            AssistantArtifacts.EMPTY, AssistantTrace.EMPTY)).turn().proposals();
+        assertThat(drafted).extracting(AssistantConversationService.SavedProposal::secret)
+            .containsExactly(null, AssistantSecret.api_key, null);
+        when(registry.apply(subject, "ignored-by-subjects")).thenReturn("subject-new");
+
+        var applied = proposalService.decide("alice", drafted.getFirst().id(), true, "ignored-by-subjects");
+        proposalService.decide("alice", drafted.getLast().id(), false, null);
+
+        assertThat(applied.resultId()).isEqualTo("subject-new");
+        assertThat(proposals.findById(drafted.getFirst().id()).orElseThrow().getResultId()).isEqualTo("subject-new");
+        assertThat(service.read("alice", conversation.id()).turns().getFirst().proposals().getFirst().resultId())
+            .isEqualTo("subject-new");
+        var next = service.start("alice", conversation.id(), "Add tables to it", false, null, null, TIMEOUT);
+        assertThat(next.history().getFirst()).containsEntry("role", "system").containsEntry("content", """
+            [{"kind":"subject_create","target":"Sales","status":"applied","created_id":"subject-new"},\
+            {"kind":"provider_create","target":"DeepSeek","status":"pending"},\
+            {"kind":"term_delete","target":"FPY","status":"rejected"}]""");
+        assertThat(next.history().get(2)).containsEntry("role", "assistant")
+            .containsEntry("content", "Drafted three changes");
     }
 
     @Test
@@ -158,7 +189,7 @@ class AssistantConversationServiceTest {
         var secondResult = service.finish("alice", second, new ChatReply("Follow-up answer", List.of(draft, draft), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
         var applied = secondResult.turn().proposals().getFirst().id();
         var removed = secondResult.turn().proposals().getLast().id();
-        proposalService.decide("alice", applied, true);
+        proposalService.decide("alice", applied, true, null);
         entityManager.flush();
         entityManager.clear();
 
@@ -166,7 +197,9 @@ class AssistantConversationServiceTest {
             new AssistantPageContext("ignored", null, null, null, null), TIMEOUT);
         assertThat(edit.turnId()).isEqualTo(first.turnId());
         assertThat(edit.context()).isEqualTo(context);
-        assertThat(edit.history()).containsExactly(Map.of("role", "user", "content", "Find weekly yield"));
+        assertThat(edit.history()).containsExactly(
+            Map.of("role", "system", "content", "[{\"kind\":\"metric\",\"target\":\"Yield\",\"status\":\"applied\"}]"),
+            Map.of("role", "user", "content", "Find weekly yield"));
         entityManager.flush();
         entityManager.clear();
         assertThat(service.read("alice", session).turns()).singleElement().satisfies(turn -> {

@@ -1198,6 +1198,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @description Applies a pending proposal. Send the credential the proposal's secret field names as secret; it is used
+         *     for this call only and never stored or returned.
+         *     Returns 409 SM_ASSISTANT_CONFLICT when the target changed after the proposal was drafted.
+         */
         post: operations["applyAssistantProposal"];
         delete?: never;
         options?: never;
@@ -2994,6 +2999,12 @@ export interface components {
             /** @enum {string} */
             status?: "PENDING" | "APPLIED" | "REJECTED" | "SUPERSEDED";
             change?: components["schemas"]["Proposal"];
+            result_id?: string | null;
+            /** @enum {string|null} */
+            secret?: "api_key" | "database_password" | null;
+        };
+        ApplyProposalRequest: {
+            secret?: string | null;
         };
         AssistantPageContext: {
             subject_id?: string;
@@ -6811,7 +6822,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApplyProposalRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

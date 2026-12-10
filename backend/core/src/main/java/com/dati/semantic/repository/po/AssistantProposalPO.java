@@ -37,4 +37,8 @@ public class AssistantProposalPO extends BasePO {
 
     @Column(name = "decided_at")
     private Instant decidedAt;
+
+    /** ID of the object an applied proposal created. */
+    @Column(name = "result_id", length = 36)
+    private String resultId;
 }

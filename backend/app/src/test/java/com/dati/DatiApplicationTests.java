@@ -46,7 +46,7 @@ class DatiApplicationTests {
                 select "version" from "flyway_schema_history"
                 where "success" = true and "version" is not null order by "installed_rank"
                 """, String.class))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "11");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12");
         assertThat(jdbc.queryForObject("select count(*) from mcp_audit_log", Long.class)).isNotNegative();
         assertThat(jdbc.queryForObject("select count(arguments) + count(error_message) from mcp_audit_log", Long.class))
                 .isNotNegative();

@@ -19,28 +19,49 @@ import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
-public class OntologyAssistantProposals {
-    public static final Set<String> KINDS = Set.of("concept_create", "concept_update", "concept_delete",
-        "concept_relation_create", "concept_relation_update", "concept_relation_delete");
+public class OntologyAssistantProposals implements AssistantProposalHandler {
+    private static final String CONCEPT_PAYLOAD =
+        "payload={code,name,definition,synonyms,table_id,primary_key_column,display_column}";
+    private static final String RELATION_PAYLOAD =
+        "payload={from_concept_id,to_concept_id,name,cardinality,definition,table_relation_id}";
+    private static final Map<String, String> DOCS = Map.of(
+        "concept_create", "target_id=subject_id, " + CONCEPT_PAYLOAD,
+        "concept_update", "target_id=concept_id, " + CONCEPT_PAYLOAD,
+        "concept_delete", "target_id=concept_id",
+        "concept_relation_create", "target_id=subject_id, " + RELATION_PAYLOAD,
+        "concept_relation_update", "target_id=concept_relation_id, " + RELATION_PAYLOAD,
+        "concept_relation_delete", "target_id=concept_relation_id");
 
     private final ConceptDAO concepts;
     private final ConceptRelationDAO relations;
     private final OntologyService ontology;
     private final PermissionService permissions;
 
-    private record Current(String subjectId, String name, String version, String value) {}
+    private record Target(String subjectId, String name, String version, String value) {}
 
+    @Override
+    public Set<String> kinds() {
+        return DOCS.keySet();
+    }
+
+    @Override
+    public String describe(String kind) {
+        return DOCS.get(kind);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Proposal propose(String kind, String target, JsonNode payload, String reason) {
         boolean create = kind.endsWith("_create");
         boolean delete = kind.endsWith("_delete");
         boolean relation = kind.startsWith("concept_relation_");
-        Current current = create ? null : current(target, relation);
+        Target current = create ? null : target(target, relation);
         String subject = create ? target : current.subjectId();
         if (subject.isBlank()) throw invalid("subject_id is required");
         permissions.requireSubject(subject, Permission.EDIT);
@@ -50,49 +71,52 @@ public class OntologyAssistantProposals {
             create ? "" : current.value(), proposed, reason, create ? "new" : current.version());
     }
 
+    @Override
+    public Current current(Proposal proposal) {
+        if (proposal.kind().endsWith("_create")) return null;
+        Target target = target(proposal.targetId(), proposal.kind().startsWith("concept_relation_"));
+        return new Current(target.version(), target.value());
+    }
+
+    @Override
     @Transactional
-    public String apply(Proposal proposal) {
+    public String apply(Proposal proposal, String secret) {
         boolean create = proposal.kind().endsWith("_create");
         boolean delete = proposal.kind().endsWith("_delete");
         boolean relation = proposal.kind().startsWith("concept_relation_");
         String id = proposal.targetId();
-        Current current = create ? null : current(id, relation);
-        String subject = create ? id : current.subjectId();
+        String subject = create ? id : target(id, relation).subjectId();
         permissions.requireSubject(subject, Permission.EDIT);
-        if (current != null && (!Objects.equals(proposal.objectVersion(), current.version())
-            || !Objects.equals(proposal.currentValue(), current.value()))) {
-            throw new DatiException(ErrorCode.SM_ASSISTANT_CONFLICT);
-        }
         if (delete) {
             if (relation) ontology.deleteRelation(subject, id);
             else ontology.deleteConcept(subject, id);
-        } else {
-            JsonNode payload = JsonUtils.parseJson(proposal.proposedValue());
-            if (relation) {
-                var model = relation(payload, create);
-                if (create) ontology.createRelation(subject, model);
-                else ontology.updateRelation(subject, id, model);
-            } else {
-                var model = concept(payload, create);
-                if (create) ontology.createConcept(subject, model);
-                else ontology.updateConcept(subject, id, model);
-            }
+            return null;
         }
-        return "applied";
+        JsonNode payload = JsonUtils.parseJson(proposal.proposedValue());
+        if (relation) {
+            var model = relation(payload, create);
+            if (create) return ontology.createRelation(subject, model).id();
+            ontology.updateRelation(subject, id, model);
+        } else {
+            var model = concept(payload, create);
+            if (create) return ontology.createConcept(subject, model).id();
+            ontology.updateConcept(subject, id, model);
+        }
+        return null;
     }
 
-    private Current current(String target, boolean relation) {
+    private Target target(String target, boolean relation) {
         if (relation) {
             var po = relations.findById(target)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_CONCEPT_RELATION_NOT_FOUND, target));
             permissions.requireSubject(po.getSubjectId(), Permission.EDIT);
-            return new Current(po.getSubjectId(), po.getName(), Objects.toString(po.getUpdatedAt()),
+            return new Target(po.getSubjectId(), po.getName(), Objects.toString(po.getUpdatedAt()),
                 JsonUtils.toJson(OntologyMapper.toRelation(po)));
         }
         var po = concepts.findById(target)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_CONCEPT_NOT_FOUND, target));
         permissions.requireSubject(po.getSubjectId(), Permission.EDIT);
-        return new Current(po.getSubjectId(), po.getName(), Objects.toString(po.getUpdatedAt()),
+        return new Target(po.getSubjectId(), po.getName(), Objects.toString(po.getUpdatedAt()),
             JsonUtils.toJson(OntologyMapper.toConcept(po)));
     }
 

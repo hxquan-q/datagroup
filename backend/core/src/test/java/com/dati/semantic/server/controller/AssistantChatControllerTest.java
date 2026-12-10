@@ -322,6 +322,33 @@ class AssistantChatControllerTest {
     }
 
     @Test
+    void applyPassesTheConfirmationSecretThroughAndWorksWithoutABody() throws Exception {
+        var proposals = mock(AssistantProposalService.class);
+        var controller = new AssistantChatController(mock(AssistantChatService.class), mock(AssistantConversationService.class),
+            proposals, mock(AssistantTurnStream.class), mock(AssistantGovernedQuery.class), config());
+        var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("alice");
+        when(proposals.decide("alice", "stale", true, null)).thenThrow(new DatiException(ErrorCode.SM_ASSISTANT_CONFLICT));
+        RequestContext.setUser(user);
+        try {
+            mvc.perform(post("/v1/assistant/proposals/p1/apply").contentType("application/json")
+                    .content("{\"secret\":\"sk-typed-in-card\"}"))
+                .andExpect(status().isOk());
+            mvc.perform(post("/v1/assistant/proposals/p2/apply")).andExpect(status().isOk());
+            mvc.perform(post("/v1/assistant/proposals/p3/reject")).andExpect(status().isOk());
+            mvc.perform(post("/v1/assistant/proposals/stale/apply"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SM014"));
+            verify(proposals).decide("alice", "p1", true, "sk-typed-in-card");
+            verify(proposals).decide("alice", "p2", true, null);
+            verify(proposals).decide("alice", "p3", false, null);
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    @Test
     void feedbackAcceptsExplicitNullAndConflictReturnsJsonBeforeStreaming() throws Exception {
         var conversations = mock(AssistantConversationService.class);
         var streams = mock(AssistantTurnStream.class);
