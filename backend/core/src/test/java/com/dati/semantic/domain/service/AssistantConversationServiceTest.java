@@ -2,6 +2,7 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.JsonUtils;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantMode;
@@ -9,6 +10,7 @@ import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantSecret;
 import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.repository.po.AssistantMessagePO.Feedback;
+import com.dati.semantic.repository.po.AssistantProposalPO;
 import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
@@ -108,6 +110,73 @@ class AssistantConversationServiceTest {
             {"kind":"term_delete","target":"FPY","status":"rejected"}]""");
         assertThat(next.history().get(2)).containsEntry("role", "assistant")
             .containsEntry("content", "Drafted three changes");
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void aConflictedConfirmationTellsTheModelTheTargetChanged() {
+        var conversation = service.create("alice", AssistantMode.platform);
+        try {
+            var turn = service.start("alice", conversation.id(), "Publish the service", false, null, null, TIMEOUT);
+            var publish = new Proposal("mcp_publish", "svc-1", "Sales", "publish", "{}", "{}", "asked", "v1");
+            var drafted = service.finish("alice", turn, new ChatReply("Drafted", List.of(publish), true,
+                AssistantArtifacts.EMPTY, AssistantTrace.EMPTY)).turn().proposals();
+            when(registry.apply(publish, null)).thenThrow(new DatiException(ErrorCode.SM_ASSISTANT_CONFLICT));
+            assertThatThrownBy(() -> proposalService.decide("alice", drafted.getFirst().id(), true, null))
+                .isInstanceOf(DatiException.class);
+
+            var next = service.start("alice", conversation.id(), "Did it publish?", false, null, null, TIMEOUT);
+            var record = JsonUtils.parseJson(next.history().getFirst().get("content")).get(0);
+            assertThat(record.path("status").asText()).isEqualTo("failed");
+            assertThat(record.path("error").asText()).isEqualTo(AssistantConversationService.STALE_TARGET);
+            assertThat(service.read("alice", conversation.id()).turns().getFirst().proposals().getFirst().lastError())
+                .startsWith("SM_ASSISTANT_CONFLICT:");
+            service.finish("alice", next, new ChatReply("It changed", List.of(), true,
+                AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+        } finally {
+            service.delete("alice", conversation.id());
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void aFailedConfirmationStaysPendingWithItsErrorUntilTheNextDecision() {
+        var conversation = service.create("alice", AssistantMode.platform);
+        try {
+            var turn = service.start("alice", conversation.id(), "Connect MES and sync it", false, null, null, TIMEOUT);
+            var connect = new Proposal("datasource_create", "datasources", "MES", "create", "", "{\"name\":\"MES\"}", "asked", "new");
+            var sync = new Proposal("metadata_sync", "ds-1", "MES", "sync", "", "MES", "asked", "new");
+            var drafted = service.finish("alice", turn, new ChatReply("Drafted", List.of(connect, sync), true,
+                AssistantArtifacts.EMPTY, AssistantTrace.EMPTY)).turn().proposals();
+            var refused = new DatiException(ErrorCode.DS_CONNECTION_FAILED, "db.example:3306");
+            when(registry.apply(connect, "wrong")).thenThrow(refused);
+            when(registry.apply(sync, null)).thenThrow(new DatiException(ErrorCode.DS_SYNC_FAILED, "x".repeat(600)));
+            String error = "DS_CONNECTION_FAILED: " + refused.getMessage();
+
+            assertThatThrownBy(() -> proposalService.decide("alice", drafted.getFirst().id(), true, "wrong")).isSameAs(refused);
+            assertThatThrownBy(() -> proposalService.decide("alice", drafted.getLast().id(), true, null))
+                .isInstanceOf(DatiException.class);
+
+            assertThat(service.read("alice", conversation.id()).turns().getFirst().proposals()).satisfiesExactly(
+                first -> {
+                    assertThat(first.status()).isEqualTo(AssistantProposalPO.Status.PENDING);
+                    assertThat(first.lastError()).isEqualTo(error).doesNotContain("wrong");
+                },
+                last -> assertThat(last.lastError()).hasSize(AssistantProposalPO.LAST_ERROR_LENGTH));
+            var next = service.start("alice", conversation.id(), "Why did it fail?", false, null, null, TIMEOUT);
+            assertThat(JsonUtils.parseJson(next.history().getFirst().get("content")).get(0)).isEqualTo(JsonUtils.parseJson(
+                JsonUtils.toJson(Map.of("kind", "datasource_create", "target", "MES", "status", "failed", "error", error))));
+            service.finish("alice", next, new ChatReply("Re-enter the password", List.of(), true,
+                AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+
+            when(registry.apply(connect, "right")).thenReturn("ds-new");
+            assertThat(proposalService.decide("alice", drafted.getFirst().id(), true, "right").lastError()).isNull();
+            assertThat(proposalService.decide("alice", drafted.getLast().id(), false, null).lastError()).isNull();
+            assertThat(proposals.findById(drafted.getFirst().id()).orElseThrow().getLastError()).isNull();
+            assertThat(proposals.findById(drafted.getLast().id()).orElseThrow().getLastError()).isNull();
+        } finally {
+            service.delete("alice", conversation.id());
+        }
     }
 
     @Test

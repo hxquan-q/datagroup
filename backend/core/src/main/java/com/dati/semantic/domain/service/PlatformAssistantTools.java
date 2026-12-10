@@ -54,6 +54,7 @@ public class PlatformAssistantTools {
     private final AssistantModelDAO modelDAO;
     private final PermissionService permissionService;
     private final OntologyGraphService ontologyGraph;
+    private final DatasourceAssistantProposals datasources;
     private final AssistantProposalRegistry registry;
 
     public PlatformAssistantTools(
@@ -62,7 +63,7 @@ public class PlatformAssistantTools {
             SubjectTableDAO subjectTableDAO, TableRelationDAO tableRelationDAO,
             AssistantProviderDAO providerDAO, AssistantModelDAO modelDAO,
             PermissionService permissionService, OntologyGraphService ontologyGraph,
-            AssistantProposalRegistry registry) {
+            DatasourceAssistantProposals datasources, AssistantProposalRegistry registry) {
         this.dataSourceDAO = dataSourceDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.columnInfoDAO = columnInfoDAO;
@@ -73,6 +74,7 @@ public class PlatformAssistantTools {
         this.modelDAO = modelDAO;
         this.permissionService = permissionService;
         this.ontologyGraph = ontologyGraph;
+        this.datasources = datasources;
         this.registry = registry;
     }
 
@@ -138,6 +140,39 @@ public class PlatformAssistantTools {
             rows.add(row);
         }
         return JsonUtils.toJson(Map.of("tables", rows, "truncated", truncated));
+    }
+
+    /** Tables of one schema in the data source's live database; the default schema when none is given. */
+    public String listRemoteTables(String datasourceId, String schema, String keyword) {
+        if (datasourceId.isBlank()) return "{\"error\":\"datasource_id is required\"}";
+        List<String> schemas = datasources.remoteSchemas(datasourceId);
+        String listed = schema.isBlank()
+            ? dataSourceDAO.findById(datasourceId).map(DataSourcePO::getDefaultSchema).orElse("")
+            : schema;
+        String kw = keyword.trim().toLowerCase(Locale.ROOT);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        boolean truncated = false;
+        for (var table : datasources.remoteTables(datasourceId, listed)) {
+            if (!kw.isEmpty() && !(table.name() + " " + table.comment()).toLowerCase(Locale.ROOT).contains(kw)) {
+                continue;
+            }
+            if (rows.size() >= MAX_TABLES) {
+                truncated = true;
+                break;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", table.name());
+            row.put("comment", table.comment());
+            row.put("imported", table.imported());
+            rows.add(row);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("datasource_id", datasourceId);
+        result.put("schema", listed);
+        result.put("schemas", schemas);
+        result.put("tables", rows);
+        result.put("truncated", truncated);
+        return JsonUtils.toJson(result);
     }
 
     public String inspectTableSchema(String tableId) {
@@ -261,6 +296,13 @@ public class PlatformAssistantTools {
                 "subject_id", Map.of("type", "string"),
                 "datasource_id", Map.of("type", "string"),
                 "keyword", Map.of("type", "string")))));
+        list.add(tool("list_remote_tables", "List tables in a data source's live database and whether each is "
+                + "imported; schema defaults to the data source's default schema",
+            Map.of("type", "object", "properties", Map.of(
+                "datasource_id", Map.of("type", "string"),
+                "schema", Map.of("type", "string"),
+                "keyword", Map.of("type", "string")),
+                "required", List.of("datasource_id"))));
         list.add(tool("inspect_table_schema", "Inspect a table's columns, primary/unique keys, comments, and foreign keys",
             Map.of("type", "object", "properties", Map.of("table_id", Map.of("type", "string")),
                 "required", List.of("table_id"))));

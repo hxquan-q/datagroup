@@ -73,6 +73,7 @@ class AssistantChatServiceTest {
     private PermissionService permissionService;
     private AssistantToolScope scopes;
     private AssistantGovernedQuery queries;
+    private DatasourceAssistantProposals datasources;
     private PlatformAssistantTools platformTools;
     private AssistantChatService service;
     private AssistantConfigService.ChatModel model = new AssistantConfigService.ChatModel(
@@ -108,10 +109,11 @@ class AssistantChatServiceTest {
         when(scopes.resolve(null, true)).thenReturn(new AssistantToolScope.Scope(null, null, false));
         var registry = new AssistantProposalRegistry(List.of(
             new CatalogFieldProposals(metricDAO, termDAO, metricService, termService, permissionService)));
+        datasources = mock(DatasourceAssistantProposals.class);
         platformTools = new PlatformAssistantTools(mock(DataSourceDAO.class), mock(TableInfoDAO.class),
             mock(ColumnInfoDAO.class), mock(TableForeignKeyDAO.class), mock(SubjectTableDAO.class),
             mock(TableRelationDAO.class), mock(AssistantProviderDAO.class), mock(AssistantModelDAO.class),
-            permissionService, mock(OntologyGraphService.class), registry);
+            permissionService, mock(OntologyGraphService.class), datasources, registry);
         service = new AssistantChatService(llmClient, subjectDAO, metricDAO, termDAO,
             permissionService, scopes, queries, platformTools);
     }
@@ -581,8 +583,28 @@ class AssistantChatServiceTest {
         chat(AssistantMode.chat, List.of(Map.of("role", "user", "content", "hi")), null, ignored -> {});
         chat(AssistantMode.platform, List.of(Map.of("role", "user", "content", "hi")), null, ignored -> {});
 
-        assertThat(offered.get(0)).isNotEmpty().doesNotContain("propose_platform_action", "list_ontology");
-        assertThat(offered.get(1)).contains("propose_platform_action", "list_ontology");
+        assertThat(offered.get(0)).isNotEmpty().doesNotContain("propose_platform_action", "list_ontology", "list_remote_tables");
+        assertThat(offered.get(1)).contains("propose_platform_action", "list_ontology", "list_remote_tables");
+    }
+
+    @Test
+    @DisplayName("the platform assistant reads the live tables of a data source")
+    void platformAssistantListsRemoteTables() {
+        when(datasources.remoteSchemas("ds-1")).thenReturn(List.of("mes"));
+        when(datasources.remoteTables("ds-1", "mes"))
+            .thenReturn(List.of(new DatasourceAssistantProposals.RemoteTable("orders", "订单", true)));
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
+            .thenReturn(toolCallResult("list_remote_tables", "{\"datasource_id\": \"ds-1\", \"schema\": \"mes\"}"))
+            .thenReturn(finalReply("orders is already imported"));
+
+        ChatReply reply = chat(AssistantMode.platform,
+            List.of(Map.of("role", "user", "content", "which tables does MES have")), null, ignored -> {});
+
+        assertThat(reply.trace().tools()).singleElement().satisfies(tool -> {
+            assertThat(tool.name()).isEqualTo("list_remote_tables");
+            assertThat(tool.status()).isEqualTo(AssistantTrace.Status.succeeded);
+            assertThat(tool.output()).contains("\"count\":1");
+        });
     }
 
     @Test

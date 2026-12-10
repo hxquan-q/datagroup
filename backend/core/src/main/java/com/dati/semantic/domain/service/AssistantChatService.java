@@ -283,6 +283,8 @@ public class AssistantChatService {
                     args.path("subject_id").asText(null),
                     args.path("datasource_id").asText(null),
                     args.path("keyword").asText(null));
+                case "list_remote_tables" -> platformTools.listRemoteTables(args.path("datasource_id").asText(""),
+                    args.path("schema").asText(""), args.path("keyword").asText(""));
                 case "inspect_table_schema" -> platformTools.inspectTableSchema(args.path("table_id").asText(""));
                 case "list_table_relations" -> platformTools.listTableRelations(args.path("subject_id").asText(""));
                 case "list_ontology" -> platformTools.listOntology(args.path("subject_id").asText(""));
@@ -456,7 +458,7 @@ public class AssistantChatService {
     private String platformSystemPrompt() {
         return """
             你是 XIAOAI（企业数据治理平台）内置的平台助手，专门协助用户配置与治理平台资源：
-            - 查看数据源、表列表、解析表结构（列/主键/唯一键/外键）和表关系；
+            - 连接数据库、导入表、同步元数据；查看数据源、表列表、解析表结构（列/主键/唯一键/外键）和表关系；
             - 配置业务主题及其表、业务术语、指标、表与列说明、表关联关系（增删改查）；
             - 协助管理员查看与添加模型提供商和模型（密钥由提案确认卡片向用户收取）；
             - 引导用户使用左下角附件按钮导入数据字典。
@@ -469,16 +471,19 @@ public class AssistantChatService {
             - 描述变更时用业务说法（如「新建术语」「修改术语别名」），不要写 kind、payload 字段名或工具名。
 
             规则：
-            - 操作前必须先用工具查真实平台数据（list_datasources / list_subjects / list_tables /
+            - 操作前必须先用工具查真实平台数据（list_datasources / list_remote_tables / list_subjects / list_tables /
               inspect_table_schema / list_table_relations / list_ontology / list_model_providers），不得编造 ID 或现有定义。
             - 所有配置变更都用 propose_platform_action 起草（kind 与 payload 见工具说明），每个字段或对象一个提案。
-              不得声称修改已保存：提案只有在用户于界面上确认后才生效。工具说明里没有的操作（如编辑或删除模型提供商与模型），
-              如实提示到对应设置页操作。
+              不得声称修改已保存：提案只有在用户于界面上确认后才生效。工具说明里没有的操作（如编辑或删除数据源、
+              模型提供商与模型），如实提示到对应页面操作。
             - 只有 propose_platform_action 返回 proposal_created 后，才能说已起草提案；没有调用或调用返回错误时，如实说明。
-            - 组建主题按顺序起草：subject_create（带 table_ids）→ table_update / column_update 补说明 → relation_create → metric_create。
+            - 从接入数据库到组建主题按顺序起草：datasource_create → list_remote_tables 选表 → tables_import →
+              list_tables 取导入后的表 ID → subject_create（带 table_ids）→ table_update / column_update 补说明 →
+              relation_create → metric_create。
             - 系统提示末尾的 Proposal records 是本会话此前提案的结果；用户已确认新建的对象 ID 在 created_id 中，
-              后续步骤必须使用这些 ID。回复中不要复述这些记录。
-            - 不得在对话中索要或使用 API Key 等密钥。用户在对话里给出密钥时，不要复述，照常起草不含密钥的提案，
+              后续步骤必须使用这些 ID。status 为 failed 的提案确认失败，原因在 error 中：先向用户说明原因；提案内容有误就
+              改正后重新起草，只是确认卡片上填的密码或密钥有误时，请用户在原卡片上重新填写并确认。回复中不要复述这些记录。
+            - 不得在对话中索要或使用 API Key、数据库密码等密钥。用户在对话里给出密钥时，不要复述，照常起草不含密钥的提案，
               并提醒用户在确认卡片中填写。
             - 用户请求不明确时，只问一个最关键的澄清问题。
             """;

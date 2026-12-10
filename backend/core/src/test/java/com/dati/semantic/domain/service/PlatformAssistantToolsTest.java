@@ -1,9 +1,15 @@
 package com.dati.semantic.domain.service;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.service.UserGroupService;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
+import com.dati.datasource.domain.service.DataSourceService;
+import com.dati.datasource.domain.service.JdbcMetaService;
+import com.dati.datasource.domain.service.MetadataSyncService;
+import com.dati.datasource.domain.service.TableService;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.DataSourceDAO;
 import com.dati.datasource.repository.dao.TableForeignKeyDAO;
@@ -13,9 +19,11 @@ import com.dati.datasource.repository.po.DataSourcePO;
 import com.dati.datasource.repository.po.TableForeignKeyPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.db.DbType;
+import com.dati.db.Table;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.domain.service.AssistantChatService.Proposal;
 import com.dati.semantic.repository.dao.AssistantModelDAO;
 import com.dati.semantic.repository.dao.AssistantProviderDAO;
@@ -26,6 +34,7 @@ import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.po.AssistantModelPO;
 import com.dati.semantic.repository.po.AssistantProviderPO;
 import com.dati.semantic.repository.po.TableRelationPO;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,16 +42,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -62,17 +76,27 @@ class PlatformAssistantToolsTest {
     @Mock ConceptRelationDAO conceptRelationDAO;
     @Mock OntologyService ontology;
     @Mock OntologyGraphService graph;
+    @Mock JdbcMetaService jdbcMetaService;
+    @Mock UserGroupService userGroupService;
+    @Mock TableService tableService;
+    @Mock RowPolicyService rowPolicyService;
+    @Mock ApplicationEventPublisher events;
+    @Mock MetadataSyncService metadataSyncService;
 
     private PlatformAssistantTools tools;
     private User user;
 
     @BeforeEach
     void setUp() {
+        var datasources = new DatasourceAssistantProposals(dataSourceDAO, tableInfoDAO,
+            new DataSourceService(dataSourceDAO, tableInfoDAO, jdbcMetaService, permissionService, userGroupService,
+                tableService, rowPolicyService, events),
+            tableService, metadataSyncService, permissionService, Validation.buildDefaultValidatorFactory().getValidator());
         var registry = new AssistantProposalRegistry(List.of(
-            new OntologyAssistantProposals(conceptDAO, conceptRelationDAO, ontology, permissionService)));
+            new OntologyAssistantProposals(conceptDAO, conceptRelationDAO, ontology, permissionService), datasources));
         tools = new PlatformAssistantTools(
             dataSourceDAO, tableInfoDAO, columnInfoDAO, tableForeignKeyDAO,
-            subjectTableDAO, tableRelationDAO, providerDAO, modelDAO, permissionService, graph, registry
+            subjectTableDAO, tableRelationDAO, providerDAO, modelDAO, permissionService, graph, datasources, registry
         );
         user = new User();
         user.setId("u1");
@@ -92,7 +116,8 @@ class PlatformAssistantToolsTest {
             .map(tool -> (Map<?, ?>) tool.get("function"))
             .filter(function -> "propose_platform_action".equals(function.get("name")))
             .findFirst().orElseThrow();
-        assertThat(JsonUtils.toJson(schema.get("parameters"))).contains("concept_create", "concept_relation_delete");
+        assertThat(JsonUtils.toJson(schema.get("parameters"))).contains("concept_create", "concept_relation_delete",
+            "datasource_create", "tables_import", "metadata_sync");
         assertThat(schema.get("description").toString()).contains("concept_create (target_id=subject_id");
 
         var proposals = new ArrayList<Proposal>();
@@ -254,5 +279,59 @@ class PlatformAssistantToolsTest {
 
         var json = tools.listTables(null, "ds-1", "工单");
         assertThat(json).contains("fct_wo");
+    }
+
+    @Test
+    @DisplayName("listRemoteTables lists the default schema of the live database and marks imported tables")
+    void listRemoteTablesMarksImportedTables() throws SQLException {
+        var ds = new DataSourcePO();
+        ds.setId("ds-1");
+        ds.setDefaultSchema("mes");
+        when(dataSourceDAO.findById("ds-1")).thenReturn(Optional.of(ds));
+        when(jdbcMetaService.getSchemas("ds-1")).thenReturn(List.of("mes", "archive"));
+        when(jdbcMetaService.getTables("ds-1", "mes")).thenReturn(List.of(
+            new Table("orders", "订单"), new Table("order_items", null), new Table("customers", "客户")));
+        var imported = new TableInfoPO();
+        imported.setName("ORDERS");
+        when(tableInfoDAO.findByDataSourceIdAndSchema("ds-1", "mes")).thenReturn(List.of(imported));
+
+        assertThat(JsonUtils.parseJson(tools.listRemoteTables("ds-1", "", ""))).isEqualTo(JsonUtils.parseJson("""
+            {"datasource_id":"ds-1","schema":"mes","schemas":["mes","archive"],
+             "tables":[{"name":"orders","comment":"订单","imported":true},
+                       {"name":"order_items","comment":"","imported":false},
+                       {"name":"customers","comment":"客户","imported":false}],
+             "truncated":false}
+            """));
+        assertThat(remoteNames(tools.listRemoteTables("ds-1", "mes", "ORDER"))).containsExactly("orders", "order_items");
+        assertThat(remoteNames(tools.listRemoteTables("ds-1", "mes", "客户"))).containsExactly("customers");
+    }
+
+    @Test
+    @DisplayName("listRemoteTables returns at most 50 tables and says so")
+    void listRemoteTablesIsCapped() throws SQLException {
+        when(jdbcMetaService.getSchemas("ds-1")).thenReturn(List.of("mes"));
+        when(jdbcMetaService.getTables("ds-1", "mes")).thenReturn(IntStream.range(0, 60)
+            .mapToObj(i -> new Table("t" + i, "")).toList());
+
+        var result = JsonUtils.parseJson(tools.listRemoteTables("ds-1", "mes", ""));
+        assertThat(result.path("tables")).hasSize(50);
+        assertThat(result.path("truncated").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("listRemoteTables needs view permission and reports a failed connection as a datasource error")
+    void listRemoteTablesNeedsViewAndAConnection() throws SQLException {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireDataSource("ds-2", Permission.VIEW);
+        assertThatThrownBy(() -> tools.listRemoteTables("ds-2", "", ""))
+            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        verifyNoInteractions(jdbcMetaService);
+
+        when(jdbcMetaService.getSchemas("ds-1")).thenThrow(new SQLException("Communications link failure", "08S01"));
+        assertThatThrownBy(() -> tools.listRemoteTables("ds-1", "", ""))
+            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode()).isEqualTo(ErrorCode.DS_SQL_ERROR));
+    }
+
+    private static List<String> remoteNames(String json) {
+        return JsonUtils.parseJson(json).path("tables").values().stream().map(table -> table.path("name").asText()).toList();
     }
 }

@@ -19,6 +19,8 @@ import java.time.Instant;
 public class AssistantProposalPO extends BasePO {
     public enum Status { PENDING, APPLIED, REJECTED, SUPERSEDED }
 
+    public static final int LAST_ERROR_LENGTH = 512;
+
     @Column(name = "conversation_id", nullable = false, length = 36)
     private String conversationId;
 
@@ -41,4 +43,8 @@ public class AssistantProposalPO extends BasePO {
     /** ID of the object an applied proposal created. */
     @Column(name = "result_id", length = 36)
     private String resultId;
+
+    /** Why the latest confirmation of a still pending proposal failed, as {@code <error code>: <message>}. */
+    @Column(name = "last_error", length = LAST_ERROR_LENGTH)
+    private String lastError;
 }

@@ -18,6 +18,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -56,7 +58,11 @@ public class MetadataSyncService {
         this.events = events;
     }
 
-    /** Manually triggered sync for one data source; requires EDIT permission, unlike the scheduled run. */
+    /**
+     * Manually triggered sync for one data source; requires EDIT permission, unlike the scheduled run. It runs
+     * outside any caller transaction, so each table and the audit log commit on their own, as in the scheduled run.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public MetadataSyncLogPO syncDataSourceManually(String datasourceId) {
         permissionService.requireDataSource(datasourceId, Permission.EDIT);
         DataSourcePO dataSource = dataSourceDAO.findById(datasourceId)

@@ -3002,6 +3002,7 @@ export interface components {
             result_id?: string | null;
             /** @enum {string|null} */
             secret?: "api_key" | "database_password" | null;
+            last_error?: string | null;
         };
         ApplyProposalRequest: {
             secret?: string | null;

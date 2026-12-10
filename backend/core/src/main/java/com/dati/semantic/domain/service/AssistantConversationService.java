@@ -48,6 +48,8 @@ public class AssistantConversationService {
 
     /** Most recent proposal outcomes a started turn carries to the model. */
     private static final int MAX_PROPOSAL_RECORDS = 30;
+    /** What a proposal record says when its target changed between drafting and confirmation. */
+    static final String STALE_TARGET = "the target changed after this proposal was drafted; read it again and draft a new proposal";
 
     public record Conversation(String id, String title, String updatedAt, AssistantMode mode) {}
     public record ConversationDetail(Conversation conversation, List<Turn> turns) {}
@@ -64,15 +66,17 @@ public class AssistantConversationService {
     public record TurnResult(Turn turn, boolean llmConfigured) {}
     /**
      * A stored proposal. {@code resultId} is the object an applied proposal created; {@code secret} names the
-     * credential the confirmation card asks for.
+     * credential the confirmation card asks for; {@code lastError} says why the latest confirmation of a pending
+     * proposal failed.
      */
     public record SavedProposal(String id, AssistantProposalPO.Status status, Proposal change,
                                 @JsonProperty("result_id") @Schema(nullable = true) String resultId,
-                                @Schema(nullable = true) AssistantSecret secret) {
+                                @Schema(nullable = true) AssistantSecret secret,
+                                @JsonProperty("last_error") @Schema(nullable = true) String lastError) {
         static SavedProposal of(AssistantProposalPO proposal, AssistantProposalRegistry registry) {
             var change = JsonUtils.fromJson(proposal.getDraft(), Proposal.class);
             return new SavedProposal(proposal.getId(), proposal.getStatus(), change, proposal.getResultId(),
-                registry.secret(change.kind()));
+                registry.secret(change.kind()), proposal.getLastError());
         }
     }
 
@@ -239,19 +243,24 @@ public class AssistantConversationService {
         return new StartedTurn(id, prompt.getId(), attemptId, session.getMode(), context, List.copyOf(history));
     }
 
-    /** What became of one proposal, including the id of the object it created. */
+    /** What became of one proposal: the id of the object it created, or why its latest confirmation failed. */
     private static Map<String, String> outcome(AssistantProposalPO proposal) {
         var change = JsonUtils.fromJson(proposal.getDraft(), Proposal.class);
         Map<String, String> outcome = new LinkedHashMap<>();
         outcome.put("kind", change.kind());
         outcome.put("target", change.targetName());
-        outcome.put("status", switch (proposal.getStatus()) {
+        String status = switch (proposal.getStatus()) {
             case APPLIED -> "applied";
             case REJECTED -> "rejected";
-            default -> "pending";
-        });
+            default -> proposal.getLastError() == null ? "pending" : "failed";
+        };
+        outcome.put("status", status);
         if (proposal.getResultId() != null) {
             outcome.put("created_id", proposal.getResultId());
+        }
+        if ("failed".equals(status)) {
+            outcome.put("error", proposal.getLastError().startsWith(ErrorCode.SM_ASSISTANT_CONFLICT.name() + ":")
+                ? STALE_TARGET : proposal.getLastError());
         }
         return outcome;
     }
