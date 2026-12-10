@@ -815,6 +815,12 @@ export default {
       validationCases: "校验用例",
       dimensionMappings: "维度映射",
       dataSource: "数据源",
+      toolState: "工具状态",
+      warnings: "提示",
+    },
+    values: { enabled: "启用", disabled: "停用" },
+    notice: {
+      mcpPublish: "发布后，有该服务查看权限的用户即可通过 MCP 地址调用。",
     },
     kinds: {
       metric: "指标修改",
@@ -835,6 +841,12 @@ export default {
       datasource_create: "新建数据源",
       tables_import: "导入表",
       metadata_sync: "同步元数据",
+      mcp_service_create: "新建 MCP 服务",
+      mcp_scope_update: "修改服务数据范围",
+      mcp_tool_toggle: "启停服务工具",
+      mcp_publish: "发布 MCP 服务",
+      mcp_service_disable: "停用 MCP 服务",
+      mcp_service_enable: "启用 MCP 服务",
       column: "字段修改",
       column_update: "修改字段",
       provider_create: "新建模型提供商",
@@ -1778,6 +1790,7 @@ export default {
       change: "变更",
       wholeComponent: "整体配置",
       components: {
+        INITIAL_RELEASE: "首次发布",
         BASIC_INFO: "基本信息",
         DATA_SCOPE: "数据范围",
         TOOLS: "工具",

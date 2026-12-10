@@ -104,11 +104,27 @@ const conflicted = computed(
       <tbody>
         <tr v-for="field in diff.fields" :key="field.field">
           <th scope="row">{{ field.label ? t(field.label) : field.field }}</th>
-          <td v-if="showBefore" class="diff-before">{{ field.before || "—" }}</td>
-          <td class="diff-after">{{ field.after || "—" }}</td>
+          <td v-if="showBefore" class="diff-before">
+            {{ field.beforeKey ? t(field.beforeKey) : field.before || "—" }}
+          </td>
+          <td class="diff-after">
+            <template v-if="field.afterItems?.length">
+              <template v-for="(item, index) in field.afterItems" :key="item.text">
+                <template v-if="index">{{ t("assistantChat.cascadeSeparator") }}</template>
+                {{ te(item.key) ? t(item.key) : item.text }}
+              </template>
+            </template>
+            <template v-else>{{
+              field.afterKey ? t(field.afterKey) : field.after || "—"
+            }}</template>
+          </td>
         </tr>
       </tbody>
     </table>
+    <ul v-if="diff.warnings.length" class="diff-warnings">
+      <li v-for="warning in diff.warnings" :key="warning">{{ warning }}</li>
+    </ul>
+    <p v-for="notice in diff.notices" :key="notice" class="diff-note">{{ t(notice) }}</p>
     <p v-if="diff.cascade.length" class="diff-note">
       {{
         t("assistantChat.cascadeDelete", {
@@ -185,6 +201,18 @@ const conflicted = computed(
   gap: 4px;
   padding: 6px 8px;
   border-block-start: 1px solid var(--stroke-default);
+}
+
+.diff-warnings {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border-block-start: 1px solid var(--stroke-default);
+  color: var(--ep-color-warning);
+}
+
+.diff-warnings li::before {
+  content: "• ";
 }
 
 .diff-secret label {

@@ -231,6 +231,108 @@ describe("assistant proposal diffs", () => {
     expect(readCurrentDiffField({ aliases: { value: "Yield" } }, "aliases")).toBeUndefined();
   });
 
+  it("shows an MCP service create with scopes on separate lines and no scope refs", () => {
+    const result = mapAssistantDiff({
+      kind: "mcp_service_create",
+      target_name: "sales-mcp",
+      field: "create",
+      proposed_value: JSON.stringify({
+        code: "sales-mcp",
+        name: "销售服务",
+        scopes: ["主题 销售分析 · 生产执行", "数据源 MES库 · schema public"],
+        scope_refs: ["s-1", "s-2"],
+      }),
+      reason: "",
+    });
+    expect(result.fields.map(({ field }) => field)).toEqual(["code", "name", "scopes"]);
+    expect(result.fields.at(-1)?.after).toBe(
+      "主题 销售分析 · 生产执行\n数据源 MES库 · schema public",
+    );
+    expect(isVisibleField("scope_refs")).toBe(false);
+  });
+
+  it("compares the data scope before and after", () => {
+    const result = mapAssistantDiff({
+      kind: "mcp_scope_update",
+      target_name: "sales-mcp",
+      field: "scopes",
+      current_value: JSON.stringify({ scopes: ["主题 销售分析"] }),
+      proposed_value: JSON.stringify({ scopes: ["主题 销售分析", "主题 库存"], scope_refs: ["a"] }),
+      reason: "",
+    });
+    expect(result.fields).toEqual([
+      {
+        field: "scopes",
+        label: "mcpService.create.dataScopeSection",
+        before: "主题 销售分析",
+        after: "主题 销售分析\n主题 库存",
+        beforeKey: undefined,
+        afterKey: undefined,
+        afterItems: undefined,
+      },
+    ]);
+  });
+
+  it("shows a tool toggle as enabled or disabled", () => {
+    const result = mapAssistantDiff({
+      kind: "mcp_tool_toggle",
+      target_name: "sales-mcp / execute_sql",
+      field: "tool_state",
+      proposed_value: "disabled",
+      reason: "",
+    });
+    expect(result.fields).toEqual([
+      {
+        field: "tool_state",
+        label: "assistantChat.fields.toolState",
+        before: undefined,
+        after: "disabled",
+        afterKey: "assistantChat.values.disabled",
+      },
+    ]);
+  });
+
+  it("shows a publish with the release note, translated changes, warnings and a fixed notice", () => {
+    const result = mapAssistantDiff({
+      kind: "mcp_publish",
+      target_name: "sales-mcp",
+      field: "publish",
+      current_value: JSON.stringify({ active_version: 2, changes: ["TOOLS"] }),
+      proposed_value: JSON.stringify({
+        release_note: "更新 SQL 工具限制",
+        changes: ["TOOLS", "DATA_UNKNOWN"],
+        warnings: ["样例校验未运行"],
+      }),
+      reason: "",
+    });
+    expect(result.fields.map(({ field }) => field)).toEqual(["release_note", "changes"]);
+    expect(result.fields[1]?.afterItems?.map(({ key }) => key)).toEqual([
+      "mcpService.release.components.TOOLS",
+      "mcpService.release.components.DATA_UNKNOWN",
+    ]);
+    expect(result.warnings).toEqual(["样例校验未运行"]);
+    expect(result.notices).toEqual(["assistantChat.notice.mcpPublish"]);
+  });
+
+  it("shows the first release as a translated initial change", () => {
+    const result = mapAssistantDiff({
+      kind: "mcp_publish",
+      target_name: "sales-mcp",
+      field: "publish",
+      current_value: JSON.stringify({ active_version: null, changes: ["INITIAL_RELEASE"] }),
+      proposed_value: JSON.stringify({
+        release_note: "",
+        changes: ["INITIAL_RELEASE"],
+        warnings: [],
+      }),
+      reason: "",
+    });
+    expect(result.fields[1]?.afterItems).toEqual([
+      { text: "INITIAL_RELEASE", key: "mcpService.release.components.INITIAL_RELEASE" },
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
   it("labels each secret kind and asks for nothing when a proposal has none", () => {
     expect(secretLabel("api_key")).toBe("assistantChat.secret.api_key");
     expect(secretLabel("database_password")).toBe("assistantChat.secret.database_password");

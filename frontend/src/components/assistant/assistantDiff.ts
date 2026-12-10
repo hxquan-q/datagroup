@@ -13,9 +13,17 @@ export type ProposalDiffField = {
   field: string;
   /** i18n key for the field name; absent when the field has no label. */
   label?: string;
+  /** Raw values, shown when the field has no enumeration label. */
   before?: string;
   after: string;
+  /** i18n keys for enumerated values, preferred over the raw values when present. */
+  beforeKey?: string;
+  afterKey?: string;
+  /** List entries whose labels are translated per item, falling back to the raw value. */
+  afterItems?: DiffItem[];
 };
+
+export type DiffItem = { text: string; key: string };
 
 export type ProposalCascade = { field: string; label?: string; count: number };
 
@@ -28,6 +36,10 @@ export type ProposalDiff = {
   fields: ProposalDiffField[];
   /** Objects removed along with the target, as counted by the drafted change. */
   cascade: ProposalCascade[];
+  /** Non-blocking notes the draft attaches to the change, shown one per line. */
+  warnings: string[];
+  /** Fixed consequences of the action, shown under the fields. */
+  notices: string[];
 };
 
 const fieldLabels: Record<string, string> = {
@@ -52,6 +64,11 @@ const fieldLabels: Record<string, string> = {
   username: "common.username",
   schema: "common.schema",
   sync: "assistantChat.fields.dataSource",
+  scopes: "mcpService.create.dataScopeSection",
+  release_note: "mcpService.releaseNote",
+  changes: "mcpService.release.changesTitle",
+  warnings: "assistantChat.fields.warnings",
+  tool_state: "assistantChat.fields.toolState",
   tables: "subjectWorkspace.assets.tables",
   metrics: "subjectWorkspace.assets.metrics",
   terms: "subjectWorkspace.assets.terms",
@@ -80,9 +97,9 @@ const deleteActions = new Set(["delete"]);
 /** Actions whose current_value counts the objects that go with the target. */
 const cascadeActions = new Set(["delete", "remove_tables"]);
 
-/** Machine references carry an id suffix (single or plural) and are never shown on a card. */
+/** Machine references carry an id-like suffix and are never shown on a card. */
 export function isVisibleField(field: string) {
-  return !field.endsWith("_id") && !field.endsWith("_ids");
+  return !field.endsWith("_id") && !field.endsWith("_ids") && !field.endsWith("_refs");
 }
 
 export function fieldLabel(field: string) {
@@ -125,16 +142,45 @@ function parseObject(raw?: string | null): Record<string, unknown> | undefined {
   }
 }
 
+/** Values the backend stores as codes but a reader should see as words. */
+const valueLabels: Record<string, string> = {
+  enabled: "assistantChat.values.enabled",
+  disabled: "assistantChat.values.disabled",
+  PUBLISHED: "mcpService.status.published",
+  DISABLED: "mcpService.status.disabled",
+};
+
+function valueLabel(value: unknown) {
+  return typeof value === "string" ? valueLabels[value] : undefined;
+}
+
+/** Each MCP scope reads as a line of its own. */
+function displayScopeList(field: string, value: unknown) {
+  if (field !== "scopes" || !Array.isArray(value)) return undefined;
+  return value.map(displayValue).join("\n");
+}
+
+/** Release changes name a service component, which the version page already translates. */
+function changeItems(field: string, value: unknown): DiffItem[] | undefined {
+  if (field !== "changes" || !Array.isArray(value)) return undefined;
+  return value.map((item) => ({
+    text: displayValue(item),
+    key: `mcpService.release.components.${displayValue(item)}`,
+  }));
+}
+
 export function mapAssistantDiff(change: ReviewProposal["change"], current?: string): ProposalDiff {
   const remove = deleteActions.has(change.field);
   const after = parseObject(change.proposed_value);
   const before = parseObject(change.current_value);
   const cascade = cascadeActions.has(change.field) && before ? countCascade(before) : [];
+  const warnings =
+    after?.warnings && Array.isArray(after.warnings) ? after.warnings.map(displayValue) : [];
   const fields: ProposalDiffField[] = [];
   if (after) {
     for (const [field, value] of Object.entries(after)) {
-      if (!isVisibleField(field) || isEmptyList(value)) continue;
-      const next = displayField(field, value);
+      if (!isVisibleField(field) || isEmptyList(value) || field === "warnings") continue;
+      const next = displayScopeList(field, value) ?? displayField(field, value);
       const previous =
         before && Object.hasOwn(before, field) ? displayValue(before[field]) : undefined;
       fields.push({
@@ -142,6 +188,9 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
         label: fieldLabel(field),
         before: previous !== undefined && previous !== next ? previous : undefined,
         after: next,
+        beforeKey: before && Object.hasOwn(before, field) ? valueLabel(before[field]) : undefined,
+        afterKey: valueLabel(value),
+        afterItems: changeItems(field, value),
       });
     }
   } else if (!remove) {
@@ -150,6 +199,7 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
       label: fieldLabel(change.field),
       before: change.current_value ?? current,
       after: change.proposed_value,
+      afterKey: valueLabel(change.proposed_value),
     });
   }
   return {
@@ -160,7 +210,14 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
     remove: change.field === "delete",
     fields,
     cascade,
+    warnings,
+    notices: noticesFor(change.kind, change.field),
   };
+}
+
+/** Consequences worth spelling out on a card that simple field rows cannot carry. */
+function noticesFor(kind: string, action: string) {
+  return kind === "mcp_publish" && action === "publish" ? ["assistantChat.notice.mcpPublish"] : [];
 }
 
 function countCascade(counts: Record<string, unknown>): ProposalCascade[] {

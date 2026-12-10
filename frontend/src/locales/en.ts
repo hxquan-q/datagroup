@@ -829,6 +829,13 @@ export default {
       validationCases: "Validation cases",
       dimensionMappings: "Dimension mappings",
       dataSource: "Data source",
+      toolState: "Tool state",
+      warnings: "Warnings",
+    },
+    values: { enabled: "Enabled", disabled: "Disabled" },
+    notice: {
+      mcpPublish:
+        "Once published, anyone who can view this service can call it through its MCP endpoint.",
     },
     kinds: {
       metric: "Metric edit",
@@ -849,6 +856,12 @@ export default {
       datasource_create: "New data source",
       tables_import: "Import tables",
       metadata_sync: "Sync metadata",
+      mcp_service_create: "New MCP service",
+      mcp_scope_update: "Service data scope edit",
+      mcp_tool_toggle: "Toggle service tool",
+      mcp_publish: "Publish MCP service",
+      mcp_service_disable: "Disable MCP service",
+      mcp_service_enable: "Enable MCP service",
       column: "Field edit",
       column_update: "Field edit",
       provider_create: "New model provider",
@@ -1860,6 +1873,7 @@ export default {
       change: "Change",
       wholeComponent: "Whole configuration",
       components: {
+        INITIAL_RELEASE: "Initial release",
         BASIC_INFO: "Basic info",
         DATA_SCOPE: "Data scope",
         TOOLS: "Tools",
