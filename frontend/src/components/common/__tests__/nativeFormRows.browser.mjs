@@ -352,3 +352,58 @@ test("MCP edit and read-only views preserve their original access and payload", 
   assert.deepEqual(b.writes, []);
   assert.deepEqual([...a.errors, ...b.errors], []);
 });
+
+for (const width of [1366, 390]) {
+  for (const state of ["pending", "failed", "ready"]) {
+    test(`behavior scope navigation while Ask Data is ${state} at ${width}px`, async (t) => {
+      const { page, ui, open, writes, errors } = await fixture(t, width);
+      const release = Promise.withResolvers();
+      t.after(() => release.resolve());
+      let reads = 0;
+      await page.route("**" + assistantApi + "?scope=chat", async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        reads++;
+        if (reads === 1 && state !== "ready") {
+          if (state === "pending") await release.promise;
+          return route.fulfill({ status: 503, json: {} });
+        }
+        return route.fallback();
+      });
+
+      await Promise.all([
+        page.waitForRequest("**" + assistantApi + "?scope=chat"),
+        open(settingsPage),
+      ]);
+      const retry = page.getByRole("button", { name: ui.common.refresh, exact: true });
+      const prompt = page.getByRole("textbox", {
+        name: ui.assistantSettings.systemPrompt,
+        exact: true,
+      });
+      if (state === "failed") await retry.waitFor();
+      if (state === "ready") {
+        await prompt.waitFor();
+        assert.equal(await prompt.inputValue(), settings.system_prompt);
+      }
+
+      const scopes = page.getByRole("radiogroup", { name: ui.assistantSettings.tab_behavior });
+      try {
+        await scopes
+          .getByText(width === 390 ? "平台助手" : "Platform Assistant", { exact: true })
+          .click({ timeout: 3000 });
+        await prompt.waitFor();
+        assert.equal(await prompt.inputValue(), "Synthetic platform scope");
+      } finally {
+        release.resolve();
+      }
+      await scopes.getByText(width === 390 ? "业务问数" : "Ask Data", { exact: true }).click();
+      if (state !== "ready") {
+        await retry.click();
+      }
+      await prompt.waitFor();
+      assert.equal(await prompt.inputValue(), settings.system_prompt);
+      assert.equal(reads, state === "ready" ? 1 : 2);
+      assert.deepEqual(writes, []);
+      assert.deepEqual(errors, []);
+    });
+  }
+}

@@ -149,18 +149,7 @@ async function saveBehavior() {
 
 <template>
   <WorkSurface fill-available density="compact">
-    <el-skeleton v-if="isPending" :rows="5" animated />
-    <Empty v-else-if="isError" class="min-h-[200px]">
-      <EmptyHeader>
-        <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
-      </EmptyHeader>
-      <EmptyContent>
-        <el-button @click="currentQuery.refetch()">{{ t("common.refresh") }}</el-button>
-      </EmptyContent>
-    </Empty>
-
     <PageSection
-      v-else-if="form"
       :title="activeScope === 'platform' ? settingsT('scopePlatform') : settingsT('scopeChat')"
       :description="
         activeScope === 'platform' ? settingsT('scopePlatformHint') : settingsT('scopeChatHint')
@@ -179,7 +168,17 @@ async function saveBehavior() {
         </el-radio-group>
       </template>
 
+      <el-skeleton v-if="isPending" :rows="5" animated />
+      <Empty v-else-if="isError" class="min-h-[200px]">
+        <EmptyHeader>
+          <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
+        </EmptyHeader>
+        <EmptyContent>
+          <el-button @click="currentQuery.refetch()">{{ t("common.refresh") }}</el-button>
+        </EmptyContent>
+      </Empty>
       <el-form
+        v-else-if="form"
         ref="behavior-form"
         :model="form"
         :rules="rules"
