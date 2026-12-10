@@ -6,7 +6,7 @@ import { useMediaQuery } from "@vueuse/core";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { RefreshCw as Refresh, TriangleAlert as Warning, X as Close } from "@lucide/vue";
 import type { McpInvocationLogVO } from "~/api/mcp-usage";
-import { getMcpUsageStats, listMcpInvocationLogs } from "~/api/mcp-usage";
+import { queryMcpUsageStats, listMcpInvocationLogs } from "~/api/mcp-usage";
 import { replayInvocationLog, type McpReplayResultVO } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { mcpUsageKeys } from "~/api/query-keys";
@@ -60,7 +60,7 @@ const {
 } = useQuery({
   queryKey: statsQueryKey,
   meta: { inlineError: true },
-  queryFn: ({ signal }) => getMcpUsageStats(props.serviceId, 15, signal),
+  queryFn: queryMcpUsageStats,
 });
 
 const logsQueryKey = computed(() =>
@@ -369,7 +369,9 @@ watch(
       {{ t("mcpService.stats.scopeNote") }}
     </p>
     <div v-if="statsError" role="status" class="flex flex-wrap items-center gap-3">
-      <span>{{ t("mcpService.stats.statsLoadError") }}</span>
+      <span>{{
+        stats ? t("mcpService.stats.staleStats") : t("mcpService.stats.statsLoadError")
+      }}</span>
       <Button
         variant="outline"
         class="max-md:min-h-11"
@@ -386,7 +388,7 @@ watch(
       <Skeleton class="h-16 w-full" aria-hidden="true" />
     </div>
     <WorkspaceColumns
-      v-else
+      v-if="stats"
       v-loading="statsLoading"
       :columns="['repeat(4, minmax(0, 1fr))']"
       :stacked="['repeat(2, minmax(0, 1fr))']"
@@ -431,7 +433,7 @@ watch(
     </WorkspaceColumns>
 
     <WorkspaceColumns
-      v-if="stats && !statsError"
+      v-if="stats"
       :columns="['repeat(2, minmax(0, 1fr))']"
       :collapse="900"
       gap="16"

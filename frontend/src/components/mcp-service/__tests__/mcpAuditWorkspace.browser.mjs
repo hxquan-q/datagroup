@@ -286,6 +286,65 @@ for (const [width, height] of [
 }
 
 for (const width of [1366, 390]) {
+  test(`usage refresh labels the last result until recovery at ${width}px`, async (t) => {
+    const responses = [17, 503, 29, 403, 503];
+    let attempts = 0;
+    const { page, labels, reads } = await open(t, {
+      width,
+      height: width === 390 ? 844 : 768,
+      lang: width === 390 ? "zh" : "en",
+      external: true,
+      statsRead: () => {
+        const value = responses[attempts++];
+        if (value === 503 || value === 403) return { status: value, json: {} };
+        return {
+          json: {
+            total_calls: value,
+            today_calls: 4,
+            success_rate: 94,
+            avg_duration_ms: 37,
+            daily_trend: [],
+            tool_distribution: [],
+          },
+        };
+      },
+    });
+    const logs = page.getByRole("region", { name: labels.stats.logsTitle, exact: true });
+    const record = logs.getByText("fixture_tool_1", { exact: true });
+    const refresh = logs.getByRole("button", { name: labels.stats.refresh, exact: true });
+    const retry = page.getByRole("button", { name: labels.stats.retryStats, exact: true });
+    const stale = page.getByText(labels.stats.staleStats, { exact: true });
+    const metric = page.locator(".metric-value").first();
+    await record.waitFor();
+    await metric.waitFor();
+    assert.match(await metric.innerText(), /^17/);
+    await refresh.click();
+    await stale.waitFor();
+    assert.match(await metric.innerText(), /^17/);
+    await record.waitFor();
+    assert.deepEqual([attempts, reads.length], [2, 2]);
+    await retry.click();
+    await stale.waitFor({ state: "hidden" });
+    assert.match(await metric.innerText(), /^29/);
+    assert.deepEqual([attempts, reads.length], [3, 2]);
+    await refresh.click();
+    const failed = page.getByText(labels.stats.statsLoadError, { exact: true });
+    await failed.waitFor();
+    assert.equal(await metric.count(), 0);
+    await Promise.all([
+      page.waitForResponse(
+        (r) => new URL(r.url()).pathname === api + "/stats" && r.status() === 503,
+      ),
+      retry.click(),
+    ]);
+    await failed.waitFor();
+    assert.equal(await stale.count(), 0);
+    assert.equal(await metric.count(), 0);
+    assert.deepEqual([attempts, reads.length], [5, 3]);
+  });
+}
+
+for (const width of [1366, 390]) {
   for (const total of [0, 17]) {
     test(`usage statistics recover to ${total} without reloading logs at ${width}px`, async (t) => {
       const pending = Promise.withResolvers();
