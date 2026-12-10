@@ -3,6 +3,8 @@ import {
   collectSecrets,
   dictionaryAfter,
   isVisibleField,
+  lastErrorIsConflict,
+  lastErrorText,
   mapAssistantDiff,
   readCurrentDiffField,
   secretLabel,
@@ -234,6 +236,84 @@ describe("assistant proposal diffs", () => {
     expect(secretLabel("database_password")).toBe("assistantChat.secret.database_password");
     expect(secretLabel(null)).toBeNull();
     expect(secretLabel(undefined)).toBeNull();
+  });
+
+  it("shows the message of a failed apply without its error code", () => {
+    expect(lastErrorText("DS_DATA_SOURCE_UNREACHABLE: 无法连接到数据库")).toBe("无法连接到数据库");
+    expect(lastErrorText("SOME_CODE:连接超时")).toBe("连接超时");
+  });
+
+  it("shows nothing for a proposal that never failed or failed on a conflict", () => {
+    expect(lastErrorText(null)).toBeNull();
+    expect(lastErrorText(undefined)).toBeNull();
+    expect(lastErrorText("")).toBeNull();
+    expect(lastErrorText("SM_ASSISTANT_CONFLICT: 该对象已被修改")).toBeNull();
+  });
+
+  it("recognizes a stored conflict so the card keeps its conflict notice after a reload", () => {
+    expect(lastErrorIsConflict("SM_ASSISTANT_CONFLICT: 该对象已被修改")).toBe(true);
+    expect(lastErrorIsConflict("DS_AUTH_FAILED: Authentication failed")).toBe(false);
+    expect(lastErrorIsConflict(null)).toBe(false);
+  });
+
+  it("shows the reason a datasource create or metadata sync was drafted", () => {
+    const created = mapAssistantDiff({
+      kind: "datasource_create",
+      target_name: "warehouse",
+      field: "create",
+      proposed_value: JSON.stringify({
+        name: "warehouse",
+        type: "POSTGRESQL",
+        jdbc_url: "jdbc:postgresql://db:5432/wh",
+        username: "analyst",
+      }),
+      reason: "",
+    });
+    expect(created.fields.map(({ field, label }) => [field, label])).toEqual([
+      ["name", "common.name"],
+      ["type", "datasource.databaseType"],
+      ["jdbc_url", "datasource.jdbcUrl"],
+      ["username", "common.username"],
+    ]);
+    const sync = mapAssistantDiff({
+      kind: "metadata_sync",
+      target_name: "warehouse",
+      field: "sync",
+      proposed_value: "warehouse",
+      reason: "",
+    });
+    expect(sync.fields).toEqual([
+      { field: "sync", label: "assistantChat.fields.dataSource", after: "warehouse" },
+    ]);
+    const imported = mapAssistantDiff({
+      kind: "tables_import",
+      target_name: "warehouse",
+      field: "import_tables",
+      proposed_value: JSON.stringify({ schema: "public", tables: ["orders", "items"] }),
+      reason: "",
+    });
+    expect(imported.fields.map(({ field }) => field)).toEqual(["schema", "tables"]);
+  });
+
+  it("labels the concept of a metric create proposal", () => {
+    const result = mapAssistantDiff({
+      kind: "metric_create",
+      target_name: "销售额",
+      field: "create",
+      proposed_value: JSON.stringify({
+        name: "销售额",
+        concept: "订单",
+        timeout: 30,
+        max_rows: 1000,
+      }),
+      reason: "",
+    });
+    expect(result.fields.map(({ field, label }) => [field, label])).toEqual([
+      ["name", "common.name"],
+      ["concept", "ontology.concept"],
+      ["timeout", "metric.timeout"],
+      ["max_rows", "metric.maxRows"],
+    ]);
   });
 
   it("sends only the non-empty secrets, keyed by proposal id", () => {

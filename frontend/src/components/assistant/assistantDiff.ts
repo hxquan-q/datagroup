@@ -1,8 +1,11 @@
 import type { AssistantProposal } from "~/api/assistantChat";
 import type { AssistantDraftItem } from "~/api/assistant";
 
-export type ReviewProposal = Omit<AssistantProposal, "result_id" | "secret" | "change"> &
-  Partial<Pick<AssistantProposal, "result_id" | "secret">> & {
+export type ReviewProposal = Omit<
+  AssistantProposal,
+  "result_id" | "secret" | "last_error" | "change"
+> &
+  Partial<Pick<AssistantProposal, "result_id" | "secret" | "last_error">> & {
     change: Omit<AssistantProposal["change"], "kind"> & { kind: string };
   };
 
@@ -44,6 +47,11 @@ const fieldLabels: Record<string, string> = {
   cardinality: "ontology.cardinality",
   model_name: "assistantSettings.modelName",
   base_url: "assistantChat.fields.baseUrl",
+  type: "datasource.databaseType",
+  jdbc_url: "datasource.jdbcUrl",
+  username: "common.username",
+  schema: "common.schema",
+  sync: "assistantChat.fields.dataSource",
   tables: "subjectWorkspace.assets.tables",
   metrics: "subjectWorkspace.assets.metrics",
   terms: "subjectWorkspace.assets.terms",
@@ -219,6 +227,22 @@ export function dictionaryAfter(
 /** i18n key of the secret a proposal asks for; null when it needs none. */
 export function secretLabel(secret: ReviewProposal["secret"]) {
   return secret ? `assistantChat.secret.${secret}` : null;
+}
+
+/** Whether the latest failed apply was a stale-target conflict, which the card shows as the conflict notice. */
+export function lastErrorIsConflict(raw?: string | null) {
+  return Boolean(raw?.startsWith("SM_ASSISTANT_CONFLICT:"));
+}
+
+/** Message of a failed apply, without its error code; null when there is nothing to show. */
+export function lastErrorText(raw?: string | null) {
+  if (!raw) return null;
+  const separator = raw.indexOf(":");
+  const code = separator < 0 ? "" : raw.slice(0, separator).trim();
+  if (code === "SM_ASSISTANT_CONFLICT") return null;
+  const message = separator < 0 ? raw : raw.slice(separator + 1);
+  const trimmed = message.trim();
+  return trimmed || null;
 }
 
 /** Non-empty secrets keyed by proposal id, ready to send with a batch apply. */

@@ -45,6 +45,8 @@ export type AssistantProposal = {
   result_id: string | null;
   /** Which credential the card must collect before applying, if any. */
   secret: AssistantSecret | null;
+  /** Why the last apply failed, as "ERROR_CODE: message"; cleared on success or rejection. */
+  last_error: string | null;
   change: {
     kind: string;
     target_id?: string;

@@ -6,6 +6,8 @@ import { getMetric } from "~/api/metric";
 import { getTermDetail } from "~/api/subject";
 import { Input } from "~/components/ui/input";
 import {
+  lastErrorIsConflict,
+  lastErrorText,
   mapAssistantDiff,
   readCurrentDiffField,
   secretLabel,
@@ -57,6 +59,16 @@ const kindLabel = computed(() => {
 function cascadeItem({ label, field, count }: ProposalCascade) {
   return t("assistantChat.cascadeItem", { label: label ? t(label) : field, count });
 }
+
+const lastError = computed(() =>
+  props.proposal.status === "PENDING" ? lastErrorText(props.proposal.last_error) : null,
+);
+// A conflict found by an earlier apply stays visible after the conversation is reloaded.
+const conflicted = computed(
+  () =>
+    props.conflict ||
+    (props.proposal.status === "PENDING" && lastErrorIsConflict(props.proposal.last_error)),
+);
 </script>
 
 <template>
@@ -115,8 +127,11 @@ function cascadeItem({ label, field, count }: ProposalCascade) {
       />
     </div>
     <p v-if="diff.reason" class="diff-note">{{ diff.reason }}</p>
-    <p v-if="conflict" role="alert" class="diff-note text-[var(--ep-color-danger)]">
+    <p v-if="conflicted" role="alert" class="diff-note text-[var(--ep-color-danger)]">
       {{ t("assistantChat.conflict") }}
+    </p>
+    <p v-else-if="lastError" role="alert" class="diff-note text-[var(--ep-color-danger)]">
+      {{ t("assistantChat.lastError", { message: lastError }) }}
     </p>
     <p v-else-if="proposal.status !== 'PENDING'" class="diff-note">
       {{ t(`assistantChat.status.${proposal.status}`) }}
