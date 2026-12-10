@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue";
+import { X } from "@lucide/vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useQueryClient } from "@tanstack/vue-query";
@@ -108,8 +109,12 @@ function handleAliasKey(event: KeyboardEvent, add: boolean) {
   void finishAlias({ add, refocus: true });
 }
 
-function removeAlias(alias: string) {
+async function removeAlias(alias: string, index: number) {
   form.value.aliases = form.value.aliases.filter((item) => item !== alias);
+  await nextTick();
+  const nextIndex = Math.min(index, form.value.aliases.length - 1);
+  const targetId = nextIndex < 0 ? addAliasId : `${addAliasId}-remove-${nextIndex}`;
+  document.getElementById(targetId)?.focus();
 }
 
 async function save() {
@@ -170,16 +175,24 @@ const authVisible = ref(false);
           </FormFieldRow>
           <FormFieldRow :label="t('common.aliases')" group>
             <div class="flex flex-wrap items-center gap-2">
-              <el-tag
-                v-for="alias in form.aliases"
+              <span
+                v-for="(alias, index) in form.aliases"
                 :key="alias"
-                type="info"
-                class="semantic-alias-tag"
-                closable
-                @close="removeAlias(alias)"
+                class="inline-flex min-w-0 max-w-full items-center gap-1 rounded-control border border-[var(--stroke-default)] bg-[var(--surface-subtle)] pl-2 text-sm"
               >
-                {{ alias }}
-              </el-tag>
+                <span class="truncate" :title="alias">{{ alias }}</span>
+                <Button
+                  :id="`${addAliasId}-remove-${index}`"
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  class="size-6 shrink-0 max-md:size-11"
+                  :aria-label="t('common.removeAlias', { alias })"
+                  @click="removeAlias(alias, index)"
+                >
+                  <X :size="15" :stroke-width="1.75" aria-hidden="true" />
+                </Button>
+              </span>
               <Input
                 v-if="aliasEditing"
                 :id="aliasInputId"
