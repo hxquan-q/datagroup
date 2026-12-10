@@ -12,22 +12,22 @@ import {
 } from "../assistantChat";
 import { http } from "../http";
 
-it("can cancel conversation creation without changing the existing call", async () => {
+it("creates sessions in the requested mode and keeps cancellation working", async () => {
   const request = vi.spyOn(http, "post").mockResolvedValue({ id: "created" });
   try {
     const signal = new AbortController().signal;
-    await createAssistantConversation(signal);
-    await createAssistantConversation();
+    await createAssistantConversation("chat", signal);
+    await createAssistantConversation("platform");
     expect(request).toHaveBeenNthCalledWith(
       1,
       "/v1/assistant/sessions",
-      undefined,
+      { mode: "chat" },
       expect.objectContaining({ signal }),
     );
     expect(request).toHaveBeenNthCalledWith(
       2,
       "/v1/assistant/sessions",
-      undefined,
+      { mode: "platform" },
       expect.objectContaining({ signal: undefined }),
     );
   } finally {
@@ -139,16 +139,16 @@ it("dispatches reasoning and tool phases while keeping the legacy start callback
   }
 });
 
-it("sends the session keyword and explicit null feedback", async () => {
+it("sends the session mode and keyword, plus explicit null feedback", async () => {
   const get = vi.spyOn(http, "get").mockResolvedValue([]);
   const put = vi.spyOn(http, "put").mockResolvedValue(undefined);
   try {
     const signal = new AbortController().signal;
-    await listAssistantConversations("Yield", signal);
+    await listAssistantConversations("chat", "Yield", signal);
     await setAssistantFeedback("reply/1", null, signal);
     expect(get).toHaveBeenCalledWith(
       "/v1/assistant/sessions",
-      expect.objectContaining({ params: { keyword: "Yield" }, signal }),
+      expect.objectContaining({ params: { mode: "chat", keyword: "Yield" }, signal }),
     );
     expect(put).toHaveBeenCalledWith(
       "/v1/assistant/messages/reply%2F1/feedback",

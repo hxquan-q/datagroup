@@ -10,12 +10,15 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 
 | 维度 | 体验对话（`mode = "chat"`） | 平台助手（`mode = "platform"`） |
 |---|---|---|
-| 前端入口 | 侧边栏一级路由 `/chat` | 右下角可拖动悬浮气泡与抽屉面板（`FloatingAssistant.vue`） |
+| 前端入口 | 侧边栏一级路由 `/chat` | 顶栏按钮或 `Ctrl+K` 打开的右侧面板（`AssistantDock.vue`） |
 | 核心定位 | 面向业务用户的受治理数据问答、指标分析与趋势解释 | 面向平台配置与语义运维的交互式助手 |
 | 模型配置 | 共用管理员维护的「供应商 → 多模型」目录 | 共用管理员维护的「供应商 → 多模型」目录 |
 | 默认行为 | 开启受治理 MCP 查询 | 关闭外部 MCP 查询，加载平台配置系统提示词 |
 | 数据边界 | 严格基于已发布的不可变语义快照与受控能力 | 经平台领域服务与权限体系执行只读探查与提案草拟 |
-| 写操作机制 | 通过 `propose_change` 对已有指标/术语字段发起提案 | 通过 `propose_change` + `propose_platform_action` 发起平台级受控写操作提案 |
+| 写操作机制 | 无：不提供任何写工具，模型越权调用也会被拒绝 | 通过 `propose_change` + `propose_platform_action` 发起平台级受控写操作提案 |
+| 会话 | 只列出 `mode = chat` 的会话 | 只列出 `mode = platform` 的会话 |
+
+会话的模式在创建时写入 `assistant_session.mode`（`POST /v1/assistant/sessions` 的 `mode` 必填），之后的对话、重跑查询和历史列表都按会话自身的模式执行，请求里不再携带模式。
 
 ---
 
@@ -40,7 +43,7 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 
 ## 3. 平台助手工具集与安全边界
 
-平台助手工具封装在 `PlatformAssistantTools` 中，**仅在 `platformMode == true` 时注入工具 Schema 并允许执行**；在 `chat` 模式下即使模型幻觉调用也会被 `AssistantChatService` 拒绝。
+平台助手工具封装在 `PlatformAssistantTools` 中，`propose_change` 与这些工具**仅在 `platform` 模式下注入工具 Schema 并允许执行**；在 `chat` 模式下即使模型调用也会被 `AssistantChatService` 拒绝。
 
 ### 3.1 只读探查工具
 
@@ -50,6 +53,7 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 | `list_tables` | 按数据源、业务主题或关键词检索表（支持表名、说明与别名） | 校验数据源/主题访问权限 |
 | `inspect_table_schema` | 查看表的字段类型、说明、别名、主键、唯一键及外键（含 `constraint_name` 与 `key_seq` 保留复合外键分组） | 校验表所属数据源权限 |
 | `list_table_relations` | 列出主题下的表关联关系并解析表名 | 校验主题访问权限 |
+| `list_ontology` | 读取主题草稿中的概念、概念关系与指标概念标签 | 校验主题访问权限 |
 | `list_model_providers` | 列出已配置的模型提供商及其下属模型 | 仅管理员可调用；仅返回 `has_api_key`，永不返回密钥明文 |
 
 ### 3.2 受控写操作提案（`propose_platform_action`）

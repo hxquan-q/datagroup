@@ -2943,10 +2943,29 @@ export interface components {
             /** Format: date-time */
             expires_at?: string;
         };
+        CreateConversationRequest: {
+            /** @enum {string} */
+            mode: "chat" | "platform";
+        };
         Conversation: {
             id?: string;
             title?: string;
             updated_at?: string;
+            /** @enum {string} */
+            mode?: "chat" | "platform";
+        };
+        MetricEvidence: {
+            name?: string;
+            code?: string;
+            /** Format: int32 */
+            revision?: number;
+            /** Format: int32 */
+            service_version?: number;
+            time_zone?: string;
+            dimensions?: string[];
+            filters?: {
+                [key: string]: unknown;
+            };
         };
         QueryResult: {
             columns?: string[];
@@ -2993,7 +3012,6 @@ export interface components {
             model_id?: string;
             /** @enum {string} */
             reasoning_effort?: "low" | "medium" | "high";
-            mode?: string;
         };
         TestResponse: {
             ok?: boolean;
@@ -3840,19 +3858,6 @@ export interface components {
             principal_name?: string;
             permission?: string;
             created_by?: string;
-        };
-        MetricEvidence: {
-            name?: string;
-            code?: string;
-            /** Format: int32 */
-            revision?: number;
-            /** Format: int32 */
-            service_version?: number;
-            time_zone?: string;
-            dimensions?: string[];
-            filters?: {
-                [key: string]: unknown;
-            };
         };
     };
     responses: never;
@@ -4996,7 +5001,7 @@ export interface operations {
     settings: {
         parameters: {
             query?: {
-                scope?: string;
+                scope?: "chat" | "platform";
             };
             header?: never;
             path?: never;
@@ -5018,7 +5023,7 @@ export interface operations {
     updateSettings: {
         parameters: {
             query?: {
-                scope?: string;
+                scope?: "chat" | "platform";
             };
             header?: never;
             path?: never;
@@ -6697,7 +6702,8 @@ export interface operations {
     };
     listAssistantSessions: {
         parameters: {
-            query?: {
+            query: {
+                mode: "chat" | "platform";
                 keyword?: string;
             };
             header?: never;
@@ -6724,7 +6730,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConversationRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -6739,9 +6749,7 @@ export interface operations {
     };
     rerunAssistantQuery: {
         parameters: {
-            query?: {
-                scope?: string;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: string;
@@ -7778,7 +7786,7 @@ export interface operations {
     getAssistantCapabilities: {
         parameters: {
             query?: {
-                scope?: string;
+                scope?: "chat" | "platform";
             };
             header?: never;
             path?: never;

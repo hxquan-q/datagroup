@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.exception.ErrorResponse;
+import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
@@ -22,6 +23,8 @@ import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -57,8 +60,8 @@ public class AssistantChatController {
                               @Schema(description = "User message ID of the turn to edit or retry. Retry defaults to the latest turn.")
                               String turnId,
                               @JsonProperty("model_id") String modelId,
-                              @JsonProperty("reasoning_effort") AssistantReasoningEffort reasoningEffort,
-                              @JsonProperty("mode") String mode) {}
+                              @JsonProperty("reasoning_effort") AssistantReasoningEffort reasoningEffort) {}
+    public record CreateConversationRequest(@NotNull AssistantMode mode) {}
     public record RenameRequest(String title) {}
     public record FeedbackRequest(@JsonProperty(value = "feedback", required = true)
                                   @Schema(nullable = true) Feedback feedback) {}
@@ -83,24 +86,23 @@ public class AssistantChatController {
 
     @Operation(operationId = "getAssistantCapabilities")
     @GetMapping("/capabilities")
-    public AssistantConfigService.Capabilities capabilities(@RequestParam(name = "scope", required = false) String scope) {
+    public AssistantConfigService.Capabilities capabilities(
+            @RequestParam(name = "scope", defaultValue = "chat") AssistantMode scope) {
         actor();
-        String normalized = AssistantConfigService.normalizeScope(scope);
-        return AssistantConfigService.SCOPE_CHAT.equals(normalized)
-            ? config.capabilities()
-            : config.capabilities(normalized);
+        return config.capabilities(scope);
     }
 
     @Operation(operationId = "listAssistantSessions")
     @GetMapping("/sessions")
-    public List<Conversation> list(@RequestParam(name = "keyword", required = false) String keyword) {
-        return conversations.list(actor(), keyword);
+    public List<Conversation> list(@RequestParam(name = "mode") AssistantMode mode,
+                                   @RequestParam(name = "keyword", required = false) String keyword) {
+        return conversations.list(actor(), mode, keyword);
     }
 
     @Operation(operationId = "createAssistantSession")
     @PostMapping("/sessions")
-    public Conversation create() {
-        return conversations.create(actor());
+    public Conversation create(@Valid @RequestBody CreateConversationRequest request) {
+        return conversations.create(actor(), request.mode());
     }
 
     @Operation(operationId = "getAssistantSession")
@@ -152,9 +154,8 @@ public class AssistantChatController {
         if (request.conversationId() == null || request.conversationId().isBlank()) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "conversation_id");
         }
-        String mode = AssistantConfigService.normalizeScope(request.mode());
-        var behavior = AssistantConfigService.SCOPE_CHAT.equals(mode) ? config.behavior() : config.behavior(mode);
         var model = config.resolveChat(request.modelId(), request.reasoningEffort());
+        var behavior = config.behavior(conversations.mode(userId, request.conversationId()));
         var timeout = behavior.timeout();
         var started = conversations.start(userId, request.conversationId(), request.message(), Boolean.TRUE.equals(request.retry()),
             request.turnId(), request.context(), timeout);
@@ -163,11 +164,8 @@ public class AssistantChatController {
             if (!conversations.isActive(userId, started)) {
                 throw new CancellationException("Assistant turn ended");
             }
-            var reply = AssistantConfigService.SCOPE_CHAT.equals(mode)
-                ? chatService.chat(started.history(), started.context(), model, behavior, deadline,
-                    events.delta(), events.reasoning(), events.tool())
-                : chatService.chat(started.history(), started.context(), model, behavior, mode, deadline,
-                    events.delta(), events.reasoning(), events.tool());
+            var reply = chatService.chat(started.history(), started.context(), model, behavior, started.mode(),
+                deadline, events.delta(), events.reasoning(), events.tool());
             if (Thread.currentThread().isInterrupted()) {
                 throw new CancellationException("Assistant turn ended");
             }
@@ -198,14 +196,10 @@ public class AssistantChatController {
     public WebAsyncTask<ResponseEntity<List<QueryResult>>> rerunQuery(
             @PathVariable String id,
             @PathVariable String turnId,
-            @PathVariable String queryId,
-            @RequestParam(name = "scope", required = false) String scope) {
+            @PathVariable String queryId) {
         String userId = actor();
         var user = RequestContext.getUser();
-        String normalized = AssistantConfigService.normalizeScope(scope);
-        var behavior = AssistantConfigService.SCOPE_CHAT.equals(normalized)
-            ? config.behavior()
-            : config.behavior(normalized);
+        var behavior = config.behavior(conversations.mode(userId, id));
         if (!behavior.mcpEnabled()) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "MCP queries are disabled");
         }

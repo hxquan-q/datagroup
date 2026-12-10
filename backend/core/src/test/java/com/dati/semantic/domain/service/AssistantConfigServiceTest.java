@@ -2,6 +2,7 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.common.JsonUtils;
+import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.dati.semantic.repository.dao.AssistantModelDAO;
 import com.dati.semantic.repository.dao.AssistantProviderDAO;
@@ -115,7 +116,7 @@ class AssistantConfigServiceTest {
         when(modelDAO.findById("whisper")).thenReturn(Optional.of(transcription));
         when(modelDAO.findFirstByIsDefaultTrueAndDeletedFalseOrderByCreatedAtAsc()).thenReturn(Optional.of(chat));
 
-        var capabilities = service.capabilities();
+        var capabilities = service.capabilities(AssistantMode.chat);
         assertThat(capabilities.commandsEnabled()).isTrue();
         assertThat(capabilities.mcpEnabled()).isTrue();
         assertThat(capabilities.models()).singleElement().satisfies(model -> {
@@ -140,7 +141,7 @@ class AssistantConfigServiceTest {
 
     @Test
     void anEmptyModelListStillAllowsEnvironmentDefaultWithoutAnEffort() {
-        assertThat(service.capabilities().models()).isEmpty();
+        assertThat(service.capabilities(AssistantMode.chat).models()).isEmpty();
         var model = service.resolveChat(null, null);
         assertThat(model.config().model()).isEqualTo("env-model");
         assertThat(model.reasoningEffort()).isNull();
@@ -202,22 +203,19 @@ class AssistantConfigServiceTest {
         when(settingsDAO.findById("default")).thenReturn(Optional.of(chatPo));
         when(settingsDAO.findById("platform")).thenReturn(Optional.empty());
 
-        var chatBehavior = service.behavior("chat");
+        var chatBehavior = service.behavior(AssistantMode.chat);
         assertThat(chatBehavior.systemPrompt()).isEqualTo("chat prompt");
         assertThat(chatBehavior.timeoutSeconds()).isEqualTo(90);
         assertThat(chatBehavior.mcpEnabled()).isTrue();
 
-        var platformBehavior = service.behavior("platform");
+        var platformBehavior = service.behavior(AssistantMode.platform);
         assertThat(platformBehavior.systemPrompt()).isNull();
         assertThat(platformBehavior.timeoutSeconds()).isEqualTo(120);
         assertThat(platformBehavior.mcpEnabled()).isFalse();
         assertThat(platformBehavior.commandsEnabled()).isTrue();
 
-        var createdPlatform = service.loadOrCreateSettings("platform");
+        var createdPlatform = service.loadOrCreateSettings(AssistantMode.platform);
         assertThat(createdPlatform.getId()).isEqualTo("platform");
         assertThat(createdPlatform.getMcpEnabled()).isFalse();
-
-        assertThatThrownBy(() -> service.behavior("unknown"))
-            .isInstanceOf(DatiException.class);
     }
 }

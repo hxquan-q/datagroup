@@ -7,6 +7,7 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
+import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
@@ -42,13 +43,13 @@ public class AssistantConversationService {
 
     public enum Status { FAILED, RUNNING, SUCCEEDED }
 
-    public record Conversation(String id, String title, String updatedAt) {}
+    public record Conversation(String id, String title, String updatedAt, AssistantMode mode) {}
     public record ConversationDetail(Conversation conversation, List<Turn> turns) {}
     public record Turn(String id, String message, @Schema(nullable = true) String reply, Status status,
                        List<SavedProposal> proposals, AssistantArtifacts artifacts,
                        @Schema(nullable = true) String replyId, @Schema(nullable = true) Feedback feedback,
                        AssistantTrace trace) {}
-    public record StartedTurn(String conversationId, String turnId, String attemptId,
+    public record StartedTurn(String conversationId, String turnId, String attemptId, AssistantMode mode,
                               AssistantPageContext context, List<Map<String, String>> history) {}
     public record TurnResult(Turn turn, boolean llmConfigured) {}
     public record SavedProposal(String id, AssistantProposalPO.Status status, Proposal change) {}
@@ -76,21 +77,22 @@ public class AssistantConversationService {
     }
 
     @Transactional
-    public Conversation create(String userId) {
+    public Conversation create(String userId, AssistantMode mode) {
         var session = new AssistantSessionPO();
         session.setCreatedBy(userId);
+        session.setMode(mode);
         return view(sessions.save(session));
     }
 
     @Transactional(readOnly = true)
-    public List<Conversation> list(String userId) {
-        return list(userId, null);
+    public List<Conversation> list(String userId, AssistantMode mode, String keyword) {
+        String filter = keyword == null || keyword.isBlank() ? null : keyword.strip();
+        return sessions.findNonEmptyByCreatedByOrderByUpdatedAtDesc(userId, mode, filter).stream().map(this::view).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<Conversation> list(String userId, String keyword) {
-        String filter = keyword == null || keyword.isBlank() ? null : keyword.strip();
-        return sessions.findNonEmptyByCreatedByOrderByUpdatedAtDesc(userId, filter).stream().map(this::view).toList();
+    public AssistantMode mode(String userId, String id) {
+        return owned(userId, id).getMode();
     }
 
     @Transactional(readOnly = true)
@@ -203,7 +205,7 @@ public class AssistantConversationService {
             history.add(Map.of("role", "assistant", "content", turn.answer().getContent()));
         });
         history.add(Map.of("role", "user", "content", prompt.getContent()));
-        return new StartedTurn(id, prompt.getId(), attemptId, context, List.copyOf(history));
+        return new StartedTurn(id, prompt.getId(), attemptId, session.getMode(), context, List.copyOf(history));
     }
 
     private void discardReply(Messages target) {
@@ -345,7 +347,8 @@ public class AssistantConversationService {
 
     private Conversation view(AssistantSessionPO session) {
         var updated = session.getUpdatedAt();
-        return new Conversation(session.getId(), session.getTitle(), updated == null ? null : updated.toString());
+        return new Conversation(session.getId(), session.getTitle(), updated == null ? null : updated.toString(),
+            session.getMode());
     }
 
     private Turn view(Messages turn, List<SavedProposal> saved) {

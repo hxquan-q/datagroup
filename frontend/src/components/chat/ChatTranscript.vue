@@ -3,7 +3,6 @@ import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type {
   AssistantFeedback,
-  AssistantProposal,
   AssistantResult,
   AssistantToolEvent,
   AssistantTurn,
@@ -32,8 +31,6 @@ interface Props {
   draft: string;
   inFlight: string;
   notice: string;
-  proposalBusy: Set<string>;
-  conflicts: Set<string>;
   rerunning: Set<string>;
   rerunResults: Record<string, AssistantResult[]>;
   contentClass?: string;
@@ -46,7 +43,6 @@ interface Props {
 }
 const props = defineProps<Props>();
 const emit = defineEmits<{
-  decide: [proposal: AssistantProposal, action: "apply" | "reject"];
   rerun: [turnId: string, queryId: string];
   copy: [turn: AssistantTurn];
   edit: [turn: AssistantTurn];
@@ -99,8 +95,6 @@ watch(
         :data-chat-turn-id="fullPage ? turn.id : undefined"
         :turn="turn"
         :show-failure="!busy && !notice"
-        :proposal-busy="proposalBusy"
-        :conflicts="conflicts"
         :rerunning="rerunning"
         :rerun-results="rerunResults"
         :full-page="fullPage"
@@ -109,7 +103,6 @@ watch(
         :busy="busy || turnsLocked || turn.status === 'RUNNING'"
         :feedback-pending="!!turn.reply_id && feedbackPending?.has(turn.reply_id)"
         :queries-disabled="queriesDisabled"
-        @decide="(proposal, action) => emit('decide', proposal, action)"
         @rerun="(turnId, queryId) => emit('rerun', turnId, queryId)"
         @copy="emit('copy', turn)"
         @edit="emit('edit', turn)"

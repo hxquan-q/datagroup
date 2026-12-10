@@ -2,12 +2,7 @@
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Copy, Link, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "@lucide/vue";
-import type {
-  AssistantFeedback,
-  AssistantProposal,
-  AssistantResult,
-  AssistantTurn,
-} from "~/api/assistantChat";
+import type { AssistantFeedback, AssistantResult, AssistantTurn } from "~/api/assistantChat";
 import {
   Message,
   MessageAction,
@@ -17,7 +12,6 @@ import {
 } from "~/components/ai-elements/message";
 import AssistantQueryResult from "~/components/assistant/AssistantQueryResult.vue";
 import { assistantSourcePath } from "~/components/assistant/assistantRoute";
-import ChatProposal from "./ChatProposal.vue";
 import ChatProcess from "./ChatProcess.vue";
 import ChatReportAnswer from "./ChatReportAnswer.vue";
 import type { ChatArtifact } from "./rich/chatArtifact";
@@ -25,8 +19,6 @@ import type { ChatArtifact } from "./rich/chatArtifact";
 interface Props {
   turn: AssistantTurn;
   showFailure: boolean;
-  proposalBusy: Set<string>;
-  conflicts: Set<string>;
   rerunning: Set<string>;
   rerunResults: Record<string, AssistantResult[]>;
   fullPage?: boolean;
@@ -38,7 +30,6 @@ interface Props {
 }
 withDefaults(defineProps<Props>(), { processOpen: undefined });
 const emit = defineEmits<{
-  decide: [proposal: AssistantProposal, action: "apply" | "reject"];
   rerun: [turnId: string, queryId: string];
   copy: [];
   edit: [];
@@ -126,16 +117,7 @@ const { t } = useI18n();
       </p>
     </div>
 
-    <slot name="proposals" :proposals="turn.proposals">
-      <ChatProposal
-        v-for="proposal in turn.proposals"
-        :key="proposal.id"
-        :proposal="proposal"
-        :busy="proposalBusy.has(proposal.id)"
-        :conflict="conflicts.has(proposal.id)"
-        @decide="emit('decide', proposal, $event)"
-      />
-    </slot>
+    <slot name="proposals" :proposals="turn.proposals" />
     <MessageActions
       v-if="fullPage"
       class="turn-actions -ms-1.5 w-fit gap-0.5 text-muted-foreground motion-safe:transition-opacity"

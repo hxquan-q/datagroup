@@ -12,6 +12,7 @@ import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
+import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.domain.model.AssistantTrace.Phase;
@@ -27,7 +28,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.PageRequest;
 
@@ -74,8 +75,13 @@ class AssistantChatServiceTest {
     private final long deadline = System.nanoTime() + Duration.ofMinutes(2).toNanos();
 
     private ChatReply chat(List<Map<String, String>> history, AssistantPageContext context, Consumer<String> deltas) {
+        return chat(AssistantMode.chat, history, context, deltas);
+    }
+
+    private ChatReply chat(AssistantMode mode, List<Map<String, String>> history, AssistantPageContext context,
+                           Consumer<String> deltas) {
         return service.chat(history, context, model, new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            deadline, deltas, ignored -> {}, event -> {
+            mode, deadline, deltas, ignored -> {}, event -> {
                 if (event.phase() == Phase.start) {
                     calledTools.add(event.name());
                 }
@@ -163,9 +169,9 @@ class AssistantChatServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"chat", "platform"})
+    @EnumSource(AssistantMode.class)
     @DisplayName("a single question can use twenty-five tool rounds before the model answers")
-    void completesLongToolConversation(String mode) {
+    void completesLongToolConversation(AssistantMode mode) {
         seedCatalog();
         var rounds = new AtomicInteger();
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenAnswer(call -> {
@@ -204,7 +210,7 @@ class AssistantChatServiceTest {
 
         ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
             new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            System.nanoTime() + Duration.ofSeconds(1).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
+            AssistantMode.chat, System.nanoTime() + Duration.ofSeconds(1).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
 
         assertThat(reply.reply()).isEqualTo("Partial answer from the gathered results");
         assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.timeout);
@@ -236,7 +242,7 @@ class AssistantChatServiceTest {
 
         ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
             new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            System.nanoTime() + Duration.ofSeconds(10).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
+            AssistantMode.chat, System.nanoTime() + Duration.ofSeconds(10).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
 
         assertThat(reply.reply()).startsWith("Partial answer already shown\n\nStart of the closing answer").contains("本轮时限");
         assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.timeout);
@@ -261,7 +267,7 @@ class AssistantChatServiceTest {
 
         ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
             new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            System.nanoTime() + Duration.ofSeconds(2).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
+            AssistantMode.chat, System.nanoTime() + Duration.ofSeconds(2).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
 
         assertThat(reply.reply()).isEqualTo("Answer without the second search");
         assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.timeout);
@@ -296,7 +302,7 @@ class AssistantChatServiceTest {
 
         ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
             new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            System.nanoTime() + Duration.ofSeconds(1).toNanos(), streamed::add, ignored -> {}, ignored -> {});
+            AssistantMode.chat, System.nanoTime() + Duration.ofSeconds(1).toNanos(), streamed::add, ignored -> {}, ignored -> {});
 
         assertThat(streamed).containsExactly("Partial answer");
         assertThat(reply.reply()).startsWith("Partial answer").contains("本轮时限");
@@ -351,7 +357,7 @@ class AssistantChatServiceTest {
         var reasoning = new ArrayList<String>();
         var events = new ArrayList<ToolEvent>();
         var result = service.chat(List.of(), null, model, new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            deadline, ignored -> {}, reasoning::add, events::add);
+            AssistantMode.chat, deadline, ignored -> {}, reasoning::add, events::add);
 
         assertThat(reasoning).containsExactly("正在分析问题");
         assertThat(result.trace().reasoning()).isEqualTo(String.join("", reasoning));
@@ -501,7 +507,8 @@ class AssistantChatServiceTest {
                     + " \"proposed_value\": \"ratio of first-pass units\", \"reason\": \"user asked\"}"))
             .thenReturn(finalReply("Drafted the change, please confirm"));
 
-        ChatReply reply = chat(List.of(Map.of("role", "user", "content", "update fpy description")), null, ignored -> {});
+        ChatReply reply = chat(AssistantMode.platform,
+            List.of(Map.of("role", "user", "content", "update fpy description")), null, ignored -> {});
 
         assertThat(reply.proposals()).hasSize(1);
         Proposal p = reply.proposals().get(0);
@@ -522,9 +529,46 @@ class AssistantChatServiceTest {
                     + " \"proposed_value\": \"x\", \"reason\": \"r\"}"))
             .thenReturn(finalReply("No permission"));
 
+        ChatReply reply = chat(AssistantMode.platform, List.of(Map.of("role", "user", "content", "change it")), null,
+            ignored -> {});
+
+        assertThat(reply.proposals()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("only the platform assistant is offered the tool that drafts changes")
+    void writeToolsArePlatformOnly() {
+        var offered = new ArrayList<List<String>>();
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenAnswer(call -> {
+            List<Map<String, Object>> tools = call.getArgument(2);
+            offered.add(tools.stream()
+                .map(tool -> String.valueOf(((Map<?, ?>) tool.get("function")).get("name"))).toList());
+            return finalReply("ok");
+        });
+
+        chat(AssistantMode.chat, List.of(Map.of("role", "user", "content", "hi")), null, ignored -> {});
+        chat(AssistantMode.platform, List.of(Map.of("role", "user", "content", "hi")), null, ignored -> {});
+
+        assertThat(offered.get(0)).isNotEmpty().doesNotContain("propose_change");
+        assertThat(offered.get(1)).contains("propose_change");
+    }
+
+    @Test
+    @DisplayName("a chat-mode call to propose_change drafts nothing")
+    void chatModeCannotDraftChanges() {
+        seedCatalog();
+        when(permissionService.canSubject("s1", Permission.EDIT)).thenReturn(true);
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
+            .thenReturn(toolCallResult("propose_change",
+                "{\"kind\": \"metric\", \"target_id\": \"m1\", \"field\": \"description\","
+                    + " \"proposed_value\": \"x\", \"reason\": \"r\"}"))
+            .thenReturn(finalReply("Please use the platform assistant"));
+
         ChatReply reply = chat(List.of(Map.of("role", "user", "content", "change it")), null, ignored -> {});
 
         assertThat(reply.proposals()).isEmpty();
+        assertThat(reply.trace().tools()).singleElement()
+            .satisfies(tool -> assertThat(tool.status()).isEqualTo(AssistantTrace.Status.failed));
     }
 
     @Test
@@ -595,7 +639,7 @@ class AssistantChatServiceTest {
             .thenReturn(finalReply("Scoped answer"));
         var behavior = new AssistantConfigService.BehaviorSettings(null, 120, true, false);
         var reply = scopedChat.chat(List.of(), new AssistantPageContext(null, "old-service", null, null, null),
-            model, behavior, deadline, ignored -> {}, ignored -> {}, ignored -> {});
+            model, behavior, AssistantMode.chat, deadline, ignored -> {}, ignored -> {}, ignored -> {});
 
         verify(queries).search("old-service", "yield", null);
         verify(metricDAO, never()).searchAssistantCatalog(anyList(), any(), any());

@@ -13,6 +13,7 @@ import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.model.AssistantArtifacts.Source;
+import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.domain.model.AssistantTrace.Tool;
@@ -51,10 +52,10 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
- * Conversational semantic assistant. The model can read the catalog and draft
- * changes, but nothing is written during a chat round: proposals are returned to
- * the UI and only applied when the user confirms them through the apply endpoint,
- * which re-checks permissions through the domain services.
+ * Conversational assistant. In {@link AssistantMode#chat} the model only reads the catalog and runs governed
+ * queries. In {@link AssistantMode#platform} it may also draft changes, but nothing is written during a chat
+ * round: proposals are returned to the UI and only applied when the user confirms them through the apply
+ * endpoint, which re-checks permissions through the domain services.
  */
 @Slf4j
 @Service
@@ -126,20 +127,12 @@ public class AssistantChatService {
     }
 
     /**
-     * Runs the chat loop: the model may call read-only catalog tools and draft
-     * proposals; the loop executes them server-side and feeds results back until
-     * the model produces a final reply.
+     * Runs the chat loop: the model calls the tools its mode allows; the loop executes them server-side and
+     * feeds results back until the model produces a final reply.
      */
     public ChatReply chat(List<Map<String, String>> history, AssistantPageContext context,
-                          AssistantConfigService.ChatModel model, AssistantConfigService.BehaviorSettings behavior, long deadline,
-                          Consumer<String> deltas, Consumer<String> onReasoning, Consumer<ToolEvent> onTool) {
-        return chat(history, context, model, behavior, AssistantConfigService.SCOPE_CHAT, deadline,
-            deltas, onReasoning, onTool);
-    }
-
-    public ChatReply chat(List<Map<String, String>> history, AssistantPageContext context,
                           AssistantConfigService.ChatModel model, AssistantConfigService.BehaviorSettings behavior,
-                          String mode, long deadline,
+                          AssistantMode mode, long deadline,
                           Consumer<String> deltas, Consumer<String> onReasoning, Consumer<ToolEvent> onTool) {
         if (!model.config().usable()) {
             return new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
@@ -157,7 +150,7 @@ public class AssistantChatService {
         List<Map<String, Object>> messages = new ArrayList<>();
         String system = systemPrompt(behavior, mode) + (context == null ? "" :
             "\nCurrent page scope (server-verified): " + JsonUtils.toJson(context));
-        if (!AssistantConfigService.SCOPE_PLATFORM.equals(mode)) {
+        if (mode == AssistantMode.chat) {
             List<MetricDraft> metrics = List.of();
             if (scope.serviceId() != null) {
                 var ontology = queries.ontology(scope.serviceId(), scope::includes);
@@ -179,7 +172,7 @@ public class AssistantChatService {
             messages.add(Map.of("role", role, "content", msg.getOrDefault("content", "")));
         }
 
-        boolean platformMode = AssistantConfigService.SCOPE_PLATFORM.equals(mode);
+        boolean platformMode = mode == AssistantMode.platform;
         var schemas = toolSchemas(scope.canQuery(), platformMode);
         var trace = new TurnTrace(onReasoning, onTool);
         List<Proposal> proposals = new ArrayList<>();
@@ -279,6 +272,9 @@ public class AssistantChatService {
     private String executeTool(AssistantChatLlmClient.ToolCall call, List<Proposal> proposals,
                                TurnTools tools, boolean platformMode) {
         if (("query_metric".equals(call.name()) || "inspect_metric".equals(call.name())) && !tools.scope.canQuery()) {
+            return TOOL_UNAVAILABLE;
+        }
+        if ("propose_change".equals(call.name()) && !platformMode) {
             return TOOL_UNAVAILABLE;
         }
         if (PlatformAssistantTools.PLATFORM_TOOL_NAMES.contains(call.name())
@@ -623,9 +619,9 @@ public class AssistantChatService {
         return value == null ? "" : value;
     }
 
-    private String systemPrompt(AssistantConfigService.BehaviorSettings behavior, String mode) {
+    private String systemPrompt(AssistantConfigService.BehaviorSettings behavior, AssistantMode mode) {
         var custom = behavior.systemPrompt();
-        String basePrompt = AssistantConfigService.SCOPE_PLATFORM.equals(mode)
+        String basePrompt = mode == AssistantMode.platform
             ? platformSystemPrompt()
             : defaultSystemPrompt();
         return (custom == null || custom.isBlank() ? "" : custom + "\n\n") + basePrompt;
@@ -648,7 +644,10 @@ public class AssistantChatService {
             规则：
             - 操作前必须先用工具查真实平台数据（list_datasources / list_subjects / list_tables /
               inspect_table_schema / list_table_relations / list_ontology / list_model_providers），不得编造 ID 或现有定义。
-            - 修改已有指标/术语字段用 propose_change；通过 propose_platform_action 支持：新增/修改主题、
+            - 修改已有指标/术语字段用 propose_change（指标可改 description、aliases（逗号分隔）、grain、time_field、
+              numerator_expression、denominator_expression、first_pass_dedup（JSON 对象：partition_columns、order_columns、
+              可选 eligibility；{} 清除）；术语可改 description、aliases），每个字段恰好一次。
+            - 通过 propose_platform_action 支持：新增/修改主题、
               新增/删除术语、新增/删除表关系、增删改概念和概念关系、修改列说明与别名、新增模型提供商与模型。若用户请求删除主题、
               修改表关系或编辑/删除模型提供商与模型，如实提示到对应设置页操作。不得声称修改已保存：提案只有在用户于界面上确认后才生效。
             - 用户请求不明确时，只问一个最关键的澄清问题。
@@ -657,8 +656,8 @@ public class AssistantChatService {
 
     private String defaultSystemPrompt() {
         return """
-            你是 XIAOAI（企业数据治理平台）内置的语义建模助手，帮助用户理解、配置和修改业务口径
-            （指标与业务术语）。始终使用用户的语言回复，默认中文。
+            你是 XIAOAI（企业数据治理平台）内置的问数助手，帮助用户基于已发布的指标与业务术语查询数据、
+            理解业务口径。始终使用用户的语言回复，默认中文。
 
             回答风格：
             - 用分析报告的方式回答：先给一句话结论，再用简短小节说明关键数字、业务含义、趋势/对比、异常或限制；不要只罗列事实。
@@ -671,10 +670,9 @@ public class AssistantChatService {
             - 有受控查询工具时，按 search_metrics → inspect_metric（看已发布定义与可用参数）
               → query_metric 的顺序执行；工具报告截断时要向用户说明。
             - 解释指标时涵盖：分子/分母或度量表达式、粒度、时间字段、权限维度，用业务语言讲清口径。
-            - 任何修改必须通过 propose_change 提交，每个字段恰好一次。不得声称修改已保存：
-              提案只有在用户于界面上确认后才生效。提交提案后，总结将发生的变更并请用户确认。
-            - 指标可改字段：description、aliases（逗号分隔）、grain、time_field、
-              numerator_expression、denominator_expression、first_pass_dedup（JSON 对象：partition_columns、order_columns、可选 eligibility；{} 清除）；术语可改：description、aliases。
+            - 你不能修改任何平台配置（指标、术语、主题、数据源、MCP 服务等）。用户要求修改时，说明问数只读：
+              请切换到其他页面，点击顶栏右侧的星形图标「平台助手」（或按 Ctrl+K），把要改的内容告诉它，
+              它会起草变更，用户确认后才生效。不要假装已修改。
             - 用户请求不明确时，只问一个最关键的澄清问题。
             """;
     }
@@ -715,17 +713,19 @@ public class AssistantChatService {
                     "limit", Map.of("type", "integer", "minimum", 1, "maximum", 1000)),
                     "required", List.of("metric"))));
         }
-        tools.add(tool("propose_change", "Draft a change to a metric or term field. Creates a proposal "
-                + "the user must confirm; never writes directly.",
-            Map.of("type", "object", "properties", Map.of(
-                "kind", Map.of("type", "string", "enum", List.of("metric", "term")),
-                "target_id", Map.of("type", "string"),
-                "field", Map.of("type", "string"),
-                "proposed_value", Map.of("type", "string"),
-                "reason", Map.of("type", "string", "description", "why this change, shown to the user")),
-                "required", List.of("kind", "target_id", "field", "proposed_value", "reason"))));
-        if (platformMode && platformTools != null) {
-            tools.addAll(platformTools.toolSchemas());
+        if (platformMode) {
+            tools.add(tool("propose_change", "Draft a change to a metric or term field. Creates a proposal "
+                    + "the user must confirm; never writes directly.",
+                Map.of("type", "object", "properties", Map.of(
+                    "kind", Map.of("type", "string", "enum", List.of("metric", "term")),
+                    "target_id", Map.of("type", "string"),
+                    "field", Map.of("type", "string"),
+                    "proposed_value", Map.of("type", "string"),
+                    "reason", Map.of("type", "string", "description", "why this change, shown to the user")),
+                    "required", List.of("kind", "target_id", "field", "proposed_value", "reason"))));
+            if (platformTools != null) {
+                tools.addAll(platformTools.toolSchemas());
+            }
         }
         return tools;
     }

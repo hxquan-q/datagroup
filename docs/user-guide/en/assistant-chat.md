@@ -4,25 +4,25 @@ XIAOAI provides two AI experiences that share the same model provider catalog wh
 
 ## Experience Chat (`/chat`)
 
-Click **Ask Data**, the first item in the left navigation, to open Experience Chat (the navigation collapses to icons to make room for the conversation history) and explore metric definitions and business terms, or query published MCP services you have access to.
+Click **Ask Data**, the first item in the left navigation, to open Experience Chat (the navigation collapses to icons to make room for the conversation history) and explore metric definitions and business terms, or query published MCP services you have access to. Experience Chat is read-only: it never changes metrics, terms, or any other platform configuration. Use the Platform Assistant to make changes.
 
 - **Model picker**: Choose a model under the message box (defaults to the administrator's system default). Models that support reasoning effort show an effort selector; leave it blank to use the model's default.
 - **Slash commands & MCP services**: Type `/` to insert a prompt for explaining a metric, looking up a term, or querying data. Type `@` or use the service picker under the message box to target a published MCP service—for example, select your quality metrics service and ask for last week's first-pass yield by production line.
-- **Conversation history**: Click the sidebar toggle next to the title to show or hide history, search by title, rename, or delete sessions.
+- **Conversation history**: Click the sidebar toggle next to the title to show or hide history, search by title, rename, or delete sessions. Experience Chat and the Platform Assistant keep separate conversations, and each lists only its own.
 
 ### Inspect Results & Execution Steps
 
 Expand **Process** on any response to inspect tool calls and status. Query results render as tables and include charts when suitable for categorical or trend comparison. Math equations and Mermaid diagrams render inline, and HTML/SVG code blocks can be opened in a standalone preview.
 
-Editing an earlier question or regenerating an answer replaces that turn. If later turns exist, confirmation is requested before removing them. Already-applied business configuration changes remain intact.
+Editing an earlier question or regenerating an answer replaces that turn. If later turns exist, confirmation is requested before removing them.
 
 ## Platform Assistant (Header Button)
 
 Click the ✨ **Platform Assistant** button in the top header, or press `⌘K` (`Ctrl+K` on Windows), to open the assistant panel on the right. Drag the panel's left edge to resize it. The entry is hidden on the Experience Chat page and the login page. The Platform Assistant can help with:
 
 - **Read-only inspection**: List accessible data sources, search tables by data source, subject, or alias, inspect table columns and primary/unique/foreign keys, and list subject table relations. Administrators can also inspect configured model providers and models (API keys are never exposed).
-- **Governed configuration proposals**: Import data dictionaries and draft natural-language proposals to create or update subjects, create or delete business terms and table relations, update column descriptions and aliases, or add model providers and models (admin only).
-- **Explicit confirmation**: Every write is presented as a proposal card. It is validated and saved only after you confirm it in the UI; nothing changes before that.
+- **Governed configuration proposals**: Import data dictionaries and draft natural-language proposals to create or update subjects, change fields of existing metrics and terms, create or delete business terms and table relations, update column descriptions and aliases, or add model providers and models (admin only).
+- **Explicit confirmation**: Every write is presented as a proposal card. It is validated and saved only after you confirm it in the UI; nothing changes before that. Applied changes stay in place when you edit or regenerate a turn.
 
 ## Configure Providers & Behavior
 

@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
-  Maximize2,
   Paperclip,
   Pencil,
   Plus,
@@ -104,7 +103,7 @@ const workspaceChanges = useEventBus(assistantWorkspaceChange);
 const batchBusy = ref(false);
 const prompts = computed(() =>
   page.value.kind === "general"
-    ? ["suggestion1", "suggestion2", "suggestion3"]
+    ? ["platformSuggestion1", "platformSuggestion2", "platformSuggestion3"]
     : [`prompts.${page.value.kind}.first`, `prompts.${page.value.kind}.second`],
 );
 const showHistory = ref(false);
@@ -145,10 +144,6 @@ function keyboardResize(event: KeyboardEvent) {
   if (width === undefined) return;
   event.preventDefault();
   emit("resize", width);
-}
-
-function openFullChat() {
-  router.push({ path: "/chat", query: current.value ? { c: current.value } : {} });
 }
 
 const { data: capabilities } = useQuery({
@@ -256,7 +251,7 @@ async function decideBatch(
 
 async function loadHistory() {
   try {
-    conversations.value = await listAssistantConversations();
+    conversations.value = await listAssistantConversations("platform");
     historyFailed.value = false;
   } catch (error) {
     historyFailed.value = true;
@@ -460,9 +455,6 @@ function openSettings() {
               >
                 <History :size="16" />
               </el-button>
-              <el-button link :aria-label="t('common.fullscreen')" @click="openFullChat">
-                <Maximize2 :size="16" />
-              </el-button>
               <el-button
                 v-if="isAdmin"
                 link
@@ -573,12 +565,9 @@ function openSettings() {
               :draft="draft"
               :in-flight="inFlight"
               :notice="notice"
-              :proposal-busy="proposalBusy"
-              :conflicts="conflicts"
               :rerunning="rerunning"
               :rerun-results="rerunResults"
               :queries-disabled="capabilities?.mcp_enabled !== true"
-              @decide="decide"
               @rerun="rerun"
             >
               <template #proposals="{ proposals }">

@@ -822,7 +822,6 @@ export default {
       "Ask me anything about business semantics: explain a metric definition, or revise descriptions and aliases. Every change requires your confirmation before it is saved.",
     placeholder: "Type a message, Enter to send",
     send: "Send",
-    confirm: "Confirm",
     dismiss: "Dismiss",
     applied: "Saved",
     done: "Done",
@@ -833,8 +832,11 @@ export default {
     notConfigured:
       "No assistant model is configured. Ask an administrator to check the assistant settings.",
     suggestion1: "How is first pass yield calculated?",
-    suggestion2: "Help me improve metric descriptions",
+    suggestion2: "Which metrics can I query?",
     suggestion3: "What business terms exist?",
+    platformSuggestion1: "List the data sources I can access",
+    platformSuggestion2: "Add descriptions and aliases to a table's columns",
+    platformSuggestion3: "Create a business term in a subject",
     welcome: "What would you like to explore?",
     welcomeDetail: "Ask about metrics and business terms, or choose an MCP service to query data.",
     search: "Search history",
@@ -885,7 +887,6 @@ export default {
     stop: "Stop response",
     retry: "Retry last turn",
     turnFailed: "The response could not be completed. You can retry the last turn.",
-    reject: "Reject",
     conflict: "This object changed after the preview. Ask for a new proposal to update it.",
     status: { APPLIED: "Applied", REJECTED: "Rejected", SUPERSEDED: "Superseded" },
     sources: "Sources",
@@ -904,7 +905,7 @@ export default {
       },
       service: {
         first: "What metrics can this service query?",
-        second: "Help me run a governed metric query",
+        second: "Which subjects and table relations does this service cover?",
       },
       datasource: {
         first: "What subjects use this data source?",

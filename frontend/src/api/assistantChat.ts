@@ -1,6 +1,7 @@
 import { ApiError, del, get, http, post, put } from "./http";
 import { streamEvents } from "./sse";
 
+export type AssistantBehaviorScope = "chat" | "platform";
 export type AssistantContext = {
   subject_id?: string;
   mcp_service_id?: string;
@@ -8,7 +9,12 @@ export type AssistantContext = {
   table_id?: string;
   metric_id?: string;
 };
-export type AssistantConversation = { id: string; title: string | null; updated_at: string };
+export type AssistantConversation = {
+  id: string;
+  title: string | null;
+  updated_at: string;
+  mode: AssistantBehaviorScope;
+};
 export type AssistantSource = {
   kind: "subject" | "metric" | "term";
   id: string;
@@ -97,14 +103,11 @@ export type AssistantTurn = {
     queries: AssistantQueryReference[];
   };
 };
-export type AssistantBehaviorScope = "chat" | "platform";
-
 type TurnRequest = {
   conversation_id: string;
   turn_id?: string;
   model_id?: string;
   reasoning_effort?: AssistantReasoningEffort;
-  mode?: AssistantBehaviorScope;
 } & ({ message: string; context?: AssistantContext } | { retry: true });
 type TurnResult = { turn: AssistantTurn; llm_configured: boolean };
 type StreamHandlers = {
@@ -120,10 +123,13 @@ const CLIENT_TIMEOUT = 615_000;
 
 export const listAssistantCapabilities = (signal?: AbortSignal, scope?: AssistantBehaviorScope) =>
   get<AssistantCapabilities>(`${root}/capabilities`, scope ? { scope } : undefined, signal);
-export const listAssistantConversations = (keyword?: string, signal?: AbortSignal) =>
-  get<AssistantConversation[]>(conversations, { keyword }, signal);
-export const createAssistantConversation = (signal?: AbortSignal) =>
-  post<AssistantConversation>(conversations, undefined, signal);
+export const listAssistantConversations = (
+  mode: AssistantBehaviorScope,
+  keyword?: string,
+  signal?: AbortSignal,
+) => get<AssistantConversation[]>(conversations, { mode, keyword }, signal);
+export const createAssistantConversation = (mode: AssistantBehaviorScope, signal?: AbortSignal) =>
+  post<AssistantConversation>(conversations, { mode }, signal);
 export const readAssistantConversation = (id: string, signal?: AbortSignal) =>
   get<{ conversation: AssistantConversation; turns: AssistantTurn[] }>(
     conversationUrl(id),
@@ -143,16 +149,9 @@ export const cancelAssistantTurn = (id: string, attemptId?: string) =>
     `${conversationUrl(id)}/active-turn`,
     attemptId === undefined ? undefined : { attempt_id: attemptId },
   );
-export const rerunAssistantQuery = (
-  conversationId: string,
-  turnId: string,
-  queryId: string,
-  scope?: AssistantBehaviorScope,
-) =>
+export const rerunAssistantQuery = (conversationId: string, turnId: string, queryId: string) =>
   post<AssistantResult[]>(
-    `${conversationUrl(conversationId)}/turns/${encodeURIComponent(turnId)}/queries/${encodeURIComponent(queryId)}${
-      scope ? `?scope=${encodeURIComponent(scope)}` : ""
-    }`,
+    `${conversationUrl(conversationId)}/turns/${encodeURIComponent(turnId)}/queries/${encodeURIComponent(queryId)}`,
     undefined,
     undefined,
     CLIENT_TIMEOUT,

@@ -9,7 +9,7 @@ vi.mock("~/api/assistantChat", () => ({ readAssistantConversation: vi.fn() }));
 
 const read = vi.mocked(readAssistantConversation);
 const detail = (id: string, status: "RUNNING" | "SUCCEEDED") => ({
-  conversation: { id, title: "Summary", updated_at: "" },
+  conversation: { id, title: "Summary", updated_at: "", mode: "chat" as const },
   turns: [
     {
       id: "prompt",

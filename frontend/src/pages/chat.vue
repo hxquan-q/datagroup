@@ -103,7 +103,7 @@ const prompts = computed(
 
 const history = useQuery({
   queryKey: computed(() => assistantChatKeys.history(auth.user?.id, keyword.value)),
-  queryFn: ({ signal }) => listAssistantConversations(keyword.value || undefined, signal),
+  queryFn: ({ signal }) => listAssistantConversations("chat", keyword.value || undefined, signal),
   enabled: computed(() => !!auth.user),
   meta: { inlineError: true },
 });
@@ -148,11 +148,8 @@ const {
   input,
   notice,
   composerRevision,
-  conflicts,
-  proposalBusy,
   rerunResults,
   rerunning,
-  decide,
   editConversation,
   newChat,
   resume,
@@ -161,6 +158,7 @@ const {
   stop,
 } = useAssistantChat({
   traceEnabled: true,
+  mode: "chat",
   context: () =>
     mcpEnabled.value && activeServiceId.value
       ? { mcp_service_id: activeServiceId.value }
@@ -555,15 +553,12 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           :in-flight="inFlight"
           :notice="runningConversation ? 'busyElsewhere' : notice"
           :turns-locked="!!runningConversation"
-          :proposal-busy="proposalBusy"
-          :conflicts="conflicts"
           :rerunning="rerunning"
           :rerun-results="rerunResults"
           :feedback-pending="feedbackPending"
           :queries-disabled="!mcpEnabled"
           content-class="mx-auto w-full max-w-3xl gap-6 px-5 py-6 sm:px-6"
           full-page
-          @decide="decide"
           @rerun="rerun"
           @copy="copyReply"
           @edit="openEditor"

@@ -27,7 +27,6 @@ declare module 'vue' {
     ChatHistory: typeof import('./components/chat/ChatHistory.vue')['default']
     ChatMessageRail: typeof import('./components/chat/ChatMessageRail.vue')['default']
     ChatProcess: typeof import('./components/chat/ChatProcess.vue')['default']
-    ChatProposal: typeof import('./components/chat/ChatProposal.vue')['default']
     ChatReportAnswer: typeof import('./components/chat/ChatReportAnswer.vue')['default']
     ChatRequestOptions: typeof import('./components/chat/ChatRequestOptions.vue')['default']
     ChatRichResponse: typeof import('./components/chat/rich/ChatRichResponse.vue')['default']

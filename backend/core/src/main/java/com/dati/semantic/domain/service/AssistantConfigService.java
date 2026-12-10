@@ -4,6 +4,7 @@ import com.dati.base.EncryptionUtils;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
+import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -74,9 +75,6 @@ public class AssistantConfigService {
     }
 
     private static final int MAX_TIMEOUT_SECONDS = 600;
-
-    public static final String SCOPE_CHAT = "chat";
-    public static final String SCOPE_PLATFORM = "platform";
     private static final int DEFAULT_TIMEOUT = 120;
 
     private final AssistantProviderDAO providerDAO;
@@ -148,11 +146,7 @@ public class AssistantConfigService {
             model.getModelName(), "database");
     }
 
-    public Capabilities capabilities() {
-        return capabilities(SCOPE_CHAT);
-    }
-
-    public Capabilities capabilities(String scope) {
+    public Capabilities capabilities(AssistantMode mode) {
         var models = modelDAO.findByDeletedFalse().stream().filter(AssistantConfigService::enabledModel)
             .filter(model -> Boolean.TRUE.equals(model.getChatCapable())).toList();
         var ids = models.stream().map(AssistantModelPO::getProviderId).distinct().toList();
@@ -165,7 +159,7 @@ public class AssistantConfigService {
             available.add(new AvailableModel(model.getId(), model.getModelName(), provider.getName(),
                 Boolean.TRUE.equals(model.getIsDefault()), allowedEfforts(model), defaultEffort(model)));
         }
-        var settings = behavior(scope);
+        var settings = behavior(mode);
         return new Capabilities(available, settings.commandsEnabled(), settings.mcpEnabled());
     }
 
@@ -207,52 +201,24 @@ public class AssistantConfigService {
         }
     }
 
-    public static String normalizeScope(String scope) {
-        if (scope == null || scope.isBlank() || SCOPE_CHAT.equalsIgnoreCase(scope)) {
-            return SCOPE_CHAT;
-        }
-        if (SCOPE_PLATFORM.equalsIgnoreCase(scope)) {
-            return SCOPE_PLATFORM;
-        }
-        throw new DatiException(ErrorCode.INVALID_PARAMETER, "scope");
-    }
-
-    public static String settingsRowId(String scope) {
-        return SCOPE_PLATFORM.equals(normalizeScope(scope)) ? SCOPE_PLATFORM : "default";
-    }
-
-    public BehaviorSettings behavior() {
-        return behavior(SCOPE_CHAT);
-    }
-
-    public BehaviorSettings behavior(String scope) {
-        String normalized = normalizeScope(scope);
-        boolean isPlatform = SCOPE_PLATFORM.equals(normalized);
-        boolean defaultMcp = !isPlatform;
-        AssistantSettingsPO po = settingsDAO.findById(settingsRowId(normalized)).orElse(null);
+    public BehaviorSettings behavior(AssistantMode mode) {
+        AssistantSettingsPO po = settingsDAO.findById(mode.settingsId()).orElse(null);
         if (po == null) {
-            return new BehaviorSettings(null, DEFAULT_TIMEOUT, true, defaultMcp);
+            return new BehaviorSettings(null, DEFAULT_TIMEOUT, true, mode.mcpEnabledByDefault());
         }
         return new BehaviorSettings(po.getSystemPrompt(),
             po.getTimeoutSeconds() == null ? DEFAULT_TIMEOUT : po.getTimeoutSeconds(),
             po.commandsEnabled(),
-            po.getMcpEnabled() == null ? defaultMcp : Boolean.TRUE.equals(po.getMcpEnabled()));
+            po.getMcpEnabled() == null ? mode.mcpEnabledByDefault() : Boolean.TRUE.equals(po.getMcpEnabled()));
     }
 
-    public AssistantSettingsPO loadOrCreateSettings() {
-        return loadOrCreateSettings(SCOPE_CHAT);
-    }
-
-    public AssistantSettingsPO loadOrCreateSettings(String scope) {
-        String normalized = normalizeScope(scope);
-        String rowId = settingsRowId(normalized);
-        boolean isPlatform = SCOPE_PLATFORM.equals(normalized);
-        return settingsDAO.findById(rowId).orElseGet(() -> {
+    public AssistantSettingsPO loadOrCreateSettings(AssistantMode mode) {
+        return settingsDAO.findById(mode.settingsId()).orElseGet(() -> {
             AssistantSettingsPO po = new AssistantSettingsPO();
-            po.setId(rowId);
+            po.setId(mode.settingsId());
             po.setTimeoutSeconds(DEFAULT_TIMEOUT);
             po.setCommandsEnabled(true);
-            po.setMcpEnabled(!isPlatform);
+            po.setMcpEnabled(mode.mcpEnabledByDefault());
             return po;
         });
     }

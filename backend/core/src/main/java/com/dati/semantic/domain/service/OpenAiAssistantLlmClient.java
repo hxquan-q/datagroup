@@ -2,6 +2,7 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.semantic.domain.model.AssistantMode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -39,7 +40,7 @@ public class OpenAiAssistantLlmClient implements AssistantLlmClient {
                 Map.of("role", "user", "content", userPrompt)),
             "response_format", Map.of("type", "json_object"));
 
-        JsonNode root = model.complete(payload, Duration.ofSeconds(config.behavior().timeoutSeconds()));
+        JsonNode root = model.complete(payload, Duration.ofSeconds(config.behavior(AssistantMode.chat).timeoutSeconds()));
         JsonNode content = root.path("choices").path(0).path("message").path("content");
         if (!content.isTextual() || content.asText().isBlank()) {
             log.warn("Assistant model returned no text content");

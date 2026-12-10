@@ -4,6 +4,7 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.repository.po.AssistantMessagePO.Feedback;
@@ -58,7 +59,7 @@ class AssistantConversationServiceTest {
 
     @Test
     void proposalDecisionsUseTheStoredChangeAndKeepApplicationAudit() {
-        var conversation = service.create("alice");
+        var conversation = service.create("alice", AssistantMode.chat);
         var turn = service.start("alice", conversation.id(), "Change FPY", false, null, null, TIMEOUT);
         var draft = new Proposal("metric", "m1", "FPY", "description", "old", "new", "test", "v1");
         var saved = service.finish("alice", turn, new ChatReply("Drafted", List.of(draft, draft), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
@@ -79,8 +80,24 @@ class AssistantConversationServiceTest {
     }
 
     @Test
+    void eachConversationKeepsTheModeItWasCreatedWith() {
+        var platform = service.create("alice", AssistantMode.platform);
+        var chatConversation = service.create("alice", AssistantMode.chat);
+        var started = service.start("alice", platform.id(), "Connect a database", false, null, null, TIMEOUT);
+        service.start("alice", chatConversation.id(), "Show yield", false, null, null, TIMEOUT);
+
+        assertThat(started.mode()).isEqualTo(AssistantMode.platform);
+        assertThat(service.mode("alice", platform.id())).isEqualTo(AssistantMode.platform);
+        assertThat(service.list("alice", AssistantMode.platform, null)).extracting(AssistantConversationService.Conversation::id)
+            .containsExactly(platform.id());
+        assertThat(service.list("alice", AssistantMode.chat, null)).extracting(AssistantConversationService.Conversation::id)
+            .containsExactly(chatConversation.id());
+        assertThatThrownBy(() -> service.mode("bob", platform.id())).isInstanceOf(DatiException.class);
+    }
+
+    @Test
     void conversationIsOwnedAndASecondTurnReceivesPersistedHistory() {
-        var conversation = service.create("alice");
+        var conversation = service.create("alice", AssistantMode.chat);
         var first = service.start("alice", conversation.id(), "Find yield", false, null, null, TIMEOUT);
         var query = new QueryReference("query", "service", "s1", Map.of("metric", "m1", "arguments", Map.of("line", "L1")));
         var artifacts = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1"), new Source("metric", "unused", "Unused", "s2")),
@@ -100,9 +117,9 @@ class AssistantConversationServiceTest {
             .isInstanceOf(DatiException.class);
         service.rename("alice", conversation.id(), "Yield investigation");
 
-        assertThat(service.list("alice")).singleElement().satisfies(item ->
+        assertThat(service.list("alice", AssistantMode.chat, null)).singleElement().satisfies(item ->
             assertThat(item.title()).isEqualTo("Yield investigation"));
-        assertThat(service.list("bob")).isEmpty();
+        assertThat(service.list("bob", AssistantMode.chat, null)).isEmpty();
         assertThatThrownBy(() -> service.read("bob", conversation.id())).isInstanceOf(DatiException.class);
 
         var second = service.start("alice", conversation.id(), "Inspect it", false, null, null, TIMEOUT);
@@ -112,7 +129,7 @@ class AssistantConversationServiceTest {
 
     @Test
     void revokedEvidenceAccessHidesPersistedRowsButKeepsQueryReferences() {
-        var conversation = service.create("alice");
+        var conversation = service.create("alice", AssistantMode.chat);
         var turn = service.start("alice", conversation.id(), "Find yield", false, null, null, TIMEOUT);
         var query = new QueryReference("query", "service", "s1", Map.of("metric", "m1"));
         var artifacts = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")),
@@ -130,7 +147,7 @@ class AssistantConversationServiceTest {
 
     @Test
     void editingEarlierTurnReusesContextAndTruncatesMessagesAndUnappliedProposals() {
-        var session = service.create("alice").id();
+        var session = service.create("alice", AssistantMode.chat).id();
         var context = new AssistantPageContext(null, "mcp-original", null, null, null);
         var first = service.start("alice", session, "Find yield", false, null, context, TIMEOUT);
         var draft = new Proposal("metric", "m1", "Yield", "description", "old", "new", "test", "v1");
@@ -174,8 +191,8 @@ class AssistantConversationServiceTest {
 
     @Test
     void rejectsForeignAndUnknownTurnIdsAndStoresOwnerFeedbackWithTheReply() {
-        var session = service.create("alice").id();
-        var otherSession = service.create("alice").id();
+        var session = service.create("alice", AssistantMode.chat).id();
+        var otherSession = service.create("alice", AssistantMode.chat).id();
         var turn = service.start("alice", session, "Find yield", false, null, null, TIMEOUT);
         var trace = new AssistantTrace("Checking the catalog", List.of(), null);
         var result = service.finish("alice", turn, new ChatReply("Found it", List.of(), true, AssistantArtifacts.EMPTY, trace));
@@ -206,20 +223,20 @@ class AssistantConversationServiceTest {
 
     @Test
     void searchesNonEmptyOwnedSessionsByLiteralTitleIgnoringCase() {
-        var session = service.create("alice").id();
-        var foreign = service.create("bob").id();
-        service.create("alice");
+        var session = service.create("alice", AssistantMode.chat).id();
+        var foreign = service.create("bob", AssistantMode.chat).id();
+        service.create("alice", AssistantMode.chat);
         service.start("alice", session, "Q4 Yield_Review", false, null, null, TIMEOUT);
         service.start("bob", foreign, "Q4 Yield_Review", false, null, null, TIMEOUT);
-        assertThat(service.list("alice", "yIeLd_")).extracting(AssistantConversationService.Conversation::id)
+        assertThat(service.list("alice", AssistantMode.chat, "yIeLd_")).extracting(AssistantConversationService.Conversation::id)
             .containsExactly(session);
-        assertThat(service.list("alice", "Yield%")).isEmpty();
+        assertThat(service.list("alice", AssistantMode.chat, "Yield%")).isEmpty();
     }
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void concurrentStartsAllowExactlyOneCommittedTurnAndBlockAnEditUntilItEnds() throws Exception {
-        var session = service.create("alice").id();
+        var session = service.create("alice", AssistantMode.chat).id();
         var first = service.start("alice", session, "Earlier", false, null, null, TIMEOUT);
         service.finish("alice", first, new ChatReply("Earlier answer", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
         var barrier = new CyclicBarrier(2);
@@ -254,7 +271,7 @@ class AssistantConversationServiceTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void cancellationClearsTheCommittedAttemptWithoutAStreamAndIgnoresStaleWorkerCleanup() throws Exception {
-        var session = service.create("alice").id();
+        var session = service.create("alice", AssistantMode.chat).id();
         var first = service.start("alice", session, "Find yield", false, null, null, TIMEOUT);
         try {
             assertThat(service.cancelActive("bob", session, first.attemptId())).isNull();
@@ -292,7 +309,7 @@ class AssistantConversationServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"implicit-last", "explicit-last", "explicit-earlier"})
     void retryKeepsTheAnswerFeedbackAndProposalUntilASuccessfulReplacement(String scenario) {
-        var session = service.create("alice").id();
+        var session = service.create("alice", AssistantMode.chat).id();
         var first = service.start("alice", session, "Find yield", false, null, null, TIMEOUT);
         var draft = new Proposal("metric", "m1", "Yield", "description", "old", "new", "test", "v1");
         var original = service.finish("alice", first,
@@ -335,7 +352,7 @@ class AssistantConversationServiceTest {
 
     @Test
     void retryReusesTheLastPromptWithoutAddingADuplicateTurn() {
-        var conversation = service.create("alice");
+        var conversation = service.create("alice", AssistantMode.chat);
         var first = service.start("alice", conversation.id(), "Find yield", false, null, null, TIMEOUT);
         service.fail("alice", first);
 
@@ -344,6 +361,6 @@ class AssistantConversationServiceTest {
         service.finish("alice", retry, new ChatReply("Found it", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
         assertThat(service.read("alice", conversation.id()).turns()).hasSize(1);
         service.delete("alice", conversation.id());
-        assertThat(service.list("alice")).isEmpty();
+        assertThat(service.list("alice", AssistantMode.chat, null)).isEmpty();
     }
 }

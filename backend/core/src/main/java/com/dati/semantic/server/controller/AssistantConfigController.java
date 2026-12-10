@@ -6,6 +6,7 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.RequestContext;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.dati.semantic.domain.service.AssistantConfigService;
 import com.dati.semantic.repository.dao.AssistantModelDAO;
@@ -320,23 +321,20 @@ public class AssistantConfigController {
     }
 
     @GetMapping("/settings")
-    public AssistantSettingsVO settings(@RequestParam(name = "scope", required = false) String scope) {
+    public AssistantSettingsVO settings(@RequestParam(name = "scope", defaultValue = "chat") AssistantMode scope) {
         requireAdmin();
-        String normalized = AssistantConfigService.normalizeScope(scope);
-        AssistantSettingsPO po = configService.loadOrCreateSettings(normalized);
-        AssistantConfigService.BehaviorSettings behavior = configService.behavior(normalized);
+        AssistantSettingsPO po = configService.loadOrCreateSettings(scope);
+        AssistantConfigService.BehaviorSettings behavior = configService.behavior(scope);
         AssistantConfigService.EffectiveConfig effective = configService.resolveChat(null, null).config();
         return new AssistantSettingsVO(po.getSystemPrompt(), behavior.timeoutSeconds(),
             effective.source(), effective.model(), effective.usable(), behavior.commandsEnabled(), behavior.mcpEnabled());
     }
 
     @PutMapping("/settings")
-    public void updateSettings(@RequestParam(name = "scope", required = false) String scope,
+    public void updateSettings(@RequestParam(name = "scope", defaultValue = "chat") AssistantMode scope,
                                @RequestBody AssistantSettingsRequest request) {
         requireAdmin();
-        String normalized = AssistantConfigService.normalizeScope(scope);
-        AssistantSettingsPO po = configService.loadOrCreateSettings(normalized);
-        po.setId(AssistantConfigService.settingsRowId(normalized));
+        AssistantSettingsPO po = configService.loadOrCreateSettings(scope);
         po.setSystemPrompt(request.system_prompt());
         po.setTimeoutSeconds(request.timeout_seconds());
         if (request.commands_enabled() != null) po.setCommandsEnabled(request.commands_enabled());

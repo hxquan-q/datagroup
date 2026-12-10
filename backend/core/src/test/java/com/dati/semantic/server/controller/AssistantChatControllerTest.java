@@ -8,6 +8,7 @@ import com.dati.base.exception.GlobalExceptionHandler;
 import com.dati.common.JsonUtils;
 import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
+import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.dati.semantic.domain.model.AssistantTrace;
@@ -34,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
@@ -55,7 +57,7 @@ class AssistantChatControllerTest {
 
     private AssistantConfigService config() {
         var config = mock(AssistantConfigService.class);
-        when(config.behavior()).thenReturn(behavior);
+        when(config.behavior(any())).thenReturn(behavior);
         when(config.resolveChat(null, null)).thenReturn(model);
         return config;
     }
@@ -73,7 +75,7 @@ class AssistantChatControllerTest {
         Object response;
         RequestContext.setUser(user);
         try {
-            response = controller.rerunQuery("conversation", "turn", "query", null);
+            response = controller.rerunQuery("conversation", "turn", "query");
         } finally {
             RequestContext.clear();
         }
@@ -100,7 +102,7 @@ class AssistantChatControllerTest {
         var user = mock(User.class);
         when(user.getName()).thenReturn("alice");
         when(conversations.start("alice", "conversation", "New message", false, null, null, Duration.ofSeconds(125)))
-            .thenReturn(new AssistantConversationService.StartedTurn("conversation", "turn", "attempt", null, List.of()));
+            .thenReturn(new AssistantConversationService.StartedTurn("conversation", "turn", "attempt", AssistantMode.chat, null, List.of()));
         var emitter = new SseEmitter();
         when(streams.open(eq(user), eq("attempt"), eq(Duration.ofSeconds(125)), any(), any())).thenReturn(emitter);
         RequestContext.setUser(user);
@@ -108,6 +110,57 @@ class AssistantChatControllerTest {
             assertThat(controller.chat(request).getBody()).isSameAs(emitter);
         } finally {
             RequestContext.clear();
+        }
+    }
+
+    @Test
+    void conversationsAreCreatedAndListedPerModeAndATurnRunsInItsConversationsMode() throws Exception {
+        var conversations = mock(AssistantConversationService.class);
+        var chat = mock(AssistantChatService.class);
+        var config = config();
+        var platformBehavior = new AssistantConfigService.BehaviorSettings(null, 125, true, false);
+        when(conversations.mode("alice", "c")).thenReturn(AssistantMode.platform);
+        when(config.behavior(AssistantMode.platform)).thenReturn(platformBehavior);
+        var started = new AssistantConversationService.StartedTurn("c", "t", "attempt", AssistantMode.platform, null, List.of());
+        when(conversations.start("alice", "c", "Connect", false, null, null, platformBehavior.timeout())).thenReturn(started);
+        when(conversations.isActive("alice", started)).thenReturn(true);
+        var reply = new AssistantChatService.ChatReply("answer", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
+        when(chat.chat(eq(List.of()), eq(null), eq(model), eq(platformBehavior), eq(AssistantMode.platform), anyLong(),
+            any(), any(), any())).thenReturn(reply);
+        when(conversations.finish("alice", started, reply)).thenReturn(new AssistantConversationService.TurnResult(null, true));
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("alice");
+        var streams = new AssistantTurnStream();
+        try {
+            var controller = new AssistantChatController(chat, conversations, mock(AssistantProposalService.class),
+                streams, mock(AssistantGovernedQuery.class), config);
+            var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+            RequestContext.setUser(user);
+            try {
+                mvc.perform(post("/v1/assistant/sessions").contentType("application/json").content("{}"))
+                    .andExpect(status().isBadRequest());
+                mvc.perform(get("/v1/assistant/sessions")).andExpect(status().isBadRequest());
+                mvc.perform(get("/v1/assistant/sessions").param("mode", "admin")).andExpect(status().isBadRequest());
+                verifyNoInteractions(conversations);
+
+                mvc.perform(post("/v1/assistant/sessions").contentType("application/json").content("{\"mode\":\"platform\"}"))
+                    .andExpect(status().isOk());
+                mvc.perform(get("/v1/assistant/sessions").param("mode", "platform")).andExpect(status().isOk());
+                verify(conversations).create("alice", AssistantMode.platform);
+                verify(conversations).list("alice", AssistantMode.platform, null);
+
+                var result = mvc.perform(post("/v1/assistant/chat").contentType("application/json")
+                        .accept("text/event-stream").content("{\"conversation_id\":\"c\",\"message\":\"Connect\"}"))
+                    .andExpect(request().asyncStarted()).andReturn();
+                var response = mvc.perform(asyncDispatch(result)).andExpect(status().isOk()).andReturn().getResponse();
+                assertThat(response.getContentAsString()).contains("event:done");
+                verify(chat).chat(eq(List.of()), eq(null), eq(model), eq(platformBehavior), eq(AssistantMode.platform),
+                    anyLong(), any(), any(), any());
+            } finally {
+                RequestContext.clear();
+            }
+        } finally {
+            streams.close();
         }
     }
 
@@ -148,15 +201,15 @@ class AssistantChatControllerTest {
         var mvc = MockMvcBuilders.standaloneSetup(controller).build();
         var user = mock(User.class);
         when(user.getName()).thenReturn("alice");
-        var canceled = new AssistantConversationService.StartedTurn("c", "t", "canceled", null, List.of());
-        var live = new AssistantConversationService.StartedTurn("c", "t", "live", null, List.of());
+        var canceled = new AssistantConversationService.StartedTurn("c", "t", "canceled", AssistantMode.chat, null, List.of());
+        var live = new AssistantConversationService.StartedTurn("c", "t", "live", AssistantMode.chat, null, List.of());
         when(conversations.start("alice", "c", "Hello", false, null, null, Duration.ofSeconds(125)))
             .thenReturn(canceled, live);
         when(conversations.isActive("alice", live)).thenReturn(true);
         var reply = new AssistantChatService.ChatReply("answer", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
-        when(chat.chat(eq(List.of()), eq(null), eq(model), eq(behavior), anyLong(), any(), any(), any())).thenAnswer(call -> {
-            Consumer<String> reasoning = call.getArgument(6);
-            Consumer<ToolEvent> tool = call.getArgument(7);
+        when(chat.chat(eq(List.of()), eq(null), eq(model), eq(behavior), any(), anyLong(), any(), any(), any())).thenAnswer(call -> {
+            Consumer<String> reasoning = call.getArgument(7);
+            Consumer<ToolEvent> tool = call.getArgument(8);
             reasoning.accept("Analyzing");
             tool.accept(ToolEvent.start("safe-id", "list_subjects"));
             tool.accept(ToolEvent.end(new Tool("safe-id", "list_subjects", null, AssistantTrace.Status.succeeded, "summary", 1)));
@@ -187,7 +240,7 @@ class AssistantChatControllerTest {
     void capabilitiesRequireOnlyAuthenticationAndModelValidationPrecedesTheAttempt() throws Exception {
         var conversations = mock(AssistantConversationService.class);
         var config = config();
-        when(config.capabilities()).thenReturn(new AssistantConfigService.Capabilities(List.of(), false, true));
+        when(config.capabilities(AssistantMode.chat)).thenReturn(new AssistantConfigService.Capabilities(List.of(), false, true));
         when(config.resolveChat("missing", AssistantReasoningEffort.high))
             .thenThrow(new DatiException(ErrorCode.INVALID_PARAMETER, "model_id"));
         var controller = new AssistantChatController(mock(AssistantChatService.class), conversations,
@@ -224,10 +277,10 @@ class AssistantChatControllerTest {
         var queries = mock(AssistantGovernedQuery.class);
         var config = config();
         var disabled = new AssistantConfigService.BehaviorSettings(null, 125, false, false);
-        when(config.behavior()).thenReturn(disabled);
+        when(config.behavior(any())).thenReturn(disabled);
         var user = mock(User.class);
         when(user.getName()).thenReturn("alice");
-        var stored = new AssistantConversationService.StartedTurn("c", "t", "attempt",
+        var stored = new AssistantConversationService.StartedTurn("c", "t", "attempt", AssistantMode.chat,
             new AssistantPageContext(null, "old-service", null, null, null), List.of());
         when(conversations.start("alice", "c", null, true, null, null, disabled.timeout())).thenReturn(stored);
         when(conversations.start("alice", "c", "ask", false, null, stored.context(), disabled.timeout())).thenReturn(stored);
@@ -242,10 +295,11 @@ class AssistantChatControllerTest {
             RequestContext.setUser(user);
             try {
                 mvc.perform(post("/v1/assistant/sessions/c/turns/t/queries/q")).andExpect(status().isBadRequest());
-                verifyNoInteractions(conversations, queries);
+                verify(conversations, never()).queryReference(any(), any(), any(), any());
+                verifyNoInteractions(queries);
 
                 var catalogContext = stored.context();
-                when(chat.chat(eq(List.of()), eq(catalogContext), eq(model), eq(disabled), anyLong(), any(), any(), any()))
+                when(chat.chat(eq(List.of()), eq(catalogContext), eq(model), eq(disabled), any(), anyLong(), any(), any(), any()))
                     .thenReturn(reply);
                 for (String body : List.of("""
                     {"conversation_id":"c","message":"ask","context":{"mcp_service_id":"old-service"}}
@@ -257,7 +311,7 @@ class AssistantChatControllerTest {
                     assertThat(response.getContentAsString()).contains("event:done");
                 }
                 verify(chat, times(2)).chat(eq(List.of()), eq(catalogContext), eq(model), eq(disabled),
-                    anyLong(), any(), any(), any());
+                    eq(AssistantMode.chat), anyLong(), any(), any(), any());
                 verifyNoInteractions(queries);
             } finally {
                 RequestContext.clear();

@@ -28,7 +28,7 @@ interface Options {
   conversationDeleted?: () => void;
   traceEnabled?: boolean;
   modelOptions?: () => { model_id?: string; reasoning_effort?: AssistantReasoningEffort };
-  mode?: AssistantBehaviorScope;
+  mode: AssistantBehaviorScope;
 }
 
 export function useAssistantChat(options: Options) {
@@ -156,7 +156,7 @@ export function useAssistantChat(options: Options) {
     let canceling: Promise<void> | undefined;
     try {
       if (!id) {
-        const created = await createAssistantConversation(controller.signal);
+        const created = await createAssistantConversation(options.mode, controller.signal);
         controller.signal.throwIfAborted();
         id = current.value = created.id;
         currentTitle.value = created.title;
@@ -169,17 +169,15 @@ export function useAssistantChat(options: Options) {
       stopCurrent = () => {
         stopDeadline = setTimeout(() => controller.abort(), 2_000);
       };
-      const modeOption = options.mode ? { mode: options.mode } : {};
       const result = await streamAssistantTurn(
         retry
-          ? { conversation_id: id, retry: true, turn_id: turnId, ...modelOptions, ...modeOption }
+          ? { conversation_id: id, retry: true, turn_id: turnId, ...modelOptions }
           : {
               conversation_id: id,
               message,
               context,
               turn_id: turnId,
               ...modelOptions,
-              ...modeOption,
             },
         controller,
         (delta) => {
@@ -290,7 +288,7 @@ export function useAssistantChat(options: Options) {
     if (!id) return;
     rerunning.value.add(queryId);
     try {
-      const results = await rerunAssistantQuery(id, turnId, queryId, options.mode);
+      const results = await rerunAssistantQuery(id, turnId, queryId);
       if (current.value === id) rerunResults.value[queryId] = results;
     } catch (error) {
       notifyError(error, t("common.operationFailed"));
