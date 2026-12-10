@@ -129,10 +129,10 @@ async function loadDatasources(version: number, keyword = "") {
     datasources.value = list;
   } catch (error) {
     if (version !== searchVersion) return;
+    if (!isEdit.value) datasources.value = [];
     if (isEdit.value || !keyword) {
       notifyError(error, t("common.loadFailed"));
     } else {
-      datasources.value = [];
       failedKeyword.value = keyword;
     }
   } finally {
