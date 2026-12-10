@@ -10,6 +10,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { Power, PowerOff } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
+import { useEventBus } from "@vueuse/core";
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
 import {
   disableMcpService,
@@ -29,6 +30,7 @@ import {
   type McpOverviewRead,
 } from "~/components/mcp-service/mcp-overview-destinations";
 import { useDetailTabs } from "~/composables/useWorkspaceRoute";
+import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
 import { useMcpPrompts } from "~/composables/useMcpPrompts";
 import { useRecordVisit } from "~/composables/useRecentVisits";
@@ -271,6 +273,13 @@ watch(
   { immediate: true, flush: "post" },
 );
 onMounted(() => Promise.all([loadService(), loadDiff()]));
+// The platform assistant can change this service's scope, tools and status; the open tab reloads
+// by remounting, since scope and tool tabs keep their own copy of the draft.
+const assistantRevision = ref(0);
+useEventBus(assistantWorkspaceChange).on(() => {
+  assistantRevision.value += 1;
+  void afterChange();
+});
 onBeforeUnmount(() => serviceReadController?.abort());
 </script>
 
@@ -321,6 +330,7 @@ onBeforeUnmount(() => serviceReadController?.abort());
       <RouterView v-slot="{ Component }">
         <component
           :is="Component"
+          :key="assistantRevision"
           :service-id="serviceId"
           :service="service"
           :diff="diff"

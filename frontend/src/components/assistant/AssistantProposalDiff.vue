@@ -11,6 +11,7 @@ import {
   mapAssistantDiff,
   readCurrentDiffField,
   secretLabel,
+  type DiffItem,
   type ProposalCascade,
   type ReviewProposal,
 } from "./assistantDiff";
@@ -55,6 +56,12 @@ const kindLabel = computed(() => {
   const key = `assistantChat.kinds.${diff.value.kind}`;
   return te(key) ? t(key) : diff.value.kind;
 });
+
+function itemsText(items: DiffItem[]) {
+  return items
+    .map((item) => (te(item.key) ? t(item.key) : item.text))
+    .join(t("assistantChat.cascadeSeparator"));
+}
 
 function cascadeItem({ label, field, count }: ProposalCascade) {
   return t("assistantChat.cascadeItem", { label: label ? t(label) : field, count });
@@ -108,12 +115,7 @@ const conflicted = computed(
             {{ field.beforeKey ? t(field.beforeKey) : field.before || "—" }}
           </td>
           <td class="diff-after">
-            <template v-if="field.afterItems?.length">
-              <template v-for="(item, index) in field.afterItems" :key="item.text">
-                <template v-if="index">{{ t("assistantChat.cascadeSeparator") }}</template>
-                {{ te(item.key) ? t(item.key) : item.text }}
-              </template>
-            </template>
+            <template v-if="field.afterItems?.length">{{ itemsText(field.afterItems) }}</template>
             <template v-else>{{
               field.afterKey ? t(field.afterKey) : field.after || "—"
             }}</template>
@@ -143,10 +145,10 @@ const conflicted = computed(
       />
     </div>
     <p v-if="diff.reason" class="diff-note">{{ diff.reason }}</p>
-    <p v-if="conflicted" role="alert" class="diff-note text-[var(--ep-color-danger)]">
+    <p v-if="conflicted" role="alert" class="diff-note diff-alert">
       {{ t("assistantChat.conflict") }}
     </p>
-    <p v-else-if="lastError" role="alert" class="diff-note text-[var(--ep-color-danger)]">
+    <p v-else-if="lastError" role="alert" class="diff-note diff-alert">
       {{ t("assistantChat.lastError", { message: lastError }) }}
     </p>
     <p v-else-if="proposal.status !== 'PENDING'" class="diff-note">
@@ -194,6 +196,10 @@ const conflicted = computed(
 
 .diff-note {
   padding: 6px 8px;
+}
+
+.diff-note.diff-alert {
+  color: var(--status-danger);
 }
 
 .diff-secret {

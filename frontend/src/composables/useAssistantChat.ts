@@ -275,8 +275,17 @@ export function useAssistantChat(options: Options) {
       conflicts.value.delete(proposal.id);
       return true;
     } catch (error) {
-      if (normalizeError(error).status === 409) conflicts.value.add(proposal.id);
-      else notifyError(error, t("common.operationFailed"));
+      const failure = normalizeError(error);
+      if (failure.status === 409) {
+        conflicts.value.add(proposal.id);
+        return false;
+      }
+      // The server keeps a rejected apply's reason on the proposal; mirror it so the card shows it now.
+      const rejected = failure.kind === "http" && failure.status < 500 && failure.serverMessage;
+      if (action === "apply" && rejected) {
+        proposal.last_error = `${failure.code ?? "APPLY_FAILED"}: ${failure.serverMessage}`;
+      }
+      notifyError(error, t("common.operationFailed"));
       return false;
     } finally {
       proposalBusy.value.delete(proposal.id);

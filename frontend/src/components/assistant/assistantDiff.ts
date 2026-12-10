@@ -102,8 +102,14 @@ export function isVisibleField(field: string) {
   return !field.endsWith("_id") && !field.endsWith("_ids") && !field.endsWith("_refs");
 }
 
-export function fieldLabel(field: string) {
-  return fieldLabels[field];
+/** Labels that depend on the kind of object the field belongs to. */
+const kindFieldLabels: Record<string, Record<string, string>> = {
+  metric_create: { code: "metric.code" },
+  mcp_service_create: { code: "mcpService.serviceCode" },
+};
+
+export function fieldLabel(field: string, kind?: string) {
+  return (kind ? kindFieldLabels[kind]?.[field] : undefined) ?? fieldLabels[field];
 }
 
 export function displayValue(value: unknown): string {
@@ -180,12 +186,12 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
   if (after) {
     for (const [field, value] of Object.entries(after)) {
       if (!isVisibleField(field) || isEmptyList(value) || field === "warnings") continue;
-      const next = displayScopeList(field, value) ?? displayField(field, value);
-      const previous =
-        before && Object.hasOwn(before, field) ? displayValue(before[field]) : undefined;
+      const show = (shown: unknown) => displayScopeList(field, shown) ?? displayField(field, shown);
+      const next = show(value);
+      const previous = before && Object.hasOwn(before, field) ? show(before[field]) : undefined;
       fields.push({
         field,
-        label: fieldLabel(field),
+        label: fieldLabel(field, change.kind),
         before: previous !== undefined && previous !== next ? previous : undefined,
         after: next,
         beforeKey: before && Object.hasOwn(before, field) ? valueLabel(before[field]) : undefined,
@@ -194,11 +200,13 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
       });
     }
   } else if (!remove) {
+    const previous = change.current_value ?? current;
     fields.push({
       field: change.field,
-      label: fieldLabel(change.field),
-      before: change.current_value ?? current,
+      label: fieldLabel(change.field, change.kind),
+      before: previous,
       after: change.proposed_value,
+      beforeKey: valueLabel(previous),
       afterKey: valueLabel(change.proposed_value),
     });
   }

@@ -27,7 +27,16 @@ import {
 } from "~/api/assistantChat";
 import { allPages, notifyError } from "~/api/http";
 import type { AssistantDraftItem } from "~/api/assistant";
-import { assistantChatKeys, datasourceKeys, ontologyKeys, workbenchKeys } from "~/api/query-keys";
+import {
+  assistantChatKeys,
+  datasourceKeys,
+  mcpDirectoryKeys,
+  mcpReleaseKeys,
+  ontologyKeys,
+  relationColumnKeys,
+  subjectKeys,
+  workbenchKeys,
+} from "~/api/query-keys";
 import { getSubject, listSubjects, type SubjectVO } from "~/api/subject";
 import { getMetric } from "~/api/metric";
 import { getTableInfo } from "~/api/tableinfo";
@@ -221,13 +230,23 @@ function handleSend(text: string) {
   void send(false, text);
 }
 
+/** An applied proposal can change any catalog the platform pages cache, so all of them reload. */
 function refreshWorkspace() {
   workspaceChanges.emit();
-  void queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
-  void queryClient.invalidateQueries({ queryKey: datasourceKeys.all });
-  void queryClient.invalidateQueries({ queryKey: ontologyKeys.all });
-  void queryClient.invalidateQueries({ queryKey: ["assistant-diff-source"] });
-  void queryClient.invalidateQueries({ queryKey: ["assistant-context-metric"] });
+  for (const queryKey of [
+    workbenchKeys.all,
+    datasourceKeys.all,
+    ["metadata-sync-logs"],
+    subjectKeys.all,
+    relationColumnKeys.all,
+    ontologyKeys.all,
+    mcpDirectoryKeys.all,
+    mcpReleaseKeys.all,
+    ["assistant-diff-source"],
+    ["assistant-context-metric"],
+  ]) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
 }
 
 async function decideBatch(

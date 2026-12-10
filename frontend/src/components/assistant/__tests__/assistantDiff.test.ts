@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   collectSecrets,
   dictionaryAfter,
+  fieldLabel,
   isVisibleField,
   lastErrorIsConflict,
   lastErrorText,
@@ -256,7 +257,7 @@ describe("assistant proposal diffs", () => {
       kind: "mcp_scope_update",
       target_name: "sales-mcp",
       field: "scopes",
-      current_value: JSON.stringify({ scopes: ["主题 销售分析"] }),
+      current_value: JSON.stringify({ scopes: ["主题 销售分析", "数据源 MES"] }),
       proposed_value: JSON.stringify({ scopes: ["主题 销售分析", "主题 库存"], scope_refs: ["a"] }),
       reason: "",
     });
@@ -264,7 +265,7 @@ describe("assistant proposal diffs", () => {
       {
         field: "scopes",
         label: "mcpService.create.dataScopeSection",
-        before: "主题 销售分析",
+        before: "主题 销售分析\n数据源 MES",
         after: "主题 销售分析\n主题 库存",
         beforeKey: undefined,
         afterKey: undefined,
@@ -278,6 +279,7 @@ describe("assistant proposal diffs", () => {
       kind: "mcp_tool_toggle",
       target_name: "sales-mcp / execute_sql",
       field: "tool_state",
+      current_value: "enabled",
       proposed_value: "disabled",
       reason: "",
     });
@@ -285,11 +287,18 @@ describe("assistant proposal diffs", () => {
       {
         field: "tool_state",
         label: "assistantChat.fields.toolState",
-        before: undefined,
+        before: "enabled",
         after: "disabled",
+        beforeKey: "assistantChat.values.enabled",
         afterKey: "assistantChat.values.disabled",
       },
     ]);
+  });
+
+  it("names a code after the object it identifies", () => {
+    expect(fieldLabel("code", "metric_create")).toBe("metric.code");
+    expect(fieldLabel("code", "mcp_service_create")).toBe("mcpService.serviceCode");
+    expect(fieldLabel("code", "concept_create")).toBe("ontology.code");
   });
 
   it("shows a publish with the release note, translated changes, warnings and a fixed notice", () => {

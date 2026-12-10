@@ -8,12 +8,14 @@ import com.dati.base.exception.ErrorResponse;
 import com.dati.semantic.domain.model.AssistantTrace.ToolEvent;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -49,8 +51,12 @@ public class AssistantTurnStream {
                 unsuccessful.run();
             }
         };
+        // The turn runs on its own thread with the caller's user and language, so messages it builds
+        // (publish checks, validation errors) read in the caller's language.
+        Locale locale = LocaleContextHolder.getLocale();
         var worker = new FutureTask<Void>(() -> {
             RequestContext.setUser(user);
+            LocaleContextHolder.setLocale(locale);
             try {
                 send(emitter, "ready", Map.of("attempt_id", attemptId));
                 var events = new Events(text -> send(emitter, "delta", Map.of("text", text)),
@@ -69,6 +75,7 @@ public class AssistantTurnStream {
                 sendFailure(emitter, ErrorCode.SM_ASSISTANT_LLM_FAILED);
             } finally {
                 RequestContext.clear();
+                LocaleContextHolder.resetLocaleContext();
                 Thread.interrupted();
                 try {
                     release.run();
