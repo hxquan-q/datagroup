@@ -148,13 +148,14 @@ function openProvider(provider?: ProviderVO) {
 }
 
 async function saveProvider() {
-  if (saving.value || !(await formRef.value?.validate().catch(() => false))) return;
+  if (saving.value || !formRef.value) return;
+  const valid = await formRef.value.validate().catch(() => false);
+  if (!valid || saving.value) return;
   saving.value = true;
-  const provider = editing.value;
-  const { name, baseUrl, apiKey, description } = form.value;
-  const fields = { name: name.trim(), base_url: baseUrl.trim(), description: description.trim() };
-
   try {
+    const provider = editing.value;
+    const { name, baseUrl, apiKey, description } = form.value;
+    const fields = { name: name.trim(), base_url: baseUrl.trim(), description: description.trim() };
     if (provider) {
       await updateProvider(provider.id, { ...fields, ...(apiKey ? { api_key: apiKey } : {}) });
     } else {
@@ -468,6 +469,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
       @closed="form.apiKey = ''"
     >
       <el-form
+        id="assistant-provider-form"
         ref="provider-form"
         :model="form"
         :rules="rules"
@@ -507,7 +509,12 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
         <el-button :disabled="saving" @click="dialogOpen = false">
           {{ t("common.cancel") }}
         </el-button>
-        <el-button type="primary" :loading="saving" @click="saveProvider">
+        <el-button
+          type="primary"
+          native-type="submit"
+          form="assistant-provider-form"
+          :loading="saving"
+        >
           {{ t("common.save") }}
         </el-button>
       </template>

@@ -711,6 +711,86 @@ test("API key list recovers locally and cancel leaves the listed key intact", as
   check();
 });
 
+for (const viewport of [
+  { width: 1366, height: 768 },
+  { width: 390, height: 844, locale: "zh" },
+]) {
+  for (const resource of ["providers", "models"]) {
+    for (const valid of [false, true]) {
+      test(`keyboard submit: ${resource}, ${valid ? "valid" : "empty"} at ${viewport.width}px`, async (t) => {
+        const { page, open, labels, check } = await fixture(t, viewport);
+        const provider = {
+          id: "fixture-provider",
+          name: "Fixture provider",
+          base_url: "https://fixture.example/v1",
+          api_key_masked: "",
+          enabled: true,
+          description: "",
+        };
+        const isProvider = resource === "providers";
+        const writes = [];
+        const gate = Promise.withResolvers();
+        t.after(() => gate.resolve());
+        await page.route(/\/v1\/assistant\/admin\/(providers|models)$/, async (route) => {
+          const path = new URL(route.request().url()).pathname;
+          if (route.request().method() === "GET")
+            return route.fulfill({
+              json: path.endsWith("/providers") && !isProvider ? [provider] : [],
+            });
+          assert.equal(route.request().method(), "POST");
+          assert.equal(path, "/v1/assistant/admin/" + resource);
+          writes.push(route.request().postDataJSON());
+          await gate.promise;
+          return route.fulfill({ json: { id: isProvider ? provider.id : "fixture-model" } });
+        });
+        await open("/settings/assistant/providers");
+        const title = isProvider
+          ? labels.assistantSettings.addProvider
+          : labels.assistantSettings.addModel;
+        await page.getByRole("button", { name: title, exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: title });
+        const label = isProvider
+          ? labels.assistantSettings.providerName
+          : labels.assistantSettings.modelName;
+        const field = dialog.getByRole("textbox", { name: label });
+        if (!valid) {
+          await field.press("Enter");
+          await dialog
+            .getByText(labels.common.required.replace("{name}", label), { exact: true })
+            .waitFor({ timeout: 3000 });
+          assert.equal(await field.evaluate((el) => document.activeElement === el), true);
+          assert.deepEqual(writes, []);
+        } else {
+          await field.fill(isProvider ? provider.name : "sample-model");
+          if (isProvider)
+            await dialog.getByPlaceholder("https://api.example.com/v1").fill(provider.base_url);
+          await Promise.all([
+            page.waitForRequest(
+              (r) =>
+                r.method() === "POST" &&
+                new URL(r.url()).pathname === "/v1/assistant/admin/" + resource,
+              { timeout: 3000 },
+            ),
+            field.press("Enter"),
+          ]);
+          const save = dialog.getByRole("button", { name: labels.common.save, exact: true });
+          assert.equal(await save.isDisabled(), true);
+          await page.keyboard.press("Enter");
+          assert.equal(writes.length, 1);
+          gate.resolve();
+          await dialog.waitFor({ state: "hidden" });
+          assert.deepEqual(writes, [
+            isProvider
+              ? { name: provider.name, base_url: provider.base_url, description: "", api_key: "" }
+              : { provider_id: provider.id, model_name: "sample-model" },
+          ]);
+        }
+        check();
+      });
+    }
+  }
+}
+
 test("network settings recover from a failed read and discard the address draft", async (t) => {
   const { page, open, check } = await fixture(t, { width: 390, height: 844 });
   let reads = 0;
