@@ -148,7 +148,7 @@ public class CatalogFieldProposals implements AssistantProposalHandler {
         return null;
     }
 
-    private static String metricVersion(MetricPO po) {
+    static String metricVersion(MetricPO po) {
         return po.getRevision() + "@" + po.getUpdatedAt();
     }
 

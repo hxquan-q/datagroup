@@ -69,13 +69,26 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 | 提案类型（`kind`） | 对应操作 | 关键约束 |
 |---|---|---|
 | `metric` / `term` | 修改指标或术语的单个字段（`payload={field,value}`） | 走 `MetricService` / `TermService`；与当前值相同则不写入 |
-| `subject_create` / `subject_update` | 新增或修改业务主题 | 新增必填 `datasource_id` 并写入创建者；更新保留原有别名不被清空 |
+| `metric_create` / `metric_delete` | 新建或删除指标 | 新建的 payload 就是指标新建接口的请求体（snake_case），起草时按同一套规则校验（`CreateMetricRequest` 的字段约束加 `MetricService.validateNewMetric`），校验不过不生成卡片；删除按 `revision@updated_at` 检查版本 |
+| `subject_create` / `subject_update` | 新增或修改业务主题 | 新增必填 `datasource_id`，可带 `table_ids` 一并加表（表须属于该数据源），写入创建者；更新保留原有别名不被清空 |
+| `subject_tables_add` / `subject_tables_remove` | 主题加表或移表 | 表须属于主题的数据源；已在主题里的表不能再加，不在主题里的表不能移；移表卡片的 `current_value` 是随之删除的对象计数 |
+| `subject_delete` | 删除主题 | `current_value` 是随主题删除的对象计数；起草后计数变化（如新增了指标）确认时返回 409 |
 | `term_create` / `term_delete` | 新增或删除业务术语 | 走 `TermService` 权限与校验 |
-| `relation_create` / `relation_delete` | 新增或删除表关联关系 | 走 `TableRelationService` 校验 |
-| `column_update` | 更新字段说明与别名 | 走 `ColumnService` 校验与同步 |
+| `relation_create` / `relation_update` / `relation_delete` | 新增、修改或删除表关联关系 | 走 `TableRelationService` 校验；修改每次一个字段（`fact_column`、`dimension_column`、`cardinality`、`description`），起草时校验基数取值 |
+| `table_update` / `column_update` | 更新表或字段的说明与别名 | 走 `TableService` / `ColumnService`；表的说明和别名在接口里一起写入，提案只改一个字段，另一个保留原值 |
+| `concept_*` / `concept_relation_*` | 新增、修改或删除本体概念与概念关系 | 走 `OntologyService` |
 | `provider_create` / `provider_model_create` | 新增模型提供商或下属模型 | 仅管理员可操作；API Key 由确认卡片收取并加密存储 |
 
-未纳入提案的操作（如删除主题、修改表关系、编辑或删除已有模型提供商/模型）由系统提示词引导用户前往对应设置页面手动完成。
+确认卡片按以下约定通用渲染：
+
+- 新建类提案的 `field` 为 `create`，`proposed_value` 是 JSON 对象；卡片隐藏以 `_id`、`_ids` 结尾的键，所以需要展示的 ID 都配一个可读的兄弟字段（如 `tables` 是 `schema.table` 形式的表名，`metric_create` 带 `concept_id` 时附 `concept` 概念名称）。
+- 删除类提案的 `field` 为 `delete`，`proposed_value` 为 `DELETE`；`subject_delete` 的 `current_value` 是随之删除的对象计数（JSON 对象，只列非零项）。
+- `subject_tables_add` 的 `field` 为 `add_tables`、`current_value` 为空，`subject_tables_remove` 的 `field` 为 `remove_tables`、`current_value` 是计数；两者的 `proposed_value` 都是 `{"tables":[…],"table_ids":[…]}`。
+- 计数的键：`tables`（主题与表的关联）、`terms`、`term_relations`、`metrics`、`validation_cases`、`table_relations`、`concepts`、`concept_relations`。概念和概念关系由外键级联删除，也计入。
+
+组建一个主题的顺序是：`subject_create`（带 `table_ids`）→ `table_update` / `column_update` 补说明 → `relation_create` → `metric_create`，后一步使用系统提示末尾提案结果里的 `created_id`。
+
+未纳入提案的操作（如编辑或删除已有模型提供商/模型）由系统提示词引导用户前往对应设置页面手动完成。
 
 ---
 

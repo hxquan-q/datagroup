@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
 
 @Service
 public class TableRelationService {
-    private static final Set<String> CARDINALITIES = Set.of("MANY_TO_ONE", "ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_MANY");
+    static final Set<String> CARDINALITIES = Set.of("MANY_TO_ONE", "ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_MANY");
     private final TableRelationDAO tableRelationDAO;
     private final ConceptRelationDAO conceptRelationDAO;
     private final SubjectDAO subjectDAO;
@@ -58,6 +58,20 @@ public class TableRelationService {
 
     @Transactional
     public TableRelation createRelation(String subjectId, TableRelation item) {
+        validateNewRelation(subjectId, item);
+        item.setSubjectId(subjectId);
+        item.setRevision(1);
+        if (item.getCardinality() == null || item.getCardinality().isBlank()) item.setCardinality("MANY_TO_ONE");
+        item.setName(item.getFactColumn() + " -> " + item.getDimensionColumn());
+        return TableRelationMapper.toModel(tableRelationDAO.save(TableRelationMapper.toPO(item)));
+    }
+
+    /**
+     * Runs every check {@link #createRelation} runs without saving anything: subject EDIT permission, required
+     * fields and cardinality, both tables in the subject, both columns present and no duplicate join.
+     */
+    @Transactional(readOnly = true)
+    public void validateNewRelation(String subjectId, TableRelation item) {
         SubjectPO subject = requireSubject(subjectId);
         permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
         validate(item);
@@ -66,11 +80,6 @@ public class TableRelationService {
         requireColumn(item.getFactTableId(), item.getFactColumn());
         requireColumn(item.getDimensionTableId(), item.getDimensionColumn());
         requireUniqueJoin(subjectId, item.getFactTableId(), item.getFactColumn(), item.getDimensionTableId(), item.getDimensionColumn(), null, usesCaseInsensitiveColumns(subject));
-        item.setSubjectId(subjectId);
-        item.setRevision(1);
-        if (item.getCardinality() == null || item.getCardinality().isBlank()) item.setCardinality("MANY_TO_ONE");
-        item.setName(item.getFactColumn() + " -> " + item.getDimensionColumn());
-        return TableRelationMapper.toModel(tableRelationDAO.save(TableRelationMapper.toPO(item)));
     }
 
     @Transactional

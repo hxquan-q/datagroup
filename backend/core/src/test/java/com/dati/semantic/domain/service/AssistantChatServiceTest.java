@@ -509,6 +509,24 @@ class AssistantChatServiceTest {
     }
 
     @Test
+    @DisplayName("a draft call without arguments tells the model what is missing instead of a bare failure")
+    void draftWithoutArgumentsExplainsTheError() {
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
+            .thenReturn(toolCallResult("propose_platform_action", null))
+            .thenReturn(finalReply("Nothing drafted"));
+
+        ChatReply reply = chat(AssistantMode.platform, List.of(Map.of("role", "user", "content", "Create a subject")),
+            null, ignored -> {});
+
+        assertThat(reply.proposals()).isEmpty();
+        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.captor();
+        verify(llmClient, atLeastOnce()).chat(eq(model), messages.capture(), anyList(), any(), any(), any());
+        assertThat(messages.getValue()).filteredOn(message -> "tool".equals(message.get("role"))).singleElement()
+            .satisfies(message -> assertThat(message.get("content")).asString()
+                .contains("SM_ASSISTANT_INVALID_DRAFT").doesNotContain("tool execution failed"));
+    }
+
+    @Test
     @DisplayName("proposal records reach the model in the system prompt, not as a conversation message")
     void proposalRecordsJoinTheSystemPrompt() {
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(finalReply("Done"));

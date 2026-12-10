@@ -15,6 +15,8 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.Subject;
+import com.dati.semantic.repository.dao.ConceptDAO;
+import com.dati.semantic.repository.dao.ConceptRelationDAO;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
@@ -24,8 +26,10 @@ import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.dao.ValidationCaseDAO;
 import com.dati.semantic.repository.mapper.SubjectMapper;
 import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
+import com.dati.semantic.repository.po.ConceptPO;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.SubjectTablePO;
+import com.dati.semantic.repository.po.TableRelationPO;
 import com.dati.semantic.repository.po.TermPO;
 import com.dati.semantic.server.pojo.vo.SubjectAvailableTableVO;
 import lombok.extern.slf4j.Slf4j;
@@ -36,7 +40,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -51,6 +58,8 @@ public class SubjectService {
     private final TermDAO termDAO;
     private final TermRelationDAO termRelationDAO;
     private final TableInfoDAO tableInfoDAO;
+    private final ConceptDAO conceptDAO;
+    private final ConceptRelationDAO conceptRelationDAO;
     private final SemanticSearchEngine semanticIndexService;
     private final PermissionService permissionService;
     private final UserGroupService userGroupService;
@@ -58,7 +67,7 @@ public class SubjectService {
     public SubjectService(SubjectDAO subjectDAO, SubjectTableDAO subjectTableDAO,
                           MetricDAO metricDAO, TableRelationDAO tableRelationDAO, ValidationCaseDAO validationCaseDAO,
                           TermDAO termDAO, TermRelationDAO termRelationDAO,
-                          TableInfoDAO tableInfoDAO,
+                          TableInfoDAO tableInfoDAO, ConceptDAO conceptDAO, ConceptRelationDAO conceptRelationDAO,
                           SemanticSearchEngine semanticIndexService,
                           PermissionService permissionService, UserGroupService userGroupService) {
         this.subjectDAO = subjectDAO;
@@ -69,6 +78,8 @@ public class SubjectService {
         this.termDAO = termDAO;
         this.termRelationDAO = termRelationDAO;
         this.tableInfoDAO = tableInfoDAO;
+        this.conceptDAO = conceptDAO;
+        this.conceptRelationDAO = conceptRelationDAO;
         this.semanticIndexService = semanticIndexService;
         this.permissionService = permissionService;
         this.userGroupService = userGroupService;
@@ -186,6 +197,58 @@ public class SubjectService {
                 .toList();
         tableRelationDAO.deleteAll(affectedRelations);
         subjectTableDAO.deleteBySubjectIdAndTableId(subjectId, tableId);
+    }
+
+    /**
+     * How many objects {@link #deleteSubject} removes with the subject, by kind; kinds with none are left out.
+     * Concepts and concept relations go with the subject tables and table relations through cascading foreign keys.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Integer> deletionImpact(String subjectId) {
+        List<String> termIds = termDAO.findBySubjectId(subjectId).stream().map(TermPO::getId).toList();
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        counts.put("tables", subjectTableDAO.findBySubjectId(subjectId).size());
+        counts.put("terms", termIds.size());
+        counts.put("term_relations", termIds.isEmpty() ? 0 : termRelationDAO.findByTermIdIn(termIds).size());
+        counts.put("metrics", metricDAO.findBySubjectId(subjectId).size());
+        counts.put("validation_cases", validationCaseDAO.findBySubjectId(subjectId).size());
+        counts.put("table_relations", tableRelationDAO.findBySubjectId(subjectId).size());
+        counts.put("concepts", conceptDAO.findBySubjectId(subjectId).size());
+        counts.put("concept_relations", conceptRelationDAO.findBySubjectId(subjectId).size());
+        counts.values().removeIf(count -> count == 0);
+        return counts;
+    }
+
+    /**
+     * How many objects {@link #removeTableFromSubject} removes along with these tables, by kind; kinds with none are
+     * left out. Concepts on the tables, and concept relations on those concepts or joins, go through cascading
+     * foreign keys.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Integer> tableRemovalImpact(String subjectId, Collection<String> tableIds) {
+        List<String> termIds = termDAO.findBySubjectId(subjectId).stream().map(TermPO::getId).toList();
+        Set<String> relations = tableRelationDAO.findBySubjectId(subjectId).stream()
+                .filter(relation -> tableIds.contains(relation.getFactTableId())
+                        || tableIds.contains(relation.getDimensionTableId()))
+                .map(TableRelationPO::getId)
+                .collect(Collectors.toSet());
+        Set<String> concepts = conceptDAO.findBySubjectId(subjectId).stream()
+                .filter(concept -> tableIds.contains(concept.getSubjectTable().getTableId()))
+                .map(ConceptPO::getId)
+                .collect(Collectors.toSet());
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        counts.put("term_relations", termIds.isEmpty() ? 0 : (int) termRelationDAO.findByTermIdIn(termIds).stream()
+                .filter(relation -> tableIds.contains(relation.getTableId()))
+                .count());
+        counts.put("table_relations", relations.size());
+        counts.put("concepts", concepts.size());
+        counts.put("concept_relations", (int) conceptRelationDAO.findBySubjectId(subjectId).stream()
+                .filter(relation -> concepts.contains(relation.getFromConceptId())
+                        || concepts.contains(relation.getToConceptId())
+                        || relations.contains(relation.getTableRelationId()))
+                .count());
+        counts.values().removeIf(count -> count == 0);
+        return counts;
     }
 
     /**

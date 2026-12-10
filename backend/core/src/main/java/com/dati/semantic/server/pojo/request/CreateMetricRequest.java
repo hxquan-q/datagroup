@@ -1,5 +1,6 @@
 package com.dati.semantic.server.pojo.request;
 
+import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.domain.model.MetricParameter;
@@ -74,4 +75,32 @@ public class CreateMetricRequest {
     @Min(1)
     @Max(10000)
     private Integer maxRows = 1000;
+
+    /** The metric this request describes, without subject, datasource or audit fields. */
+    public Metric toMetric() {
+        Metric metric = new Metric();
+        metric.setCode(code);
+        metric.setName(name);
+        metric.setDescription(description);
+        metric.setAliases(aliases);
+        metric.setOwner(owner);
+        metric.setGrain(grain);
+        metric.setTimeField(timeField);
+        metric.setTimeZone(timeZone);
+        metric.setAllowedDimensions(allowedDimensions);
+        metric.setDimensionMappings(dimensionMappings);
+        metric.setMeasureExpression(measureExpression);
+        metric.setNumeratorExpression(numeratorExpression);
+        metric.setDenominatorExpression(denominatorExpression);
+        metric.setFirstPassDedup(firstPassDedup);
+        metric.setConceptId(conceptId);
+        metric.setPermissionDimension(permissionDimension);
+        metric.setFactSchema(factSchema);
+        metric.setFactTableName(factTableName);
+        metric.setSqlTemplate(sqlTemplate);
+        metric.setParameters(parameters);
+        metric.setTimeout(timeout);
+        metric.setMaxRows(maxRows);
+        return metric;
+    }
 }

@@ -43,29 +43,7 @@ public class MetricController {
 
     @PostMapping("/v1/subjects/{subjectId}/metrics")
     public IdResponse createMetric(@PathVariable String subjectId, @Valid @RequestBody CreateMetricRequest request) {
-        Metric metric = new Metric();
-        metric.setCode(request.getCode());
-        metric.setName(request.getName());
-        metric.setDescription(request.getDescription());
-        metric.setAliases(request.getAliases());
-        metric.setOwner(request.getOwner());
-        metric.setGrain(request.getGrain());
-        metric.setTimeField(request.getTimeField());
-        metric.setTimeZone(request.getTimeZone());
-        metric.setAllowedDimensions(request.getAllowedDimensions());
-        metric.setDimensionMappings(request.getDimensionMappings());
-        metric.setMeasureExpression(request.getMeasureExpression());
-        metric.setNumeratorExpression(request.getNumeratorExpression());
-        metric.setDenominatorExpression(request.getDenominatorExpression());
-        metric.setFirstPassDedup(request.getFirstPassDedup());
-        metric.setConceptId(request.getConceptId());
-        metric.setPermissionDimension(request.getPermissionDimension());
-        metric.setFactSchema(request.getFactSchema());
-        metric.setFactTableName(request.getFactTableName());
-        metric.setSqlTemplate(request.getSqlTemplate());
-        metric.setParameters(request.getParameters());
-        metric.setTimeout(request.getTimeout());
-        metric.setMaxRows(request.getMaxRows());
+        Metric metric = request.toMetric();
         metricAssembler.fillUsersFromRequest(metric);
         return new IdResponse(metricService.createMetric(subjectId, metric).getId());
     }

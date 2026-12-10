@@ -70,16 +70,9 @@ public class MetricService {
 
     @Transactional
     public Metric createMetric(String subjectId, Metric metric) {
-        SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
-        validateForCreate(metric, subject.getDatasourceId());
-        metric.setConceptId(validateConcept(subjectId, metric.getConceptId()));
-        metricDAO.findBySubjectIdAndCode(subjectId, metric.getCode()).ifPresent(existing -> {
-            throw new DatiException(ErrorCode.SM_METRIC_CODE_EXISTS, metric.getCode());
-        });
-
+        validateNewMetric(subjectId, metric);
         metric.setSubjectId(subjectId);
-        metric.setDataSourceId(subject.getDatasourceId());
+        metric.setDataSourceId(requireSubject(subjectId).getDatasourceId());
         metric.setRevision(1);
         MetricPO saved;
         try {
@@ -92,6 +85,21 @@ public class MetricService {
         }
         indexMetric(saved);
         return MetricMapper.toMetric(saved);
+    }
+
+    /**
+     * Runs every check {@link #createMetric} runs without saving anything: subject EDIT permission, the code,
+     * the definition and budget, the owning concept and code uniqueness. A blank concept id becomes null.
+     */
+    @Transactional(readOnly = true)
+    public void validateNewMetric(String subjectId, Metric metric) {
+        SubjectPO subject = requireSubject(subjectId);
+        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
+        validateForCreate(metric, subject.getDatasourceId());
+        metric.setConceptId(validateConcept(subjectId, metric.getConceptId()));
+        metricDAO.findBySubjectIdAndCode(subjectId, metric.getCode()).ifPresent(existing -> {
+            throw new DatiException(ErrorCode.SM_METRIC_CODE_EXISTS, metric.getCode());
+        });
     }
 
     @Transactional
