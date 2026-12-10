@@ -506,3 +506,218 @@ test("audit page two cannot recover a forbidden count from a placeholder", async
     ["1", "2", "2"],
   );
 });
+
+for (const [width, lang] of [
+  [1366, "en"],
+  [390, "zh"],
+]) {
+  test(`statistics distinguish loading, failure, stale totals and genuine zero at ${width}px`, async (t) => {
+    const pending = Promise.withResolvers();
+    t.after(() => pending.resolve());
+    let attempts = 0;
+    const { page, labels, reads } = await open(t, {
+      width,
+      height: width === 390 ? 844 : 768,
+      lang,
+      external: true,
+      statsRead: async () => {
+        attempts++;
+        if (attempts === 1) await pending.promise;
+        if ([1, 3, 6].includes(attempts)) return { status: 503, json: {} };
+        if (attempts === 5) return { status: 403, json: {} };
+        const total = attempts === 4 ? 0 : 17;
+        return {
+          json: {
+            total_calls: total,
+            today_calls: total,
+            success_rate: total ? 100 : 0,
+            avg_duration_ms: total ? 12 : 0,
+            daily_trend: total
+              ? [
+                  {
+                    date: "2026-12-09",
+                    total_calls: total,
+                    success_calls: total,
+                    failed_calls: 0,
+                    success_rate: 100,
+                    avg_duration_ms: 12,
+                  },
+                ]
+              : [],
+            tool_distribution: total
+              ? [
+                  {
+                    tool_name: "inspect_orders",
+                    call_count: total,
+                    success_rate: 100,
+                    percentage: 100,
+                  },
+                ]
+              : [],
+          },
+        };
+      },
+    });
+    const logs = page.getByRole("region", { name: labels.stats.logsTitle, exact: true });
+    await logs.getByText("fixture_tool_1", { exact: true }).waitFor();
+    try {
+      assert.equal(await page.locator(".metric-value").count(), 0);
+      assert.equal(await page.getByText(labels.stats.emptyStats, { exact: true }).count(), 0);
+    } finally {
+      pending.resolve();
+    }
+    const retry = page.getByRole("button", { name: labels.stats.retryStats, exact: true });
+    await retry.waitFor();
+    assert.equal(await page.locator(".metric-value").count(), 0);
+    assert.equal(await page.getByText(labels.stats.emptyStats, { exact: true }).count(), 0);
+    if (width === 390) assert.ok((await retry.boundingBox()).height >= 44);
+    const readsBefore = reads.length;
+    await retry.press("Enter");
+    const total = page.locator(".metric-value").first();
+    await total.waitFor();
+    assert.match(await total.innerText(), /17/);
+    assert.equal(reads.length, readsBefore);
+    await logs.getByRole("button", { name: labels.stats.refresh, exact: true }).click();
+    await page.getByText(labels.stats.staleStats, { exact: true }).waitFor();
+    assert.match(await total.innerText(), /17/);
+    await page
+      .getByText(labels.stats.scopeNote, { exact: true })
+      .evaluate((el) => el.scrollIntoView({ block: "start" }));
+    if (process.env.MCP_STATS_SCREENSHOTS)
+      await page.screenshot({
+        path: process.env.MCP_STATS_SCREENSHOTS + "/usage-" + width + ".png",
+        animations: "disabled",
+      });
+    await retry.press("Enter");
+    await retry.waitFor({ state: "hidden" });
+    assert.match(await total.innerText(), /^0/);
+    assert.equal(await page.getByText(labels.stats.emptyStats, { exact: true }).count(), 2);
+    assert.equal(attempts, 4);
+    await logs.getByRole("button", { name: labels.stats.refresh, exact: true }).click();
+    await page.getByText(labels.stats.statsLoadError, { exact: true }).waitFor();
+    assert.equal(await total.count(), 0);
+    assert.equal(await page.getByText(labels.stats.emptyStats, { exact: true }).count(), 0);
+    const transientFailure = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === api + "/stats" && r.status() === 503,
+    );
+    await retry.press("Enter");
+    await transientFailure;
+    await page.getByText(labels.stats.statsLoadError, { exact: true }).waitFor();
+    assert.equal(await total.count(), 0);
+    await retry.press("Enter");
+    await total.waitFor();
+    assert.match(await total.innerText(), /17/);
+    assert.equal(attempts, 7);
+  });
+}
+
+for (const [width, height, lang] of [
+  [1366, 768, "en"],
+  [390, 844, "zh"],
+]) {
+  test(`audit pagination preserves a way back when the next page fails at ${width}px`, async (t) => {
+    const { page, labels } = await open(t, { width, height, lang });
+    const table = page.locator(".data-table-shell");
+    const footer = table.locator(".data-table-footer");
+    const record = table.getByText("fixture_tool_1", { exact: true });
+    await record.waitFor();
+    const pending = Promise.withResolvers();
+    t.after(() => pending.resolve());
+    await page.route("**" + api + "/audit-logs?**", async (route) => {
+      if (new URL(route.request().url()).searchParams.get("page") !== "2") return route.fallback();
+      await pending.promise;
+      return route.fulfill({ status: 503, json: {} });
+    });
+    const request = page.waitForRequest(
+      (r) =>
+        new URL(r.url()).pathname === api + "/audit-logs" &&
+        new URL(r.url()).searchParams.get("page") === "2",
+    );
+    await footer.getByRole("listitem").filter({ hasText: /^2$/ }).press("Enter");
+    await request;
+    try {
+      assert.equal(await record.count(), 0, "Page one rows must not be labelled as page two");
+    } finally {
+      pending.resolve();
+    }
+    await table.getByRole("heading", { name: labels.audit.loadError, exact: true }).waitFor();
+    assert.equal(await record.count(), 0);
+    assert.equal(await footer.isVisible(), true);
+    assert.equal(
+      await footer.locator(".total-text").innerText(),
+      (lang === "zh" ? zh : en).common.total.replace("{total}", "25"),
+    );
+    if (process.env.AUDIT_PAGER_SHOTS)
+      await page.screenshot({
+        path: process.env.AUDIT_PAGER_SHOTS + "/audit-" + width + ".png",
+        animations: "disabled",
+      });
+    await footer
+      .getByRole("button", { name: lang === "zh" ? "上一页" : "Go to previous page", exact: true })
+      .press("Enter");
+    await record.waitFor();
+    assert.equal(
+      await table.getByRole("heading", { name: labels.audit.loadError, exact: true }).count(),
+      0,
+    );
+  });
+}
+
+test("audit pagination forgets the previous count when filters or read access change", async (t) => {
+  const { page, labels } = await open(t, { width: 1366, height: 768 });
+  const table = page.locator(".data-table-shell");
+  const footer = table.locator(".data-table-footer");
+  const search = table.getByRole("searchbox", { name: labels.audit.tool, exact: true });
+  await table.getByText("fixture_tool_1", { exact: true }).waitFor();
+  await page.route("**" + api + "/audit-logs?**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("tool_name") === "new scope") return route.fulfill({ status: 503, json: {} });
+    if (params.get("page") === "2") return route.fulfill({ status: 403, json: {} });
+    return route.fallback();
+  });
+  await search.fill("new scope");
+  await search.press("Enter");
+  const failure = table.getByRole("heading", { name: labels.audit.loadError, exact: true });
+  await failure.waitFor();
+  assert.equal(await footer.count(), 0);
+  await table.getByRole("button", { name: labels.audit.clearFilters }).click();
+  await table.getByText("fixture_tool_1", { exact: true }).waitFor();
+  await footer.getByRole("listitem").filter({ hasText: /^2$/ }).press("Enter");
+  await failure.waitFor();
+  assert.equal(await footer.count(), 0);
+  await page.route("**" + api + "/audit-logs?**", (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  const overview = page.locator(`a[href="${base}"]`).first();
+  await overview.click();
+  await page.getByRole("link", { name: labels.tab.audit, exact: true }).click();
+  await failure.waitFor();
+  assert.equal(await footer.count(), 0);
+  assert.equal(await table.getByText("fixture_tool_1", { exact: true }).count(), 0);
+});
+
+test("a cached audit filter retains its own count after refresh fails", async (t) => {
+  const { page, labels } = await open(t, { width: 1366, height: 768 });
+  const table = page.locator(".data-table-shell");
+  const search = table.getByRole("searchbox", { name: labels.audit.tool, exact: true });
+  await table.getByText("fixture_tool_1", { exact: true }).waitFor();
+  await search.fill("fixture_tool_2");
+  await search.press("Enter");
+  await table.getByText("fixture_tool_20", { exact: true }).waitFor();
+  await page.clock.setFixedTime(new Date(Date.now() + 60000));
+  await page.route("**" + api + "/audit-logs?**", (route) =>
+    new URL(route.request().url()).searchParams.has("tool_name")
+      ? route.fallback()
+      : route.fulfill({ status: 503, json: {} }),
+  );
+  await table.getByRole("button", { name: labels.audit.clearFilters }).click();
+  await table.getByRole("heading", { name: labels.audit.loadError, exact: true }).waitFor();
+  assert.equal(await table.locator(".total-text").innerText(), "Total 25");
+  assert.equal(await table.getByText("fixture_tool_20", { exact: true }).count(), 0);
+  await search.fill("fixture_tool_2");
+  await search.press("Enter");
+  await table.getByText("fixture_tool_20", { exact: true }).waitFor();
+  await table.getByRole("button", { name: labels.audit.clearFilters }).click();
+  await table.getByRole("heading", { name: labels.audit.loadError, exact: true }).waitFor();
+  assert.equal(await table.locator(".total-text").innerText(), "Total 25");
+});

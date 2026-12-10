@@ -2,6 +2,10 @@
 
 This file guides agentic coding assistants working on the XIAOAI repository.
 
+## Git workflow
+
+Develop directly on `main`. Keep `main` as the only local branch and the only branch on `origin`.
+
 ## Project Overview
 
 **XIAOAI** is an intelligent data Q&A platform that provides **unified data access capabilities** for large language models (LLMs).

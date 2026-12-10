@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import { useMediaQuery } from "@vueuse/core";
-import { keepPreviousData, useQuery } from "@tanstack/vue-query";
+import { useQuery } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { get, normalizeError } from "~/api/http";
+import { maxCatalogPage } from "~/utils/catalog-query";
 import type { components } from "~/api/openapi.types";
 import { formatDateTime } from "~/composables/datetime";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
@@ -25,6 +26,8 @@ defineOptions({ inheritAttrs: false });
 const route = useRoute("/mcp-services/[id]/audit");
 const { t, te } = useI18n();
 const page = ref(1);
+const pageSize = 10;
+const total = ref(0);
 const tool = ref("");
 const toolDraft = ref("");
 type AuditStatus = "all" | "SUCCESS" | "ERROR";
@@ -73,58 +76,68 @@ function channelLabel(channel?: string) {
   const key = `mcpService.audit.channels.${channel}`;
   return te(key) ? t(key) : channel;
 }
-const lastTotal = ref(0);
 watch([tool, status, from, to, serviceId], () => {
-  lastTotal.value = 0;
   page.value = 1;
+  total.value = 0;
 });
-const { data, isPending, isFetching, isError, isPlaceholderData, error, refetch } = useQuery<
+const { data, isPending, isFetching, isError, error, refetch } = useQuery<
   AuditPage,
   Error,
   AuditPage,
   typeof queryKey.value
 >({
   meta: { inlineError: true },
-  placeholderData: (previousData, previousQuery) => {
-    const previousKey = previousQuery?.queryKey;
-    return previousKey?.[1] === serviceId.value &&
-      previousKey[3] === tool.value &&
-      previousKey[4] === status.value &&
-      previousKey[5] === from.value &&
-      previousKey[6] === to.value
-      ? keepPreviousData(previousData)
-      : undefined;
-  },
   queryKey,
-  queryFn: ({ signal, queryKey: [, id, currentPage, name, currentStatus, start, end] }) =>
-    get<AuditPage>(
-      `/v1/mcp-services/${encodeURIComponent(id)}/audit-logs`,
-      {
-        page: currentPage,
-        size: 10,
-        tool_name: name || undefined,
-        status: currentStatus === "all" ? undefined : currentStatus,
-        from: start,
-        to: end,
-      },
-      signal,
-    ),
+  queryFn: async ({
+    client,
+    signal,
+    queryKey: [, id, currentPage, name, currentStatus, start, end],
+  }) => {
+    try {
+      return await get<AuditPage>(
+        `/v1/mcp-services/${encodeURIComponent(id)}/audit-logs`,
+        {
+          page: currentPage,
+          size: pageSize,
+          tool_name: name || undefined,
+          status: currentStatus === "all" ? undefined : currentStatus,
+          from: start,
+          to: end,
+        },
+        signal,
+      );
+    } catch (cause) {
+      const { status } = normalizeError(cause);
+      if (status === 401 || status === 403) {
+        client.setQueriesData<AuditPage | null>({ queryKey: ["mcp-audit", id] }, null, {
+          updatedAt: 0,
+        });
+      }
+      throw cause;
+    }
+  },
 });
 watch(
-  [data, error, isPlaceholderData],
-  ([result, failure, placeholder]) => {
+  [data, isFetching, error],
+  ([result, fetching, failure]) => {
     if (failure) {
       const { status, kind } = normalizeError(failure);
-      const transient =
+      if (!(
         kind === "network" ||
         kind === "timeout" ||
         status === 408 ||
         status === 429 ||
-        status >= 500;
-      if (!transient) lastTotal.value = 0;
-    } else if (result && !placeholder) {
-      lastTotal.value = result.total ?? 0;
+        status >= 500
+      )) {
+        total.value = 0;
+        return;
+      }
     }
+    if (!result) return;
+    total.value = result.total ?? 0;
+    if (fetching || failure) return;
+    const lastPage = maxCatalogPage(total.value, pageSize);
+    if (page.value > lastPage) page.value = lastPage;
   },
   { immediate: true },
 );
@@ -144,12 +157,14 @@ function retry() {
     </template>
     <DataTableShell
       :loading="isFetching && !isPending && !isError"
-      :total="isError && page === 1 ? 0 : lastTotal"
+      :total="total"
+      :show-range="!!data && !isError"
       :page="page"
-      :page-sizes="[10]"
+      :page-size="pageSize"
+      :page-sizes="[pageSize]"
       :viewport-label="t('mcpService.audit.recordsLabel')"
       :viewport-key="viewportKey"
-      :catalog="!isError"
+      catalog
       @page-change="page = $event"
     >
       <template #toolbar>
@@ -208,7 +223,11 @@ function retry() {
       </template>
 
       <div ref="panel" tabindex="-1" class="outline-offset-[-2px]">
-        <div v-if="isPending" role="status" class="grid gap-2 p-3">
+        <div
+          v-if="isPending || (!data && isFetching && !isError)"
+          role="status"
+          class="grid gap-2 p-3"
+        >
           <p class="text-xs text-[var(--ink-secondary)]">{{ t("mcpService.audit.loading") }}</p>
           <Skeleton class="h-16 w-full" aria-hidden="true" />
         </div>

@@ -244,10 +244,12 @@ function openEditModel(model: ModelVO) {
 }
 
 async function saveModel() {
-  if (savingModel.value || !(await modelFormRef.value?.validate().catch(() => false))) return;
+  if (savingModel.value || !modelFormRef.value) return;
+  const valid = await modelFormRef.value.validate().catch(() => false);
+  if (!valid || savingModel.value) return;
   savingModel.value = true;
-  const { providerId, modelName, defaultEffort, reasoningEfforts } = modelForm.value;
   try {
+    const { providerId, modelName, defaultEffort, reasoningEfforts } = modelForm.value;
     if (editingModel.value) {
       await updateAssistantModel(editingModel.value.id, {
         reasoning_efforts: efforts.filter((effort) => reasoningEfforts.includes(effort)),
@@ -530,6 +532,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
       destroy-on-close
     >
       <el-form
+        id="assistant-model-form"
         ref="model-form"
         :model="modelForm"
         :rules="modelRules"
@@ -570,7 +573,12 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
         <el-button :disabled="savingModel" @click="modelDialogOpen = false">
           {{ t("common.cancel") }}
         </el-button>
-        <el-button type="primary" :loading="savingModel" @click="saveModel">
+        <el-button
+          type="primary"
+          native-type="submit"
+          form="assistant-model-form"
+          :loading="savingModel"
+        >
           {{ t("common.save") }}
         </el-button>
       </template>

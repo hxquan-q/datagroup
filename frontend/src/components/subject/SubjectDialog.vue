@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, useId, onBeforeUnmount } from "vue";
+import { ref, computed, watch, nextTick, useId } from "vue";
 import { ElMessage } from "element-plus";
-import { Button } from "~/components/ui/button";
 import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
 import type { SubjectVO, CreateSubjectRequest, UpdateSubjectRequest } from "~/api/subject";
-import type { DatasourceVO } from "~/api/datasource";
+import { useQuery } from "@tanstack/vue-query";
+import { refDebounced } from "@vueuse/core";
+import { datasourceKeys } from "~/api/query-keys";
 import { createSubject, updateSubject } from "~/api/subject";
 import { listDataSources } from "~/api/datasource";
+import SubjectAliasEditor from "./SubjectAliasEditor.vue";
 import { notifyError } from "~/api/http";
 
 const { t } = useI18n();
+const aliasEditor = ref<InstanceType<typeof SubjectAliasEditor>>();
 
 interface Props {
   modelValue: boolean;
@@ -27,12 +30,9 @@ const emit = defineEmits<Emits>();
 
 const formRef = ref<FormInstance>();
 const submitting = ref(false);
-const datasources = ref<DatasourceVO[]>([]);
-const datasourceLoading = ref(false);
-const failedKeyword = ref<string>();
-const datasourcePickerOpen = ref(false);
 
-const formData = ref<CreateSubjectRequest>({
+const formId = useId();
+const formData = ref<CreateSubjectRequest & { aliases: string[] }>({
   name: "",
   description: "",
   datasource_id: "",
@@ -45,6 +45,39 @@ const visible = computed({
 });
 
 const isEdit = computed(() => !!props.subject);
+
+const datasourcePickerOpen = ref(false);
+const search = ref("");
+const keyword = refDebounced(search, 300);
+const searchPending = computed(() => search.value !== keyword.value);
+const sources = useQuery({
+  queryKey: computed(() => datasourceKeys.list(1, 20, keyword.value)),
+  queryFn: ({ queryKey: [, , { page, size, keyword }], signal }) =>
+    listDataSources(page, size, keyword || undefined, signal),
+  enabled: computed(() => visible.value && !isEdit.value && !searchPending.value),
+  meta: { inlineError: true },
+  staleTime: 0,
+});
+const searchFailed = computed(() => !searchPending.value && sources.isError.value);
+const datasources = computed(() =>
+  searchPending.value || searchFailed.value ? [] : (sources.data.value?.data ?? []),
+);
+function retryOnEnter(event: KeyboardEvent) {
+  if (
+    !datasourcePickerOpen.value ||
+    !searchFailed.value ||
+    event.isComposing ||
+    event.keyCode === 229
+  )
+    return;
+  event.preventDefault();
+  event.stopPropagation();
+  void sources.refetch();
+}
+
+function searchDatasources(value: string) {
+  search.value = value.trim();
+}
 
 const rules = computed<FormRules>(() => ({
   name: [
@@ -80,6 +113,7 @@ watch(
 watch(
   () => props.modelValue,
   (newVal) => {
+    search.value = "";
     if (newVal) {
       if (!props.subject) {
         resetForm();
@@ -87,81 +121,9 @@ watch(
       nextTick(() => {
         formRef.value?.clearValidate();
       });
-      void loadDatasources(++searchVersion);
-    } else {
-      invalidateSearch();
     }
   },
 );
-
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-
-let searchVersion = 0;
-
-function invalidateSearch() {
-  if (searchTimer) clearTimeout(searchTimer);
-  return ++searchVersion;
-}
-
-async function loadDatasources(version: number, keyword = "") {
-  failedKeyword.value = undefined;
-  try {
-    datasourceLoading.value = true;
-    const response = await listDataSources(1, 20, keyword || undefined);
-    if (version !== searchVersion) return;
-    const list = response.data || [];
-
-    if (formData.value.datasource_id) {
-      const exists = list.some((ds) => ds.id === formData.value.datasource_id);
-      if (!exists) {
-        const selectedName = props.subject?.datasource_name || formData.value.datasource_id;
-        list.unshift({
-          id: formData.value.datasource_id,
-          name: selectedName,
-          type: "",
-          jdbc_url: "",
-          username: "",
-          created_at: "",
-          updated_at: "",
-        });
-      }
-    }
-    datasources.value = list;
-  } catch (error) {
-    if (version !== searchVersion) return;
-    if (!isEdit.value) datasources.value = [];
-    if (isEdit.value || !keyword) {
-      notifyError(error, t("common.loadFailed"));
-    } else {
-      failedKeyword.value = keyword;
-    }
-  } finally {
-    if (version === searchVersion) datasourceLoading.value = false;
-  }
-}
-
-function onSearchDatasources(query: string) {
-  failedKeyword.value = undefined;
-  const version = invalidateSearch();
-  datasourceLoading.value = true;
-  searchTimer = setTimeout(() => {
-    void loadDatasources(version, query.trim());
-  }, 300);
-}
-
-function retryDatasourceSearch(event: Event) {
-  if (failedKeyword.value === undefined) return;
-  if (
-    event instanceof KeyboardEvent &&
-    (!datasourcePickerOpen.value || event.isComposing || event.keyCode === 229)
-  )
-    return;
-  event.preventDefault();
-  event.stopPropagation();
-  void loadDatasources(invalidateSearch(), failedKeyword.value);
-}
-
-onBeforeUnmount(invalidateSearch);
 
 function resetForm() {
   formData.value = {
@@ -173,55 +135,11 @@ function resetForm() {
   formRef.value?.clearValidate();
 }
 
-const addAliasId = useId();
-const newAlias = ref("");
-const newAliasInputVisible = ref(false);
-const newAliasInputRef = ref();
-
-const showNewAliasInput = () => {
-  newAliasInputVisible.value = true;
-  nextTick(() => {
-    newAliasInputRef.value?.focus();
-  });
-};
-
-const handleNewAliasConfirm = () => {
-  const value = newAlias.value.trim();
-  if (value && !formData.value.aliases?.includes(value)) {
-    if (!formData.value.aliases) {
-      formData.value.aliases = [];
-    }
-    formData.value.aliases.push(value);
-  }
-  newAlias.value = "";
-  newAliasInputVisible.value = false;
-};
-
-async function cancelNewAlias(event: Event) {
-  if (isEdit.value) return;
-  event.stopPropagation();
-  if (event instanceof KeyboardEvent && (event.isComposing || event.keyCode === 229)) return;
-  event.preventDefault();
-  newAlias.value = "";
-  newAliasInputVisible.value = false;
-  await nextTick();
-  document.getElementById(addAliasId)?.focus();
-}
-
-const removeAlias = (alias: string) => {
-  formData.value.aliases = formData.value.aliases?.filter((a) => a !== alias) || [];
-};
-
 const handleSubmit = async () => {
+  if (aliasEditor.value?.editing || submitting.value || !formRef.value) return;
+  submitting.value = true;
   try {
-    await formRef.value?.validate();
-  } catch {
-    return;
-  }
-
-  try {
-    submitting.value = true;
-
+    if (!(await formRef.value.validate().catch(() => false))) return;
     if (isEdit.value) {
       const updateData: UpdateSubjectRequest = {
         name: formData.value.name,
@@ -256,8 +174,19 @@ const handleCancel = () => {
     :title="isEdit ? t('subject.editTitle') : t('subject.createTitle')"
     width="min(560px, calc(100vw - 32px))"
     :close-on-click-modal="false"
+    :close-on-press-escape="!submitting"
+    :show-close="!submitting"
+    destroy-on-close
   >
-    <el-form ref="formRef" :model="formData" :rules="rules" label-position="top" @submit.prevent>
+    <el-form
+      :id="formId"
+      ref="formRef"
+      :disabled="submitting"
+      :model="formData"
+      :rules="rules"
+      label-position="top"
+      @submit.prevent="handleSubmit"
+    >
       <el-form-item :label="t('common.name')" prop="name">
         <el-input
           v-model="formData.name"
@@ -268,30 +197,13 @@ const handleCancel = () => {
       </el-form-item>
 
       <el-form-item :label="t('common.aliases')">
-        <div class="flex gap-2 flex-wrap">
-          <el-tag
-            v-for="alias in formData.aliases"
-            :key="alias"
-            closable
-            :disable-transitions="false"
-            @close="removeAlias(alias)"
-          >
-            {{ alias }}
-          </el-tag>
-          <el-input
-            v-if="newAliasInputVisible"
-            ref="newAliasInputRef"
-            v-model="newAlias"
-            class="w-20"
-            size="small"
-            @keydown.esc="cancelNewAlias"
-            @keyup.enter="handleNewAliasConfirm"
-            @blur="handleNewAliasConfirm"
-          />
-          <el-button v-else :id="addAliasId" size="small" @click="showNewAliasInput">
-            + {{ t("common.aliases") }}
-          </el-button>
-        </div>
+        <fieldset
+          class="m-0 min-w-0 max-w-full border-0 p-0"
+          :disabled="submitting"
+          :aria-label="t('common.aliases')"
+        >
+          <SubjectAliasEditor ref="aliasEditor" v-model="formData.aliases" />
+        </fieldset>
       </el-form-item>
 
       <el-form-item :label="t('common.description')">
@@ -309,28 +221,38 @@ const handleCancel = () => {
           v-model="formData.datasource_id"
           :placeholder="t('subject.selectDatasource')"
           :disabled="isEdit"
-          :loading="datasourceLoading"
+          :loading="!isEdit && (searchPending || sources.isFetching.value)"
+          :debounce="0"
+          :no-data-text="
+            t(
+              searchFailed
+                ? 'common.loadFailed'
+                : search
+                  ? 'common.noSearchResults'
+                  : 'datasource.emptyList',
+            )
+          "
           filterable
           remote
-          :debounce="0"
-          :remote-method="onSearchDatasources"
-          @visible-change="datasourcePickerOpen = $event"
-          @keydown.enter.capture="retryDatasourceSearch"
+          :remote-method="searchDatasources"
           class="w-full"
+          @visible-change="datasourcePickerOpen = $event"
+          @keydown.enter.capture="retryOnEnter"
         >
-          <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
-          <template v-if="failedKeyword !== undefined" #empty>
-            <div role="status" class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+          <el-option
+            v-if="subject"
+            :value="subject.datasource_id"
+            :label="subject.datasource_name || subject.datasource_id"
+          />
+          <template v-else>
+            <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
+          </template>
+          <template v-if="searchFailed" #empty>
+            <div class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm" role="status">
               {{ t("datasource.catalog.loadFailed") }}
-              <Button
-                type="button"
-                variant="outline"
-                class="max-md:min-h-11"
-                @mousedown.prevent
-                @click="retryDatasourceSearch"
-              >
+              <el-button class="max-md:min-h-11" @mousedown.prevent @click.stop="sources.refetch()">
                 {{ t("common.refresh") }}
-              </Button>
+              </el-button>
             </div>
           </template>
         </el-select>
@@ -338,8 +260,8 @@ const handleCancel = () => {
     </el-form>
 
     <template #footer>
-      <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="submitting" @click="handleSubmit">
+      <el-button :disabled="submitting" @click="handleCancel">{{ t("common.cancel") }}</el-button>
+      <el-button type="primary" :loading="submitting" :form="formId" native-type="submit">
         {{ isEdit ? t("common.update") : t("common.create") }}
       </el-button>
     </template>

@@ -552,3 +552,78 @@ for (const [width, locale, labels] of [
     assert.deepEqual(errors, []);
   });
 }
+
+for (const [width, locale, labels] of [
+  [1366, "en", en],
+  [390, "zh", zh],
+]) {
+  test(`keyboard alias removal preserves focus and is saved once at ${width}px`, async (t) => {
+    const { page, errors, writes } = await fixture(t, width, { locale });
+    await page.goto(new URL("/subjects/assembly/settings", origin).href);
+    const editor = page.getByRole("region", {
+      name: labels.subject.nameAliasesDescription,
+      exact: true,
+    });
+    const group = editor.getByRole("group", { name: labels.common.aliases, exact: true });
+    const remove = (alias) =>
+      group.getByRole("button", {
+        name: labels.common.removeAlias.replace("{alias}", alias),
+        exact: true,
+      });
+    const add = group.getByRole("button", { name: labels.common.addAlias });
+    let attempts = 0;
+    const pending = Promise.withResolvers();
+    t.after(() => pending.resolve());
+    await page.route("**/v1/subjects/assembly", async (route) => {
+      if (route.request().method() === "PUT" && ++attempts === 1) {
+        await pending.promise;
+        return route.fulfill({ status: 503, json: {} });
+      }
+      return route.fallback();
+    });
+    await group.getByText("Assembly", { exact: true }).waitFor();
+    assert.equal(await remove("Assembly").count(), 1);
+    if (captures)
+      await page.screenshot({
+        path: path.join(captures, `subject-aliases-${width}.png`),
+        animations: "disabled",
+      });
+    await remove("Assembly").press("Enter");
+    assert.equal(
+      await remove("Quality report").evaluate((el) => el === document.activeElement),
+      true,
+    );
+    await page.keyboard.press("Space");
+    assert.equal(await add.evaluate((el) => el === document.activeElement), true);
+    assert.deepEqual(writes, []);
+    const requested = page.waitForRequest(
+      (r) => r.method() === "PUT" && new URL(r.url()).pathname === "/v1/subjects/assembly",
+    );
+    const save = editor.getByRole("button", { name: labels.common.save, exact: true });
+    await save.click();
+    await requested;
+    try {
+      assert.equal(await add.isDisabled(), true);
+      assert.equal(
+        await editor.getByRole("textbox", { name: labels.common.name, exact: true }).isDisabled(),
+        true,
+      );
+    } finally {
+      pending.resolve();
+    }
+    await page.waitForFunction((el) => !el.matches(":disabled"), await add.elementHandle());
+    assert.equal(await save.isEnabled(), true);
+    assert.equal(await remove("Assembly").count(), 0);
+    assert.equal(await remove("Quality report").count(), 0);
+    await save.click();
+    await page.waitForFunction(
+      (el) => el.disabled && el.getAttribute("aria-busy") === "false",
+      await save.elementHandle(),
+    );
+    assert.equal(attempts, 2);
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0][1].aliases, []);
+    assert.equal(await save.isDisabled(), true);
+    assert.deepEqual(errors, []);
+  });
+}

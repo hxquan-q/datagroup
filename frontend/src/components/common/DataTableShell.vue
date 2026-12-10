@@ -18,6 +18,7 @@ interface Props {
   frameless?: boolean;
   catalog?: boolean;
   paginationDisabled?: boolean;
+  showRange?: boolean;
   /** Accessible name for the directory body in a fill-available ListPageShell. */
   viewportLabel?: string;
   /** The route's applied list query, never unsubmitted text typed in a filter. */
@@ -34,6 +35,7 @@ const props = withDefaults(defineProps<Props>(), {
   frameless: false,
   catalog: false,
   paginationDisabled: false,
+  showRange: true,
 });
 
 const viewport = ref<HTMLElement>();
@@ -103,7 +105,7 @@ const emit = defineEmits<{
     </div>
 
     <div v-if="total > 0" class="data-table-footer">
-      <span v-if="catalog" class="total-text" aria-live="polite">
+      <span v-if="catalog && showRange" class="total-text" aria-live="polite">
         {{ t("common.tableRange", { first, last, total }) }}
       </span>
       <span v-else class="total-text">

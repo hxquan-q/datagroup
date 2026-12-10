@@ -407,3 +407,105 @@ for (const width of [1366, 390]) {
     });
   }
 }
+
+for (const width of [1366, 390]) {
+  test(`an unavailable Ask Data scope keeps Platform Assistant reachable at ${width}px`, async (t) => {
+    const { page, ui, open, writes, errors } = await fixture(t, width);
+    const pending = Promise.withResolvers();
+    t.after(() => pending.resolve());
+    let chatReads = 0;
+    await page.route("**" + assistantApi + "?scope=chat", async (route) => {
+      assert.equal(route.request().method(), "GET");
+      if (++chatReads === 1) {
+        await pending.promise;
+        return route.fulfill({ status: 503, json: {} });
+      }
+      return route.fulfill({ json: settings });
+    });
+    await open(settingsPage);
+    const scopes = page.getByRole("radiogroup", { name: ui.assistantSettings.tab_behavior });
+    const chat = scopes.getByRole("radio", {
+      name: width === 390 ? "业务问数" : "Ask Data",
+      exact: true,
+    });
+    const platform = scopes.getByRole("radio", {
+      name: width === 390 ? "平台助手" : "Platform Assistant",
+      exact: true,
+    });
+    const prompt = page.getByRole("textbox", {
+      name: ui.assistantSettings.systemPrompt,
+      exact: true,
+    });
+    try {
+      await platform.waitFor({ timeout: 3000 });
+      if (width === 390) {
+        const target = scopes.getByText("平台助手", { exact: true });
+        assert.ok((await target.boundingBox()).height >= 44);
+      }
+      await chat.focus();
+      await page.keyboard.press("ArrowRight");
+      await prompt.waitFor();
+      assert.equal(await prompt.inputValue(), "Synthetic platform scope");
+      await prompt.fill("Unsubmitted platform draft");
+    } finally {
+      pending.resolve();
+    }
+    await scopes.getByText(width === 390 ? "业务问数" : "Ask Data", { exact: true }).click();
+    const confirm = page.getByRole("alertdialog");
+    await confirm.getByRole("button", { name: ui.common.cancel, exact: true }).click();
+    assert.equal(await prompt.inputValue(), "Unsubmitted platform draft");
+    assert.equal(await platform.isChecked(), true);
+    await scopes.getByText(width === 390 ? "业务问数" : "Ask Data", { exact: true }).click();
+    await confirm.getByRole("button", { name: ui.common.discard, exact: true }).click();
+    await page.getByText(ui.common.loadFailed, { exact: true }).last().waitFor();
+    assert.equal(await chat.isChecked(), true);
+    assert.equal(await prompt.count(), 0);
+    if (shots)
+      await page.screenshot({
+        path: path.join(shots, `behavior-scope-retry-${width}.png`),
+        animations: "disabled",
+      });
+    await page.getByRole("button", { name: ui.common.refresh, exact: true }).click();
+    await prompt.waitFor();
+    assert.equal(await prompt.inputValue(), settings.system_prompt);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("a failed behavior save retains the draft and discard restores the current scope", async (t) => {
+  const { page, ui, open, writes, errors } = await fixture(t, 1366);
+  let attempts = 0;
+  await page.route("**" + assistantApi + "?scope=chat", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    attempts++;
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await open(settingsPage);
+  const prompt = page.getByRole("textbox", {
+    name: ui.assistantSettings.systemPrompt,
+    exact: true,
+  });
+  await prompt.fill("Unsubmitted changes");
+  const save = page.getByRole("button", { name: ui.common.save, exact: true });
+  const failed = page.waitForResponse(
+    (response) => response.request().method() === "PUT" && response.status() === 503,
+  );
+  await save.click();
+  await failed;
+  assert.equal(await prompt.inputValue(), "Unsubmitted changes");
+  const discard = page.getByRole("button", { name: ui.common.discard, exact: true });
+  await discard.focus();
+  await discard.press("Enter");
+  assert.equal(
+    await page
+      .getByRole("radio", { checked: true })
+      .evaluate((el) => el === document.activeElement),
+    true,
+  );
+  assert.equal(await prompt.inputValue(), settings.system_prompt);
+  assert.equal(await save.isDisabled(), true);
+  assert.equal(attempts, 1);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});

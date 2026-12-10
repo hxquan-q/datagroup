@@ -742,3 +742,113 @@ for (const mobile of [false, true]) {
     },
   );
 }
+
+for (const mobile of [false, true]) {
+  test(`SQL preview distinguishes false, zero and unset at ${mobile ? 390 : 1366}px`, async (t) => {
+    const { page, locale, effects } = await toolCatalog(t, {
+      mobile,
+      width: mobile ? 390 : 1366,
+      height: mobile ? 844 : 768,
+    });
+    const template = "SELECT {{active}}, {{quantity}}, {{note}}";
+    const parameters = [
+      { name: "active", type: "Boolean" },
+      { name: "quantity", type: "Number" },
+      { name: "note", type: "String" },
+    ];
+    await page.route("**/v1" + base + "/tools", (route) =>
+      route.fulfill({
+        json: {
+          prebuilt: [],
+          custom: [{ ...boardTool, config: { sql_template: template, parameters } }],
+        },
+      }),
+    );
+    const requests = [];
+    const pending = Promise.withResolvers();
+    const released = Promise.withResolvers();
+    t.after(() => pending.resolve());
+    await page.route("**/v1/template/preview", async (route) => {
+      requests.push(route.request().postDataJSON());
+      const delayed = requests.length === 4;
+      if (delayed) await pending.promise;
+      const value = route.request().postDataJSON().values;
+      await route.fulfill({
+        json: { rendered: `SELECT ${value.active ?? "NULL"}, ${value.quantity ?? "NULL"}, NULL` },
+      });
+      if (delayed) released.resolve();
+    });
+    await page.goto(new URL(base + "/tools/" + boardTool.id, origin).href);
+    await page
+      .getByRole("button", { name: locale.mcpService.tool.previewRender, exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: locale.mcpService.tool.previewTitle,
+      exact: true,
+    });
+    const number = dialog.getByRole("spinbutton");
+    const run = dialog.getByRole("button", {
+      name: locale.mcpService.tool.previewRun,
+      exact: true,
+    });
+    await number.fill("0");
+    const choose = async (label) => {
+      const radio = dialog.getByRole("radio", { name: label, exact: true });
+      await radio.press("Space");
+      assert.equal(await radio.isChecked(), true);
+    };
+    assert.equal(
+      await dialog
+        .getByRole("radio", { name: locale.mcpService.tool.annotationUnset, exact: true })
+        .isChecked(),
+      true,
+    );
+    await choose(locale.mcpService.tool.annotationNo);
+    await run.click();
+    await dialog.getByText("SELECT false, 0, NULL", { exact: true }).waitFor();
+    assert.deepEqual(requests[0], {
+      template,
+      mode: "SQL",
+      values: { active: false, quantity: "0", note: null },
+    });
+    if (shots)
+      await page.screenshot({
+        path: path.join(shots, `sql-values-${mobile ? 390 : 1366}.png`),
+        animations: "disabled",
+      });
+    await choose(locale.mcpService.tool.annotationYes);
+    await run.click();
+    await dialog.getByText("SELECT true, 0, NULL", { exact: true }).waitFor();
+    assert.equal(requests[1].values.active, true);
+    await choose(locale.mcpService.tool.annotationUnset);
+    await run.click();
+    await dialog.getByText("SELECT NULL, 0, NULL", { exact: true }).waitFor();
+    assert.equal(requests[2].values.active, null);
+    await number.fill("");
+    assert.equal(await dialog.locator("pre").count(), 0);
+    await run.click();
+    await page.getByText(locale.mcpService.tool.previewEmptyValues, { exact: true }).waitFor();
+    assert.equal(requests.length, 3);
+    await choose(locale.mcpService.tool.annotationNo);
+    const started = page.waitForRequest(
+      (r) => new URL(r.url()).pathname === "/v1/template/preview",
+    );
+    await run.click();
+    await started;
+    try {
+      await choose(locale.mcpService.tool.annotationYes);
+      await run.click();
+      await dialog.getByText("SELECT true, NULL, NULL", { exact: true }).waitFor();
+    } finally {
+      pending.resolve();
+    }
+    await released.promise;
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    assert.equal(await dialog.locator("pre").innerText(), "SELECT true, NULL, NULL");
+    assert.deepEqual(effects.protocol, []);
+    assert.deepEqual(effects.writes, []);
+    assert.deepEqual(effects.errors, []);
+  });
+}

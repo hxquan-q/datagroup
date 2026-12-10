@@ -375,8 +375,11 @@ if (!baseline) {
       await description.fill(draft.description);
       await dialog.getByRole("combobox").click();
       await page.getByRole("option", { name: "Manufacturing analytics" }).click();
-      const add = dialog.getByRole("button", { name: "+ " + messages.common.aliases, exact: true });
-      const entry = dialog.locator(".w-20 input");
+      const add = dialog.getByRole("button", {
+        name: "+ " + messages.common.addAlias,
+        exact: true,
+      });
+      const entry = dialog.getByRole("textbox", { name: messages.common.addAlias, exact: true });
       await add.click();
       await entry.fill("FPY");
       await entry.press("Enter");
@@ -462,18 +465,18 @@ for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
       (req) => new URL(req.url()).searchParams.get("keyword") === "old",
     );
     await picker.fill("old");
-    await first;
+    const previousRequest = await first;
+    const cancelled = page.waitForEvent("requestfailed", {
+      predicate: (request) => request === previousRequest,
+    });
     await picker.fill("new");
     const current = page.getByRole("option", { name: "New warehouse", exact: true });
-    const oldResponse = page.waitForResponse(
-      (r) => new URL(r.url()).searchParams.get("keyword") === "old",
-    );
     try {
       await current.waitFor();
     } finally {
       slow.resolve();
     }
-    await (await oldResponse).finished();
+    await cancelled;
     await page.evaluate(
       () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     );
@@ -512,7 +515,7 @@ for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
 }
 
 test("a failed data source lookup retries the same search without losing the topic draft", async (t) => {
-  const { page, open, messages, errors, writes } = await fixture(t, {
+  const { page, open, menu, messages, errors, writes } = await fixture(t, {
     width: 390,
     mobile: true,
   });
@@ -557,7 +560,128 @@ test("a failed data source lookup retries the same search without losing the top
   assert.equal(attempts, 3);
   await dialog.getByRole("button", { name: messages.common.cancel, exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
+  const beforeEdit = reads.length;
+  await menu().click();
+  await page.getByRole("menuitem", { name: messages.common.edit }).click();
+  const edit = page.getByRole("dialog", { name: messages.subject.editTitle });
+  await edit.getByText(inspection.datasource_name, { exact: true }).waitFor();
+  assert.equal(await edit.getByRole("combobox").isDisabled(), true);
+  assert.equal(reads.length, beforeEdit);
   assert.deepEqual(reads.filter(Boolean), ["ledger", "ledger", "ledger"]);
   assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
+for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
+  test(`directory alias editing keeps Escape local and removes the named alias at ${config.width}px`, async (t) => {
+    const { page, open, menu, messages, writes, errors } = await fixture(t, config);
+    await open();
+    await page.getByRole("button", { name: messages.subject.createButton }).click();
+    const create = page.getByRole("dialog", { name: messages.subject.createTitle });
+    const add = create.getByRole("button", { name: messages.common.addAlias });
+    await add.press("Enter");
+    const entry = create.getByRole("textbox", { name: messages.common.addAlias, exact: true });
+    await entry.fill("Uncommitted alias");
+    await entry.press("Escape");
+    assert.ok(await create.isVisible());
+    assert.equal(await create.getByText("Uncommitted alias", { exact: true }).count(), 0);
+    assert.ok(await add.evaluate((el) => el === document.activeElement));
+    await add.press("Enter");
+    await entry.fill("Inspection");
+    await entry.press("Enter");
+    await create.getByText("Inspection", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await create.waitFor({ state: "hidden" });
+    await menu().click();
+    await page.getByRole("menuitem", { name: messages.common.edit }).click();
+    const edit = page.getByRole("dialog", { name: messages.subject.editTitle });
+    await edit.waitFor();
+    assert.equal(await edit.getByText("Inspection", { exact: true }).count(), 0);
+    const remove = (alias) =>
+      edit.getByRole("button", {
+        name: messages.common.removeAlias.replace("{alias}", alias),
+        exact: true,
+      });
+    await remove(inspection.aliases[0]).press("Space");
+    assert.ok(await remove(inspection.aliases[1]).evaluate((el) => el === document.activeElement));
+    await capture(page, "editing-aliases-" + config.width);
+    let payload;
+    await page.route("**/v1/subjects/topic-inspection", (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      payload = route.request().postDataJSON();
+      return route.fulfill({ json: { id: inspection.id } });
+    });
+    await edit.getByRole("button", { name: messages.common.update, exact: true }).click();
+    await edit.waitFor({ state: "hidden" });
+    assert.deepEqual(payload.aliases, inspection.aliases.slice(1));
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("creating a subject keeps composed aliases and retries the same draft", async (t) => {
+  const { page, open, messages, errors } = await fixture(t, { mobile: true, width: 390 });
+  const gate = Promise.withResolvers();
+  t.after(() => gate.resolve());
+  const bodies = [];
+  await page.route("**/v1/data-sources?**", (route) =>
+    route.fulfill({
+      json: { total: 1, total_pages: 1, data: [{ id: "qa", name: "Fixture warehouse" }] },
+    }),
+  );
+  await page.route("**/v1/subjects", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    bodies.push(route.request().postDataJSON());
+    if (bodies.length === 1) {
+      await gate.promise;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    return route.fulfill({ json: { id: "fixture-created" } });
+  });
+  await open();
+  await page.getByRole("button", { name: messages.subject.createButton }).click();
+  const dialog = page.getByRole("dialog", { name: messages.subject.createTitle });
+  const name = dialog.getByPlaceholder(messages.common.placeholder.name);
+  await name.fill("Fixture topic");
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name: "Fixture warehouse" }).click();
+  const add = dialog.getByRole("button", { name: messages.common.addAlias });
+  await add.press("Enter");
+  const entry = dialog.getByRole("textbox", { name: messages.common.addAlias, exact: true });
+  await page.waitForFunction((el) => el === document.activeElement, await entry.elementHandle());
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "质检", selectionStart: 2, selectionEnd: 2 });
+  await page.keyboard.press("Escape");
+  assert.ok(await dialog.isVisible());
+  assert.ok(await entry.isVisible());
+  await cdp.send("Input.imeSetComposition", { text: "质检", selectionStart: 2, selectionEnd: 2 });
+  await page.keyboard.press("Enter");
+  assert.ok(await entry.isVisible());
+  assert.deepEqual(bodies, []);
+  await cdp.send("Input.insertText", { text: "质检" });
+  await entry.press("Enter");
+  await dialog.getByText("质检", { exact: true }).waitFor();
+  const req = page.waitForRequest(
+    (r) => r.method() === "POST" && new URL(r.url()).pathname === "/v1/subjects",
+  );
+  await name.press("Enter");
+  await req;
+  try {
+    assert.ok(await add.isDisabled());
+    assert.ok(await name.isDisabled());
+    await page.keyboard.press("Escape");
+    assert.ok(await dialog.isVisible());
+  } finally {
+    gate.resolve();
+  }
+  await page.waitForFunction((el) => !el.matches(":disabled"), await add.elementHandle());
+  assert.equal(await name.inputValue(), "Fixture topic");
+  await dialog.getByText("质检", { exact: true }).waitFor();
+  await dialog.getByRole("button", { name: messages.common.create, exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(bodies[0], bodies[1]);
+  assert.deepEqual(bodies[0].aliases, ["质检"]);
+  assert.equal(bodies[0].datasource_id, "qa");
   assert.deepEqual(errors, []);
 });

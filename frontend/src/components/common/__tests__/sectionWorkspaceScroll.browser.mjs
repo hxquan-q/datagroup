@@ -1126,3 +1126,88 @@ test("network configuration and services are never requested after admin access 
   assert.deepEqual(reads, []);
   check();
 });
+
+for (const viewport of [
+  { width: 1366, height: 768 },
+  { width: 390, height: 844, locale: "zh" },
+]) {
+  test(`provider and model forms submit once from the keyboard at ${viewport.width}px`, async (t) => {
+    const { page, open, labels, capture, check } = await fixture(t, viewport);
+    const provider = {
+      id: "fixture-provider",
+      name: "Fixture provider",
+      base_url: "https://fixture.example/v1",
+      api_key_masked: "",
+      enabled: true,
+      description: "",
+    };
+    let stored = [];
+    const writes = [];
+    const gates = { providers: Promise.withResolvers(), models: Promise.withResolvers() };
+    t.after(() => {
+      gates.providers.resolve();
+      gates.models.resolve();
+    });
+    await page.route(/\/v1\/assistant\/admin\/(providers|models)$/, async (route) => {
+      const resource = new URL(route.request().url()).pathname.split("/").at(-1);
+      if (route.request().method() === "GET")
+        return route.fulfill({ json: resource === "providers" ? stored : [] });
+      assert.equal(route.request().method(), "POST");
+      writes.push(route.request().postDataJSON());
+      await gates[resource].promise;
+      if (resource === "providers") stored = [provider];
+      return route.fulfill({
+        json: { id: resource === "providers" ? provider.id : "fixture-model" },
+      });
+    });
+    await open("/settings/assistant/providers");
+    for (const type of ["providers", "models"]) {
+      const isProvider = type === "providers";
+      const title = isProvider
+        ? labels.assistantSettings.addProvider
+        : labels.assistantSettings.addModel;
+      await page.getByRole("button", { name: title, exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: title });
+      const field = dialog.getByRole("textbox", {
+        name: isProvider
+          ? labels.assistantSettings.providerName
+          : labels.assistantSettings.modelName,
+      });
+      await field.press("Enter");
+      const label = isProvider
+        ? labels.assistantSettings.providerName
+        : labels.assistantSettings.modelName;
+      await dialog
+        .getByText(labels.common.required.replace("{name}", label), { exact: true })
+        .waitFor({ timeout: 3000 });
+      assert.equal(writes.length, isProvider ? 0 : 1);
+      assert.equal(await field.evaluate((el) => el === document.activeElement), true);
+      if (shots && !isProvider)
+        await page
+          .getByText(labels.common.saveSuccess, { exact: true })
+          .waitFor({ state: "hidden" });
+      await capture(isProvider ? "provider-validation" : "model-validation");
+      await field.fill(isProvider ? provider.name : "sample-model");
+      if (isProvider)
+        await dialog.getByPlaceholder("https://api.example.com/v1").fill(provider.base_url);
+      const submitted = page.waitForRequest(
+        (request) =>
+          request.method() === "POST" &&
+          new URL(request.url()).pathname === "/v1/assistant/admin/" + type,
+      );
+      await field.press("Enter");
+      await submitted;
+      const save = dialog.getByRole("button", { name: labels.common.save, exact: true });
+      assert.equal(await save.isDisabled(), true);
+      await save.evaluate((el) => el.click());
+      gates[type].resolve();
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(writes.length, isProvider ? 1 : 2);
+    }
+    assert.deepEqual(writes, [
+      { name: provider.name, base_url: provider.base_url, description: "", api_key: "" },
+      { provider_id: provider.id, model_name: "sample-model" },
+    ]);
+    check();
+  });
+}
