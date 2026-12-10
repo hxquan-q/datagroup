@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
+import { ref, computed, watch, nextTick, useId, onBeforeUnmount } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
@@ -152,6 +152,7 @@ function resetForm() {
   formRef.value?.clearValidate();
 }
 
+const addAliasId = useId();
 const newAlias = ref("");
 const newAliasInputVisible = ref(false);
 const newAliasInputRef = ref();
@@ -174,6 +175,17 @@ const handleNewAliasConfirm = () => {
   newAlias.value = "";
   newAliasInputVisible.value = false;
 };
+
+async function cancelNewAlias(event: Event) {
+  if (isEdit.value) return;
+  event.stopPropagation();
+  if (event instanceof KeyboardEvent && (event.isComposing || event.keyCode === 229)) return;
+  event.preventDefault();
+  newAlias.value = "";
+  newAliasInputVisible.value = false;
+  await nextTick();
+  document.getElementById(addAliasId)?.focus();
+}
 
 const removeAlias = (alias: string) => {
   formData.value.aliases = formData.value.aliases?.filter((a) => a !== alias) || [];
@@ -251,10 +263,11 @@ const handleCancel = () => {
             v-model="newAlias"
             class="w-20"
             size="small"
+            @keydown.esc="cancelNewAlias"
             @keyup.enter="handleNewAliasConfirm"
             @blur="handleNewAliasConfirm"
           />
-          <el-button v-else size="small" @click="showNewAliasInput">
+          <el-button v-else :id="addAliasId" size="small" @click="showNewAliasInput">
             + {{ t("common.aliases") }}
           </el-button>
         </div>

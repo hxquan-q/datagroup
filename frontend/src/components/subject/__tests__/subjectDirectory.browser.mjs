@@ -338,6 +338,92 @@ if (!baseline) {
     );
     await capture(empty.page, "empty-1440");
   });
+
+  for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
+    test(`Escape discards only the pending creation alias at ${config.width}px`, async (t) => {
+      const { page, open, menu, messages, writes, errors } = await fixture(t, config);
+      const draft = {
+        name: "Fixture assembly",
+        description: "First pass yield",
+        datasource_id: "source-a",
+        aliases: ["FPY"],
+      };
+      const posts = [];
+      let stored;
+      await page.route(/\/v1\/subjects(?:\?|$)/, (route) => {
+        const request = route.request();
+        if (request.method() === "POST") {
+          const body = request.postDataJSON();
+          posts.push(body);
+          stored = { ...inspection, ...body, id: "created-topic" };
+          return route.fulfill({ json: { id: stored.id } });
+        }
+        if (request.method() === "GET" && stored) {
+          return route.fulfill({ json: { data: [stored], total: 1, page: 1, size: 10 } });
+        }
+        return route.fallback();
+      });
+      await open();
+      const create = page.getByRole("button", { name: messages.subject.createButton, exact: true });
+      await create.click();
+      const dialog = page.getByRole("dialog", { name: messages.subject.createTitle });
+      const name = dialog.getByPlaceholder(messages.common.placeholder.name, { exact: true });
+      const description = dialog.getByPlaceholder(messages.common.placeholder.description, {
+        exact: true,
+      });
+      await name.fill(draft.name);
+      await description.fill(draft.description);
+      await dialog.getByRole("combobox").click();
+      await page.getByRole("option", { name: "Manufacturing analytics" }).click();
+      const add = dialog.getByRole("button", { name: "+ " + messages.common.aliases, exact: true });
+      const entry = dialog.locator(".w-20 input");
+      await add.click();
+      await entry.fill("FPY");
+      await entry.press("Enter");
+      await dialog.getByText("FPY", { exact: true }).waitFor();
+      assert.equal(posts.length, 0);
+      await add.click();
+      await entry.fill("Scratch");
+      await entry.press("Escape");
+      await page.waitForFunction((el) => document.activeElement === el, await add.elementHandle());
+      assert.equal(await entry.count(), 0);
+      assert.equal(await name.inputValue(), draft.name);
+      assert.equal(await description.inputValue(), draft.description);
+      assert.equal(
+        await dialog.getByText("Manufacturing analytics", { exact: true }).isVisible(),
+        true,
+      );
+      assert.equal(await dialog.getByText("FPY", { exact: true }).isVisible(), true);
+      assert.equal(await dialog.getByText("Scratch", { exact: true }).count(), 0);
+      assert.equal(posts.length, 0);
+
+      await dialog.getByRole("button", { name: messages.common.create, exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+      assert.deepEqual(posts, [draft]);
+      const [read] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            new URL(r.url()).pathname === "/v1/subjects" &&
+            r.request().method() === "GET" &&
+            r.ok(),
+        ),
+        page.reload(),
+      ]);
+      assert.deepEqual((await read.json()).data[0].aliases, draft.aliases);
+      await menu(stored).click();
+      await page.getByRole("menuitem", { name: messages.common.edit }).click();
+      const edit = page.getByRole("dialog", { name: messages.subject.editTitle });
+      await edit.getByText("FPY", { exact: true }).waitFor();
+      await edit.getByRole("button", { name: messages.common.cancel, exact: true }).click();
+      await edit.waitFor({ state: "hidden" });
+      await create.click();
+      await name.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      assert.deepEqual(posts, [draft]);
+      assert.deepEqual(writes, []);
+      assert.deepEqual(errors, []);
+    });
+  }
 }
 
 for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
