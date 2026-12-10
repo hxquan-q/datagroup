@@ -55,9 +55,11 @@ const statsQueryKey = computed(() => mcpUsageKeys.stats(props.serviceId, 15));
 const {
   data: stats,
   isFetching: statsLoading,
+  isError: statsError,
   refetch: refetchStats,
 } = useQuery({
   queryKey: statsQueryKey,
+  meta: { inlineError: true },
   queryFn: ({ signal }) => getMcpUsageStats(props.serviceId, 15, signal),
 });
 
@@ -366,7 +368,25 @@ watch(
     <p class="text-xs text-[var(--ep-text-color-secondary)]">
       {{ t("mcpService.stats.scopeNote") }}
     </p>
+    <div v-if="statsError" role="status" class="flex flex-wrap items-center gap-3">
+      <span>{{ t("mcpService.stats.statsLoadError") }}</span>
+      <Button
+        variant="outline"
+        class="max-md:min-h-11"
+        :disabled="statsLoading"
+        @click="refetchStats()"
+      >
+        {{ t("mcpService.stats.retryStats") }}
+      </Button>
+    </div>
+    <div v-else-if="!stats" role="status" class="grid gap-2">
+      <span class="text-xs text-[var(--ink-secondary)]">{{
+        t("mcpService.directory.loadingUsage")
+      }}</span>
+      <Skeleton class="h-16 w-full" aria-hidden="true" />
+    </div>
     <WorkspaceColumns
+      v-else
       v-loading="statsLoading"
       :columns="['repeat(4, minmax(0, 1fr))']"
       :stacked="['repeat(2, minmax(0, 1fr))']"
@@ -376,7 +396,7 @@ watch(
       <WorkSurface density="compact">
         <div class="metric-label">{{ t("mcpService.stats.totalCalls") }}</div>
         <div class="metric-value font-semibold">
-          {{ stats?.total_calls ?? 0 }}
+          {{ stats.total_calls }}
           <span class="metric-unit">{{ t("mcpService.stats.times") }}</span>
         </div>
       </WorkSurface>
@@ -384,7 +404,7 @@ watch(
       <WorkSurface density="compact">
         <div class="metric-label">{{ t("mcpService.stats.todayCalls") }}</div>
         <div class="metric-value font-semibold">
-          {{ stats?.today_calls ?? 0 }}
+          {{ stats.today_calls }}
           <span class="metric-unit">{{ t("mcpService.stats.times") }}</span>
         </div>
       </WorkSurface>
@@ -397,20 +417,25 @@ watch(
           </StatusBadge>
         </div>
         <div class="metric-value font-semibold">
-          {{ stats ? `${stats.success_rate}%` : "-" }}
+          {{ `${stats.success_rate}%` }}
         </div>
       </WorkSurface>
 
       <WorkSurface density="compact">
         <div class="metric-label">{{ t("mcpService.stats.avgDuration") }}</div>
         <div class="metric-value font-semibold">
-          {{ stats?.avg_duration_ms ?? 0 }}
+          {{ stats.avg_duration_ms }}
           <span class="metric-unit">{{ t("mcpService.stats.ms") }}</span>
         </div>
       </WorkSurface>
     </WorkspaceColumns>
 
-    <WorkspaceColumns :columns="['repeat(2, minmax(0, 1fr))']" :collapse="900" gap="16">
+    <WorkspaceColumns
+      v-if="stats && !statsError"
+      :columns="['repeat(2, minmax(0, 1fr))']"
+      :collapse="900"
+      gap="16"
+    >
       <!-- 15-Day Trend -->
       <WorkSurface density="compact" :level="3" :title="t('mcpService.stats.trendTitle')">
         <div v-if="!stats?.daily_trend?.length" class="py-6">

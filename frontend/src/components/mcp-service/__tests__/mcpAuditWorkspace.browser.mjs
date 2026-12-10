@@ -16,7 +16,7 @@ after(() => browser?.close());
 
 async function open(
   t,
-  { width, height, lang = "en", count = 25, fail = false, external = false } = {},
+  { width, height, lang = "en", count = 25, fail = false, external = false, statsRead } = {},
 ) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -81,6 +81,8 @@ async function open(
         json: { data: records.slice(index, index + 10), total: records.length },
       });
     }
+    if (url.pathname === api + "/stats" && statsRead)
+      return interception.fulfill(await statsRead());
     const fixtures = {
       "/v1/auth/me": { id: "tester", name: "Tester" },
       "/v1/system/config": {},
@@ -281,4 +283,61 @@ for (const [width, height] of [
     const toolbar = list.locator(".data-table-toolbar");
     assert.equal(await toolbar.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
   });
+}
+
+for (const width of [1366, 390]) {
+  for (const total of [0, 17]) {
+    test(`usage statistics recover to ${total} without reloading logs at ${width}px`, async (t) => {
+      const pending = Promise.withResolvers();
+      t.after(() => pending.resolve());
+      let statsReads = 0;
+      const { page, labels, reads } = await open(t, {
+        width,
+        height: width === 390 ? 844 : 768,
+        lang: width === 390 ? "zh" : "en",
+        external: true,
+        statsRead: async () => {
+          if (++statsReads === 1) {
+            await pending.promise;
+            return { status: 503, json: {} };
+          }
+          return {
+            json: {
+              total_calls: total,
+              today_calls: total,
+              success_rate: total ? 100 : 0,
+              avg_duration_ms: 0,
+              daily_trend: [],
+              tool_distribution: [],
+            },
+          };
+        },
+      });
+      const log = page.getByText("fixture_tool_1", { exact: true });
+      const metrics = page.locator(".metric-value");
+      const emptyCharts = page.getByText(labels.stats.emptyStats, { exact: true });
+      try {
+        await log.waitFor();
+        assert.equal(await metrics.count(), 0);
+        assert.equal(await emptyCharts.count(), 0);
+        await page.getByText(labels.directory.loadingUsage, { exact: true }).waitFor();
+      } finally {
+        pending.resolve();
+      }
+      const retry = page.getByRole("button", { name: labels.stats.retryStats, exact: true });
+      await retry.waitFor();
+      assert.equal(await log.isVisible(), true);
+      assert.equal(await metrics.count(), 0);
+      assert.equal(await emptyCharts.count(), 0);
+      assert.deepEqual([statsReads, reads.length], [1, 1]);
+      await retry.press("Enter");
+      await metrics.first().waitFor();
+      assert.equal(
+        (await metrics.first().innerText()).replace(/\s/g, ""),
+        total + labels.stats.times,
+      );
+      assert.equal(await log.isVisible(), true);
+      assert.deepEqual([statsReads, reads.length], [2, 1]);
+    });
+  }
 }
