@@ -300,9 +300,9 @@ for (const width of [1366, 390]) {
         return {
           json: {
             total_calls: value,
-            today_calls: 4,
-            success_rate: 94,
-            avg_duration_ms: 37,
+            today_calls: value === 17 ? 4 : 9,
+            success_rate: value === 17 ? 94 : 97,
+            avg_duration_ms: value === 17 ? 37 : 52,
             daily_trend: [],
             tool_distribution: [],
           },
@@ -314,23 +314,36 @@ for (const width of [1366, 390]) {
     const refresh = logs.getByRole("button", { name: labels.stats.refresh, exact: true });
     const retry = page.getByRole("button", { name: labels.stats.retryStats, exact: true });
     const stale = page.getByText(labels.stats.staleStats, { exact: true });
-    const metric = page.locator(".metric-value").first();
+    const metrics = page.locator(".metric-value");
+    const values = async () =>
+      (await metrics.allInnerTexts()).map((text) => text.replace(/\s+/g, ""));
+    const previous = [
+      "17" + labels.stats.times,
+      "4" + labels.stats.times,
+      "94%",
+      "37" + labels.stats.ms,
+    ];
     await record.waitFor();
-    await metric.waitFor();
-    assert.match(await metric.innerText(), /^17/);
+    await metrics.first().waitFor();
+    assert.deepEqual(await values(), previous);
     await refresh.click();
     await stale.waitFor();
-    assert.match(await metric.innerText(), /^17/);
+    assert.deepEqual(await values(), previous);
     await record.waitFor();
     assert.deepEqual([attempts, reads.length], [2, 2]);
     await retry.click();
     await stale.waitFor({ state: "hidden" });
-    assert.match(await metric.innerText(), /^29/);
+    assert.deepEqual(await values(), [
+      "29" + labels.stats.times,
+      "9" + labels.stats.times,
+      "97%",
+      "52" + labels.stats.ms,
+    ]);
     assert.deepEqual([attempts, reads.length], [3, 2]);
     await refresh.click();
     const failed = page.getByText(labels.stats.statsLoadError, { exact: true });
     await failed.waitFor();
-    assert.equal(await metric.count(), 0);
+    assert.equal(await metrics.count(), 0);
     await Promise.all([
       page.waitForResponse(
         (r) => new URL(r.url()).pathname === api + "/stats" && r.status() === 503,
@@ -339,7 +352,7 @@ for (const width of [1366, 390]) {
     ]);
     await failed.waitFor();
     assert.equal(await stale.count(), 0);
-    assert.equal(await metric.count(), 0);
+    assert.equal(await metrics.count(), 0);
     assert.deepEqual([attempts, reads.length], [5, 3]);
   });
 }
