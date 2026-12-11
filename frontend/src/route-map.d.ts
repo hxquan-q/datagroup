@@ -66,6 +66,13 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<false>, tableId: ParamValue<false> },
       | never
     >,
+    '/datasources/import': RouteRecordInfo<
+      '/datasources/import',
+      '/datasources/import',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/login': RouteRecordInfo<
       '/login',
       '/login',
@@ -399,6 +406,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/datasources/[id]/tables/[tableId]/columns.vue': {
       routes:
         | '/datasources/[id]/tables/[tableId]/columns'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/datasources/import.vue': {
+      routes:
+        | '/datasources/import'
       views:
         | never
       pathParamNames:

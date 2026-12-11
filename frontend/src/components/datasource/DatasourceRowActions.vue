@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Ellipsis, Pencil, Shield, Table2, Trash2 } from "@lucide/vue";
+import { Download, Ellipsis, LoaderCircle, Pencil, Shield, Table2, Trash2 } from "@lucide/vue";
+import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
 import { Button } from "~/components/ui/button";
@@ -10,14 +11,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { useDatasourceEditAccess } from "~/composables/useDatasourceTables";
 
-defineProps<{ destination: RouteLocationRaw; name: string }>();
-const emit = defineEmits<{ edit: []; authorize: []; delete: [] }>();
+const props = defineProps<{
+  id: string;
+  destination: RouteLocationRaw;
+  name: string;
+  exporting?: boolean;
+}>();
+const emit = defineEmits<{ edit: []; authorize: []; export: []; delete: [] }>();
 const { t } = useI18n();
+const open = ref(false);
+// Export needs EDIT; the check runs when the menu opens, so the list loads no per-row requests.
+const { query: access, editable } = useDatasourceEditAccess(() => (open.value ? props.id : ""));
 </script>
 
 <template>
-  <DropdownMenu>
+  <DropdownMenu v-model:open="open">
     <DropdownMenuTrigger as-child>
       <Button
         type="button"
@@ -41,6 +51,14 @@ const { t } = useI18n();
       >
       <DropdownMenuItem @select="emit('authorize')"
         ><Shield aria-hidden="true" />{{ t("permission.button") }}</DropdownMenuItem
+      >
+      <DropdownMenuItem v-if="access.isFetching.value" disabled
+        ><LoaderCircle class="animate-spin motion-reduce:animate-none" aria-hidden="true" />{{
+          t("semanticPackage.export.action")
+        }}</DropdownMenuItem
+      >
+      <DropdownMenuItem v-else-if="editable" :disabled="exporting" @select="emit('export')"
+        ><Download aria-hidden="true" />{{ t("semanticPackage.export.action") }}</DropdownMenuItem
       >
       <DropdownMenuSeparator />
       <DropdownMenuItem class="text-destructive" @select="emit('delete')"

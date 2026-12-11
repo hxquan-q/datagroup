@@ -1,18 +1,34 @@
 <script setup lang="ts">
-import { Ellipsis, History, LoaderCircle, RefreshCw } from "@lucide/vue";
+import {
+  ChevronDown,
+  Download,
+  Ellipsis,
+  FileUp,
+  History,
+  LoaderCircle,
+  RefreshCw,
+} from "@lucide/vue";
 import { useMediaQuery } from "@vueuse/core";
 import { nextTick, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
+import type { RouteLocationRaw } from "vue-router";
 import { Button } from "~/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 
-defineProps<{ refreshing: boolean }>();
-const emit = defineEmits<{ refresh: []; history: [] }>();
+defineProps<{
+  refreshing: boolean;
+  /** Offers the semantic package actions, which need EDIT on the data source. */
+  editable?: boolean;
+  exporting?: boolean;
+  importTo: RouteLocationRaw;
+}>();
+const emit = defineEmits<{ refresh: []; history: []; export: [] }>();
 const { t } = useI18n();
 const compact = useMediaQuery("(width < 1100px)");
 const actionsTrigger = useTemplateRef<InstanceType<typeof Button>>("actionsTrigger");
@@ -72,6 +88,23 @@ async function afterClose(event: Event) {
         <History :stroke-width="1.75" aria-hidden="true" />
         {{ t("metadataSync.title") }}
       </DropdownMenuItem>
+      <template v-if="editable">
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          class="min-h-[var(--list-row-height)] cursor-pointer"
+          :disabled="exporting"
+          @select="emit('export')"
+        >
+          <Download :stroke-width="1.75" aria-hidden="true" />
+          {{ t("semanticPackage.export.action") }}
+        </DropdownMenuItem>
+        <DropdownMenuItem as-child class="min-h-[var(--list-row-height)] cursor-pointer">
+          <RouterLink :to="importTo">
+            <FileUp :stroke-width="1.75" aria-hidden="true" />
+            {{ t("semanticPackage.import.toSource") }}
+          </RouterLink>
+        </DropdownMenuItem>
+      </template>
     </DropdownMenuContent>
   </DropdownMenu>
   <template v-else>
@@ -81,6 +114,33 @@ async function afterClose(event: Event) {
     <el-button round :icon="History" @click="emit('history')">
       {{ t("metadataSync.title") }}
     </el-button>
+    <DropdownMenu v-if="editable">
+      <DropdownMenuTrigger as-child>
+        <Button type="button" variant="outline" :aria-busy="exporting || undefined">
+          <LoaderCircle
+            v-if="exporting"
+            :size="16"
+            :stroke-width="1.75"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          {{ t("semanticPackage.title") }}
+          <ChevronDown :size="16" :stroke-width="1.75" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" :collision-padding="12">
+        <DropdownMenuItem class="cursor-pointer" :disabled="exporting" @select="emit('export')">
+          <Download :stroke-width="1.75" aria-hidden="true" />
+          {{ t("semanticPackage.export.action") }}
+        </DropdownMenuItem>
+        <DropdownMenuItem as-child class="cursor-pointer">
+          <RouterLink :to="importTo">
+            <FileUp :stroke-width="1.75" aria-hidden="true" />
+            {{ t("semanticPackage.import.toSource") }}
+          </RouterLink>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   </template>
 </template>
 

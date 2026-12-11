@@ -1,4 +1,5 @@
 import type { AssistantCell, AssistantResult } from "~/api/assistantChat";
+import { downloadBlob, downloadUrl } from "~/utils/download";
 
 const FORMULA_PREFIX = /^[\t\r ]*[=+\-@]/;
 
@@ -12,19 +13,11 @@ export function queryResultToCsv({ columns, rows }: AssistantResult) {
 
 export function downloadQueryResultCsv(result: AssistantResult) {
   const blob = new Blob([queryResultToCsv(result)], { type: "text/csv;charset=utf-8" });
-  downloadUrl(URL.createObjectURL(blob), `governed-query-${timestamp()}.csv`, true);
+  downloadBlob(blob, `governed-query-${timestamp()}.csv`);
 }
 
 export function downloadDataUrl(dataUrl: string, filename: string) {
   downloadUrl(dataUrl, filename, false);
-}
-
-function downloadUrl(url: string, filename: string, revoke: boolean) {
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  if (revoke) window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function timestamp() {

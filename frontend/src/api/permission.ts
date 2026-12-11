@@ -29,7 +29,7 @@ export function revokeAcl(
 
 /** Checks the EDIT-gated ACL route without downloading the resource's grant list. */
 function canManage(
-  type: "SUBJECT" | "MCP_SERVICE",
+  type: "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE",
   id: string,
   signal: AbortSignal,
 ): Promise<boolean> {
@@ -38,6 +38,10 @@ function canManage(
     transformResponse: (_body, headers, status) =>
       status === 200 && /^application\/json(?:\s*;|$)/i.test(String(headers.get("content-type"))),
   });
+}
+
+export function canManageDataSource(id: string, signal: AbortSignal) {
+  return canManage("DATA_SOURCE", id, signal);
 }
 
 export function canManageSubject(id: string, signal: AbortSignal) {

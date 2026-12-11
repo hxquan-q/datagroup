@@ -19,7 +19,12 @@ import DatasourceWorkspaceControls from "~/components/datasource/DatasourceWorks
 import ObjectWorkbenchShell from "~/components/layouts/ObjectWorkbenchShell.vue";
 import { Button } from "~/components/ui/button";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
-import { useDatasourceDetail, useDatasourceTables } from "~/composables/useDatasourceTables";
+import {
+  useDatasourceDetail,
+  useDatasourceEditAccess,
+  useDatasourceTables,
+} from "~/composables/useDatasourceTables";
+import { useSemanticPackageExport } from "~/composables/useSemanticPackageExport";
 import { useQueryField, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { useRecordVisit } from "~/composables/useRecentVisits";
 
@@ -38,6 +43,19 @@ const sourceDetailsUnavailable = computed(() => detailQuery.isError.value && !da
 useRecordVisit("datasource", datasourceId, () => datasource.value?.name);
 const tables = computed(() => tablesQuery.data.value ?? []);
 const noImportedTables = computed(() => tablesQuery.data.value?.length === 0);
+const { editable } = useDatasourceEditAccess(() => datasourceId.value);
+const { exporting, exportPackage } = useSemanticPackageExport();
+const importTo = computed(() => ({
+  path: "/datasources/import",
+  query: { target: datasourceId.value },
+}));
+
+function exportSource() {
+  void exportPackage({
+    id: datasourceId.value,
+    name: datasource.value?.name || datasourceId.value,
+  });
+}
 
 const syncDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("syncDialog");
 const metadataDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("metadataDialog");
@@ -181,8 +199,12 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
         <template #actions>
           <DatasourceWorkspaceControls
             :refreshing="tablesQuery.isFetching.value"
+            :editable="editable"
+            :exporting="exporting !== null"
+            :import-to="importTo"
             @refresh="refresh"
             @history="syncLogVisible = true"
+            @export="exportSource"
           />
           <el-button v-if="!noImportedTables" round type="primary" :icon="Plus" @click="openAdd">
             {{ t("tableInfo.addTable") }}

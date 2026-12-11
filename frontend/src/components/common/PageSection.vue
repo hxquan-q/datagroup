@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { useId } from "vue";
 
-defineProps<{ title?: string; description?: string; level?: 2 | 3 }>();
+defineProps<{
+  title?: string;
+  description?: string;
+  level?: 2 | 3;
+  /** The title can take programmatic focus, e.g. when a wizard step opens. */
+  focusableTitle?: boolean;
+}>();
 
 const headingId = useId();
 </script>
@@ -10,7 +16,13 @@ const headingId = useId();
   <section class="page-section" :aria-labelledby="title ? headingId : undefined">
     <header v-if="title || description || $slots.actions" class="page-section-header">
       <div class="page-section-heading">
-        <component :is="`h${level ?? 2}`" v-if="title" :id="headingId" class="page-section-title">
+        <component
+          :is="`h${level ?? 2}`"
+          v-if="title"
+          :id="headingId"
+          class="page-section-title"
+          :tabindex="focusableTitle ? -1 : undefined"
+        >
           {{ title }}
         </component>
         <p v-if="description" class="page-section-description">{{ description }}</p>

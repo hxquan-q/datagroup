@@ -415,6 +415,143 @@ export default {
     emptyList: "No data sources yet",
   },
 
+  semanticPackage: {
+    title: "Semantic package",
+    export: {
+      action: "Export semantic package",
+      running: "Exporting the semantic package of “{name}”…",
+      done: "Exported the semantic package of “{name}”",
+      failed: "Could not export the semantic package",
+    },
+    import: {
+      action: "Import semantic package",
+      title: "Import semantic package",
+      toSource: "Import semantic package into this source",
+      stepsLabel: "Import steps",
+    },
+    steps: {
+      file: "Choose file",
+      target: "Choose target",
+      preview: "Preview changes",
+      result: "Done",
+    },
+    actions: {
+      next: "Next",
+      back: "Back",
+      preview: "Next: preview",
+      apply: "Start import",
+      repreview: "Preview again",
+    },
+    file: {
+      description:
+        "Choose a semantic package exported from another environment. This step only reads the file and writes nothing.",
+      dropHint: "Drop a semantic package file (JSON) here, or",
+      choose: "Choose file",
+      reading: "Reading the file…",
+      file: "File",
+      source: "Source data source",
+      type: "Database type",
+      exportedAt: "Exported at",
+      platformVersion: "Platform version",
+      contents: "Package contents",
+      errors: {
+        INVALID_JSON: "The file is not valid JSON. Choose an exported semantic package.",
+        NOT_A_PACKAGE:
+          "This file is not a semantic package. Choose a package exported from a data source.",
+        UNSUPPORTED_VERSION:
+          "This package version is not supported. Export it again in the source environment.",
+        INVALID_CONTENT: "The package is incomplete. Export it again in the source environment.",
+        READ_FAILED: "The file could not be read. Choose it again.",
+      },
+    },
+    target: {
+      description: "Import as a new data source, or into a data source that already exists here.",
+      newMode: "New data source",
+      newHint:
+        "Connection details come from the package; change them to an address this environment can reach. Enter the password.",
+      existingMode: "Existing data source",
+      existingHint:
+        "Tables are matched by schema and table name. Existing content is updated, never deleted.",
+      passwordHint: "The package contains no password",
+      pickSource: "Choose a data source",
+      pickRequired: "Choose the data source to import into",
+      checkingAccess: "Checking edit permission…",
+      noAccess: "You cannot edit this data source, so you cannot import into it.",
+      accessUnknown: "Edit permission could not be checked. The preview checks it again.",
+    },
+    preview: {
+      targetNew: "Creates the data source “{name}”",
+      targetExisting: "Imports into the data source “{name}”",
+      running: "Connecting to the target and comparing…",
+      failed: "Preview failed",
+      skippedSummary: "Items that will be skipped: {count}.",
+      listSeparator: ", ",
+      moreSkipped: "and more",
+      viewSkipped: "View skipped items",
+      stale: "The target changed after this preview. Preview again before importing.",
+      applying: "Importing. Large packages can take a few minutes; keep this page open.",
+      draftNote:
+        "MCP services are imported as drafts with a new service key. Review and publish them in this environment.",
+      keepNote: "The import only adds and updates content. Nothing in the target is deleted.",
+    },
+    table: {
+      caption: "Changes per kind of content",
+      content: "Content",
+      created: "New",
+      updated: "Updated",
+      unchanged: "Unchanged",
+      skipped: "Skipped",
+      draft: "Imported as draft",
+      showSkipped: "Show the {count} skipped items of {name}",
+    },
+    skipped: {
+      title: "Skipped items",
+      category: "Content",
+      key: "Object",
+      reason: "Reason",
+      filtered: "Only {name}",
+      showAll: "Show all",
+    },
+    apply: {
+      failed: "Import failed",
+    },
+    result: {
+      title: "Import complete",
+      done: "Done",
+      summary:
+        "Imported into the data source “{name}”: {created} new, {updated} updated, {skipped} skipped.",
+      nextTitle: "Next steps",
+      publishService:
+        "The MCP service “{name}” is a draft. Review its data scope and tools, then publish it.",
+      publishLink: "Publish",
+      validate: "Run the quality checks in each subject to confirm metric results on this data.",
+      validateLink: "Open subjects",
+      openSource: "Open the data source to review the imported tables and field descriptions.",
+      openSourceLink: "Open data source",
+    },
+    categories: {
+      tables: "Tables",
+      columns: "Fields",
+      column_values: "Field values",
+      subjects: "Subjects",
+      terms: "Terms",
+      relations: "Table relations",
+      concepts: "Concepts",
+      concept_relations: "Concept relations",
+      metrics: "Metrics",
+      validation_cases: "Validation cases",
+      mcp_services: "MCP services",
+    },
+    reasons: {
+      TABLE_MISSING_IN_TARGET: "The table does not exist in the target database",
+      COLUMN_MISSING_IN_TARGET: "The field does not exist in the target table",
+      DEPENDS_ON_SKIPPED: "Depends on content that was skipped",
+      AMBIGUOUS_MATCH: "Several objects in the target share this name",
+      MCP_CODE_TAKEN: "An MCP service with this code already exists here",
+      NOT_PERMITTED: "No permission to write it",
+    },
+  },
+
   subjectWorkspace: {
     noMatches: "No matching objects",
     tabs: {

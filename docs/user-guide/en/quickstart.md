@@ -124,3 +124,16 @@ Download `datagroup-verify.py` from step 3 of **Connect clients**. Review the ho
 The three checks verify that a request without a key is rejected, that the service key initializes the expected published service and version, and that the same snapshot returns a complete tool catalog. Append `--require-tool inspect_metric` to assert a catalog name. An older deployment without published identity, a release during the check, an incomplete catalog or a permission failure produces a nonzero exit status instead of a pass.
 
 Discovery invokes no tools or SQL. A pass does not validate metric values; test these separately with the real client on approved data. Terminal results are not uploaded to the console.
+
+### Move semantic assets between environments
+
+A semantic package stores the semantic assets of one data source in a JSON file, so content prepared in a test environment can be moved to another: registered tables and field descriptions, field values, subjects with their terms, table relations, concepts, metrics and validation cases, and the MCP services that use only this data source. The file contains no database password, service keys, users, permissions or audit records.
+
+1. **Export**: choose **Export semantic package** in a row's action menu on the data source list, or in the **Semantic package** menu on the data source details. You need edit permission on the data source.
+2. **Import**: on the data source list of the target environment, click **Import semantic package** and follow the wizard:
+   - **Choose file** reads the file and shows its source and contents. Nothing is written.
+   - **Choose target**: for a **New data source** the connection details come from the package; change them to an address this environment can reach and enter the password (**Test Connection** checks it first). An **Existing data source** is matched by schema and table name and needs edit permission. **Import semantic package into this source** on the data source details preselects that source.
+   - **Preview changes** connects to the target database and lists new, updated, unchanged and skipped items per kind of content. Tables and fields missing in the target database, and content that depends on them, are skipped with a reason. Nothing is written until you click **Start import**.
+   - **Done** links to the next steps: review and publish the imported MCP services, and run the quality checks in each subject to confirm metric results on the new data.
+
+The import only adds and updates content; nothing in the target is deleted. MCP services are imported as drafts with a new service key, so external clients cannot reach them until they are published. If the target changes after the preview, the import is rejected; preview again and retry.

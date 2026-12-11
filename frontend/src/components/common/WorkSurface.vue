@@ -18,6 +18,8 @@ const props = defineProps<{
   description?: string;
   /** Heading level of the panel title. */
   level?: 2 | 3;
+  /** The title can take programmatic focus. */
+  focusableTitle?: boolean;
   /** `card` is a collection card with the card radius and shadow, `surface` a work panel. */
   variant?: "surface" | "card";
   /** Tighter insets and intervals for short forms and operational sections. */
@@ -45,6 +47,7 @@ const headed = () => Boolean(props.title || props.description || slots.actions);
       :title="props.title"
       :description="props.description"
       :level="props.level"
+      :focusable-title="props.focusableTitle"
     >
       <template v-if="$slots.actions" #actions>
         <slot name="actions" />

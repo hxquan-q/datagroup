@@ -8,11 +8,17 @@ import { useTableDensity } from "~/composables/responsiveTable";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
 import DatasourceRowActions from "./DatasourceRowActions.vue";
 
-defineProps<{ data: DatasourceVO[]; to: (source: DatasourceVO) => RouteLocationRaw }>();
+defineProps<{
+  data: DatasourceVO[];
+  to: (source: DatasourceVO) => RouteLocationRaw;
+  /** Id of the data source whose package is downloading. */
+  exporting?: string | null;
+}>();
 const emit = defineEmits<{
   edit: [datasource: DatasourceVO];
   delete: [datasource: DatasourceVO];
   authorize: [datasource: DatasourceVO];
+  export: [datasource: DatasourceVO];
 }>();
 
 const { t } = useI18n();
@@ -36,10 +42,13 @@ const mobile = useMediaQuery("(width < 768px)");
         </p>
       </div>
       <DatasourceRowActions
+        :id="item.id"
         :name="item.name"
         :destination="to(item)"
+        :exporting="Boolean(exporting)"
         @edit="emit('edit', item)"
         @authorize="emit('authorize', item)"
+        @export="emit('export', item)"
         @delete="emit('delete', item)"
       />
     </li>
@@ -80,10 +89,13 @@ const mobile = useMediaQuery("(width < 768px)");
     >
       <template #default="{ row }">
         <DatasourceRowActions
+          :id="row.id"
           :name="row.name"
           :destination="to(row)"
+          :exporting="Boolean(exporting)"
           @edit="emit('edit', row)"
           @authorize="emit('authorize', row)"
+          @export="emit('export', row)"
           @delete="emit('delete', row)"
         />
       </template>

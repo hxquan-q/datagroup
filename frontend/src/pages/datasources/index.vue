@@ -8,7 +8,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/vue-query"
 import type { DatasourceVO } from "~/api/datasource";
 import { deleteDataSource, listDataSources } from "~/api/datasource";
 import { datasourceKeys, workbenchKeys } from "~/api/query-keys";
-import { CircleAlert, LoaderCircle, Plus, RefreshCw as Refresh } from "@lucide/vue";
+import { CircleAlert, FileUp, LoaderCircle, Plus, RefreshCw as Refresh } from "@lucide/vue";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -17,6 +17,7 @@ import ListToolbar from "~/components/common/ListToolbar.vue";
 import ViewModeToggle from "~/components/common/ViewModeToggle.vue";
 import DatasourceCardGrid from "~/components/datasource/DatasourceCardGrid.vue";
 import { notifyError } from "~/api/http";
+import { useSemanticPackageExport } from "~/composables/useSemanticPackageExport";
 import {
   maxSourcePage,
   readSourceCatalogQuery,
@@ -49,6 +50,7 @@ function openQuery(next: SourceCatalogQuery, replace = false) {
 
 const authDialogVisible = ref(false);
 const authResourceId = ref("");
+const { exporting, exportPackage } = useSemanticPackageExport();
 
 const datasourceQueryKey = computed(() =>
   datasourceKeys.list(filters.value.page, filters.value.size, filters.value.q),
@@ -161,6 +163,12 @@ const handleDelete = async (datasource: DatasourceVO) => {
 <template>
   <ListPageShell fill-available :title="t('datasource.title')">
     <template #actions>
+      <Button variant="outline" as-child>
+        <RouterLink to="/datasources/import">
+          <FileUp :size="16" :stroke-width="1.75" aria-hidden="true" />
+          {{ t("semanticPackage.import.action") }}
+        </RouterLink>
+      </Button>
       <Button type="button" @click="handleCreate">
         <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
         {{ t("datasource.createButton") }}
@@ -271,9 +279,11 @@ const handleDelete = async (datasource: DatasourceVO) => {
           v-else
           :data="datasourceList"
           :to="datasourcePath"
+          :exporting="exporting"
           @edit="handleEdit"
           @delete="handleDelete"
           @authorize="handleAuthorize"
+          @export="exportPackage"
         />
       </template>
     </DataTableShell>
