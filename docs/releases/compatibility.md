@@ -18,6 +18,7 @@
 ### REST API（/v1）
 
 - 新增 `GET /v1/mcp-services/{id}/access`、`POST /v1/mcp-services/{id}/access/key/rotate`、`PUT /v1/mcp-services/{id}/access/policy`，均要求服务的编辑权限。`McpServiceVO` 不含密钥。
+- 新增语义包：`GET /v1/data-sources/{id}/semantic-package` 下载数据源的语义资产（需要数据源的编辑权限），`POST /v1/semantic-packages/preview` 预览导入，`POST /v1/semantic-packages/apply` 按预览的 `token` 导入到新数据源或已有数据源（已有数据源需要编辑权限）。语义包格式为 `xiaoai.semantic-package` 版本 1，不含密码、服务密钥和 IP 白名单，见 `docs/architecture/semantic.md`「语义包」。新增错误码 `SM039`（语义包内容不完整）、`SM040`（不是语义包）、`SM041`（版本过新）、`SM042`（预览后目标已变化，409）、`DS023`（已连上目标但读取表结构超时，504）。纯新增，已有接口和 operationId 不变。
 
 ### 元数据库迁移
 

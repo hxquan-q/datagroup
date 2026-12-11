@@ -6,12 +6,14 @@ import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
 import com.dati.db.Table;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -86,6 +88,36 @@ public abstract class AbstractDbClient implements DbClient {
             .map(column -> new Column(column.name(), column.type(), column.comment(),
                 primaryKeys.contains(column.name()), uniqueColumns.contains(column.name())))
             .toList();
+    }
+
+    /**
+     * MySQL-family databases read {@code information_schema.COLUMNS}: their drivers answer a match-all table
+     * pattern with one query per table. Other databases answer {@link java.sql.DatabaseMetaData#getColumns} with a
+     * match-all table pattern in one query.
+     */
+    @Override
+    public Map<String, List<String>> getColumnNames(Connection connection, String schema) throws SQLException {
+        Map<String, List<String>> columns = new LinkedHashMap<>();
+        if (isCatalogAsSchema()) {
+            try (PreparedStatement statement = connection.prepareStatement("""
+                    SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION""")) {
+                statement.setString(1, schema);
+                try (ResultSet rows = statement.executeQuery()) {
+                    while (rows.next()) {
+                        columns.computeIfAbsent(rows.getString(1), table -> new ArrayList<>()).add(rows.getString(2));
+                    }
+                }
+            }
+            return columns;
+        }
+        try (ResultSet rows = connection.getMetaData().getColumns(null, literalPattern(connection, schema), "%", "%")) {
+            while (rows.next()) {
+                columns.computeIfAbsent(rows.getString(TABLE_COLUMN), table -> new ArrayList<>())
+                    .add(rows.getString("COLUMN_NAME"));
+            }
+        }
+        return columns;
     }
 
     @Override

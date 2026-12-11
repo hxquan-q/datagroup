@@ -756,6 +756,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/semantic-packages/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview importing a semantic package into a new or an existing data source; writes nothing */
+        post: operations["previewSemanticPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/semantic-packages/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply a previewed semantic package import in one transaction */
+        post: operations["applySemanticPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/semantic-index/rebuild": {
         parameters: {
             query?: never;
@@ -1670,6 +1704,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/data-sources/{id}/semantic-package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the semantic assets of a data source as a semantic package (requires EDIT) */
+        get: operations["exportSemanticPackage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/data-sources/{id}/schemas": {
         parameters: {
             query?: never;
@@ -2504,6 +2555,311 @@ export interface components {
         AddTableToSubjectRequest: {
             table_id: string;
         };
+        JsonNode: {
+            /** @enum {string} */
+            node_type?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
+            string?: boolean;
+            integral_number?: boolean;
+            missing_node?: boolean;
+            value_node?: boolean;
+            container?: boolean;
+            object?: boolean;
+            pojo?: boolean;
+            floating_point_number?: boolean;
+            short?: boolean;
+            int?: boolean;
+            long?: boolean;
+            double?: boolean;
+            big_decimal?: boolean;
+            big_integer?: boolean;
+            /** @deprecated */
+            textual?: boolean;
+            boolean?: boolean;
+            binary?: boolean;
+            array?: boolean;
+            empty?: boolean;
+            null?: boolean;
+            float?: boolean;
+            number?: boolean;
+            embedded_value?: boolean;
+        };
+        SemanticPackage: {
+            format?: string;
+            /** Format: int32 */
+            version?: number;
+            /** Format: date-time */
+            exported_at?: string;
+            platform_version?: string;
+            data_source?: components["schemas"]["SemanticPackageDataSource"];
+            tables?: components["schemas"]["SemanticPackageTable"][];
+            subjects?: components["schemas"]["SemanticPackageSubject"][];
+            mcp_services?: components["schemas"]["SemanticPackageMcpService"][];
+        };
+        SemanticPackageColumn: {
+            name?: string;
+            description?: string;
+            aliases?: string[];
+            extract_value_enabled?: boolean;
+            values?: components["schemas"]["SemanticPackageColumnValue"][];
+        };
+        SemanticPackageColumnRef: {
+            schema?: string;
+            table?: string;
+            column?: string;
+        };
+        SemanticPackageColumnValue: {
+            value?: string;
+            synonyms?: string[];
+        };
+        SemanticPackageConcept: {
+            code?: string;
+            name?: string;
+            definition?: string;
+            synonyms?: string[];
+            table?: components["schemas"]["SemanticPackageTableRef"];
+            primary_key_column?: string;
+            display_column?: string | null;
+        };
+        SemanticPackageConceptRelation: {
+            from?: string;
+            to?: string;
+            name?: string;
+            definition?: string;
+            /** @enum {string} */
+            cardinality?: "ONE_TO_ONE" | "ONE_TO_MANY" | "MANY_TO_ONE" | "MANY_TO_MANY";
+            relation?: components["schemas"]["SemanticPackageJoin"];
+        };
+        SemanticPackageConnection: {
+            name?: string;
+            description?: string;
+            jdbc_url?: string;
+            username?: string;
+            password?: string;
+        };
+        SemanticPackageCustomTool: {
+            name?: string;
+            title?: string | null;
+            description?: string;
+            /** @enum {string} */
+            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            enabled?: boolean;
+            config?: components["schemas"]["SemanticPackageCustomToolConfig"];
+        };
+        SemanticPackageCustomToolConfig: {
+            sql_template?: string;
+            parameters?: components["schemas"]["ToolParameter"][];
+            /** Format: int32 */
+            timeout?: number;
+            /** Format: int32 */
+            max_rows?: number;
+            read_only?: boolean;
+            idempotent?: boolean;
+            destructive?: boolean;
+        };
+        SemanticPackageDataSource: {
+            name?: string;
+            description?: string;
+            /** @enum {string} */
+            type?: "MYSQL" | "POSTGRESQL" | "MARIADB" | "CLICKHOUSE" | "DORIS" | "UNKNOWN";
+            jdbc_url?: string;
+            username?: string;
+        };
+        SemanticPackageJoin: {
+            fact?: components["schemas"]["SemanticPackageColumnRef"];
+            dimension?: components["schemas"]["SemanticPackageColumnRef"];
+        };
+        SemanticPackageMcpScope: {
+            /** @enum {string} */
+            type?: "DATA_SOURCE" | "SUBJECT";
+            subject?: string | null;
+            /** @enum {string} */
+            access_mode?: "IMPORTED_TABLES" | "SCHEMA_SCOPE";
+            allowed_schemas?: string[];
+        };
+        SemanticPackageMcpService: {
+            code?: string;
+            name?: string;
+            description?: string;
+            /** Format: int32 */
+            call_timeout_seconds?: number;
+            scopes?: components["schemas"]["SemanticPackageMcpScope"][];
+            prebuilt_tools?: components["schemas"]["SemanticPackagePrebuiltTool"][];
+            custom_tools?: components["schemas"]["SemanticPackageCustomTool"][];
+            prompts?: components["schemas"]["SemanticPackagePrompt"][];
+        };
+        SemanticPackageMetric: {
+            code?: string;
+            name?: string;
+            description?: string;
+            aliases?: string[];
+            owner?: string;
+            grain?: string;
+            time_field?: string;
+            time_zone?: string;
+            allowed_dimensions?: string[];
+            dimension_mappings?: components["schemas"]["MetricDimension"][];
+            measure_expression?: string;
+            numerator_expression?: string;
+            denominator_expression?: string;
+            first_pass_dedup?: components["schemas"]["FirstPassDedup"];
+            concept?: string | null;
+            permission_dimension?: string;
+            fact_schema?: string;
+            fact_table_name?: string;
+            sql_template?: string;
+            parameters?: components["schemas"]["MetricParameter"][];
+            /** Format: int32 */
+            timeout?: number;
+            /** Format: int32 */
+            max_rows?: number;
+        };
+        SemanticPackagePrebuiltTool: {
+            /** @enum {string} */
+            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            enabled?: boolean;
+            config?: components["schemas"]["JsonNode"];
+        };
+        SemanticPackagePreviewRequest: {
+            package: components["schemas"]["SemanticPackage"];
+            target: components["schemas"]["SemanticPackageTarget"];
+        };
+        SemanticPackagePrompt: {
+            name?: string;
+            description?: string;
+            enabled?: boolean;
+            content?: string;
+            parameters?: components["schemas"]["PromptParameter"][];
+        };
+        SemanticPackageSubject: {
+            name?: string;
+            description?: string;
+            aliases?: string[];
+            tables?: components["schemas"]["SemanticPackageTableRef"][];
+            terms?: components["schemas"]["SemanticPackageTerm"][];
+            relations?: components["schemas"]["SemanticPackageTableRelation"][];
+            concepts?: components["schemas"]["SemanticPackageConcept"][];
+            concept_relations?: components["schemas"]["SemanticPackageConceptRelation"][];
+            metrics?: components["schemas"]["SemanticPackageMetric"][];
+            validation_cases?: components["schemas"]["SemanticPackageValidationCase"][];
+        };
+        SemanticPackageTable: {
+            schema?: string;
+            name?: string;
+            description?: string;
+            aliases?: string[];
+            time_column?: string;
+            time_window_required?: boolean;
+            /** Format: int32 */
+            max_range_days?: number;
+            sql_blocked?: boolean;
+            columns?: components["schemas"]["SemanticPackageColumn"][];
+        };
+        SemanticPackageTableRef: {
+            schema?: string;
+            name?: string;
+        };
+        SemanticPackageTableRelation: {
+            fact?: components["schemas"]["SemanticPackageColumnRef"];
+            dimension?: components["schemas"]["SemanticPackageColumnRef"];
+            cardinality?: string;
+            owner?: string;
+            description?: string;
+        };
+        SemanticPackageTarget: {
+            /** @enum {string} */
+            mode?: "NEW" | "EXISTING";
+            data_source_id?: string | null;
+            connection?: components["schemas"]["SemanticPackageConnection"] | null;
+        };
+        SemanticPackageTerm: {
+            name?: string;
+            description?: string;
+            aliases?: string[];
+            links?: components["schemas"]["SemanticPackageTermLink"][];
+        };
+        SemanticPackageTermLink: {
+            schema?: string;
+            table?: string;
+            /** @enum {string} */
+            entity_type?: "TABLE" | "FIELD";
+            field_name?: string | null;
+        };
+        SemanticPackageValidationCase: {
+            name?: string;
+            description?: string;
+            metric?: string;
+            baseline_metric?: string | null;
+            question?: string;
+            arguments?: {
+                [key: string]: unknown;
+            };
+            dimensions?: string[];
+            assertion_type?: string;
+            expected_value?: string;
+            absolute_tolerance?: string;
+            relative_tolerance?: string;
+            owner?: string;
+            enabled?: boolean;
+        };
+        ToolParameter: {
+            name?: string;
+            type?: string;
+            required?: boolean;
+            default_value?: string;
+            description?: string;
+        };
+        SemanticPackageCategory: {
+            key?: string;
+            /** Format: int32 */
+            created?: number;
+            /** Format: int32 */
+            updated?: number;
+            /** Format: int32 */
+            unchanged?: number;
+            /** Format: int32 */
+            skipped?: number;
+        };
+        SemanticPackagePreview: {
+            token?: string;
+            target?: components["schemas"]["SemanticPackageTargetSummary"];
+            categories?: components["schemas"]["SemanticPackageCategory"][];
+            skipped?: components["schemas"]["SemanticPackageSkippedItem"][];
+            warnings?: components["schemas"]["SemanticPackageWarning"][];
+        };
+        SemanticPackageSkippedItem: {
+            category?: string;
+            key?: string;
+            reason_code?: string;
+            reason?: string;
+        };
+        SemanticPackageTargetSummary: {
+            /** @enum {string} */
+            mode?: "NEW" | "EXISTING";
+            data_source_id?: string | null;
+            name?: string;
+        };
+        SemanticPackageWarning: {
+            code?: string;
+            message?: string;
+        };
+        SemanticPackageApplyRequest: {
+            package: components["schemas"]["SemanticPackage"];
+            target: components["schemas"]["SemanticPackageTarget"];
+            token: string;
+        };
+        SemanticPackageApplied: {
+            data_source_id?: string;
+            categories?: components["schemas"]["SemanticPackageCategory"][];
+            skipped?: components["schemas"]["SemanticPackageSkippedItem"][];
+            mcp_services?: components["schemas"]["SemanticPackageAppliedService"][];
+        };
+        SemanticPackageAppliedService: {
+            id?: string;
+            code?: string;
+            name?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "PUBLISHED" | "DISABLED";
+        };
         RebuildResult: {
             /** Format: int64 */
             subjects?: number;
@@ -2858,13 +3214,6 @@ export interface components {
         DetectAnnotationsRequest: {
             template: string;
             parameters?: components["schemas"]["ToolParameter"][];
-        };
-        ToolParameter: {
-            name?: string;
-            type?: string;
-            required?: boolean;
-            default_value?: string;
-            description?: string;
         };
         DetectAnnotationsResponse: {
             read_only?: boolean;
@@ -6031,6 +6380,54 @@ export interface operations {
             };
         };
     };
+    previewSemanticPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SemanticPackagePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SemanticPackagePreview"];
+                };
+            };
+        };
+    };
+    applySemanticPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SemanticPackageApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SemanticPackageApplied"];
+                };
+            };
+        };
+    };
     rebuild: {
         parameters: {
             query?: never;
@@ -7746,6 +8143,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["McpServiceAccessVO"];
+                };
+            };
+        };
+    };
+    exportSemanticPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SemanticPackage"];
                 };
             };
         };

@@ -164,3 +164,33 @@ unlinkTermRelation(termId, tableId, fieldName, signal?): IdResponse
 11. **关系删除按 ID**：TermRelation 本身有 `id`，统一使用 `DELETE /v1/terms/{id}/relations/{relationId}` 精确删除单条关系（同时校验 relation 属于该 term）；旧的 `{tableId}/{fieldName}` 复合键路由与 `_` 哨兵已移除（beta 阶段不保留兼容）。POST 关联时 TABLE 级不得传 `field_name`（400 `SM004`），FIELD 级必须传且校验列存在
 12. **索引时间戳**：`SemanticIndexService.save/saveBatch` 在 `createdTime` 为空时先读取既有文档并保留创建时间，仅刷新 `updatedTime`；列结构同步重建 FIELD 文档前先读取旧文档的 `createdTime`，避免把创建时间重置为同步/更新时刻
 
+## 语义包
+
+语义包把一个数据源的全部语义资产导出成一个 JSON 文件，再导入到另一个环境的新数据源或已有数据源。代码在 `semantic/domain/model/SemanticPackage*.java` 和 `semantic/domain/service/SemanticPackage*.java`。
+
+| Method | Path | 说明 |
+|--------|------|------|
+| GET | `/v1/data-sources/{id}/semantic-package` | 下载语义包，需要数据源的 `EDIT` 权限；文件名 `<数据源名>-semantic-<yyyyMMdd>.json` |
+| POST | `/v1/semantic-packages/preview` | 预览导入，`{package, target}`，只读，返回 `token` 和逐类计数 |
+| POST | `/v1/semantic-packages/apply` | 按预览的 `token` 导入，`{package, target, token}`，单个事务 |
+
+**内容**：`format` 固定为 `xiaoai.semantic-package`，`version` 为 1，高于 1 的版本返回 `SM041`，其他 `format` 返回 `SM040`。包里有数据源连接信息（不含密码）、表及列和列值、主题（关联表、术语及关联、表关系、概念、概念关系、指标、验证用例），以及所有范围都落在该数据源或其主题内的 MCP 服务（范围、预置工具、自定义工具、提示词）。所有引用都写成名称而不是 id：表用 `schema` + 表名，列再加列名，概念、指标用代码，主题用名称。不导出：密码、服务密钥、IP 白名单、用户、ACL、行级策略、用户属性、数据授权、审计、会话、快照和版本历史、从数据库同步的外键。
+
+**匹配**：导入按自然键匹配目标中的对象，结果分为新建、更新、不变、跳过，从不删除目标中的对象。更新已有对象时，语义包里为空、而对应服务对空值保留原值的字段（表的最大查询天数、表关系的基数、指标的超时和行数上限、验证用例的问题和断言类型、自定义工具的说明、提示词内容等）保留目标的值，这些差异不算更新。列的取值抽取只会被打开、不会被关闭，因为关闭会删除该列已维护的取值。
+
+| 类别 | 自然键 |
+|------|--------|
+| 表 / 列 / 列值 | `schema` + 表名 / 列名 / 值 |
+| 主题 | 目标数据源内的主题名称 |
+| 术语 / 关联 | 主题内的术语名称 / 表 + 列 |
+| 表关系 | 事实列 + 维度列 |
+| 概念 / 概念关系 | 主题内的代码 / 起点代码 + 终点代码 + 名称 |
+| 指标 / 验证用例 | 主题内的代码 / 主题内的名称 |
+| MCP 服务 | 服务代码；自定义工具和提示词按名称 |
+
+**跳过原因**（`skipped[].reason_code`）：目标库没有这张表或这一列（`TABLE_MISSING_IN_TARGET`、`COLUMN_MISSING_IN_TARGET`），依赖的对象被跳过（`DEPENDS_ON_SKIPPED`），包里或目标中有多个对象匹配同一个键（`AMBIGUOUS_MATCH`），服务代码已被当前用户无权编辑、或范围超出目标数据源的服务占用（`MCP_CODE_TAKEN`），没有修改目标已有对象的权限（`NOT_PERMITTED`）。表或主题被跳过时，它下面的列、列值、术语、指标等子对象随之跳过，不单独计数也不单独列出；其他对象因引用了被跳过的对象而跳过时逐条列出（`DEPENDS_ON_SKIPPED`）。
+
+**MCP 服务**：目标中没有该代码时新建草稿服务，生成新的服务密钥、白名单为空，自定义工具的 `data_source_id` 改为目标数据源；已有该代码且导入者有编辑权限、全部范围都在目标内时，补齐缺少的范围，按名称更新工具和提示词，保留目标的密钥、白名单和调用超时；已有范围的访问方式和可访问 schema 也不改。调用超时对线上调用立即生效，所以只在新建服务时写入；调用超时或已有范围与语义包不同时，预览给出警告 `MCP_CALL_TIMEOUT_KEPT`、`MCP_SCOPE_KEPT`。导入从不发布服务，改动都进草稿（警告 `MCP_SERVICES_STAY_DRAFT`）。
+
+**预览与导入**：预览连接目标数据库（新数据源用未保存的连接）核对表和列，不写任何数据。核对时每个 schema 只查一次列清单（MySQL、MariaDB、Doris 查 `information_schema.COLUMNS`，其他数据库用一次 JDBC 元数据查询），再在内存里按语义包的表筛选，耗时与表的数量基本无关；连上目标后 120 秒内没读完表结构返回 504 `DS023`，与连接超时 `DS013` 区分。导入时重新生成计划，`token` 与预览不一致返回 409 `SM042`；`token` 由语义包、目标（不含密码）和计划算出。所有写入在一个元数据事务里完成，失败时整体回滚：新建的数据源随事务消失，它的连接池在回滚后关闭（已保存的数据源使用相同连接时保留）；表、字段、主题的检索文档在写入时立即落到索引，回滚后删除新建对象的文档、按回滚后的数据重写更新对象的文档，术语、指标和列值的文档只在提交后写入。
+

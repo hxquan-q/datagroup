@@ -31,7 +31,8 @@ public class McpPrebuiltToolConfigMapper {
         return model;
     }
 
-    private static ToolConfig parseConfig(String json, McpToolType type) {
+    /** Reads a stored or imported prebuilt tool config as the config class of its tool type; blank means defaults. */
+    public static ToolConfig parseConfig(String json, McpToolType type) {
         if (json == null || json.isBlank()) {
             return type.getDefaultConfig();
         }

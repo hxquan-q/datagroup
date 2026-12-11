@@ -19,11 +19,23 @@ import com.dati.db.client.DbClientFactory;
 import org.springframework.stereotype.Service;
 
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 @Service
 public class JdbcMetaService {
+
+    private static final Duration DESCRIBE_TIMEOUT = Duration.ofSeconds(120);
 
     private final DataSourceDAO dataSourceDAO;
 
@@ -82,6 +94,48 @@ public class JdbcMetaService {
 
     private static String quoted(String identifier, String quote) {
         return quote + identifier.replace(quote, quote + quote) + quote;
+    }
+
+    /** A table addressed by schema and exact name. */
+    public record TableName(String schema, String name) {
+    }
+
+    /**
+     * Reads the column names of each table over one short-lived connection, so no pool is created for a
+     * connection that may never be saved. Each schema is read with one metadata query, however many tables it
+     * holds. A table that does not exist maps to an empty list. Running out of time after the connection opened
+     * fails with {@link ErrorCode#DS_DESCRIBE_TIMEOUT}; failing to connect surfaces as the {@link SQLException}.
+     */
+    public Map<TableName, List<String>> describeTables(DataSource connection, Collection<TableName> tables)
+            throws SQLException {
+        DbClient dbClient = DbClientFactory.getDbClient(connection.getType());
+        if (dbClient == null) {
+            throw new DatiException(ErrorCode.DS_UNSUPPORTED_TYPE, connection.getType());
+        }
+        JdbcUrl url = JdbcUrl.parse(connection.getJdbcUrl(), connection.getType());
+        Set<String> schemas = tables.stream().map(TableName::schema).collect(Collectors.toCollection(LinkedHashSet::new));
+        AtomicBoolean connected = new AtomicBoolean();
+        Map<String, Map<String, List<String>>> columnsBySchema;
+        try {
+            columnsBySchema = JdbcConnections.withConnection(new JdbcConnector(connection), url, jdbc -> {
+                connected.set(true);
+                Map<String, Map<String, List<String>>> read = new HashMap<>();
+                for (String schema : schemas) {
+                    read.put(schema, dbClient.getColumnNames(jdbc, schema));
+                }
+                return read;
+            }, DESCRIBE_TIMEOUT);
+        } catch (SQLTimeoutException e) {
+            if (connected.get()) {
+                throw new DatiException(ErrorCode.DS_DESCRIBE_TIMEOUT, url.endpoint(), DESCRIBE_TIMEOUT.toSeconds());
+            }
+            throw e;
+        }
+        Map<TableName, List<String>> described = new LinkedHashMap<>();
+        for (TableName table : tables) {
+            described.put(table, columnsBySchema.get(table.schema()).getOrDefault(table.name(), List.of()));
+        }
+        return described;
     }
 
     /**

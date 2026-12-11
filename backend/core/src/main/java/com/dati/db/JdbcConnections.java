@@ -50,7 +50,8 @@ public final class JdbcConnections {
         return withConnection(connector, url, task, PROBE_TIMEOUT);
     }
 
-    static <T> T withConnection(JdbcConnector connector, JdbcUrl url, JdbcTask<T> task, Duration timeout)
+    /** Runs {@code task} on a fresh connection, bounded by {@code timeout}. */
+    public static <T> T withConnection(JdbcConnector connector, JdbcUrl url, JdbcTask<T> task, Duration timeout)
             throws SQLException {
         return runBounded(url.endpoint(), timeout, () -> {
             ensureReachable(url);

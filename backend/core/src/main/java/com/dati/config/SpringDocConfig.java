@@ -1,5 +1,6 @@
 package com.dati.config;
 
+import com.dati.base.PlatformVersion;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Schema;
@@ -22,7 +23,7 @@ public class SpringDocConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("XIAOAI API")
-                        .version("0.14.0"));
+                        .version(PlatformVersion.CURRENT));
     }
 
     @Bean

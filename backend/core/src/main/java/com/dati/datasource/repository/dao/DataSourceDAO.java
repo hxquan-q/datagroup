@@ -13,6 +13,8 @@ import java.util.List;
 
 public interface DataSourceDAO extends JpaRepository<DataSourcePO, String> {
 
+    boolean existsByJdbcUrlAndUserName(String jdbcUrl, String userName);
+
     @Query("""
             SELECT d FROM DataSourcePO d
             WHERE locate(lower(:keyword), lower(d.name)) > 0

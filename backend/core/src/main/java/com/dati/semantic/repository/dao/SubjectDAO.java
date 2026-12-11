@@ -15,6 +15,8 @@ import java.util.List;
 @Repository
 public interface SubjectDAO extends JpaRepository<SubjectPO, String> {
 
+    List<SubjectPO> findByDatasourceId(String datasourceId);
+
     @Query("""
             SELECT s FROM SubjectPO s
             WHERE locate(lower(:keyword), lower(s.id)) = 1

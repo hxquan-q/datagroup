@@ -10,6 +10,7 @@ import com.dati.db.Table;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 
 public interface DbClient {
     DbType getDbType();
@@ -22,6 +23,12 @@ public interface DbClient {
 
     /** 使用已有连接查询列信息，由调用方管理连接生命周期。 */
     List<Column> getColumns(Connection connection, String schema, String table) throws SQLException;
+
+    /**
+     * Column names of every table in {@code schema}, keyed by table name and in column order, read with one
+     * metadata query whatever the number of tables.
+     */
+    Map<String, List<String>> getColumnNames(Connection connection, String schema) throws SQLException;
 
     List<ForeignKey> getImportedKeys(JdbcConnector jdbcConnector, String schema, String table) throws SQLException;
 

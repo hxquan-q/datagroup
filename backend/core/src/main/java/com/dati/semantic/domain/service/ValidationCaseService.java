@@ -55,7 +55,7 @@ import java.util.stream.Collectors;
 @Service
 public class ValidationCaseService {
     private static final String METRIC_VALUE = "METRIC_VALUE";
-    private static final String METRIC_RECONCILIATION = "METRIC_RECONCILIATION";
+    static final String METRIC_RECONCILIATION = "METRIC_RECONCILIATION";
     private final ValidationCaseDAO validationCaseDAO;
     private final SubjectDAO subjectDAO;
     private final MetricDAO metricDAO;
@@ -697,7 +697,7 @@ public class ValidationCaseService {
         tolerance(relativeTolerance, "relative_tolerance");
     }
 
-    private boolean usesTolerance(String assertion) {
+    static boolean usesTolerance(String assertion) {
         return METRIC_VALUE.equals(assertion) || METRIC_RECONCILIATION.equals(assertion);
     }
 
@@ -710,7 +710,7 @@ public class ValidationCaseService {
         return baseline;
     }
 
-    private boolean usesExpectedValue(String assertion) {
+    static boolean usesExpectedValue(String assertion) {
         return METRIC_VALUE.equals(assertion) || "ROW_COUNT".equals(assertion);
     }
 

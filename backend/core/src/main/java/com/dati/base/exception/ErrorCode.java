@@ -38,6 +38,7 @@ public enum ErrorCode {
     DS_PASSWORD_REQUIRED_FOR_TEST("DS020", 400, "The connection details differ from the saved data source. Enter the password to test the new connection."),
     DS_PASSWORD_REQUIRED_FOR_UPDATE("DS021", 400, "The connection details changed. Re-enter the password to save the new connection."),
     DS_SESSION_FAILED("DS022", 400, "The server accepted the TCP connection but the JDBC session failed. Check the proxy, SSL and driver settings."),
+    DS_DESCRIBE_TIMEOUT("DS023", 504, "Connected to {0}, but reading the table structure took longer than {1} seconds. The database or the network to it responds too slowly; try again later."),
 
     // ── Semantic module (SM) ─────────────────────────────
 
@@ -80,6 +81,21 @@ public enum ErrorCode {
     SM_DBT_PREVIEW_STALE("SM037", 409, "The dbt import preview is out of date. Preview again before applying."),
     SM_METRIC_PERMISSION_BINDING_INVALID("SM038", 409,
         "{0}: row-permission dimension {1} needs a fact-table column or one confirmed join that does not duplicate fact rows"),
+    SM_PACKAGE_INVALID("SM039", 400, "Invalid semantic package: {0}"),
+    SM_PACKAGE_FORMAT_UNSUPPORTED("SM040", 400, "The file is not a semantic package (format: {0})"),
+    SM_PACKAGE_VERSION_UNSUPPORTED("SM041", 400, "Semantic package version {0} is newer than this platform supports (up to {1})"),
+    SM_PACKAGE_PREVIEW_STALE("SM042", 409, "The target changed after the semantic package preview. Preview again before applying."),
+    SM_PACKAGE_TABLE_MISSING("SM043", 409, "Table {0} does not exist in the target database"),
+    SM_PACKAGE_COLUMN_MISSING("SM044", 409, "Column {0} does not exist in table {1} of the target"),
+    SM_PACKAGE_DEPENDS_ON_SKIPPED("SM045", 409, "Depends on {0}, which is not imported"),
+    SM_PACKAGE_AMBIGUOUS_MATCH("SM046", 409, "More than one object matches {0} in the package or the target"),
+    SM_PACKAGE_MCP_CODE_TAKEN("SM047", 409, "MCP service code {0} belongs to a service you cannot edit or that uses data outside the target data source"),
+    SM_PACKAGE_NOT_PERMITTED("SM048", 403, "No permission to change {0} in the target"),
+    SM_PACKAGE_CUSTOM_TOOL_SQL_UNCHECKED("SM049", 409, "Custom tool SQL is imported as written and may still reference skipped tables: {0}"),
+    SM_PACKAGE_TYPE_MISMATCH("SM050", 409, "The package was exported from a {0} data source but the target is {1}; review SQL in metrics and tools"),
+    SM_PACKAGE_MCP_DRAFT("SM051", 409, "Imported MCP service changes are saved as drafts; published services keep serving their published version until someone publishes the draft in the target"),
+    SM_PACKAGE_MCP_CALL_TIMEOUT_KEPT("SM052", 409, "MCP service {0} keeps its current call timeout: the timeout applies to live calls at once, so imports never change it. Adjust it in the access control of the service if needed."),
+    SM_PACKAGE_MCP_SCOPE_KEPT("SM053", 409, "MCP service {0} keeps its existing scope {1}: imports never change the access mode or allowed schemas of an existing scope"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

@@ -2,6 +2,8 @@ package com.dati.db.client;
 
 import com.dati.db.Column;
 import java.sql.DriverManager;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -19,6 +21,22 @@ class ExactMetadataTest {
             sql.execute("CREATE TABLE RETAILXDW.ORDER_LINE (WRONG_SCHEMA INT)");
             var columns = new PostgresqlDbClient().getColumns(conn, "RETAIL_DW", "ORDER_LINE");
             assertThat(columns).extracting(Column::name).containsExactly("ID");
+        }
+    }
+
+    @Test
+    void readsTheColumnNamesOfEveryTableInOneLiteralSchema() throws Exception {
+        try (var conn = DriverManager.getConnection("jdbc:h2:mem:schema_column_names");
+             var sql = conn.createStatement()) {
+            sql.execute("CREATE SCHEMA RETAIL_DW");
+            sql.execute("CREATE SCHEMA RETAILXDW");
+            sql.execute("CREATE TABLE RETAIL_DW.ORDER_LINE (ID INT, AMOUNT INT)");
+            sql.execute("CREATE TABLE RETAIL_DW.CUSTOMER (ID INT)");
+            sql.execute("CREATE TABLE RETAILXDW.ORDER_LINE (WRONG_SCHEMA INT)");
+            Map<String, List<String>> expected = Map.of("ORDER_LINE", List.of("ID", "AMOUNT"),
+                "CUSTOMER", List.of("ID"));
+            assertThat(new PostgresqlDbClient().getColumnNames(conn, "RETAIL_DW")).isEqualTo(expected);
+            assertThat(new MysqlDbClient().getColumnNames(conn, "RETAIL_DW")).isEqualTo(expected);
         }
     }
 

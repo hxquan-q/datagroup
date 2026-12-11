@@ -84,7 +84,7 @@ def main():
             rf"\g<1>{new_version}\g<2>",
         )
 
-    # 3. SpringDocConfig.java
+    # 3. PlatformVersion.java (OpenAPI info and semantic package exports)
     update_file(
         ROOT_DIR
         / "backend"
@@ -94,9 +94,9 @@ def main():
         / "java"
         / "com"
         / "dati"
-        / "config"
-        / "SpringDocConfig.java",
-        r'(\.version\(")[^"]+("\))',
+        / "base"
+        / "PlatformVersion.java",
+        r'(CURRENT = ")[^"]+(")',
         rf"\g<1>{new_version}\g<2>",
     )
 
