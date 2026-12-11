@@ -11,7 +11,8 @@
 > 元数据治理走平台管理端 API，不存在"发布前 PUT 启用"步骤；外部客户端勿依赖这三个工具。
 >
 > **请求头约定**：`Accept` 不校验（服务始终返回 JSON，任意 Accept 均可）；非 initialize 请求必须带 `MCP-Protocol-Version: 2025-11-25`；
-> 认证 `Authorization: Bearer <jwt>`。JSON-RPC body 为 camelCase（`method`/`params`/`id`）。
+> 认证 `Authorization: Bearer <服务密钥>`（`mcp_` 开头，有服务 EDIT 权限的用户通过 `GET /v1/mcp-services/{id}/access` 的 `access_key` 取得；
+> 下文"已登录"指管理端操作用的登录态，调用端点一律用服务密钥）。用户 JWT 和用户 API Key（`sk_`）在端点上返回 401。JSON-RPC body 为 camelCase（`method`/`params`/`id`）。
 
 ---
 
@@ -84,11 +85,11 @@
 
 ## TC-END-006 状态语义与传输校验
 **级别：** P0
-**前置：** 已登录
+**前置：** 已登录；各服务的访问密钥（以下请求均带对应服务的密钥）
 
 | 场景 | 操作 | 预期 |
 |---|---|---|
-| 未知 code | POST `/ghost/mcp` | **404**（不区分 DRAFT 与不存在） |
+| 未知 code | POST `/ghost/mcp`（带任意服务的密钥） | **401**（与错误密钥一致，不泄露服务是否存在） |
 | DRAFT 服务 | POST `/<draft-code>/mcp` | **404** |
 | DISABLED 服务 | POST `/<disabled-code>/mcp` | **503** + body 含 `error`（JSON-RPC error 结构） |
 | PUBLISHED 服务 | POST `/<published-code>/mcp` | **200** |
@@ -101,13 +102,17 @@
 
 ---
 
-## TC-END-007 认证
+## TC-END-007 认证（服务密钥）
 **级别：** P0
-**前置：** 无
+**前置：** 两个已发布服务 A、B 及各自的访问密钥；一个用户 JWT 和一个用户 API Key
 
-1. **无 token**：POST `/mcp` 不带 Authorization → **401** + `WWW-Authenticate: Bearer` 头
-2. **无效 token**：`Authorization: Bearer garbage` → **401** + `WWW-Authenticate: Bearer`
-3. 401 响应不泄露服务存在性（body 无 JSON-RPC 信息）
+1. **无凭证**：POST `/<A>/mcp` 不带 Authorization → **401** + `WWW-Authenticate: Bearer` 头，body 为 JSON-RPC error（`error.message`=`Missing or invalid service access key`）
+2. **错误密钥**：`Authorization: Bearer garbage` → **401** + `WWW-Authenticate: Bearer`
+3. **其他服务的密钥**：用 B 的密钥调用 A → **401**
+4. **用户凭证不可用**：用户 JWT、用户 API Key（`sk_`）调用 A → **401**（两者仍可调用 `/v1/**`）
+5. **正确密钥**：A 的密钥调用 A → **200**
+6. **未知 code**：`/ghost/mcp` 带 A 的密钥 → **401**，与错误密钥无法区分
+7. 密钥重置、IP 白名单与调用超时见 TC-END-017
 
 ---
 
@@ -149,7 +154,7 @@
 
 1. 运行验收脚本（自动完成 Inspector CLI + Conformance 全流程，脚本位于 e2e-tester skill）：
    ```bash
-   MCP_CODE=<code> MCP_TOKEN=<jwt> MCP_DS_ID=<种子数据源id> \
+   MCP_CODE=<code> MCP_TOKEN=<服务密钥> MCP_DS_ID=<种子数据源id> \
      .agents/skills/e2e-tester/scripts/mcp-verify.sh
    ```
 2. 脚本输出检查：
@@ -282,3 +287,20 @@
 5. **默认值生效**：`tools/call` params `{name:"default_genre", arguments:{}}` → `result.isError`==false；`structuredContent.executed_sql` == `SELECT * FROM genre WHERE name = ?`；`structuredContent.bindings` == `["Rock"]`；rows 含 `Rock`
 6. **显式参数覆盖默认值**：`tools/call` params `{name:"default_genre", arguments:{"genre_name":"Jazz"}}` → `structuredContent.bindings` == `["Jazz"]`；rows 含 `Jazz`
 7. 删除服务（清理）
+
+---
+
+## TC-END-017 密钥重置、IP 白名单与调用超时
+**级别：** P0
+**前置：** 已发布服务 A；服务编辑者登录态（管理端）；一个只有 VIEW 授权的用户
+
+1. **查看**：编辑者 `GET /v1/mcp-services/{id}/access` → 200，含 `access_key`（`mcp_` + 43 位 base64url）、`access_key_rotated_at`、`access_key_rotated_by`（`id`/`name`/`display_name`）、`ip_allowlist`（数组）、`call_timeout_seconds`、`last_invoked_at`、`last_invoked_ip`；`GET /v1/mcp-services/{id}` **不含** `access_key`
+2. **需要 EDIT**：只有 VIEW 授权的用户调用上述 GET、`POST .../access/key/rotate`、`PUT .../access/policy` → 均 **403** `PM001`
+3. **重置**：`POST /v1/mcp-services/{id}/access/key/rotate` → 返回新 `access_key`；旧密钥调用端点立即 **401**，新密钥 **200**
+4. **IP 白名单**：`PUT /v1/mcp-services/{id}/access/policy`，body `{"ip_allowlist":[" 10.0.0.0/8 ","","192.168.1.7"],"call_timeout_seconds":30}` → 返回 `ip_allowlist`=`["10.0.0.0/8","192.168.1.7"]`
+   - 从不在白名单的地址调用端点 → **403** + JSON-RPC error `Client address is not allowed`
+   - 伪造 `X-Forwarded-For: 10.0.0.1` 不能绕过（白名单比对连接对端地址；反向代理部署需设置 `SERVER_FORWARD_HEADERS_STRATEGY=native`，见 `docs/deployment_zh.md`）
+   - 从白名单内地址调用 → **200**
+5. **校验**：条目 `10.0.0.0/33` 或主机名 → **400** `MS028`；`call_timeout_seconds` 为 0 或 601 → **400** `MS029`；缺 `ip_allowlist` → **400**
+6. **清空**：`{"ip_allowlist":[],"call_timeout_seconds":null}` → 任意地址恢复 **200**
+7. **超时**：`call_timeout_seconds`=1，执行一条耗时超过 1 秒的查询 → `result.isError`=true，错误含 `deadline` 或查询超时信息

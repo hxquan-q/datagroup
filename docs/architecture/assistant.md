@@ -110,7 +110,7 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 
 从接入数据库到组建主题的顺序是：`datasource_create` → `list_remote_tables` 选表 → `tables_import` → `list_tables` 取得导入后的表 ID → `subject_create`（带 `table_ids`）→ `table_update` / `column_update` 补说明 → `relation_create` → `metric_create`，后一步使用系统提示末尾提案结果里的 `created_id`。
 
-把数据交付成 MCP 服务的顺序是：`list_mcp_services` 查重 → `mcp_service_create`（范围取自 `list_subjects` / `list_datasources`）→ 需要时 `mcp_tool_toggle` 开关只读工具 → `inspect_mcp_service` 看 blocker 和改动 → `mcp_publish`。发布后助手告诉用户 `endpoint_path`，调用方用自己在设置页创建的个人 API Key 鉴权；助手不创建密钥。
+把数据交付成 MCP 服务的顺序是：`list_mcp_services` 查重 → `mcp_service_create`（范围取自 `list_subjects` / `list_datasources`）→ 需要时 `mcp_tool_toggle` 开关只读工具 → `inspect_mcp_service` 看 blocker 和改动 → `mcp_publish`。发布后助手告诉用户 `endpoint_path`，调用方用该服务的访问密钥鉴权，密钥在服务详情页查看或重置；助手不读取也不创建密钥。
 
 确认在 `AssistantProposalService.decide` 开启的事务里执行，这个事务锁住提案行；记录失败原因的事务要等它回滚、释放行锁后才开始，所以不会和它互相等待。`datasource_create` 的连接探测在确认事务内进行，最长 10 秒（`JdbcConnections.PROBE_TIMEOUT`），期间提案行保持锁定，重复点击确认只会新建一个数据源。`metadata_sync` 调用的 `syncDataSourceManually` 不加入调用方事务，每张表和同步日志各自提交，与接口和定时同步一致。`mcp_publish` 调用的 `publish()` 加入确认事务：它声明的 `READ_COMMITTED` 在加入已有事务时不生效，确认事务按数据库默认隔离级别运行（PostgreSQL、H2 为读已提交，MySQL 为可重复读）。可重复读下发布照样安全：起草后有人发布或回滚过，`current()` 读到的当前版本已经不同，确认返回 409；确认事务首次读到服务行之后才发生的发布或回滚，由 `publish()` 的加锁读发现 `active_version_id` 变了并返回 `MS_SERVICE_VERSION_CONFLICT`，所以之后从事务快照读到的最大版本号不会过期；服务行锁持有到确认提交，确认在发布之后只更新提案行；快照缓存在 `@TransactionalEventListener` 里失效，等确认提交后才执行。
 

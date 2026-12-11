@@ -98,7 +98,9 @@ AuthInterceptor.preHandle()
 | 未携带 `Authorization`（匿名访问） | 401 | `AUTH009` | `WWW-Authenticate: Bearer` |
 | Token 非法 / 过期 / API Key 校验失败 | 401 | `AUTH002` | `WWW-Authenticate: Bearer` |
 
-响应体固定为 `{"code","message","timestamp"}` 并强制 `application/json`——即使客户端只接受 `text/event-stream`（MCP 客户端常见），也能拿到可解析的错误体，而不是空 body 或 406。
+响应体固定为 `{"code","message","timestamp"}` 并强制 `application/json`——即使客户端只接受 `text/event-stream`，也能拿到可解析的错误体，而不是空 body 或 406。
+
+`AuthInterceptor` 只注册在 `/v1/**`（排除登录和 `/v1/public/**`）。发布的 MCP 端点 `/{code}/mcp` 不经过它，由服务密钥认证，见下文「MCP 服务密钥」。
 
 ### 登录名与密码规则
 
@@ -107,7 +109,7 @@ AuthInterceptor.preHandle()
 
 ### API Key 认证
 
-API Key 用于程序化调用（如 MCP 服务），`sk_` 前缀用于与 JWT 区分。由于 `LocalAuthenticationProvider.canAuthenticate` 会认领任意 `Bearer ` 头（`sk_...` 也不例外），`ApiKeyAuthenticationProvider` 通过 `@Order(Ordered.HIGHEST_PRECEDENCE)` 保证被优先询问，`sk_` 请求不会落到 JWT Provider。
+API Key 用于程序化调用 `/v1/**` 管理接口（发布的 MCP 端点不接受用户 API Key），`sk_` 前缀用于与 JWT 区分。由于 `LocalAuthenticationProvider.canAuthenticate` 会认领任意 `Bearer ` 头（`sk_...` 也不例外），`ApiKeyAuthenticationProvider` 通过 `@Order(Ordered.HIGHEST_PRECEDENCE)` 保证被优先询问，`sk_` 请求不会落到 JWT Provider。
 
 ```
 请求携带 Authorization: Bearer sk_...
@@ -143,6 +145,15 @@ ApiKeyAuthenticationProvider.authenticate(request)
 - 仅注册用户可创建 API Key：游客身份是纯 JWT（`guest-` 前缀，不落 `users` 表），`ApiKeyService.create` 会校验用户存在性并拒绝（403 `AUTH008`），避免生成永远无法认证的死凭证
 - API Key 无登录流程（`login()` 不支持），也不参与 `AuthenticationService` 的 type 路由
 
+### MCP 服务密钥
+
+外部 Agent 调用发布的 MCP 端点 `POST /{code}/mcp` 时，唯一接受的凭证是该服务自己的访问密钥：`Authorization: Bearer mcp_...`。用户 JWT 和用户 API Key（`sk_`）在这里一律返回 401。
+
+- 密钥格式为 `mcp_` 加 32 字节随机数的 base64url（无填充），创建服务时自动生成；有服务 EDIT 权限的用户可在 `/v1/mcp-services/{id}/access` 查看，或通过 `POST .../access/key/rotate` 重置，旧密钥立即失效。
+- 库中 `mcp_service.access_key` 用 `EncryptionUtils`（AES-GCM，`enc:v1:` 前缀）加密保存；比对时解密后用 `MessageDigest.isEqual` 做常量时间比较。
+- 认证在 `McpEndpointService` 中完成，顺序为：按 code 查服务，密钥缺失、不是 `Bearer ` 格式或不匹配都返回 401（带 `WWW-Authenticate: Bearer`，响应体为 JSON-RPC 错误）。code 不存在也返回 401，没有密钥无法探测服务是否存在。之后才判断 DRAFT（404）、DISABLED（503）、IP 白名单（403）和 Origin、`MCP-Protocol-Version`。
+- 请求上下文中不设置用户：工具按服务的数据范围执行。指标的权限维度（用户数据授权）不收窄结果；行策略中的 `_attr.*`、`_user.*` 渲染为 `NULL`，受保护表通常查不到行。审计日志的主体为 `SERVICE_KEY`，主体 ID 为服务 ID；调用日志的 `caller_id`、`caller_name` 为空。
+
 ## 扩展机制
 
 新增一种认证方式（如 OAuth2）只需三步：
@@ -176,7 +187,7 @@ auth:
 | POST | `/v1/auth/login` | 用户登录 | 公开 |
 | GET | `/v1/auth/me` | 获取当前用户信息 | 需 Token |
 | GET | `/v1/users/search` | 用户搜索（授权弹窗选人，返回最小字段） | 需 Token |
-| POST | `/v1/auth/api-keys` | 创建 API Key（明文仅此一次返回） | 需 Token |
+| POST | `/v1/auth/api-keys` | 创建 API Key（明文仅此一次返回；用于 `/v1/**`，不能调用 MCP 端点） | 需 Token |
 | GET | `/v1/auth/api-keys` | 列表（仅掩码） | 需 Token |
 | DELETE | `/v1/auth/api-keys/{id}` | 删除 API Key | 需 Token |
 

@@ -5,7 +5,7 @@ const backendPort = process.argv[2] || 8085;
 const token = process.argv[3];
 
 if (!token) {
-  console.error('Usage: node mcp-conformance-proxy.js <backend-port> <jwt-token>');
+  console.error('Usage: node mcp-conformance-proxy.js <backend-port> <service-access-key>');
   process.exit(1);
 }
 

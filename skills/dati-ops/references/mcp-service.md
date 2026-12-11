@@ -32,6 +32,15 @@ DRAFT ──publish──▶ PUBLISHED ──disable──▶ DISABLED
 - `POST .../rollback` → body `{target_version_number, target_snapshot_id?, release_note?}`。历史有同号版本时仅凭版本号会返回 `409 / MS027`，此时在同一服务的快照列表中选定一条，将其 `id` 传入 `target_snapshot_id`。
 - 回滚内部会做发布;回滚后如需上线,注意当前状态(参考状态机)
 
+## 访问密钥与调用限制
+
+- 每个服务创建时自动生成访问密钥(`mcp_` 开头)。`/{code}/mcp` 只接受 `Authorization: Bearer <访问密钥>`,用户 JWT 和用户 API Key 一律 401
+- 以下接口都要求服务的 EDIT 权限,返回同一结构(`access_key`、`access_key_rotated_at`、`access_key_rotated_by`、`ip_allowlist`、`call_timeout_seconds`、`last_invoked_at`、`last_invoked_ip`):
+  - `GET /v1/mcp-services/{id}/access`:查看密钥与调用限制
+  - `POST /v1/mcp-services/{id}/access/key/rotate`:重置密钥,旧密钥立即失效
+  - `PUT /v1/mcp-services/{id}/access/policy`:body `{ip_allowlist: [...], call_timeout_seconds}` 全量替换;白名单条目为 IPv4/IPv6 地址或 CIDR,空数组表示不限制;超时 1~600 秒,`null` 表示不限制。非法条目 `MS028`,超时越界 `MS029`
+- 密钥调用不带用户身份:数据只受服务数据范围限制,不按个人授权过滤;行级策略里的 `_attr.*`、`_user.*` 按 NULL 计算
+
 ## 工具(Tools)
 
 - 8 种工具类型(7 预置 + 1 自定义 PARAMETERIZED_SQL),用途、config 结构、使用策略见 [tools.md](tools.md)

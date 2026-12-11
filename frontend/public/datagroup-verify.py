@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify one published Datagroup MCP using a local external-client key (stdlib only)."""
+"""Verify one published Datagroup MCP service with its service key (stdlib only)."""
 import argparse
 import http.client
 import json
@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 PROTOCOL = "2025-11-25"
 PUBLISHED = "datagroup/publishedService"
 MAX_BODY = 4 * 1024 * 1024
-KEY_ENV = "DATAGROUP_MCP_API_KEY"
+KEY_ENV_PREFIX = "DATAGROUP_MCP_KEY_"
 SEMANTIC_TOOLS = ("search_semantics", "inspect_metric", "query_metric")
 
 
@@ -38,6 +38,11 @@ def target_for(endpoint, code, version, remote_http=False):
     if url.scheme != "https" and host not in ("localhost", "127.0.0.1", "::1") and not remote_http:
         raise VerificationError("Remote HTTP requires --probe-only or explicit --allow-plaintext-http.")
     return url
+
+
+def key_env(code):
+    """The environment variable that holds the service key, as named in the console."""
+    return KEY_ENV_PREFIX + code.upper().replace("-", "_")
 
 
 def post(url, payload, key=None):
@@ -73,8 +78,10 @@ def post(url, payload, key=None):
 
 def checked_result(status, doc, req_id):
     if status != 200:
-        if status in (401, 403):
-            raise VerificationError("Key rejected or service not visible to this key (HTTP %d)." % status)
+        if status == 401:
+            raise VerificationError("Service key rejected (HTTP 401). Use this service's current key.")
+        if status == 403:
+            raise VerificationError("This host's address is not in the service's IP allowlist (HTTP 403).")
         if status in (404, 503):
             raise VerificationError("Service does not exist, is unpublished, or is disabled (HTTP %d)." % status)
         raise VerificationError("Unexpected service response (HTTP %d)." % status)
@@ -100,9 +107,12 @@ def request(method, params):
 
 def verify(args):
     url = target_for(args.endpoint, args.service, args.version, args.probe_only or args.allow_plaintext_http)
-    key = None if args.probe_only else os.environ.get(KEY_ENV, "")
-    if key is not None and not re.fullmatch(r"sk_[A-Za-z0-9_-]{1,500}", key):
-        raise VerificationError("Set DATAGROUP_MCP_API_KEY to an external Datagroup API key on this machine.")
+    env = args.token_env or key_env(args.service)
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", env):
+        raise VerificationError("Invalid --token-env variable name.")
+    key = None if args.probe_only else os.environ.get(env, "")
+    if key is not None and not re.fullmatch(r"[!-~]{1,1024}", key):
+        raise VerificationError("Set %s to this service's key on this machine." % env)
     if args.probe_only and args.require_tool:
         raise VerificationError("--require-tool needs authenticated discovery.")
     if any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", name) for name in args.require_tool):
@@ -111,11 +121,11 @@ def verify(args):
              "clientInfo": {"name": "datagroup-published-verifier", "version": "1"}}
     status, _ = post(url, request("initialize", hello))
     if status not in (401, 403):
-        raise VerificationError("Expected HTTP 401/403 for an anonymous request; received HTTP %d. Check the endpoint and access policy." % status)
+        raise VerificationError("Expected HTTP 401/403 for a request without a key; received HTTP %d. Check the endpoint." % status)
     if args.probe_only:
         print("REACHABLE: HTTP %d. Credentials are required. Key, snapshot and catalog were not tested." % status)
         return
-    print("1/3 Anonymous access rejected (HTTP %d)." % status)
+    print("1/3 Request without a key rejected (HTTP %d)." % status)
     handshake = request("initialize", hello)
     result = checked_result(*post(url, handshake, key), handshake["id"])
     require_snapshot(result, args.service, args.version)
@@ -125,7 +135,7 @@ def verify(args):
             and isinstance(info.get("name"), str) and info["name"].strip()
             and info.get("version") == "v%d" % args.version and isinstance(caps, dict)):
         raise VerificationError("Handshake protocol or published version does not match.")
-    print("2/3 API key accepted. Published service: %s v%d." % (args.service, args.version))
+    print("2/3 Service key accepted. Published service: %s v%d." % (args.service, args.version))
     status, _ = post(url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, key)
     if status != 202:
         raise VerificationError("Server did not acknowledge initialization.")
@@ -157,8 +167,10 @@ def main():
     parser.add_argument("--service", required=True, help="Published service code")
     parser.add_argument("--version", type=int, required=True, help="Expected published version number")
     parser.add_argument("--require-tool", action="append", default=[], help="Assert a catalog name (repeatable)")
+    parser.add_argument("--token-env", help="Environment variable holding the service key "
+                        "(default: DATAGROUP_MCP_KEY_<SERVICE>, upper-cased, '-' as '_')")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--probe-only", action="store_true", help="Check anonymous reachability without reading or sending a key")
+    mode.add_argument("--probe-only", action="store_true", help="Check reachability without reading or sending a key")
     mode.add_argument("--allow-plaintext-http", action="store_true", help="Allow authenticated discovery over unencrypted HTTP")
     try:
         verify(parser.parse_args())

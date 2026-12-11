@@ -4,6 +4,7 @@ import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
+import com.dati.base.EncryptionUtils;
 import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
 import com.dati.datasource.domain.service.DataSourceService;
@@ -107,7 +108,9 @@ class McpFrozenValidationPublicationTest {
         passWith(auth, draft.caseId(), "60");
         checkReady(auth);
 
-        try (var client = mcp(auth)) {
+        String serviceAuth = "Bearer " + EncryptionUtils.decrypt(jdbc.queryForObject(
+            "select access_key from mcp_service where id = ?", String.class, draft.serviceId()));
+        try (var client = mcp(serviceAuth)) {
             assertThat(client.initialize().meta()).containsEntry(
                 "datagroup/publishedService", Map.of("code", CODE, "version", 1));
             assertThat(query(client)).isEqualTo(3);

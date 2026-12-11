@@ -4,6 +4,7 @@ import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
+import com.dati.base.EncryptionUtils;
 import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpDataScopeType;
@@ -747,9 +748,14 @@ class McpMetricInputRecoveryTest {
             assertThat(serviceJson(http, "GET", route + "/diff", null).path("modified_components").toString())
                 .isEqualTo("[\"INITIAL_RELEASE\"]");
 
-            var unavailable = serviceHttp(http, "POST", "/" + code + "/mcp", Map.of("jsonrpc", "2.0",
-                "id", 1, "method", "initialize", "params", Map.of("protocolVersion", "2025-11-25", "capabilities", Map.of(),
-                    "clientInfo", Map.of("name", "fixture", "version", "1"))));
+            String serviceKey = serviceJson(http, "GET", route + "/access", null).path("access_key").asText();
+            assertThat(serviceKey).isEqualTo(serviceKey(code));
+            var unavailable = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/" + code + "/mcp"))
+                .header("Authorization", "Bearer " + serviceKey).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JsonUtils.toJson(Map.of("jsonrpc", "2.0", "id", 1,
+                    "method", "initialize", "params", Map.of("protocolVersion", "2025-11-25", "capabilities", Map.of(),
+                        "clientInfo", Map.of("name", "fixture", "version", "1")))))).build(),
+                HttpResponse.BodyHandlers.ofString());
             assertThat(unavailable.statusCode()).isEqualTo(404);
 
             var first = serviceJson(http, "POST", route + "/publish", Map.of("release_note", "Initial release"));
@@ -1022,10 +1028,15 @@ class McpMetricInputRecoveryTest {
         return connectMcp(CODE);
     }
 
+    private String serviceKey(String code) {
+        return EncryptionUtils.decrypt(
+            jdbc.queryForObject("select access_key from mcp_service where code = ?", String.class, code));
+    }
+
     private McpSyncClient connectMcp(String code) {
         var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
             .endpoint("/" + code + "/mcp").openConnectionOnStartup(false)
-            .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + apiKey)).build();
+            .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + serviceKey(code))).build();
         return McpClient.sync(transport).initializationTimeout(Duration.ofSeconds(60))
             .requestTimeout(Duration.ofSeconds(60)).build();
     }
@@ -1054,7 +1065,7 @@ class McpMetricInputRecoveryTest {
              var sql = connection.createStatement()) {
             sql.execute("create schema factory");
             sql.execute("create table factory.inspections (id integer primary key, plant_code varchar(12) not null, completed_on date not null, outcome_code varchar(12) not null, review_stage varchar(12) not null)");
-            sql.execute("insert into factory.inspections values (1, 'NORTH', DATE '2026-05-01', 'PASS', 'FINAL'), (2, 'NORTH', DATE '2026-05-07', 'FAIL', 'FINAL'), (3, 'NORTH', DATE '2026-06-01', 'PASS', 'PILOT'), (4, 'SOUTH', DATE '2026-05-07', 'PASS', 'FINAL')");
+            sql.execute("insert into factory.inspections values (1, 'NORTH', DATE '2026-05-01', 'PASS', 'FINAL'), (2, 'NORTH', DATE '2026-05-07', 'FAIL', 'FINAL'), (3, 'NORTH', DATE '2026-06-01', 'PASS', 'PILOT')");
             sql.execute("create user fixture_reader password ''");
             sql.execute("grant select on factory.inspections to fixture_reader");
         }

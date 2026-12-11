@@ -10,7 +10,8 @@ import threading
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "frontend/public/datagroup-verify.py"
-KEY = "sk_test_value_not_a_real_credential"
+KEY = "mcp_test_value_not_a_real_credential"
+KEY_ENV = "DATAGROUP_MCP_KEY_QUALITY"
 
 @contextlib.contextmanager
 def endpoint(case, host="127.0.0.1"):
@@ -80,8 +81,9 @@ def endpoint(case, host="127.0.0.1"):
             server.shutdown()
             thread.join()
 
-def run(url, *extra, key=KEY):
-    env = {**os.environ, "DATAGROUP_MCP_API_KEY": key}
+def run(url, *extra, key=KEY, env_name=KEY_ENV):
+    env = {name: value for name, value in os.environ.items() if not name.startswith("DATAGROUP_MCP_")}
+    env[env_name] = key
     return subprocess.run([sys.executable, str(SCRIPT), "--endpoint", url, "--service", "quality",
                            "--version", "3", *extra], env=env, capture_output=True, text=True, timeout=10)
 
@@ -152,10 +154,27 @@ class PublishedVerifierTest(unittest.TestCase):
                                                           "notifications/initialized", "tools/list"])
             self.assertNotIn(KEY, result.stdout + result.stderr)
 
+    def test_reads_the_per_service_variable_or_an_explicit_one(self):
+        with endpoint("ok") as (url, calls):
+            self.assertNotEqual(run(url, env_name="DATAGROUP_MCP_API_KEY").returncode, 0)
+            self.assertEqual(calls, [])
+            result = run(url, "--token-env", "QUALITY_KEY", env_name="QUALITY_KEY")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(all(c[1] == "Bearer " + KEY for c in calls[1:]))
+            result = run(url, "--token-env", "BAD-NAME", env_name="QUALITY_KEY")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("--token-env", result.stderr)
+
+    def test_names_the_variable_after_the_service_code(self):
+        with endpoint("ok") as (url, _):
+            result = run(url, key="")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(KEY_ENV, result.stderr)
+
     def test_invalid_targets_and_credentials_never_connect(self):
         with endpoint("ok") as (url, calls):
             cases = [(url + "?key=" + KEY, KEY), (url.replace("quality", "other"), KEY),
-                     (url.replace("/gateway/", "/../"), KEY), (url, "console_jwt"),
+                     (url.replace("/gateway/", "/../"), KEY), (url, "two words"),
                      (url, ""), (url.replace("127.0.0.1", "example.com"), KEY)]
             for target, key in cases:
                 with self.subTest(target=target[:22]):

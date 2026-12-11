@@ -81,6 +81,7 @@ openapi.json 是自动生成物,可能滞后于代码;与后端实际行为不�
 | 数据范围 | `GET/PUT /v1/mcp-services/{id}/data-scope` |
 | 发布/启停 | `POST .../publish` · `POST .../enable` · `POST .../disable` |
 | 版本管理 | `GET .../diff` · `GET .../snapshots` · `POST .../rollback` |
+| 访问密钥与调用限制 | `GET .../access` · `POST .../access/key/rotate` · `PUT .../access/policy` |
 | 工具 | `GET/POST .../tools` · `PUT/DELETE .../tools/{toolId}` · `POST .../tools/{toolId}/test` · `POST .../tools/detect-annotations` |
 | prompt | `GET/POST .../prompts` · `PUT/DELETE .../prompts/{promptId}` |
 | 模板 | `POST /v1/template/preview` · `POST /v1/template/extract` |
@@ -125,6 +126,7 @@ openapi.json 是自动生成物,可能滞后于代码;与后端实际行为不�
 4. POST .../enable                       恢复上线
 5. GET  .../diff                          ⚠ 发布前使用,对比草稿与线上差异
 6. GET  .../snapshots → POST .../rollback 回滚到指定版本（同号时同时传 target_snapshot_id）
+7. GET  .../access                        取服务密钥(access_key),交给调用方配置 MCP 客户端
 ```
 
 ## 常见错误
@@ -138,3 +140,4 @@ openapi.json 是自动生成物,可能滞后于代码;与后端实际行为不�
 | 误读 `batchAddTables` 响应 | 返回的 id 是**添加的表数量**,不是表 id |
 | 数据范围未配就发布 | `MS_SERVICE_DATA_SCOPE_EMPTY` |
 | 误认为 DISABLED 下发布=上线 | 发布≠上线,DISABLED 状态发布后仍为 DISABLED |
+| 用 `XIAOAI_API_KEY` 调 `/{code}/mcp` | 401;MCP 端点只认该服务的访问密钥(`GET .../access` 的 `access_key`) |

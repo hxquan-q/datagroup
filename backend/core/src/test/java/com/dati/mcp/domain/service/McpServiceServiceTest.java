@@ -156,6 +156,21 @@ class McpServiceServiceTest {
     }
 
     @Test
+    @DisplayName("Create MCP service - issues an encrypted access key on behalf of the creator")
+    void createMcpService_issuesAccessKey() {
+        ArgumentCaptor<McpServicePO> saved = ArgumentCaptor.forClass(McpServicePO.class);
+        when(mcpServiceDAO.save(saved.capture())).thenReturn(testServicePO);
+
+        mcpServiceService.createMcpService(testService, List.of(TestFixtures.createTestDataScope()));
+
+        McpServicePO po = saved.getValue();
+        assertThat(po.getAccessKey()).startsWith("enc:v1:");
+        assertThat(com.dati.base.EncryptionUtils.decrypt(po.getAccessKey())).matches("mcp_[A-Za-z0-9_-]{43}");
+        assertThat(po.getAccessKeyRotatedBy()).isEqualTo(testService.getCreatedBy());
+        assertThat(po.getAccessKeyRotatedAt()).isNotNull();
+    }
+
+    @Test
     @DisplayName("Create MCP service - persists data scopes with service id")
     void createMcpService_withScopes_persistsScopes() {
         // given

@@ -26,6 +26,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -274,6 +275,19 @@ class RowPolicyEnforcerTest {
 
         assertThat(enforce("SELECT id FROM orders", "public", 0))
                 .contains("tenant_id = NULL");
+    }
+
+    @Test
+    @DisplayName("a service-key call has no user, so user attributes and variables render as NULL")
+    void serviceKeyCallFiltersEveryRow() {
+        RequestContext.clear();
+        when(rowPolicyService.findEnabled("ds-1"))
+                .thenReturn(List.of(policy("public", "orders", "tenant_id = _attr.org OR owner = _user.name")));
+
+        String rewritten = enforce("SELECT id FROM orders", "public", 0);
+
+        assertThat(rewritten).contains("tenant_id = NULL", "owner = NULL");
+        verifyNoInteractions(userAttributeService, permissionService);
     }
 
     @Test

@@ -16,7 +16,8 @@ users:
 # ---- API Key 测试（TC-AK-*）----
 api_keys:
   # 固定验收 key（TC-AK-009）：永久不过期，明文保存在 /tmp/dati_apikey.txt
-  # 供 mcp-verify.sh 以 MCP_TOKEN=<sk_...> 复用；key 绑定 users.qa_user
+  # 供脚本调用 /v1/** 管理接口复用；key 绑定 users.qa_user。
+  # MCP 端点不接受用户 API Key，mcp-verify.sh 的 MCP_TOKEN 用服务访问密钥
   mcp_verify:
     name: "e2e-mcp-verify"
     owner: "qa_user"

@@ -1,9 +1,9 @@
 package com.dati.mcp;
 
 import com.dati.auth.authentication.User;
-import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
+import com.dati.base.EncryptionUtils;
 import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpDataScopeType;
@@ -47,29 +47,33 @@ class PublishedMcpAgentWorkflowTest {
     @Value("${local.server.port}") private int port;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private UserRepository users;
-    @Autowired private ApiKeyService keys;
     @Autowired private McpServiceService services;
     @Autowired private McpServicePublishService publisher;
     @Autowired private MetricService metrics;
 
+    /**
+     * The service key carries no user, so the metric's per-user permission dimension does not narrow the result:
+     * the caller sees the service's whole data scope, including the plant the owner holds no grant for.
+     */
     @Test
-    void sdkDiscoversPublishedSemanticsAndQueriesOnlyTheReadersGrantedRows() throws Exception {
+    void sdkDiscoversPublishedSemanticsAndQueriesTheServiceScopeWithItsKey() throws Exception {
         var actor = new User();
         actor.setName("agent-quality-owner");
         actor.setDisplayName("Local quality fixture");
         actor.setId(users.save(UserMapper.toUserPO(actor, "unused")).getId());
-        String apiKey = keys.create(actor.getId(), "loopback MCP SDK", null).plaintext();
         prepareMetadata(actor.getId());
         prepareReadOnlySource();
 
         var expectedMeta = Map.of("code", CODE, "version", 1);
+        publishFixture(actor);
+        String serviceKey = EncryptionUtils.decrypt(
+            jdbc.queryForObject("select access_key from mcp_service where code = ?", String.class, CODE));
         var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
             .endpoint("/" + CODE + "/mcp")
             .openConnectionOnStartup(false)
-            .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + apiKey))
+            .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + serviceKey))
             .connectTimeout(Duration.ofSeconds(5))
             .build();
-        publishFixture(actor);
         try (var client = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(10)).build()) {
             var init = client.initialize();
             assertThat(init.serverInfo().name()).isEqualTo("Published inspection metrics");
@@ -96,7 +100,7 @@ class PublishedMcpAgentWorkflowTest {
             var select = JsonUtils.parseJson(JsonUtils.toJson(queried.structuredContent()))
                 .path("execution").path("results").path(0);
             assertThat(select.path("success").asBoolean()).isTrue();
-            assertThat(select.path("rows").path(0).path(0).asInt()).isEqualTo(3);
+            assertThat(select.path("rows").path(0).path(0).asInt()).isEqualTo(4);
 
             var missing = client.callTool(new McpSchema.CallToolRequest("query_metric", Map.of("metric", "inspection_coun")));
             assertThat(missing.isError()).isTrue();

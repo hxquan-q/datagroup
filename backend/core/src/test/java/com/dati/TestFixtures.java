@@ -1,5 +1,6 @@
 package com.dati;
 
+import com.dati.base.EncryptionUtils;
 import com.dati.common.JsonUtils;
 import com.dati.datasource.domain.model.ColumnInfo;
 import com.dati.datasource.domain.model.DataSource;
@@ -132,6 +133,7 @@ public class TestFixtures {
 
     public static final String TEST_MCP_SERVICE_ID = "mcp-svc-001";
     public static final String TEST_MCP_SERVICE_CODE = "test-mcp-service";
+    public static final String TEST_MCP_SERVICE_KEY = "mcp_testServiceKey0000000000000000000000000000";
     public static final String TEST_MCP_CUSTOM_TOOL_ID = "mcp-ct-001";
     public static final String TEST_MCP_PROMPT_ID = "mcp-pt-001";
 
@@ -156,6 +158,9 @@ public class TestFixtures {
         po.setName("Test MCP Service");
         po.setDescription("Test MCP service for unit tests");
         po.setStatus(McpServiceStatus.DRAFT);
+        po.setAccessKey(EncryptionUtils.encrypt(TEST_MCP_SERVICE_KEY));
+        po.setAccessKeyRotatedAt(Instant.now());
+        po.setAccessKeyRotatedBy(TEST_USER_ID);
         po.setCreatedBy(TEST_USER_ID);
         po.setCreatedAt(Instant.now());
         po.setUpdatedBy(TEST_USER_ID);

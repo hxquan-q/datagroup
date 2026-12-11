@@ -36,6 +36,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /**
  * JSON-RPC method dispatch for the MCP endpoint. Stateless: every request is
@@ -83,7 +84,8 @@ public class McpProtocolHandler {
                 case McpSchema.METHOD_INITIALIZE -> handleInitialize(service, content, request);
                 case McpSchema.METHOD_PING -> McpSchema.JSONRPCResponse.result(request.id(), Map.of());
                 case McpSchema.METHOD_TOOLS_LIST -> handleToolsList(service, content, request);
-                case McpSchema.METHOD_TOOLS_CALL -> handleToolsCall(service.getId(), service.getActiveVersionNumber(), content, request);
+                case McpSchema.METHOD_TOOLS_CALL -> handleToolsCall(service.getId(), service.getActiveVersionNumber(),
+                    content, request, service.getCallTimeoutSeconds());
                 case McpSchema.METHOD_PROMPT_LIST -> handlePromptsList(content, request);
                 case McpSchema.METHOD_PROMPT_GET -> handlePromptsGet(content, request);
                 default -> McpSchema.JSONRPCResponse.error(request.id(), methodNotImplemented(request.method()));
@@ -151,12 +153,12 @@ public class McpProtocolHandler {
     private McpSchema.JSONRPCResponse handleToolsCall(String serviceId,
                                                       Integer versionNumber,
                                                       McpServiceSnapshot.SnapshotContent content,
-                                                      McpSchema.JSONRPCRequest request) {
+                                                      McpSchema.JSONRPCRequest request, Integer callTimeoutSeconds) {
         var subjects = SnapshotCacheScope.subjects(content);
         try (var call = audit.begin(serviceId, versionNumber, "MCP_HTTP",
                 subjects.size() == 1 ? subjects.iterator().next() : null, null)) {
             try {
-                return executeToolCall(serviceId, versionNumber, content, request, call);
+                return executeToolCall(serviceId, versionNumber, content, request, callTimeoutSeconds, call);
             } catch (RuntimeException e) {
                 call.failure(e);
                 throw e;
@@ -165,7 +167,8 @@ public class McpProtocolHandler {
     }
 
     private McpSchema.JSONRPCResponse executeToolCall(String serviceId, Integer versionNumber,
-            McpServiceSnapshot.SnapshotContent content, McpSchema.JSONRPCRequest request, McpAuditTrail.Call call) {
+            McpServiceSnapshot.SnapshotContent content, McpSchema.JSONRPCRequest request, Integer callTimeoutSeconds,
+            McpAuditTrail.Call call) {
         McpSchema.CallToolRequest callReq = parseParams(request, McpSchema.CallToolRequest.class);
         String name = callReq == null ? null : callReq.name();
         call.tool(name);
@@ -218,12 +221,21 @@ public class McpProtocolHandler {
             permissionScope, SnapshotCacheScope.subjects(content),
             source == null ? SnapshotCacheScope.datasources(content) : Set.of(source));
         ToolTestData data = resultCache.getOrExecute(scope, tool.toolType(), name, arguments,
-            metricZone, () -> dispatcher.execute(serviceId, content, tool, arguments, null, ignored -> true));
+            metricZone, () -> dispatcher.execute(serviceId, content, tool, arguments, deadline(callTimeoutSeconds),
+                ignored -> true));
         call.success(data);
         if (tool.toolType() == McpToolType.EXECUTE_SQL || tool.toolType() == McpToolType.EXECUTE_QUERY_BATCH) {
             data = withRequestedSql(data, arguments);
         }
         return McpSchema.JSONRPCResponse.result(request.id(), toolResultConverter.toResult(data));
+    }
+
+    /**
+     * The {@link System#nanoTime()} by which one execution must finish, taken when that execution starts so a
+     * background cache refresh gets the full budget; null when the service sets no call timeout.
+     */
+    private static Long deadline(Integer callTimeoutSeconds) {
+        return callTimeoutSeconds == null ? null : System.nanoTime() + TimeUnit.SECONDS.toNanos(callTimeoutSeconds);
     }
 
     private ToolTestData withRequestedSql(ToolTestData data, Map<String, Object> arguments) {

@@ -76,6 +76,7 @@ public class McpServiceService {
         validateNewService(service, scopes);
         service.setStatus(McpServiceStatus.DRAFT);
         McpServicePO po = McpServiceMapper.toPO(service);
+        McpAccessKey.issue(po, service.getCreatedBy());
         po = mcpServiceDAO.save(po);
         final String serviceId = po.getId();
         List<McpServiceDataScopePO> scopePos = scopes.stream().map(scope -> {

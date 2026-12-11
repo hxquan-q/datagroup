@@ -30,7 +30,7 @@
 
 - 异常统一走 `DatiException` + `ErrorCode` 枚举（前缀：`CM` 通用、`DS` 数据源、`SM` 语义、`MS` MCP、`AUTH` 认证、`PM` 权限）；错误消息按请求 `Accept-Language` 本地化，缺省回退英文。
 - JSON 命名策略（dev）：`SNAKE_CASE`，前端 API 层适配。
-- MCP Endpoint：`POST /{code}/mcp`（Streamable HTTP JSON-RPC，2025-11-25 协议），详见 [mcp-service-management.md](mcp-service-management.md) 2.2 节。
+- MCP Endpoint：`POST /{code}/mcp`（Streamable HTTP JSON-RPC，2025-11-25 协议），只接受该服务自己的访问密钥（`Authorization: Bearer mcp_...`），用户 JWT 和用户 API Key 不能调用，详见 [mcp-service-management.md](mcp-service-management.md) 2.2 节。
 - 快照治理边界：体验对话（`/chat`）与外部 MCP 客户端统一基于已发布的不可变语义快照运行，不直接消费草稿或执行不受控原始 SQL。
 
 ## 本地开发

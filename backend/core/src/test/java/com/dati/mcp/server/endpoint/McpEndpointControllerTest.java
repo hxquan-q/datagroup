@@ -3,13 +3,13 @@ package com.dati.mcp.server.endpoint;
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.AuthenticationService;
+import com.dati.base.EncryptionUtils;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.domain.service.McpUsageCollector;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
 import com.dati.mcp.repository.po.McpServicePO;
-import com.dati.permission.domain.service.PermissionService;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,22 +26,25 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -52,6 +55,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = "dati.mcp.allowed-origins=https://trusted.example.com")
 @DisplayName("McpEndpointController integration tests")
 class McpEndpointControllerTest {
+
+    private static final String TOOLS_LIST = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}";
+    private static final String SERVICE_AUTH = "Bearer " + TestFixtures.TEST_MCP_SERVICE_KEY;
 
     @Autowired
     private MockMvc mockMvc;
@@ -71,9 +77,6 @@ class McpEndpointControllerTest {
     private McpProtocolHandler protocolHandler;
 
     @MockitoBean
-    private PermissionService permissionService;
-
-    @MockitoBean
     private McpUsageCollector usageCollector;
 
     private McpServicePO service;
@@ -87,22 +90,34 @@ class McpEndpointControllerTest {
         activeSnapshotCache.onSnapshotPublished(new com.dati.mcp.domain.service.SnapshotPublishedEvent(
             service.getId(), service.getActiveVersionId(), 1, java.util.Set.of()));
         when(mcpServiceDAO.findByCode("test-mcp-service")).thenReturn(Optional.of(service));
-        when(authenticationService.authenticate(any())).thenReturn(Optional.of(new User()));
-        when(permissionService.can(any(), any(), any(), any(), any(), any())).thenReturn(true);
         when(snapshotDAO.findById("snapshot-001"))
             .thenReturn(Optional.of(TestFixtures.createTestSnapshotPO()));
+        when(protocolHandler.handle(any(), any(), any())).thenReturn(
+            McpSchema.JSONRPCResponse.result(1, java.util.Map.of("tools", java.util.List.of())));
+    }
+
+    private static MockHttpServletRequestBuilder toolsList(String code) {
+        return post("/" + code + "/mcp")
+            .header("MCP-Protocol-Version", "2025-11-25")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(TOOLS_LIST);
+    }
+
+    private static MockHttpServletRequestBuilder from(MockHttpServletRequestBuilder request, String remoteAddress) {
+        return request.with(servletRequest -> {
+            servletRequest.setRemoteAddr(remoteAddress);
+            return servletRequest;
+        });
     }
 
     @Test
     @DisplayName("POST /{code}/mcp responds to tools/list with snapshot tools")
     void toolsList() throws Exception {
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/list", 1, java.util.Map.of());
-        when(protocolHandler.handle(any(), any(), any())).thenReturn(
-            McpSchema.JSONRPCResponse.result(1, java.util.Map.of("tools", java.util.List.of())));
         mockMvc.perform(post("/test-mcp-service/mcp")
                 .header("MCP-Protocol-Version", "2025-11-25")
                 .header("Accept", "application/json, text/event-stream")
-                .header("Authorization", "Bearer abc")
+                .header("Authorization", SERVICE_AUTH)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(McpJsonDefaults.getMapper().writeValueAsString(req)))
             .andExpect(status().isOk())
@@ -110,44 +125,100 @@ class McpEndpointControllerTest {
     }
 
     @Test
-    @DisplayName("Reuses an active snapshot while checking permissions on every request")
+    @DisplayName("the Bearer scheme name is matched case-insensitively")
+    void bearerSchemeIgnoresCase() throws Exception {
+        mockMvc.perform(toolsList("test-mcp-service")
+                .header("Authorization", "bearer " + TestFixtures.TEST_MCP_SERVICE_KEY))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Reuses an active snapshot across requests")
     void reusesActiveSnapshot() throws Exception {
-        when(protocolHandler.handle(any(), any(), any())).thenReturn(McpSchema.JSONRPCResponse.result(1, java.util.Map.of()));
-        var request = post("/test-mcp-service/mcp")
-            .header("MCP-Protocol-Version", "2025-11-25")
-            .header("Authorization", "Bearer abc")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
+        var request = toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH);
 
         mockMvc.perform(request).andExpect(status().isOk());
         mockMvc.perform(request).andExpect(status().isOk());
         verify(snapshotDAO).findById("snapshot-001");
-
-        when(permissionService.can(any(), any(), any(), any(), any(), any())).thenReturn(false);
-        mockMvc.perform(request).andExpect(status().isForbidden());
-        verify(permissionService, times(3)).can(any(), any(), any(), any(), any(), any());
         verify(protocolHandler, times(2)).handle(any(), any(), any());
     }
 
     @Test
-    @DisplayName("unknown code returns 404")
-    void unknownCode() throws Exception {
-        when(mcpServiceDAO.findByCode("ghost")).thenReturn(Optional.empty());
-        mockMvc.perform(post("/ghost/mcp")
-                .header("Accept", "application/json, text/event-stream")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
-            .andExpect(status().isNotFound());
+    @DisplayName("missing Authorization returns 401 with a Bearer challenge and JSON-RPC error body")
+    void missingKey() throws Exception {
+        mockMvc.perform(toolsList("test-mcp-service"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", "Bearer"))
+            .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.id").value(1))
+            .andExpect(jsonPath("$.error.message").isString());
+        verify(protocolHandler, never()).handle(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Bearer mcp_wrong", "Basic " + TestFixtures.TEST_MCP_SERVICE_KEY,
+        TestFixtures.TEST_MCP_SERVICE_KEY, "Bearer "})
+    @DisplayName("a wrong key or a non-Bearer header returns 401")
+    void wrongKey(String authorization) throws Exception {
+        mockMvc.perform(toolsList("test-mcp-service").header("Authorization", authorization))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", "Bearer"));
+        verify(protocolHandler, never()).handle(any(), any(), any());
     }
 
     @Test
-    @DisplayName("DRAFT service returns 404")
+    @DisplayName("unknown code returns 401 like a wrong key, so codes cannot be probed")
+    void unknownCode() throws Exception {
+        when(mcpServiceDAO.findByCode("ghost")).thenReturn(Optional.empty());
+        mockMvc.perform(toolsList("ghost").header("Authorization", SERVICE_AUTH))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", "Bearer"));
+    }
+
+    @Test
+    @DisplayName("another service's key is rejected")
+    void otherServiceKeyRejected() throws Exception {
+        var other = TestFixtures.createTestMcpServicePO();
+        other.setId("other-service");
+        other.setCode("other-service");
+        other.setAccessKey(EncryptionUtils.encrypt("mcp_otherServiceKey"));
+        when(mcpServiceDAO.findByCode("other-service")).thenReturn(Optional.of(other));
+
+        mockMvc.perform(toolsList("test-mcp-service").header("Authorization", "Bearer mcp_otherServiceKey"))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(toolsList("other-service").header("Authorization", SERVICE_AUTH))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("user credentials are not consulted: a valid user token is rejected")
+    void userCredentialRejected() throws Exception {
+        when(authenticationService.authenticate(any())).thenReturn(Optional.of(new User()));
+        mockMvc.perform(toolsList("test-mcp-service").header("Authorization", "Bearer user.jwt.token"))
+            .andExpect(status().isUnauthorized());
+        verifyNoInteractions(authenticationService);
+    }
+
+    @Test
+    @DisplayName("a service without a stored key accepts no request")
+    void serviceWithoutKey() throws Exception {
+        service.setAccessKey(null);
+        mockMvc.perform(toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("a request without a body and without a key returns 401")
+    void emptyBodyWithoutKey() throws Exception {
+        mockMvc.perform(post("/test-mcp-service/mcp"))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("DRAFT service returns 404 to a valid key")
     void draftService() throws Exception {
         service.setStatus(McpServiceStatus.DRAFT);
-        mockMvc.perform(post("/test-mcp-service/mcp")
-                .header("Accept", "application/json, text/event-stream")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+        mockMvc.perform(toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH))
             .andExpect(status().isNotFound());
     }
 
@@ -155,24 +226,32 @@ class McpEndpointControllerTest {
     @DisplayName("DISABLED service returns 503 with JSON-RPC error body")
     void disabledService() throws Exception {
         service.setStatus(McpServiceStatus.DISABLED);
-        mockMvc.perform(post("/test-mcp-service/mcp")
-                .header("Accept", "application/json, text/event-stream")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+        mockMvc.perform(toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH))
             .andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.error").exists());
     }
 
     @Test
-    @DisplayName("missing or invalid Bearer token returns 401")
-    void unauthorized() throws Exception {
-        when(authenticationService.authenticate(any())).thenReturn(Optional.empty());
-        mockMvc.perform(post("/test-mcp-service/mcp")
-                .header("Accept", "application/json, text/event-stream")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
-            .andExpect(status().isUnauthorized())
-            .andExpect(header().string("WWW-Authenticate", "Bearer"));
+    @DisplayName("IP allowlist admits peers inside a listed address or CIDR block")
+    void allowlistAdmitsListedPeers() throws Exception {
+        service.setIpAllowlist("10.0.0.0/8\n192.168.1.7\n2001:db8::/32");
+        for (String peer : java.util.List.of("10.20.30.40", "192.168.1.7", "2001:db8:0:0:0:0:0:1")) {
+            mockMvc.perform(from(toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH), peer))
+                .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    @DisplayName("IP allowlist rejects other peers with 403, ignoring X-Forwarded-For")
+    void allowlistRejectsOtherPeers() throws Exception {
+        service.setIpAllowlist("10.0.0.0/8\n192.168.1.7");
+        mockMvc.perform(from(toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH), "192.168.1.8"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error.message").value("Client address is not allowed"));
+        mockMvc.perform(from(toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH)
+                .header("X-Forwarded-For", "10.1.1.1"), "172.16.0.1"))
+            .andExpect(status().isForbidden());
+        verify(protocolHandler, never()).handle(any(), any(), any());
     }
 
     @ParameterizedTest
@@ -180,14 +259,9 @@ class McpEndpointControllerTest {
         "text/event-stream", "text/plain", "application/xml", "*/*"})
     @DisplayName("Any Accept is accepted and the response is always application/json")
     void acceptNotValidated(String accept) throws Exception {
-        when(protocolHandler.handle(any(), any(), any())).thenReturn(
-            McpSchema.JSONRPCResponse.result(1, java.util.Map.of("tools", java.util.List.of())));
-        mockMvc.perform(post("/test-mcp-service/mcp")
+        mockMvc.perform(toolsList("test-mcp-service")
                 .header("Accept", accept)
-                .header("MCP-Protocol-Version", "2025-11-25")
-                .header("Authorization", "Bearer abc")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+                .header("Authorization", SERVICE_AUTH))
             .andExpect(status().isOk())
             .andExpect(content().contentType(MediaType.APPLICATION_JSON));
     }
@@ -195,13 +269,7 @@ class McpEndpointControllerTest {
     @Test
     @DisplayName("no Accept header is accepted")
     void noAcceptHeader() throws Exception {
-        when(protocolHandler.handle(any(), any(), any())).thenReturn(
-            McpSchema.JSONRPCResponse.result(1, java.util.Map.of("tools", java.util.List.of())));
-        mockMvc.perform(post("/test-mcp-service/mcp")
-                .header("MCP-Protocol-Version", "2025-11-25")
-                .header("Authorization", "Bearer abc")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+        mockMvc.perform(toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH))
             .andExpect(status().isOk())
             .andExpect(content().contentType(MediaType.APPLICATION_JSON));
     }
@@ -210,12 +278,10 @@ class McpEndpointControllerTest {
     @ValueSource(strings = {"text/event-stream", "application/xml"})
     @DisplayName("error responses also carry application/json regardless of Accept")
     void errorResponsesKeepJsonContentType(String accept) throws Exception {
-        mockMvc.perform(post("/ghost/mcp")
+        service.setStatus(McpServiceStatus.DRAFT);
+        mockMvc.perform(toolsList("test-mcp-service")
                 .header("Accept", accept)
-                .header("MCP-Protocol-Version", "2025-11-25")
-                .header("Authorization", "Bearer abc")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+                .header("Authorization", SERVICE_AUTH))
             .andExpect(status().isNotFound())
             .andExpect(content().contentType(MediaType.APPLICATION_JSON));
     }
@@ -225,65 +291,47 @@ class McpEndpointControllerTest {
     void missingProtocolVersion() throws Exception {
         mockMvc.perform(post("/test-mcp-service/mcp")
                 .header("Accept", "application/json, text/event-stream")
-                .header("Authorization", "Bearer abc")
+                .header("Authorization", SERVICE_AUTH)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+                .content(TOOLS_LIST))
             .andExpect(status().isBadRequest());
     }
 
     @Test
     @DisplayName("non-localhost Origin returns 403 (not whitelisted)")
     void evilOriginRejected() throws Exception {
-        mockMvc.perform(post("/test-mcp-service/mcp")
-                .header("Accept", "application/json, text/event-stream")
-                .header("MCP-Protocol-Version", "2025-11-25")
-                .header("Authorization", "Bearer abc")
-                .header("Origin", "http://evil.example.com")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+        mockMvc.perform(toolsList("test-mcp-service")
+                .header("Authorization", SERVICE_AUTH)
+                .header("Origin", "http://evil.example.com"))
             .andExpect(status().isForbidden());
     }
 
     @Test
     @DisplayName("whitelisted non-loopback Origin is accepted")
     void whitelistedOriginAccepted() throws Exception {
-        when(protocolHandler.handle(any(), any(), any())).thenReturn(
-            McpSchema.JSONRPCResponse.result(1, java.util.Map.of("tools", java.util.List.of())));
-        mockMvc.perform(post("/test-mcp-service/mcp")
-                .header("Accept", "application/json, text/event-stream")
-                .header("MCP-Protocol-Version", "2025-11-25")
-                .header("Authorization", "Bearer abc")
-                .header("Origin", "https://trusted.example.com")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+        mockMvc.perform(toolsList("test-mcp-service")
+                .header("Authorization", SERVICE_AUTH)
+                .header("Origin", "https://trusted.example.com"))
             .andExpect(status().isOk());
     }
 
     @Test
     @DisplayName("localhost Origin header is accepted (DNS rebinding protection)")
     void localhostOriginAccepted() throws Exception {
-        when(protocolHandler.handle(any(), any(), any())).thenReturn(
-            McpSchema.JSONRPCResponse.result(1, java.util.Map.of("tools", java.util.List.of())));
-        mockMvc.perform(post("/test-mcp-service/mcp")
-                .header("Accept", "application/json, text/event-stream")
-                .header("MCP-Protocol-Version", "2025-11-25")
-                .header("Authorization", "Bearer abc")
-                .header("Origin", "http://localhost:8085")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+        mockMvc.perform(toolsList("test-mcp-service")
+                .header("Authorization", SERVICE_AUTH)
+                .header("Origin", "http://localhost:8085"))
             .andExpect(status().isOk());
     }
 
     @Test
     @DisplayName("unparseable body with protocol version returns 400 with JSON-RPC parse error")
     void parseErrorBody() throws Exception {
-        String invalidJsonContent = "not-a-json-{";
         mockMvc.perform(post("/test-mcp-service/mcp")
-                .header("Accept", "application/json, text/event-stream")
                 .header("MCP-Protocol-Version", "2025-11-25")
-                .header("Authorization", "Bearer abc")
+                .header("Authorization", SERVICE_AUTH)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(invalidJsonContent))
+                .content("not-a-json-{"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.error.code").value(-32700))
             .andExpect(jsonPath("$.error.message").isString());
@@ -299,16 +347,8 @@ class McpEndpointControllerTest {
     @Test
     @DisplayName("protocol requests (tools/list) are not recorded as usage")
     void protocolRequestsNotRecorded() throws Exception {
-        when(protocolHandler.handle(any(), any(), any())).thenReturn(
-            McpSchema.JSONRPCResponse.result(1, java.util.Map.of("tools", java.util.List.of())));
-
         clearInvocations(usageCollector);
-        mockMvc.perform(post("/test-mcp-service/mcp")
-                .header("Accept", "application/json, text/event-stream")
-                .header("MCP-Protocol-Version", "2025-11-25")
-                .header("Authorization", "Bearer abc")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+        mockMvc.perform(toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH))
             .andExpect(status().isOk());
 
         verifyNoInteractions(usageCollector);
@@ -321,9 +361,8 @@ class McpEndpointControllerTest {
             McpSchema.JSONRPCResponse.result(1, java.util.Map.of("content", java.util.List.of())));
 
         mockMvc.perform(post("/test-mcp-service/mcp")
-                .header("Accept", "application/json, text/event-stream")
                 .header("MCP-Protocol-Version", "2025-11-25")
-                .header("Authorization", "Bearer abc")
+                .header("Authorization", SERVICE_AUTH)
                 .header("X-Forwarded-For", "192.168.1.100")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_sql\",\"arguments\":{}}}"))
@@ -333,8 +372,8 @@ class McpEndpointControllerTest {
             eq(service.getId()),
             eq("tools/call"),
             eq("execute_sql"),
-            any(),
-            any(),
+            isNull(),
+            isNull(),
             eq("192.168.1.100"),
             eq(true),
             anyLong(),

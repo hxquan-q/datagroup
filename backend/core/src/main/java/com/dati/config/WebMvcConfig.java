@@ -25,7 +25,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(org.springframework.web.servlet.config.annotation.InterceptorRegistry registry) {
         registry.addInterceptor(authInterceptor)
-                .addPathPatterns("/v1/**", "/*/mcp")
+                .addPathPatterns("/v1/**")
                 .excludePathPatterns(AUTH_EXCLUDE_PATHS);
     }
 

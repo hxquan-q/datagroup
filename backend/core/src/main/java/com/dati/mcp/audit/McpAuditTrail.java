@@ -190,8 +190,9 @@ public class McpAuditTrail {
             this.subjectId = subjectId;
             this.name = McpAuditStore.toolName(name);
             var user = RequestContext.getUser();
-            principalType = user == null ? "ANONYMOUS" : user.getApiKeyId() == null ? "USER_JWT" : "API_KEY";
-            principalId = user == null ? null : user.getApiKeyId() == null ? user.getId() : user.getApiKeyId();
+            // Without a user the call came through the published endpoint with the service's access key.
+            principalType = user == null ? "SERVICE_KEY" : user.getApiKeyId() == null ? "USER_JWT" : "API_KEY";
+            principalId = user == null ? serviceId : user.getApiKeyId() == null ? user.getId() : user.getApiKeyId();
         }
 
         public void tool(String name) {

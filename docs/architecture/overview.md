@@ -30,7 +30,7 @@ This directory contains architecture documentation for XIAOAI modules, maintaine
 
 - Exceptions follow `DatiException` + `ErrorCode` enum (prefixes: `CM` Common, `DS` DataSource, `SM` Semantic, `MS` MCP, `AUTH` Auth, `PM` Permission). Messages are resolved from the request `Accept-Language` with English fallback.
 - JSON naming strategy (dev profile): `SNAKE_CASE`, adapted via frontend API layer.
-- MCP Endpoint: `POST /{code}/mcp` (Streamable HTTP JSON-RPC, 2025-11-25 spec). See section 2.2 of [mcp-service-management.md](mcp-service-management.md) for details.
+- MCP Endpoint: `POST /{code}/mcp` (Streamable HTTP JSON-RPC, 2025-11-25 spec), authenticated only by the service's own access key (`Authorization: Bearer mcp_...`); user JWTs and user API keys are rejected there. See section 2.2 of [mcp-service-management.md](mcp-service-management.md) for details.
 - Published Snapshot Governance: both Experience Chat (`/chat`) and external MCP clients execute against published immutable snapshots rather than draft definitions or uncontrolled raw SQL.
 
 ## Local Development

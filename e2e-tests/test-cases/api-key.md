@@ -53,13 +53,13 @@
 
 ---
 
-## TC-AK-006 用 API Key 调用 MCP Endpoint
+## TC-AK-006 用户 API Key 不能调用 MCP Endpoint
 **级别：** P1
 **前置：** 存在已发布 MCP 服务（`test-data.yaml` 无预置，需环境提供）；无已发布服务时跳过
 
 1. 用 API Key 作为 `Authorization: Bearer <sk_...>` 调用 `POST /{code}/mcp`（JSON-RPC initialize）
-2. 预期与 JWT 调用行为一致：已发布服务 200、DRAFT/不存在 404、已停用 503
-3. 与 TC-END-001~011 相同断言，仅凭证不同
+2. 预期 **401** + `WWW-Authenticate: Bearer`：MCP 端点只接受该服务的访问密钥（见 TC-END-007）
+3. 同一 API Key 调用 `GET /v1/auth/me` 仍为 200（用户 API Key 只用于 `/v1/**`）
 
 ---
 
@@ -84,14 +84,14 @@
 
 ---
 
-## TC-AK-009 构造固定 API Key（供 MCP 验收复用）
+## TC-AK-009 构造固定 API Key（供管理接口脚本复用）
 **级别：** P2（工具链）
 **前置：** 已登录
 
 1. 创建永久 API Key：`POST /v1/auth/api-keys`，body `{"name": "e2e-mcp-verify", "expires_in_days": null}`
 2. 若已存在同名 key（幂等约定），跳过创建
-3. 将明文保存到本地文件（如 `/tmp/dati_apikey.txt`），供 `mcp-verify.sh` 以 `MCP_TOKEN=<sk_...>` 复用
-4. API Key 不过期（expires_at=null），替代 JWT 作为长期有效的 MCP 验收凭证
+3. 将明文保存到本地文件（如 `/tmp/dati_apikey.txt`），供脚本调用 `/v1/**` 管理接口时复用
+4. API Key 不过期（expires_at=null），替代 JWT 作为长期有效的管理接口凭证。MCP 验收（`mcp-verify.sh`）的 `MCP_TOKEN` 用服务密钥：`GET /v1/mcp-services/{id}/access` 的 `access_key`
 
 ---
 

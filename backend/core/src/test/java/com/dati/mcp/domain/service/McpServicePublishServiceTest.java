@@ -201,8 +201,6 @@ class McpServicePublishServiceTest {
         when(subjectTableDAO.findTablesBySubjectId(eq(subjectId), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
         when(metricService.getMetricsBySubjectIds(List.of(subjectId))).thenReturn(List.of(metric));
         when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(configured, List.of()));
-        when(permissionService.can(anyString(), anyString(), eq(com.dati.permission.domain.model.ResourceType.MCP_SERVICE),
-            eq(serviceId), eq(Permission.VIEW), anyString())).thenReturn(true);
         when(permissionService.canSubject(subjectId, Permission.VIEW)).thenReturn(true);
         var stored = new HashMap<String, McpServiceSnapshotPO>();
         when(snapshotDAO.findMaxVersionNumberByServiceId(serviceId)).thenAnswer(invocation -> stored.size());
@@ -240,7 +238,7 @@ class McpServicePublishServiceTest {
             new PromptDefinitionConverter(new HandlebarsStyleParser(), new TextRenderer(), new SystemVariableResolver()),
             new ToolResultCache(), permissionService,
             mock(UserDataGrantDAO.class), audit, instructions);
-        var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, permissionService, null, "");
+        var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, null, "");
         var llm = mock(LlmChatClient.class);
         when(llm.configured()).thenReturn(true);
         var factory = mock(PlaygroundLlmClientFactory.class);
@@ -256,9 +254,9 @@ class McpServicePublishServiceTest {
         publisher.publish(serviceId, "First release");
         assertThat(assistant.ontology(serviceId, subjectId::equals)).isEqualTo(graph);
         assertThat(assistant.inspect(serviceId, "fpy").ontology()).isEqualTo(graph);
-        var catalogResponse = (McpSchema.JSONRPCResponse) endpoint.handle(testServicePO.getCode(), """
+        var catalogResponse = (McpSchema.JSONRPCResponse) endpoint.handle(endpointCall("""
             {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_semantics","arguments":{}}}
-            """, null, "2025-11-25", "127.0.0.1").body();
+            """)).body();
         assertThat(catalogResponse.error()).isNull();
         var catalog = (McpSchema.CallToolResult) catalogResponse.result();
         assertThat(JsonUtils.parseJson(JsonUtils.toJson(catalog.structuredContent()))
@@ -275,9 +273,9 @@ class McpServicePublishServiceTest {
         publisher.publish(serviceId, "Second release");
         assertMetricRevision(assistant, endpoint, 2);
         assertPlaygroundMetricRevision(playground, llm, serviceId, 2);
-        var disabledSearch = endpoint.handle(testServicePO.getCode(), """
+        var disabledSearch = endpoint.handle(endpointCall("""
             {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_semantics","arguments":{}}}
-            """, null, "2025-11-25", "127.0.0.1");
+            """));
         assertThat(((McpSchema.JSONRPCResponse) disabledSearch.body()).error().message()).contains("Unknown tool: search_semantics");
         publisher.rollback(serviceId, 1, null, null);
         assertThat(testServicePO.getActiveVersionNumber()).isEqualTo(3);
@@ -327,6 +325,12 @@ class McpServicePublishServiceTest {
         metric.setRevision(version);
     }
 
+    /** A published-endpoint call authenticated with the fixture service's access key. */
+    private McpEndpointService.McpHttpRequest endpointCall(String body) {
+        return new McpEndpointService.McpHttpRequest(testServicePO.getCode(), body,
+            "Bearer " + TestFixtures.TEST_MCP_SERVICE_KEY, null, "2025-11-25", "127.0.0.1", "127.0.0.1");
+    }
+
     private void assertMetricRevision(AssistantGovernedQuery assistant, McpEndpointService endpoint, int expected) {
         String serviceId = testServicePO.getId();
         assertThat(assistant.search(serviceId, "yield", null)).singleElement()
@@ -338,9 +342,9 @@ class McpServicePublishServiceTest {
         assertThat(answer.evidence().revision()).isEqualTo(expected);
         assertThat(answer.evidence().serviceVersion()).isEqualTo(testServicePO.getActiveVersionNumber());
 
-        var rpc = endpoint.handle(testServicePO.getCode(), """
+        var rpc = endpoint.handle(endpointCall("""
             {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"query_metric","arguments":{"metric":"fpy"}}}
-            """, null, "2025-11-25", "127.0.0.1");
+            """));
         assertThat(rpc.status().is2xxSuccessful()).isTrue();
         var response = (McpSchema.JSONRPCResponse) rpc.body();
         assertThat(response.error()).isNull();

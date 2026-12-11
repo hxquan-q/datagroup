@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Optional;
 
 @Repository
 public interface McpInvocationLogDAO extends JpaRepository<McpInvocationLogPO, String>, JpaSpecificationExecutor<McpInvocationLogPO> {
@@ -27,6 +28,8 @@ public interface McpInvocationLogDAO extends JpaRepository<McpInvocationLogPO, S
                                       @Param("toolName") String toolName,
                                       @Param("success") Boolean success,
                                       Pageable pageable);
+
+    Optional<McpInvocationLogPO> findFirstByServiceIdOrderByCreatedAtDesc(String serviceId);
 
     @Modifying
     @Transactional

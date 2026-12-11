@@ -4,6 +4,8 @@ import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
+import com.dati.base.EncryptionUtils;
+import com.dati.mcp.domain.service.McpAccessKey;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Runs the shipped client against the real HTTP route and API-key provider on a synthetic H2 fixture. */
+/** Runs the shipped client against the real HTTP route and service access key on a synthetic H2 fixture. */
 @EnabledIfEnvironmentVariable(named = "DATAGROUP_TEST_PYTHON", matches = ".+")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {"server.address=127.0.0.1", "spring.datasource.url=jdbc:h2:mem:published-verifier;MODE=MySQL;DB_CLOSE_DELAY=-1"})
@@ -31,17 +33,16 @@ class PublishedMcpVerifierTest {
     @Autowired private ApiKeyService keys;
 
     @Test
-    void externalIdentityDiscoversOnlyItsPublishedServiceAndVersion() throws Exception {
+    void serviceKeyDiscoversOnlyItsPublishedServiceAndVersion() throws Exception {
         String owner = user("verifier-owner");
-        String observer = user("verifier-observer");
-        String ownerKey = keys.create(owner, "owner", null).plaintext();
-        String observerKey = keys.create(observer, "observer", null).plaintext();
+        String serviceKey = McpAccessKey.generate();
+        String ownerApiKey = keys.create(owner, "owner", null).plaintext();
         String code = "qa-quality";
         jdbc.update("""
-            insert into mcp_service (id, code, name, status, active_version_id, active_version_number,
+            insert into mcp_service (id, code, name, status, active_version_id, active_version_number, access_key,
                 created_by, created_at, updated_at) values ('qa-service', ?, 'Draft name', 'PUBLISHED',
-                'qa-snapshot', 3, ?, current_timestamp, current_timestamp)
-            """, code, owner);
+                'qa-snapshot', 3, ?, ?, current_timestamp, current_timestamp)
+            """, code, EncryptionUtils.encrypt(serviceKey), owner);
         jdbc.update("""
             insert into mcp_service_snapshot (id, service_id, version_number, snapshot_content, created_at, updated_at)
                 values ('qa-snapshot', 'qa-service', 3, ?, current_timestamp, current_timestamp)
@@ -49,9 +50,9 @@ class PublishedMcpVerifierTest {
             {"service_info":{"id":"qa-service","code":"qa-quality","name":"Released quality"},
              "prebuilt_tools":[{"tool_type":"INSPECT_METRIC","enabled":true,"config":{}}]}
             """);
-        assertVerifier(code, 3, ownerKey, 0, "Semantic tool names present: inspect_metric");
-        assertVerifier(code, 2, ownerKey, 1, "Service or published version differs");
-        assertVerifier(code, 3, observerKey, 1, "HTTP 403");
+        assertVerifier(code, 3, serviceKey, 0, "Semantic tool names present: inspect_metric");
+        assertVerifier(code, 2, serviceKey, 1, "Service or published version differs");
+        assertVerifier(code, 3, ownerApiKey, 1, "HTTP 401");
     }
 
     private String user(String prefix) {
@@ -67,7 +68,7 @@ class PublishedMcpVerifierTest {
         var processBuilder = new ProcessBuilder(System.getenv("DATAGROUP_TEST_PYTHON"), script.toString(),
             "--endpoint", "http://127.0.0.1:" + port + "/" + code + "/mcp", "--service", code,
             "--version", Integer.toString(version), "--require-tool", "inspect_metric");
-        processBuilder.environment().put("DATAGROUP_MCP_API_KEY", key);
+        processBuilder.environment().put("DATAGROUP_MCP_KEY_" + code.toUpperCase().replace('-', '_'), key);
         var process = processBuilder.redirectErrorStream(true).start();
         try {
             assertTrue(process.waitFor(30, TimeUnit.SECONDS), "Verifier timed out");

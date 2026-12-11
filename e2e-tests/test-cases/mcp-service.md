@@ -479,6 +479,7 @@
    - 验证返回 200，`data` 为空数组，`total`=0
 2. **发布服务并触发调用**：
    - 发布服务：`POST /v1/mcp-services/{id}/publish`（Body: `{"release_note": "v1 for stats"}`）→ 返回 200
+   - 取服务密钥：`GET /v1/mcp-services/{id}/access` 的 `access_key`，以下端点调用都带 `Authorization: Bearer <access_key>`
    - 发送成功调用：向 `POST /{code}/mcp` 发送 `tools/call` 请求（Header: `MCP-Protocol-Version: 2025-11-25`，工具名 `execute_sql`，参数 `sql: "SELECT 1"`）
    - 验证返回 200，`result.isError`=false
    - 发送失败调用：向 `POST /{code}/mcp` 发送 `tools/call` 请求调用未配置的未知工具名 `non_existent_tool`

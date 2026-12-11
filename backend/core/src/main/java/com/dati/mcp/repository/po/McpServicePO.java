@@ -13,6 +13,7 @@ import lombok.experimental.FieldNameConstants;
 import org.hibernate.annotations.DynamicUpdate;
 
 import java.io.Serial;
+import java.time.Instant;
 
 @Setter
 @Getter
@@ -37,5 +38,23 @@ public class McpServicePO extends BaseResourcePO {
 
     @Column(name = "active_version_number")
     private Integer activeVersionNumber;
+
+    /** Encrypted key that external callers present as a Bearer token on the published endpoint. */
+    @Column(name = "access_key")
+    private String accessKey;
+
+    @Column(name = "access_key_rotated_at")
+    private Instant accessKeyRotatedAt;
+
+    @Column(name = "access_key_rotated_by", length = 64)
+    private String accessKeyRotatedBy;
+
+    /** Client addresses allowed to call the published endpoint, one IP or CIDR block per line; null allows any. */
+    @Column(name = "ip_allowlist", columnDefinition = "text")
+    private String ipAllowlist;
+
+    /** Upper bound in seconds for one published tool call; null leaves only the per-tool limits. */
+    @Column(name = "call_timeout_seconds")
+    private Integer callTimeoutSeconds;
 
 }

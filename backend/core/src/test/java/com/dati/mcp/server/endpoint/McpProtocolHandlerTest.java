@@ -186,6 +186,43 @@ class McpProtocolHandlerTest {
     }
 
     @Test
+    @DisplayName("tools/call gives the executor a deadline of the service call timeout from execution start")
+    void toolsCallPassesDeadlineToExecutor() {
+        var context = org.mockito.ArgumentCaptor.forClass(com.dati.mcp.domain.service.ToolExecutionContext.class);
+        when(executor.execute(context.capture())).thenReturn(
+            new com.dati.mcp.server.pojo.SqlExecution("SELECT 1",
+                List.of(com.dati.mcp.server.pojo.StatementResult.select(List.of("a"), List.of(List.of(1)), false)), null));
+        McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 4,
+            Map.of("name", "search_tables_and_terms", "arguments", Map.of("keywords", List.of("orders"))));
+        service.setCallTimeoutSeconds(5);
+        long before = System.nanoTime();
+
+        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+        long after = System.nanoTime();
+
+        assertNull(resp.error());
+        long budget = java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        long deadline = context.getValue().deadlineNanos();
+        assertTrue(deadline >= before + budget && deadline <= after + budget);
+    }
+
+    @Test
+    @DisplayName("tools/call sets no deadline when the service has no call timeout")
+    void toolsCallWithoutTimeoutHasNoDeadline() {
+        var context = org.mockito.ArgumentCaptor.forClass(com.dati.mcp.domain.service.ToolExecutionContext.class);
+        when(executor.execute(context.capture())).thenReturn(
+            new com.dati.mcp.server.pojo.SqlExecution("SELECT 1",
+                List.of(com.dati.mcp.server.pojo.StatementResult.select(List.of("a"), List.of(List.of(1)), false)), null));
+        McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 5,
+            Map.of("name", "search_tables_and_terms", "arguments", Map.of("keywords", List.of("orders"))));
+
+        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+
+        assertNull(resp.error());
+        assertNull(context.getValue().deadlineNanos());
+    }
+
+    @Test
     @DisplayName("tools/call with unknown tool returns JSON-RPC error -32602")
     void toolsCallUnknownTool() {
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 5,

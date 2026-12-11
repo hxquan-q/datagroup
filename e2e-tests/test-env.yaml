@@ -49,4 +49,4 @@ mcp:
   code: "mcp-verify-demo"        # 已发布的验收服务代码
   tool_name: "list_genres"       # Inspector tools/call 演示工具
   prompt: "analyze_genre"        # Inspector prompts/get 演示 prompt
-  proxy_port: 18085              # Conformance 代理端口（JWT 注入）
+  proxy_port: 18085              # Conformance 代理端口（注入服务访问密钥）

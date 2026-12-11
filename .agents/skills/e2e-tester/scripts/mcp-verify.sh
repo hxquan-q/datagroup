@@ -1,24 +1,25 @@
 #!/bin/bash
 # MCP endpoint acceptance verification (M3).
 # Verifies the /{code}/mcp endpoint with the official MCP Inspector CLI and
-# the Conformance CLI (2025-11-25), using a local proxy that injects the JWT.
+# the Conformance CLI (2025-11-25), using a local proxy that injects the
+# service access key.
 #
 # Usage:
-#   MCP_TOKEN=<jwt-or-api-key> MCP_DS_ID=<dsId> \
+#   MCP_TOKEN=<service-access-key> MCP_DS_ID=<dsId> \
 #     .agents/skills/e2e-tester/scripts/mcp-verify.sh
 #
 # Target service code, tool/prompt names and proxy port are read from
 # e2e-tests/test-env.yaml (mcp.*), overridable via MCP_CODE/MCP_TOOL_NAME/
 # MCP_PROMPT/MCP_PROXY_PORT env vars.
 #
-# MCP_TOKEN accepts either a JWT (via login) or a user API key (sk_..., see
-# e2e-tests/test-cases/api-key.md TC-AK-009); API keys never expire and are the
-# recommended credential for repeated acceptance runs.
+# MCP_TOKEN is the access key of the service under test (mcp_..., the
+# access_key field of GET /v1/mcp-services/{id}/access). The endpoint rejects
+# user JWTs and user API keys with 401.
 #
 # Environment:
 #   MCP_BASE_URL   backend base URL (default test-env.yaml server.base_url)
 #   MCP_CODE       published service code (default test-env.yaml mcp.code)
-#   MCP_TOKEN      JWT or user API key (sk_...) - Authorization: Bearer <token>
+#   MCP_TOKEN      service access key (mcp_...) - Authorization: Bearer <key>
 #   MCP_DS_ID      data source id for execute_sql tool call (optional)
 #   MCP_TOOL_NAME  custom tool name for tools/call demo (optional, default test-env.yaml mcp.tool_name)
 #   MCP_TOOL_ARG   tool argument for tools/call demo (optional, default genre_name=Rock)
@@ -86,7 +87,7 @@ npx -y @modelcontextprotocol/inspector@latest --cli \
 # ── 2. Conformance (protocol compliance, 2025-11-25) ────────────────────────
 echo ""
 echo "==> [4/4] Conformance (2025-11-25) with baseline: ${MCP_BASELINE}"
-# The Conformance CLI cannot send custom headers; proxy injects the JWT.
+# The Conformance CLI cannot send custom headers; proxy injects the access key.
 BACKEND_PORT=$(echo "$MCP_BASE_URL" | sed -E 's|.*:([0-9]+).*|\1|')
 node "$SCRIPT_DIR/mcp-conformance-proxy.js" "$BACKEND_PORT" "$MCP_TOKEN" > /tmp/mcp-conformance-proxy.log 2>&1 &
 PROXY_PID=$!

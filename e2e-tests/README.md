@@ -20,7 +20,7 @@ e2e-tests/
   test-data.yaml      # 公共测试数据（可复用的用户、连接信息等）
   test-cases/         # 测试用例，按模块分文件
     auth.md           # 认证
-    api-key.md        # API Key 管理（TC-AK-001~009，含 MCP 验收固定 key 构造）
+    api-key.md        # API Key 管理（TC-AK-001~009，含管理接口固定 key 构造）
     datasource.md     # 数据源管理
     mcp-service.md    # MCP 服务管理
     mcp-endpoint.md   # MCP 对外 endpoint（/{code}/mcp JSON-RPC）
@@ -109,6 +109,7 @@ Agent 加载 e2e-tester skill → 选择目标模块 → Agent 自主执行并�
 - 大多数 `/v1/**` 接口需要认证（`Authorization: Bearer <token>`）
 - 免认证路径仅限：`/v1/auth/login`、`/v1/public/**`
 - `test-connection` 接口**也需要认证**
+- MCP 端点 `/{code}/mcp` 只接受该服务的访问密钥（`Authorization: Bearer mcp_...`），用户 token 和 API Key 一律 401；密钥由有服务 EDIT 权限的用户从 `GET /v1/mcp-services/{id}/access` 的 `access_key` 取得
 
 ### 服务启动
 - 启动命令必须指定 workingDirectory；多模块结构下需先 install 全部模块（core/扩展模块），再直接从 app pom 启动：

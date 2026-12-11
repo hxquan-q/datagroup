@@ -107,8 +107,8 @@ Warnings: 1
 | `scripts/run-tests.sh` | 一键测试调度器 |
 | `scripts/bug-tracker.sh` | Bug 生命周期管理 |
 | `scripts/helpers.sh` | 公共辅助函数（source 使用） |
-| `scripts/mcp-verify.sh` | MCP endpoint 验收（Inspector CLI + Conformance 2025-11-25），配套 `scripts/mcp-conformance-proxy.js`（JWT 注入代理，Conformance CLI 不支持自定义 header）；目标服务配置从 test-env.yaml `mcp:` 读取，凭据用 test-data.yaml 固定 API Key（TC-AK-009） |
-| `scripts/api-key-verify.sh` | API Key 全生命周期 e2e（TC-AK-001~009，含固定 key 构造供 mcp-verify.sh 复用） |
+| `scripts/mcp-verify.sh` | MCP endpoint 验收（Inspector CLI + Conformance 2025-11-25），配套 `scripts/mcp-conformance-proxy.js`（凭据注入代理，Conformance CLI 不支持自定义 header）；目标服务配置从 test-env.yaml `mcp:` 读取，凭据用该服务的访问密钥（`GET /v1/mcp-services/{id}/access` 的 `access_key`） |
+| `scripts/api-key-verify.sh` | API Key 全生命周期 e2e（TC-AK-001~009，含管理接口固定 key 构造；TC-AK-006 确认用户 API Key 调 MCP endpoint 返回 401） |
 
 所有脚本支持 `--help` 查看详细用法。Agent 直接调用：
 
@@ -119,8 +119,8 @@ scripts/bug-tracker.sh fix BUG-20260724-001
 
 # MCP endpoint 验收（需已发布服务，用例见 e2e-tests/test-cases/mcp-endpoint.md）
 # 服务代码等配置默认从 test-env.yaml 读取，可环境变量覆盖
-# 凭据用 test-data.yaml 固定 API Key（TC-AK-009，永不过期，推荐）
-MCP_TOKEN=<sk_...> MCP_DS_ID=<dsId> scripts/mcp-verify.sh
+# 凭据用该服务的访问密钥（GET /v1/mcp-services/{id}/access 的 access_key）；用户 JWT / API Key 会被 401
+MCP_TOKEN=<mcp_...> MCP_DS_ID=<dsId> scripts/mcp-verify.sh
 ```
 
 ## 常见陷阱

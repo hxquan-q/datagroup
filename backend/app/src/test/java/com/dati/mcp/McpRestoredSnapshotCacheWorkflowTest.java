@@ -4,6 +4,7 @@ import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
+import com.dati.base.EncryptionUtils;
 import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpDataScopeType;
@@ -76,8 +77,10 @@ class McpRestoredSnapshotCacheWorkflowTest {
         assertThat(jdbc.queryForList(
             "select id from mcp_service_snapshot where service_id = ? and version_number = 1",
             String.class, trail.service())).containsExactlyInAnyOrder(trail.first(), trail.target());
+        String serviceAuth = "Bearer " + EncryptionUtils.decrypt(jdbc.queryForObject(
+            "select access_key from mcp_service where id = ?", String.class, trail.service()));
 
-        try (var existing = client(auth)) {
+        try (var existing = client(serviceAuth)) {
             assertThat(existing.initialize().meta()).containsEntry(
                 "datagroup/publishedService", Map.of("code", CODE, "version", 3));
             assertThat(existing.listTools(null).tools()).extracting(McpSchema.Tool::name)
@@ -106,7 +109,7 @@ class McpRestoredSnapshotCacheWorkflowTest {
             assertThat(query(existing)).isEqualTo(60);
             assertThat(cache.stats().get(CACHE_TIER).hitCount()).isGreaterThan(freshHits);
         }
-        try (var next = client(auth)) {
+        try (var next = client(serviceAuth)) {
             assertThat(next.initialize().meta()).containsEntry(
                 "datagroup/publishedService", Map.of("code", CODE, "version", 4));
             assertThat(query(next)).isEqualTo(60);

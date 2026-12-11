@@ -42,6 +42,8 @@ services:
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
       - MCP_ENDPOINT_BASE_URL=${MCP_ENDPOINT_BASE_URL:-}
       - MCP_ALLOWED_ORIGINS=${MCP_ALLOWED_ORIGINS:-}
+      # Behind a reverse proxy set "native" so the MCP IP allowlist sees the real client address.
+      - SERVER_FORWARD_HEADERS_STRATEGY=${SERVER_FORWARD_HEADERS_STRATEGY:-none}
       # Playground LLM (OpenAI-compatible); playground stays disabled until LLM_API_KEY is set.
       - LLM_BASE_URL=${LLM_BASE_URL:-https://api.openai.com/v1}
       - LLM_API_KEY=${LLM_API_KEY:-}

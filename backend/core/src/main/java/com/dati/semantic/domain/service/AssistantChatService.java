@@ -488,7 +488,7 @@ public class AssistantChatService {
               relation_create → metric_create。
             - 发布 MCP 服务按顺序起草：list_mcp_services 查重 → mcp_service_create（范围取自 list_subjects /
               list_datasources）→ 需要时 mcp_tool_toggle 开关只读工具 → inspect_mcp_service 看 blockers 和改动 →
-              mcp_publish。发布后告诉用户 endpoint_path，调用方用自己在设置页创建的个人 API Key 鉴权（你不创建密钥）。
+              mcp_publish。发布后告诉用户 endpoint_path，调用方用该服务的访问密钥鉴权，密钥在服务详情页查看或重置（你不读取也不创建密钥）。
             - 系统提示末尾的 Proposal records 是本会话此前提案的结果；用户已确认新建的对象 ID 在 created_id 中，
               后续步骤必须使用这些 ID。status 为 failed 的提案确认失败，原因在 error 中：先向用户说明原因；提案内容有误就
               改正后重新起草，只是确认卡片上填的密码或密钥有误时，请用户在原卡片上重新填写并确认。回复中不要复述这些记录。

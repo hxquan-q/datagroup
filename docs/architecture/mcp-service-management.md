@@ -23,10 +23,11 @@ MCP Service 管理模块提供 **MCP（Model Context Protocol）服务的生命�
 - **工具测试（Tool Test）**：参数输入 → 安全校验 → 执行 → 结果展示（支持 8 种工具类型、多语句 SQL、部分失败、scope 校验、逐条 METADATA_UPDATE 结果）
 - **发布与版本管理（US-08）**：草稿-快照隔离、发布/发布变更、停用/启用、版本历史与回滚、草稿 vs 线上 diff
 - **删除服务（US-10）**：事务级联删除（快照/数据范围/工具/Prompt），前端与全站删除操作一致（简单确认弹窗）
-- **MCP Endpoint（JSON-RPC over HTTP）**：`POST /{code}/mcp` 协议入口，支持 `initialize` / `ping` / `tools/list` / `tools/call` / `prompts/list` / `prompts/get`；仅读取激活快照（草稿永不暴露）；服务状态语义（未知 code / DRAFT → 404，DISABLED → 503）；Origin DNS-rebinding 防护 + `MCP-Protocol-Version` 校验
+- **MCP Endpoint（JSON-RPC over HTTP）**：`POST /{code}/mcp` 协议入口，支持 `initialize` / `ping` / `tools/list` / `tools/call` / `prompts/list` / `prompts/get`；仅读取激活快照（草稿永不暴露）；服务密钥认证（缺失、错误或未知 code → 401）；服务状态语义（DRAFT → 404，DISABLED → 503）；来源 IP 白名单（→ 403）；Origin DNS-rebinding 防护 + `MCP-Protocol-Version` 校验；服务级单次调用超时
+- **服务访问控制（US-06）**：每个服务一把访问密钥（创建时生成，可重置），外加来源 IP 白名单与单次调用超时，见「服务密钥与调用方限制」
 - **用量统计与调用日志（US-09）**：无锁内存微批收集器（`McpUsageCollector`）纳秒级 CAS 累加与缓冲，双阈值（100 条 / 10s）异步批刷入库；提供最近 15 天用量总览、每日调用趋势、工具调用分布及调用日志明细查询；每日凌晨 03:00 自动清理 15 天过期数据
 
-> **遗留**：Streamable HTTP 的 GET/SSE 流式传输与 session 管理；Token 权限管理（US-06 暂缓，统一在应用层认证）。元数据写入审计（`mcp_metadata_audit_log`）已落地（见 2.2 元数据更新工具）。
+> **遗留**：Streamable HTTP 的 GET/SSE 流式传输与 session 管理。元数据写入审计（`mcp_metadata_audit_log`）已落地（见 2.2 元数据更新工具）。
 
 **设计原则**：
 - **简单优先 / 灵活优先**：提供通用原子能力（元数据检索、SQL 执行、参数化 SQL、Prompt），不做业务假设，由用户按场景组合
@@ -351,8 +352,8 @@ Controller → HTTP 200 + ToolTestResponse JSON
 
 | 类 | 职责 |
 |---|---|
-| `McpEndpointController` | `POST /{code}/mcp` HTTP 适配层：路由、请求体透传、响应状态码映射。不含协议逻辑。认证由全局 `AuthInterceptor` 覆盖（WebMvcConfig 注册 `/*/mcp` 路径） |
-| `McpEndpointService` | 端点编排：① 服务状态语义（未知 code / DRAFT → 404；DISABLED → 503 + JSON-RPC error）② 传输层校验（Origin DNS-rebinding 防护 + `MCP-Protocol-Version`，initialize 豁免）③ 加载激活快照 ④ JSON-RPC 反序列化与分发委托。无状态：不签发 `Mcp-Session-Id` |
+| `McpEndpointController` | `POST /{code}/mcp` HTTP 适配层：路由、取 `Authorization` 头与连接对端地址（`getRemoteAddr()`）、响应状态码映射，401 时加 `WWW-Authenticate: Bearer`。不含协议逻辑。该路径不经过全局 `AuthInterceptor` |
+| `McpEndpointService` | 端点编排：① 服务密钥认证（缺失 / 错误 / 未知 code → 401 + JSON-RPC error）② 服务状态语义（DRAFT → 404；DISABLED → 503 + JSON-RPC error）③ 来源 IP 白名单（→ 403 + JSON-RPC error）④ 传输层校验（Origin DNS-rebinding 防护 + `MCP-Protocol-Version`，initialize 豁免）⑤ 加载激活快照 ⑥ JSON-RPC 反序列化与分发委托，服务设了单次调用超时时把截止时间传给工具执行。无状态：不签发 `Mcp-Session-Id` |
 | `McpProtocolHandler` | JSON-RPC 方法分发：`initialize`（按快照内容声明 capabilities.tools/prompts）、`ping`、`tools/list`、`tools/call`、`prompts/list`、`prompts/get`；未知方法 → `METHOD_NOT_FOUND`。`tools/call` 与测试链路一致，参数经 `ToolParameterBinder` 绑定校验。`ToolExecuteException` → `isError=true` 的 `CallToolResult`（LLM 可自纠正）；其余异常 → `INTERNAL_ERROR` |
 | `ToolDefinitionConverter` | 快照 tool drafts → `McpSchema.Tool`。确定性顺序：预置固定顺序 → 自定义按名称排序。与预置/先前自定义重名的自定义工具跳过（WARN 日志）。预置 inputSchema 由 `McpParameterSchemaGenerator` 从参数 record 生成，定义含 `title` 与 `annotations`（枚举 `annotationsJson` 解析，`ToolAnnotations` builder）；PARAMETERIZED_SQL 从 `ToolParameter` 列表生成（类型映射 String/DateTime→string、Number→number、Boolean→boolean、Array→array；required 列表；default 值） |
 | `PromptDefinitionConverter` | 快照 prompt drafts → `McpSchema.Prompt`（name/description/arguments）；`prompts/get` 复用 `TextRenderer` 渲染（模板引擎），必填参数缺失 → `INVALID_PARAMS` |
@@ -362,13 +363,29 @@ Controller → HTTP 200 + ToolTestResponse JSON
 **关键设计：**
 
 - **版本隔离在协议层落地**：endpoint 只读 `active_version_id` 指向的快照 content，草稿数据永不对外暴露（US-08 遗留任务 #2）
-- **状态语义**：未知 code 与 DRAFT 不可区分 → 404（不泄露服务存在性）；DISABLED → 503 + JSON-RPC error「Service is disabled」（US-08 遗留任务 #3）
+- **状态语义**：未知 code 与错误密钥同样返回 401（没有密钥无法探测服务是否存在）；持有正确密钥时 DRAFT → 404，DISABLED → 503 + JSON-RPC error「Service is disabled」（US-08 遗留任务 #3）
 - **空服务语义**：`initialize` 按快照内容声明 capabilities —— 无启用工具则不声明 `tools`，无启用 Prompt 则不声明 `prompts`（US-08 遗留任务 #4）
 - **Origin DNS-rebinding 防护**（MCP 2025-11-25 安全最佳实践）：loopback origin（localhost / 127.0.0.1 / ::1）始终信任（浏览器端 MCP Client 本地运行）；远程部署需通过 `dati.mcp.allowed-origins`（逗号分隔完整 origin，支持 `MCP_ALLOWED_ORIGINS` 环境变量覆盖）白名单；无 Origin 头不检查
 - **协议版本校验**：除 `initialize` 外，所有请求必须携带 `MCP-Protocol-Version: 2025-11-25`，否则 400
 - **通知处理**：notification 接受但不响应（2025-11-25 规范允许），返回 202
 - **JSON 序列化**：MCP 消息使用 SDK camelCase mapper（`McpProtocolMessageConverter` 注册于 message converters 首位），与 Dev profile 的 SNAKE_CASE API 响应互不影响
-- **认证集成**：`/*/mcp` 路径纳入全局 `AuthInterceptor`，与应用层认证体系（APIKey 等）统一鉴权
+- **认证**：只接受服务密钥（`Authorization: Bearer mcp_...`）；用户 JWT 和用户 API Key 返回 401。请求上下文不设置用户，详见下节
+
+#### 服务密钥与调用方限制
+
+| 类 | 职责 |
+|---|---|
+| `McpAccessKey` | 生成密钥（`mcp_` + 32 字节随机数的 base64url，无填充）、加密写入服务行并记录生成时间与操作人、常量时间比对 |
+| `McpIpAllowlist` | 来源 IP 白名单：条目为 IPv4 / IPv6 地址或 CIDR 网段，只解析 IP 字面量，从不做域名解析；空列表放行所有地址 |
+| `McpServiceAccessService` | 查看、重置密钥和保存调用方限制，均要求当前用户对服务有 `MCP_SERVICE (EDIT)` 权限 |
+| `McpServiceAccessController` | `/v1/mcp-services/{id}/access` 下的三个接口（见第 5 节） |
+
+- **存储**：`mcp_service` 新增 `access_key`（`EncryptionUtils` 加密）、`access_key_rotated_at`、`access_key_rotated_by`、`ip_allowlist`（每行一个条目）、`call_timeout_seconds`（V14）。V15 Java 迁移为已有服务补发密钥，操作人记为服务创建者。
+- **生成与重置**：创建服务时生成密钥，操作人为创建者；重置后旧密钥立即失效。`McpServiceVO` 不包含密钥。
+- **IP 白名单**：与连接对端地址 `request.getRemoteAddr()` 比对，不读 `X-Forwarded-For`（客户端可伪造）。`X-Forwarded-For` 只用于调用日志的 `client_ip`。部署在反向代理之后时，需配置 `server.forward-headers-strategy`，让 `getRemoteAddr()` 返回真实客户端地址，否则白名单看到的是代理地址。
+- **单次调用超时**：`call_timeout_seconds`（1–600，为空表示不设）转成 `System.nanoTime()` 截止时间，经 `McpProtocolHandler` 传给 `PublishedToolDispatcher`；SQL 执行取 `min(工具超时, 剩余时间)`，到期返回工具错误。
+- **数据权限**：请求上下文没有用户，工具按服务数据范围执行。指标的权限维度不按用户授权收窄（`QueryMetricExecutor` 对无用户上下文豁免）；行策略中的 `_attr.*`、`_user.*` 渲染为 `NULL`，受保护的表通常查不到行。
+- **审计**：`McpAuditTrail` 对无用户的调用记录主体 `SERVICE_KEY`，主体 ID 为服务 ID；调用日志的 `caller_id`、`caller_name` 为空。
 
 #### 用量统计与调用日志（Usage Statistics & Collector）
 
@@ -386,7 +403,7 @@ Controller → HTTP 200 + ToolTestResponse JSON
 
 **MCP Endpoint 拦截接入：**
 - `McpEndpointService` 在处理完所有 JSON-RPC 请求后（无论是正常返回或是协议/执行异常），统一调用 `usageCollector.record(...)`，完全非阻塞，不影响主调用响应性能。
-- 提取字段：`method`（如 `tools/call`, `tools/list`）、`toolName`（当 method 为 `tools/call` 时提取 `params.name`）、`callerId` / `callerName`（从 `RequestContext` 提取当前认证身份）、`clientIp`（提取客户端 IP）、`success`（以是否有错误判定）、`durationMs`（请求处理耗时）、`errorMessage`（错误描述）。
+- 提取字段：`method`（如 `tools/call`, `tools/list`）、`toolName`（当 method 为 `tools/call` 时提取 `params.name`）、`callerId` / `callerName`（服务密钥调用没有用户，记为空）、`clientIp`（`X-Forwarded-For` 首个地址，没有时取连接对端地址）、`success`（以是否有错误判定）、`durationMs`（请求处理耗时）、`errorMessage`（错误描述）。
 
 ### 2.3 ToolError 枚举
 
@@ -617,6 +634,9 @@ McpUsageDailyStat (per service + tool + date, 唯一约束)
 | `POST` | `/v1/mcp-services/{id}/enable` | 启用。仅 DISABLED→PUBLISHED，不产生新快照 |
 | `GET` | `/v1/mcp-services/{id}/snapshots` | 版本历史列表，倒序。返回元信息（版本号/Release Note/时间），**不含快照正文 content** |
 | `GET` | `/v1/mcp-services/{id}/diff` | 草稿 vs 激活快照差异：`has_changes` + 变更明细（基础信息/Data Scope/Tools/Prompts） |
+| `GET` | `/v1/mcp-services/{id}/access` | 访问密钥与调用方限制（需 EDIT）。返回 `McpServiceAccessVO`：`access_key`、`access_key_rotated_at`、`access_key_rotated_by`（`{id, name, display_name}`）、`ip_allowlist`、`call_timeout_seconds`、`last_invoked_at`、`last_invoked_ip`（后两项取该服务最新一条调用日志） |
+| `POST` | `/v1/mcp-services/{id}/access/key/rotate` | 重置访问密钥（需 EDIT），旧密钥立即失效。返回 `McpServiceAccessVO` |
+| `PUT` | `/v1/mcp-services/{id}/access/policy` | 保存调用方限制（需 EDIT）。Body：`{ ip_allowlist: string[], call_timeout_seconds: number \| null }`；条目去首尾空白、丢弃空行，非 IP/CIDR 条目 400 `MS028`；超时须在 1–600，否则 400 `MS029`；`ip_allowlist` 缺失 400。返回 `McpServiceAccessVO` |
 
 #### Tool 管理
 
@@ -695,7 +715,7 @@ StatementResult.writeFailure(errorMessage)           // WRITE 失败
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `POST` | `/{code}/mcp` | MCP JSON-RPC over HTTP 入口。支持 `initialize` / `ping` / `tools/list` / `tools/call` / `prompts/list` / `prompts/get`。仅读取激活快照。未知 code / DRAFT → 404；DISABLED → 503 + JSON-RPC error。请求需携带 `MCP-Protocol-Version: 2025-11-25`（initialize 豁免）；浏览器 Origin 需为 loopback 或 `dati.mcp.allowed-origins` 白名单。认证走全局 `AuthInterceptor`，并校验当前用户对目标 `MCP_SERVICE` 的 `VIEW` 权限（无权限 403 / JSON-RPC error） |
+| `POST` | `/{code}/mcp` | MCP JSON-RPC over HTTP 入口。支持 `initialize` / `ping` / `tools/list` / `tools/call` / `prompts/list` / `prompts/get`。仅读取激活快照。需携带 `Authorization: Bearer <服务密钥>`，缺失、错误或未知 code → 401（`WWW-Authenticate: Bearer` + JSON-RPC error），用户 JWT 与用户 API Key 同样 401；DRAFT → 404；DISABLED → 503 + JSON-RPC error；对端地址不在 IP 白名单 → 403 + JSON-RPC error。请求需携带 `MCP-Protocol-Version: 2025-11-25`（initialize 豁免）；浏览器 Origin 需为 loopback 或 `dati.mcp.allowed-origins` 白名单 |
 
 #### 用量统计与调用日志（US-09）
 
@@ -982,7 +1002,10 @@ src/
 | `ParameterInput` | **共享参数输入组件**。按 `ToolParameter.type` 渲染：String → el-input，Number → el-input type="number"，Boolean → el-switch，DateTime → el-date-picker type="datetime"，Array → el-input-tag，default → el-input。被 ToolTestDialog 和 TemplatePreviewDialog 共用。 |
 | `[id]/version.vue` | **发布与版本 Tab**。左栏：待发布变更表（`buildDraftChanges` 由 diff 生成，类型 / 对象 / 变更，对象可跳到对应配置 Tab）+ 发布说明（≤500 字）+「发布新版本」按钮（无变更或发布检查有阻断项时禁用）；版本历史表（当前版本标记、发布说明、发布时间、回滚）。右栏：发布检查（数据范围 / 指标 / 本体 / 验证 / 工具 / 其他，逐行列出问题与「去修复」链接，可「重新校验」）；访问状态（服务状态 + Endpoint）。 |
 | `useServiceRelease` | 发布检查数据源：并发读取数据范围与工具，再对范围内每个主题读取 `GET /v1/subjects/{id}/publish-check`，按问题码归入检查行并统计阻断项；空数据范围与启用写工具是服务级检查。`subjectIssuePath` 把问题码映射到主题的修复 Tab。 |
-| `McpAccessConfigCard` | 概览 Tab 的客户端接入卡片：Endpoint、客户端配置、API Key 管理入口；未发布或停用时提示先发布/启用。 |
+| `McpRuntimeOverview` | 已发布服务的概述：今日调用、成功率、平均耗时 KPI，最近调用，访问状态摘要；草稿或停用服务仍显示下一步引导。 |
+| `McpConnectClients` | 「连接客户端」页：服务密钥、Endpoint、按客户端（Cursor、VS Code、Claude Code、Codex、Dify、curl）生成配置与一键安装链接，环境变量名按服务生成（`DATAGROUP_MCP_KEY_<CODE>`）。 |
+| `McpServiceKeyPanel` | 「服务密钥」页：显示、复制、确认后重新生成密钥，显示生成时间与生成人、最近调用。 |
+| `McpAccessPolicyForm` | 「访问控制」页：来源 IP 白名单（IP / CIDR）与单次调用超时。 |
 | `SqlSecurityConfig` | 可复用的 SQL 安全配置组件。权限 pill（SELECT/INSERT/UPDATE/DELETE/DDL/MULTI）+ maxRows + timeout。 |
 | `ExecuteSqlParams` / `GetTableInfoParams` / `SearchMetadataParams` / `ParameterizedSqlParams` | 读工具参数表单：SQL 编辑器（CodeMirror）、表/列下拉（useTablePicker）、关键词 `el-input-tag`、`ParameterInput` 动态表单等，按工具类型切换。 |
 | `ListTablesParams` | LIST_TABLES 参数表单：无参数，仅提示文案（`getArgs` 返回空对象）。 |
@@ -1112,13 +1135,13 @@ UsageStatsTab（用量统计与调用明细）
 | US-04 | 创建与配置 Resource | ❌ V1 暂缓 | 见 US-04 文档说明 |
 | US-05 | 创建与配置 Prompt | ✅ 已实现 | Prompt CRUD + 模板校验 + 参数一致性检查 |
 | US-5.5 | 模板引擎基础设施 | ✅ 已实现 | Handlebars 风格 Parser + Text/SQL Renderer |
-| US-06 | 管理服务 Token | ❌ V1 暂缓 | 统一在应用层认证，MCP 模块不单独设计 |
+| US-06 | 管理服务 Token | ✅ | 每个服务一把访问密钥（可重置），加来源 IP 白名单与单次调用超时；MCP 端点只接受服务密钥 |
 | US-07 | 调试 Tool 调用 | ✅ 已实现 | 工具测试弹窗、8 种 Executor、scope 校验、异常处理、前端结果渲染（参数表单/结果组件拆分为 tool-test 子组件） |
 | US-08 | 发布与版本管理 | ✅ 已实现 | 草稿-快照隔离、发布/发布变更、停用/启用、版本历史与回滚、草稿 vs 线上 diff。**MCP Endpoint 已实现**（JSON-RPC over HTTP，见 2.2 协议层），US-08 遗留任务 #2/#3/#4 已落地；遗留：Streamable HTTP 的 GET/SSE 流式传输与 session 管理 |
 | US-09 | 查看服务用量与调用日志 | ✅ 已实现 | 提供无锁内存微批收集器、15 天日度统计与调用日志明细，详情页提供「用量统计」Tab 集中展示 KPI 指标、趋势分析、工具分布与日志明细分页表格，支持多维过滤与凌晨自动清理过期数据 |
 | US-10 | 删除 MCP 服务 | ✅ 已实现 | 事务级联删除（快照/数据范围/预置工具/自定义工具/Prompt），已发布服务可直接删除；前端与全站删除操作一致（`ElMessageBox.confirm` 简单确认）。**遗留**：「仅管理员可删除」待角色体系统一实现 |
 
-> **说明**：详情页左侧分组导航：概览；服务配置（基本信息 / 数据范围 / Tools / Prompts）；发布与运行（验证调试 / 发布与版本 / 运行观测 / 调用审计，调用审计仅管理员或创建者可见）。`security`（US-06 暂缓，统一在应用层认证）未单独暴露。发布与回滚在「发布与版本」分区，停用/启用位于详情页右上角，删除仅在列表页行尾。
+> **说明**：详情页左侧分组导航：概览；服务配置（基本信息 / 数据范围 / Tools / Prompts）；发布与运行（验证调试 / 发布与版本 / 运行观测 / 调用审计，调用审计仅管理员或创建者可见）。发布与回滚在「发布与版本」分区，停用/启用位于详情页右上角，删除仅在列表页行尾。
 
 ---
 

@@ -256,16 +256,19 @@
 
 ---
 
-## TC-PM-016 MCP Endpoint 协议入口权限拦截（自包含）
+## TC-PM-016 MCP Endpoint 与服务密钥权限（自包含）
 **级别：** P0
 **前置：** 用户 A、B 均已注册并登录
 
+> MCP 端点只认服务密钥，不看调用者的用户权限：持有密钥即可调用，用户 JWT / API Key 即使有 VIEW 也不能调用。查看和重置密钥需要服务的 EDIT 权限。
+
 1. A 创建并发布 MCP 服务 svc-ep（code=svc_ep_test，携带数据范围绑定数据源）
-2. B（未获得 svc-ep 权限）向 `POST /svc_ep_test/mcp` 发送 initialize / ping / tools/list 请求
-3. 预期返回 **403** (PM001 / JSON-RPC error)，未授权用户无法调用已发布服务
-4. A 授权 B 对 svc-ep 拥有 `VIEW` 权限（POST /v1/acls/MCP_SERVICE/{svc-ep}）
-5. B 再次向 `POST /svc_ep_test/mcp` 发送请求 → 预期返回 **200**，正常消费服务
-6. A 清理服务与数据源
+2. B 用自己的 JWT 或 API Key 向 `POST /svc_ep_test/mcp` 发送 initialize / ping / tools/list → 预期 **401**
+3. A 授权 B 对 svc-ep 拥有 `VIEW` 权限（POST /v1/acls/MCP_SERVICE/{svc-ep}）
+4. B 再次用自己的凭证调用端点 → 仍为 **401**；B `GET /v1/mcp-services/{svc-ep}/access` → **403** (PM001)
+5. A `GET /v1/mcp-services/{svc-ep}/access` 取得 `access_key`，用该密钥调用端点 → **200**
+6. A 授权 B 对 svc-ep 拥有 `EDIT` 权限 → B `GET .../access` → **200**，可查看与重置密钥
+7. A 清理服务与数据源
 
 ---
 

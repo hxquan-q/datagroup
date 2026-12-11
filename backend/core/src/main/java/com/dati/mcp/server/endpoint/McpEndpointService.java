@@ -1,16 +1,13 @@
 package com.dati.mcp.server.endpoint;
 
-import com.dati.auth.authentication.User;
-import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpServiceStatus;
+import com.dati.mcp.domain.service.McpAccessKey;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
+import com.dati.mcp.domain.service.McpIpAllowlist;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.po.McpServicePO;
-import com.dati.permission.domain.model.Permission;
-import com.dati.permission.domain.model.ResourceType;
-import com.dati.permission.domain.service.PermissionService;
 import com.dati.mcp.domain.service.McpUsageCollector;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.McpJsonMapper;
@@ -27,19 +24,25 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * MCP endpoint orchestration: service status semantics (404/503), transport-level
+ * MCP endpoint orchestration: service access key authentication (401), service status
+ * semantics (404/503), the service's source-address allowlist (403), transport-level
  * validation (Origin DNS-rebinding protection, MCP-Protocol-Version), active snapshot
- * loading and JSON-RPC dispatch delegation. HTTP concerns (routing, headers, response
- * mapping) stay in {@link McpEndpointController}. Stateless: no Mcp-Session-Id issued.
+ * loading and JSON-RPC dispatch delegation under the service's call timeout. HTTP
+ * concerns (routing, headers, response mapping) stay in {@link McpEndpointController}.
+ * Stateless: no Mcp-Session-Id issued.
+ * <p>
+ * The service key is the only accepted credential and no user is bound to the request:
+ * tools run with the service's data scope.
  */
 @Slf4j
 @Service
 public class McpEndpointService {
 
+    private static final String BEARER_PREFIX = "Bearer ";
+
     private final McpServiceDAO mcpServiceDAO;
     private final McpActiveSnapshotCache activeSnapshotCache;
     private final McpProtocolHandler protocolHandler;
-    private final PermissionService permissionService;
     private final McpUsageCollector usageCollector;
     private final Set<String> allowedOrigins;
     private final McpJsonMapper jsonMapper = McpJsonDefaults.getMapper();
@@ -47,13 +50,11 @@ public class McpEndpointService {
     public McpEndpointService(McpServiceDAO mcpServiceDAO,
                               McpActiveSnapshotCache activeSnapshotCache,
                               McpProtocolHandler protocolHandler,
-                              PermissionService permissionService,
                               McpUsageCollector usageCollector,
                               @Value("${dati.mcp.allowed-origins:}") String allowedOrigins) {
         this.mcpServiceDAO = mcpServiceDAO;
         this.activeSnapshotCache = activeSnapshotCache;
         this.protocolHandler = protocolHandler;
-        this.permissionService = permissionService;
         this.usageCollector = usageCollector;
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
             .map(String::trim)
@@ -64,59 +65,84 @@ public class McpEndpointService {
     public record McpEndpointResult(HttpStatus status, Object body) {
     }
 
-    public McpEndpointResult handle(String code, String body, String origin, String protocolVersion, String clientIp) {
-        // 1. Service status semantics: unknown code / DRAFT are indistinguishable (404),
-        //    DISABLED is explicit (503 + JSON-RPC error)
-        McpServicePO service = mcpServiceDAO.findByCode(code).orElse(null);
-        if (service == null || service.getStatus() == McpServiceStatus.DRAFT) {
+    /**
+     * One HTTP call to a published endpoint.
+     *
+     * @param remoteAddress the connection's peer address, checked against the allowlist
+     * @param clientIp      the caller address recorded in the invocation log
+     */
+    public record McpHttpRequest(String code, String body, String authorization, String origin,
+                                 String protocolVersion, String remoteAddress, String clientIp) {
+    }
+
+    public McpEndpointResult handle(McpHttpRequest request) {
+        String body = request.body();
+        // 1. Authentication: the service key. Unknown codes answer the same 401 so that
+        //    service codes cannot be probed without a key.
+        McpServicePO service = mcpServiceDAO.findByCode(request.code()).orElse(null);
+        if (service == null || !McpAccessKey.matches(service, bearerToken(request.authorization()))) {
+            return new McpEndpointResult(HttpStatus.UNAUTHORIZED,
+                errorEnvelope(body, McpSchema.ErrorCodes.INTERNAL_ERROR, "Missing or invalid service access key"));
+        }
+        // 2. Service status semantics: DRAFT is not served (404), DISABLED is explicit (503 + JSON-RPC error)
+        if (service.getStatus() == McpServiceStatus.DRAFT) {
             return new McpEndpointResult(HttpStatus.NOT_FOUND, null);
         }
         if (service.getStatus() == McpServiceStatus.DISABLED) {
             return new McpEndpointResult(HttpStatus.SERVICE_UNAVAILABLE,
                 errorEnvelope(body, McpSchema.ErrorCodes.INTERNAL_ERROR, "Service is disabled"));
         }
-        User user = RequestContext.getUser();
-        if (user != null && !permissionService.can(user.getId(), user.getName(), ResourceType.MCP_SERVICE,
-                service.getId(), Permission.VIEW, service.getCreatedBy())) {
+        // 3. Source-address allowlist, matched against the connection's peer address
+        if (!McpIpAllowlist.allows(McpIpAllowlist.entries(service.getIpAllowlist()), request.remoteAddress())) {
             return new McpEndpointResult(HttpStatus.FORBIDDEN,
-                errorEnvelope(body, McpSchema.ErrorCodes.INTERNAL_ERROR, "Permission denied"));
+                errorEnvelope(body, McpSchema.ErrorCodes.INTERNAL_ERROR, "Client address is not allowed"));
         }
-        // 2. Transport validation: Origin DNS-rebinding protection (loopback or
+        // 4. Transport validation: Origin DNS-rebinding protection (loopback or
         //    whitelisted origins only) and MCP-Protocol-Version (initialize exempt).
         //    Accept is intentionally not validated: we always respond with JSON.
+        String origin = request.origin();
         if (origin != null && !origin.isBlank() && !isTrustedOrigin(origin)) {
             return new McpEndpointResult(HttpStatus.FORBIDDEN, null);
         }
         String method = parseMethod(body);
-        if (!McpSchema.METHOD_INITIALIZE.equals(method) && !McpProtocolHandler.PROTOCOL_VERSION.equals(protocolVersion)) {
+        if (!McpSchema.METHOD_INITIALIZE.equals(method)
+            && !McpProtocolHandler.PROTOCOL_VERSION.equals(request.protocolVersion())) {
             return new McpEndpointResult(HttpStatus.BAD_REQUEST, null);
         }
-        // 3. Active snapshot only (version isolation: drafts are never exposed)
+        // 5. Active snapshot only (version isolation: drafts are never exposed)
         McpServiceSnapshot.SnapshotContent content = activeSnapshotCache.get(service.getId(), service.getActiveVersionId());
         if (content == null) {
             return new McpEndpointResult(HttpStatus.INTERNAL_SERVER_ERROR, null);
         }
-        // 4. JSON-RPC dispatch
+        // 6. JSON-RPC dispatch
         try {
             McpSchema.JSONRPCMessage message = McpSchema.deserializeJsonRpcMessage(jsonMapper, body);
             if (message instanceof McpSchema.JSONRPCRequest req) {
                 long startTime = System.currentTimeMillis();
                 McpSchema.JSONRPCResponse resp = protocolHandler.handle(service, content, req);
                 long duration = System.currentTimeMillis() - startTime;
-                recordUsage(service.getId(), req, resp, duration, user, clientIp);
+                recordUsage(service.getId(), req, resp, duration, request.clientIp());
                 return new McpEndpointResult(HttpStatus.OK, resp);
             }
             // notifications: accept without response (2025-11-25 allows; we have none to handle)
             return new McpEndpointResult(HttpStatus.ACCEPTED, null);
         } catch (Exception e) {
-            log.warn("Invalid MCP message from {}: {}", code, e.getMessage());
+            log.warn("Invalid MCP message from {}: {}", request.code(), e.getMessage());
             return new McpEndpointResult(HttpStatus.BAD_REQUEST,
                 errorEnvelope(body, McpSchema.ErrorCodes.PARSE_ERROR, "Parse error: " + e.getMessage()));
         }
     }
 
+    private static String bearerToken(String authorization) {
+        if (authorization == null
+            || !authorization.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
+            return null;
+        }
+        return authorization.substring(BEARER_PREFIX.length()).trim();
+    }
+
     private void recordUsage(String serviceId, McpSchema.JSONRPCRequest req, McpSchema.JSONRPCResponse resp,
-                             long durationMs, User user, String clientIp) {
+                             long durationMs, String clientIp) {
         if (usageCollector == null || serviceId == null || req == null) {
             return;
         }
@@ -149,9 +175,6 @@ public class McpEndpointService {
             }
         }
 
-        String callerId = user != null ? user.getId() : null;
-        String callerName = user != null ? user.getName() : null;
-
         String requestParams = extractArgumentsJson(req);
         String executedSql = null;
         String metricCode = extractMetricCode(req);
@@ -162,7 +185,7 @@ public class McpEndpointService {
             rowCount = extractEvidenceRowCount((Map<String, Object>) structuredMap);
         }
 
-        usageCollector.record(serviceId, method, toolName, callerId, callerName, clientIp,
+        usageCollector.record(serviceId, method, toolName, null, null, clientIp,
             success, durationMs, errorMessage, requestParams, executedSql, metricCode, rowCount);
     }
 

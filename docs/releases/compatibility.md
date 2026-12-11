@@ -1,5 +1,26 @@
 # 客户端兼容说明
 
+## v0.14.0 → 下一版（未发布）
+
+### MCP 端点鉴权（破坏性变更）
+
+- `POST /{code}/mcp` 只接受该服务自己的服务密钥（`Authorization: Bearer mcp_…`）。用户登录令牌和用户 API Key（`sk_…`）在这个端点一律返回 401；它们调用 `/v1/**` 不受影响。
+- 每个服务一把密钥，新建服务时自动生成；升级时迁移 V15 给已有服务各补一把。服务编辑者在服务详情「接入 → 服务密钥」查看、复制或重新生成，重新生成后旧密钥立即失效。
+- 升级后所有 MCP 客户端都要换成服务密钥。客户端配置里的环境变量按服务命名：`DATAGROUP_MCP_KEY_<服务代码大写，- 换成 _>`；`datagroup-verify.py` 默认读这个变量，也可用 `--token-env` 指定。
+- 未知服务代码和密钥错误都返回 401，不再区分 404，没有密钥无法探测服务代码是否存在。
+- 用服务密钥调用时数据权限只看服务的数据范围：指标上按用户授权的权限维度不再过滤；依赖用户属性（`_attr.*`、`_user.*`）的行级策略取不到值，受保护的表查不到数据。依赖 `{{_user.name}}` 区分「我的」数据的工具（如 `examples/family-finance`、`examples/couple-journal`）不再按人区分。
+- 审计日志中 MCP 端点调用的 `principal_type` 为 `SERVICE_KEY`，`principal_id` 为服务 id。
+
+### REST API（/v1）
+
+- 新增 `GET /v1/mcp-services/{id}/access`、`POST /v1/mcp-services/{id}/access/key/rotate`、`PUT /v1/mcp-services/{id}/access/policy`，均要求服务的编辑权限。`McpServiceVO` 不含密钥。
+
+### 元数据库迁移
+
+- V14：`mcp_service` 加 `access_key`（加密存储）、`access_key_rotated_at`、`access_key_rotated_by`、`ip_allowlist`、`call_timeout_seconds` 五列。
+- V15（Java 迁移）：为已有服务生成并加密写入密钥。
+- 经反向代理访问时，IP 白名单需要设置 `SERVER_FORWARD_HEADERS_STRATEGY=native` 才能拿到真实客户端地址。
+
 ## v0.13.0 → v0.14.0
 
 对比基线：上一发布版 `v0.13.0`（commit `f4961606`）与候选版 `0.14.0`。证据：`v0.13.0` 的 `docs/api/openapi.json` 与候选构建实际输出的 `/v3/api-docs` 逐项对比（候选快照与构建输出除版本号外一致）；MCP 工具定义对比 `McpToolType`。

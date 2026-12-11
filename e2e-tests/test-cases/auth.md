@@ -28,8 +28,8 @@
 2. 预期 401，响应头含 `WWW-Authenticate: Bearer`，响应体为 JSON：`{"code":"AUTH009","message":"Authentication token is required","timestamp":...}`
 3. 带 `Authorization: Bearer not.a.jwt` 请求 /v1/auth/me
 4. 预期 401，响应体 `{"code":"AUTH002","message":"Token invalid or expired",...}`
-5. 带 `Accept: text/event-stream` 且无 token 请求 POST /{code}/mcp
-6. 预期仍为 401 + 同上 JSON 错误体（不得返回空 body 或 406）
+5. 带 `Accept: text/event-stream` 且无凭证请求 POST /{code}/mcp
+6. 预期 401 + `WWW-Authenticate: Bearer`，`Content-Type: application/json`，响应体为 JSON-RPC error（`error.message`=`Missing or invalid service access key`；MCP 端点由服务密钥认证，不返回 `AUTH009` 结构），不得返回空 body 或 406
 
 ---
 

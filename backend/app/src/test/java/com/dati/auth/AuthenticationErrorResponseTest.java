@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -97,7 +98,7 @@ class AuthenticationErrorResponseTest {
     }
 
     @Test
-    @DisplayName("MCP endpoint should answer unauthenticated event-stream clients with the 401 JSON body")
+    @DisplayName("MCP endpoint should answer unauthenticated event-stream clients with a 401 JSON-RPC error")
     void mcpEndpoint_withoutToken_shouldReturn401Json() throws Exception {
         mockMvc.perform(post("/demo/mcp")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -105,7 +106,9 @@ class AuthenticationErrorResponseTest {
                         .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
-                .andExpect(jsonPath("$.code").value("AUTH009"));
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.error.message").value("Missing or invalid service access key"));
     }
 
 }

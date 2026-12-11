@@ -128,17 +128,19 @@ else
   fi
 fi
 
-# ── TC-AK-006 MCP endpoint 用 API key（依赖已发布服务）──
-# 使用固定 key（TC-AK-009 产物），避免 TC-AK-007 删除的 key 导致 401
+# ── TC-AK-006 用户 API key 不能调 MCP endpoint ──
+# MCP endpoint 只接受服务访问密钥；用户 API key 一律 401，但在 /v1/** 仍有效
+# 使用固定 key（TC-AK-009 产物），避免 TC-AK-007 删除的 key 干扰判断
 FIXED_KEY=$(cat /tmp/dati_apikey.txt 2>/dev/null || echo "$KEY")
 CODE_SVC=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE/$MCP_CODE/mcp" \
   -H "Authorization: Bearer $FIXED_KEY" -H "Content-Type: application/json" \
   -H "MCP-Protocol-Version: 2025-11-25" \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"e2e","version":"1.0"}}}')
-if [ "$CODE_SVC" = "404" ] || [ "$CODE_SVC" = "503" ] || [ "$CODE_SVC" = "200" ]; then
-  report PASS TC-AK-006 "MCP endpoint 认证走通 (HTTP=$CODE_SVC, 服务状态语义正常)"
+CODE_REST=$(curl -s -o /dev/null -w "%{http_code}" $BASE/v1/auth/me -H "Authorization: Bearer $FIXED_KEY")
+if [ "$CODE_SVC" = "401" ] && [ "$CODE_REST" = "200" ]; then
+  report PASS TC-AK-006 "用户 API key 调 MCP endpoint → 401，调 /v1/auth/me → 200"
 else
-  report FAIL TC-AK-006 "MCP endpoint HTTP=$CODE_SVC（期望 200/404/503 之一，认证层未拦截）"
+  report FAIL TC-AK-006 "MCP endpoint HTTP=$CODE_SVC（期望 401），/v1/auth/me HTTP=$CODE_REST（期望 200）"
 fi
 
 echo ""
