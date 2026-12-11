@@ -58,6 +58,7 @@ public class PromptDefinitionConverter {
         if (prompt == null) {
             throw new IllegalArgumentException("Unknown prompt: " + name);
         }
+        SystemVariableResolver.requireIdentity("Prompt " + name, prompt.content());
         Map<String, Object> values = new HashMap<>();
         if (arguments != null) values.putAll(arguments);
         values.putAll(systemVariables.resolve());

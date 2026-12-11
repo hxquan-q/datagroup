@@ -661,6 +661,83 @@ class QueryMetricExecutorTest {
     }
 
     @Test
+    @DisplayName("a service-key call cannot query a metric restricted by a permission dimension")
+    void serviceKeyCallCannotQueryPermissionDimensionMetric() {
+        RequestContext.markServiceKeyCall();
+
+        assertThatThrownBy(() -> executor.execute(fpyCtx(permissionMetric(List.of()), Map.of(), List.of())))
+            .isInstanceOfSatisfying(ToolExecuteException.class, e -> {
+                assertThat(e.getToolError()).isEqualTo(ToolError.USER_IDENTITY_REQUIRED);
+                assertThat(e.getMessage()).contains("fpy", "line", "service key");
+            });
+        verifyNoInteractions(parameterizedSqlExecutor, userDataGrantDAO, permissionService);
+    }
+
+    @Test
+    @DisplayName("a system context without a user reads a permission-dimension metric unfiltered")
+    void systemContextReadsPermissionDimensionMetricUnfiltered() {
+        when(parameterizedSqlExecutor.execute(any())).thenReturn(new SqlExecution("SELECT", List.of(), List.of()));
+
+        executor.execute(fpyCtx(permissionMetric(List.of()), Map.of(), List.of("line")));
+
+        ArgumentCaptor<ToolExecutionContext> captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(parameterizedSqlExecutor).execute(captor.capture());
+        assertThat(captor.getValue().argumentsMap()).doesNotContainKey("line");
+        verifyNoInteractions(userDataGrantDAO, permissionService);
+    }
+
+    @Test
+    @DisplayName("a published default for the permission dimension never replaces the caller's grants")
+    void permissionDimensionDefaultIsIgnored() {
+        User user = new User();
+        user.setId("user-1");
+        user.setName("operator");
+        RequestContext.setUser(user);
+        when(permissionService.isAdmin("operator")).thenReturn(false);
+        UserDataGrantPO grant = new UserDataGrantPO();
+        grant.setGrantValue("L1");
+        when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1")).thenReturn(List.of(grant));
+        when(parameterizedSqlExecutor.execute(any())).thenReturn(new SqlExecution("SELECT", List.of(), List.of()));
+
+        executor.execute(fpyCtx(permissionMetric(List.of(new MetricParameter("line", "String", false, "L2", "Line"))),
+            Map.of(), List.of("line")));
+
+        ArgumentCaptor<ToolExecutionContext> captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(parameterizedSqlExecutor).execute(captor.capture());
+        assertThat(captor.getValue().argumentsMap()).containsEntry("line", List.of("L1"));
+    }
+
+    @Test
+    @DisplayName("a service-key call cannot run a metric template that reads the caller")
+    void serviceKeyCallCannotRunCallerBoundMetricTemplate() {
+        var mine = new McpServiceSnapshot.MetricDraft(
+            "metric-mine", "subject-1", "ds-1", "my_orders", "My orders", null, List.of(), "owner",
+            "day", null, null, List.of(), "SELECT COUNT(*) AS n FROM orders WHERE owner = {{_user.name}}",
+            List.of(), 30, 1000, 1);
+        RequestContext.markServiceKeyCall();
+
+        assertThatThrownBy(() -> executor.execute(new ToolExecutionContext(
+            "svc-1", McpToolType.QUERY_METRIC, new ToolConfig.QueryMetricConfig(),
+            new QueryMetricArgs("my_orders", Map.of(), List.of()), List.of(), List.of(mine))))
+            .isInstanceOfSatisfying(ToolExecuteException.class, e -> {
+                assertThat(e.getToolError()).isEqualTo(ToolError.USER_IDENTITY_REQUIRED);
+                assertThat(e.getMessage()).contains("my_orders", "_user.name");
+            });
+        verifyNoInteractions(parameterizedSqlExecutor);
+    }
+
+    private static McpServiceSnapshot.MetricDraft permissionMetric(List<MetricParameter> parameters) {
+        return new McpServiceSnapshot.MetricDraft(
+            "metric-fpy", "subject-1", "ds-1", "fpy", "First pass yield", null,
+            List.of(), "owner", "day", "inspect_time", "Asia/Shanghai", List.of("line"),
+            List.of(new MetricDimension("line", null, "mes_inspection", "line", null)),
+            null,
+            "COUNT(CASE WHEN inspect_type = 'FIRST' AND result = 'PASS' THEN 1 END)",
+            "COUNT(CASE WHEN inspect_type = 'FIRST' THEN 1 END)",
+            "line", null, "mes_inspection", null, parameters, 30, 1000, 1);
+    }
+
+    @Test
     @DisplayName("grants force the permission dimension filter into the compiled SQL")
     void grantsForceDimensionFilter() {
         McpServiceSnapshot.MetricDraft metric = new McpServiceSnapshot.MetricDraft(

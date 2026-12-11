@@ -517,11 +517,12 @@ ToolExecutor
 
 ### 7.2 Principal 解析
 
-- 从 `RequestContext.getUser()` 取身份；无用户时（理论上 MCP 已认证）按匿名的 NULL 处理。
+- 从 `RequestContext.getUser()` 取身份；无用户的系统上下文按匿名的 NULL 处理。
 - 管理员：`PermissionService.isAdmin(user.getName())`。
 - 属性值：按 `user_id` 批量读取 `user_attribute_value` + `user_attribute_def`。
 - 系统变量：复用 `SystemVariableResolver`（`_now` / `_date`）。
-- API Key 认证最终映射到用户，属性按该用户解析。
+- 用户 API Key 只能调用 `/v1/**`，认证后映射到用户，属性按该用户解析。
+- 发布的 MCP 端点只接受服务密钥，服务密钥不代表任何用户（`RequestContext` 带服务密钥调用标记）。查询涉及的受保护表中，只要有一张的策略条件引用 `_attr.*` 或 `_user.*`，就报 `USER_IDENTITY_REQUIRED` 并写明表名，不执行；条件不依赖身份的策略照常注入。
 - Guest 用户不在 `users` 表，属性值视为未设置，按 NULL 处理。
 - 每次工具执行解析一次，查询里多张表复用同一份 principal。
 
@@ -705,6 +706,7 @@ WHERE o.status = 'paid'
 |---|---|---|
 | `ROW_POLICY_WRITE_UNSUPPORTED` | `PERMISSION_DENIED` | 写受保护表 |
 | `ROW_POLICY_ENFORCEMENT_FAILED` | `PERMISSION_DENIED` | 注入失败 / 无法解析 / 方言不支持 |
+| `USER_IDENTITY_REQUIRED` | `PERMISSION_DENIED` | 服务密钥调用读取策略条件引用 `_attr.*` 或 `_user.*` 的表 |
 
 错误消息包含表名/语句序号，不包含谓词或属性值。
 

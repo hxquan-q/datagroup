@@ -10,6 +10,7 @@ import com.dati.mcp.domain.service.McpServiceInstructions;
 import com.dati.mcp.domain.service.PublishedMetricResolver;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
 import com.dati.mcp.domain.service.SnapshotCacheScope;
+import com.dati.mcp.domain.service.SystemVariableResolver;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.domain.service.ToolResultCache;
 import com.dati.mcp.repository.po.McpServicePO;
@@ -197,6 +198,7 @@ public class McpProtocolHandler {
         boolean unrestricted = user == null || permissions.isAdmin(user.getName());
         List<String> rowGrants = List.of();
         if (tool.config() instanceof ParamSqlConfig config) {
+            SystemVariableResolver.requireIdentity("Tool " + name, config.getSqlTemplate());
             source = config.getDataSourceId();
         } else if (tool.toolType() == McpToolType.QUERY_METRIC && arguments.get("metric") instanceof String reference
             && content.getMetrics() != null) {
@@ -283,6 +285,10 @@ public class McpProtocolHandler {
         } catch (IllegalArgumentException e) {
             return McpSchema.JSONRPCResponse.error(request.id(),
                 new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, e.getMessage(), null));
+        } catch (ToolExecuteException e) {
+            return McpSchema.JSONRPCResponse.error(request.id(),
+                new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_REQUEST, e.getMessage(),
+                    Map.of("datagroup/errorCode", e.getToolError().name())));
         }
     }
 

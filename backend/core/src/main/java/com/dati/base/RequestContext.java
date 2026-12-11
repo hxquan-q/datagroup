@@ -9,6 +9,8 @@ public class RequestContext {
 
     private static final ThreadLocal<Map<String, Object>> context = new ThreadLocal<>();
 
+    private static final String SERVICE_KEY_CALL = "serviceKeyCall";
+
     public static Map<String, Object> getContext() {
         if (context.get() == null) {
             context.set(new HashMap<>());
@@ -28,6 +30,30 @@ public class RequestContext {
     public static String currentUserId() {
         User user = getUser();
         return user != null ? user.getId() : null;
+    }
+
+    /**
+     * Marks the current thread as serving an MCP call authenticated by a service key. Such a call
+     * identifies no user, so data restrictions and templates that depend on the caller's identity
+     * refuse to run instead of evaluating without one.
+     */
+    public static void markServiceKeyCall() {
+        getContext().put(SERVICE_KEY_CALL, Boolean.TRUE);
+    }
+
+    /** Whether the current thread serves an MCP call authenticated by a service key. */
+    public static boolean isServiceKeyCall() {
+        return Boolean.TRUE.equals(getContext().get(SERVICE_KEY_CALL));
+    }
+
+    /** Copy of the current thread's context, for running work on another thread as the same caller. */
+    public static Map<String, Object> snapshot() {
+        return new HashMap<>(getContext());
+    }
+
+    /** Replaces the current thread's context with a {@link #snapshot()}. */
+    public static void restore(Map<String, Object> snapshot) {
+        context.set(new HashMap<>(snapshot));
     }
 
     /** Clears the thread-local context (must be called after request handling). */

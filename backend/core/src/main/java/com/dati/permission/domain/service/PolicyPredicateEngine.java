@@ -20,6 +20,9 @@ public interface PolicyPredicateEngine {
     String render(String predicateSql, Map<String, UserAttributeState> attributes,
                   Map<String, Object> systemVariables, DbType dbType);
 
+    /** Whether the predicate reads the calling user's attributes ({@code _attr.*}) or identity ({@code _user.*}). */
+    boolean referencesCaller(String predicateSql);
+
     record Validation(Set<String> attributeKeys, List<String> warnings, boolean formRepresentable) {
     }
 }

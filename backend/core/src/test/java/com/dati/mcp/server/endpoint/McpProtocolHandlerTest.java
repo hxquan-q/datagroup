@@ -223,6 +223,54 @@ class McpProtocolHandlerTest {
     }
 
     @Test
+    @DisplayName("a service-key call refuses a custom tool whose template reads the caller, before running it")
+    void serviceKeyCallRefusesCallerBoundToolTemplate() {
+        var config = TestFixtures.createTestParamSqlConfig();
+        config.setSqlTemplate("SELECT * FROM tasks WHERE owner = {{_user.name}} AND status = {{status}}");
+        content.setCustomTools(List.of(
+            TestFixtures.createTestCustomToolDraft("my_tasks", McpToolType.PARAMETERIZED_SQL, true, config)));
+        McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 13,
+            Map.of("name", "my_tasks", "arguments", Map.of("status", "open")));
+
+        RequestContext.markServiceKeyCall();
+        McpSchema.JSONRPCResponse resp;
+        try {
+            resp = handler.handle(service, content, req);
+        } finally {
+            RequestContext.clear();
+        }
+
+        assertNull(resp.error());
+        McpSchema.CallToolResult result = (McpSchema.CallToolResult) resp.result();
+        assertTrue(result.isError());
+        assertEquals("USER_IDENTITY_REQUIRED", result.meta().get("datagroup/errorCode"));
+        String text = ((McpSchema.TextContent) result.content().getFirst()).text();
+        assertTrue(text.contains("Tool my_tasks") && text.contains("_user.name"), text);
+    }
+
+    @Test
+    @DisplayName("a service-key call gets a JSON-RPC error for a prompt whose template reads the caller")
+    void serviceKeyCallRefusesCallerBoundPrompt() {
+        content.setPrompts(List.of(TestFixtures.createTestPromptDraft("my_week", true,
+            "Summarize the week of {{_user.display_name}} as of {{_date}}", List.of())));
+        McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("prompts/get", 14,
+            Map.of("name", "my_week", "arguments", Map.of()));
+
+        RequestContext.markServiceKeyCall();
+        McpSchema.JSONRPCResponse resp;
+        try {
+            resp = handler.handle(service, content, req);
+        } finally {
+            RequestContext.clear();
+        }
+
+        assertNull(resp.result());
+        assertEquals(McpSchema.ErrorCodes.INVALID_REQUEST, resp.error().code());
+        assertTrue(resp.error().message().contains("Prompt my_week"), resp.error().message());
+        assertEquals(Map.of("datagroup/errorCode", "USER_IDENTITY_REQUIRED"), resp.error().data());
+    }
+
+    @Test
     @DisplayName("tools/call with unknown tool returns JSON-RPC error -32602")
     void toolsCallUnknownTool() {
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 5,

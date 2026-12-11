@@ -93,6 +93,27 @@ public class JsqlParserPolicyPredicateEngine implements PolicyPredicateEngine {
         return deparser.getBuffer().toString();
     }
 
+    @Override
+    public boolean referencesCaller(String predicateSql) {
+        boolean[] found = {false};
+        ExpressionDeParser visitor = new ExpressionDeParser() {
+            @Override
+            public <S> StringBuilder visit(Column column, S context) {
+                found[0] |= isCallerReference(column);
+                return super.visit(column, context);
+            }
+        };
+        parse(predicateSql).accept(visitor, null);
+        return found[0];
+    }
+
+    /** An unqualified-schema {@code _attr.<key>} or {@code _user.<field>} reference. */
+    private static boolean isCallerReference(Column column) {
+        Table table = column.getTable();
+        return table != null && table.getUnquotedSchemaName() == null
+                && ("_attr".equals(table.getUnquotedName()) || "_user".equals(table.getUnquotedName()));
+    }
+
     private static Expression parse(String predicateSql) {
         try {
             return CCJSqlParserUtil.parseCondExpression(predicateSql);
@@ -451,8 +472,7 @@ public class JsqlParserPolicyPredicateEngine implements PolicyPredicateEngine {
 
         private static boolean isVariable(Column column) {
             if (column.getTable() != null) {
-                return "_attr".equals(column.getTable().getUnquotedName())
-                        || "_user".equals(column.getTable().getUnquotedName());
+                return isCallerReference(column);
             }
             return SystemVariableNames.ALL.contains(column.getUnquotedColumnName());
         }

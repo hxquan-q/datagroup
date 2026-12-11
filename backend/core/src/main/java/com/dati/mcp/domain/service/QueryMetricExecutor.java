@@ -109,6 +109,7 @@ public class QueryMetricExecutor implements ToolExecutor {
             throw new ToolExecuteException(ToolError.PARAM_INVALID,
                 "Metric SQL templates must use bound placeholders only; raw placeholders are not executable through query_metric");
         }
+        SystemVariableResolver.requireIdentity("Metric " + metric.code(), sqlTemplate);
 
         Map<String, Object> parameters = new HashMap<>(args.arguments());
         if (temporalWindow) {
@@ -223,12 +224,17 @@ public class QueryMetricExecutor implements ToolExecutor {
     /**
      * Intersects the caller's requested filter values for the permission dimension with the
      * caller's data grants and forces the result into the query arguments, so rows outside the
-     * grants can never be read. Admins and system contexts are exempt.
+     * grants can never be read. Admins and system contexts are exempt; a service-key call, which
+     * identifies no user, is refused.
      */
     private void enforceRowPermission(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
         String dimension = metric.permissionDimension();
         if (dimension == null || dimension.isBlank()) {
             return;
+        }
+        if (RequestContext.isServiceKeyCall()) {
+            throw new ToolExecuteException(ToolError.USER_IDENTITY_REQUIRED,
+                "Metric " + metric.code() + " (permission dimension " + dimension + ")");
         }
         User user = RequestContext.getUser();
         if (user == null || permissionService.isAdmin(user.getName())) {

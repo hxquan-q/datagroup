@@ -152,7 +152,8 @@ ApiKeyAuthenticationProvider.authenticate(request)
 - 密钥格式为 `mcp_` 加 32 字节随机数的 base64url（无填充），创建服务时自动生成；有服务 EDIT 权限的用户可在 `/v1/mcp-services/{id}/access` 查看，或通过 `POST .../access/key/rotate` 重置，旧密钥立即失效。
 - 库中 `mcp_service.access_key` 用 `EncryptionUtils`（AES-GCM，`enc:v1:` 前缀）加密保存；比对时解密后用 `MessageDigest.isEqual` 做常量时间比较。
 - 认证在 `McpEndpointService` 中完成，顺序为：按 code 查服务，密钥缺失、不是 `Bearer ` 格式或不匹配都返回 401（带 `WWW-Authenticate: Bearer`，响应体为 JSON-RPC 错误）。code 不存在也返回 401，没有密钥无法探测服务是否存在。之后才判断 DRAFT（404）、DISABLED（503）、IP 白名单（403）和 Origin、`MCP-Protocol-Version`。
-- 请求上下文中不设置用户：工具按服务的数据范围执行。指标的权限维度（用户数据授权）不收窄结果；行策略中的 `_attr.*`、`_user.*` 渲染为 `NULL`，受保护表通常查不到行。审计日志的主体为 `SERVICE_KEY`，主体 ID 为服务 ID；调用日志的 `caller_id`、`caller_name` 为空。
+- 请求上下文中不设置用户，工具按服务的数据范围执行。分发期间 `RequestContext` 带「服务密钥调用」标记（`markServiceKeyCall()`，分发结束在 `finally` 中清除；缓存后台刷新会把整个请求上下文带到刷新线程）。凡是依赖调用人身份的数据限制或模板，在带标记时一律报工具错误 `USER_IDENTITY_REQUIRED`：设置了权限维度的指标、行策略条件引用 `_attr.*` 或 `_user.*` 的表、模板引用 `{{_user.*}}` 的自定义 SQL 工具、SQL 模板指标和提示词。不依赖身份的行策略照常生效。没有用户也没有标记的系统上下文（如校验任务）保持原行为。
+- 审计日志的主体为 `SERVICE_KEY`，主体 ID 为服务 ID；调用日志的 `caller_id`、`caller_name` 为空。
 
 ## 扩展机制
 

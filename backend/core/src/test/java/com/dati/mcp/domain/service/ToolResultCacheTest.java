@@ -396,6 +396,31 @@ class ToolResultCacheTest {
         assertEquals("u1", seen.get());
     }
 
+    @Test
+    @DisplayName("A background refresh of a service-key call runs as a service-key call")
+    void refreshCarriesServiceKeyCall() {
+        java.util.concurrent.atomic.AtomicReference<Boolean> seen = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.List<Runnable> queued = new java.util.ArrayList<>();
+        ToolResultCache deferred = new ToolResultCache(now::get, queued::add);
+        Supplier<ToolTestData> loader = () -> {
+            seen.set(com.dati.base.RequestContext.isServiceKeyCall());
+            return select(1);
+        };
+        com.dati.base.RequestContext.markServiceKeyCall();
+        try {
+            run(deferred, "svc", null, McpToolType.EXECUTE_SQL, SQL_ARGS, loader);
+            advanceSeconds(100);
+            run(deferred, "svc", null, McpToolType.EXECUTE_SQL, SQL_ARGS, loader);
+        } finally {
+            com.dati.base.RequestContext.clear();
+        }
+        seen.set(null);
+        Thread worker = new Thread(queued.getFirst());
+        worker.start();
+        assertDoesNotThrow(() -> worker.join(5_000));
+        assertEquals(Boolean.TRUE, seen.get());
+    }
+
     private void advanceSeconds(long seconds) {
         now.addAndGet(TimeUnit.SECONDS.toNanos(seconds));
     }

@@ -214,7 +214,6 @@ class McpMetricInputRecoveryTest {
             metric.setName("Completed work");
             metric.setFactSchema("factory");
             metric.setFactTableName("inspections");
-            metric.setPermissionDimension("plant");
             metric.setDimensionMappings(List.of(
                 new MetricDimension("plant", "factory", "inspections", "plant_code", "Plant")));
             metric.setCode("result_context_a_minutes");
@@ -688,7 +687,6 @@ class McpMetricInputRecoveryTest {
             metric.setFactTableName("inspections");
             metric.setMeasureExpression("COUNT(*)");
             metric.setTimeField("completed_on");
-            metric.setPermissionDimension("plant");
             metric.setDimensionMappings(List.of(
                 new MetricDimension("plant", "factory", "inspections", "plant_code", "Plant")));
             metric.setParameters(List.of(
@@ -728,6 +726,34 @@ class McpMetricInputRecoveryTest {
             assertThat(inspectedCopy.isError()).isFalse();
             assertThat(select(inspectedCopy)).isEqualTo(select(direct));
             assertToolError(query(client, metricCode, List.of(), Map.of()), "Missing required parameter: end_time");
+        }
+    }
+
+    /** The owner holds a NORTH plant grant; the service key identifies no user and never borrows it. */
+    @Test
+    void sdkIsRefusedAMetricRestrictedPerUserWithTheServiceKey() {
+        String serviceCode = "metric-per-user-fixture";
+        String metricCode = "per_user_plant_total";
+        asOwner(() -> {
+            var metric = new Metric();
+            metric.setCode(metricCode);
+            metric.setName("Total in the caller's plants");
+            metric.setFactSchema("factory");
+            metric.setFactTableName("inspections");
+            metric.setMeasureExpression("COUNT(*)");
+            metric.setPermissionDimension("plant");
+            metric.setDimensionMappings(List.of(
+                new MetricDimension("plant", "factory", "inspections", "plant_code", "Plant")));
+            metrics.createMetric(SUBJECT, metric);
+            return publishService(serviceCode);
+        });
+        try (var client = connectMcp(serviceCode)) {
+            client.initialize();
+            var inspected = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", metricCode)));
+            assertThat(inspected.isError()).isFalse();
+            var refused = query(client, metricCode, List.of(), Map.of());
+            assertToolError(refused, metricCode, "plant", "service key");
+            assertThat(refused.meta()).containsEntry("datagroup/errorCode", "USER_IDENTITY_REQUIRED");
         }
     }
 
@@ -950,7 +976,6 @@ class McpMetricInputRecoveryTest {
         metric.setCode(CACHE_METRIC);
         metric.setFactSchema("factory");
         metric.setFactTableName("inspections");
-        metric.setPermissionDimension("plant");
         metric.setAllowedDimensions(List.of("plant"));
         metric.setTimeField("completed_on");
         metric.setDimensionMappings(List.of(
@@ -1113,7 +1138,6 @@ class McpMetricInputRecoveryTest {
             metric.setMeasureExpression("COUNT(*)");
             metric.setTimeField("completed_on");
             metric.setGrain("day");
-            metric.setPermissionDimension("plant");
             metric.setAllowedDimensions(List.of("plant"));
             var plant = new MetricDimension();
             plant.setName("plant");
@@ -1162,7 +1186,6 @@ class McpMetricInputRecoveryTest {
                 new MetricDimension("stage", "factory", "inspections", "review_stage", "Review stage")));
             metric.setParameters(List.of(
                 new MetricParameter("outcome", "String", false, "PASS", "Inspection outcome"),
-                new MetricParameter("plant", "String", false, "SOUTH", "Plant"),
                 new MetricParameter("unused", "String", false, "NOT_APPLIED", "Unused parameter")));
             metrics.createMetric(SUBJECT, metric);
             metric.setCode(REQUIRED_WINDOW_METRIC);
@@ -1198,7 +1221,6 @@ class McpMetricInputRecoveryTest {
         metric.setFactSchema("factory");
         metric.setFactTableName("inspections");
         metric.setMeasureExpression("COUNT(*)");
-        metric.setPermissionDimension("plant");
         metric.setAllowedDimensions(List.of("plant"));
         metric.setDimensionMappings(List.of(
             new MetricDimension("plant", "factory", "inspections", "plant_code", "Plant"),

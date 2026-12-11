@@ -80,7 +80,8 @@ WHERE owner_id = {{_user.id}}
 ```
 
 > [!TIP]
-> - System parameters also support default values, e.g. `{{_user.id:anonymous}}`. If the user is unauthenticated or context is missing, it falls back to the default value.
+> - System parameters also support default values, e.g. `{{_user.id:anonymous}}`. System tasks that run without a user context use the default value.
+> - External clients call MCP services with the service key, which identifies no user: a tool or prompt that reads `_user.*` (including the default-value form) is refused with `USER_IDENTITY_REQUIRED`. `_now` and `_date` are unaffected. When you need to know who is calling, pass the person as an explicit tool parameter.
 > - Typing `{{_` in the SQL editor automatically triggers autocompletion for system parameters.
 
 ## Conditional Rendering

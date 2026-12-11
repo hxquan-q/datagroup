@@ -302,7 +302,7 @@ com.dati.semantic.domain.model/
 | `ExecuteSqlExecutor` | EXECUTE_SQL 执行器。`ctx.args(ExecuteSqlArgs.class)` 取参，dsId + sql 从 record 取，通过 `DataSourceService.getDataSourceInternal(dsId)` 内部通道加载数据源（解耦直属数据源用户权限），`Statement.execute()` 执行，`SqlExecutorHelper.collect()` 收集多语句结果。每条语句独立 policy 校验和 try-catch。执行成功后若存在 `createdTables`，调用 `TableAutoRegistrationService` 自动纳管；纳管失败只记 WARN，不影响 SQL 结果 |
 | `TableAutoRegistrationService` | 建表后自动纳管：按 created table 的 effectiveSchema 读取 JDBC 物理表/列元数据，写入 `table_info` / `column_info`，并 best-effort 写 TABLE/FIELD 语义索引。已注册表跳过，不覆盖人工描述/别名；物理表缺失、列元数据为空、JDBC/ES 失败均降级，不阻塞 SQL 执行 |
 | `ParameterizedSqlExecutor` | PARAMETERIZED_SQL 执行器。dsId 从 config 取，通过 `DataSourceService.getDataSourceInternal(dsId)` 内部通道加载数据源，合并客户端参数与系统内置参数（`SystemVariableResolver.resolve()`，含 `_user.id` / `_user.name` / `_user.display_name` / `_now` / `_date`，系统参数强制覆盖以防伪造），按 `config.parameters` 校验必填（缺失 → `PARAM_MISSING`）并回填 `default_value`（按 Type 转换） → 模板渲染 → SQL，`PreparedStatement.execute()` 执行。支持 DateTime 类型参数转换（`DateTimeUtils.parseDateTime()`）。`bindings` 回传前端 |
-| `SystemVariableResolver` | 系统变量解析器。从 `RequestContext.getUser()` 和系统时钟解析 `_user.*` 与 `_now` / `_date`，提供 `isSystemVariable()` 供模板参数扫描与抽取时过滤 |
+| `SystemVariableResolver` | 系统变量解析器。从 `RequestContext.getUser()` 和系统时钟解析 `_user.*` 与 `_now` / `_date`，提供 `isSystemVariable()` 供模板参数扫描与抽取时过滤；`requireIdentity()` 在服务密钥调用中拒绝引用 `_user.*` 的模板 |
 | `GetTableInfoExecutor` | GET_TABLE_INFO 执行器。`ctx.args(GetTableInfoArgs.class)` 取参，逐条 `tables[]` 项做数据源级 scope 校验（每项自带 data_source_id），先查平台元数据；未注册且 `effectiveSchema` 在 `SCHEMA_SCOPE` 授权范围内时，回退到 JDBC 物理列。不存在的表静默跳过 |
 | `ListTablesExecutor` | LIST_TABLES 执行器（`list_tables_and_terms`）。无参数（`ListTablesArgs` 空 record），通过 `McpServiceDataScopeService.getResolvedDataSourceIds()` 解析 scope 数据源 → 已导入表 + `SCHEMA_SCOPE` 授权 Schema 的物理表合并（已导入元数据优先、按 schema+name 去重、JDBC 失败降级）；物理表合并受 `dati.mcp.list-tables.max-physical-tables-per-datasource`（默认 1000）限制，已导入表不计入上限，超限记录 WARN。同时解析 scope 中的 SUBJECT 范围 → 查全部业务术语 `TermService.getTermsBySubjectIds()` 组装术语清单。空 scope 返回空结果。不查 ES/列 |
 | `SearchMetadataExecutor` | SEARCH_METADATA 执行器。`ctx.args(SearchMetadataArgs.class)` 取 keywords，通过 `McpServiceDataScopeService.getResolvedDataSourceIds()` 解析 scope → `SemanticSearchService.search()` → 组装分组结果。空 scope 返回空结果（不报错） |
@@ -384,7 +384,12 @@ Controller → HTTP 200 + ToolTestResponse JSON
 - **生成与重置**：创建服务时生成密钥，操作人为创建者；重置后旧密钥立即失效。`McpServiceVO` 不包含密钥。
 - **IP 白名单**：与连接对端地址 `request.getRemoteAddr()` 比对，不读 `X-Forwarded-For`（客户端可伪造）。`X-Forwarded-For` 只用于调用日志的 `client_ip`。部署在反向代理之后时，需配置 `server.forward-headers-strategy`，让 `getRemoteAddr()` 返回真实客户端地址，否则白名单看到的是代理地址。
 - **单次调用超时**：`call_timeout_seconds`（1–600，为空表示不设）转成 `System.nanoTime()` 截止时间，经 `McpProtocolHandler` 传给 `PublishedToolDispatcher`；SQL 执行取 `min(工具超时, 剩余时间)`，到期返回工具错误。
-- **数据权限**：请求上下文没有用户，工具按服务数据范围执行。指标的权限维度不按用户授权收窄（`QueryMetricExecutor` 对无用户上下文豁免）；行策略中的 `_attr.*`、`_user.*` 渲染为 `NULL`，受保护的表通常查不到行。
+- **数据权限**：请求上下文没有用户，工具按服务数据范围执行。`McpEndpointService` 在分发期间给 `RequestContext` 打上服务密钥调用标记，结束后在 `finally` 中清除；`ToolResultCache` 后台刷新时把整个请求上下文（用户或该标记）带到刷新线程。带标记时，凡是依赖调用人身份的限制都报工具错误 `USER_IDENTITY_REQUIRED`（类别 `PERMISSION_DENIED`），不放开、也不按空值执行：
+  - 设置了权限维度的指标：`QueryMetricExecutor` 拒绝执行，消息写明指标代码和权限维度；
+  - 行策略条件引用 `_attr.*` 或 `_user.*` 的表：`RowPolicyEnforcer` 拒绝执行，消息写明表名；条件不依赖身份的策略照常注入；
+  - 模板引用 `{{_user.*}}` 的自定义 SQL 工具（`McpProtocolHandler`，在缓存和执行之前）、SQL 模板指标（`QueryMetricExecutor`）和提示词（`PromptDefinitionConverter`，以 JSON-RPC 错误 `-32600` 返回，`data` 带错误码）：执行前拒绝，消息写明名称。`{{_now}}`、`{{_date}}` 不受影响。
+
+  没有用户也没有标记的系统上下文保持原行为。
 - **审计**：`McpAuditTrail` 对无用户的调用记录主体 `SERVICE_KEY`，主体 ID 为服务 ID；调用日志的 `caller_id`、`caller_name` 为空。
 
 #### 用量统计与调用日志（Usage Statistics & Collector）

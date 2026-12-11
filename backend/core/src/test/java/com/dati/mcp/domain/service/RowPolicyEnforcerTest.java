@@ -19,6 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -277,9 +279,42 @@ class RowPolicyEnforcerTest {
                 .contains("tenant_id = NULL");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"tenant_id = _attr.org", "status = 'OPEN' AND owner = _user.name"})
+    @DisplayName("a service-key call is refused on a table whose policy reads the caller")
+    void serviceKeyCallRejectsCallerBoundPolicy(String predicate) {
+        RequestContext.clear();
+        RequestContext.markServiceKeyCall();
+        when(rowPolicyService.findEnabled("ds-1"))
+                .thenReturn(List.of(policy("public", "orders", predicate)));
+
+        assertThatThrownBy(() -> enforce("SELECT o.id FROM customers c JOIN orders o ON o.customer_id = c.id",
+                "public", 0))
+                .isInstanceOfSatisfying(ToolExecuteException.class, error -> {
+                    assertThat(error.getToolError()).isEqualTo(ToolError.USER_IDENTITY_REQUIRED);
+                    assertThat(error.getMessage()).contains("public.orders", "service key");
+                });
+        verifyNoInteractions(userAttributeService, permissionService);
+    }
+
     @Test
-    @DisplayName("a service-key call has no user, so user attributes and variables render as NULL")
-    void serviceKeyCallFiltersEveryRow() {
+    @DisplayName("a service-key call still applies a policy that does not depend on the caller")
+    void serviceKeyCallAppliesCallerIndependentPolicy() {
+        RequestContext.clear();
+        RequestContext.markServiceKeyCall();
+        when(rowPolicyService.findEnabled("ds-1"))
+                .thenReturn(List.of(policy("public", "orders", "status = 'OPEN' AND created_on <= _date"),
+                        policy("public", "customers", "tenant_id = _attr.org")));
+
+        String rewritten = enforce("SELECT id FROM orders", "public", 0);
+
+        assertThat(rewritten).contains("status = 'OPEN' AND created_on <= '");
+        assertThat(rewritten).isNotEqualTo("SELECT id FROM orders");
+    }
+
+    @Test
+    @DisplayName("a system context without a user renders caller variables as NULL")
+    void systemContextRendersCallerVariablesAsNull() {
         RequestContext.clear();
         when(rowPolicyService.findEnabled("ds-1"))
                 .thenReturn(List.of(policy("public", "orders", "tenant_id = _attr.org OR owner = _user.name")));

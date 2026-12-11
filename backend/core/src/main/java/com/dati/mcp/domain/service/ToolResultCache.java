@@ -1,7 +1,6 @@
 package com.dati.mcp.domain.service;
 
 import com.dati.mcp.audit.McpAuditTrail;
-import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.datasource.domain.service.DatasourceRefreshedEvent;
 import com.dati.db.analysis.SqlAnalyzer;
@@ -71,8 +70,9 @@ import java.util.function.Supplier;
  *
  * Stale-while-revalidate: a hit older than 80% of its tier TTL is returned
  * immediately and reloaded on a background thread that carries the caller's
- * request user. The reload replaces the entry only if it is still the entry
- * that was served, so a refresh never restores data cleared by a write.
+ * request context (its user, or its service-key mark). The reload replaces the
+ * entry only if it is still the entry that was served, so a refresh never
+ * restores data cleared by a write.
  */
 @Slf4j
 @Component
@@ -244,9 +244,9 @@ public class ToolResultCache {
         if (age <= tier.ttl().toNanos() * REFRESH_AFTER_FRACTION || !refreshing.add(key)) {
             return;
         }
-        User user = RequestContext.getUser();
+        Map<String, Object> caller = RequestContext.snapshot();
         refreshExecutor.execute(() -> {
-            RequestContext.setUser(user);
+            RequestContext.restore(caller);
             try {
                 ToolTestData refreshed = execute(type, loader);
                 Entry replacement = cacheEntry(tier, type, refreshed);

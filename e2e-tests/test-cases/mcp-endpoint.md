@@ -195,29 +195,31 @@
 
 ## TC-END-014 参数化 SQL 系统参数协议链路端到端验证 (Schema 隔离 + 运行时注入)
 **级别：** P0
-**前置：** 已登录，已发布服务（含绑定种子数据源的 PARAMETERIZED_SQL 自定义工具，sql_template 包含业务参数与系统参数 `_user.id` / `_now`）
+**前置：** 已登录，已发布服务（含绑定种子数据源的 PARAMETERIZED_SQL 自定义工具，sql_template 包含业务参数与系统参数 `_now`；另建一个读取 `_user.name` 的工具验证服务密钥调用会被拒绝）
 **数据：** `chinook.e2e.seeded_datasource_name`
 
 1. **准备服务与工具**：
    - 创建 MCP 服务（绑定种子数据源）
    - 创建自定义工具（`tool_type`=PARAMETERIZED_SQL，`name`="query_genre_by_user"）：
-     - `sql_template`: `SELECT genreid, name FROM genre WHERE genreid = {{genre_id}} {{#if _user.name}}AND {{_user.name}} = {{_user.name}}{{/if}}`
+     - `sql_template`: `SELECT genreid, name FROM genre WHERE genreid = {{genre_id}} AND {{_now}} IS NOT NULL`
      - `parameters`: `[{"name": "genre_id", "type": "Number", "required": true}]`
+   - 再创建自定义工具 `query_genre_as_user`：`sql_template` 为 `SELECT genreid, name FROM genre WHERE genreid = {{genre_id}} {{#if _user.name}}AND {{_user.name}} = {{_user.name}}{{/if}}`，参数同上
      - （注：模板变量无需且禁止手动加单引号包裹，否则创建阶段将返回 400 MS020 校验拦截）
    - 发布服务（`POST /publish`）
 2. **协议 Schema 隔离验证 (`tools/list`)**：
    - 向 `POST /{code}/mcp` 发送 `tools/list`
    - 检查该工具 `query_genre_by_user` 的 `inputSchema`：
-     - `properties` **仅包含业务参数 `genre_id`**，**绝对不包含** `_user.name` 等系统变量
+     - `properties` **仅包含业务参数 `genre_id`**，**绝对不包含** `_now`、`_user.name` 等系统变量
      - `required` 仅包含 `["genre_id"]`
 3. **协议调用运行时注入验证 (`tools/call`)**：
    - 发送 `tools/call`，params `{name: "query_genre_by_user", arguments: {"genre_id": 1}}`（仅传业务参数）
    - 验证 HTTP 200，`result.isError` == false
    - `result.structuredContent.type` == `SQL_EXECUTION`
-   - `result.structuredContent.results[0].rows` 包含 genreid=1 的记录（服务端认证身份与系统变量成功解析注入）
-4. **防伪造/防篡改验证**：
-   - 发送 `tools/call`，params `{name: "query_genre_by_user", arguments: {"genre_id": 1, "_user.name": "attacker"}}`
-   - 验证 HTTP 200，`result.isError` == false（客户端伪造参数被服务端真实上下文强制覆盖）
+   - `result.structuredContent.results[0].rows` 包含 genreid=1 的记录（`_now` 由服务端注入）
+4. **服务密钥调用拒绝依赖调用者身份的模板**：
+   - 发送 `tools/call`，params `{name: "query_genre_as_user", arguments: {"genre_id": 1}}`
+   - 验证 HTTP 200，`result.isError` == true，错误码 `USER_IDENTITY_REQUIRED`，信息指出工具 `query_genre_as_user` 的模板读取 `_user.name`（服务密钥不代表任何用户，不会把 `_user.*` 当作 NULL 执行）
+   - 再发送 `{name: "query_genre_as_user", arguments: {"genre_id": 1, "_user.name": "attacker"}}`，结果相同（客户端传入的系统变量不会被采用）
 5. 删除服务（清理）
 
 ---

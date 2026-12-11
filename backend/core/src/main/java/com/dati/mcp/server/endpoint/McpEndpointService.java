@@ -1,5 +1,6 @@
 package com.dati.mcp.server.endpoint;
 
+import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpServiceStatus;
@@ -32,7 +33,8 @@ import java.util.stream.Collectors;
  * Stateless: no Mcp-Session-Id issued.
  * <p>
  * The service key is the only accepted credential and no user is bound to the request:
- * tools run with the service's data scope.
+ * tools run with the service's data scope, and the dispatch is marked as a service-key call
+ * ({@link RequestContext#markServiceKeyCall()}) so that anything restricted per user is refused.
  */
 @Slf4j
 @Service
@@ -119,7 +121,13 @@ public class McpEndpointService {
             McpSchema.JSONRPCMessage message = McpSchema.deserializeJsonRpcMessage(jsonMapper, body);
             if (message instanceof McpSchema.JSONRPCRequest req) {
                 long startTime = System.currentTimeMillis();
-                McpSchema.JSONRPCResponse resp = protocolHandler.handle(service, content, req);
+                McpSchema.JSONRPCResponse resp;
+                RequestContext.markServiceKeyCall();
+                try {
+                    resp = protocolHandler.handle(service, content, req);
+                } finally {
+                    RequestContext.clear();
+                }
                 long duration = System.currentTimeMillis() - startTime;
                 recordUsage(service.getId(), req, resp, duration, request.clientIp());
                 return new McpEndpointResult(HttpStatus.OK, resp);

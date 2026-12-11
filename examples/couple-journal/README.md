@@ -11,8 +11,8 @@
 * **单日与多天事件自适应**：通过 `start_date` 与 `end_date`，既能记录单日看电影，也能记录持续数天的跨省旅游或度假；
 * **情感治理与吵架复盘（特色场景）**：吵架不仅是情绪宣泄，更是加深理解的契机。记录矛盾起因、谁先主动破冰求和、激烈程度，以及最核心的**“双方和好达成的共识与约定承诺”**；
 * **两表联动与故事闭环**：通过可选的 `moment_id` 外键，清晰记录“在去云南旅游的第3天吵架”，还原真实生活细节；
-* **物理级防篡改与责任到人**：记事、复盘与删除操作通过系统变量 `{{_user.name}}` 强制绑定当前登录用户，严防越权篡改他人记录；
-* **零额外调用感知（Context 注入）**：预置 `execute_sql` 工具描述中自动注入当前登录用户信息（`Context: current user name: xxx, user id: yyy`），大模型单轮即可自主判断个人记录与共同统计。
+* **记录人显式指定**：记事、复盘、修改与删除都要求传入必填参数 `recorder`（记录人用户名），修改和删除只作用于该记录人录入的记录。MCP 端点用服务密钥调用，服务密钥不代表任何一方，所以「是谁在记」由调用方明确给出；大模型不确定是谁时应先询问。`recorder` 能防止误改对方的记录，但调用方传入对方的名字时同样可以修改，它不是权限边界；
+* **记录人上下文（由客户端提供）**：服务密钥调用不携带登录用户，`execute_sql` 的描述和服务说明里不会出现「当前用户」。在客户端的系统提示词里写明当前记录人（如 `当前记录人：admin`），大模型即可区分个人记录与共同统计，并在调用工具时填入 `recorder`。
 
 ---
 
@@ -96,32 +96,34 @@ mysql -h <host> -P 3306 -u root -p < schema-mysql.sql
 
 ### 步骤 3：配置自定义业务工具 (Custom Tools)
 
-在 MCP 服务详情页配置以下 4 个自定义参数化工具：
+在 MCP 服务详情页配置以下 4 个自定义参数化工具。每个工具都把 `recorder` 配成必填的 String 参数（记录人用户名），其余参数按模板中的变量配置。
+
+> 工具模板里不要使用 `{{_user.name}}` 等 `_user.*` 系统参数：服务密钥调用不代表任何用户，引用了它们的工具会直接返回错误 `USER_IDENTITY_REQUIRED`。`{{_now}}`、`{{_date}}` 可以照常使用。
 
 #### 1. `add_moment`（记录生活足迹）
 * **Title**：`记录生活足迹`
 * **描述**：
-  > `记录伴侣一起做的一件事（餐饮美食、看电影、出游旅行、日常约会等）。自动绑定当前操作人为记录人；单日事件可不填 end_date（自动同 start_date）；未指定 rating 默认为 3（中立）；未指定 cost 默认为 0；TRAVEL 类型多天旅游建议填写 start_date 与 end_date。`
+  > `记录伴侣一起做的一件事（餐饮美食、看电影、出游旅行、日常约会等）。recorder 填记录人用户名，不确定是谁时先询问；单日事件可不填 end_date（自动同 start_date）；未指定 rating 默认为 3（中立）；未指定 cost 默认为 0；TRAVEL 类型多天旅游建议填写 start_date 与 end_date。`
 * **SQL 模板**：
   ```sql
   INSERT INTO couple_moment (category, title, start_date, end_date, cost, rating, content, recorder)
-  VALUES ({{category}}, {{title}}, {{start_date}}, COALESCE({{end_date}}, {{start_date}}), COALESCE({{cost}}, 0.00), COALESCE({{rating}}, 3), {{content}}, {{_user.name}})
+  VALUES ({{category}}, {{title}}, {{start_date}}, COALESCE({{end_date}}, {{start_date}}), COALESCE({{cost}}, 0.00), COALESCE({{rating}}, 3), {{content}}, {{recorder}})
   ```
 
 #### 2. `add_conflict`（记录吵架复盘）
 * **Title**：`记录吵架复盘`
 * **描述**：
-  > `记录一次伴侣争吵与和解复盘。必须包含矛盾起因、谁先破冰道歉认错、以及和好后双方达成的约定与承诺；若发生在某次特定旅行或约会中，可传入 moment_id 关联；severity 默认为 1（轻度拌嘴）；自动归属当前操作人。`
+  > `记录一次伴侣争吵与和解复盘。必须包含矛盾起因、谁先破冰道歉认错、以及和好后双方达成的约定与承诺；若发生在某次特定旅行或约会中，可传入 moment_id 关联；severity 默认为 1（轻度拌嘴）；recorder 填记录人用户名。`
 * **SQL 模板**：
   ```sql
   INSERT INTO conflict_record (moment_id, incident_date, reason, severity, peacemaker, agreement, recorder)
-  VALUES ({{moment_id}}, {{incident_date}}, {{reason}}, COALESCE({{severity}}, 1), {{peacemaker}}, {{agreement}}, {{_user.name}})
+  VALUES ({{moment_id}}, {{incident_date}}, {{reason}}, COALESCE({{severity}}, 1), {{peacemaker}}, {{agreement}}, {{recorder}})
   ```
 
 #### 3. `update_moment`（修改足迹记录）
 * **Title**：`修改足迹记录`
 * **描述**：
-  > `修改已有生活足迹的金额、评分、感受备注或标题。仅能修改当前用户自己录入的记录。传入待修改的 id 以及需要更新的字段即可。若 affected_rows 为 0 说明记录不存在或非本人创建。`
+  > `修改已有生活足迹的金额、评分、感受备注或标题。仅修改 recorder 录入的记录。传入 recorder、待修改的 id 以及需要更新的字段即可。若 affected_rows 为 0 说明记录不存在或不是该记录人录入的。`
 * **SQL 模板**：
   ```sql
   UPDATE couple_moment SET
@@ -130,13 +132,13 @@ mysql -h <host> -P 3306 -u root -p < schema-mysql.sql
   {{#if rating}}rating = {{rating}},{{/if}}
   {{#if content}}content = {{content}},{{/if}}
   id = id
-  WHERE id = {{id}} AND recorder = {{_user.name}}
+  WHERE id = {{id}} AND recorder = {{recorder}}
   ```
 
 #### 4. `update_conflict`（修改吵架复盘）
 * **Title**：`修改吵架复盘`
 * **描述**：
-  > `修改已有吵架记录的和解约定承诺、起因或破冰人。仅能修改当前用户自己录入的记录。传入待修改的 id 以及需要更新的字段即可。若 affected_rows 为 0 说明记录不存在或非本人创建。`
+  > `修改已有吵架记录的和解约定承诺、起因或破冰人。仅修改 recorder 录入的记录。传入 recorder、待修改的 id 以及需要更新的字段即可。若 affected_rows 为 0 说明记录不存在或不是该记录人录入的。`
 * **SQL 模板**：
   ```sql
   UPDATE conflict_record SET
@@ -145,15 +147,15 @@ mysql -h <host> -P 3306 -u root -p < schema-mysql.sql
   {{#if agreement}}agreement = {{agreement}},{{/if}}
   {{#if severity}}severity = {{severity}},{{/if}}
   id = id
-  WHERE id = {{id}} AND recorder = {{_user.name}}
+  WHERE id = {{id}} AND recorder = {{recorder}}
   ```
 
-#### 5. `delete_moment` / `delete_conflict`（删记录 —— 物理级防越权）
+#### 5. `delete_moment` / `delete_conflict`（删记录 —— 只删指定记录人的记录）
 * **SQL 模板**：
   ```sql
-  DELETE FROM couple_moment WHERE id = {{id}} AND recorder = {{_user.name}}
+  DELETE FROM couple_moment WHERE id = {{id}} AND recorder = {{recorder}}
   -- 或
-  DELETE FROM conflict_record WHERE id = {{id}} AND recorder = {{_user.name}}
+  DELETE FROM conflict_record WHERE id = {{id}} AND recorder = {{recorder}}
   ```
 
 ---
@@ -169,9 +171,9 @@ mysql -h <host> -P 3306 -u root -p < schema-mysql.sql
 ### 场景 1：日常自然语言记事（1 轮直出）
 > **用户**：“今天跟宝宝去万达看了《阿凡达3》，花了140，视效超震撼给了5分好评”
 >
-> **大模型**：调用 `add_moment(category="MOVIE", title="看电影《阿凡达3》", start_date="2026-10-02", cost=140, rating=5, content="在万达看的，视效超震撼")`
+> **大模型**：按系统提示词中的当前记录人，调用 `add_moment(recorder="admin", category="MOVIE", title="看电影《阿凡达3》", start_date="2026-10-02", cost=140, rating=5, content="在万达看的，视效超震撼")`
 >
-> **服务端**：自动绑定当前记录人 `admin`，落库成功。
+> **服务端**：以 `admin` 为记录人落库成功。
 >
 > **大模型回答**：“已为您成功记录观影足迹！《阿凡达3》已收入你们的电影库（评分：5星，花费：140元）。”
 
@@ -180,7 +182,7 @@ mysql -h <host> -P 3306 -u root -p < schema-mysql.sql
 ### 场景 2：多天长途旅游记录
 > **用户**：“我们国庆10月1号到5号去云南大理自驾游了5天，总共花了6500块，玩得超开心”
 >
-> **大模型**：调用 `add_moment(category="TRAVEL", title="云南大理丽江5日游", start_date="2026-10-01", end_date="2026-10-05", cost=6500, rating=5, content="环洱海自驾，玩得超开心")`
+> **大模型**：调用 `add_moment(recorder="admin", category="TRAVEL", title="云南大理丽江5日游", start_date="2026-10-01", end_date="2026-10-05", cost=6500, rating=5, content="环洱海自驾，玩得超开心")`
 >
 > **大模型回答**：“已记录你们的云南大理丽江5日自驾游！旅途愉快，总花销 6500.00 元已计入旅游账本。”
 
@@ -189,7 +191,7 @@ mysql -h <host> -P 3306 -u root -p < schema-mysql.sql
 ### 场景 3：吵架复盘与约定立规矩
 > **用户**：“今天因为周末谁洗碗拌嘴了，我先主动道歉认错，和好后我们约定下周买洗碗机，平时轮流洗不过夜”
 >
-> **大模型**：调用 `add_conflict(incident_date="2026-10-02", reason="周末洗碗家务推脱分歧", peacemaker="admin", agreement="下周买洗碗机，平时轮流洗绝不过夜", severity=1)`
+> **大模型**：调用 `add_conflict(recorder="admin", incident_date="2026-10-02", reason="周末洗碗家务推脱分歧", peacemaker="admin", agreement="下周买洗碗机，平时轮流洗绝不过夜", severity=1)`
 >
 > **大模型回答**：“已为您完成吵架复盘记录。主动道歉是爱意与包容的体现！达成的约定『下周买洗碗机，平时轮流洗绝不过夜』已归档，愿你们生活更甜蜜！”
 
@@ -236,7 +238,7 @@ mysql -h <host> -P 3306 -u root -p < schema-mysql.sql
 ### 场景 6：修改记录与补充和好约定（改账与更新）
 > **用户**：“把上次云南旅游的那次吵架约定补充一下：约定以后副驾只报路名，如果不小心开错路就当探索新风景，绝不抱怨”
 >
-> **大模型**：先查询该条记录 ID（或直接已知 ID 1），调用 `update_conflict(id=1, agreement="约定以后副驾只报路名，如果不小心开错路就当探索新风景，心平气和绝不抱怨")`
+> **大模型**：先查询该条记录 ID（或直接已知 ID 1），调用 `update_conflict(recorder="admin", id=1, agreement="约定以后副驾只报路名，如果不小心开错路就当探索新风景，心平气和绝不抱怨")`
 >
 > **服务端**：核验 `recorder = admin` 匹配，返回 `affected_rows: 1`。
 >

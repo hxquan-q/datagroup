@@ -4,6 +4,7 @@ import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.AuthenticationService;
 import com.dati.base.EncryptionUtils;
+import com.dati.base.RequestContext;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.domain.service.McpUsageCollector;
@@ -122,6 +123,29 @@ class McpEndpointControllerTest {
                 .content(McpJsonDefaults.getMapper().writeValueAsString(req)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.tools").isArray());
+    }
+
+    @Test
+    @DisplayName("the dispatch runs as a service-key call and leaves no mark on the thread afterwards")
+    void dispatchIsMarkedAsServiceKeyCallOnlyWhileItRuns() throws Exception {
+        var marks = new java.util.ArrayList<Boolean>();
+        when(protocolHandler.handle(any(), any(), any()))
+            .thenAnswer(invocation -> {
+                marks.add(RequestContext.isServiceKeyCall());
+                return McpSchema.JSONRPCResponse.result(1, java.util.Map.of("tools", java.util.List.of()));
+            })
+            .thenAnswer(invocation -> {
+                marks.add(RequestContext.isServiceKeyCall());
+                throw new IllegalStateException("dispatch failed");
+            });
+        var request = toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH);
+
+        mockMvc.perform(request).andExpect(status().isOk());
+        assertThat(RequestContext.isServiceKeyCall()).isFalse();
+        mockMvc.perform(request).andExpect(status().isBadRequest());
+        assertThat(RequestContext.isServiceKeyCall()).isFalse();
+
+        assertThat(marks).containsExactly(true, true);
     }
 
     @Test

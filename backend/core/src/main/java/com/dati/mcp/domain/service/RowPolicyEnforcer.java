@@ -32,7 +32,8 @@ import java.util.stream.Collectors;
 
 /**
  * Applies row policies to one SQL request: writes to protected tables are rejected,
- * SELECTs are rewritten, and every failure path is fail-closed.
+ * SELECTs are rewritten, and every failure path is fail-closed. A service-key call
+ * identifies no user, so it is refused on any table whose policy reads the caller.
  */
 @Slf4j
 @Component
@@ -114,6 +115,10 @@ public class RowPolicyEnforcer {
             } catch (RuntimeException e) {
                 log.warn("Cannot render row policy for {}: {}", table.qualifiedName(), e.getMessage());
                 throw failed("cannot render row policy for " + table.qualifiedName());
+            }
+            if (RequestContext.isServiceKeyCall() && predicateEngine.referencesCaller(policy.getPredicate())) {
+                throw new ToolExecuteException(ToolError.USER_IDENTITY_REQUIRED,
+                        "Table " + table.qualifiedName() + " (row policy)");
             }
         }
 

@@ -45,6 +45,15 @@ class JsqlParserPolicyPredicateEngineTest {
     }
 
     @Test
+    @DisplayName("reports whether a predicate reads the caller's attributes or identity")
+    void reportsCallerReferences() {
+        assertThat(engine.referencesCaller("tenant_id = _attr.org")).isTrue();
+        assertThat(engine.referencesCaller("status = 'open' AND (owner_id = _user.id OR level > 3)")).isTrue();
+        assertThat(engine.referencesCaller("region IN ('cn', 'sg') AND created_at >= _date AND updated_at < _now"))
+                .isFalse();
+    }
+
+    @Test
     @DisplayName("accepts IN, LIKE, BETWEEN and IS NULL")
     void acceptsInLikeBetweenAndIsNull() {
         var result = engine.validate(

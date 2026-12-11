@@ -52,11 +52,11 @@ class PublishedMcpAgentWorkflowTest {
     @Autowired private MetricService metrics;
 
     /**
-     * The service key carries no user, so the metric's per-user permission dimension does not narrow the result:
-     * the caller sees the service's whole data scope, including the plant the owner holds no grant for.
+     * The service key identifies no user, so a metric restricted per user by its permission dimension is refused
+     * with an explicit tool error; the owner's own grants are never borrowed for the key.
      */
     @Test
-    void sdkDiscoversPublishedSemanticsAndQueriesTheServiceScopeWithItsKey() throws Exception {
+    void sdkDiscoversPublishedSemanticsAndIsRefusedAPerUserMetricWithTheServiceKey() throws Exception {
         var actor = new User();
         actor.setName("agent-quality-owner");
         actor.setDisplayName("Local quality fixture");
@@ -96,11 +96,11 @@ class PublishedMcpAgentWorkflowTest {
             assertThat(detail.path("permission_dimension").asText()).isEqualTo("plant");
 
             var queried = client.callTool(new McpSchema.CallToolRequest("query_metric", Map.of("metric", METRIC)));
-            assertThat(queried.isError()).isFalse();
-            var select = JsonUtils.parseJson(JsonUtils.toJson(queried.structuredContent()))
-                .path("execution").path("results").path(0);
-            assertThat(select.path("success").asBoolean()).isTrue();
-            assertThat(select.path("rows").path(0).path(0).asInt()).isEqualTo(4);
+            assertThat(queried.isError()).isTrue();
+            assertThat(queried.meta()).containsEntry("datagroup/errorCode", "USER_IDENTITY_REQUIRED");
+            assertThat(queried.structuredContent()).isNull();
+            assertThat(queried.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+                text -> assertThat(text.text()).contains(METRIC, "plant", "service key"));
 
             var missing = client.callTool(new McpSchema.CallToolRequest("query_metric", Map.of("metric", "inspection_coun")));
             assertThat(missing.isError()).isTrue();
