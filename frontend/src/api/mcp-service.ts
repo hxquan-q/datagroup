@@ -1,5 +1,5 @@
 import type { components } from "~/api/openapi.types";
-import type { BaseResourceVO, IdResponse, PageResponse } from "~/api/types.ts";
+import type { BaseResourceVO, IdResponse, PageResponse, UserBrief } from "~/api/types.ts";
 import { del, get, post, put } from "./http";
 
 export interface McpServiceVO extends BaseResourceVO {
@@ -191,6 +191,54 @@ export function rollbackMcpService(
 ): Promise<IdResponse> {
   return post<IdResponse, McpRollbackRequest>(
     `/v1/mcp-services/${encodeURIComponent(id)}/rollback`,
+    body,
+    signal,
+  );
+}
+
+/** External access settings of one service; reading and changing them requires EDIT permission. */
+export interface McpServiceAccessVO {
+  /** Plaintext bearer key accepted only by this service's `/{code}/mcp` endpoint. */
+  access_key: string;
+  access_key_rotated_at: string;
+  access_key_rotated_by: UserBrief | null;
+  /** IPv4/IPv6 addresses or CIDR ranges; empty means every source address is accepted. */
+  ip_allowlist: string[];
+  /** Upper bound for one MCP call in seconds; null means the service sets no cap. */
+  call_timeout_seconds: number | null;
+  last_invoked_at: string | null;
+  last_invoked_ip: string | null;
+}
+
+export interface McpServiceAccessPolicy {
+  ip_allowlist: string[];
+  call_timeout_seconds: number | null;
+}
+
+export function getMcpServiceAccess(id: string, signal?: AbortSignal): Promise<McpServiceAccessVO> {
+  return get<McpServiceAccessVO>(
+    `/v1/mcp-services/${encodeURIComponent(id)}/access`,
+    undefined,
+    signal,
+  );
+}
+
+/** Issues a new key; the previous key stops working immediately. */
+export function rotateMcpServiceKey(id: string, signal?: AbortSignal): Promise<McpServiceAccessVO> {
+  return post<McpServiceAccessVO, void>(
+    `/v1/mcp-services/${encodeURIComponent(id)}/access/key/rotate`,
+    undefined,
+    signal,
+  );
+}
+
+export function updateMcpServiceAccessPolicy(
+  id: string,
+  body: McpServiceAccessPolicy,
+  signal?: AbortSignal,
+): Promise<McpServiceAccessVO> {
+  return put<McpServiceAccessVO, McpServiceAccessPolicy>(
+    `/v1/mcp-services/${encodeURIComponent(id)}/access/policy`,
     body,
     signal,
   );

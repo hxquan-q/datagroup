@@ -23,7 +23,7 @@ describe("tool discovery and connection handoff", () => {
       unused: "unrelated",
     });
     expect(handoff).toEqual({
-      path: "/mcp-services/service%201",
+      path: "/mcp-services/service%201/connect",
       query: { ...context, connection_from: "tool-guide" },
     });
     expect(connectionReturnToToolGuide("service 1", handoff.query)).toEqual({

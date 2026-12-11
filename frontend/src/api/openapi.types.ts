@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mcp-services/{id}/access/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updatePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/data-sources/{id}": {
         parameters: {
             query?: never;
@@ -965,6 +981,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mcp-services/{id}/access/key/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rotateKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/data-sources": {
         parameters: {
             query?: never;
@@ -1622,6 +1654,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mcp-services/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/data-sources/{id}/schemas": {
         parameters: {
             query?: never;
@@ -2055,6 +2103,28 @@ export interface components {
         };
         DataScopeRequest: {
             items: components["schemas"]["DataScopeItemVO"][];
+        };
+        McpServiceAccessPolicyRequest: {
+            ip_allowlist: string[];
+            /** Format: int32 */
+            call_timeout_seconds?: number;
+        };
+        McpServiceAccessVO: {
+            access_key?: string;
+            /** Format: date-time */
+            access_key_rotated_at?: string;
+            access_key_rotated_by?: components["schemas"]["UserBriefVO"];
+            ip_allowlist?: string[];
+            /** Format: int32 */
+            call_timeout_seconds?: number;
+            /** Format: date-time */
+            last_invoked_at?: string;
+            last_invoked_ip?: string;
+        };
+        UserBriefVO: {
+            id?: string;
+            name?: string;
+            display_name?: string;
         };
         UpdateDataSourceRequest: {
             name?: string;
@@ -3097,11 +3167,6 @@ export interface components {
             description?: string;
             value?: string;
             set?: boolean;
-        };
-        UserBriefVO: {
-            id?: string;
-            name?: string;
-            display_name?: string;
         };
         UserAttributeDefVO: {
             id?: string;
@@ -4712,6 +4777,32 @@ export interface operations {
             };
         };
     };
+    updatePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServiceAccessPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["McpServiceAccessVO"];
+                };
+            };
+        };
+    };
     getDataSource: {
         parameters: {
             query?: never;
@@ -5111,7 +5202,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": string;
             };
@@ -6377,6 +6468,28 @@ export interface operations {
             };
         };
     };
+    rotateKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["McpServiceAccessVO"];
+                };
+            };
+        };
+    };
     listDataSources: {
         parameters: {
             query: {
@@ -7611,6 +7724,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResponseMcpAuditEvent"];
+                };
+            };
+        };
+    };
+    getAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["McpServiceAccessVO"];
                 };
             };
         };

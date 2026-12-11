@@ -49,7 +49,7 @@ export function mcpOverviewLocation(
 ) {
   const base = `/mcp-services/${encodeURIComponent(serviceId)}`;
   return {
-    path: destination === "connection" ? base : base + "/version",
+    path: base + (destination === "connection" ? "/connect" : "/version"),
     query,
     hash: "#" + MCP_OVERVIEW_ANCHORS[destination],
   };

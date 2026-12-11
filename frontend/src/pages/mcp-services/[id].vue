@@ -20,13 +20,11 @@ import {
 } from "~/api/mcp-service";
 import { normalizeError, notifyError } from "~/api/http";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
-import McpAccessConfigCard from "~/components/mcp-service/McpAccessConfigCard.vue";
-import { connectionReturnToToolGuide } from "~/components/mcp-service/mcp-tool-discovery-route";
 import { resolveToolDraftAccess } from "~/components/mcp-service/tool-draft-access";
 import McpOverviewGuide from "~/components/mcp-service/McpOverviewGuide.vue";
+import McpRuntimeOverview from "~/components/mcp-service/McpRuntimeOverview.vue";
 import {
-  MCP_OVERVIEW_ANCHORS,
-  focusMcpOverviewDestination,
+  mcpOverviewGuide,
   type McpOverviewRead,
 } from "~/components/mcp-service/mcp-overview-destinations";
 import { useDetailTabs } from "~/composables/useWorkspaceRoute";
@@ -80,12 +78,36 @@ const promptQuery = useMcpPrompts(serviceId);
 const promptCount = computed(() =>
   promptQuery.isSuccess.value ? promptQuery.data.value?.length : undefined,
 );
-const connectionRead = computed(() => (statusChanging.value ? "loading" : serviceRead.value));
+/** A confirmed live release shows its runtime; other states keep the next-step guide. */
+const showRuntime = computed(
+  () =>
+    mcpOverviewGuide({
+      read: overviewRead.value,
+      status: service.value?.status,
+      activeVersion: service.value?.active_version_number,
+      hasEndpoint: Boolean(service.value?.endpoint_path?.trim()),
+    }).note === "published",
+);
 
 const { tab: segment, section } = useDetailTabs("/mcp-services", { indexTab: "overview" });
 
 const sections = computed<SectionNavGroup[]>(() => [
   { key: "overview", items: [section("overview", t("mcpService.tab.overview"))] },
+  {
+    key: "access",
+    label: t("mcpService.groups.access"),
+    items: [
+      section("connect", t("mcpService.tab.connect")),
+      // The key and the access policy are readable with EDIT permission only; the links stay
+      // while that permission is rechecked, and the pages show their own permission state.
+      ...(editAccessQuery.data.value === true
+        ? [
+            section("key", t("mcpService.tab.serviceKey")),
+            section("access", t("mcpService.tab.accessControl")),
+          ]
+        : []),
+    ],
+  },
   {
     key: "config",
     label: t("mcpService.tab.config"),
@@ -156,11 +178,6 @@ const headerFacts = computed<HeaderFact[]>(() => [
   { key: "draft", label: t("mcpService.facts.draft"), value: draftText.value },
 ]);
 const availabilityId = "service-availability";
-const availabilityTo = computed(() => ({
-  path: `/mcp-services/${encodeURIComponent(serviceId)}/basic`,
-  query: route.query,
-  hash: "#" + availabilityId,
-}));
 
 const loadService = async () => {
   serviceReadController?.abort();
@@ -250,15 +267,6 @@ const handleEnable = async () => {
 };
 
 watch(
-  () => [segment.value, route.hash, overviewRead.value],
-  async () => {
-    if (segment.value !== "overview" || overviewRead.value !== "ready") return;
-    await nextTick();
-    focusMcpOverviewDestination(route.hash, ["connection"]);
-  },
-  { immediate: true, flush: "post" },
-);
-watch(
   () => [segment.value, route.hash, serviceRead.value],
   async () => {
     if (
@@ -306,23 +314,19 @@ onBeforeUnmount(() => serviceReadController?.abort());
       <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
     </template>
     <div v-if="segment === 'overview'" class="mcp-overview">
+      <McpRuntimeOverview
+        v-if="showRuntime"
+        :service-id="serviceId"
+        :editable="serviceEditable"
+        :query="route.query"
+      />
       <McpOverviewGuide
+        v-else
         :service-id="serviceId"
         :service="service"
         :read="overviewRead"
         :diff-failed="diffFailed"
         :query="route.query"
-      />
-      <McpAccessConfigCard
-        :id="MCP_OVERVIEW_ANCHORS.connection"
-        :service="service"
-        :service-read="connectionRead"
-        :can-manage-service="serviceEditable"
-        :releases-to="section('version', t('mcpService.tab.version')).to"
-        :directory-to="directoryLocation"
-        :availability-to="availabilityTo"
-        :tool-guide-return="connectionReturnToToolGuide(serviceId, route.query)"
-        @retry="loadService"
       />
     </div>
 
@@ -336,7 +340,7 @@ onBeforeUnmount(() => serviceReadController?.abort());
           :diff="diff"
           :diff-failed="diffFailed"
           :draft-access="toolDraftAccess"
-          v-bind="segment === 'basic' ? { serviceRead } : {}"
+          v-bind="segment === 'basic' || segment === 'connect' ? { serviceRead } : {}"
           @refresh="afterChange"
           @retry="loadService"
         >

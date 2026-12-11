@@ -104,7 +104,6 @@ declare module 'vue' {
     ListRowActions: typeof import('./components/common/ListRowActions.vue')['default']
     ListTablesParams: typeof import('./components/mcp-service/tool-test/params/ListTablesParams.vue')['default']
     ListToolbar: typeof import('./components/common/ListToolbar.vue')['default']
-    McpAccessConfigCard: typeof import('./components/mcp-service/McpAccessConfigCard.vue')['default']
     McpReleaseHistory: typeof import('./components/mcp-service/McpReleaseHistory.vue')['default']
     McpDirectoryActions: typeof import('./components/mcp-service/McpDirectoryActions.vue')['default']
     McpDirectoryStatus: typeof import('./components/mcp-service/McpDirectoryStatus.vue')['default']

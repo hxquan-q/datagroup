@@ -421,7 +421,10 @@ const statusTone = computed<StatusTone>(() =>
             </dd>
           </div>
         </dl>
-        <RouterLink :to="mcpDirectoryLocation(route.query, servicePath)" class="surface-link">
+        <RouterLink
+          :to="mcpDirectoryLocation(route.query, servicePath + '/connect')"
+          class="surface-link"
+        >
           {{ t("mcpService.release.clientConfig") }}
           <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
         </RouterLink>

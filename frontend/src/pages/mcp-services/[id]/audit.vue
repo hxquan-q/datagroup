@@ -71,6 +71,13 @@ function clearFilters() {
 function updateStatus(value: unknown) {
   status.value = value === "SUCCESS" || value === "ERROR" ? value : "all";
 }
+/** A service-key call names the service itself, so only the credential kind is shown. */
+function callerLabel(type?: string, id?: string) {
+  const key = `mcpService.audit.principals.${type}`;
+  const kind = type && te(key) ? t(key) : type;
+  if (type === "SERVICE_KEY") return kind;
+  return `${id || "—"} · ${kind ?? "—"}`;
+}
 function channelLabel(channel?: string) {
   if (!channel) return "—";
   const key = `mcpService.audit.channels.${channel}`;
@@ -280,9 +287,9 @@ function retry() {
             min-width="130"
             show-overflow-tooltip
           >
-            <template #default="{ row }"
-              >{{ row.principal_id || "—" }} · {{ row.principal_type }}</template
-            >
+            <template #default="{ row }">{{
+              callerLabel(row.principal_type, row.principal_id)
+            }}</template>
           </el-table-column>
           <el-table-column :label="t('mcpService.audit.status')" min-width="110">
             <template #default="{ row }">

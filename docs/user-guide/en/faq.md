@@ -37,7 +37,11 @@ For example, with service code `user-analysis`, the endpoint URL is:
 POST http://your-domain/user-analysis/mcp
 ```
 
-Requests must carry the `MCP-Protocol-Version: 2025-11-25` header and authenticate at the application layer (JWT or API Key). The full endpoint URL can be copied from the service detail page.
+Requests must carry the `MCP-Protocol-Version: 2025-11-25` header and the service's key in `Authorization: Bearer <service key>`. Personal API keys and console sign-in tokens cannot call the MCP endpoint. Copy the full endpoint URL and per-client configuration from **Access → Connect clients** on the service detail page.
+
+### Q: What if a service key leaks or calls are rejected?
+
+An editor of the service regenerates the key under **Access → Service key**; the old key stops working at once. Then replace the environment variable in your clients with the new key. HTTP 401 means the key is missing or is not the service's current key; 403 means the source IP is outside the allowlist under **Access control**; 503 means the service is disabled.
 
 ### Q: What is the difference between Tool and Prompt?
 

@@ -1,14 +1,26 @@
-// Client formats: https://developers.openai.com/codex/mcp
-// https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcpjson
+// Client formats:
+// Cursor https://cursor.com/docs/context/mcp and https://cursor.com/docs/context/mcp/install-links
+// VS Code https://code.visualstudio.com/docs/agents/reference/mcp-configuration
+//   and https://code.visualstudio.com/api/extension-guides/ai/mcp#create-an-mcp-installation-or-lookup-url
+// Claude Code https://code.claude.com/docs/en/mcp
+// Codex https://developers.openai.com/codex/mcp
+// Dify https://docs.dify.ai/en/self-host/use-dify/workspace/tools
+// HTTP https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
 import type { McpServiceVO } from "~/api/mcp-service";
 
-export const tokenEnv = "DATAGROUP_MCP_API_KEY";
+export const MCP_PROTOCOL_VERSION = "2025-11-25";
 export const clients = [
   {
-    key: "codex",
-    label: "Codex",
-    file: "~/.codex/config.toml",
-    docs: "https://developers.openai.com/codex/mcp",
+    key: "cursor",
+    label: "Cursor",
+    file: "~/.cursor/mcp.json",
+    docs: "https://cursor.com/docs/context/mcp",
+  },
+  {
+    key: "vscode",
+    label: "VS Code",
+    file: ".mcp.json",
+    docs: "https://code.visualstudio.com/docs/agents/reference/mcp-configuration",
   },
   {
     key: "claude",
@@ -16,13 +28,32 @@ export const clients = [
     file: ".mcp.json",
     docs: "https://code.claude.com/docs/en/mcp",
   },
+  {
+    key: "codex",
+    label: "Codex",
+    file: "~/.codex/config.toml",
+    docs: "https://developers.openai.com/codex/mcp",
+  },
+  {
+    key: "dify",
+    label: "Dify",
+    file: undefined,
+    docs: "https://docs.dify.ai/en/self-host/use-dify/workspace/tools",
+  },
+  {
+    key: "http",
+    label: "HTTP / curl",
+    file: undefined,
+    docs: "https://modelcontextprotocol.io/specification/2025-11-25/basic/transports",
+  },
 ] as const;
 
 type Service = Pick<McpServiceVO, "code" | "status" | "endpoint_path">;
-type Client = (typeof clients)[number]["key"];
-type Connection =
+export type Client = (typeof clients)[number]["key"];
+export type ReadyConnection = { state: "ready"; url: string; code: string; remoteHttp?: true };
+export type Connection =
   | { state: "draft" | "disabled" | "unavailable" | "needsOrigin" | "invalidOrigin" }
-  | { state: "ready"; url: string; code: string; remoteHttp?: true };
+  | ReadyConnection;
 
 function trustedTransport(raw: string): URL | undefined {
   // An export must identify an explicit transport without credentials or ambiguous URL rewriting.
@@ -83,26 +114,96 @@ export function publishedEndpointReference(service: Service | null): string | un
   if (connection.state === "needsOrigin") return service.endpoint_path;
 }
 
-export function clientConfig(connection: Connection, client: Client): string {
-  if (connection.state !== "ready") return "";
-  if (client === "codex") {
-    return [
-      `[mcp_servers.${connection.code}]`,
-      `url = ${JSON.stringify(connection.url)}`,
-      `bearer_token_env_var = "${tokenEnv}"`,
-    ].join("\n");
+/** Environment variable that holds one service's key on the client machine. */
+export function serviceKeyEnv(code: string): string {
+  return "DATAGROUP_MCP_KEY_" + code.toUpperCase().replace(/-/g, "_");
+}
+
+/** What a client needs to reach one service; absent parts do not apply to that client. */
+export interface ClientSetup {
+  /** Deep link that opens the client's own install prompt. */
+  installLink?: string;
+  /** Terminal command that registers or calls the service. */
+  command?: string;
+  /** Contents to merge into the client's config file. */
+  config?: string;
+}
+
+type EnvReference = (env: string) => string;
+/** Claude Code `.mcp.json` and the VS Code Copilot runtime expand `${NAME}`. */
+const runtimeEnv: EnvReference = (env) => "${" + env + "}";
+/** Cursor and the VS Code editor-managed config expand `${env:NAME}`. */
+const editorEnv: EnvReference = (env) => "${env:" + env + "}";
+
+/** POSIX single quoting: the shell passes the value through without expansion. */
+const shellQuote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
+/** A double-quoted header whose key the shell reads from the environment variable. */
+const shellEnvHeader = (env: string) => `"Authorization: Bearer $${env}"`;
+const json = (value: unknown) => JSON.stringify(value, null, 2);
+
+/**
+ * Builds the client setup for a ready connection. Without `key` every credential is a reference
+ * to the service's environment variable; with `key` the plaintext key is written in place.
+ */
+export function clientSetup(connection: Connection, client: Client, key?: string): ClientSetup {
+  if (connection.state !== "ready") return {};
+  const { code, url } = connection;
+  const env = serviceKeyEnv(code);
+  const bearer = (reference: EnvReference) => "Bearer " + (key ?? reference(env));
+  switch (client) {
+    case "cursor": {
+      const server = { url, headers: { Authorization: bearer(editorEnv) } };
+      const config = encodeURIComponent(btoa(JSON.stringify(server)));
+      return {
+        installLink: `cursor://anysphere.cursor-deeplink/mcp/install?name=${code}&config=${config}`,
+        config: json({ mcpServers: { [code]: server } }),
+      };
+    }
+    case "vscode": {
+      // The install link writes the editor-managed profile config; the workspace file is read
+      // by the Copilot runtime. Each expands its own variable syntax.
+      const link = { name: code, type: "http", url, headers: { Authorization: bearer(editorEnv) } };
+      const server = { type: "http", url, headers: { Authorization: bearer(runtimeEnv) } };
+      return {
+        installLink: `vscode:mcp/install?${encodeURIComponent(JSON.stringify(link))}`,
+        config: json({ mcpServers: { [code]: { ...server, tools: ["*"] } } }),
+      };
+    }
+    case "claude": {
+      // The shell expands the variable when the command runs, so Claude Code stores the key
+      // in the user's own `~/.claude.json`; `.mcp.json` keeps a reference Claude Code expands.
+      const header = key ? shellQuote(`Authorization: Bearer ${key}`) : shellEnvHeader(env);
+      return {
+        command: `claude mcp add --transport http ${code} ${shellQuote(url)} --header ${header}`,
+        config: json({
+          mcpServers: {
+            [code]: { type: "http", url, headers: { Authorization: bearer(runtimeEnv) } },
+          },
+        }),
+      };
+    }
+    case "codex":
+      return {
+        config: [
+          `[mcp_servers.${code}]`,
+          `url = ${JSON.stringify(url)}`,
+          key
+            ? `http_headers = { Authorization = ${JSON.stringify("Bearer " + key)} }`
+            : `bearer_token_env_var = "${env}"`,
+        ].join("\n"),
+      };
+    case "http":
+      return {
+        command: [
+          `curl -sS ${shellQuote(url)}`,
+          `-H 'Content-Type: application/json'`,
+          `-H 'Accept: application/json, text/event-stream'`,
+          `-H 'MCP-Protocol-Version: ${MCP_PROTOCOL_VERSION}'`,
+          `-H ${key ? shellQuote(`Authorization: Bearer ${key}`) : shellEnvHeader(env)}`,
+          `-d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
+        ].join(" \\\n  "),
+      };
+    case "dify":
+      return {};
   }
-  return JSON.stringify(
-    {
-      mcpServers: {
-        [connection.code]: {
-          type: "http",
-          url: connection.url,
-          headers: { Authorization: "Bearer ${" + tokenEnv + "}" },
-        },
-      },
-    },
-    null,
-    2,
-  );
 }

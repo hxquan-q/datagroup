@@ -17,7 +17,7 @@ function toolContext(query: LocationQuery): Record<string, string> {
 /** The connection handoff carries the existing tool/directory filters, never an endpoint or credential. */
 export function toolGuideConnectionLocation(serviceId: string, query: LocationQuery) {
   return {
-    path: servicePath(serviceId),
+    path: servicePath(serviceId) + "/connect",
     query: { ...toolContext(query), connection_from: connectionFrom },
   };
 }

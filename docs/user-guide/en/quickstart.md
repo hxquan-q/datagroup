@@ -101,17 +101,26 @@ Open **MCP Services** in the left navigation and click **New Service**:
 External Agents use the published **MCP Streamable HTTP** endpoint. They do not need a connection to the business database or to open the built-in chat.
 
 1. **Check the live version.** Confirm the service is enabled and published, and its scope includes only the intended subjects or data sources. Review pending semantic changes before publishing them.
-2. **Connect the client.** Copy the endpoint from **Access Config** and select a format supported by the client. Use a platform URL reachable from the actual Agent. The browser's `localhost` is not another workstation or cloud Agent's host. Save the API key in the client credential store or runtime environment.
-3. **List tools with the real identity.** Initialize the connection from the external client and verify that the intended read-only tools are visible. The console playground tests the draft and does not prove that an external client sees the published snapshot.
+2. **Connect the client.** Open **Access → Connect clients** on the service detail page. Step 1 is the service's **service key**; step 2 gives an install link, command or configuration for each client (Cursor, VS Code, Claude Code, Codex, Dify or curl); step 3 is the verification command. Each MCP service has its own service key, generated when the service is created and accepted only by that service; personal API keys and console sign-in tokens cannot call the MCP endpoint. Snippets reference the environment variable `DATAGROUP_MCP_KEY_<SERVICE CODE>` (upper-cased, `-` as `_`), so set the key on the machine that runs the client. For clients that only accept form input, such as Dify, select **Put the key in the snippets** to include the plaintext key. Use a platform URL reachable from the actual Agent. The browser's `localhost` is not another workstation or cloud Agent's host. Keep real keys out of repositories, prompts and screenshots.
+3. **List tools with the service key.** Initialize the connection from the external client and verify that the intended read-only tools are visible. The console playground tests the draft and does not prove that an external client sees the published snapshot.
 4. **Ask a question with a known answer.** For example, ask for last month's total using the published GMV definition. If `inspect_metric` and `query_metric` are available, inspect the definition before running it. Check the date range, unit, and source. If the metric is missing, ask for its definition rather than guessing SQL.
-5. **Verify the boundary.** Use the same client credential to confirm that data outside the service scope is unavailable. Review permissions and the published version instead of handing the Agent database credentials.
+5. **Verify the boundary.** Use the same service key to confirm that data outside the service's data scope is unavailable. Calls made with the service key query within the service's data scope; change the scope and the published version instead of handing the Agent database credentials.
 
-Treat a disabled service, an authentication failure, a missing tool, and a missing metric as different failures. Check the endpoint and published version before changing permissions.
+Treat a disabled service (503), an invalid service key (401), a source IP outside the allowlist (403), a missing tool, and a missing metric as different failures. Check the endpoint and published version before changing permissions.
+
+### Manage the service key and access control
+
+Editors of a service can show, copy and regenerate its key under **Access → Service key**. Regenerating invalidates the old key at once; clients still using it receive 401 on their next request until they switch to the new key.
+
+**Access → Access control** sets:
+
+- **Source IP allowlist**: one IP address or CIDR block per line; leave it empty to allow any address. Entries match the connection address the server sees; behind a reverse proxy, enter the proxy's address.
+- **Per-call timeout**: 1–600 seconds; leave it empty for no service limit. A shorter timeout on a tool still applies.
 
 ### Verify a published service from the Agent host
 
-Download `datagroup-verify.py` from the service's access configuration. Review the hostname, service code and revision in the command; continue only if you trust that deployment. On the external Agent's host, supply `DATAGROUP_MCP_API_KEY` through its environment and run the command with Python 3. The browser never receives the key. The verifier connects directly without following redirects. For remote HTTP, Check reachability sends one anonymous request. Selecting Verify with API key generates a command with `--allow-plaintext-http` that transmits the key in cleartext.
+Download `datagroup-verify.py` from step 3 of **Connect clients**. Review the hostname, service code and revision in the command; continue only if you trust that deployment. On the external Agent's host, set the service key in the environment variable `DATAGROUP_MCP_KEY_<SERVICE CODE>` shown on the page (or name another variable with `--token-env`) and run the command with Python 3. The verifier connects directly without following redirects. For remote HTTP, Check reachability sends one request without a key. Selecting Verify with service key generates a command with `--allow-plaintext-http` that transmits the key in cleartext.
 
-The three checks verify that anonymous access is rejected, that the external key can initialize the expected published service and version, and that the same snapshot returns a complete tool catalog. Append `--require-tool inspect_metric` to assert a catalog name. An older deployment without published identity, a release during the check, an incomplete catalog or a permission failure produces a nonzero exit status instead of a pass.
+The three checks verify that a request without a key is rejected, that the service key initializes the expected published service and version, and that the same snapshot returns a complete tool catalog. Append `--require-tool inspect_metric` to assert a catalog name. An older deployment without published identity, a release during the check, an incomplete catalog or a permission failure produces a nonzero exit status instead of a pass.
 
-Discovery invokes no tools or SQL. A pass does not validate metric values or row-level authorization; test these separately with the real client on approved data. Terminal results are not uploaded to the console.
+Discovery invokes no tools or SQL. A pass does not validate metric values; test these separately with the real client on approved data. Terminal results are not uploaded to the console.

@@ -85,14 +85,24 @@ declare module 'vue-router/auto-routes' {
       '/mcp-services/:id',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
+      | '/mcp-services/[id]/access'
       | '/mcp-services/[id]/audit'
       | '/mcp-services/[id]/basic'
+      | '/mcp-services/[id]/connect'
+      | '/mcp-services/[id]/key'
       | '/mcp-services/[id]/playground'
       | '/mcp-services/[id]/prompts'
       | '/mcp-services/[id]/scope'
       | '/mcp-services/[id]/stats'
       | '/mcp-services/[id]/tools'
       | '/mcp-services/[id]/version'
+    >,
+    '/mcp-services/[id]/access': RouteRecordInfo<
+      '/mcp-services/[id]/access',
+      '/mcp-services/:id/access',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
     >,
     '/mcp-services/[id]/audit': RouteRecordInfo<
       '/mcp-services/[id]/audit',
@@ -104,6 +114,20 @@ declare module 'vue-router/auto-routes' {
     '/mcp-services/[id]/basic': RouteRecordInfo<
       '/mcp-services/[id]/basic',
       '/mcp-services/:id/basic',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/mcp-services/[id]/connect': RouteRecordInfo<
+      '/mcp-services/[id]/connect',
+      '/mcp-services/:id/connect',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/mcp-services/[id]/key': RouteRecordInfo<
+      '/mcp-services/[id]/key',
+      '/mcp-services/:id/key',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
       | never
@@ -399,8 +423,11 @@ declare module 'vue-router/auto-routes' {
     'src/pages/mcp-services/[id].vue': {
       routes:
         | '/mcp-services/[id]'
+        | '/mcp-services/[id]/access'
         | '/mcp-services/[id]/audit'
         | '/mcp-services/[id]/basic'
+        | '/mcp-services/[id]/connect'
+        | '/mcp-services/[id]/key'
         | '/mcp-services/[id]/playground'
         | '/mcp-services/[id]/prompts'
         | '/mcp-services/[id]/scope'
@@ -411,6 +438,14 @@ declare module 'vue-router/auto-routes' {
         | 'default'
       pathParamNames:
         | 'id'
+    }
+    'src/pages/mcp-services/[id]/access.vue': {
+      routes:
+        | '/mcp-services/[id]/access'
+      views:
+        | never
+      pathParamNames:
+        | never
     }
     'src/pages/mcp-services/[id]/audit.vue': {
       routes:
@@ -423,6 +458,22 @@ declare module 'vue-router/auto-routes' {
     'src/pages/mcp-services/[id]/basic.vue': {
       routes:
         | '/mcp-services/[id]/basic'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/mcp-services/[id]/connect.vue': {
+      routes:
+        | '/mcp-services/[id]/connect'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/mcp-services/[id]/key.vue': {
+      routes:
+        | '/mcp-services/[id]/key'
       views:
         | never
       pathParamNames:

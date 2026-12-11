@@ -41,6 +41,11 @@ export const mcpUsageKeys = {
   ) => [...mcpUsageKeys.all, "logs", serviceId, { page, size, toolName, success }] as const,
 };
 
+/** Service key and access policy of one service; key rotation and policy saves replace the entry. */
+export const mcpAccessKeys = {
+  detail: (serviceId: string) => ["mcp-access", serviceId] as const,
+};
+
 /** Reads of the release tab; publish and rollback invalidate the whole prefix. */
 export const mcpPromptKeys = {
   list: (serviceId: string) => ["mcp-prompts", serviceId] as const,

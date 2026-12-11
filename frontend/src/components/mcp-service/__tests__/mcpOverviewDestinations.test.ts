@@ -50,7 +50,7 @@ describe("MCP overview destinations", () => {
     for (const [destination, hash] of Object.entries(MCP_OVERVIEW_ANCHORS)) {
       const edge = destination as keyof typeof MCP_OVERVIEW_ANCHORS;
       expect(mcpOverviewLocation("fixture/id", edge, query)).toEqual({
-        path: `/mcp-services/fixture%2Fid${edge === "connection" ? "" : "/version"}`,
+        path: `/mcp-services/fixture%2Fid${edge === "connection" ? "/connect" : "/version"}`,
         query,
         hash: "#" + hash,
       });

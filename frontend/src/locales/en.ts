@@ -1660,21 +1660,14 @@ export default {
       viewReleases: "View release history",
       enableFromHeader: "Use Enable at the top of the service page to resume external access.",
       askServiceManager: "Ask a service manager to enable external access.",
-      scopeHint:
-        "This configuration connects to the service. It does not grant access to any data. The external key’s permissions determine which data scopes it can use.",
-      title: "Connect an external agent",
-      endpointTitle: "Service endpoint",
-      manageApiKeys: "Manage API keys",
-      manageApiKeysNewTab: "Manage API keys (opens in a new tab)",
-      clientTitle: "Client configuration",
       httpHint:
-        "HTTP sends the API key, queries and results in cleartext. Use HTTPS or an encrypted tunnel for sensitive data.",
+        "HTTP sends the service key, queries and results in cleartext. Use HTTPS or an encrypted tunnel for sensitive data.",
       probeHttp: "Check reachability",
-      authenticateHttp: "Verify with API key",
+      authenticateHttp: "Verify with service key",
       verifyHttpHint:
-        "Download and run the script on the MCP client host. The reachability check sends one anonymous request and requires no API key.",
+        "Download and run the script on the MCP client host. The reachability check sends one request without a key and needs no service key.",
       probeResult:
-        "REACHABLE means the address responded with an authentication requirement. Choose Verify with API key to check access, the published revision and the tool catalog.",
+        "REACHABLE means the address responded with an authentication requirement. Choose Verify with service key to check the key, the published revision and the tool catalog.",
       externalOrigin: "External origin",
       originHint:
         "The server returned only {path}. Enter the service origin reachable from your agent, which may differ from the console origin.",
@@ -1682,12 +1675,8 @@ export default {
         "Enter an HTTP or HTTPS origin with a hostname or IP address and optional port, without credentials, path or query.",
       unavailable:
         "No safe external endpoint is available. Check the deployment’s MCP_ENDPOINT_BASE_URL and service code.",
-      keyHint:
-        "Set {env} in the environment that launches your client to an API key belonging to a user with View access to this service. Keep the secret out of config files and chat.",
       mergeHint: "Merge into your existing config; keep other server entries.",
       clientDocs: "{client} docs",
-      configureTab: "Configure client",
-      verifyTab: "Verify published access",
       verifyTitle: "External connection check",
       snapshot: "Published v{version}",
       needsEndpoint:
@@ -1696,18 +1685,18 @@ export default {
         "No active version number is available. Check the published release before verifying.",
       unsafeEndpoint:
         "This endpoint cannot be included in a portable command. Check its host, port and proxy path in the deployment.",
-      prepareTitle: "Prepare the agent’s environment",
       prepareHint:
-        "On the machine that runs the agent, set {env} to its own API key and save this Python 3 script. Never paste the key into this page.",
+        "On the machine that runs the agent, set {env} to the service key, then download this Python 3 script. The script reads the key from that variable.",
+      prepareProbeHint:
+        "Download this Python 3 script on the machine that runs the agent. The reachability check reads no key.",
       downloadVerifier: "Download verifier",
-      runTitle: "Run the check locally",
       runHint:
         "From the download directory, confirm the endpoint belongs to your deployment, then run:",
       localTerminal: "Local terminal",
       copyCommand: "Copy verification command",
       resultTitle: "Read the terminal result.",
       resultHint:
-        "PASS confirms the key, published version and tool catalog. It neither executes SQL nor checks metric values or row access. This console does not receive the result.",
+        "PASS confirms the service key, published version and tool catalog. It neither executes SQL nor checks metric values. This console does not receive the result.",
       copyEndpoint: "Copy service endpoint",
       copyFailedManual:
         "Couldn’t copy automatically. Select the displayed text and copy it manually.",
@@ -1715,6 +1704,100 @@ export default {
       publishBeforeUse:
         "This service is not published yet. Publish it and verify the external base URL before copying this configuration.",
       enableBeforeUse: "This service is disabled. Enable it before using its access configuration.",
+    },
+    connect: {
+      keyStep: "Service key",
+      clientStep: "Choose a client",
+      verifyStep: "Verify access",
+      manageKey: "Manage service key",
+      inlineKey: "Put the key in the snippets",
+      keyEnvHint:
+        "On the machine that runs the client, set the environment variable {env} to the key; the configuration below references it. If the key leaks, regenerate it under Service key.",
+      inlineKeyHint:
+        "The configuration below contains the plaintext key, for clients that only accept form input. Keep it out of repositories and chats.",
+      keyFromManager:
+        "A service manager holds the service key. Ask them for it, then set it as the environment variable {env} on the machine that runs the client.",
+      install: "Install in {client}",
+      installHint: "{client} shows the configuration and asks you to confirm.",
+      terminal: "Terminal (bash / zsh)",
+      claudeProjectHint:
+        "To share it with your team, add this entry to .mcp.json in the project root; Claude Code expands the variable at startup.",
+      httpHint: "Lists the live tools without running a query.",
+      dify: {
+        steps:
+          "In Dify, add an MCP server under Integrations → Tools → MCP with the values below; add the header under Advanced options → Custom headers.",
+        url: "Server URL",
+        identifier: "Server identifier",
+        header: "Header name",
+        headerValue: "Header value",
+        headerPlaceholder:
+          "Bearer <service key> (select Put the key in the snippets to show the full value)",
+      },
+    },
+    serviceKey: {
+      description:
+        "Generated when the service is created and accepted only by this service. Calls made with it query within this service’s data scope.",
+      show: "Show",
+      hide: "Hide",
+      copy: "Copy service key",
+      maskedValue: "Service key hidden",
+      loading: "Loading the service key…",
+      loadFailed: "Couldn’t load the service key",
+      loadFailedHint: "The access settings could not be read. Try again.",
+      retry: "Reload",
+      needsEdit: "Edit permission required",
+      rotate: "Regenerate",
+      rotateTitle: "Regenerate the service key?",
+      rotateDescription:
+        "The old key stops working immediately. Clients still using it receive 401 on their next request until they switch to the new key.",
+      rotated: "New key generated",
+      rotatedHint:
+        "The old key no longer works. Replace {env} in your clients with the new key above.",
+      rotatedAt: "Generated",
+      rotatedBy: "Generated by",
+      lastInvokedAt: "Last call",
+      lastInvokedIp: "Last call source IP",
+      neverInvoked: "No calls yet",
+    },
+    accessControl: {
+      description: "Limit which addresses can call this service and how long one call may run.",
+      ipAllowlist: "Source IP allowlist",
+      ipAllowlistHint:
+        "One IP address or CIDR block per line; leave empty to allow any address. Entries match the connection address the server sees; behind a reverse proxy, enter the proxy’s address.",
+      ipInvalid: "“{value}” is not a valid IP address or CIDR block",
+      timeout: "Per-call timeout",
+      timeoutPlaceholder: "None",
+      seconds: "seconds",
+      timeoutHint:
+        "{min}–{max} seconds; leave empty for no service limit. A shorter timeout on a tool still applies.",
+      timeoutInvalid: "Enter a whole number from {min} to {max}, or leave it empty",
+      saved: "Access control saved",
+    },
+    runtime: {
+      title: "Runtime",
+      scope: "Calls from external clients to the service endpoint, counted per calendar day.",
+      todayCalls: "Calls today",
+      todaySuccessRate: "Success rate today",
+      todayAvgDuration: "Average duration today",
+      recentCalls: "Recent calls",
+      viewAllCalls: "View all calls",
+      noCalls: "No external calls yet",
+      time: "Time",
+      sourceIp: "Source IP",
+      tool: "Tool",
+      result: "Result",
+      duration: "Duration",
+      accessStatus: "Access",
+      editAccess: "Edit",
+      auth: "Authentication",
+      authValue: "Service key (Bearer)",
+      ipRules: "{count} allowlist rules",
+      ipUnrestricted: "Unrestricted",
+      timeout: "Per-call timeout",
+      seconds: "{seconds} s",
+      noTimeout: "No limit",
+      dataPermission: "Data access",
+      dataPermissionValue: "Service data scope",
     },
     toolCount: "Tools",
     create: {
@@ -1797,14 +1880,14 @@ export default {
       draft:
         "This service is not live yet. Review the saved draft release check; opening it does not run checks or publish.",
       published:
-        "A release is active. Open its client setup, or review the draft and previous versions separately.",
+        "A release is active. Connect a client, or review the draft and previous versions separately.",
       publishedUnconfirmed:
         "The service is marked published, but a live version or endpoint could not be confirmed. Review its release details before connecting.",
       disabled:
         "External access is disabled. You can review published history or check the draft without enabling the service.",
       diffUnknown:
         "Draft changes could not be read. That is not a release result and does not mean there are no changes.",
-      connection: "View client setup",
+      connection: "Connect a client",
       check: "Review release check",
       history: "View version history",
     },
@@ -1963,10 +2046,13 @@ export default {
       accessTitle: "Live access",
       status: "Status",
       endpoint: "Endpoint",
-      clientConfig: "View client configuration",
+      clientConfig: "Connect a client",
     },
     tab: {
       overview: "Overview",
+      connect: "Connect clients",
+      serviceKey: "Service key",
+      accessControl: "Access control",
       config: "Configuration",
       basic: "Basic Info",
       dataScope: "Data Scope",
@@ -1978,6 +2064,7 @@ export default {
       playground: "Debug",
     },
     groups: {
+      access: "Access",
       release: "Release & operations",
     },
     sectionsLabel: "Service sections",
@@ -2010,6 +2097,11 @@ export default {
       noRecords: "No audit records yet",
       noRecordsHint: "Tool executions will appear here after they are recorded.",
       channel: "Source",
+      principals: {
+        SERVICE_KEY: "Service key",
+        USER_JWT: "Console sign-in",
+        API_KEY: "API key",
+      },
       channels: {
         MCP_HTTP: "External MCP client",
         WEB_CHAT: "Playground chat",
@@ -2077,7 +2169,7 @@ export default {
       times: "calls",
       successCount: "Success",
       failedCount: "Failed",
-      unknownCaller: "Anonymous/System",
+      unknownCaller: "Service key",
       logDetailTitle: "Invocation Detail",
       executionInfo: "Execution Info",
       method: "MCP Method",
@@ -2149,7 +2241,7 @@ export default {
         hide: "Hide discovery request",
         connectHint:
           "Connect in your MCP client first. If it supports raw JSON-RPC, you can use this request after initialization. This page never sends it.",
-        connectionLink: "View connection settings",
+        connectionLink: "Connect a client",
         requestLabel: "Read-only tools/list request",
         copy: "Copy discovery request",
         nextHint:

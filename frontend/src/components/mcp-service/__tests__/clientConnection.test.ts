@@ -1,42 +1,126 @@
 import { describe, expect, it } from "vitest";
 import {
   clients,
-  clientConfig,
+  clientSetup,
   publishedEndpointReference,
   resolveConnection,
+  serviceKeyEnv,
 } from "../clientConnection";
 
 const service = { status: "PUBLISHED", code: "sales_sc-1", endpoint_path: "/sales_sc-1/mcp" };
 const absolute = "https://bridge.example.net/team/sales_sc-1/mcp";
 const published = resolveConnection({ ...service, endpoint_path: absolute });
+const env = "DATAGROUP_MCP_KEY_SALES_SC_1";
+const key = "mcp_Lm3aR8vXk2nYpQ4tW9eHc0Jf6uDs1bVg";
+
+describe("service key variable", () => {
+  it.each([
+    ["sales_sc-1", "DATAGROUP_MCP_KEY_SALES_SC_1"],
+    ["qa", "DATAGROUP_MCP_KEY_QA"],
+    ["a-b-c", "DATAGROUP_MCP_KEY_A_B_C"],
+  ])("names one variable per service code: %s", (code, name) => {
+    expect(serviceKeyEnv(code)).toBe(name);
+  });
+});
 
 describe("external MCP onboarding", () => {
   it("preserves a reverse-proxy prefix and exports a Codex env reference, not a key", () => {
-    expect(clientConfig(published, "codex")).toBe(
+    expect(clientSetup(published, "codex").config).toBe(
       [
         "[mcp_servers.sales_sc-1]",
         'url = "https://bridge.example.net/team/sales_sc-1/mcp"',
-        'bearer_token_env_var = "DATAGROUP_MCP_API_KEY"',
+        `bearer_token_env_var = "${env}"`,
       ].join("\n"),
     );
   });
 
+  it("puts the key in a Codex static header only when asked", () => {
+    expect(clientSetup(published, "codex", key).config).toContain(
+      `http_headers = { Authorization = "Bearer ${key}" }`,
+    );
+  });
+
   it("exports a Claude Code project config with HTTP transport and deferred header expansion", () => {
-    expect(JSON.parse(clientConfig(published, "claude"))).toEqual({
+    expect(JSON.parse(clientSetup(published, "claude").config!)).toEqual({
       mcpServers: {
         "sales_sc-1": {
           type: "http",
           url: absolute,
-          headers: { Authorization: "Bearer ${DATAGROUP_MCP_API_KEY}" },
+          headers: { Authorization: "Bearer ${" + env + "}" },
         },
       },
     });
   });
 
+  it("adds the Claude Code server with a header the shell fills from the variable", () => {
+    expect(clientSetup(published, "claude").command).toBe(
+      `claude mcp add --transport http sales_sc-1 '${absolute}' --header "Authorization: Bearer $${env}"`,
+    );
+    expect(clientSetup(published, "claude", key).command).toContain(
+      `--header 'Authorization: Bearer ${key}'`,
+    );
+  });
+
+  it("builds a Cursor deeplink whose config matches the mcp.json entry", () => {
+    const setup = clientSetup(published, "cursor");
+    const link = new URL(setup.installLink!);
+    expect(link.protocol).toBe("cursor:");
+    expect(link.host + link.pathname).toBe("anysphere.cursor-deeplink/mcp/install");
+    expect(link.searchParams.get("name")).toBe("sales_sc-1");
+    const server = JSON.parse(atob(link.searchParams.get("config")!));
+    expect(server).toEqual({
+      url: absolute,
+      headers: { Authorization: "Bearer ${env:" + env + "}" },
+    });
+    expect(JSON.parse(setup.config!)).toEqual({ mcpServers: { "sales_sc-1": server } });
+  });
+
+  it("builds a VS Code install link and a workspace .mcp.json entry", () => {
+    const setup = clientSetup(published, "vscode", key);
+    expect(setup.installLink!.startsWith("vscode:mcp/install?")).toBe(true);
+    const payload = JSON.parse(decodeURIComponent(setup.installLink!.split("?")[1]));
+    expect(payload).toEqual({
+      name: "sales_sc-1",
+      type: "http",
+      url: absolute,
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    expect(JSON.parse(clientSetup(published, "vscode").config!)).toEqual({
+      mcpServers: {
+        "sales_sc-1": {
+          type: "http",
+          url: absolute,
+          headers: { Authorization: "Bearer ${" + env + "}" },
+          tools: ["*"],
+        },
+      },
+    });
+  });
+
+  it("lists tools over HTTP with the protocol version and the key from the variable", () => {
+    const command = clientSetup(published, "http").command!;
+    expect(command).toContain(`curl -sS '${absolute}'`);
+    expect(command).toContain("-H 'MCP-Protocol-Version: 2025-11-25'");
+    expect(command).toContain(`-H "Authorization: Bearer $${env}"`);
+    expect(command).toContain(`-d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`);
+    expect(command).not.toContain(key);
+  });
+
+  it.each(["cursor", "vscode", "claude", "codex", "http"] as const)(
+    "references the service variable in every %s snippet by default",
+    (client) => {
+      const setup = clientSetup(published, client);
+      for (const text of [setup.installLink, setup.command, setup.config]) {
+        if (text) expect(decodeURIComponent(text)).not.toContain("Bearer mcp_");
+      }
+      expect(JSON.stringify(setup)).toContain(env);
+    },
+  );
+
   it.each(["DRAFT", "DISABLED", "UNKNOWN"])("withholds all snippets in %s", (status) => {
     const connection = resolveConnection({ ...service, status, endpoint_path: absolute });
     expect(connection.state).not.toBe("ready");
-    for (const client of clients) expect(clientConfig(connection, client.key)).toBe("");
+    for (const client of clients) expect(clientSetup(connection, client.key, key)).toEqual({});
   });
 
   it("never assumes an admin console origin for a relative path", () => {
@@ -79,7 +163,7 @@ describe("external MCP onboarding", () => {
       "https://bridge.example.net",
     );
     expect(connection.state).toBe("unavailable");
-    expect(clientConfig(connection, "claude")).toBe("");
+    expect(clientSetup(connection, "claude", key)).toEqual({});
   });
   it.each(["bad.name", "sales-", "sales_", "-bad"])(
     "does not interpolate the invalid server identifier %s",
