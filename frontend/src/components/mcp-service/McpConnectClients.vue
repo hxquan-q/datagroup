@@ -17,6 +17,7 @@ import { MCP_OVERVIEW_ANCHORS, focusMcpOverviewDestination } from "./mcp-overvie
 import { connectionReturnToToolGuide } from "./mcp-tool-discovery-route";
 import type { ToolDraftAccess } from "./tool-draft-access";
 import McpCodeBlock from "./McpCodeBlock.vue";
+import McpCopyFeedback from "./McpCopyFeedback.vue";
 import McpPublishedVerification from "./McpPublishedVerification.vue";
 import McpServiceKeyField from "./McpServiceKeyField.vue";
 
@@ -41,6 +42,11 @@ watch([() => props.service?.id, () => props.service?.endpoint_path], () => {
   externalOrigin.value = "";
 });
 const connection = computed(() => resolveConnection(props.service, externalOrigin.value));
+const endpointCopy = ref<"copied" | "failed" | null>(null);
+watch(
+  () => connection.value,
+  () => (endpointCopy.value = null),
+);
 const needsOrigin = computed(
   () =>
     props.service?.status === "PUBLISHED" &&
@@ -310,8 +316,11 @@ watch(
                 <CopyButton
                   :text="connection.url"
                   :label="t('mcpService.accessConfig.copyEndpoint')"
+                  inline-feedback
+                  @result="endpointCopy = $event ? 'copied' : 'failed'"
                 />
               </div>
+              <McpCopyFeedback :state="endpointCopy" />
               <p v-if="remoteHttp" class="connect-hint" role="note">
                 {{ t("mcpService.accessConfig.httpHint") }}
               </p>

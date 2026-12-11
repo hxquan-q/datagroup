@@ -88,7 +88,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function fixture(t, { width, height, locale = "en" }) {
+async function fixture(t, { width, height, locale = "en", status = service.status }) {
   const context = await browser.newContext({
     viewport: { width, height },
     colorScheme: locale === "zh" ? "dark" : "light",
@@ -145,7 +145,7 @@ async function fixture(t, { width, height, locale = "en" }) {
       case "/v1/auth/api-keys":
         return json(apiKeys);
       case "/v1" + source:
-        return json(service);
+        return json({ ...service, status });
       case "/v1" + source + "/diff":
         return json({ has_changes: false, modified_components: [] });
       case "/v1" + source + "/prompts":
@@ -264,7 +264,7 @@ if (!baseline) {
         return;
       }
       assert.equal(await nav.getByRole("button").count(), 0);
-      assert.equal(await nav.getByRole("link").count(), 9);
+      assert.equal(await nav.getByRole("link").count(), 10);
       assert.equal(await primary.getByRole("link").count(), 6);
       const frame = f.page.locator("[data-section-navigation-frame]");
       const header = frame.locator("[data-section-navigation-heading]");
@@ -310,7 +310,7 @@ if (!baseline) {
   }
 
   test("a keyboard history link focuses its anchor and Back keeps the proper workspace", async (t) => {
-    const f = await fixture(t, { width: 1440, height: 720 });
+    const f = await fixture(t, { width: 1440, height: 720, status: "DISABLED" });
     await f.open(source + query);
     const locator = f.page.getByRole("link", {
       name: f.labels.mcpService.overviewGuide.history,
@@ -343,22 +343,25 @@ if (!baseline) {
     test(`Back restores keyboard focus to the explicit connection anchor at ${width}px`, async (t) => {
       const f = await fixture(t, { width, height: 820 });
       const connectionHash = "#mcp-service-client-setup";
-      const initial = source + query + connectionHash;
+      const initial = source + "/connect" + query + connectionHash;
       await f.open(initial);
-      const connection = f.page.locator(connectionHash).getByRole("heading");
+      const connection = f.page
+        .locator(connectionHash)
+        .getByRole("heading", { name: f.labels.mcpService.tab.connect, exact: true });
       await f.page.waitForFunction(
         (el) => document.activeElement === el,
         await connection.elementHandle(),
       );
-      await f.page
-        .getByRole("link", { name: f.labels.mcpService.overviewGuide.history, exact: true })
-        .press("Enter");
-      await f.page.waitForURL((url) => url.pathname === release && url.hash === history);
-      const heading = f.page.locator(history).getByRole("heading");
-      await f.page.waitForFunction(
-        (el) => document.activeElement === el,
-        await heading.elementHandle(),
-      );
+      const nav = f.page.getByRole("navigation", { name: f.labels.mcpService.sectionsLabel });
+      const version = { name: f.labels.mcpService.tab.version, exact: true };
+      if (width === 390) {
+        await nav.getByRole("button").press("Enter");
+        await f.page.getByRole("dialog").getByRole("link", version).press("Enter");
+      } else {
+        await nav.getByRole("link", version).press("Enter");
+      }
+      await f.page.waitForURL((url) => url.pathname === release);
+      await f.page.getByText("Synthetic quality release 32", { exact: true }).waitFor();
       await f.page.goBack();
       await f.page.waitForURL(new URL(initial, origin).href);
       await f.page.waitForFunction(
@@ -405,7 +408,7 @@ if (!baseline) {
     await menuTrigger.tap();
     const sheet = f.page.locator("[data-section-navigation-sheet]");
     await sheet.getByRole("link", { name: f.labels.mcpService.tab.basic, exact: true }).waitFor();
-    assert.equal(await sheet.getByRole("link").count(), 9);
+    assert.equal(await sheet.getByRole("link").count(), 10);
     const sheetBounds = await sheet.boundingBox();
     assert.ok(sheetBounds.width >= 388 && sheetBounds.height >= 818, JSON.stringify(sheetBounds));
     await f.capture("mobile-fullheight-navigation");

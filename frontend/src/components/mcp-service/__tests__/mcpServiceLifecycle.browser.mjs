@@ -269,15 +269,15 @@ test("a read-only mobile basic deep link never offers editable fields or a save 
 
 test("a stored published connection deep link copies the exact endpoint without calling it", async (t) => {
   const { page, effects, open } = await fixture(t, { manager: false });
-  const target = directory + "/" + active.id;
-  await open(target + "?q=Quality&page=2&size=10#connection");
+  const target = directory + "/" + active.id + "/connect";
+  await open(target + "?q=Quality&page=2&size=10#mcp-service-client-setup");
   const copy = page.getByRole("button", { name: endpointCopy, exact: true });
   await copy.press("Enter");
-  await page.getByRole("status").filter({ hasText: en.common.copySuccess }).waitFor();
+  await copy.and(page.locator("[data-copied]")).waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), active.endpoint_path);
   assert.equal(currentPath(page), target);
   const url = new URL(page.url());
-  assert.equal(url.hash, "#connection");
+  assert.equal(url.hash, "#mcp-service-client-setup");
   assert.deepEqual(Object.fromEntries(url.searchParams), { q: "Quality", page: "2", size: "10" });
   assert.deepEqual(effects, { pageErrors: [], external: [], writes: [] });
 });

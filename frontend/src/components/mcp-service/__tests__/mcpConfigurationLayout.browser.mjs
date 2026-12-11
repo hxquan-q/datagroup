@@ -116,7 +116,14 @@ async function fixture(
       return route.abort();
     }
     if (url.pathname.endsWith("/stats")) {
-      return json({ total_calls: 32, success_rate: 99, daily_trend: [] });
+      return json({
+        total_calls: 32,
+        today_calls: 5,
+        success_rate: 99,
+        avg_duration_ms: 140,
+        daily_trend: [],
+        tool_distribution: [],
+      });
     }
     switch (url.pathname) {
       case "/v1/auth/me":
@@ -142,6 +149,10 @@ async function fixture(
         return json({ items: [], resolved_data_sources: [] });
       case api + "/tools":
         return json({ prebuilt: [], custom: [] });
+      case api + "/invocation-logs":
+        return json({ data: [], total: 0, total_pages: 0 });
+      case api + "/access":
+        return json({ access_key: "fixture-key", ip_allowlist: [], call_timeout_seconds: null });
       default:
         return route.fulfill({ status: 404, json: {} });
     }
@@ -188,12 +199,10 @@ for (const width of [1440, 1024, 390]) {
     await f.capture("directory");
     await serviceLink.press("Enter");
     await f.page.getByRole("heading", { level: 1, name: service.name }).waitFor();
-    await f.page.getByRole("heading", { name: labels.accessConfig.title, exact: true }).waitFor();
-    await f.page.getByRole("region", { name: labels.overviewGuide.title }).waitFor();
+    const runtime = f.page.getByRole("region", { name: labels.runtime.title });
+    await runtime.waitFor();
     if (!beforeFix) {
-      const primary = f.page
-        .getByRole("region", { name: labels.overviewGuide.title })
-        .getByRole("link", { name: labels.overviewGuide.connection, exact: true });
+      const primary = runtime.getByRole("link", { name: labels.tab.connect, exact: true });
       assert.ok(
         await primary.evaluate((link) => {
           const luminance = (css) => {
@@ -334,7 +343,7 @@ if (!beforeFix) {
   test("published endpoint settings remain separate from service availability on short screens", async (t) => {
     const f = await fixture(t, { width: 390, editable: true, status: "DISABLED" });
     const labels = f.ui.mcpService;
-    await f.open(servicePath + query);
+    await f.open(servicePath + "/connect" + query);
     assert.equal(await f.page.getByRole("button", { name: labels.enable, exact: true }).count(), 0);
     const manage = f.page.getByRole("link", { name: labels.configuration.manageAvailability });
     await manage.press("Enter");

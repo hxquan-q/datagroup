@@ -170,7 +170,10 @@ async function fixture(
     if (url.pathname === "/v1/mcp-services/production-qa/stats") {
       return json({
         total_calls: 29,
+        today_calls: 18,
         success_rate: 100,
+        avg_duration_ms: 120,
+        tool_distribution: [],
         daily_trend: [
           { date: day(2), total_calls: 11 },
           { date: day(1), total_calls: 18 },
@@ -186,6 +189,11 @@ async function fixture(
       "/v1/mcp-services/production-qa": primary,
       "/v1/mcp-services/production-qa/diff": { has_changes: false, modified_components: [] },
       "/v1/mcp-services/production-qa/prompts": [],
+      "/v1/mcp-services/production-qa/access": {
+        access_key: "fixture-service-key",
+        ip_allowlist: [],
+        call_timeout_seconds: null,
+      },
     };
     return json(fixed[url.pathname] ?? {});
   });
@@ -311,7 +319,7 @@ if (!baseline) {
       manage: false,
     });
     await primaryLink().press("Enter");
-    await page.getByRole("heading", { name: labels.mcpService.accessConfig.title }).waitFor();
+    await page.getByRole("region", { name: labels.mcpService.runtime.title }).waitFor();
     await page
       .getByRole("navigation", { name: labels.common.breadcrumbs })
       .getByRole("link", { name: labels.mcpService.title, exact: true })
@@ -337,7 +345,7 @@ if (!baseline) {
     assert.equal(await page.getByRole("link", { name: readOnly.name }).count(), 0);
     assert.equal(calls.at(-1).manage, true);
     await primaryLink().click();
-    await page.getByRole("heading", { name: labels.mcpService.accessConfig.title }).waitFor();
+    await page.getByRole("region", { name: labels.mcpService.runtime.title }).waitFor();
     await page
       .getByRole("navigation", { name: labels.common.breadcrumbs })
       .getByRole("link", { name: labels.mcpService.title, exact: true })

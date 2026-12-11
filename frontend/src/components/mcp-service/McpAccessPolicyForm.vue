@@ -65,7 +65,6 @@ const validationSchema = computed(() =>
     }),
   ),
 );
-const allowlistExample = ["10.2.0.0/16", "192.168.1.20", "2001:db8::/32"].join("\n");
 const { handleSubmit, isSubmitting, values, resetForm } = useForm({
   validationSchema,
   initialValues: toValues(props.access),
@@ -131,7 +130,7 @@ const save = handleSubmit(
               spellcheck="false"
               autocomplete="off"
               class="font-mono text-xs"
-              :placeholder="allowlistExample"
+              :placeholder="t('mcpService.accessControl.ipAllowlistPlaceholder')"
               :disabled="isSubmitting"
             />
           </FormControl>

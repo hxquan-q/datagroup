@@ -36,7 +36,7 @@ const service = {
 const listed = (data) => ({ data, total: data.length, total_pages: 1 });
 const routes = {
   basics: [base + "/basic", en.mcpService.tab.basic],
-  access: [base + "#connection", en.mcpService.accessConfig.title],
+  access: [base + "/connect", en.mcpService.tab.connect],
   scope: [base + "/scope", subject.name],
   release: [base + "/version", en.mcpService.release.changesTitle],
   history: [base + "/version", en.mcpService.release.historyTitle],
@@ -175,6 +175,8 @@ async function fixture(t, width, { changes = true, relative = false, locale = "e
         ]);
       case api + "/tools":
         return json({ prebuilt: [], custom: [] });
+      case api + "/access":
+        return json({ access_key: "fixture-key", ip_allowlist: [], call_timeout_seconds: null });
       case api + "/prompts":
       case api + "/playground/sessions":
         return json([]);
@@ -299,13 +301,15 @@ test(
       await page.getByRole("button", { name: en.mcpService.release.publishNew }).isDisabled(),
     );
 
-    await page.goto(new URL(base + "#mcp-service-client-setup", origin).href);
-    await page.getByLabel(en.mcpService.accessConfig.externalOrigin).waitFor();
+    await page.goto(new URL(base + "/connect#mcp-service-client-setup", origin).href);
+    const address = page.getByLabel(en.mcpService.accessConfig.externalOrigin);
+    await address.waitFor();
     const main = page.locator(".app-main");
     assert.equal(await main.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+    await address.fill("https://mcp.example.invalid");
     await page
-      .getByRole("tab", { name: en.mcpService.accessConfig.verifyTab, exact: true })
-      .press("Enter");
+      .getByRole("button", { name: en.mcpService.accessConfig.copyCommand, exact: true })
+      .waitFor();
     assert.equal(await main.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);

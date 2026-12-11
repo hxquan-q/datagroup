@@ -78,6 +78,19 @@ async function fixture(t, mobile) {
       [api + "/diff"]: { has_changes: true, modified_components: ["BASIC_INFO"] },
       [api + "/data-scope"]: { items: [], resolved_data_sources: [] },
       [api + "/tools"]: { prebuilt: [{ enabled: true, tool_type: "UPSERT_TERM" }], custom: [] },
+      [api + "/stats"]: {
+        total_calls: 0,
+        today_calls: 0,
+        success_rate: 100,
+        avg_duration_ms: 0,
+        daily_trend: [],
+        tool_distribution: [],
+      },
+      [api + "/access"]: {
+        access_key: "fixture-key",
+        ip_allowlist: [],
+        call_timeout_seconds: null,
+      },
     };
     const json = (data) => route.fulfill({ json: data });
     const relative = url.pathname.slice("/v1".length);
@@ -143,7 +156,7 @@ for (const mobile of [false, true]) {
       [mcp.release.wholeComponent, "/basic"],
       [mcp.release.fix, "/scope"],
       [mcp.release.fix, "/tools"],
-      [mcp.release.clientConfig, ""],
+      [mcp.release.clientConfig, "/connect"],
     ]) {
       const link = page
         .getByRole("link", { name: label, exact: true })
@@ -157,7 +170,7 @@ for (const mobile of [false, true]) {
     }
 
     await page.getByRole("link", { name: mcp.release.clientConfig, exact: true }).press("Enter");
-    await page.waitForURL((url) => url.pathname === overviewPath);
+    await page.waitForURL((url) => url.pathname === overviewPath + "/connect");
     assert.deepEqual(parameters(page.url()), beforeChanges ? {} : query);
     await page
       .getByRole("navigation", { name: lang.common.breadcrumbs })

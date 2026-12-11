@@ -1690,6 +1690,7 @@ export default {
       ipAllowlist: "来源 IP 白名单",
       ipAllowlistHint:
         "每行一个 IP 地址或 CIDR 网段，留空表示不限制。按服务端看到的连接地址匹配；经过反向代理时，填写代理的地址。",
+      ipAllowlistPlaceholder: "例如：\n10.2.0.0/16\n192.168.1.20\n2001:db8::/32",
       ipInvalid: "「{value}」不是有效的 IP 地址或 CIDR 网段",
       timeout: "单次调用超时",
       timeoutPlaceholder: "不限",

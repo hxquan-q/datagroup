@@ -1764,6 +1764,7 @@ export default {
       ipAllowlist: "Source IP allowlist",
       ipAllowlistHint:
         "One IP address or CIDR block per line; leave empty to allow any address. Entries match the connection address the server sees; behind a reverse proxy, enter the proxy’s address.",
+      ipAllowlistPlaceholder: "e.g.\n10.2.0.0/16\n192.168.1.20\n2001:db8::/32",
       ipInvalid: "“{value}” is not a valid IP address or CIDR block",
       timeout: "Per-call timeout",
       timeoutPlaceholder: "None",

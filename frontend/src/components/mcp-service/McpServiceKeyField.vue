@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Eye, EyeOff } from "@lucide/vue";
 import { Button } from "~/components/ui/button";
 import { maskServiceKey } from "./serviceAccess";
+import McpCopyFeedback from "./McpCopyFeedback.vue";
 
 const props = defineProps<{ value: string }>();
 const revealed = defineModel<boolean>("revealed", { default: false });
 const { t } = useI18n();
 const masked = computed(() => maskServiceKey(props.value));
+const copyState = ref<"copied" | "failed" | null>(null);
+watch(
+  () => props.value,
+  () => (copyState.value = null),
+);
 </script>
 
 <template>
@@ -29,8 +35,14 @@ const masked = computed(() => maskServiceKey(props.value));
         <component :is="revealed ? EyeOff : Eye" aria-hidden="true" />
         {{ t(revealed ? "mcpService.serviceKey.hide" : "mcpService.serviceKey.show") }}
       </Button>
-      <CopyButton :text="value" :label="t('mcpService.serviceKey.copy')" />
+      <CopyButton
+        :text="value"
+        :label="t('mcpService.serviceKey.copy')"
+        inline-feedback
+        @result="copyState = $event ? 'copied' : 'failed'"
+      />
     </div>
+    <McpCopyFeedback :state="copyState" />
   </div>
 </template>
 

@@ -104,6 +104,20 @@ async function openOverview(
       [api + "/prompts"]: [],
       [api + "/tools"]: { prebuilt: [], custom: [] },
       [api + "/data-scope"]: { items: [], resolved_data_sources: [] },
+      [api + "/stats"]: {
+        total_calls: 0,
+        today_calls: 0,
+        success_rate: 100,
+        avg_duration_ms: 0,
+        daily_trend: [],
+        tool_distribution: [],
+      },
+      [api + "/invocation-logs"]: { data: [], total: 0, total_pages: 0 },
+      [api + "/access"]: {
+        access_key: "fixture-key",
+        ip_allowlist: [],
+        call_timeout_seconds: null,
+      },
       [api + "/snapshots"]: service.active_version_number
         ? [
             {
@@ -146,15 +160,28 @@ for (const mobile of [false, true]) {
           await page.getByRole("heading", { name: mobile ? "下一步" : "Next step" }).count(),
           0,
         );
+      } else if (status === "PUBLISHED") {
+        const runtime = page.getByRole("region", { name: mcp.runtime.title });
+        const connect = runtime.getByRole("link", { name: mcp.tab.connect, exact: true });
+        await connect.waitFor();
+        assert.equal(await page.getByRole("region", { name: mcp.overviewGuide.title }).count(), 0);
+        assert.equal(
+          await connect.getAttribute("href"),
+          servicePath + "/connect?q=manufacturing&page=3",
+        );
+        if (shots)
+          await page.screenshot({
+            path: path.join(shots, "mcp-overview-after-published-" + width + ".png"),
+          });
+        await connect.press("Enter");
+        await page.waitForURL((url) => url.pathname === servicePath + "/connect");
+        await page.getByRole("heading", { name: mcp.tab.connect, exact: true }).waitFor();
+        assert.equal(events.scope, 0);
+        assert.equal(events.snapshots, 0);
       } else {
         const labels = mcp.overviewGuide;
         const guide = page.getByRole("region", { name: labels.title });
-        const linkName =
-          status === "DRAFT"
-            ? labels.check
-            : status === "PUBLISHED"
-              ? labels.connection
-              : labels.history;
+        const linkName = status === "DRAFT" ? labels.check : labels.history;
         const primary = guide.getByRole("link", { name: linkName, exact: true });
         await primary.waitFor();
         assert.equal(await guide.getByRole("button").count(), 0);
@@ -167,7 +194,7 @@ for (const mobile of [false, true]) {
           assert.ok(rect.y + rect.height < 660 && rect.height >= 40);
         }
         const links = await guide.getByRole("link").all();
-        assert.equal(links.length, status === "DRAFT" ? 1 : status === "PUBLISHED" ? 3 : 2);
+        assert.equal(links.length, status === "DRAFT" ? 1 : 2);
         for (const link of links)
           assert.match(await link.getAttribute("href"), /q=manufacturing&page=3/);
         assert.equal(events.scope, 0);
@@ -181,24 +208,14 @@ for (const mobile of [false, true]) {
             ),
           });
         await primary.press("Enter");
-        const target =
-          status === "DRAFT"
-            ? mcp.release.checkTitle
-            : status === "PUBLISHED"
-              ? mcp.accessConfig.title
-              : mcp.release.historyTitle;
+        const target = status === "DRAFT" ? mcp.release.checkTitle : mcp.release.historyTitle;
         await page.getByRole("heading", { name: target, exact: true }).waitFor();
         await page.waitForFunction(
           (name) => document.activeElement?.textContent.trim() === name,
           target,
         );
-        if (status === "PUBLISHED") {
-          assert.equal(events.scope, 0);
-          assert.equal(events.snapshots, 0);
-        } else {
-          await page.waitForFunction(() => location.pathname.endsWith("/version"));
-          assert.equal(new URL(page.url()).searchParams.get("page"), "3");
-        }
+        await page.waitForFunction(() => location.pathname.endsWith("/version"));
+        assert.equal(new URL(page.url()).searchParams.get("page"), "3");
       }
       if (beforeChanges && shots)
         await page.screenshot({
@@ -239,22 +256,28 @@ if (!beforeChanges) {
       });
       t.after(finishRead);
       const { page, locale, events } = await openOverview(t, { mobile, wait });
-      const { overviewGuide: labels, accessConfig } = locale.mcpService;
+      const { overviewGuide: labels, runtime, tab } = locale.mcpService;
       const guide = page.getByRole("region", { name: labels.title });
       await guide.getByRole("status").getByText(labels.loading, { exact: true }).waitFor();
       assert.equal(await guide.getByRole("link").count(), 0);
-      await page.getByText(accessConfig.loadingDetails, { exact: true }).waitFor();
-      assert.equal(await page.getByRole("button", { name: accessConfig.copyEndpoint }).count(), 0);
+      assert.equal(await page.getByRole("region", { name: runtime.title }).count(), 0);
       finishRead();
-      await guide.getByRole("link", { name: labels.connection, exact: true }).waitFor();
-      await page.getByRole("heading", { name: accessConfig.title }).waitFor();
+      await page
+        .getByRole("region", { name: runtime.title })
+        .getByRole("link", { name: tab.connect, exact: true })
+        .waitFor();
+      assert.equal(await guide.count(), 0);
       assert.equal(events.overview, 1);
       assert.equal(events.scope + events.snapshots + events.subject, 0);
       noWrites(events);
     });
 
     test("an unavailable diff is not a known clean draft at " + width, async (t) => {
-      const { page, locale, events } = await openOverview(t, { mobile, diffError: true });
+      const { page, locale, events } = await openOverview(t, {
+        mobile,
+        status: "DISABLED",
+        diffError: true,
+      });
       const labels = locale.mcpService.overviewGuide;
       const guide = page.getByRole("region", { name: labels.title });
       await guide.getByText(labels.diffUnknown, { exact: true }).waitFor();
@@ -264,7 +287,7 @@ if (!beforeChanges) {
           .first()
           .textContent()
           .then((text) => text.trim()),
-        labels.connection,
+        labels.history,
       );
       assert.equal(events.scope + events.snapshots + events.subject, 0);
       noWrites(events);
@@ -291,7 +314,7 @@ if (!beforeChanges) {
       await guide.getByText(mcp.overviewGuide.unconfirmed, { exact: true }).waitFor();
       assert.equal(await guide.getByRole("link").count(), 0);
       assert.equal(await page.getByRole("heading", { name: mcp.serviceInfo }).count(), 0);
-      await page.getByText(mcp.accessConfig.inaccessible, { exact: true }).waitFor();
+      assert.equal(await page.getByRole("region", { name: mcp.runtime.title }).count(), 0);
       assert.equal(
         await page.getByRole("button", { name: mcp.accessConfig.copyEndpoint }).count(),
         0,

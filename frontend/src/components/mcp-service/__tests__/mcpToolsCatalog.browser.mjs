@@ -334,7 +334,7 @@ for (const mobile of [false, true]) {
       const access = locale.mcpService.accessConfig;
       await page.getByRole("button", { name: guide.show }).press("Enter");
       await page.getByRole("link", { name: guide.connectionLink }).press("Enter");
-      await page.waitForURL((url) => url.pathname === base);
+      await page.waitForURL((url) => url.pathname === base + "/connect");
       const input = page.getByRole("textbox", { name: access.externalOrigin });
       await input.fill("http://untrusted.example.test/?token=invalid");
       assert.equal(await input.getAttribute("aria-invalid"), "true");
