@@ -83,6 +83,8 @@ async function fixture(
     failList = false,
     failColumns = false,
     failSave = false,
+    extraRelations = [],
+    recommendations = [],
   } = {},
 ) {
   const context = await browser.newContext({
@@ -99,7 +101,7 @@ async function fixture(
   const writes = [];
   const recommendationReads = [];
   let canEdit = !viewer;
-  const rows = [{ ...existing }];
+  const rows = [{ ...existing }, ...extraRelations];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(
     (lang) => {
@@ -126,7 +128,7 @@ async function fixture(
       const authorized = canEdit;
       recommendationReads.push({ authorized });
       if (waitForRecommendations) await waitForRecommendations;
-      return authorized ? json([]) : route.fulfill({ status: 403, json: {} });
+      return authorized ? json(recommendations) : route.fulfill({ status: 403, json: {} });
     }
     if (pathname === "/v1/subjects/quality/relations" && method === "GET") {
       const size = Number(url.searchParams.get("size")) || 20;
@@ -376,6 +378,67 @@ if (!baseline) {
     assert.equal(new URL(page.url()).searchParams.get("q"), "kept");
   });
 }
+
+test("graph legend hides one edge kind and a column search keeps only edges on that column", async (t) => {
+  const { page, locale } = await fixture(t, {
+    extraRelations: [
+      {
+        ...existing,
+        id: "order-part",
+        name: "part_id -> id",
+        fact_column: "part_id",
+        dimension_table_id: "parts",
+        dimension_table_name: "production_component_inventory_with_very_long_table_identifier",
+      },
+    ],
+    recommendations: [
+      {
+        fact_table_id: "orders",
+        fact_table_name: "orders",
+        fact_column: "alternate_id",
+        dimension_table_id: "customers",
+        dimension_table_name: "customers",
+        dimension_column: "alternate_key",
+        cardinality: "MANY_TO_ONE",
+        source: "FOREIGN_KEY",
+      },
+    ],
+  });
+  await page.goto(new URL("/subjects/quality/relations?relation_view=graph", origin).href);
+  const canvas = page.locator(".relation-canvas");
+  const edges = canvas.locator(".vue-flow__edge");
+  const node = (id) => canvas.locator(`.vue-flow__node-table[data-id="${id}"]`);
+  const stats = (n) => canvas.getByText(`${n}/4 ${locale.relation.graphTables}`, { exact: true });
+  const kind = (key, count) =>
+    page.getByRole("button", { name: `${locale.relation.graphKind[key]} ${count}`, exact: true });
+  await kind("physical", 1).waitFor();
+  await stats(4).waitFor();
+
+  const search = page.getByPlaceholder(locale.relation.searchTables, { exact: true });
+  await search.fill("part_id");
+  await stats(2).waitFor();
+  await node("parts").waitFor();
+  await node("customers").waitFor({ state: "detached" });
+  await search.fill("");
+  await stats(4).waitFor();
+
+  await node("customers").locator(".table-node-header").click();
+  await canvas.getByRole("button", { name: /^customers ×$/ }).waitFor();
+  const confirmed = kind("confirmed", 2);
+  await confirmed.press("Enter");
+  assert.equal(await confirmed.getAttribute("aria-pressed"), "false");
+  assert.equal(await kind("physical", 1).getAttribute("aria-pressed"), "true");
+  await canvas.getByRole("button", { name: /^customers ×$/ }).waitFor({ state: "detached" });
+  await page.waitForFunction(
+    () => document.querySelectorAll(".relation-canvas .vue-flow__edge").length === 1,
+  );
+  await confirmed.press("Enter");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".relation-canvas .vue-flow__edge").length >= 2,
+  );
+  assert.equal(await confirmed.getAttribute("aria-pressed"), "true");
+  assert.ok((await edges.count()) >= 2);
+});
 
 for (const mobile of [false, true]) {
   test(`readonly relation graph uses current search and node focus on ${mobile ? 390 : 1440}px`, async (t) => {

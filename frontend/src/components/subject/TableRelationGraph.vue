@@ -8,6 +8,7 @@ import type { TableRelationRecommendationVO, TableRelationVO } from "~/api/table
 import RelationTableNode from "./RelationTableNode.vue";
 import { routedEdgePath } from "./relationGraphLayout";
 import {
+  EDGE_KIND_COLORS,
   useRelationGraph,
   type GraphEdge,
   type RelationGraphProps,
@@ -26,10 +27,17 @@ const { t, te } = useI18n();
 const canvas = ref<HTMLElement | null>(null);
 const { width: canvasWidth } = useElementSize(canvas);
 
+/** Legend entries; each one toggles its edges on the canvas. */
+const EDGE_KINDS = Object.entries(EDGE_KIND_COLORS).map(([key, color]) => ({
+  key: key as keyof typeof EDGE_KIND_COLORS,
+  color,
+}));
+
 const {
   columnMetadata,
   searchQuery,
-  confirmedOnly,
+  hiddenKinds,
+  toggleKind,
   showAllTables,
   focusedTableId,
   focusedColumn,
@@ -96,18 +104,18 @@ function confirmBatch() {
       class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] px-4 py-3"
     >
       <div class="flex flex-wrap items-center gap-4 text-xs text-[var(--ep-text-color-secondary)]">
-        <span class="inline-flex items-center gap-1.5"
-          ><i class="h-2.5 w-2.5 rounded-full bg-[var(--chart-teal)]"></i
-          >{{ t("relation.graphKind.physical") }} {{ stats.physical }}</span
+        <button
+          v-for="kind in EDGE_KINDS"
+          :key="kind.key"
+          type="button"
+          class="relation-kind-toggle"
+          :aria-pressed="!hiddenKinds.has(kind.key)"
+          :title="t('relation.toggleKind')"
+          @click="toggleKind(kind.key)"
         >
-        <span class="inline-flex items-center gap-1.5"
-          ><i class="h-2.5 w-2.5 rounded-full bg-[var(--chart-amber)]"></i
-          >{{ t("relation.graphKind.inferred") }} {{ stats.inferred }}</span
-        >
-        <span class="inline-flex items-center gap-1.5"
-          ><i class="h-2.5 w-2.5 rounded-full bg-[var(--chart-blue)]"></i
-          >{{ t("relation.graphKind.confirmed") }} {{ stats.confirmed }}</span
-        >
+          <i class="h-2.5 w-2.5 rounded-full" :style="{ background: kind.color }"></i
+          >{{ t(`relation.graphKind.${kind.key}`) }} {{ stats[kind.key] }}
+        </button>
       </div>
       <div class="relation-toolbar-actions flex flex-wrap items-center gap-2">
         <el-input
@@ -118,13 +126,6 @@ function confirmBatch() {
           :placeholder="t('relation.searchTables')"
           class="!w-48"
         />
-        <el-button
-          size="small"
-          :type="confirmedOnly ? 'primary' : 'default'"
-          plain
-          @click="confirmedOnly = !confirmedOnly"
-          >{{ t("relation.confirmedOnly") }}</el-button
-        >
         <el-button size="small" :disabled="!focusedTableId" @click="toggleShowAll">{{
           showAllTables ? t("relation.focusedOnly") : t("relation.showAll")
         }}</el-button>
@@ -333,6 +334,43 @@ function confirmBatch() {
 <style scoped>
 .relation-canvas {
   background: var(--surface-canvas);
+}
+
+.relation-kind-toggle {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.relation-kind-toggle:hover {
+  border-color: var(--ep-border-color-lighter);
+}
+
+.relation-kind-toggle[aria-pressed="false"] {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.relation-kind-toggle[aria-pressed="false"] i {
+  opacity: 0.35;
+}
+
+.relation-kind-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (max-width: 767px) {
+  .relation-kind-toggle {
+    min-height: 44px;
+  }
 }
 
 .relation-toolbar-actions :deep(.ep-button + .ep-button) {

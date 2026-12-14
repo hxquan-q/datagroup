@@ -1313,7 +1313,7 @@ export default {
     },
     graphView: "图谱",
     tableView: "表格",
-    confirmedOnly: "仅看已确认",
+    toggleKind: "显示或隐藏这类关系",
     zoomIn: "放大",
     zoomOut: "缩小",
     resetView: "重置视图",

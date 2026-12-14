@@ -1369,7 +1369,7 @@ export default {
     },
     graphView: "Graph",
     tableView: "Table",
-    confirmedOnly: "Confirmed only",
+    toggleKind: "Show or hide this kind of relation",
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
     resetView: "Reset view",

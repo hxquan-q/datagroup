@@ -8,6 +8,13 @@ import { nodeWidth, portId, useRelationGraphLayout, type RoutePass } from "./rel
 import { useRelationColumnMetadata } from "./useRelationColumnMetadata";
 
 type EdgeKind = "confirmed" | "physical" | "inferred";
+
+/** Edge colors by kind, in legend order. */
+export const EDGE_KIND_COLORS = {
+  physical: "var(--chart-teal)",
+  inferred: "var(--chart-amber)",
+  confirmed: "var(--chart-blue)",
+} as const satisfies Record<EdgeKind, string>;
 export interface GraphEdge {
   key: string;
   kind: EdgeKind;
@@ -66,7 +73,8 @@ export function useRelationGraph(props: RelationGraphProps) {
   const focusedColumnTableId = ref("");
   const searchQuery = ref("");
   const showAllTables = ref(true);
-  const confirmedOnly = ref(false);
+  /** Edge kinds the user switched off in the legend. */
+  const hiddenKinds = ref<Set<EdgeKind>>(new Set());
   const batchKeys = ref<Set<string>>(new Set());
   // Layout, highlighting and VueFlow replace model arrays rather than patching their entries.
   const flowNodes = shallowRef<RelationNode[]>([]);
@@ -131,9 +139,15 @@ export function useRelationGraph(props: RelationGraphProps) {
   });
   const visibleEdges = computed(() =>
     relationEdges.value.filter((edge) => {
-      if (confirmedOnly.value && edge.kind !== "confirmed") return false;
-      if (!searchQuery.value.trim()) return true;
-      return tableMatches(edge.factTableId) || tableMatches(edge.dimensionTableId);
+      if (hiddenKinds.value.has(edge.kind)) return false;
+      const query = searchQuery.value.trim().toLowerCase();
+      if (!query) return true;
+      return (
+        tableNameMatches(edge.factTableId, query) ||
+        tableNameMatches(edge.dimensionTableId, query) ||
+        edge.factColumn.toLowerCase().includes(query) ||
+        edge.dimensionColumn.toLowerCase().includes(query)
+      );
     }),
   );
   const visibleTableIds = computed(() => {
@@ -142,20 +156,12 @@ export function useRelationGraph(props: RelationGraphProps) {
       props.tables.forEach((table) => ids.add(table.id));
       return ids;
     }
-    const directMatches = new Set<string>();
     for (const table of props.tables) {
-      if (tableMatches(table.id)) directMatches.add(table.id);
+      if (tableMatches(table.id)) ids.add(table.id);
     }
-    directMatches.forEach((id) => ids.add(id));
-    for (const edge of relationEdges.value) {
-      if (directMatches.has(edge.factTableId)) {
-        ids.add(edge.factTableId);
-        ids.add(edge.dimensionTableId);
-      }
-      if (directMatches.has(edge.dimensionTableId)) {
-        ids.add(edge.dimensionTableId);
-        ids.add(edge.factTableId);
-      }
+    for (const edge of visibleEdges.value) {
+      ids.add(edge.factTableId);
+      ids.add(edge.dimensionTableId);
     }
     return ids;
   });
@@ -234,11 +240,14 @@ export function useRelationGraph(props: RelationGraphProps) {
     () => props.subjectId,
     () => [...tableColumns.value.keys()],
   );
+  const shownKindEdges = computed(() =>
+    relationEdges.value.filter((edge) => !hiddenKinds.value.has(edge.kind)),
+  );
   const selectedEdge = computed(
-    () => relationEdges.value.find((edge) => edge.key === selectedKey.value) || null,
+    () => shownKindEdges.value.find((edge) => edge.key === selectedKey.value) || null,
   );
   const batchEdges = computed(() =>
-    relationEdges.value.filter((edge) => batchKeys.value.has(edge.key) && edge.recommendation),
+    shownKindEdges.value.filter((edge) => batchKeys.value.has(edge.key) && edge.recommendation),
   );
   const visibleNodeCount = computed(() => {
     const focused = pinnedNeighborhood.value?.tables;
@@ -251,6 +260,20 @@ export function useRelationGraph(props: RelationGraphProps) {
     confirmed: relationEdges.value.filter((x) => x.kind === "confirmed").length,
   }));
 
+  function tableNameMatches(tableId: string, query: string) {
+    const table = props.tables.find((item) => item.id === tableId);
+    return Boolean(
+      table &&
+      (table.name.toLowerCase().includes(query) ||
+        (table.description || "").toLowerCase().includes(query)),
+    );
+  }
+  function toggleKind(kind: EdgeKind) {
+    const next = new Set(hiddenKinds.value);
+    if (!next.delete(kind)) next.add(kind);
+    hiddenKinds.value = next;
+    clearFocus();
+  }
   function tableMatches(tableId: string) {
     const query = searchQuery.value.trim().toLowerCase();
     if (!query) return true;
@@ -274,13 +297,6 @@ export function useRelationGraph(props: RelationGraphProps) {
   function edgeKind(relations: GraphEdge[]): EdgeKind {
     if (relations.some((relation) => relation.kind === "confirmed")) return "confirmed";
     return relations.some((relation) => relation.kind === "physical") ? "physical" : "inferred";
-  }
-  function edgeColor(kind: EdgeKind) {
-    return kind === "confirmed"
-      ? "var(--chart-blue)"
-      : kind === "physical"
-        ? "var(--chart-teal)"
-        : "var(--chart-amber)";
   }
   function edgeLabel({ relations }: RelationEdgeData) {
     const [first] = relations;
@@ -402,7 +418,7 @@ export function useRelationGraph(props: RelationGraphProps) {
         fontFamily: "var(--font-mono)",
       },
       style: {
-        stroke: edgeColor(kind),
+        stroke: EDGE_KIND_COLORS[kind],
         strokeDasharray: kind === "inferred" ? "7 5" : undefined,
       },
     };
@@ -564,7 +580,8 @@ export function useRelationGraph(props: RelationGraphProps) {
   return {
     columnMetadata,
     searchQuery,
-    confirmedOnly,
+    hiddenKinds,
+    toggleKind,
     showAllTables,
     focusedTableId,
     focusedColumn,
