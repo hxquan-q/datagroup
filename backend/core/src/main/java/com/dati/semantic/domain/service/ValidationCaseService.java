@@ -591,7 +591,7 @@ public class ValidationCaseService {
         return evidence;
     }
 
-    public enum PublishValidationKind { FAILED, STALE, ACCESS_REQUIRED, SOURCE_UNAVAILABLE }
+    public enum PublishValidationKind { NOT_RUN, FAILED, STALE, ACCESS_REQUIRED, SOURCE_UNAVAILABLE }
 
     public record PublishValidationIssue(String caseId, PublishValidationKind kind, String message) {}
 
@@ -676,6 +676,9 @@ public class ValidationCaseService {
                 return issue(item, PublishValidationKind.FAILED, "baseline metric is missing");
             }
             requirePublishSource(baseline.dataSourceId(), true, sourceExists);
+        }
+        if (item.getLastStatus() == null) {
+            return issue(item, PublishValidationKind.NOT_RUN, "validation has not run");
         }
         if (!"PASS".equals(item.getLastStatus())) {
             return issue(item, PublishValidationKind.FAILED, "latest validation did not pass");

@@ -14,6 +14,7 @@ import CustomToolList from "./CustomToolList.vue";
 import McpToolDiscoveryGuide from "./McpToolDiscoveryGuide.vue";
 import type { ToolDraftAccess } from "./tool-draft-access";
 import { MCP_TOOL_DISCOVERY_ANCHOR, toolGuideConnectionLocation } from "./mcp-tool-discovery-route";
+import { serviceVersionText } from "./serviceVersion";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -84,7 +85,9 @@ const liveVersion = computed(() => {
 
 const liveStatus = computed(() => {
   if (props.service?.status === "DRAFT") return t("mcpService.tool.catalog.notPublished");
-  if (props.service?.status === "DISABLED") return t("mcpService.tool.catalog.disabled");
+  if (props.service?.status === "DISABLED") {
+    return serviceVersionText(t, "DISABLED", props.service.active_version_number);
+  }
   if (liveVersion.value !== null) {
     return t("mcpService.tool.catalog.liveVersion", { version: liveVersion.value });
   }

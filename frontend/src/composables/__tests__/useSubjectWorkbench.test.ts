@@ -72,8 +72,9 @@ describe("subject workbench summary", () => {
         { last_status: "ERROR", stale: true },
         { enabled: false, last_status: "PASS" },
         { enabled: true },
+        { enabled: true, last_status: "PASS", last_evidence: { result_redacted: true } },
       ]),
-    ).toEqual({ enabled: 5, passed: 1, stale: 1, checked: 4, pending: 1, rate: 25 });
+    ).toEqual({ enabled: 6, passed: 1, stale: 1, checked: 4, pending: 1, rate: 25 });
     expect(summarizeValidations([{ enabled: true }])).toEqual({
       enabled: 1,
       passed: 0,

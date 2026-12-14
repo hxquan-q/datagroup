@@ -130,6 +130,7 @@ const ROW_BY_CODE: Record<string, ReleaseCheckKey> = {
   ONTOLOGY_METRIC_FACT_MISMATCH: "ontology",
   ONTOLOGY_DIMENSION_UNMAPPED: "ontology",
   VALIDATION_FAILED: "validation",
+  VALIDATION_NOT_RUN: "validation",
   VALIDATION_STALE: "validation",
   VALIDATION_ACCESS_REQUIRED: "validation",
   WRITE_TOOLS_ENABLED: "tools",
@@ -149,6 +150,7 @@ const SUBJECT_TAB_BY_CODE: Record<string, string> = {
   ONTOLOGY_METRIC_FACT_MISMATCH: "concepts",
   ONTOLOGY_DIMENSION_UNMAPPED: "concepts",
   VALIDATION_FAILED: "validation",
+  VALIDATION_NOT_RUN: "validation",
   VALIDATION_STALE: "validation",
   VALIDATION_ACCESS_REQUIRED: "validation",
 };

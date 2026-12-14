@@ -43,6 +43,10 @@ describe("quality check classification", () => {
     expect(checkState(caseRow)).toBe("PENDING");
     expect(checkFilter(["ISSUES", "PASS"])).toBe("ALL");
   });
+  it("counts an enabled check that never ran as needing work, as the publish gate blocks it", () => {
+    expect(matchesCheck(checkState(caseRow), "ISSUES")).toBe(true);
+    expect(matchesCheck(checkState(caseRow), "PENDING")).toBe(true);
+  });
   it("treats a pass recorded against older definitions as needing a rerun", () => {
     const stale = { ...caseRow, last_status: "PASS", stale: true };
     expect(checkState(stale)).toBe("STALE");

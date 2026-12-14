@@ -353,12 +353,15 @@ class SubjectPublishGateTest {
         when(metrics.findBySubjectId("subject-1")).thenReturn(List.of(bad));
         when(validations.publishValidationIssues(List.of("subject-1"))).thenReturn(List.of(
             new ValidationCaseService.PublishValidationIssue("case-1", ValidationCaseService.PublishValidationKind.FAILED,
-                "Case did not pass")));
+                "Case did not pass"),
+            new ValidationCaseService.PublishValidationIssue("case-2", ValidationCaseService.PublishValidationKind.NOT_RUN,
+                "Case has not run")));
 
         var report = gate.inspectDraft("subject-1");
 
         assertThat(report.blockers()).extracting(SubjectPublishGate.Issue::code)
-            .containsExactlyInAnyOrder("MISSING_TABLE", "DANGLING_RELATION", "INVALID_METRIC_SQL", "VALIDATION_FAILED");
+            .containsExactlyInAnyOrder("MISSING_TABLE", "DANGLING_RELATION", "INVALID_METRIC_SQL", "VALIDATION_FAILED",
+                "VALIDATION_NOT_RUN");
         assertThat(report.warnings()).extracting(SubjectPublishGate.Issue::code).contains("METRIC_DESCRIPTION_MISSING");
     }
 }

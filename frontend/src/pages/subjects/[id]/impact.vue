@@ -7,6 +7,7 @@ import { normalizeError } from "~/api/error";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
+import { serviceVersionText } from "~/components/mcp-service/serviceVersion";
 import {
   activeQualityReason,
   PREFLIGHT_QUALITY_ANCHOR,
@@ -338,9 +339,7 @@ const draftText = (entry: SubjectService) => {
             <dl class="impact-service-facts">
               <div>
                 <dt>{{ t("subjectWorkspace.impact.liveVersion") }}</dt>
-                <dd>
-                  {{ versionOf(entry) ? `v${versionOf(entry)}` : t("mcpService.notPublished") }}
-                </dd>
+                <dd>{{ serviceVersionText(t, entry.service.status, versionOf(entry)) }}</dd>
               </div>
               <div>
                 <dt>{{ t("subjectWorkspace.impact.draft") }}</dt>

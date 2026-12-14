@@ -31,6 +31,7 @@ export type AttentionKind =
   | "syncFailed"
   | "syncPartial"
   | "validationFailed"
+  | "validationNotRun"
   | "validationStale"
   | "publishBlocked"
   | "serviceUnpublished"
@@ -112,14 +113,24 @@ export function buildAttentionItems(input: {
     const base = { name: subject.name, createdBy: subject.created_by, tone: "warning" as const };
     const count = (code: string) => check.blockers.filter((issue) => issue.code === code).length;
     const failed = count("VALIDATION_FAILED");
+    const notRun = count("VALIDATION_NOT_RUN");
     const stale = count("VALIDATION_STALE");
-    const other = check.blockers.length - failed - stale;
+    const other = check.blockers.length - failed - notRun - stale;
     if (failed > 0) {
       items.push({
         ...base,
         key: `validation-${subject.id}`,
         kind: "validationFailed",
         count: failed,
+        to: subjectPath(subject.id, "validation"),
+      });
+    }
+    if (notRun > 0) {
+      items.push({
+        ...base,
+        key: `not-run-${subject.id}`,
+        kind: "validationNotRun",
+        count: notRun,
         to: subjectPath(subject.id, "validation"),
       });
     }
@@ -152,7 +163,7 @@ export function buildAttentionItems(input: {
         kind: "serviceUnpublished",
         to: servicePath(service.id, "version"),
       });
-    } else if (diff?.has_changes) {
+    } else if (diff?.has_changes && service.status !== "DISABLED") {
       items.push({
         ...base,
         key: `draft-${service.id}`,

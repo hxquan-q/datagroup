@@ -36,7 +36,7 @@ export function matchesCheck(state: CheckState, filter: CheckFilter) {
   return (
     filter === "ALL" ||
     (filter === "ISSUES"
-      ? state === "FAIL" || state === "ERROR" || state === "STALE"
+      ? state === "FAIL" || state === "ERROR" || state === "STALE" || state === "PENDING"
       : state === filter)
   );
 }

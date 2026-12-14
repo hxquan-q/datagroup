@@ -138,10 +138,13 @@ const headerFacts = computed<HeaderFact[]>(() => {
       if (summary.stale) {
         validationText += ` · ${t("subjectWorkspace.facts.validationStale", { count: summary.stale })}`;
       }
-    } else {
-      validationText = summary.enabled
-        ? t("subjectWorkspace.facts.validationNotRun")
-        : t("subjectWorkspace.facts.validationEmpty");
+      if (summary.pending) {
+        validationText += ` · ${t("subjectWorkspace.facts.validationPending", { count: summary.pending })}`;
+      }
+    } else if (summary.pending) {
+      validationText = t("subjectWorkspace.facts.validationNotRun");
+    } else if (!summary.enabled) {
+      validationText = t("subjectWorkspace.facts.validationEmpty");
     }
   }
   return [

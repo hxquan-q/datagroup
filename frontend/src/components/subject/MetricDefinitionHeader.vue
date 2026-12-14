@@ -36,7 +36,7 @@ const meta = computed(() => {
   const { owner, revision, updated_at } = props.metric;
   return [
     owner ? `${t("metric.owner")} ${owner}` : "",
-    revision ? `${t("metric.revision")} v${revision}` : "",
+    revision ? `${t("metric.revision")} ${revision}` : "",
     updated_at ? `${t("common.updatedAt")} ${formatDateTime(updated_at)}` : "",
   ].filter(Boolean);
 });

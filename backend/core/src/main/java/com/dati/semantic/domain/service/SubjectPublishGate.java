@@ -212,6 +212,7 @@ public class SubjectPublishGate {
     private static Issue validationBlocker(ValidationCaseService.PublishValidationIssue validation) {
         return switch (validation.kind()) {
             case ACCESS_REQUIRED, SOURCE_UNAVAILABLE -> new Issue("VALIDATION_ACCESS_REQUIRED", null, validation.message());
+            case NOT_RUN -> new Issue("VALIDATION_NOT_RUN", validation.caseId(), validation.message());
             case FAILED -> new Issue("VALIDATION_FAILED", validation.caseId(), validation.message());
             case STALE -> new Issue("VALIDATION_STALE", validation.caseId(), validation.message());
         };

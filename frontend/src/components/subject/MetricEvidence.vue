@@ -15,7 +15,8 @@ import {
   useSubjectValidations,
   type SubjectService,
 } from "~/composables/useSubjectWorkbench";
-import { checkMessageText } from "./validation-workbench-state";
+import { serviceVersionText } from "~/components/mcp-service/serviceVersion";
+import { checkMessageText, checkState } from "./validation-workbench-state";
 
 const props = defineProps<{ subjectId: string; metric: MetricVO }>();
 
@@ -75,8 +76,6 @@ const issues = computed(() => {
   return { definition, ontology };
 });
 
-const isRestricted = (item: ValidationCaseVO) => item.last_evidence?.result_redacted === true;
-
 const evidenceText = (value: unknown) => (value == null ? "—" : toDisplayString(value));
 
 const cases = computed(() =>
@@ -87,8 +86,8 @@ const cases = computed(() =>
         (item.metric_id === props.metric.id || item.baseline_metric_id === props.metric.id),
     )
     .map((item) => {
-      const restricted = isRestricted(item);
-      const stale = Boolean(item.stale);
+      const state = checkState(item);
+      const restricted = state === "RESTRICTED";
       const status = item.last_status ?? "";
       const values: string[] = [];
       if (!restricted && item.assertion_type === "METRIC_VALUE") {
@@ -102,16 +101,11 @@ const cases = computed(() =>
       if (item.last_run_at) {
         values.push(`${t("validation.lastRunAt")} ${formatDateTime(item.last_run_at)}`);
       }
-      let label: string;
-      if (restricted) label = t("validation.resultRestricted");
-      else if (["PASS", "FAIL", "ERROR"].includes(status)) {
-        label = t(`subjectWorkspace.metrics.caseStatus.${status}`);
-      } else label = t("validation.notRun");
       return {
         item,
         // Mirrors the publish gate: an enabled case blocks until it passes against the saved metric.
-        blocking: status !== "PASS" || stale,
-        label: stale ? `${label} · ${t("validation.stale")}` : label,
+        blocking: status !== "PASS" || Boolean(item.stale),
+        label: t(`validation.workbench.filters.${state}`),
         values,
         message:
           !restricted && status !== "PASS" && item.last_message
@@ -164,10 +158,14 @@ function retryEvidence() {
 }
 const releaseText = (entry: SubjectService) => {
   const state = metricReleaseState(props.metric.code, entry);
-  if (entry.service.status === "DISABLED") return t("mcpService.status.disabled");
-  return state.kind === "live"
-    ? t("subjectWorkspace.metrics.release.live", { version: state.version })
-    : t(`subjectWorkspace.metrics.release.${state.kind}`);
+  const disabled = entry.service.status === "DISABLED";
+  if (state.kind === "live") {
+    return disabled
+      ? serviceVersionText(t, "DISABLED", state.version)
+      : t("subjectWorkspace.metrics.release.live", { version: state.version });
+  }
+  if (state.kind === "unpublished" && disabled) return serviceVersionText(t, "DISABLED", null);
+  return t(`subjectWorkspace.metrics.release.${state.kind}`);
 };
 </script>
 

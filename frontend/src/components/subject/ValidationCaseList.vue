@@ -138,22 +138,11 @@ const summary = computed(() => {
     pending = 0,
     restricted = 0;
   for (const row of checks.value) {
-    switch (checkState(row)) {
-      case "PASS":
-        passed++;
-        break;
-      case "STALE":
-      case "FAIL":
-      case "ERROR":
-        issues++;
-        break;
-      case "PENDING":
-        pending++;
-        break;
-      case "RESTRICTED":
-        restricted++;
-        break;
-    }
+    const state = checkState(row);
+    if (state === "PASS") passed++;
+    if (state === "PENDING") pending++;
+    if (state === "RESTRICTED") restricted++;
+    if (matchesCheck(state, "ISSUES")) issues++;
   }
   return { passed, issues, pending, restricted };
 });
@@ -371,11 +360,7 @@ const detailFacts = computed<InfoListItem[]>(() => {
       "validation.lastRunAt",
       row.last_run_at ? formatDateTime(row.last_run_at) : null,
     ),
-    make(
-      "last-revision",
-      "validation.lastMetricRevision",
-      row.last_metric_revision ? "v" + row.last_metric_revision : null,
-    ),
+    make("last-revision", "validation.lastMetricRevision", row.last_metric_revision),
     make(
       "duration",
       "validation.duration",

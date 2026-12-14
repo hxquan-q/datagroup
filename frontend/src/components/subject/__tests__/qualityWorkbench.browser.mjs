@@ -140,6 +140,7 @@ async function fixture(
     typedPreflight = false,
     qualityDenied = false,
     qualityOffline = false,
+    disabledService = false,
   } = {},
 ) {
   const context = await browser.newContext({
@@ -207,6 +208,7 @@ async function fixture(
           blockers: [
             ...(rows[0]?.last_status === "PASS" ? [] : [issue("VALIDATION_FAILED", "rejects")]),
             issue("VALIDATION_STALE", "pass"),
+            issue("VALIDATION_NOT_RUN", "pending"),
             issue("VALIDATION_FAILED", "restricted"),
             issue("VALIDATION_FAILED", "foreign-case"),
             issue("VALIDATION_FAILED", "missing-case"),
@@ -233,6 +235,11 @@ async function fixture(
             message: "shipped: metric changed after validation",
           },
           {
+            code: "VALIDATION_NOT_RUN",
+            resource_id: null,
+            message: "pilot: validation has not run",
+          },
+          {
             code: "VALIDATION_ACCESS_REQUIRED",
             resource_id: null,
             message: "A validation requires access to its metric data source",
@@ -249,7 +256,7 @@ async function fixture(
               id: "qc-review",
               name: "Production Quality Review for International Pilot Lines",
               code: "quality-review",
-              status: "PUBLISHED",
+              status: disabledService ? "DISABLED" : "PUBLISHED",
               active_version_number: 2,
             },
           ],
@@ -646,6 +653,7 @@ for (const mobile of [false, true]) {
     await stale.press("Enter");
     await page.getByText(action.reasons.outdated.description, { exact: true }).waitFor();
     await page.getByRole("button", { name: new RegExp(action.reasons.notPassing.title) }).waitFor();
+    await page.getByRole("button", { name: new RegExp(action.reasons.notRun.title) }).waitFor();
     await page
       .getByRole("button", { name: new RegExp(action.reasons.accessRequired.title) })
       .waitFor();
@@ -736,6 +744,15 @@ for (const mobile of [false, true]) {
     });
     await staleLink.waitFor();
     assert.ok((await staleLink.getAttribute("href")).includes("case_selected=pass"));
+    await page
+      .getByRole("button", { name: new RegExp(action.reasons.notRun.title) })
+      .press("Enter");
+    const notRunLink = page.getByRole("link", {
+      name: action.openCase.replace("{name}", "New pilot-line check"),
+      exact: true,
+    });
+    await notRunLink.waitFor();
+    assert.ok((await notRunLink.getAttribute("href")).includes("case_selected=pending"));
     await capture(page, `release-typed-${mobile ? 390 : 1440}`);
     await page
       .getByRole("button", { name: new RegExp(action.reasons.notPassing.title) })
@@ -820,7 +837,7 @@ for (const mobile of [false, true]) {
       () => document.activeElement?.getAttribute("data-preflight-selected") === "true",
     );
     await page
-      .getByText(locale.mcpService.release.blockers.replace("{count}", "5"), { exact: true })
+      .getByText(locale.mcpService.release.blockers.replace("{count}", "6"), { exact: true })
       .waitFor();
     assert.equal(await reason.getAttribute("aria-expanded"), "true");
     assert.equal(await otherReason.getAttribute("aria-expanded"), "false");
@@ -877,6 +894,48 @@ test("release viewers may inspect and return, but cannot trigger subject-wide or
   await evidence.waitFor();
   assert.equal(await runAll.count(), 0);
   assert.deepEqual(f.writes, []);
+});
+
+test("never-run checks count as needing work and a disabled service keeps its version marked", async (t) => {
+  const f = await fixture(t, { disabledService: true });
+  const { page, locale } = f;
+  const facts = locale.subjectWorkspace.facts;
+  const filters = locale.validation.workbench.filters;
+  await f.open();
+  await f.row().waitFor();
+  const headerText = [
+    facts.validationPassed.replace("{passed}", "0").replace("{checked}", "3"),
+    facts.validationStale.replace("{count}", "1"),
+    facts.validationPending.replace("{count}", "1"),
+  ].join(" · ");
+  await page.getByText(headerText, { exact: true }).waitFor();
+  const issues = page
+    .locator(".quality-summary > div")
+    .filter({ has: page.getByText(filters.ISSUES, { exact: true }) })
+    .locator("dd");
+  assert.equal(await issues.textContent(), "4");
+  await f.open("?case_status=ISSUES");
+  await page.getByRole("button", { name: "New pilot-line check", exact: true }).waitFor();
+
+  const disabledVersion = locale.mcpService.versionDisabled.replace("{version}", "2");
+  await f.openImpact();
+  await page.getByText(disabledVersion, { exact: true }).waitFor();
+
+  await page.goto(new URL("/subjects/quality/metrics?metric=m1&metric_view=evidence", origin).href);
+  const caseLabel = (name) =>
+    page.locator(".case-line").filter({ hasText: name }).locator(".case-line-head > span");
+  await caseLabel("Shipped units within limits")
+    .getByText(filters.STALE, { exact: true })
+    .waitFor();
+  assert.equal(await caseLabel("New pilot-line check").textContent(), filters.PENDING);
+  assert.equal(await caseLabel(restricted.name).textContent(), filters.RESTRICTED);
+  // The metric is modified in the disabled service's draft, so its draft state wins over the version.
+  await page
+    .locator(".service-list")
+    .getByText(locale.subjectWorkspace.metrics.release.modified, { exact: true })
+    .waitFor();
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(f.errors, []);
 });
 
 test("subject work surfaces fill a large desktop lane with a short data set", async (t) => {

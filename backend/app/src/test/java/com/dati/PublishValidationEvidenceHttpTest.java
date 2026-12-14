@@ -64,6 +64,7 @@ class PublishValidationEvidenceHttpTest {
         String stale = createCase(ownerKey, metric, "EXECUTION_SUCCESS", true, null);
         String legacy = createCase(ownerKey, metric, "EXECUTION_SUCCESS", true, null);
         String disabled = createCase(ownerKey, metric, "EXECUTION_SUCCESS", false, null);
+        String pending = createCase(ownerKey, metric, "EXECUTION_SUCCESS", true, null);
         run(ownerKey, restricted, "FAIL");
         run(ownerKey, stale, "PASS");
         http.perform(put("/v1/metrics/" + metric).header(HttpHeaders.AUTHORIZATION, ownerKey)
@@ -75,17 +76,20 @@ class PublishValidationEvidenceHttpTest {
         var ownerReport = report(ownerKey);
         assertThat(issueIds(ownerReport.path("blockers"), "VALIDATION_FAILED")).containsExactly(restricted);
         assertThat(issueIds(ownerReport.path("blockers"), "VALIDATION_STALE")).containsExactlyInAnyOrder(stale, legacy);
+        assertThat(issueIds(ownerReport.path("blockers"), "VALIDATION_NOT_RUN")).containsExactly(pending);
         assertThat(issueIds(ownerReport.path("warnings"), "VALIDATION_STALE")).isEmpty();
         assertThat(ownerReport.toString()).doesNotContain(disabled, "9876", "sample_rows");
-        assertThat(ownerReport.toString()).contains("metric changed after validation", "table relations changed after validation");
+        assertThat(ownerReport.toString()).contains("metric changed after validation", "table relations changed after validation",
+            "validation has not run");
         assertThat(staleById(ownerKey)).containsExactlyInAnyOrderEntriesOf(Map.of(
-            restricted, false, stale, true, legacy, true, disabled, false));
+            restricted, false, stale, true, legacy, true, disabled, false, pending, false));
         http.perform(get("/v1/validation-cases/" + legacy).header(HttpHeaders.AUTHORIZATION, ownerKey))
             .andExpect(status().isOk()).andExpect(jsonPath("$.stale").value(true));
 
         var viewerReport = report(viewerKey);
         assertThat(issueIds(viewerReport.path("blockers"), "VALIDATION_FAILED")).isEmpty();
         assertThat(issueIds(viewerReport.path("blockers"), "VALIDATION_STALE")).containsExactlyInAnyOrder(stale, legacy);
+        assertThat(issueIds(viewerReport.path("blockers"), "VALIDATION_NOT_RUN")).containsExactly(pending);
         assertThat(issueIds(viewerReport.path("warnings"), "VALIDATION_STALE")).isEmpty();
         assertThat(issueIds(viewerReport.path("blockers"), "VALIDATION_ACCESS_REQUIRED")).containsExactly("");
         assertThat(viewerReport.toString()).doesNotContain(restricted, "9876", "latest validation did not pass");
@@ -105,12 +109,12 @@ class PublishValidationEvidenceHttpTest {
         http.perform(put("/v1/validation-cases/" + restricted).header(HttpHeaders.AUTHORIZATION, ownerKey)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"expected_value\":\"3\"}"))
             .andExpect(status().isOk());
-        for (String item : List.of(restricted, stale, legacy)) run(ownerKey, item, "PASS");
+        for (String item : List.of(restricted, stale, legacy, pending)) run(ownerKey, item, "PASS");
         var fresh = report(ownerKey);
         assertThat(fresh.path("blockers").isEmpty()).isTrue();
         assertThat(issueIds(fresh.path("warnings"), "VALIDATION_STALE")).isEmpty();
         assertThat(staleById(viewerKey)).containsExactlyInAnyOrderEntriesOf(Map.of(
-            restricted, false, stale, false, legacy, false, disabled, false));
+            restricted, false, stale, false, legacy, false, disabled, false, pending, false));
         var freshViewer = report(viewerKey);
         assertThat(issueIds(freshViewer.path("blockers"), "VALIDATION_ACCESS_REQUIRED")).containsExactly("");
         assertThat(freshViewer.toString()).doesNotContain(restricted);

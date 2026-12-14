@@ -21,6 +21,7 @@ import {
 import { normalizeError, notifyError } from "~/api/http";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import { resolveToolDraftAccess } from "~/components/mcp-service/tool-draft-access";
+import { serviceVersionText } from "~/components/mcp-service/serviceVersion";
 import McpOverviewGuide from "~/components/mcp-service/McpOverviewGuide.vue";
 import McpRuntimeOverview from "~/components/mcp-service/McpRuntimeOverview.vue";
 import {
@@ -159,9 +160,7 @@ const statusTone = (status?: string): StatusTone => {
 };
 
 const versionText = computed(() =>
-  service.value?.active_version_number
-    ? `v${service.value.active_version_number}`
-    : t("mcpService.notPublished"),
+  serviceVersionText(t, service.value?.status, service.value?.active_version_number),
 );
 
 const draftText = computed(() => {

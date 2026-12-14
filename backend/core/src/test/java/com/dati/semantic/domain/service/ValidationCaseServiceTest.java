@@ -391,6 +391,25 @@ class ValidationCaseServiceTest {
         org.mockito.Mockito.verify(queryMetricExecutor, org.mockito.Mockito.times(2)).execute(any());
     }
 
+    @Test
+    void publicationReportsANeverRunCaseApartFromAFailedRun() {
+        var pending = existingCase("NON_EMPTY");
+        var errored = existingCase("NON_EMPTY");
+        errored.setId("case-2");
+        errored.setLastStatus("ERROR");
+        when(validationCaseDAO.findBySubjectIdIn(List.of("subject-1"))).thenReturn(List.of(pending, errored));
+
+        assertThat(service.publishValidationIssues(List.of("subject-1")))
+            .extracting(ValidationCaseService.PublishValidationIssue::caseId,
+                ValidationCaseService.PublishValidationIssue::kind,
+                ValidationCaseService.PublishValidationIssue::message)
+            .containsExactly(
+                org.assertj.core.groups.Tuple.tuple("case-1", ValidationCaseService.PublishValidationKind.NOT_RUN,
+                    "close rate regression: validation has not run"),
+                org.assertj.core.groups.Tuple.tuple("case-2", ValidationCaseService.PublishValidationKind.FAILED,
+                    "close rate regression: latest validation did not pass"));
+    }
+
     @ParameterizedTest
     @CsvSource({"100, 0.1, 0.02, 102, PASS", "-100, 0.1, 0.02, -102.01, FAIL",
         "0, 0.1, 0.5, 0.1, PASS", "0, 0.1, 0.5, 0.1001, FAIL"})

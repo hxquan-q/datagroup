@@ -68,6 +68,11 @@ export default {
           detail: "{name} · {count} failing, fix before publishing",
           action: "View validation",
         },
+        validationNotRun: {
+          title: "Validation cases not run",
+          detail: "{name} · {count} not run, run them before publishing",
+          action: "View validation",
+        },
         validationStale: {
           title: "Validation results outdated",
           detail: "{name} · {count} results outdated, rerun required",
@@ -606,6 +611,7 @@ export default {
       validation: "Validation",
       validationPassed: "{passed}/{checked} passed",
       validationStale: "{count} need a rerun",
+      validationPending: "{count} not run",
       validationNotRun: "Not run",
       validationEmpty: "No cases",
     },
@@ -663,11 +669,6 @@ export default {
         INVALID_METRIC_SQL: "SQL cannot be parsed",
       },
       noCases: "No cases",
-      caseStatus: {
-        PASS: "Passed",
-        FAIL: "Failed",
-        ERROR: "Error",
-      },
       viewValidation: "View validation details",
       servicesTitle: "Services using this metric",
       servicesEmpty: "No MCP service references this subject.",
@@ -693,7 +694,7 @@ export default {
         cachedFailure: "Refresh failed. These are the previous results.",
         draftOnly: "Checks the saved draft. It does not publish or run quality checks.",
         qualityContext:
-          "Separate checks that did not pass, stale results, and access requirements.",
+          "Separate checks that have not run, did not pass or have stale results, and access requirements.",
         noQualityBlockers: "No quality-check issues reported for this draft.",
         openQuality: "Open quality checks",
         legacyHelp:
@@ -706,7 +707,11 @@ export default {
           notPassing: {
             title: "A check has not passed",
             description:
-              "A required check may be pending, failed, or unable to execute. Review its latest result before releasing.",
+              "A required check failed or was unable to execute. Review its latest result before releasing.",
+          },
+          notRun: {
+            title: "A check has not run",
+            description: "A required check has no result yet. Run it before releasing.",
           },
           outdated: {
             title: "A result is out of date",
@@ -1446,7 +1451,8 @@ export default {
       definitionError: "Could not load the metric definition.",
       retryDefinition: "Retry definition",
       definitionUnavailable: "Metric definition is unavailable with current access.",
-      revised: "This run used v{run}; the saved mapping below is v{current}.",
+      revised:
+        "This run used metric revision {run}; the saved mapping below is revision {current}.",
       noSources: "This definition does not declare structured table and field mappings.",
       tableUnavailable: "The underlying table catalog is unavailable with current access.",
       tableError: "Could not load table links.",
@@ -1509,8 +1515,6 @@ export default {
     question: "Business Question",
     metric: "Metric",
     status: "Status",
-    notRun: "Not run",
-    resultRestricted: "Restricted",
     lastRunAt: "Last Run",
     lastMessage: "Latest Result",
     messages: {
@@ -1564,7 +1568,6 @@ export default {
     batchProgress: "Running validation cases: {done}/{total}",
     batchFinished: "Batch validation finished: {done}/{total}",
     runFailed: "Validation run failed",
-    stale: "Needs rerun",
     arguments: "Arguments",
     advancedMode: "Advanced JSON",
     structuredMode: "Structured form",
@@ -2014,7 +2017,7 @@ export default {
       copyEndpoint: "Copy endpoint reference for {name}",
       configuredTools: "Configured tools",
       toolTotal: "{count} configured tools",
-      activeVersion: "Active release version",
+      activeVersion: "Live version",
       statusFilter: "Status: {status}",
       manageOnly: "Can manage",
       manageHint: "Show services you can edit, grant access to or delete.",
@@ -2034,6 +2037,7 @@ export default {
       usageUnavailable: "Usage unavailable",
     },
     notPublished: "Not published",
+    versionDisabled: "v{version} (disabled)",
     disable: "Disable",
     enable: "Enable",
     publishSuccess: "Published successfully!",
@@ -2056,8 +2060,6 @@ export default {
     disableConfirmTitle: "Disable Service",
     disableConfirmMsg:
       "After disabling, external MCP Clients will not be able to call this endpoint. Continue?",
-    versionNumber: "Version",
-    activeTag: "Live",
     rollbackConfirmTitle: "Rollback Version",
     rollbackConfirmMsg:
       "Are you sure you want to roll back the service configuration to v{version}? Any unpublished draft changes will be replaced with v{version}, and a new version snapshot will be created.",
@@ -2231,6 +2233,7 @@ export default {
           "{count} metrics belong to concepts not mapped to a fact table",
         ONTOLOGY_DIMENSION_UNMAPPED: "{count} dimensions have no concept mapping",
         VALIDATION_FAILED: "{count} validation cases are failing",
+        VALIDATION_NOT_RUN: "{count} validation cases have not run",
         VALIDATION_STALE: "{count} validation cases need a rerun after metric changes",
         VALIDATION_ACCESS_REQUIRED: "No access to the data source of a validation case",
         WRITE_TOOLS_ENABLED: "{count} metadata write tools are enabled",
@@ -2451,10 +2454,9 @@ export default {
         draftNotice:
           "These are draft tools. Clients use the active release. A tool can cover multiple data scopes.",
         viewScope: "View configured scopes",
-        liveVersion: "Active release v{version}",
-        notPublished: "No release yet",
-        disabled: "External access disabled",
-        liveUnknown: "Active release unconfirmed",
+        liveVersion: "Live version v{version}",
+        notPublished: "Not published",
+        liveUnknown: "Live version unconfirmed",
         loading: "Loading draft tools…",
         failed: "Couldn’t load tools",
         failedHint:

@@ -10,6 +10,7 @@ import { listConcepts } from "~/api/ontology";
 import { subjectKeys } from "~/api/query-keys";
 import { getSubject, getSubjectTables, getTermsBySubject } from "~/api/subject";
 import type { PageResponse } from "~/api/types";
+import { checkState, type CheckState } from "~/components/subject/validation-workbench-state";
 import {
   getSubjectPublishCheck,
   listValidationCases,
@@ -49,23 +50,24 @@ export function countDraftChanges(diff: McpServiceDiffVO) {
   return Math.max(detailed + components.size, 1);
 }
 
-/** A passing result recorded against older definitions counts as stale, not passed. */
+/**
+ * Counts enabled cases by their check state, as the validation list does: a stale pass is not
+ * passed, and a result the viewer may not see counts as neither run nor pending.
+ */
 export function summarizeValidations(
-  cases: Pick<ValidationCaseVO, "enabled" | "last_status" | "stale">[],
+  cases: Pick<ValidationCaseVO, "enabled" | "last_evidence" | "last_status" | "stale">[],
 ) {
-  const enabled = cases.filter((item) => item.enabled !== false);
-  const passing = enabled.filter((item) => item.last_status === "PASS");
-  const stale = passing.filter((item) => item.stale).length;
-  const passed = passing.length - stale;
-  const checked = enabled.filter((item) =>
-    ["PASS", "FAIL", "ERROR"].includes(item.last_status ?? ""),
-  ).length;
+  const states = cases.filter((item) => item.enabled !== false).map(checkState);
+  const count = (state: CheckState) => states.filter((item) => item === state).length;
+  const passed = count("PASS");
+  const stale = count("STALE");
+  const checked = passed + stale + count("FAIL") + count("ERROR");
   return {
-    enabled: enabled.length,
+    enabled: states.length,
     passed,
     stale,
     checked,
-    pending: enabled.length - checked,
+    pending: count("PENDING"),
     rate: checked ? Math.round((passed * 100) / checked) : null,
   };
 }

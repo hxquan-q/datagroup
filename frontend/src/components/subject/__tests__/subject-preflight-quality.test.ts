@@ -16,6 +16,7 @@ describe("subject release preflight quality", () => {
     const groups = preflightQualityGroups({
       blockers: [
         issue("VALIDATION_FAILED"),
+        issue("VALIDATION_NOT_RUN"),
         issue("VALIDATION_STALE"),
         issue("VALIDATION_ACCESS_REQUIRED"),
         issue("DANGLING_RELATION"),
@@ -24,6 +25,7 @@ describe("subject release preflight quality", () => {
     });
     expect(groups).toEqual([
       { reason: "notPassing", blockers: 1, warnings: 0, caseIds: [] },
+      { reason: "notRun", blockers: 1, warnings: 0, caseIds: [] },
       { reason: "outdated", blockers: 1, warnings: 0, caseIds: [] },
       { reason: "accessRequired", blockers: 1, warnings: 0, caseIds: [] },
     ]);
@@ -80,6 +82,7 @@ it("links cases by identifier, never by message, and keeps blockers apart from w
   const groups = preflightQualityGroups({
     blockers: [
       typed("VALIDATION_FAILED", "failing"),
+      typed("VALIDATION_NOT_RUN", "never-run"),
       typed("VALIDATION_STALE", "outdated"),
       issue("VALIDATION_STALE"),
     ],
@@ -87,6 +90,7 @@ it("links cases by identifier, never by message, and keeps blockers apart from w
   });
   expect(groups).toEqual([
     { reason: "notPassing", blockers: 1, warnings: 0, caseIds: ["failing"] },
+    { reason: "notRun", blockers: 1, warnings: 0, caseIds: ["never-run"] },
     { reason: "outdated", blockers: 2, warnings: 1, caseIds: ["outdated", "standalone"] },
   ]);
 });

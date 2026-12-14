@@ -226,7 +226,7 @@ describe("buildReleaseChecks", () => {
     expect(merged(links[2]!)).toStrictEqual({ q: "plant", concept_relation: "r1" });
   });
 
-  it("counts failing and stale validations apart and keeps warnings from blocking", () => {
+  it("counts failing, never-run and stale validations apart and keeps warnings from blocking", () => {
     const rows = buildReleaseChecks({
       scopeEmpty: false,
       writeTools: 1,
@@ -236,6 +236,7 @@ describe("buildReleaseChecks", () => {
           check: {
             blockers: [
               { code: "VALIDATION_FAILED", message: "a: failed" },
+              { code: "VALIDATION_NOT_RUN", message: "c: not run" },
               { code: "VALIDATION_STALE", message: "b: stale" },
               { code: "DANGLING_RELATION", message: "r1" },
             ],
@@ -266,12 +267,14 @@ describe("buildReleaseChecks", () => {
       lines: [{ code: "DANGLING_RELATION", count: 2, blocking: true, subjectId: "s1" }],
     });
     expect(byKey.validation).toMatchObject({
-      blockers: 2,
+      blockers: 3,
       lines: [
         { code: "VALIDATION_FAILED", count: 1, blocking: true },
+        { code: "VALIDATION_NOT_RUN", count: 1, blocking: true },
         { code: "VALIDATION_STALE", count: 1, blocking: true },
       ],
     });
+    expect(subjectIssueLink("s1", "VALIDATION_NOT_RUN").path).toBe("/subjects/s1/validation");
     expect(byKey.metrics).toMatchObject({ blockers: 0, warnings: 1 });
     expect(byKey.ontology.lines).toEqual([
       {

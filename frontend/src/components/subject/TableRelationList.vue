@@ -491,7 +491,7 @@ async function remove(row: TableRelationVO) {
             width="80"
             align="center"
           >
-            <template #default="{ row }">{{ row.revision ? "v" + row.revision : "—" }}</template>
+            <template #default="{ row }">{{ row.revision || "—" }}</template>
           </el-table-column>
           <el-table-column v-if="width >= 1100" :label="t('common.updatedAt')" width="150">
             <template #default="{ row }"

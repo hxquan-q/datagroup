@@ -4,7 +4,7 @@ import { checkState } from "./validation-workbench-state";
 
 export const PREFLIGHT_QUALITY_ANCHOR = "#release-quality";
 
-export const QUALITY_REASONS = ["notPassing", "outdated", "accessRequired"] as const;
+export const QUALITY_REASONS = ["notPassing", "notRun", "outdated", "accessRequired"] as const;
 export type QualityReason = (typeof QUALITY_REASONS)[number];
 
 export interface PreflightQualityGroup {
@@ -21,6 +21,7 @@ function caseId(issue: PublishIssue) {
 
 const REASON_CODES: Record<QualityReason, string> = {
   notPassing: "VALIDATION_FAILED",
+  notRun: "VALIDATION_NOT_RUN",
   outdated: "VALIDATION_STALE",
   accessRequired: "VALIDATION_ACCESS_REQUIRED",
 };
