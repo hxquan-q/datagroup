@@ -132,8 +132,10 @@ mvn -B -pl backend/app -am -Dsurefire.failIfNoSpecifiedTests=false \
 
 用 `-Dqa.tagged=false` 复跑无标签目录。用 `-Dqa.before=<对照结果的绝对路径>` 生成同目录的逐题对照。独立盲题用 `-Dqa.blind=true` 单独运行。关键词和整句的检索指标分列，整句指直接提交给搜索工具的原始问题。只有实际选中或执行的指标对应受限定义而返回业务结果时，才将该次拒绝用例计为权限违规。选到另一个公开指标仍计为选用失败。
 
-目录当前版本为 `plain-v2` 和 `ontology-v2`，与 v1 的唯一差别是 `sales_amount` 增加业务别名“营收”。这个别名是在留出题 concept-4 漏检后补充的，因此 concept-4 不再算未调参的证据，下一轮评测需按上文规则换入新的未调参题。v1 与 v2 的分差只来自目录数据，不代表检索算法的改进。
+目录当前版本为 `plain-v2` 和 `ontology-v2`，与 v1 的唯一差别是 `sales_amount` 增加业务别名“营收”。这个别名是在留出题 concept-4 漏检后补充的，因此 concept-4 不再算未调参的证据。v1 与 v2 的分差只来自目录数据，不代表检索算法的改进。
 
-实施 E1 时先确认项目开发容器可用的 Python 3 环境。本次调研时容器的 PATH 中没有 `python3`、`python` 或 `uv`。运行 [verify_fpy.py](../../scripts/verify_fpy.py) 前需为开发容器准备 Python 3、隔离演示库及明确的服务标识。脚本仅用标准库。准备期间先在 JUnit 中复现误判并验证评分器，脚本本身单独标为未验证。原 [接入验证程序](../../frontend/public/datagroup-verify.py) 继续只验握手、版本和工具目录。
+题集当前版本为 `qa-36-v2`，与 v1 的唯一差别是用新的留出题 concept-5（“按货品统计成交金额”，关键词“成交金额”）替换 concept-4，题量和分组不变。concept-5 在任何算法或目录调整前写定并首次运行。它由熟悉检索实现的开发者编写，不等同于业务负责人提供的盲题。不同题集版本的结果只能逐题对照，不能直接比较合计。
+
+`AssistantQaEvaluationTest` 加 `-Dqa.python=python3` 时，先用 [verify_fpy.py](../../scripts/verify_fpy.py) 检查隔离草稿服务，日志写入 `backend/app/target/qa-draft.log`。脚本仅用标准库，开发容器需安装 Python 3。原 [接入验证程序](../../frontend/public/datagroup-verify.py) 继续只验握手、版本和工具目录。
 
 回退时移除本轮新增的测试执行入口或恢复原题集，保留已生成的差异报告供复查。评分逻辑变化须用同一批原始结果重算双方，禁止用两种算法比较。排序评价方法借鉴 [WodenBase 的离线评测](https://github.com/yzsind/wodenbase/blob/67a99bdc801b2cc3da4d2a1a3ddecbeda045dabc/scripts/rrf_quality.py#L53-L91)。

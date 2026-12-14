@@ -26,6 +26,7 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.semantic.domain.service.SemanticSearchService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -221,6 +222,23 @@ class SearchSemanticsExecutorTest {
         var result = (SemanticCatalog) executor.execute(ctx);
         assertThat(result.metrics()).extracting(item -> item.subjectId() + "/" + item.code())
             .containsExactly("subject-1/b", "subject-1/a", "subject-2/b");
+    }
+
+    @Test
+    void equalFusedScoresPreferTheStrongerMatchBeforeTheCode() {
+        var embedded = searchMetric("a", "商品订单量", null);
+        var tagged = searchMetric("s", "Sales", null);
+        var exact = new OntologyGraph(List.of(new OntologyGraph.Node("subject-1", "c", "product", "产品",
+            null, List.of("商品"), null, null, null)), List.of(),
+            List.of(new OntologyGraph.MetricTag("subject-1", "id-s", "c")));
+        assertThat(SemanticMetricSearch.search(List.of(embedded, tagged), exact, List.of("商品"), 10, true))
+            .extracting(SemanticCatalog.SemanticMetric::code, SemanticCatalog.SemanticMetric::matchReasons)
+            .containsExactly(tuple("s", List.of("CONCEPT_SYNONYM")), tuple("a", List.of("NAME_PARTIAL")));
+        var partial = new OntologyGraph(List.of(new OntologyGraph.Node("subject-1", "c", "product", "产品",
+            null, List.of("商品名称"), null, null, null)), List.of(),
+            List.of(new OntologyGraph.MetricTag("subject-1", "id-s", "c")));
+        assertThat(SemanticMetricSearch.search(List.of(tagged, embedded), partial, List.of("商品"), 10, true))
+            .extracting(SemanticCatalog.SemanticMetric::code).containsExactly("a", "s");
     }
 
     @Test

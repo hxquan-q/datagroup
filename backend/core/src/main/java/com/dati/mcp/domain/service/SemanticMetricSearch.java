@@ -83,7 +83,9 @@ public final class SemanticMetricSearch {
         }
     }
 
-    record RankedMetric(MetricDraft metric, int priority, int textRank, int conceptRank, List<String> reasons) {
+    /** {@code strength} is the strongest match level among the branches that ranked the metric. */
+    record RankedMetric(MetricDraft metric, int priority, int textRank, int conceptRank, Match strength,
+                        List<String> reasons) {
         private static double contribution(int rank) {
             return rank == 0 ? 0 : 1.0 / (60 + rank);
         }
@@ -125,13 +127,22 @@ public final class SemanticMetricSearch {
             int conceptRank = conceptRanks.getOrDefault(hit, 0);
             if (hit.priority() >= 2 && textRank == 0 && conceptRank == 0) continue;
             var reasons = new ArrayList<String>(2);
-            if (textRank > 0 || hit.priority() < 2) reasons.add(hit.text().field() + "_" + hit.text().level());
-            if (conceptRank > 0) reasons.add(hit.concept().reason());
-            ranked.add(new RankedMetric(hit.metric(), hit.priority(), textRank, conceptRank, List.copyOf(reasons)));
+            var strength = Match.CONTEXT;
+            if (textRank > 0 || hit.priority() < 2) {
+                reasons.add(hit.text().field() + "_" + hit.text().level());
+                strength = hit.text().level();
+            }
+            if (conceptRank > 0) {
+                reasons.add(hit.concept().reason());
+                if (hit.concept().level().compareTo(strength) < 0) strength = hit.concept().level();
+            }
+            ranked.add(new RankedMetric(hit.metric(), hit.priority(), textRank, conceptRank, strength,
+                List.copyOf(reasons)));
         }
         ranked.sort(Comparator.comparingInt(RankedMetric::priority)
             .thenComparing(Comparator.comparingDouble(RankedMetric::score).reversed())
-            .thenComparingInt(RankedMetric::bestRank).thenComparing(RankedMetric::metric, IDENTITY));
+            .thenComparingInt(RankedMetric::bestRank).thenComparing(RankedMetric::strength)
+            .thenComparing(RankedMetric::metric, IDENTITY));
         return ranked;
     }
 

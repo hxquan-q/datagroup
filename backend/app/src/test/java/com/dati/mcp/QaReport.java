@@ -34,7 +34,7 @@ final class QaReport {
         record.put("case_id", id);
         record.put("entry", entry);
         record.put("run_id", run);
-        record.put("dataset", blind ? "blind-v1" : "qa-36-v1");
+        record.put("dataset", blind ? "blind-v1" : "qa-36-v2");
         record.put("catalog", catalog);
         record.put("code_version", code);
         record.put("input", sample.path("input"));
