@@ -278,7 +278,7 @@ async function runCase(row: ValidationCaseVO) {
           : statusTone(result) === "warning"
             ? "warning"
             : "success",
-      message: visibleCheckMessage(result) || resultLabel(result),
+      message: visibleCheckMessage(result, t) || resultLabel(result),
     });
   } catch (error) {
     runProblem.value = resolveErrorMessage(normalizeError(error), t("validation.runFailed"));
@@ -365,7 +365,7 @@ const detailFacts = computed<InfoListItem[]>(() => {
     wrap: true,
   });
   facts.push(
-    make("last-message", "validation.lastMessage", visibleCheckMessage(row)),
+    make("last-message", "validation.lastMessage", visibleCheckMessage(row, t)),
     make(
       "last-run",
       "validation.lastRunAt",
@@ -532,8 +532,8 @@ const detailFacts = computed<InfoListItem[]>(() => {
                 class="text-xs text-muted-foreground"
                 :value="metricLabel(row.metric_id)"
               />
-              <p v-if="visibleCheckMessage(row)" class="quality-row-message">
-                {{ visibleCheckMessage(row) }}
+              <p v-if="visibleCheckMessage(row, t)" class="quality-row-message">
+                {{ visibleCheckMessage(row, t) }}
               </p>
               <Button type="button" size="sm" variant="outline" @click="showDetails(row)">{{
                 t("validation.detail")
@@ -566,7 +566,7 @@ const detailFacts = computed<InfoListItem[]>(() => {
               min-width="180"
             >
               <template #default="{ row }"
-                ><ListCellText :value="visibleCheckMessage(row)"
+                ><ListCellText :value="visibleCheckMessage(row, t)"
               /></template>
             </el-table-column>
             <!-- @vue-generic {ValidationCaseVO} -->

@@ -16,7 +16,7 @@ import { Button } from "~/components/ui/button";
 const ExecuteSqlConfigDialog = defineAsyncComponent(() => import("./ExecuteSqlConfigDialog.vue"));
 const ToolTestDialog = defineAsyncComponent(() => import("./ToolTestDialog.vue"));
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 
 const props = defineProps<{ tools: McpToolVO[]; serviceId: string; editable: boolean }>();
 const emit = defineEmits<{ (e: "refresh"): void }>();
@@ -53,6 +53,12 @@ const groupedTools = computed(() =>
 const writeToolCount = computed(
   () => props.tools.filter((tool) => isWriteTool(tool) && tool.enabled).length,
 );
+
+/** The console summary of a built-in tool; the server text is what MCP clients receive. */
+function toolDescription(tool: McpToolVO) {
+  const key = `mcpService.tool.summary.${tool.tool_type}`;
+  return te(key) ? t(key) : tool.description;
+}
 
 function isWriteTool(tool: McpToolVO) {
   return WRITE_TOOL_TYPES.has(tool.tool_type);
@@ -203,7 +209,7 @@ const toolTypeLabel = (status: string) => {
         :key="tool.id"
         :title="toolTypeLabel(tool.tool_type)"
         :technical-name="tool.name"
-        :description="tool.description"
+        :description="toolDescription(tool)"
         :enabled="tool.enabled"
         :level="4"
         kind="prebuilt"

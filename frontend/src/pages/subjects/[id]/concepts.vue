@@ -300,6 +300,20 @@ async function remove(kind: "concept" | "relation", id: string) {
       </Empty>
 
       <template v-else-if="concepts.length">
+        <div class="concept-view-bar flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <SegmentedTabs
+            v-model="view"
+            :tabs="tabs"
+            class="concept-view-tabs"
+            :aria-label="t('ontology.title')"
+          />
+          <div v-if="view === 'graph' && desktop && focus" class="flex items-center gap-2">
+            <el-button link @click="focus = ''">{{ t("ontology.resetFocus") }}</el-button>
+            <el-button link type="primary" @click="choose(focus)">{{
+              t("ontology.openDetail")
+            }}</el-button>
+          </div>
+        </div>
         <ConceptGraph
           v-if="view === 'graph' && desktop"
           :concepts="concepts"
@@ -489,20 +503,6 @@ async function remove(kind: "concept" | "relation", id: string) {
           tabindex="0"
         >
           <RenderDetail />
-        </div>
-        <div class="concept-view-footer flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <SegmentedTabs
-            v-model="view"
-            :tabs="tabs"
-            class="concept-view-tabs"
-            :aria-label="t('ontology.title')"
-          />
-          <div v-if="view === 'graph' && desktop && focus" class="flex items-center gap-2">
-            <el-button link @click="focus = ''">{{ t("ontology.resetFocus") }}</el-button>
-            <el-button link type="primary" @click="choose(focus)">{{
-              t("ontology.openDetail")
-            }}</el-button>
-          </div>
         </div>
       </template>
     </div>

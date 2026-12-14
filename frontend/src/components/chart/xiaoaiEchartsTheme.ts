@@ -67,6 +67,7 @@ export function useChartSeriesColors() {
       primary: readToken(styles, "chart-blue"),
       success: readToken(styles, "chart-green"),
       danger: readToken(styles, "chart-red"),
+      label: readToken(styles, "ink-secondary"),
     };
   });
 }

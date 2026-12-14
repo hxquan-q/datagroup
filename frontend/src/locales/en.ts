@@ -1508,6 +1508,28 @@ export default {
     resultRestricted: "Restricted",
     lastRunAt: "Last Run",
     lastMessage: "Latest Result",
+    messages: {
+      executionSucceeded: "Execution succeeded",
+      returnedRows: "The query returned rows",
+      nonEmptyTruncated:
+        "Could not confirm a non-empty result: it was truncated before a complete row was returned",
+      noRows: "Expected rows, but the query returned none",
+      rowCountTruncated: "The row count can't be trusted because the result was truncated",
+      rowCountMatched: "Row count matched",
+      rowCountMismatch: "Expected {expected} rows but got {actual}",
+      metricMatched: "Metric value is within tolerance",
+      metricOutsideTolerance: "Metric value is outside the configured tolerance",
+      resultTruncated: "The result was truncated",
+      resultEmpty: "The result is empty",
+      multipleRows: "The result has several rows or result sets; expected exactly one row",
+      metricNull: "Metric value is null",
+      notNumeric: "Expected a numeric metric_value column or a single numeric column",
+      datasourceUnavailable: "Data source is unavailable",
+      sqlFailed: "The SQL query failed to run",
+      unsupportedAssertion: "Unsupported assertion type: {type}",
+      metricSide: "Metric: {message}",
+      baselineSide: "Baseline metric: {message}",
+    },
     run: "Run",
     detail: "Evidence",
     argumentsJson: "Arguments (JSON object)",
@@ -2252,6 +2274,7 @@ export default {
       duration: "Time (ms)",
       cache: "Cache",
       guardrail: "Guardrail",
+      viewSql: "View SQL",
       empty: "No audit entries match these filters.",
       loadError: "Unable to load audit entries.",
       toolPlaceholder: "Filter by tool name",
@@ -2542,6 +2565,34 @@ export default {
         SEARCH_OBJECTS: "Search Database Objects",
         EXECUTE_QUERY_BATCH: "Execute Query Batch",
         PARAMETERIZED_SQL: "Parameterized SQL",
+      },
+      summary: {
+        SEARCH_METADATA:
+          "Search metrics, tables, columns, sample values, table relations and business terms by keyword. The first place to look for data.",
+        GET_TABLE_INFO:
+          "Read the columns, types, comments and sample values of up to 20 tables, with their confirmed relations.",
+        LIST_TABLES:
+          "List every table, table relation and business term in the service scope, for browsing or planning joins.",
+        SEARCH_SEMANTICS:
+          "Find published metrics and table relations by keyword, alias or question fragment, with their codes and parameters.",
+        QUERY_METRIC:
+          "Run a published metric by code, name or alias, including daily, weekly or monthly trends.",
+        INSPECT_METRIC:
+          "Before querying, read a published metric's measure, dimension mappings, time field, join paths and parameters.",
+        EXECUTE_SQL:
+          "Run SQL on a data source and return the rows. Use it only when no dedicated tool fits.",
+        EXECUTE_QUERY_BATCH:
+          "Run up to 10 read-only queries in order; each is checked on its own and one failure does not stop the rest.",
+        GET_SAMPLE_DATA:
+          "Preview a few table rows with sensitive columns masked, to see value formats before writing a query.",
+        SEARCH_OBJECTS:
+          "Search a MySQL data source's tables, views, procedures, functions, triggers and events by name or comment, and read their definitions.",
+        UPDATE_TABLE_INFO:
+          "Add a table description or aliases after analysis to improve later search and queries.",
+        UPDATE_COLUMN_INFO:
+          "Add column business meanings, enum mappings or aliases after analysis.",
+        UPSERT_TERM:
+          "Create or update a business term's definition, calculation rules and aliases in a subject.",
       },
     },
     prompt: {

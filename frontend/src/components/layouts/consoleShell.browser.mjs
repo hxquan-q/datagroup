@@ -190,10 +190,37 @@ test("1440 shell preserves route state and grouped app navigation", async (t) =>
   await capture(page, "metric-1440");
   await go("/subjects/quality/metrics/fpy");
   await page.getByRole("heading", { name: metric.name, level: 1 }).waitFor();
-  await page.getByRole("button", { name: i18n.layout.header.moreBreadcrumbs }).click();
+  const trail = page.getByRole("navigation", { name: i18n.common.breadcrumbs });
+  const more = trail.getByRole("button", { name: i18n.layout.header.moreBreadcrumbs });
+  await trail.getByRole("link", { name: subject.name }).waitFor();
+  assert.equal(await more.count(), 0);
+  await page.setViewportSize({ width: 800, height: 900 });
+  await more.click();
   await page.getByRole("menuitem", { name: subject.name }).waitFor();
   await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await trail.getByRole("link", { name: subject.name }).waitFor();
   await fits(page);
+  assert.deepEqual(errors, []);
+});
+
+test("breadcrumbs stay inside their bar after widening past the 390px compact layout", async (t) => {
+  const { page, go, errors, i18n } = await fixture(t, { width: 375, height: 812 });
+  await go("/subjects/quality/metrics/fpy");
+  await page.getByRole("heading", { name: metric.name, level: 1 }).waitFor();
+  const trail = page
+    .getByRole("navigation", { name: i18n.common.breadcrumbs })
+    .filter({ visible: true });
+  await trail.getByRole("button", { name: i18n.layout.header.moreBreadcrumbs }).waitFor();
+  for (const width of [480, 560, 640, 720]) {
+    await page.setViewportSize({ width, height: 812 });
+    const overflow = await trail.evaluate(async (nav) => {
+      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+      const last = nav.querySelector('[data-slot="breadcrumb-list"]').lastElementChild;
+      return last.getBoundingClientRect().right - nav.getBoundingClientRect().right;
+    });
+    assert.ok(overflow <= 1, `breadcrumb trail overflows its bar by ${overflow}px at ${width}px`);
+  }
   assert.deepEqual(errors, []);
 });
 

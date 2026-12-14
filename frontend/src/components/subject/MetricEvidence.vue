@@ -15,6 +15,7 @@ import {
   useSubjectValidations,
   type SubjectService,
 } from "~/composables/useSubjectWorkbench";
+import { checkMessageText } from "./validation-workbench-state";
 
 const props = defineProps<{ subjectId: string; metric: MetricVO }>();
 
@@ -112,7 +113,10 @@ const cases = computed(() =>
         blocking: status !== "PASS" || stale,
         label: stale ? `${label} · ${t("validation.stale")}` : label,
         values,
-        message: !restricted && status !== "PASS" ? item.last_message : undefined,
+        message:
+          !restricted && status !== "PASS" && item.last_message
+            ? checkMessageText(item.last_message, t)
+            : undefined,
       };
     }),
 );

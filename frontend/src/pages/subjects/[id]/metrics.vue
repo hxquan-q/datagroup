@@ -243,6 +243,19 @@ async function onDeleted(metricId: string) {
               :actions="view === 'definition'"
               @deleted="onDeleted"
             />
+            <TabsList
+              class="metric-view-tabs"
+              :aria-label="t('subjectWorkspace.metrics.detailLabel')"
+            >
+              <TabsTrigger
+                v-for="panel in panels"
+                :key="panel.key"
+                :value="panel.key"
+                class="metric-view-tab"
+              >
+                {{ panel.label }}
+              </TabsTrigger>
+            </TabsList>
           </template>
           <h2 v-else class="metric-detail-title">
             {{ t("subjectWorkspace.metrics.detailLabel") }}
@@ -287,25 +300,8 @@ async function onDeleted(metricId: string) {
         </div>
       </template>
 
-      <template v-if="current" #detail-footer>
-        <div class="metric-detail-footer">
-          <p v-if="view === 'definition'" class="surface-note">
-            {{ t("subjectWorkspace.metrics.draftNote") }}
-          </p>
-          <TabsList
-            class="metric-view-tabs"
-            :aria-label="t('subjectWorkspace.metrics.detailLabel')"
-          >
-            <TabsTrigger
-              v-for="panel in panels"
-              :key="panel.key"
-              :value="panel.key"
-              class="metric-view-tab"
-            >
-              {{ panel.label }}
-            </TabsTrigger>
-          </TabsList>
-        </div>
+      <template v-if="current && view === 'definition'" #detail-footer>
+        <p class="surface-note">{{ t("subjectWorkspace.metrics.draftNote") }}</p>
       </template>
     </MasterDetailWorkspace>
   </TabsRoot>
@@ -338,20 +334,6 @@ async function onDeleted(metricId: string) {
 .metric-detail-state {
   min-width: 0;
   padding: 12px;
-}
-
-.metric-detail-footer {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.metric-detail-footer .surface-note {
-  flex: 1 1 10rem;
-  min-width: 0;
 }
 
 .metric-view-tabs {

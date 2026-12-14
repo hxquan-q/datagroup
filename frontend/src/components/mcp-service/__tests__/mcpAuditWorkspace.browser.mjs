@@ -81,6 +81,7 @@ async function open(
         caller_name: "Fixture caller",
         method: "tools/call",
         arguments: "{}",
+        generated_sql: "SELECT " + (i + 1) + " AS fixture_value",
       })).filter(
         (x) =>
           (!query.tool_name || x.tool_name.includes(query.tool_name)) &&
@@ -150,6 +151,18 @@ for (const [width, height, lang, bounded] of [
     const table = page.locator(".data-table-shell");
     await table.getByText("fixture_tool_1", { exact: true }).waitFor();
     await filtersAreInBounds(table.locator(".data-table-toolbar"));
+    if (width === 1440) {
+      const overflow = await table
+        .locator(".ep-table__body-wrapper .ep-scrollbar__wrap")
+        .evaluate((el) => el.scrollWidth - el.clientWidth);
+      assert.ok(overflow <= 1, "audit columns fit without horizontal scrolling: " + overflow);
+    }
+    if (width === 390) {
+      assert.equal(await table.locator(".ep-table").count(), 0);
+      const records = table.getByRole("list", { name: audit.recordsLabel });
+      assert.equal(await records.getByRole("listitem").count(), 10);
+      assert.equal(await records.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+    }
     const start = table.getByRole("combobox", { name: audit.from, exact: true });
     const end = table.getByRole("combobox", { name: audit.to, exact: true });
     assert.ok((await start.isVisible()) && (await end.isVisible()));
@@ -230,6 +243,37 @@ for (const [width, height, lang, bounded] of [
     await input.fill("does_not_exist");
     await input.press("Enter");
     await table.getByRole("heading", { name: audit.empty, exact: true }).waitFor();
+  });
+}
+
+for (const [width, height, lang] of [
+  [1366, 768, "en"],
+  [390, 844, "zh"],
+]) {
+  test(`an audit record shows its generated SQL from its details at ${width}px`, async (t) => {
+    const { page, labels } = await open(t, { width, height, lang });
+    const detail = (lang === "zh" ? zh : en).common.detail;
+    const table = page.locator(".data-table-shell");
+    await table.getByText("fixture_tool_1", { exact: true }).waitFor();
+    let details;
+    if (width < 768) {
+      const summaries = table.locator("summary");
+      const names = await summaries.evaluateAll((items) =>
+        items.map((item) => item.textContent.replace(/\s+/g, " ").trim()),
+      );
+      assert.equal(names.length, 10);
+      assert.equal(new Set(names).size, 10, JSON.stringify(names));
+      assert.match(names[0], new RegExp(`^${detail} fixture_tool_1 2026`));
+      await summaries.first().click();
+      details = table.locator("details").first();
+    } else {
+      assert.equal(await table.getByRole("columnheader", { name: detail, exact: true }).count(), 1);
+      await table.locator(".ep-table__expand-icon").first().click();
+      details = table.locator(".audit-row-details");
+    }
+    await details.getByRole("button", { name: labels.audit.viewSql }).click();
+    const viewer = page.getByRole("dialog").getByRole("textbox", { name: "SQL" });
+    assert.equal(await viewer.innerText(), "SELECT 1 AS fixture_value");
   });
 }
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, useTemplateRef, watch, watchPostEffect } from "vue";
+import { unrefElement, useElementSize } from "@vueuse/core";
 import { Ellipsis } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import {
@@ -21,16 +22,34 @@ import type { WorkspaceBreadcrumb } from "~/composables/workspaceBreadcrumbs";
 
 const props = defineProps<{ items: WorkspaceBreadcrumb[] }>();
 const { t } = useI18n();
+const nav = useTemplateRef("nav");
+const { width } = useElementSize(nav);
+/** Natural width of the full trail, measured while it is rendered uncollapsed; 0 until measured. */
+const trailWidth = ref(0);
+const collapsible = computed(() => props.items.length >= 4);
+const collapsed = computed(() => collapsible.value && trailWidth.value > width.value);
+/** Segment widths follow the 390px container query below, so a crossing invalidates the measurement. */
+watch([() => props.items, () => width.value < 390], () => {
+  trailWidth.value = 0;
+});
+watchPostEffect(() => {
+  if (!collapsible.value || trailWidth.value || !width.value) return;
+  const list = unrefElement(nav)?.querySelector('[data-slot="breadcrumb-list"]');
+  const last = list?.lastElementChild;
+  if (list && last) {
+    trailWidth.value = last.getBoundingClientRect().right - list.getBoundingClientRect().left;
+  }
+});
 const segments = computed(() => {
   const entries = props.items.map((item, index) => ({ item, index }));
-  if (entries.length < 4) return entries;
+  if (!collapsed.value) return entries;
   return [entries[0], { index: -1, hidden: entries.slice(1, -2) }, ...entries.slice(-2)];
 });
 </script>
 
 <template>
-  <Breadcrumb :aria-label="t('common.breadcrumbs')" class="workspace-breadcrumbs">
-    <BreadcrumbList class="flex-nowrap">
+  <Breadcrumb ref="nav" :aria-label="t('common.breadcrumbs')" class="workspace-breadcrumbs">
+    <BreadcrumbList class="flex-nowrap" :class="{ 'is-full': collapsible && !collapsed }">
       <template v-for="(segment, position) in segments" :key="segment.index">
         <BreadcrumbSeparator v-if="position > 0" class="shrink-0" />
         <BreadcrumbItem v-if="'hidden' in segment" class="shrink-0">
@@ -85,6 +104,11 @@ const segments = computed(() => {
   min-width: 0;
   container-type: inline-size;
 }
+/* The trail is measured right after it renders, so its layout takes new styles immediately. */
+.workspace-breadcrumbs :deep([data-slot="breadcrumb-list"]),
+.workspace-breadcrumbs :deep([data-slot="breadcrumb-list"] > li) {
+  transition-property: none;
+}
 .crumb-segment {
   min-width: 0;
   max-width: 11rem;
@@ -94,6 +118,10 @@ const segments = computed(() => {
   max-width: 24rem;
   flex-shrink: 0.5;
   color: var(--ink-heading);
+}
+/* A collapsible trail shows in full only at its natural width, so overflow means collapse. */
+.is-full > .crumb-segment {
+  flex-shrink: 0;
 }
 .crumb-segment.is-current :deep([data-slot="breadcrumb-page"]) {
   color: var(--ink-heading);

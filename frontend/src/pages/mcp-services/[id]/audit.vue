@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
-import { useMediaQuery } from "@vueuse/core";
+import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import { useQuery } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -8,6 +8,7 @@ import { get, normalizeError } from "~/api/http";
 import { maxCatalogPage } from "~/utils/catalog-query";
 import type { components } from "~/api/openapi.types";
 import { formatDateTime } from "~/composables/datetime";
+import type { InfoListItem } from "~/components/common/InfoList.vue";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -35,6 +36,8 @@ const status = ref<AuditStatus>("all");
 const time = ref<[Date, Date]>();
 const selectedSql = ref<string>();
 type AuditPage = components["schemas"]["PageResponseMcpAuditEvent"];
+type AuditEvent = components["schemas"]["McpAuditEvent"];
+const [DefineDetails, ReuseDetails] = createReusableTemplate<{ row: AuditEvent }>();
 const serviceId = computed(() => route.params.id);
 const formId = useId();
 const dateStartId = formId + "-start";
@@ -82,6 +85,38 @@ function channelLabel(channel?: string) {
   if (!channel) return "—";
   const key = `mcpService.audit.channels.${channel}`;
   return te(key) ? t(key) : channel;
+}
+function statusTone(status?: string) {
+  return status === "SUCCESS" ? "success" : "danger";
+}
+function errorText(row: AuditEvent) {
+  return [row.error_code, row.error_message].filter(Boolean).join(" · ");
+}
+/** Secondary fields of one call, shown in the expanded row (desktop) or its details (mobile). */
+function detailItems(row: AuditEvent): InfoListItem[] {
+  return [
+    {
+      key: "caller",
+      label: t("mcpService.audit.caller"),
+      value: callerLabel(row.principal_type, row.principal_id),
+    },
+    {
+      key: "arguments",
+      label: t("mcpService.audit.arguments"),
+      value: row.arguments,
+      mono: true,
+      wrap: true,
+    },
+    { key: "error", label: t("mcpService.audit.errorMessage"), value: errorText(row), wrap: true },
+    { key: "cache", label: t("mcpService.audit.cache"), value: row.cache_level },
+    {
+      key: "guardrail",
+      label: t("mcpService.audit.guardrail"),
+      value: row.guardrail_reason || row.guardrail_status,
+      wrap: true,
+    },
+    ...(row.generated_sql ? [{ key: "sql", label: "SQL" }] : []),
+  ];
 }
 watch([tool, status, from, to, serviceId], () => {
   page.value = 1;
@@ -155,6 +190,15 @@ function retry() {
 </script>
 
 <template>
+  <DefineDetails v-slot="{ row }">
+    <InfoList :items="detailItems(row)">
+      <template #sql>
+        <el-button type="primary" link @click="selectedSql = row.generated_sql">
+          {{ t("mcpService.audit.viewSql") }}
+        </el-button>
+      </template>
+    </InfoList>
+  </DefineDetails>
   <ListPageShell :fill-available="bounded" class="audit-workspace !p-0">
     <template #heading>
       <PageSection
@@ -257,14 +301,48 @@ function retry() {
             t(filtered ? 'mcpService.audit.emptyHint' : 'mcpService.audit.noRecordsHint')
           "
         />
+        <ul v-else-if="compact" class="min-w-0" :aria-label="t('mcpService.audit.recordsLabel')">
+          <li v-for="row in data.data" :key="row.id" class="audit-mobile-row">
+            <div class="flex min-w-0 items-center gap-2">
+              <StatusBadge :tone="statusTone(row.status)">
+                {{ t(`mcpService.audit.${row.status}`) }}
+              </StatusBadge>
+              <span class="min-w-0 truncate font-semibold">{{ row.tool_name }}</span>
+            </div>
+            <div class="audit-mobile-meta">
+              <span>{{ formatDateTime(row.created_at ?? "", "—") }}</span>
+              <span>{{ channelLabel(row.channel) }}</span>
+              <span class="tabular-nums">{{ row.duration_ms }} ms</span>
+            </div>
+            <p v-if="errorText(row)" class="audit-mobile-error">{{ errorText(row) }}</p>
+            <details class="audit-mobile-details">
+              <summary>
+                {{ t("common.detail") }}
+                <span class="sr-only"
+                  >{{ row.tool_name }} {{ formatDateTime(row.created_at ?? "", "—") }}</span
+                >
+              </summary>
+              <ReuseDetails :row="row" />
+            </details>
+          </li>
+        </ul>
         <el-table
           v-else
           :data="data.data"
+          row-key="id"
           :aria-label="t('mcpService.audit.recordsLabel')"
           :scrollbar-tabindex="0"
           scrollbar-always-on
         >
-          <el-table-column :label="t('mcpService.audit.time')" min-width="160">
+          <el-table-column type="expand" width="40">
+            <template #header>
+              <span class="sr-only">{{ t("common.detail") }}</span>
+            </template>
+            <template #default="{ row }">
+              <div class="audit-row-details"><ReuseDetails :row="row" /></div>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('mcpService.audit.time')" width="160">
             <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
           </el-table-column>
           <el-table-column
@@ -274,64 +352,32 @@ function retry() {
             show-overflow-tooltip
           />
           <el-table-column
-            prop="arguments"
-            :label="t('mcpService.audit.arguments')"
-            min-width="200"
+            :label="t('mcpService.audit.channel')"
+            min-width="140"
             show-overflow-tooltip
-          />
-          <el-table-column :label="t('mcpService.audit.channel')" min-width="120">
+          >
             <template #default="{ row }">{{ channelLabel(row.channel) }}</template>
           </el-table-column>
-          <el-table-column
-            :label="t('mcpService.audit.caller')"
-            min-width="130"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{
-              callerLabel(row.principal_type, row.principal_id)
-            }}</template>
-          </el-table-column>
-          <el-table-column :label="t('mcpService.audit.status')" min-width="110">
+          <el-table-column :label="t('mcpService.audit.status')" width="90">
             <template #default="{ row }">
-              <StatusBadge :tone="row.status === 'SUCCESS' ? 'success' : 'danger'">
+              <StatusBadge :tone="statusTone(row.status)">
                 {{ t(`mcpService.audit.${row.status}`) }}
               </StatusBadge>
-              <div
-                v-if="row.error_code"
-                class="mt-1 font-mono text-xs text-[var(--ep-text-color-secondary)]"
-              >
-                {{ row.error_code }}
-              </div>
             </template>
           </el-table-column>
           <el-table-column
-            prop="error_message"
             :label="t('mcpService.audit.errorMessage')"
-            min-width="200"
-            show-overflow-tooltip
-          />
-          <el-table-column :label="t('mcpService.audit.duration')" prop="duration_ms" width="105" />
-          <el-table-column :label="t('mcpService.audit.cache')" prop="cache_level" width="90" />
-          <el-table-column
-            :label="t('mcpService.audit.guardrail')"
-            min-width="130"
+            min-width="180"
             show-overflow-tooltip
           >
-            <template #default="{ row }">{{
-              row.guardrail_reason || row.guardrail_status
-            }}</template>
+            <template #default="{ row }">{{ errorText(row) }}</template>
           </el-table-column>
-          <el-table-column label="SQL" width="72">
-            <template #default="{ row }">
-              <el-button
-                v-if="row.generated_sql"
-                type="primary"
-                link
-                @click="selectedSql = row.generated_sql"
-                >SQL</el-button
-              >
-            </template>
-          </el-table-column>
+          <el-table-column
+            :label="t('mcpService.audit.duration')"
+            prop="duration_ms"
+            width="110"
+            align="right"
+          />
         </el-table>
       </div>
     </DataTableShell>
@@ -397,6 +443,50 @@ function retry() {
 
 .audit-date-filter :deep(.ep-range-input) {
   min-inline-size: 0;
+}
+
+.audit-row-details {
+  padding: 8px 16px 12px 52px;
+}
+
+.audit-mobile-row {
+  display: grid;
+  min-inline-size: 0;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.audit-mobile-row + .audit-mobile-row {
+  border-block-start: 1px solid var(--stroke-default);
+}
+
+.audit-mobile-meta {
+  display: flex;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+
+.audit-mobile-error {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+}
+
+.audit-mobile-details > summary {
+  display: flex;
+  min-block-size: 40px;
+  align-items: center;
+  color: var(--brand-link);
+  cursor: pointer;
+}
+
+.audit-mobile-details > summary:focus-visible {
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--focus-ring);
 }
 
 @media (width < 768px) {

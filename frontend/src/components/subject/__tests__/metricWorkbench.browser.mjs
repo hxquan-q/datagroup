@@ -256,9 +256,9 @@ test("desktop: a metric's actual dimension mappings and scoped publish evidence 
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   if (shots) await page.screenshot({ path: path.join(shots, "metric-definition-desktop.png") });
-  const footer = page.locator("[data-master-detail-pane='detail'] [data-master-detail-footer]");
-  const definitionTab = footer.getByRole("tab", { name: labels.definitionView });
-  const evidenceTab = footer.getByRole("tab", { name: labels.evidenceView });
+  const header = page.locator("[data-master-detail-pane='detail'] [data-master-detail-header]");
+  const definitionTab = header.getByRole("tab", { name: labels.definitionView });
+  const evidenceTab = header.getByRole("tab", { name: labels.evidenceView });
   await definitionTab.focus();
   await page.keyboard.press("ArrowRight");
   await page.getByText(locale.mcpService.release.checkFailed).waitFor();
@@ -394,7 +394,7 @@ for (const dims of [
   { width: 1440, height: 565 },
   { width: 390, height: 844, mobile: true },
 ]) {
-  test(`bounded metric list, definition, and true bottom tabs at ${dims.width}×${dims.height}`, async (t) => {
+  test(`bounded metric list, definition, and detail tabs at ${dims.width}×${dims.height}`, async (t) => {
     const marks = [];
     for (const count of [0, 5, 35]) {
       const { page, locale, errors, writes } = await fixture(t, {
@@ -471,7 +471,7 @@ for (const dims of [
           await list.getByRole("button", { name: /First pass yield/ }).click();
         }
         await page.getByText("Dimension 32", { exact: true }).waitFor();
-        const tabs = page.locator("[data-master-detail-pane='detail'] [data-master-detail-footer]");
+        const tabs = page.locator("[data-master-detail-pane='detail'] [data-master-detail-header]");
         await tabs.getByRole("tab", { name: labels.definitionView }).waitFor();
         const both = await measurePanes(page);
         if (!dims.mobile) assert.ok(both.roots[0].scrollTop > 0);

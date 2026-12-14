@@ -262,6 +262,7 @@ const topTools = computed(() =>
 
 const toolDistributionOption = computed<EChartsCoreOption>(() => {
   const tools = topTools.value;
+  const colors = chartColors.value;
 
   return {
     animation: !reducedMotion.value,
@@ -303,6 +304,8 @@ const toolDistributionOption = computed<EChartsCoreOption>(() => {
         label: {
           show: true,
           position: "right",
+          color: colors.label,
+          textBorderWidth: 0,
           formatter: ({ dataIndex }: any) => `${tools[dataIndex]?.percentage ?? 0}%`,
         },
         itemStyle: { borderRadius: [0, 4, 4, 0] },

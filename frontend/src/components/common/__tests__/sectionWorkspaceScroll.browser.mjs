@@ -618,16 +618,17 @@ test("concepts use the available desktop height with separate list and detail sc
   await catalog.getByRole("button").first().waitFor();
   const detail = page.locator('[data-master-detail-body="detail"]');
   await page.waitForFunction(() => {
-    const end = (selector) => document.querySelector(selector)?.getBoundingClientRect().bottom;
-    const list = end('[data-master-detail-pane="list"]');
-    const detail = end('[data-master-detail-pane="detail"]');
-    const footer = document.querySelector(".concept-view-footer")?.getBoundingClientRect();
-    const content = end("[data-section-bounded-content]");
+    const box = (selector) => document.querySelector(selector)?.getBoundingClientRect();
+    const list = box('[data-master-detail-pane="list"]');
+    const detail = box('[data-master-detail-pane="detail"]');
+    const bar = box(".concept-view-bar");
+    const content = box("[data-section-bounded-content]");
     return (
-      footer &&
-      Math.abs(list - detail) <= 1 &&
-      Math.abs(detail - footer.top) < 16 &&
-      Math.abs(footer.bottom - content) < 16
+      bar &&
+      list &&
+      Math.abs(list.bottom - detail.bottom) <= 1 &&
+      Math.abs(list.top - bar.bottom) < 16 &&
+      Math.abs(detail.bottom - content.bottom) < 16
     );
   });
   await catalog.evaluate((el) => (el.scrollTop = 100));
@@ -643,12 +644,12 @@ test("concepts use the available desktop height with separate list and detail sc
   await page.setViewportSize({ width: 1864, height: 983 });
   await page.waitForFunction((oldHeight) => {
     const graph = document.querySelector(".concept-canvas").getBoundingClientRect();
-    const tabs = document.querySelector(".concept-view-footer").getBoundingClientRect();
+    const tabs = document.querySelector(".concept-view-bar").getBoundingClientRect();
     const lane = document.querySelector(".section-workspace-content").getBoundingClientRect();
     return (
       graph.height > oldHeight + 150 &&
-      Math.abs(graph.bottom - tabs.top) < 16 &&
-      Math.abs(tabs.bottom - lane.bottom) < 16
+      Math.abs(graph.top - tabs.bottom) < 16 &&
+      Math.abs(graph.bottom - lane.bottom) < 16
     );
   }, small.height);
   check();
