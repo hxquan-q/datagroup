@@ -110,6 +110,20 @@ async function visit(
         return json(foreign ? { ...saved, subject_id: "another" } : saved);
       case "/v1/subjects/quality/publish-check":
         return json({ blockers: [], warnings: [] });
+      case "/v1/subjects/quality/tables":
+        return json(
+          results([
+            { id: "t-factories", name: "factories", schema: "reference" },
+            { id: "t-plant-factories", name: "factories", schema: "manufacturing" },
+          ]),
+        );
+      case "/v1/subjects/quality/tables/t-factories/relation-columns":
+        return json([
+          { name: "code", column_type: "varchar", foreign_key: false },
+          { name: "region", column_type: "varchar", foreign_key: false },
+        ]);
+      case "/v1/subjects/quality/tables/t-plant-factories/relation-columns":
+        return json([{ name: "site_code", column_type: "varchar", foreign_key: false }]);
       default:
         return json(results([]));
     }
@@ -220,6 +234,94 @@ if (!beforeRedesign) {
     await page.waitForURL(/\/subjects\/quality\/metrics\?metric=fpy/);
     assert.equal(writes.length, 2);
     assert.equal(writes[1].method, "POST");
+  });
+
+  test("mapping columns come from registered metadata and unlisted values stay unchanged", async (t) => {
+    const { page, i18n, writes, errors } = await visit(t);
+    await page.getByRole("tab", { name: i18n.metric.editor.dimensionsTab }).click();
+    const column = page.locator("#metric-mapping-0-column");
+    await column.click();
+    await page
+      .locator(".ep-select-dropdown__item:visible", { hasText: "region · varchar" })
+      .click();
+    const rows = page.locator(".mapping-row");
+    const unlisted = i18n.metric.editor.mappingUnlisted.replace("{name}", "lines");
+    await rows.nth(1).getByText(unlisted, { exact: true }).waitFor();
+    assert.equal(await rows.nth(0).getByText("factories · reference", { exact: true }).count(), 1);
+    await page.getByRole("button", { name: i18n.common.save, exact: true }).click();
+    await page.waitForURL(/\/subjects\/quality\/metrics\?metric=fpy/);
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].payload.dimension_mappings, [
+      { ...metric.dimension_mappings[0], column: "region" },
+      metric.dimension_mappings[1],
+    ]);
+    assert.deepEqual(errors, []);
+  });
+
+  test("a typed table name resolves same-name tables through the fact schema", async (t) => {
+    const { page, i18n, writes, errors } = await visit(t);
+    await page.getByRole("tab", { name: i18n.metric.editor.dimensionsTab }).click();
+    await page.locator("#metric-mapping-add").click();
+    await page.locator("#metric-mapping-2-name").fill("site");
+    const table = page.locator("#metric-mapping-2-table_name");
+    await table.click();
+    await table.fill("factories");
+    await table.press("Enter");
+    const row = page.locator(".mapping-row").nth(2);
+    await row.getByText("factories · manufacturing", { exact: true }).waitFor();
+    await page.locator("#metric-mapping-2-column").click();
+    await page
+      .locator(".ep-select-dropdown__item:visible", { hasText: "site_code · varchar" })
+      .click();
+    await page.getByRole("button", { name: i18n.common.save, exact: true }).click();
+    await page.waitForURL(/\/subjects\/quality\/metrics\?metric=fpy/);
+    assert.deepEqual(writes[0].payload.dimension_mappings, [
+      ...metric.dimension_mappings,
+      {
+        name: "site",
+        schema: "manufacturing",
+        table_name: "factories",
+        column: "site_code",
+        description: "",
+      },
+    ]);
+    assert.deepEqual(errors, []);
+  });
+
+  test("an incomplete mapping focuses its table picker and accepts typed values", async (t) => {
+    const { page, i18n, writes } = await visit(t, { creating: true });
+    await page.getByRole("textbox", { name: i18n.metric.code, exact: true }).fill("shift_total");
+    await page.getByRole("textbox", { name: i18n.common.name, exact: true }).fill("Shift total");
+    await page.getByRole("tab", { name: i18n.metric.editor.calculationTab }).click();
+    await page
+      .getByRole("textbox", { name: i18n.metric.measureExpression, exact: true })
+      .fill("COUNT(*)");
+    await page
+      .getByRole("textbox", { name: i18n.metric.factTable, exact: true })
+      .fill("production_samples");
+    await page.getByRole("tab", { name: i18n.metric.editor.dimensionsTab }).click();
+    await page.locator("#metric-mapping-add").click();
+    await page.locator("#metric-mapping-0-name").fill("shift");
+    const save = page.getByRole("button", { name: i18n.common.save, exact: true });
+    await save.click();
+    const table = page.locator("#metric-mapping-0-table_name");
+    assert.ok(await table.evaluate((element) => element === document.activeElement));
+    assert.equal(writes.length, 0);
+    await table.fill("shift_calendar");
+    await table.press("Enter");
+    await page.locator("#metric-mapping-0-column").fill("shift_code");
+    await save.click();
+    await page.waitForURL(/\/subjects\/quality\/metrics\?metric=fpy/);
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].payload.dimension_mappings, [
+      {
+        name: "shift",
+        schema: "",
+        table_name: "shift_calendar",
+        column: "shift_code",
+        description: "",
+      },
+    ]);
   });
 
   test("a cross-subject metric cannot be edited through a deep link", async (t) => {

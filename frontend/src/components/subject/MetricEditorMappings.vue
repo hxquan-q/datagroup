@@ -1,17 +1,27 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { useQueries, useQuery } from "@tanstack/vue-query";
 import { Plus, Trash2 } from "@lucide/vue";
+import { allPages } from "~/api/http";
 import type { MetricDimension } from "~/api/metric";
+import { ontologyKeys, relationColumnKeys } from "~/api/query-keys";
+import { getSubjectTables } from "~/api/subject";
+import { listRelationColumns } from "~/api/table-relation";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
-const props = defineProps<{ invalid?: boolean }>();
+/**
+ * Table and column pickers offer the subject's registered metadata and accept typed values.
+ * A field without loaded metadata options is a plain text input.
+ */
+const props = defineProps<{ invalid?: boolean; subjectId: string; factSchema?: string }>();
 const entries = defineModel<MetricDimension[]>({ required: true });
 const { t } = useI18n();
 const container = ref<HTMLElement>();
-const fields = ["name", "schema", "table_name", "column"] as const;
-const fieldLabel = (field: (typeof fields)[number]) => {
+const textFields = ["name", "schema"] as const;
+type Field = "name" | "schema" | "table_name" | "column";
+const fieldLabel = (field: Field) => {
   switch (field) {
     case "name":
       return t("metric.dimensionName");
@@ -23,8 +33,91 @@ const fieldLabel = (field: (typeof fields)[number]) => {
       return t("metric.dimensionColumn");
   }
 };
-const isIncomplete = (row: MetricDimension, field: (typeof fields)[number]) =>
+const isIncomplete = (row: MetricDimension, field: Field) =>
   Boolean(props.invalid && field !== "schema" && !row[field]?.trim());
+
+const tablesResource = useQuery({
+  queryKey: computed(() => [...ontologyKeys.tables(props.subjectId), "relation-picker"] as const),
+  queryFn: ({ queryKey: [, subjectId], signal }) =>
+    allPages((page) => getSubjectTables(subjectId, page, 100, undefined, signal)),
+  meta: { inlineError: true },
+});
+const tables = computed(() => tablesResource.data.value ?? []);
+const tableKey = (schema: string, name: string) => JSON.stringify([schema, name]);
+/** The name leads because the schema has its own field beside the picker. */
+const tableLabel = (schema: string, name: string) => (schema ? name + " · " + schema : name);
+
+/** An empty mapping schema resolves to the fact table's schema. */
+function registeredTable(row: MetricDimension) {
+  const name = row.table_name?.trim();
+  const schema = row.schema?.trim() || props.factSchema?.trim() || "";
+  return name
+    ? tables.value.find((table) => table.name === name && (table.schema ?? "") === schema)
+    : undefined;
+}
+
+const tableIds = computed(() => [
+  ...new Set(entries.value.flatMap((row) => registeredTable(row)?.id ?? [])),
+]);
+const columnQueries = useQueries({
+  queries: () =>
+    tableIds.value.map((tableId) => ({
+      queryKey: relationColumnKeys.table(props.subjectId, tableId),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        listRelationColumns(props.subjectId, tableId, signal),
+      meta: { inlineError: true },
+    })),
+});
+function columnQuery(row: MetricDimension) {
+  const id = registeredTable(row)?.id;
+  return id ? columnQueries.value[tableIds.value.indexOf(id)] : undefined;
+}
+const metadataFailed = computed(
+  () => tablesResource.isError.value || columnQueries.value.some((query) => query.isError),
+);
+
+function tableValue(row: MetricDimension) {
+  const table = registeredTable(row);
+  if (table) return tableKey(table.schema ?? "", table.name);
+  return row.table_name?.trim() ? tableKey(row.schema?.trim() ?? "", row.table_name.trim()) : "";
+}
+function tableOptions(row: MetricDimension) {
+  const options = tables.value.map((table) => ({
+    value: tableKey(table.schema ?? "", table.name),
+    label: tableLabel(table.schema ?? "", table.name),
+  }));
+  const current = tableValue(row);
+  if (current && !options.some((option) => option.value === current)) {
+    const name = row.table_name?.trim() ?? "";
+    options.unshift({ value: current, label: t("metric.editor.mappingUnlisted", { name }) });
+  }
+  return options;
+}
+/** A typed name selects the registered table it names, preferring the row's effective schema. */
+function pickTable(row: MetricDimension, value: string) {
+  const named = tables.value.filter((item) => item.name === value.trim());
+  const schema = row.schema?.trim() || props.factSchema?.trim() || "";
+  const table =
+    tables.value.find((item) => tableKey(item.schema ?? "", item.name) === value) ??
+    (named.length === 1 ? named[0] : named.find((item) => (item.schema ?? "") === schema));
+  if (table) {
+    row.schema = table.schema ?? "";
+    row.table_name = table.name;
+  } else if (value !== tableValue(row)) {
+    row.table_name = value.trim();
+  }
+}
+function columnOptions(row: MetricDimension) {
+  const options = (columnQuery(row)?.data ?? []).map(({ name, column_type }) => ({
+    value: name,
+    label: column_type ? name + " · " + column_type : name,
+  }));
+  const saved = row.column?.trim();
+  if (saved && !options.some((option) => option.value === saved)) {
+    options.unshift({ value: saved, label: t("metric.editor.mappingUnlisted", { name: saved }) });
+  }
+  return options;
+}
 
 async function add() {
   entries.value = [
@@ -61,17 +154,81 @@ async function remove(index: number) {
     <p v-if="invalid" id="metric-mapping-error" class="mapping-error">
       {{ t("metric.dimensionMappingRequired") }}
     </p>
+    <p v-if="entries.length && metadataFailed" class="mapping-hint" role="status">
+      {{ t("metric.editor.mappingMetadataFailed") }}
+    </p>
     <p v-if="!entries.length" class="mapping-empty">{{ t("metric.editor.mappingEmpty") }}</p>
     <div v-else class="mapping-list">
       <fieldset v-for="(row, index) in entries" :key="index" class="mapping-row">
         <legend class="sr-only">{{ t("metric.editor.mappingRow", { row: index + 1 }) }}</legend>
-        <div v-for="field in fields" :key="field" class="mapping-field">
+        <div v-for="field in textFields" :key="field" class="mapping-field">
           <label :for="`metric-mapping-${index}-${field}`">{{ fieldLabel(field) }}</label>
           <Input
             :id="`metric-mapping-${index}-${field}`"
             v-model="row[field]"
             :aria-invalid="isIncomplete(row, field) || undefined"
             :aria-describedby="isIncomplete(row, field) ? 'metric-mapping-error' : undefined"
+            spellcheck="false"
+          />
+        </div>
+        <div class="mapping-field">
+          <label :for="`metric-mapping-${index}-table_name`">{{ fieldLabel("table_name") }}</label>
+          <el-select
+            v-if="tables.length"
+            :id="`metric-mapping-${index}-table_name`"
+            :model-value="tableValue(row)"
+            :aria-label="fieldLabel('table_name')"
+            :aria-invalid="isIncomplete(row, 'table_name') || undefined"
+            :placeholder="t('metric.editor.mappingPickTable')"
+            filterable
+            allow-create
+            default-first-option
+            class="w-full"
+            @update:model-value="pickTable(row, $event)"
+          >
+            <el-option
+              v-for="option in tableOptions(row)"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
+          </el-select>
+          <Input
+            v-else
+            :id="`metric-mapping-${index}-table_name`"
+            v-model="row.table_name"
+            :aria-invalid="isIncomplete(row, 'table_name') || undefined"
+            :aria-describedby="isIncomplete(row, 'table_name') ? 'metric-mapping-error' : undefined"
+            spellcheck="false"
+          />
+        </div>
+        <div class="mapping-field">
+          <label :for="`metric-mapping-${index}-column`">{{ fieldLabel("column") }}</label>
+          <el-select
+            v-if="columnQuery(row)?.data?.length"
+            :id="`metric-mapping-${index}-column`"
+            v-model="row.column"
+            :aria-label="fieldLabel('column')"
+            :aria-invalid="isIncomplete(row, 'column') || undefined"
+            :placeholder="t('metric.editor.mappingPickColumn')"
+            filterable
+            allow-create
+            default-first-option
+            class="w-full"
+          >
+            <el-option
+              v-for="option in columnOptions(row)"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
+          </el-select>
+          <Input
+            v-else
+            :id="`metric-mapping-${index}-column`"
+            v-model="row.column"
+            :aria-invalid="isIncomplete(row, 'column') || undefined"
+            :aria-describedby="isIncomplete(row, 'column') ? 'metric-mapping-error' : undefined"
             spellcheck="false"
           />
         </div>
@@ -144,7 +301,8 @@ async function remove(index: number) {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
 }
-.mapping-field input {
+.mapping-field input,
+.mapping-field :deep(.ep-select__selected-item) {
   font-family: var(--font-mono);
 }
 .mapping-remove {

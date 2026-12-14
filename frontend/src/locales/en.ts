@@ -1204,6 +1204,11 @@ export default {
         "This dimension filters by the caller’s existing data grants. Selecting it does not grant access.",
       mappingTitle: "Field mappings",
       mappingHint: "An empty schema uses the fact table’s schema.",
+      mappingPickTable: "Select or enter a table",
+      mappingPickColumn: "Select or enter a column",
+      mappingUnlisted: "{name} (unregistered)",
+      mappingMetadataFailed:
+        "Couldn’t load the subject’s table or column metadata. You can still type values.",
       mappingEmpty: "No explicit mappings yet.",
       mappingRow: "Field mapping {row}",
       removeMapping: "Remove mapping {row}",

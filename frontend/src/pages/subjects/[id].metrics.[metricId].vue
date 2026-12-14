@@ -257,9 +257,15 @@ async function focusProblem(problem: EditorIssue) {
   issue.value = problem;
   tab.value = problem.tab;
   await nextTick();
+  const mapping =
+    problem.field === "mapping"
+      ? document.querySelector<HTMLElement>('.mapping-list [aria-invalid="true"]')
+      : null;
   const control =
     problem.field === "mapping"
-      ? document.querySelector<HTMLElement>('.mapping-list input[aria-invalid="true"]')
+      ? mapping?.matches("input")
+        ? mapping
+        : (mapping?.querySelector<HTMLElement>("input") ?? null)
       : document.getElementById(`metric-field-${problem.field}`);
   const target = control ?? errorRegion.value;
   target?.focus({ preventScroll: true });
@@ -577,6 +583,8 @@ async function save() {
             </div>
             <MetricEditorMappings
               v-model="form.dimension_mappings"
+              :subject-id="subjectId"
+              :fact-schema="form.fact_schema"
               :invalid="invalid('mapping')"
               class="metric-field-wide metric-field-divider"
             />
