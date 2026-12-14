@@ -175,7 +175,7 @@ public abstract class QaFixture {
             last.setDenominatorExpression("COUNT(DISTINCT unit_id)");
             metrics.createMetric("quality", last);
             var sales = metric("sales_amount", "销售额", true);
-            sales.setAliases(List.of("销售收入", "销售金额"));
+            sales.setAliases(List.of("销售收入", "销售金额", "营收"));
             sales.setDescription("按产品统计销售金额");
             sales.setMeasureExpression("SUM(amount)");
             salesId = metrics.createMetric("sales", sales).getId();

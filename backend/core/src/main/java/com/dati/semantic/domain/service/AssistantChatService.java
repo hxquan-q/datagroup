@@ -71,6 +71,8 @@ public class AssistantChatService {
         + "tools are available. Answer briefly now using only the tool results above. If they do not cover the "
         + "whole question, give what they do support, say that the time limit allowed only a partial answer, and "
         + "do not invent numbers. Reply in the same language as the user's question.";
+    private static final String ACCESS_CHANGED = "assistant.accessChanged";
+    private static final String VERSION_CHANGED = "assistant.versionChanged";
     private static final String TOOL_SKIPPED = "{\"error\":\"not executed: turn time limit reached\"}";
     private static final String TIME_LIMIT_PARTIAL = "\n\n（已达到本轮时限，回答可能不完整。）";
     private static final String TIME_LIMIT_NO_ANSWER = "已达到本轮时限，模型没能在时限内给出回答。可以缩小问题范围后重试。";
@@ -214,18 +216,20 @@ public class AssistantChatService {
                 String traceId = trace.start(call.name());
                 long started = System.nanoTime();
                 if (publication != null) {
-                    var current = queries.active(publication.serviceId());
-                    if (publication.subjects().stream().anyMatch(id -> !current.subjects().contains(id)
-                            && !permissionService.canSubject(id, Permission.VIEW))) {
-                        throw new DatiException(ErrorCode.PERMISSION_DENIED);
-                    }
-                    if (!publication.snapshotId().equals(current.snapshotId()) || !tools.revisionsMatch(current)) {
+                    var current = activeOrNull(publication.serviceId());
+                    String stopped = current == null || publication.subjects().stream().anyMatch(id ->
+                            !current.subjects().contains(id) && !permissionService.canSubject(id, Permission.VIEW))
+                        ? ACCESS_CHANGED
+                        : !publication.snapshotId().equals(current.snapshotId()) || !tools.revisionsMatch(current)
+                        ? VERSION_CHANGED : null;
+                    if (stopped != null) {
                         trace.end(traceId, call.name(), TOOL_FAILED, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
                         String text = ResourceBundle.getBundle("ErrorCodeMessages", LocaleContextHolder.getLocale())
-                            .getString("assistant.versionChanged");
+                            .getString(stopped);
                         deltas.accept(text);
-                        return new ChatReply(text, List.of(), true, tools.artifacts(), trace.snapshot(),
-                            tools.referencedSubjects);
+                        // Results gathered before access was withdrawn are not returned with the notice.
+                        var artifacts = stopped.equals(ACCESS_CHANGED) ? AssistantArtifacts.EMPTY : tools.artifacts();
+                        return new ChatReply(text, List.of(), true, artifacts, trace.snapshot(), tools.referencedSubjects);
                     }
                     tools.active = current;
                 }
@@ -267,6 +271,16 @@ public class AssistantChatService {
         }
         return new ChatReply(content, proposals, true, tools.artifacts(), trace.snapshot(AssistantTrace.Completion.timeout),
             tools.referencedSubjects);
+    }
+
+    /** The service's active publication, or null once the caller may no longer view the service. */
+    private AssistantGovernedQuery.Publication activeOrNull(String serviceId) {
+        try {
+            return queries.active(serviceId);
+        } catch (DatiException e) {
+            if (e.getCode() == ErrorCode.PERMISSION_DENIED) return null;
+            throw e;
+        }
     }
 
     private static Map<String, Object> toolMessage(String callId, String content) {

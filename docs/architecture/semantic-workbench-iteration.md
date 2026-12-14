@@ -55,7 +55,7 @@
 
 在 `AssistantConversationServiceTest` 扩展 `revokedEvidenceAccessHidesPersistedRowsButKeepsQueryReferences`。将同一个可辨认的数字写入回答和结果，分别撤销服务、主题查看权限。核对重开会话、继续追问、重试时都不会重新输出该数字或受限来源，另用仍有权限的用户验证历史读取未受影响。
 
-**F2　防止一次问数混用不同口径。** 在 [AssistantChatService](../../backend/core/src/main/java/com/dati/semantic/domain/service/AssistantChatService.java) 的单轮工具状态记录服务 ID、活动快照 ID 和已检查指标的 ID、修订号。每次工具调用在取到权限和活动服务后核对版本，并使用同一份已核对内容完成本次分派。若发现切版，终止本轮后续查询，保留历史结果的原版本标识，提示用户重新发问。重试从搜索开始，正常历史重跑继续使用当时的活动版本。一次对话不持有跨模型调用的数据库事务。
+**F2　防止一次问数混用不同口径。** 在 [AssistantChatService](../../backend/core/src/main/java/com/dati/semantic/domain/service/AssistantChatService.java) 的单轮工具状态记录服务 ID、活动快照 ID 和已检查指标的 ID、修订号。每次工具调用在取到权限和活动服务后核对版本，并使用同一份已核对内容完成本次分派。若发现切版，终止本轮后续查询，保留历史结果的原版本标识，提示用户重新发问。若本轮涉及的服务或主题已被撤销查看权限，同样终止本轮、不再调用模型，提示权限已变化，并且不返回本轮已收集的来源和结果。重试从搜索开始，正常历史重跑继续使用当时的活动版本。一次对话不持有跨模型调用的数据库事务。
 
 外部 MCP 各次请求独立处理。沿用 `initialize` 和 `tools/list` 的 `datagroup/publishedService` 标识，在 `tools/call` 的结果元数据中返回本次实际执行版本，由评测客户端逐步核对。`McpProtocolHandler` 在成功、缓存命中和工具错误三种响应路径合并元数据，保留 `ToolResultConverter` 设置的 `datagroup/errorCode`。版本缺失时标记证据不足。对不一致的链路单独记为“版本变化”，停止后续调用，不能计为通过。普通客户端仍可分次调用，本期不承诺跨请求锁定版本。服务密钥不能代替用户身份。
 
@@ -95,5 +95,7 @@ mvn -pl backend/app -am -Dtest=PublishedMcpAgentWorkflowTest,McpMetricInputRecov
 | 双入口合计通过 | 53/116 | 107/116 |
 
 站内问数和外部 MCP 分别得到相同的检索成绩。无标签目录的对照使用同一题集和算法，关键词及整句前五均命中 20/24。带标签目录仍有 8 条观察在检索或选用环节失败，另有 1 条外部切版观察按 `VERSION_CHANGED` 单列。评测记录的权限违规为 0。另跑 4 道独立盲题，两个入口分别用关键词和整句执行，共 16 条观察通过。评测使用合成数据和可控模型，真实模型及回答质量未测。
+
+随后在目录 v2 中给 `sales_amount` 补上业务别名“营收”，用同一题集复跑。带标签目录的关键词前五命中升至 24/24，双入口合计通过 109/116，新增通过的两条都是 concept-4，其余逐题结果不变。盲题仍为 16/16。concept-4 属于原留出题，这次通过来自目录数据，不能作为检索算法改进的证据。
 
 已发布服务按产品大类返回 Bikes 100、Accessories 50、未分类 25，合计 175。更改草稿关系后，活动快照仍使用原路径。中间产品表禁止访问一件产品后，原本能查看 Bikes 金额的用户收到空分组，移除该策略后恢复 100。回退到已有发布内容后复查了路径和版本。首次使用新增的关系证据计算校验指纹时，相关主题应重新运行校验用例。

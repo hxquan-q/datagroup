@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.data.domain.PageRequest;
 
 import java.util.ArrayList;
@@ -50,6 +51,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
@@ -63,6 +65,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -253,11 +256,12 @@ class AssistantChatServiceTest {
         assertThat(reply.reply()).isNotBlank().isNotEqualTo("Stale answer");
         verify(dispatcher, never()).resolve(any(), eq(McpToolType.QUERY_METRIC.getToolName()));
         assertThat(reply.artifacts().results()).isEmpty();
+        assertThat(reply.artifacts().sources()).extracting(source -> source.id()).containsExactly("m1");
         verify(llmClient, times(3)).chat(eq(model), anyList(), anyList(), any(), any(), any());
     }
 
     @Test
-    void revokedSubjectAfterInspectionCannotBeTreatedAsAReleaseChange() {
+    void revokedSubjectAfterInspectionEndsTheTurnWithAnAccessNotice() {
         stubPublishedInspection();
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
             toolCallResult("search_metrics", "{}"), toolCallResult("inspect_metric", "{\"metric\":\"m1\"}"))
@@ -265,9 +269,35 @@ class AssistantChatServiceTest {
                 when(permissionService.canSubject("s1", Permission.VIEW)).thenReturn(false);
                 return toolCallResult("query_metric", "{\"metric\":\"m1\"}");
             });
-        assertThatThrownBy(() -> chat(List.of(), selected, ignored -> {}))
-            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        assertAccessNoticeWithoutGatheredData();
+    }
+
+    @Test
+    void revokedServiceAfterInspectionEndsTheTurnWithAnAccessNotice() {
+        stubPublishedInspection();
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
+            toolCallResult("search_metrics", "{}"), toolCallResult("inspect_metric", "{\"metric\":\"m1\"}"))
+            .thenAnswer(invocation -> {
+                doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                    .when(permissionService).requireMcpService("service", Permission.VIEW);
+                return toolCallResult("query_metric", "{\"metric\":\"m1\"}");
+            });
+        assertAccessNoticeWithoutGatheredData();
+    }
+
+    private void assertAccessNoticeWithoutGatheredData() {
+        var streamed = new StringBuilder();
+        var reply = chat(List.of(), selected, streamed::append);
+        var messages = ResourceBundle.getBundle("ErrorCodeMessages", LocaleContextHolder.getLocale());
+        assertThat(reply.reply()).isEqualTo(messages.getString("assistant.accessChanged"))
+            .isNotEqualTo(messages.getString("assistant.versionChanged"));
+        assertThat(streamed.toString()).endsWith(reply.reply());
+        assertThat(reply.artifacts().sources()).isEmpty();
+        assertThat(reply.artifacts().results()).isEmpty();
+        assertThat(reply.referencedSubjects()).contains("s1");
+        assertThat(reply.trace().tools().getLast().status()).isEqualTo(AssistantTrace.Status.failed);
         verify(dispatcher, never()).resolve(any(), eq(McpToolType.QUERY_METRIC.getToolName()));
+        verify(llmClient, times(3)).chat(eq(model), anyList(), anyList(), any(), any(), any());
     }
 
     private void seedCatalog() {

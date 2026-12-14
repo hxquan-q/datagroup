@@ -14,7 +14,7 @@ final class QaReport {
     private final Map<String, JsonNode> answers = new LinkedHashMap<>();
     private final String entry;
     private final boolean blind = Boolean.getBoolean("qa.blind");
-    private final String catalog = Boolean.getBoolean("qa.tagged") ? "ontology-v1" : "plain-v1";
+    private final String catalog = Boolean.getBoolean("qa.tagged") ? "ontology-v2" : "plain-v2";
     private final String code = System.getProperty("qa.code", "working-tree");
     private final String run = System.getProperty("qa.run", "latest");
     private final Path directory = Path.of("target", "qa", run);
