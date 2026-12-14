@@ -2522,6 +2522,11 @@ export interface components {
             table?: string;
             column?: string;
         };
+        Change: {
+            field?: string;
+            before?: string | null;
+            after?: string | null;
+        };
         Issue: {
             code?: string;
             reference?: string;
@@ -2539,6 +2544,7 @@ export interface components {
             existing_revision?: number | null;
             bindings?: components["schemas"]["Binding"][];
             issues?: components["schemas"]["Issue"][];
+            changes?: components["schemas"]["Change"][];
         };
         Preview: {
             token?: string;

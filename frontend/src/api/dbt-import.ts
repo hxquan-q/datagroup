@@ -11,6 +11,8 @@ export interface DbtImportItem {
   existing_revision?: number;
   bindings: { field: string; table_id: string; schema?: string; table: string; column?: string }[];
   issues: { code: string; reference: string; reason: string }[];
+  /** Stored fields a metric update would overwrite; a missing value is empty. Empty for other items. */
+  changes: { field: string; before?: string | null; after?: string | null }[];
 }
 
 export interface DbtImportPreview {

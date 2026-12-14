@@ -98,6 +98,25 @@ function issueLabel(issue: DbtImportItem["issues"][number]) {
   return te(key) ? t(key) : issue.reason;
 }
 
+const changeFields: Record<string, string> = {
+  name: "common.name",
+  description: "common.description",
+  fact_schema: "metric.factSchema",
+  fact_table_name: "metric.factTable",
+  time_field: "metric.timeField",
+  grain: "metric.grain",
+  time_zone: "metric.timeZone",
+  sql_template: "metric.sqlTemplate",
+  measure_expression: "metric.measureExpression",
+  numerator_expression: "metric.numeratorExpression",
+  denominator_expression: "metric.denominatorExpression",
+  allowed_dimensions: "metric.allowedDimensions",
+  dimension_mappings: "metric.editor.mappingTitle",
+  first_pass_dedup: "dbtImport.firstPassDedup",
+};
+const changeLabel = (field: string) => (changeFields[field] ? t(changeFields[field]) : field);
+const changeValue = (value?: string | null) => value || t("dbtImport.emptyValue");
+
 async function apply() {
   const plan = preview.value;
   if (!plan || !selected.value.length) return;
@@ -217,6 +236,25 @@ async function apply() {
               >
                 {{ t(`dbtImport.statuses.${row.status}`) }}
               </StatusBadge>
+            </template>
+          </el-table-column>
+          <!-- @vue-generic {DbtImportItem} -->
+          <el-table-column :label="t('dbtImport.changes')" min-width="245">
+            <template #default="{ row }">
+              <ul v-if="row.changes.length" class="grid gap-1" :aria-label="t('dbtImport.changes')">
+                <li
+                  v-for="change in row.changes"
+                  :key="change.field"
+                  class="text-xs wrap-break-word whitespace-normal"
+                >
+                  {{ changeLabel(change.field) }}: <code>{{ changeValue(change.before) }}</code> →
+                  <code>{{ changeValue(change.after) }}</code>
+                </li>
+              </ul>
+              <span v-else-if="row.status === 'UPDATE'" class="text-xs">
+                {{ t("dbtImport.noChanges") }}
+              </span>
+              <span v-else>—</span>
             </template>
           </el-table-column>
           <!-- @vue-generic {DbtImportItem} -->

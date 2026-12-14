@@ -48,6 +48,28 @@ const second = {
   dimension_mappings: [],
 };
 const results = (data) => ({ data, total: data.length, total_pages: 1 });
+const dbtItem = (id, kind, name, status, changes) => ({
+  id,
+  kind,
+  name,
+  status,
+  existing_id: status === "UPDATE" ? id : null,
+  existing_revision: status === "UPDATE" ? 3 : null,
+  bindings: [],
+  issues: [],
+  changes,
+});
+const dbtPreview = {
+  token: "fixture-preview",
+  items: [
+    dbtItem("metric:first_pass_yield", "METRIC", "First pass yield", "UPDATE", [
+      { field: "time_field", before: "inspected_at", after: "checked_at" },
+      { field: "description", before: "Passed without rework.", after: null },
+    ]),
+    dbtItem("metric:scrap", "METRIC", "Scrap", "NEW", []),
+    dbtItem("relation:units:line:line", "RELATION", "units → line (line)", "UPDATE", []),
+  ],
+};
 let browser;
 before(async () => {
   browser = await chromium.launch({ executablePath: process.env.DG_METRIC_CHROMIUM });
@@ -112,6 +134,9 @@ async function fixture(
     if (!url.pathname.startsWith("/v1/")) return route.continue();
     const json = (data) => route.fulfill({ json: data });
     hits.push(url.pathname + url.search);
+    if (url.pathname === "/v1/subjects/quality/metrics/dbt-import/preview") {
+      return json(dbtPreview);
+    }
     if (!["GET", "HEAD"].includes(request.method())) {
       writes.push([request.method(), url.pathname]);
       return route.fulfill({ status: 405, json: {} });
@@ -257,6 +282,19 @@ test("desktop: a metric's actual dimension mappings and scoped publish evidence 
   await listFooter.getByRole("button", { name: labels.dbtImport }).click();
   const importDialog = page.getByRole("dialog", { name: locale.dbtImport.title });
   await importDialog.waitFor();
+  await importDialog.getByRole("textbox").fill("metrics: []");
+  await importDialog.getByRole("button", { name: locale.dbtImport.preview, exact: true }).click();
+  const changes = importDialog.getByRole("list", { name: locale.dbtImport.changes });
+  await changes.waitFor();
+  assert.deepEqual(
+    (await changes.getByRole("listitem").allInnerTexts()).map((text) => text.replace(/\s+/g, " ")),
+    [
+      `${locale.metric.timeField}: inspected_at → checked_at`,
+      `${locale.common.description}: Passed without rework. → ${locale.dbtImport.emptyValue}`,
+    ],
+  );
+  await importDialog.getByText(locale.dbtImport.noChanges, { exact: true }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, "dbt-import-changes-desktop.png") });
   await page.keyboard.press("Escape");
   await importDialog.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);

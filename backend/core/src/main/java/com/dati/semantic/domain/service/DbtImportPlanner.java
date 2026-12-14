@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.common.JsonUtils;
 import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.semantic.domain.model.Metric;
@@ -21,6 +22,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.dati.semantic.domain.service.DbtImportService.*;
 
@@ -232,7 +234,8 @@ final class DbtImportPlanner {
         }
         return new Draft(new Item(id, Kind.METRIC, name, existing == null ? Status.NEW : Status.UPDATE,
             existing == null ? null : existing.getId(), existing == null ? null : existing.getRevision(),
-            List.copyOf(bindings), List.copyOf(issues)), target, null);
+            List.copyOf(bindings), List.copyOf(issues), existing == null ? List.of() : changes(existing, target)),
+            target, null);
     }
 
     private List<Component> components(Map<?, ?> input, List<Model> models, Map<String, List<Map<?, ?>>> metricsByCode,
@@ -397,7 +400,7 @@ final class DbtImportPlanner {
         relation.setCardinality("MANY_TO_ONE");
         return new Draft(new Item(id, Kind.RELATION, name, existing == null ? Status.NEW : Status.UPDATE,
             existing == null ? null : existing.getId(), existing == null ? null : existing.getRevision(),
-            List.copyOf(bindings), List.of()), null, relation);
+            List.copyOf(bindings), List.of(), List.of()), null, relation);
     }
 
     private TableInfoPO bindTable(String source, List<Issue> issues) {
@@ -483,7 +486,55 @@ final class DbtImportPlanner {
             || "AMBIGUOUS_ENTITY".equals(issue.code()))) status = Status.CONFLICT;
         else if (issues.stream().allMatch(issue -> issue.code().startsWith("UNBOUND_"))) status = Status.UNBOUND;
         else status = Status.UNSUPPORTED;
-        return new Draft(new Item(id, kind, name, status, null, null, List.copyOf(bindings), issues.stream().distinct().toList()), null, null);
+        return new Draft(new Item(id, kind, name, status, null, null, List.copyOf(bindings),
+            issues.stream().distinct().toList(), List.of()), null, null);
+    }
+
+    /**
+     * Compares the fields the patch sets with the stored metric; a null patch field keeps its stored value.
+     * Mappings are replaced as a whole list, and an applied update always removes the first-pass rule.
+     */
+    private static List<Change> changes(MetricPO existing, Metric target) {
+        var changes = new ArrayList<Change>();
+        change(changes, "name", existing.getName(), target.getName());
+        change(changes, "description", existing.getDescription(), target.getDescription());
+        change(changes, "fact_schema", existing.getFactSchema(), target.getFactSchema());
+        change(changes, "fact_table_name", existing.getFactTableName(), target.getFactTableName());
+        change(changes, "time_field", existing.getTimeField(), target.getTimeField());
+        change(changes, "grain", existing.getGrain(), target.getGrain());
+        change(changes, "time_zone", existing.getTimeZone(), target.getTimeZone());
+        change(changes, "sql_template", existing.getSqlTemplate(), target.getSqlTemplate());
+        change(changes, "measure_expression", existing.getMeasureExpression(), target.getMeasureExpression());
+        change(changes, "numerator_expression", existing.getNumeratorExpression(), target.getNumeratorExpression());
+        change(changes, "denominator_expression", existing.getDenominatorExpression(), target.getDenominatorExpression());
+        change(changes, "allowed_dimensions", joined(existing.getAllowedDimensions()), joined(target.getAllowedDimensions()));
+        change(changes, "dimension_mappings", mappings(existing.getDimensionMappings()),
+            mappings(target.getDimensionMappings()));
+        if (existing.getFirstPassDedup() != null) {
+            changes.add(new Change("first_pass_dedup", JsonUtils.toJson(existing.getFirstPassDedup()), null));
+        }
+        return List.copyOf(changes);
+    }
+
+    private static void change(List<Change> changes, String field, String before, String after) {
+        if (after == null) return;
+        String stored = before == null || before.isBlank() ? null : before;
+        String next = after.isBlank() ? null : after;
+        if (!Objects.equals(stored, next)) changes.add(new Change(field, stored, next));
+    }
+
+    private static String joined(List<String> values) {
+        return values == null ? "" : String.join(", ", values);
+    }
+
+    private static String mappings(List<MetricDimension> values) {
+        if (values == null) return "";
+        return values.stream().map(mapping -> mapping.getName() + " → " + Stream.of(mapping.getSchema(),
+                mapping.getTableName(), mapping.getColumn()).filter(part -> part != null && !part.isBlank())
+                .collect(Collectors.joining("."))
+                + (mapping.getDescription() == null || mapping.getDescription().isBlank()
+                    ? "" : " (" + mapping.getDescription() + ")"))
+            .collect(Collectors.joining("; "));
     }
 
     private static Binding binding(String field, TableInfoPO table, String column) {

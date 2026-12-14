@@ -58,9 +58,12 @@ public class DbtImportService {
     public enum Status { BOUND, NEW, UPDATE, CONFLICT, UNBOUND, UNSUPPORTED }
     public record Binding(String field, String tableId, String schema, String table, String column) {}
     public record Issue(String code, String reference, String reason) {}
+    /** A stored field the update would overwrite; {@code null} stands for an empty value. */
+    public record Change(String field, @Schema(nullable = true) String before, @Schema(nullable = true) String after) {}
+    /** {@code changes} lists the field-level differences of a metric update and is empty for other items. */
     public record Item(String id, Kind kind, String name, Status status,
                        @Schema(nullable = true) String existingId, @Schema(nullable = true) Integer existingRevision,
-                       List<Binding> bindings, List<Issue> issues) {}
+                       List<Binding> bindings, List<Issue> issues, List<Change> changes) {}
     public record Preview(String token, List<Item> items) {}
     public record Applied(List<String> items) {}
 

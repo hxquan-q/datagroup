@@ -150,6 +150,44 @@ class DbtImportServiceTest {
     }
 
     @Test
+    void previewListsTheStoredFieldsAnUpdateWouldOverwrite() {
+        var existing = new MetricPO();
+        existing.setId("existing");
+        existing.setCode("sales_total");
+        existing.setName("Sales Total");
+        existing.setDescription("Booked revenue");
+        existing.setOwner("Finance");
+        existing.setRevision(3);
+        existing.setFactSchema("sales");
+        existing.setFactTableName("orders");
+        existing.setTimeField("created_at");
+        existing.setGrain("day");
+        existing.setTimeZone("Asia/Shanghai");
+        existing.setSqlTemplate("SELECT 1");
+        existing.setMeasureExpression("SUM(f.amount)");
+        existing.setAllowedDimensions(List.of("region"));
+        existing.setDimensionMappings(List.of(
+            new com.dati.semantic.domain.model.MetricDimension("channel", "sales", "orders", "channel", "Sales channel")));
+        var dedup = new com.dati.semantic.domain.model.FirstPassDedup(List.of("barcode"), List.of("ordered_at"), null);
+        existing.setFirstPassDedup(dedup);
+        when(metrics.findBySubjectId("sub")).thenReturn(List.of(existing));
+        var item = service.preview("sub", YAML).items().stream()
+            .filter(entry -> entry.id().equals("metric:sales_total")).findFirst().orElseThrow();
+        assertThat(item.status()).isEqualTo(DbtImportService.Status.UPDATE);
+        assertThat(item.changes()).containsExactly(
+            new DbtImportService.Change("description", "Booked revenue", null),
+            new DbtImportService.Change("time_field", "created_at", "ordered_at"),
+            new DbtImportService.Change("time_zone", "Asia/Shanghai", "UTC"),
+            new DbtImportService.Change("sql_template", "SELECT 1", null),
+            new DbtImportService.Change("allowed_dimensions", "region", "channel"),
+            new DbtImportService.Change("dimension_mappings", "channel → sales.orders.channel (Sales channel)",
+                "channel → sales.orders.channel"),
+            new DbtImportService.Change("first_pass_dedup", com.dati.common.JsonUtils.toJson(dedup), null));
+        assertThat(service.preview("sub", YAML).items()).filteredOn(entry -> entry.status() == DbtImportService.Status.NEW)
+            .allSatisfy(entry -> assertThat(entry.changes()).isEmpty());
+    }
+
+    @Test
     void rejectsEntireBatchWhenMetricChangesAfterTheApplyPlanWasRead() {
         var existing = existingMetric();
         when(metrics.findBySubjectId("sub")).thenReturn(List.of(existing));
