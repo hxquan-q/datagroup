@@ -52,6 +52,8 @@ async function fixture(t, { failure = false } = {}) {
     const url = new URL(req.url());
     const { pathname } = url;
     const json = (data) => route.fulfill({ json: data });
+    if (req.method() === "HEAD" && pathname.startsWith("/v1/acls/DATA_SOURCE/"))
+      return route.fulfill({ status: 403 });
     if (req.method() !== "GET") writes.push(pathname);
     if (pathname === "/v1/auth/me") return json({ id: "operator", name: "Operator" });
     if (pathname === "/v1/system/config") return json({});

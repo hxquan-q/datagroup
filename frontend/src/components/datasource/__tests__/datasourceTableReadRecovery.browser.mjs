@@ -39,6 +39,8 @@ async function fixture(t, mobile, requestedTable) {
     const request = route.request();
     const { pathname } = new URL(request.url());
     const json = (body) => route.fulfill({ json: body });
+    if (request.method() === "HEAD" && pathname.startsWith("/v1/acls/DATA_SOURCE/"))
+      return route.fulfill({ status: 403 });
     if (request.method() !== "GET") {
       writes.push(pathname);
       return route.fulfill({ status: 405, json: {} });
