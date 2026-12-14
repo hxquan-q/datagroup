@@ -72,6 +72,9 @@ async function fixture(
     const req = route.request();
     const url = new URL(req.url());
     const json = (data) => route.fulfill({ json: data });
+    if (req.method() === "HEAD" && url.pathname === `/v1/acls/DATA_SOURCE/${factory.id}`) {
+      return route.fulfill({ status: 200, contentType: "application/json" });
+    }
     if (req.method() !== "GET") writes.push(url.pathname);
     switch (url.pathname) {
       case "/v1/auth/me":

@@ -86,14 +86,25 @@ const segments = computed(() => {
   container-type: inline-size;
 }
 .crumb-segment {
+  min-width: 0;
   max-width: 11rem;
+  flex-shrink: 1;
 }
 .crumb-segment.is-current {
   max-width: 24rem;
   flex-shrink: 0.5;
+  color: var(--ink-heading);
 }
 .crumb-segment.is-current :deep([data-slot="breadcrumb-page"]) {
+  color: var(--ink-heading);
   font-weight: 600;
+}
+.crumb-segment :deep(a) {
+  color: var(--ink-secondary);
+  transition: color var(--xiaoai-motion);
+}
+.crumb-segment :deep(a:hover) {
+  color: var(--ink-heading);
 }
 .crumb-segment :deep(a:focus-visible) {
   outline: 2px solid var(--focus-ring);

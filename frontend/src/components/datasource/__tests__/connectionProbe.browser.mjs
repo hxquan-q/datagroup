@@ -46,7 +46,7 @@ async function fixture(t, respond) {
   const action = dialog.getByRole("button", { name: en.common.testConnection, exact: true });
   async function open() {
     await page
-      .locator("header.page-heading")
+      .locator(".page-heading")
       .getByRole("button", { name: en.datasource.createButton, exact: true })
       .click();
     await dialog.waitFor();

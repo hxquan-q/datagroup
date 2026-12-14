@@ -886,6 +886,8 @@ export default {
     selectedService: "服务：{name}",
     noServiceSelected: "未选择服务",
     tryQuestion: "从示例开始",
+    greeting: "你好，{name}",
+    browseMetrics: "查找指标",
     artifactPreview: "内容预览",
     hideHistory: "收起会话历史",
     model: "模型",

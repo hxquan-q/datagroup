@@ -72,11 +72,11 @@ async function copy(event: MouseEvent) {
 
 .copy-button:hover {
   background: var(--ep-fill-color-light);
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
 }
 
 .copy-button:focus-visible {
-  outline: 2px solid var(--ep-color-primary);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 

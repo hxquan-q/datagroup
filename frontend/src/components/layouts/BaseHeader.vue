@@ -27,6 +27,7 @@ defineProps<{
   rail: boolean;
   assistantAvailable: boolean;
   assistantOpen: boolean;
+  contentPaused: boolean;
 }>();
 defineEmits<{ toggleAssistant: [] }>();
 
@@ -59,7 +60,7 @@ function setLanguage(value: AppLang) {
       </RouterLink>
     </div>
 
-    <div class="header-context">
+    <div id="workspace-title" class="header-context" :inert="contentPaused || undefined">
       <WorkspaceBreadcrumbs v-if="breadcrumbs?.length" :items="breadcrumbs" />
       <span v-else-if="active" class="header-location">{{ t(`layout.side.${active.key}`) }}</span>
     </div>
@@ -188,12 +189,16 @@ function setLanguage(value: AppLang) {
   align-items: center;
   border-block-end: 1px solid var(--stroke-default);
   background: var(--xiaoai-header-bg);
+  transition: grid-template-columns var(--xiaoai-motion);
 }
 .header-brand-region {
   display: flex;
   min-width: 0;
+  align-self: stretch;
   align-items: center;
   gap: 4px;
+  border-inline-end: 1px solid var(--stroke-default);
+  background: var(--xiaoai-side-bg);
   padding-inline: 16px 8px;
 }
 .brand-lockup {
@@ -203,7 +208,7 @@ function setLanguage(value: AppLang) {
   align-items: center;
   gap: 8px;
   border-radius: var(--radius-control);
-  color: var(--ink-primary);
+  color: var(--ink-heading);
   text-decoration: none;
 }
 .brand-lockup:focus-visible {
@@ -211,15 +216,15 @@ function setLanguage(value: AppLang) {
   outline-offset: 2px;
 }
 .brand-mark {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
 }
 .brand-name {
   overflow: hidden;
   font-size: var(--font-size-body);
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -237,6 +242,9 @@ function setLanguage(value: AppLang) {
   color: var(--ink-secondary);
   font-size: var(--font-size-body);
   font-weight: 600;
+}
+.header-location:not(:only-child) {
+  display: none;
 }
 .header-actions {
   display: flex;
@@ -285,6 +293,18 @@ function setLanguage(value: AppLang) {
 .header-is-rail .brand-name {
   display: none;
 }
+.app-shell:has([data-docked-history]) .header-brand-region {
+  justify-content: flex-start;
+  padding-inline: 20px;
+}
+.app-shell:has([data-docked-history]) .brand-name {
+  display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-header {
+    transition: none;
+  }
+}
 @media (width < 1100px) {
   .account-name {
     display: none;
@@ -296,15 +316,13 @@ function setLanguage(value: AppLang) {
   }
   .header-brand-region {
     padding-inline: 6px 0;
+    border-inline-end: 0;
+    background: transparent;
   }
   .header-context,
   .language-control svg,
   .account-chevron {
     display: none;
-  }
-  .brand-mark {
-    width: 26px;
-    height: 26px;
   }
   .header-actions {
     gap: 0;

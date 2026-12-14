@@ -289,6 +289,13 @@ test("the Chinese workspace handles long session names and an empty published se
   await page.locator("html.dark").waitFor();
   await page.locator("#chat-history").waitFor({ state: "hidden" });
   if (shots) await page.screenshot({ path: path.join(shots, "ask-mobile-zh.png") });
+  const input = page.locator('textarea[name="message"]');
+  await input.fill("Keep my draft");
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.locator(".app-sidebar #chat-history").waitFor();
+  await page.locator(".app-header #chat-title").waitFor();
+  assert.equal(await page.locator("header header").count(), 0);
+  assert.equal(await input.inputValue(), "Keep my draft");
   assert.deepEqual(errors, []);
 });
 
@@ -437,7 +444,8 @@ for (const viewport of [
     await page.getByRole("heading", { name: "Inspection distribution" }).waitFor();
     const app = page.locator("#main-content");
     const frame = page.locator("[data-conversation-workspace].ep-container");
-    const title = frame.getByRole("heading", { name: "Quarterly review", exact: true });
+    const toolbar = viewport.width > 960 ? page.locator(".app-header") : frame;
+    const title = toolbar.getByRole("heading", { name: "Quarterly review", exact: true });
     const composer = frame.locator('textarea[name="message"]');
     const transcript = frame.getByRole("log");
     const titleY = (await title.boundingBox()).y;

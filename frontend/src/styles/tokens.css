@@ -38,25 +38,27 @@
 }
 
 html:root {
-  /* White working surfaces and a grey application frame. */
+  /* A quiet navigation rail borders the white reading canvas. */
   --surface-canvas: #ffffff;
-  --surface-chrome: #f5f6f7;
+  --surface-chrome: #f7f8fa;
   --surface-default: #ffffff;
-  --surface-subtle: #f5f6f7;
-  --stroke-default: #d9dfe5;
-  --stroke-strong: #a9b5c1;
+  --surface-subtle: #f4f6fa;
+  --stroke-default: #e2e6ef;
+  --stroke-strong: #a3afc4;
+  --selection-border: #c9dbf5;
+  --nav-hover: color-mix(in srgb, var(--brand-link) 6%, transparent);
 
   /* Slate body and secondary text distinguish content from navigation. */
-  --ink-heading: #171c21;
-  --ink-primary: #223548;
-  --ink-secondary: #475e75;
-  --ink-muted: #546a7f;
+  --ink-heading: #1c2238;
+  --ink-primary: #252b49;
+  --ink-secondary: #56637c;
+  --ink-muted: #626e86;
 
   /* Blue identifies actions, selections and keyboard focus. */
-  --brand-primary: #0057d2;
-  --brand-hover: #0040b0;
-  --brand-link: #0057d2;
-  --brand-soft: color-mix(in srgb, var(--brand-primary) 8%, var(--surface-default));
+  --brand-primary: #0868e5;
+  --brand-hover: #0059c9;
+  --brand-link: #0065df;
+  --brand-soft: #e9f1ff;
   --brand-on-primary: #ffffff;
   --brand-light-3: color-mix(in srgb, var(--brand-primary) 60%, var(--surface-default));
   --brand-light-5: color-mix(in srgb, var(--brand-primary) 42%, var(--surface-default));
@@ -101,6 +103,7 @@ html:root {
   --workbench-inset: 24px;
 
   --shadow-card: none;
+  --shadow-composer: 0 6px 20px rgb(27 39 69 / 6%);
   --shadow-segment: 0 1px 3px rgb(0 0 0 / 8%);
   --shadow-card-hover: none;
   --shadow-overlay: 0 20px 40px rgb(15 23 42 / 12%);
@@ -159,11 +162,11 @@ html:root {
   --console-sidebar-rail: 64px;
   --console-topbar-size: 52px;
   --xiaoai-canvas: var(--surface-canvas);
-  --xiaoai-side-bg: var(--surface-canvas);
+  --xiaoai-side-bg: var(--surface-chrome);
   --xiaoai-side-text: var(--ink-secondary);
   --xiaoai-side-muted: var(--ink-muted);
   --xiaoai-side-border: var(--stroke-default);
-  --xiaoai-header-bg: var(--surface-chrome);
+  --xiaoai-header-bg: var(--surface-default);
   --xiaoai-header-border: var(--stroke-default);
   --xiaoai-surface-radius: var(--radius-panel);
   --xiaoai-surface-border: var(--stroke-default);
@@ -180,19 +183,22 @@ html:root {
 }
 
 html:root.dark {
-  --surface-canvas: #161b22;
-  --surface-chrome: #202730;
-  --surface-default: #1a1a1c;
-  --surface-subtle: #242427;
-  --stroke-default: #2e2e31;
-  --stroke-strong: #4a4a4f;
-  --ink-heading: #ffffff;
-  --ink-primary: #f5f5f7;
-  --ink-secondary: #b9b9be;
-  --ink-muted: #8e8e93;
-  --brand-primary: #0071e3;
-  --brand-hover: #1a8cff;
-  --brand-link: #4ca6ff;
+  --surface-canvas: #141821;
+  --surface-chrome: #1b202c;
+  --surface-default: #1f2531;
+  --surface-subtle: #292f3d;
+  --stroke-default: #394253;
+  --stroke-strong: #687891;
+  --selection-border: #435e87;
+  --nav-hover: color-mix(in srgb, var(--brand-link) 10%, transparent);
+  --ink-heading: #f1f4fb;
+  --ink-primary: #e0e5f0;
+  --ink-secondary: #bac4d5;
+  --ink-muted: #a3aec1;
+  --brand-primary: #1764d3;
+  --brand-hover: #1c69d2;
+  --brand-link: #8bbaff;
+  --brand-soft: #263958;
   --brand-on-primary: #ffffff;
   --status-success: #86efac;
   --status-warning: #fcd34d;
@@ -209,6 +215,7 @@ html:root.dark {
   --chart-slate: #a0aec0;
   --chart-red: #d998a0;
   --shadow-card: none;
+  --shadow-composer: 0 6px 20px rgb(0 0 0 / 20%);
   --shadow-segment: 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-card-hover: none;
   --shadow-overlay: 0 20px 40px rgb(0 0 0 / 55%);

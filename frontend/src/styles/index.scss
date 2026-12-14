@@ -143,8 +143,8 @@ body {
 .ep-button.is-link:not(.is-disabled),
 .el-button.is-link:not(.is-disabled) {
   --ep-button-text-color: var(--brand-link);
-  --ep-button-hover-link-text-color: var(--brand-hover);
-  --ep-button-active-color: var(--brand-hover);
+  --ep-button-hover-link-text-color: var(--brand-link);
+  --ep-button-active-color: var(--brand-link);
 }
 
 .ep-input__wrapper,
@@ -234,11 +234,11 @@ code {
   }
 }
 
-/* Reference-style data surfaces: compact, quiet, no boxed-in-table look. */
+/* Keep headers distinct from the first data row even on sparse tables. */
 :root .ep-table,
 :root .el-table {
-  --el-table-header-bg-color: var(--surface-default);
-  --ep-table-header-bg-color: var(--surface-default);
+  --ep-table-header-bg-color: color-mix(in srgb, var(--surface-subtle) 62%, var(--surface-default));
+  --el-table-header-bg-color: var(--ep-table-header-bg-color);
 }
 
 .ep-table,
@@ -246,8 +246,8 @@ code {
   --ep-table-header-text-color: var(--ink-secondary);
   --el-table-tr-bg-color: var(--ep-bg-color);
   --ep-table-tr-bg-color: var(--ep-bg-color);
-  --el-table-row-hover-bg-color: var(--ep-fill-color);
-  --ep-table-row-hover-bg-color: var(--ep-fill-color);
+  --ep-table-row-hover-bg-color: color-mix(in srgb, var(--brand-soft) 45%, var(--surface-default));
+  --el-table-row-hover-bg-color: var(--ep-table-row-hover-bg-color);
   --el-table-border-color: var(--ep-border-color-lighter);
   --ep-table-border-color: var(--stroke-default);
 }
@@ -529,8 +529,8 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 
 @media (width >= 768px) {
   .table-page {
-    gap: 12px;
-    padding-block-start: 16px;
+    gap: 16px;
+    padding-block-start: 20px;
   }
 
   .detail-page-content .detail-page-section {
@@ -556,6 +556,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   flex-direction: column;
   gap: 16px;
   padding: 24px;
+  border: 1px solid var(--stroke-default);
   border-radius: var(--radius-card);
   background: var(--surface-default);
   box-shadow: var(--shadow-card);
@@ -875,7 +876,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 
 .page-heading h1 {
   margin: 0;
-  color: var(--ep-text-color-primary);
+  color: var(--ink-heading);
   font-size: var(--font-size-page);
   font-weight: 600;
   letter-spacing: -0.02em;

@@ -85,6 +85,15 @@ async function fixture(t, width, { mobile = false, admin = false } = {}) {
         return json({ blockers: [], warnings: [] });
       case "/v1/mcp-services/reporting":
         return json(service);
+      case "/v1/mcp-services/reporting/stats":
+        return json({
+          total_calls: 0,
+          today_calls: 0,
+          success_rate: 100,
+          avg_duration_ms: 0,
+          daily_trend: [],
+          tool_distribution: [],
+        });
       case "/v1/mcp-services/reporting/diff":
         return json({ has_changes: false, modified_components: [], active_version_number: 2 });
       case "/v1/mcp-services/reporting/data-scope":

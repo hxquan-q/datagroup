@@ -164,6 +164,12 @@ test("1440 shell preserves route state and grouped app navigation", async (t) =>
   await capture(page, "workbench-1440");
   if (beforeChange) return;
   assert.equal(await page.locator("[data-app-shell] > .app-body > main#main-content").count(), 1);
+  assert.equal(await page.locator("header header").count(), 0);
+  await page.getByRole("link", { name: i18n.workbench.facts.published, exact: true }).click();
+  await page.waitForURL(/\/mcp-services\?status=PUBLISHED$/);
+  await page.getByRole("heading", { name: i18n.mcpService.title, level: 1 }).waitFor();
+  await page.goBack();
+  await page.getByRole("heading", { name: i18n.workbench.title, level: 1 }).waitFor();
   const nav = page.getByRole("navigation", { name: i18n.layout.side.workspace });
   const collapse = page.getByRole("button", { name: i18n.layout.side.collapse });
   await collapse.click();

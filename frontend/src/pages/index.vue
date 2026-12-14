@@ -44,10 +44,29 @@ const {
 } = useWorkbench();
 const recentVisits = useRecentVisits();
 
+/** The published count opens the MCP directory filtered to published services. */
 const facts = computed<HeaderFact[]>(() => [
-  { key: "ds", label: t("workbench.facts.datasources"), value: counts.value?.datasources ?? "–" },
-  { key: "subjects", label: t("workbench.facts.subjects"), value: counts.value?.subjects ?? "–" },
-  { key: "published", label: t("workbench.facts.published"), value: publishedTotal.value ?? "–" },
+  {
+    key: "ds",
+    label: t("workbench.facts.datasources"),
+    value: counts.value?.datasources ?? "–",
+    icon: VISIT_ICONS.datasource,
+    to: "/datasources",
+  },
+  {
+    key: "subjects",
+    label: t("workbench.facts.subjects"),
+    value: counts.value?.subjects ?? "–",
+    icon: VISIT_ICONS.subject,
+    to: "/subjects",
+  },
+  {
+    key: "published",
+    label: t("workbench.facts.published"),
+    value: publishedTotal.value ?? "–",
+    icon: VISIT_ICONS["mcp-service"],
+    to: { path: "/mcp-services", query: { status: "PUBLISHED" } },
+  },
 ]);
 
 const updatedTime = computed(() =>
@@ -94,198 +113,213 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 </script>
 
 <template>
-  <ListPageShell class="workbench-page">
-    <template #heading>
-      <DetailPageShell :title="t('workbench.title')" :breadcrumbs="[]">
-        <template #meta><HeaderFacts :items="facts" size="large" /></template>
-        <template #actions>
-          <span v-if="updatedTime" class="workbench-updated">
-            {{ t("workbench.updatedAt", { time: updatedTime }) }}
-          </span>
-          <el-button round :icon="RotateCw" :loading="refreshing" @click="refresh">
-            {{ t("common.refresh") }}
-          </el-button>
-        </template>
-      </DetailPageShell>
+  <ListPageShell class="workbench-page" dock-heading :title="t('workbench.title')">
+    <template #actions>
+      <span v-if="updatedTime" class="workbench-updated">
+        {{ t("workbench.updatedAt", { time: updatedTime }) }}
+      </span>
+      <el-button :icon="RotateCw" :loading="refreshing" @click="refresh">
+        {{ t("common.refresh") }}
+      </el-button>
     </template>
 
     <p v-if="failed" class="workbench-alert" role="alert">{{ t("workbench.loadFailed") }}</p>
 
+    <HeaderFacts :items="facts" size="large" />
+
+    <!-- Columns stack their cards at natural height, so no card stretches to its neighbour. -->
     <WorkspaceColumns :columns="['minmax(0, 2fr)', 'minmax(0, 1fr)']" :collapse="1024">
-      <WorkSurface variant="card" :title="t('workbench.attention.title')">
-        <template #actions>
-          <SegmentedTabs
-            v-model="scope"
-            :tabs="scopeTabs"
-            class="scope-switch"
-            :aria-label="t('workbench.attention.title')"
-          />
-        </template>
-        <div v-if="attentionLoading" v-loading="true" class="card-placeholder" />
-        <p v-else-if="!scopedItems.length && attentionFailed" class="card-empty">
-          {{ t("workbench.cardFailed") }}
-        </p>
-        <p v-else-if="!scopedItems.length" class="card-empty">
-          {{
-            scope === "mine" ? t("workbench.attention.emptyMine") : t("workbench.attention.empty")
-          }}
-        </p>
-        <ul v-else id="workbench-attention-items" class="attention-list">
-          <li v-for="item in visibleItems" :key="item.key">
-            <RouterLink :to="item.to" class="attention-row">
-              <span class="attention-dot" :data-tone="item.tone" aria-hidden="true" />
-              <span class="attention-copy">
-                <strong>{{ attentionText(item).title }}</strong>
-                <span>{{ attentionText(item).detail }}</span>
-              </span>
-              <span class="attention-action">
-                {{ attentionText(item).action }}
-                <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
-              </span>
-            </RouterLink>
-          </li>
-        </ul>
-        <button
-          v-if="!attentionLoading && extraCount > 0"
-          type="button"
-          class="attention-more"
-          aria-controls="workbench-attention-items"
-          :aria-expanded="expanded"
-          @click="expanded = !expanded"
-        >
-          {{
-            expanded
-              ? t("workbench.attention.less")
-              : t("workbench.attention.more", { count: extraCount })
-          }}
-        </button>
-        <p
-          v-if="
-            !attentionLoading && attentionIncomplete && !(attentionFailed && !scopedItems.length)
-          "
-          class="surface-note"
-        >
-          {{ t("workbench.attention.partial") }}
-        </p>
-        <p v-if="!attentionLoading && truncated" class="surface-note">
-          {{ t("workbench.attention.truncated", { limit: WORKBENCH_LIMIT }) }}
-        </p>
-      </WorkSurface>
+      <div class="flex min-w-0 flex-col gap-6">
+        <WorkSurface variant="card" :title="t('workbench.attention.title')">
+          <template #actions>
+            <SegmentedTabs
+              v-model="scope"
+              :tabs="scopeTabs"
+              class="scope-switch"
+              :aria-label="t('workbench.attention.title')"
+            />
+          </template>
+          <div v-if="attentionLoading" v-loading="true" class="card-placeholder" />
+          <p v-else-if="!scopedItems.length && attentionFailed" class="card-empty">
+            {{ t("workbench.cardFailed") }}
+          </p>
+          <p v-else-if="!scopedItems.length" class="card-empty">
+            {{
+              scope === "mine" ? t("workbench.attention.emptyMine") : t("workbench.attention.empty")
+            }}
+          </p>
+          <ul v-else id="workbench-attention-items" class="attention-list">
+            <li v-for="item in visibleItems" :key="item.key">
+              <RouterLink :to="item.to" class="attention-row">
+                <span class="attention-dot" :data-tone="item.tone" aria-hidden="true" />
+                <span class="attention-copy">
+                  <strong>{{ attentionText(item).title }}</strong>
+                  <span>{{ attentionText(item).detail }}</span>
+                </span>
+                <span class="attention-action">
+                  {{ attentionText(item).action }}
+                  <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+                </span>
+              </RouterLink>
+            </li>
+          </ul>
+          <button
+            v-if="!attentionLoading && extraCount > 0"
+            type="button"
+            class="attention-more"
+            aria-controls="workbench-attention-items"
+            :aria-expanded="expanded"
+            @click="expanded = !expanded"
+          >
+            {{
+              expanded
+                ? t("workbench.attention.less")
+                : t("workbench.attention.more", { count: extraCount })
+            }}
+          </button>
+          <p
+            v-if="
+              !attentionLoading && attentionIncomplete && !(attentionFailed && !scopedItems.length)
+            "
+            class="surface-note"
+          >
+            {{ t("workbench.attention.partial") }}
+          </p>
+          <p v-if="!attentionLoading && truncated" class="surface-note">
+            {{ t("workbench.attention.truncated", { limit: WORKBENCH_LIMIT }) }}
+          </p>
+        </WorkSurface>
 
-      <WorkSurface variant="card" :title="t('workbench.releases.title')">
-        <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
-        <p v-else-if="servicesFailed || (!releases.length && releasesSkipped)" class="card-empty">
-          {{ t("workbench.cardFailed") }}
-        </p>
-        <p v-else-if="!releases.length" class="card-empty">{{ t("workbench.releases.empty") }}</p>
-        <table v-else class="summary-table">
-          <colgroup>
-            <col />
-            <col class="w-[22%]" />
-            <col class="w-[34%]" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">{{ t("workbench.releases.service") }}</th>
-              <th scope="col">{{ t("workbench.releases.version") }}</th>
-              <th scope="col" class="is-num">{{ t("workbench.releases.publishedAt") }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in releases" :key="row.service.id">
-              <td :title="row.service.name">
-                <RouterLink :to="`/mcp-services/${encodeURIComponent(row.service.id)}/version`">
-                  {{ row.service.name }}
-                </RouterLink>
-              </td>
-              <td>v{{ row.latest.version_number }}</td>
-              <td class="is-num">{{ relativeDay(row.latest.created_at) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </WorkSurface>
+        <WorkSurface variant="card" :title="t('workbench.runtime.title')">
+          <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
+          <p
+            v-else-if="servicesFailed || (!runtimeRows.length && runtimeSkipped)"
+            class="card-empty"
+          >
+            {{ t("workbench.cardFailed") }}
+          </p>
+          <p v-else-if="!runtimeRows.length" class="card-empty">
+            {{ t("workbench.runtime.empty") }}
+          </p>
+          <table v-else class="summary-table">
+            <colgroup>
+              <col />
+              <col class="w-[18%]" />
+              <col class="w-[16%]" />
+              <col class="w-[12%]" />
+              <col class="w-[20%]" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">{{ t("workbench.runtime.service") }}</th>
+                <th scope="col">{{ t("workbench.runtime.status") }}</th>
+                <th scope="col" class="is-num">{{ t("workbench.runtime.calls") }}</th>
+                <th scope="col" class="is-num">{{ t("workbench.runtime.failures") }}</th>
+                <th scope="col" class="is-num">{{ t("workbench.runtime.lastCall") }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in runtimeRows" :key="row.service.id">
+                <td :title="row.service.name">
+                  <RouterLink :to="`/mcp-services/${encodeURIComponent(row.service.id)}/stats`">
+                    {{ row.service.name }}
+                  </RouterLink>
+                </td>
+                <td>
+                  <StatusBadge
+                    dot
+                    :tone="row.service.status === 'PUBLISHED' ? 'success' : 'neutral'"
+                  >
+                    {{
+                      row.service.status === "PUBLISHED"
+                        ? t("workbench.runtime.running")
+                        : t("workbench.runtime.stopped")
+                    }}
+                  </StatusBadge>
+                </td>
+                <td class="is-num">{{ formatCount(row.todayCalls) }}</td>
+                <td class="is-num">{{ formatCount(row.todayFailures) }}</td>
+                <td class="is-num">{{ row.lastCallAt ? relativeDay(row.lastCallAt) : "—" }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </WorkSurface>
+      </div>
 
-      <WorkSurface variant="card" :title="t('workbench.runtime.title')">
-        <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
-        <p v-else-if="servicesFailed || (!runtimeRows.length && runtimeSkipped)" class="card-empty">
-          {{ t("workbench.cardFailed") }}
-        </p>
-        <p v-else-if="!runtimeRows.length" class="card-empty">{{ t("workbench.runtime.empty") }}</p>
-        <table v-else class="summary-table">
-          <colgroup>
-            <col />
-            <col class="w-[18%]" />
-            <col class="w-[16%]" />
-            <col class="w-[12%]" />
-            <col class="w-[20%]" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">{{ t("workbench.runtime.service") }}</th>
-              <th scope="col">{{ t("workbench.runtime.status") }}</th>
-              <th scope="col" class="is-num">{{ t("workbench.runtime.calls") }}</th>
-              <th scope="col" class="is-num">{{ t("workbench.runtime.failures") }}</th>
-              <th scope="col" class="is-num">{{ t("workbench.runtime.lastCall") }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in runtimeRows" :key="row.service.id">
-              <td :title="row.service.name">
-                <RouterLink :to="`/mcp-services/${encodeURIComponent(row.service.id)}/stats`">
-                  {{ row.service.name }}
-                </RouterLink>
-              </td>
-              <td>
-                <StatusBadge dot :tone="row.service.status === 'PUBLISHED' ? 'success' : 'neutral'">
-                  {{
-                    row.service.status === "PUBLISHED"
-                      ? t("workbench.runtime.running")
-                      : t("workbench.runtime.stopped")
-                  }}
-                </StatusBadge>
-              </td>
-              <td class="is-num">{{ formatCount(row.todayCalls) }}</td>
-              <td class="is-num">{{ formatCount(row.todayFailures) }}</td>
-              <td class="is-num">{{ row.lastCallAt ? relativeDay(row.lastCallAt) : "—" }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </WorkSurface>
+      <div class="flex min-w-0 flex-col gap-6">
+        <WorkSurface variant="card" :title="t('workbench.releases.title')">
+          <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
+          <p v-else-if="servicesFailed || (!releases.length && releasesSkipped)" class="card-empty">
+            {{ t("workbench.cardFailed") }}
+          </p>
+          <p v-else-if="!releases.length" class="card-empty">{{ t("workbench.releases.empty") }}</p>
+          <table v-else class="summary-table">
+            <colgroup>
+              <col />
+              <col class="w-[22%]" />
+              <col class="w-[34%]" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">{{ t("workbench.releases.service") }}</th>
+                <th scope="col">{{ t("workbench.releases.version") }}</th>
+                <th scope="col" class="is-num">{{ t("workbench.releases.publishedAt") }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in releases" :key="row.service.id">
+                <td :title="row.service.name">
+                  <RouterLink :to="`/mcp-services/${encodeURIComponent(row.service.id)}/version`">
+                    {{ row.service.name }}
+                  </RouterLink>
+                </td>
+                <td>v{{ row.latest.version_number }}</td>
+                <td class="is-num">{{ relativeDay(row.latest.created_at) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </WorkSurface>
 
-      <WorkSurface variant="card" :title="t('workbench.recent.title')">
-        <p v-if="!recentVisits.length" class="card-empty">{{ t("workbench.recent.empty") }}</p>
-        <!-- The card is a third of the page wide, so the type is an icon and the name gets the room. -->
-        <table v-else class="summary-table recent-table">
-          <thead>
-            <tr>
-              <th scope="col">{{ t("workbench.recent.object") }}</th>
-              <th scope="col" class="is-num">{{ t("workbench.recent.visitedAt") }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="visit in recentVisits.slice(0, 5)" :key="`${visit.type}-${visit.id}`">
-              <td :title="`${visitTypeLabel(visit.type)} · ${visit.name}`">
-                <RouterLink :to="recentVisitPath(visit)" class="recent-object">
-                  <component
-                    :is="VISIT_ICONS[visit.type]"
-                    :size="15"
-                    :stroke-width="1.75"
-                    aria-hidden="true"
-                  />
-                  <span class="sr-only">{{ visitTypeLabel(visit.type) }}</span>
-                  <span class="recent-name">{{ visit.name }}</span>
-                </RouterLink>
-              </td>
-              <td class="is-num">{{ relativeDay(visit.visitedAt) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </WorkSurface>
+        <WorkSurface variant="card" :title="t('workbench.recent.title')">
+          <p v-if="!recentVisits.length" class="card-empty">{{ t("workbench.recent.empty") }}</p>
+          <!-- A third of the page wide: the type is an icon so the name gets the room. -->
+          <table v-else class="summary-table recent-table">
+            <thead>
+              <tr>
+                <th scope="col">{{ t("workbench.recent.object") }}</th>
+                <th scope="col" class="is-num">{{ t("workbench.recent.visitedAt") }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="visit in recentVisits.slice(0, 5)" :key="`${visit.type}-${visit.id}`">
+                <td :title="`${visitTypeLabel(visit.type)} · ${visit.name}`">
+                  <RouterLink :to="recentVisitPath(visit)" class="recent-object">
+                    <component
+                      :is="VISIT_ICONS[visit.type]"
+                      :size="15"
+                      :stroke-width="1.75"
+                      aria-hidden="true"
+                    />
+                    <span class="sr-only">{{ visitTypeLabel(visit.type) }}</span>
+                    <span class="recent-name">{{ visit.name }}</span>
+                  </RouterLink>
+                </td>
+                <td class="is-num">{{ relativeDay(visit.visitedAt) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </WorkSurface>
+      </div>
     </WorkspaceColumns>
   </ListPageShell>
 </template>
 
 <style scoped>
+.workbench-page {
+  --xiaoai-page-max: 1440px;
+  gap: var(--workspace-block-space);
+}
+
 .workbench-updated {
   color: var(--ink-muted);
   font-size: var(--font-size-support);
@@ -309,7 +343,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
 .card-empty {
   display: flex;
-  min-height: 88px;
+  min-height: 64px;
   align-items: center;
   margin: 0;
   color: var(--ink-secondary);

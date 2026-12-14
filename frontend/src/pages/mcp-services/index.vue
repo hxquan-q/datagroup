@@ -181,7 +181,7 @@ function handleDialogSuccess(id: string) {
 </script>
 
 <template>
-  <ListPageShell fill-available :title="t('mcpService.title')">
+  <ListPageShell fill-available dock-heading :title="t('mcpService.title')">
     <template #actions>
       <Button type="button" @click="dialogVisible = true">
         <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />

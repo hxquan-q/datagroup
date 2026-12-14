@@ -64,7 +64,7 @@ onBeforeUnmount(() => {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .detail-shell-breadcrumb {
@@ -77,6 +77,19 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (width >= 1100px) {
+  .sectioned-workspace > .detail-shell .detail-shell-main:has(.header-facts) {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 8px 24px;
+
+    .detail-shell-description {
+      flex-basis: 100%;
+      order: 1;
+    }
+  }
+}
+
 .detail-shell-title-row {
   display: flex;
   align-items: center;
@@ -86,7 +99,7 @@ onBeforeUnmount(() => {
 
 .detail-shell-title-row h1 {
   margin: 0;
-  color: var(--ink-primary);
+  color: var(--ink-heading);
   font-size: var(--font-size-page);
   font-weight: 600;
   letter-spacing: -0.02em;

@@ -12,6 +12,7 @@ import {
 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
+import { Button } from "~/components/ui/button";
 import { Separator } from "~/components/ui/separator";
 import { settingsNavigation, workspaceCurrent, workspaceNavigation } from "./workspaceNavigation";
 
@@ -98,6 +99,8 @@ const collapseText = computed(() =>
         </div>
       </el-scrollbar>
 
+      <div v-if="!drawer" id="workspace-history" />
+
       <div class="sidebar-footer">
         <Separator />
         <RouterLink
@@ -110,7 +113,7 @@ const collapseText = computed(() =>
           @click="emit('navigate')"
         >
           <Settings :size="17" :stroke-width="1.75" aria-hidden="true" />
-          <span v-if="!rail" class="sidebar-label">{{ t("layout.side.settings") }}</span>
+          <span class="sidebar-label">{{ t("layout.side.settings") }}</span>
         </RouterLink>
         <Button
           v-if="canCollapse"
@@ -139,7 +142,7 @@ const collapseText = computed(() =>
   min-height: 0;
   flex-direction: column;
   border-inline-end: 1px solid var(--stroke-default);
-  background: var(--surface-default);
+  background: var(--xiaoai-side-bg);
   color: var(--ink-secondary);
   overflow: clip;
   transition: width var(--xiaoai-motion);
@@ -172,9 +175,10 @@ const collapseText = computed(() =>
 }
 .sidebar-caption {
   padding: 4px 10px 6px;
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   font-size: var(--font-size-support);
-  font-weight: 600;
+  font-weight: 400;
+  letter-spacing: 0.01em;
 }
 .sidebar-links {
   display: grid;
@@ -184,7 +188,7 @@ const collapseText = computed(() =>
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 40px;
+  min-height: 36px;
   align-items: center;
   gap: 10px;
   padding-inline: 10px;
@@ -199,11 +203,16 @@ const collapseText = computed(() =>
   flex-shrink: 0;
 }
 .sidebar-link:hover {
-  background: var(--surface-subtle);
+  background: var(--nav-hover);
   color: var(--ink-primary);
 }
 .sidebar-link[data-current] {
   background: var(--brand-soft);
+  outline: 1px solid var(--selection-border);
+  outline-offset: -1px;
+  color: var(--ink-heading);
+}
+.sidebar-link[data-current] :deep(svg) {
   color: var(--brand-link);
 }
 .sidebar-link[data-current] .sidebar-label {
@@ -223,13 +232,22 @@ const collapseText = computed(() =>
 .sidebar-footer {
   display: grid;
   flex-shrink: 0;
-  gap: 6px;
+  gap: 2px;
   margin-block-start: auto;
 }
 .sidebar-toggle {
-  justify-self: stretch;
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
   justify-content: flex-start;
+  gap: 10px;
   padding-inline: 10px;
+  color: var(--ink-muted);
+  font-size: var(--font-size-support);
+  font-weight: 400;
+}
+.sidebar-toggle:hover {
+  color: var(--ink-primary);
 }
 .is-rail .sidebar-navigation {
   padding-inline: 6px;
@@ -245,8 +263,59 @@ const collapseText = computed(() =>
   justify-content: center;
   padding-inline: 0;
 }
+.is-rail:not(:has([data-docked-history])) .sidebar-footer .sidebar-label {
+  display: none;
+}
 .is-rail .sidebar-toggle {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
   justify-self: center;
+  padding: 0;
+}
+
+/* Workspace shortcuts sit above the docked history. */
+.app-sidebar:has([data-docked-history]) {
+  .sidebar-navigation {
+    padding-inline: 12px;
+  }
+  .sidebar-scroll {
+    flex: none;
+    height: auto;
+  }
+  .sidebar-scroll :deep(.sidebar-groups) {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .sidebar-group + .sidebar-group {
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+  .sidebar-links {
+    display: flex;
+    gap: 4px;
+  }
+  .sidebar-link {
+    width: 40px;
+  }
+  .sidebar-footer .sidebar-link {
+    width: 100%;
+    justify-content: flex-start;
+    padding-inline: 10px;
+  }
+}
+
+#workspace-history:empty {
+  display: none;
+}
+
+#workspace-history:has([data-docked-history]) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  border-block-start: 1px solid var(--stroke-default);
 }
 .app-sidebar.is-drawer {
   width: 100%;
@@ -255,7 +324,7 @@ const collapseText = computed(() =>
   border: 0;
 }
 .is-drawer .sidebar-navigation {
-  padding: 4px 12px 12px;
+  padding: 4px 12px max(12px, env(safe-area-inset-bottom));
 }
 .is-drawer .sidebar-link {
   min-height: 44px;

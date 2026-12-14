@@ -91,12 +91,13 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
   min-width: 0;
   height: auto;
   border: 0;
+  font-size: var(--font-size-body);
   /* el-button 的 line-height 是 1，截断时会裁掉下划线等下伸部分 */
   line-height: 20px;
 }
 
 .identity-link {
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
   text-decoration: none;
 }
 
@@ -114,6 +115,7 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
 }
 
 .identity-name-copy {
+  flex: none;
   opacity: 0;
   transition: opacity var(--xiaoai-motion);
 }
@@ -130,8 +132,8 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
   min-width: 0;
   align-items: center;
   gap: 4px;
-  color: var(--ep-text-color-placeholder);
-  font-size: 12px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
   line-height: 18px;
 }
 

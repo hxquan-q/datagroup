@@ -161,7 +161,7 @@ const handleDelete = async (datasource: DatasourceVO) => {
 </script>
 
 <template>
-  <ListPageShell fill-available :title="t('datasource.title')">
+  <ListPageShell fill-available dock-heading :title="t('datasource.title')">
     <template #actions>
       <Button variant="outline" as-child>
         <RouterLink to="/datasources/import">

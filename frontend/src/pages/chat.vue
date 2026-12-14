@@ -3,7 +3,7 @@ import ConversationPane from "~/components/layouts/ConversationPane.vue";
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { refDebounced, until, useLocalStorage, useMediaQuery } from "@vueuse/core";
-import { PanelLeftClose, PanelLeftOpen, Plus, Slash, CornerDownLeft } from "@lucide/vue";
+import { PanelLeftClose, PanelLeftOpen, Plus, Slash } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
@@ -33,6 +33,7 @@ import { Empty, EmptyContent, EmptyTitle } from "~/components/ui/empty";
 import ChatRequestOptions from "~/components/chat/ChatRequestOptions.vue";
 import ChatCommandTextarea from "~/components/chat/ChatCommandTextarea.vue";
 import ChatComposer from "~/components/chat/ChatComposer.vue";
+import ChatWelcome from "~/components/chat/ChatWelcome.vue";
 import ChatHistory from "~/components/chat/ChatHistory.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
 import ConversationWorkspaceShell from "~/components/layouts/ConversationWorkspaceShell.vue";
@@ -92,15 +93,6 @@ const artifactRegion = ref<HTMLElement>();
 const replacesMain = useMediaQuery("(max-width: 1279px)");
 const previewOnly = computed(() => !!artifact.value && replacesMain.value);
 let previewOpener: HTMLElement | undefined;
-const prompts = computed(
-  () =>
-    [
-      "suggestion1",
-      activeServiceId.value ? "serviceSuggestion" : "suggestion2",
-      "suggestion3",
-    ] as const,
-);
-
 const history = useQuery({
   queryKey: computed(() => assistantChatKeys.history(auth.user?.id, keyword.value)),
   queryFn: ({ signal }) => listAssistantConversations("chat", keyword.value || undefined, signal),
@@ -450,13 +442,14 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
 </script>
 
 <template>
-  <ConversationWorkspaceShell :history-visible="historyVisible" :preview-open="!!artifact">
+  <ConversationWorkspaceShell :dock-history="!compactHistory" :preview-open="!!artifact">
     <template #history>
       <ChatHistory
         v-show="historyVisible"
         ref="historyPanel"
         v-model="search"
         class="chat-history"
+        :data-docked-history="!compactHistory && historyVisible ? '' : undefined"
         :class="{ 'is-open': historyOpen }"
         :inert="previewOnly"
         :items="history.data.value ?? []"
@@ -475,6 +468,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
     </template>
     <ConversationPane
       class="chat-main"
+      :dock-toolbar="!compactHistory && !previewOnly"
       :class="{ 'history-open': historyOpen }"
       :inert="previewOnly"
       aria-labelledby="chat-title"
@@ -541,8 +535,15 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
         </EmptyContent>
       </Empty>
       <template v-else>
+        <ChatWelcome
+          v-if="welcome"
+          :name="auth.user?.display_name || auth.user?.name"
+          :has-services="mcpEnabled && !!services.data.value?.length"
+          :service-selected="!!activeServiceId"
+          @select="commandInput?.insertPrompt($event)"
+        />
         <ChatTranscript
-          v-if="!welcome"
+          v-else
           :key="transcriptRevision"
           :turns="visibleTurns"
           :busy="busy"
@@ -557,7 +558,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           :rerun-results="rerunResults"
           :feedback-pending="feedbackPending"
           :queries-disabled="!mcpEnabled"
-          content-class="mx-auto w-full max-w-3xl gap-6 px-5 py-6 sm:px-6"
+          content-class="mx-auto w-[var(--chat-content-width)] gap-6 px-0 py-6"
           full-page
           @rerun="rerun"
           @copy="copyReply"
@@ -566,7 +567,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           @feedback="feedback"
           @preview="openPreview"
         />
-        <div class="composer-region" :class="{ 'is-welcome': welcome }">
+        <div class="composer-region">
           <div class="chat-composer">
             <div
               v-if="runningConversation && followFailed"
@@ -577,20 +578,6 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
               <Button type="button" size="sm" variant="link" @click="retryFollow">{{
                 t("common.refresh")
               }}</Button>
-            </div>
-            <div v-if="welcome" class="mb-5 space-y-2">
-              <h2 class="text-[length:var(--font-size-page)] leading-tight font-semibold">
-                {{ t("assistantChat.welcome") }}
-              </h2>
-              <p class="text-sm leading-relaxed text-muted-foreground">
-                {{
-                  t(
-                    mcpEnabled && services.data.value?.length
-                      ? "assistantChat.welcomeDetail"
-                      : "assistantChat.welcomeDetailWithoutMcp",
-                  )
-                }}
-              </p>
             </div>
             <ChatComposer
               :key="composerRevision"
@@ -642,24 +629,6 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
                 </div>
               </template>
             </ChatComposer>
-            <section v-if="welcome" class="mt-5" aria-labelledby="starter-heading">
-              <h3 id="starter-heading" class="mb-2 text-xs font-semibold text-muted-foreground">
-                {{ t("assistantChat.tryQuestion") }}
-              </h3>
-              <div class="flex flex-wrap gap-2">
-                <Button
-                  v-for="prompt in prompts"
-                  :key="prompt"
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  class="h-auto min-h-10 max-w-full justify-start whitespace-normal py-1.5 text-left sm:min-h-8"
-                  @click="commandInput?.insertPrompt(t(`assistantChat.${prompt}`))"
-                  >{{ t(`assistantChat.${prompt}`)
-                  }}<CornerDownLeft aria-hidden="true" class="text-muted-foreground"
-                /></Button>
-              </div>
-            </section>
           </div>
         </div>
       </template>
@@ -713,43 +682,66 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
 </template>
 
 <style scoped>
-.chat-history {
-  border-right: 1px solid var(--border);
+.chat-history[data-docked-history] {
+  flex: 1 1 0;
+  padding: 8px 2px;
+}
+
+.chat-main {
+  --chat-content-width: min(48rem, 100% - 2 * var(--workspace-gutter));
+  background: var(--surface-canvas);
 }
 
 .composer-region {
   flex: none;
   min-width: 0;
 }
-.composer-region.is-welcome {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-}
 .chat-composer {
-  width: 100%;
-  max-width: 48rem;
+  width: var(--chat-content-width);
   margin-inline: auto;
-  padding: 0 clamp(1rem, 3vw, 1.5rem) max(1rem, env(safe-area-inset-bottom));
-}
-.is-welcome .chat-composer {
-  margin-block: auto;
-  padding-block: 2rem;
+  padding-block: 8px max(20px, env(safe-area-inset-bottom));
 }
 .chat-composer :deep([data-slot="input-group"]) {
   overflow: visible;
   border-radius: var(--radius-panel);
+  border-color: var(--stroke-default);
   background: var(--surface-default);
+  box-shadow: var(--shadow-composer);
+  transition: border-color 160ms ease;
+}
+.chat-composer :deep([data-slot="input-group"]):hover {
+  border-color: var(--stroke-strong);
+}
+.chat-composer :deep([data-slot="input-group"]):focus-within {
+  border-color: var(--focus-ring);
+}
+.chat-composer :deep([data-slot="input-group"] textarea) {
+  min-height: 76px;
+  padding: 16px 16px 4px;
+  color: var(--ink-primary);
+}
+.chat-composer :deep([data-slot="input-group"] textarea::placeholder) {
+  color: var(--ink-muted);
+}
+.chat-composer :deep([data-slot="input-group-addon"][data-align="block-end"]) {
+  padding: 8px 14px 14px;
+}
+@media (height < 640px) {
+  .chat-composer :deep([data-slot="input-group"] textarea) {
+    min-height: 48px;
+    max-height: 25dvh;
+  }
+  .chat-composer :deep([data-slot="input-group-addon"][data-align="block-end"]) {
+    padding-block: 4px 8px;
+  }
 }
 
 .chat-preview {
   min-width: 0;
   min-height: 0;
   padding: 0.75rem;
-  border-left: 1px solid var(--border);
-  background: var(--background);
+  border-left: 1px solid var(--stroke-default);
+  background: var(--surface-default);
 }
 
 @media (max-width: 1279px) {

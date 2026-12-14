@@ -100,6 +100,7 @@ watch(
               :rail="rail"
               :assistant-available="assistantAvailable"
               :assistant-open="dock.open.value"
+              :content-paused="assistantOwnsContent"
               @toggle-assistant="dock.toggle"
             >
               <template #navigation-trigger>

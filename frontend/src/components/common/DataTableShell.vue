@@ -152,13 +152,13 @@ const emit = defineEmits<{
   overflow: clip;
   border: 1px solid var(--xiaoai-surface-border);
   border-radius: var(--xiaoai-surface-radius);
-  background: var(--ep-bg-color);
+  background: var(--surface-default);
   box-shadow: var(--xiaoai-surface-shadow);
 }
 
 .data-table-toolbar {
   padding: 14px 16px;
-  border-bottom: 1px solid var(--ep-border-color-lighter);
+  border-bottom: 1px solid var(--stroke-default);
   flex-shrink: 0;
 }
 
@@ -209,7 +209,7 @@ const emit = defineEmits<{
 .data-table-shell--frameless .data-table-toolbar {
   border: 1px solid var(--xiaoai-surface-border);
   border-radius: var(--xiaoai-surface-radius);
-  background: var(--ep-bg-color);
+  background: var(--surface-default);
   box-shadow: var(--xiaoai-surface-shadow);
 }
 
@@ -220,7 +220,7 @@ const emit = defineEmits<{
 .data-table-shell--frameless .data-table-footer {
   border: 1px solid var(--xiaoai-surface-border);
   border-radius: var(--xiaoai-surface-radius);
-  background: var(--ep-bg-color);
+  background: var(--surface-default);
   box-shadow: var(--xiaoai-surface-shadow);
 }
 
@@ -231,7 +231,7 @@ const emit = defineEmits<{
   justify-content: space-between;
   gap: 12px;
   padding: 14px 16px;
-  border-top: 1px solid var(--ep-border-color-lighter);
+  border-top: 1px solid var(--stroke-default);
   flex-shrink: 0;
 }
 
@@ -252,7 +252,8 @@ const emit = defineEmits<{
 }
 
 @media (width >= 768px) {
-  :where(.table-page) > .data-table-shell,
+  :where(.table-page) > .data-table-shell--frameless,
+  :where([data-workspace-shell] .table-page) > .data-table-shell,
   :where(.detail-page-content .scope-panel)
     .data-table-shell--compact:not(.ep-dialog *, .ep-drawer *),
   :where(.detail-page-content)
@@ -299,6 +300,19 @@ const emit = defineEmits<{
       border-block-start: 1px solid var(--stroke-default);
     }
   }
+
+  /* The toolbar and footer share the cell inset on top-level catalogs. */
+  :where(.app-main > .table-page) > .data-table-shell--catalog:not(.data-table-shell--frameless) {
+    > .data-table-toolbar,
+    > .data-table-footer {
+      padding-inline: 12px;
+    }
+
+    > .data-table-footer {
+      min-height: var(--toolbar-height);
+      padding-block: 4px;
+    }
+  }
 }
 
 @media (width >= 768px) {
@@ -335,6 +349,15 @@ const emit = defineEmits<{
     min-block-size: 0;
   }
 
+  :where(.app-main > [data-catalog-page])
+    > .data-table-shell--viewport:not(.data-table-shell--frameless) {
+    flex: 0 1 auto;
+
+    > .data-table-body {
+      flex: 0 1 auto;
+    }
+  }
+
   .data-table-shell--viewport > .data-table-body {
     display: block;
     flex: 1 1 0%;
@@ -342,6 +365,9 @@ const emit = defineEmits<{
     /* The footer is a separate flex item, never a sticky overlay over the rows. */
     overflow: auto;
     overscroll-behavior-block: contain;
+  }
+
+  :where([data-workspace-shell]) .data-table-shell--viewport > .data-table-body {
     scrollbar-gutter: stable;
   }
 

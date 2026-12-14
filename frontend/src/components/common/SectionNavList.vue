@@ -86,9 +86,10 @@ watch(
 .section-nav-heading {
   padding: 10px 12px;
   border-block-end: 1px solid var(--stroke-default);
-  color: var(--ink-primary);
+  color: var(--ink-muted);
   font-size: var(--font-size-support);
-  font-weight: 600;
+  font-weight: 400;
+  letter-spacing: 0.01em;
 }
 
 .section-nav-scroll {
@@ -104,7 +105,7 @@ watch(
 .section-nav-scroll :deep(.section-navigation-groups) {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   padding: 8px;
 }
 
@@ -115,15 +116,16 @@ watch(
 }
 
 .section-nav-caption {
-  padding: 4px 8px;
+  padding: 4px 8px 2px;
   color: var(--ink-muted);
   font-size: var(--font-size-support);
-  font-weight: 600;
+  font-weight: 400;
+  letter-spacing: 0.01em;
 }
 
 .section-nav-link {
   display: flex;
-  min-height: var(--table-row-min);
+  min-height: 36px;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -131,7 +133,7 @@ watch(
   border-radius: var(--radius-control);
   color: var(--ink-secondary);
   font-size: var(--font-size-body);
-  font-weight: 500;
+  font-weight: 400;
   text-decoration: none;
   transition:
     color var(--xiaoai-motion),
@@ -139,16 +141,20 @@ watch(
 }
 
 .section-nav-link:hover {
-  background: var(--surface-subtle);
+  background: var(--nav-hover);
   color: var(--ink-primary);
 }
 
 .section-nav-link[aria-current="page"] {
   background: var(--brand-soft);
-  color: var(--brand-link);
-  border-inline-start: 3px solid var(--brand-link);
-  padding-inline-start: 5px;
+  outline: 1px solid var(--selection-border);
+  outline-offset: -1px;
+  color: var(--ink-heading);
   font-weight: 600;
+}
+
+.section-nav-link[aria-current="page"] .section-nav-badge {
+  color: var(--brand-link);
 }
 
 .section-nav-link:focus-visible {

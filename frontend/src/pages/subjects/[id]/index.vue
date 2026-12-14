@@ -70,8 +70,8 @@ const validationFacts = computed<InfoListItem[]>(() => [
 </script>
 
 <template>
-  <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(0, 1fr)']" :collapse="640">
-    <WorkSurface :title="t('subjectWorkspace.tabs.assets')" class="asset-surface">
+  <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(0, 1fr)']" :collapse="640" gap="16">
+    <WorkSurface :title="t('subjectWorkspace.tabs.assets')" class="asset-surface self-stretch">
       <div class="asset-stats">
         <RouterLink
           v-for="stat in assetStats"
@@ -85,7 +85,7 @@ const validationFacts = computed<InfoListItem[]>(() => [
       </div>
     </WorkSurface>
 
-    <WorkSurface :title="t('subjectWorkspace.tabs.validation')">
+    <WorkSurface :title="t('subjectWorkspace.tabs.validation')" class="self-stretch">
       <template #actions>
         <RouterLink :to="sectionTo('validation')" class="surface-link">
           {{ t("subjectWorkspace.overview.viewAll") }}
@@ -134,7 +134,7 @@ const validationFacts = computed<InfoListItem[]>(() => [
 .asset-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 8px;
 }
 
 @container (width < 340px) {
@@ -148,16 +148,17 @@ const validationFacts = computed<InfoListItem[]>(() => [
   min-width: 0;
   flex-direction: column;
   gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid var(--stroke-default);
+  padding: 8px;
   border-radius: var(--radius-control);
   color: var(--ink-secondary);
   text-decoration: none;
   transition: background-color var(--xiaoai-motion);
 }
 
-.asset-stat:hover {
-  background: var(--surface-subtle);
+.asset-stat:hover,
+.asset-stat:focus-visible {
+  background: var(--brand-soft);
+  color: var(--brand-link);
 }
 
 .asset-stat:focus-visible {
@@ -166,7 +167,7 @@ const validationFacts = computed<InfoListItem[]>(() => [
 }
 
 .asset-stat-value {
-  color: var(--ink-primary);
+  color: var(--brand-link);
   font-size: var(--font-size-page);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -175,6 +176,7 @@ const validationFacts = computed<InfoListItem[]>(() => [
 
 .asset-stat-label {
   font-size: var(--font-size-support);
+  overflow-wrap: anywhere;
 }
 
 .service-list {

@@ -52,11 +52,13 @@ const groups = computed(() => {
 <template>
   <aside
     id="chat-history"
-    class="flex min-h-0 min-w-0 flex-col gap-3 bg-[var(--surface-canvas)] p-4"
+    class="flex min-h-0 min-w-0 flex-col gap-3 bg-[var(--surface-chrome)] p-4"
     :aria-label="t('assistantChat.history')"
   >
     <div class="flex min-h-8 items-center justify-between gap-2">
-      <h2 class="text-sm font-semibold">{{ t("assistantChat.history") }}</h2>
+      <h2 class="text-sm font-semibold text-[var(--ink-heading)]">
+        {{ t("assistantChat.history") }}
+      </h2>
       <Button
         type="button"
         variant="ghost"
@@ -70,7 +72,7 @@ const groups = computed(() => {
     <Button
       type="button"
       variant="outline"
-      class="justify-start"
+      class="history-create justify-start"
       :disabled="busy"
       @click="emit('create')"
     >
@@ -79,13 +81,13 @@ const groups = computed(() => {
     <div class="relative">
       <Search
         aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+        class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--ink-muted)]"
       />
       <Input
         ref="searchInput"
         v-model="search"
         type="search"
-        class="rounded-full pl-9"
+        class="history-search rounded-[var(--radius-control)] bg-[var(--surface-default)] pl-9"
         :placeholder="t('assistantChat.search')"
         :aria-label="t('assistantChat.search')"
       />
@@ -111,19 +113,19 @@ const groups = computed(() => {
         {{ t(search.trim() ? "assistantChat.noMatches" : "assistantChat.noSessions") }}
       </p>
       <section v-for="group in groups" v-else :key="group.key" class="mb-4">
-        <h3 class="px-2 pb-1 text-xs font-medium text-muted-foreground">
+        <h3 class="px-2 pb-1 text-xs font-normal text-text-muted">
           {{ t(`assistantChat.${group.key}`) }}
         </h3>
         <ul class="space-y-0.5">
           <li
             v-for="item in group.items"
             :key="item.id"
-            class="history-item relative flex min-w-0 items-center rounded-lg"
+            class="history-item relative flex min-w-0 items-center rounded-[var(--radius-control)]"
             :class="{ 'is-current': activeId === item.id }"
           >
             <button
               type="button"
-              class="history-title min-w-0 flex-1 truncate rounded-lg min-h-11 px-2 py-2.5 text-left text-sm"
+              class="history-title min-h-11 min-w-0 flex-1 truncate rounded-control px-2 py-1.5 text-left text-body md:min-h-9"
               :disabled="busy"
               :title="item.title || t('assistantChat.untitled')"
               :aria-current="activeId === item.id ? 'true' : undefined"
@@ -165,17 +167,38 @@ const groups = computed(() => {
   display: none;
 }
 
+.history-create {
+  min-height: 36px;
+  color: var(--ink-heading);
+}
+
+.history-search {
+  height: 34px;
+}
+
+.history-item {
+  color: var(--ink-secondary);
+}
+
 .history-item:hover {
-  background: var(--accent);
+  background: var(--nav-hover);
+  color: var(--ink-heading);
 }
 
 .history-item.is-current {
+  outline: 1px solid var(--selection-border);
+  outline-offset: -1px;
   background: var(--brand-soft);
-  color: var(--brand-link);
 }
 
-.history-item.is-current > button {
+.history-item.is-current > .history-title {
+  color: var(--ink-heading);
   font-weight: 600;
+}
+
+.history-title:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .history-action {
@@ -183,13 +206,18 @@ const groups = computed(() => {
   place-items: center;
   width: 2rem;
   height: 2rem;
-  border-radius: var(--radius-md);
-  color: var(--muted-foreground);
+  border-radius: var(--radius-control);
+  color: var(--ink-muted);
 }
 
 .history-action:hover {
-  color: var(--foreground);
-  background: var(--background);
+  color: var(--ink-primary);
+  background: var(--surface-default);
+}
+
+.history-action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 @media (hover: hover) {
@@ -211,6 +239,10 @@ const groups = computed(() => {
 }
 
 @media (max-width: 960px) {
+  .history-search,
+  .history-create {
+    min-height: 40px;
+  }
   .history-close {
     display: inline-flex;
   }

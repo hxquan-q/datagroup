@@ -82,6 +82,7 @@ const { t } = useI18n();
   min-width: 0;
   height: var(--ep-component-size);
   flex: 1 1 auto;
+  border-radius: var(--radius-control);
   background: var(--surface-default);
 }
 .catalog-input {

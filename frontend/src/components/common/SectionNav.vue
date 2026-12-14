@@ -54,7 +54,7 @@ watch([phone, () => route.path], () => (open.value = false));
     <Sheet v-model:open="open">
       <SheetTrigger as-child>
         <Button type="button" variant="ghost" class="section-nav-trigger">
-          <span>{{ label }}</span>
+          <span class="section-nav-trigger-label">{{ label }}</span>
           <strong v-if="activeItem" class="section-nav-current">{{ activeItem.label }}</strong>
           <ChevronRight :size="16" :stroke-width="1.75" aria-hidden="true" />
         </Button>
@@ -84,28 +84,42 @@ watch([phone, () => route.path], () => (open.value = false));
   flex-direction: column;
   overflow: clip;
   border-inline-end: 1px solid var(--stroke-default);
-  background: var(--surface-default);
+  background: transparent;
 }
 
 .section-nav-mobile {
   min-inline-size: 0;
   border-block-end: 1px solid var(--stroke-default);
+  background: var(--surface-default);
 }
 
 .section-nav-trigger {
   width: 100%;
   min-height: var(--list-row-height);
   justify-content: flex-start;
-  gap: 12px;
+  gap: 10px;
+  padding-inline: 16px;
   border-radius: 0;
   color: var(--ink-secondary);
+}
+
+.section-nav-trigger-label {
+  color: var(--ink-muted);
+  font-size: var(--font-size-support);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+.section-nav-trigger :deep(svg) {
+  flex: none;
+  color: var(--ink-muted);
 }
 
 .section-nav-current {
   min-width: 0;
   overflow: hidden;
   margin-inline-start: auto;
-  color: var(--ink-primary);
+  color: var(--ink-heading);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;

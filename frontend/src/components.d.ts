@@ -34,6 +34,7 @@ declare module 'vue' {
     ChatTranscript: typeof import('./components/chat/ChatTranscript.vue')['default']
     ChatTurn: typeof import('./components/chat/ChatTurn.vue')['default']
     ChatViewport: typeof import('./components/chat/ChatViewport.vue')['default']
+    ChatWelcome: typeof import('./components/chat/ChatWelcome.vue')['default']
     CollectionFeedback: typeof import('./components/common/CollectionFeedback.vue')['default']
     ColumnMetadataDialog: typeof import('./components/datasource/ColumnMetadataDialog.vue')['default']
     ColumnValuesDialog: typeof import('./components/datasource/ColumnValuesDialog.vue')['default']

@@ -135,7 +135,7 @@ const accessFacts = computed<InfoListItem[]>(() => {
       </WorkspaceColumns>
     </PageSection>
 
-    <WorkspaceColumns :columns="['minmax(0, 2fr)', 'minmax(0, 1fr)']">
+    <WorkspaceColumns :columns="['minmax(0, 2fr)', 'minmax(0, 1fr)']" gap="16">
       <WorkSurface density="compact" :level="3" :title="t('mcpService.runtime.recentCalls')">
         <template #actions>
           <RouterLink :to="sectionTo('stats')" class="surface-link">
@@ -228,8 +228,7 @@ const accessFacts = computed<InfoListItem[]>(() => {
 }
 
 .runtime-kpi-value {
-  margin-top: 2px;
-  color: var(--ink-primary);
+  color: var(--ink-heading);
   font-size: var(--font-size-page);
   font-weight: 600;
   font-variant-numeric: tabular-nums;

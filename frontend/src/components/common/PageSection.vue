@@ -63,7 +63,7 @@ const headingId = useId();
 
 .page-section-title {
   margin: 0;
-  color: var(--ink-primary);
+  color: var(--ink-heading);
   font-size: var(--font-size-section);
   font-weight: 600;
   line-height: 1.35;

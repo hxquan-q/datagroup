@@ -157,7 +157,7 @@ function saved() {
 </script>
 
 <template>
-  <ListPageShell fill-available :title="t('subject.title')">
+  <ListPageShell fill-available dock-heading :title="t('subject.title')">
     <template #actions>
       <Button type="button" @click="openEditor()">
         <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />

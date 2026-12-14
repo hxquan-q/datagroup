@@ -907,6 +907,8 @@ export default {
     selectedService: "Service: {name}",
     noServiceSelected: "No service selected",
     tryQuestion: "Try a question",
+    greeting: "Hello, {name}",
+    browseMetrics: "Find metrics",
     artifactPreview: "Content preview",
     hideHistory: "Hide conversation history",
     model: "Model",
