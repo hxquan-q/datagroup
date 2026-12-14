@@ -6,6 +6,7 @@ import com.dati.common.HashUtils;
 import com.dati.common.JsonUtils;
 import com.dati.semantic.domain.model.OntologyGraph;
 import com.dati.base.exception.ErrorCode;
+import com.dati.base.exception.ErrorMessages;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.auth.authentication.User;
@@ -39,6 +40,7 @@ import com.dati.semantic.repository.mapper.ValidationCaseMapper;
 import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.ValidationCasePO;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -666,41 +668,41 @@ public class ValidationCaseService {
                                                           Predicate<String> sourceExists) {
         var metric = metricById.apply(item.getMetricId());
         if (metric == null || !item.getSubjectId().equals(metric.subjectId())) {
-            return issue(item, PublishValidationKind.FAILED, "metric is missing");
+            return issue(item, PublishValidationKind.FAILED, ErrorCode.SM_VALIDATION_METRIC_MISSING);
         }
         requirePublishSource(metric.dataSourceId(), usesTolerance(item.getAssertionType()), sourceExists);
         MetricVersion baseline = null;
         if (METRIC_RECONCILIATION.equals(item.getAssertionType())) {
             baseline = item.getBaselineMetricId() == null ? null : metricById.apply(item.getBaselineMetricId());
             if (baseline == null || !item.getSubjectId().equals(baseline.subjectId())) {
-                return issue(item, PublishValidationKind.FAILED, "baseline metric is missing");
+                return issue(item, PublishValidationKind.FAILED, ErrorCode.SM_VALIDATION_BASELINE_MISSING);
             }
             requirePublishSource(baseline.dataSourceId(), true, sourceExists);
         }
         if (item.getLastStatus() == null) {
-            return issue(item, PublishValidationKind.NOT_RUN, "validation has not run");
+            return issue(item, PublishValidationKind.NOT_RUN, ErrorCode.SM_VALIDATION_NOT_RUN);
         }
         if (!"PASS".equals(item.getLastStatus())) {
-            return issue(item, PublishValidationKind.FAILED, "latest validation did not pass");
+            return issue(item, PublishValidationKind.FAILED, ErrorCode.SM_VALIDATION_NOT_PASSING);
         }
-        String outdated = staleReason(item, metric.revision(), baseline == null ? null : baseline.revision(),
+        ErrorCode outdated = staleReason(item, metric.revision(), baseline == null ? null : baseline.revision(),
             () -> fingerprintBySubject.apply(item.getSubjectId()));
         return outdated == null ? null : issue(item, PublishValidationKind.STALE, outdated);
     }
 
     /** Why the last result no longer describes the current definitions, or null while it still does. */
-    private static String staleReason(ValidationPublishEvidence item, Integer metricRevision, Integer baselineRevision,
-                                      Supplier<String> relationFingerprint) {
+    private static ErrorCode staleReason(ValidationPublishEvidence item, Integer metricRevision, Integer baselineRevision,
+                                         Supplier<String> relationFingerprint) {
         if (!Objects.equals(item.getLastMetricRevision(), metricRevision)) {
-            return "metric changed after validation";
+            return ErrorCode.SM_VALIDATION_METRIC_CHANGED;
         }
         if (METRIC_RECONCILIATION.equals(item.getAssertionType())
             && !Objects.equals(item.getLastBaselineMetricRevision(), baselineRevision)) {
-            return "baseline metric changed after validation";
+            return ErrorCode.SM_VALIDATION_BASELINE_CHANGED;
         }
         Object validatedRelations = item.getLastEvidence() == null ? null : item.getLastEvidence().get("relation_fingerprint");
         if (!Objects.equals(validatedRelations, relationFingerprint.get())) {
-            return "table relations changed after validation";
+            return ErrorCode.SM_VALIDATION_RELATIONS_CHANGED;
         }
         return null;
     }
@@ -739,8 +741,9 @@ public class ValidationCaseService {
         }
     }
 
-    private static PublishValidationIssue issue(ValidationPublishEvidence item, PublishValidationKind kind, String reason) {
-        return new PublishValidationIssue(item.getId(), kind, item.getName() + ": " + reason);
+    private static PublishValidationIssue issue(ValidationPublishEvidence item, PublishValidationKind kind, ErrorCode reason) {
+        return new PublishValidationIssue(item.getId(), kind,
+            ErrorMessages.formatLocalized(reason, new Object[]{item.getName()}, LocaleContextHolder.getLocale()));
     }
 
     private void validate(ValidationCase item) {

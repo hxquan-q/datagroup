@@ -133,7 +133,7 @@ class McpFrozenValidationPublicationTest {
 
             attempt(auth, draft.serviceId(), "Changed during publication")
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MS021"))
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("validation has not run")));
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString(" has not run")));
             assertThat(editPending).isFalse();
             assertThat(history(draft.serviceId())).isEqualTo(oldHistory);
             assertThat(active(draft.serviceId())).isEqualTo(live);

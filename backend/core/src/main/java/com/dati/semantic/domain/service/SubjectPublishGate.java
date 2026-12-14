@@ -108,16 +108,19 @@ public class SubjectPublishGate {
                 columnNames.computeIfAbsent(column.getTableId(), ignored -> new HashSet<>()).add(column.getName());
             }
         }
-        var invalidJoins = new HashSet<String>();
-        for (var relation : subjectRelations) {
-            if (!scopedTables.containsKey(relation.getFactTableId()) || !scopedTables.containsKey(relation.getDimensionTableId())
+        var danglingJoins = subjectRelations.stream()
+            .filter(relation -> !scopedTables.containsKey(relation.getFactTableId())
+                || !scopedTables.containsKey(relation.getDimensionTableId())
                 || !hasColumn(columnNames, relation.getFactTableId(), relation.getFactColumn())
-                || !hasColumn(columnNames, relation.getDimensionTableId(), relation.getDimensionColumn())) {
-                invalidJoins.add(relation.getId());
-                blockers.add(new Issue("DANGLING_RELATION", relation.getId(),
-                    "A relation references a table or column outside the current subject metadata: "
-                        + relation.getFactTableId() + " → " + relation.getDimensionTableId()));
-            }
+                || !hasColumn(columnNames, relation.getDimensionTableId(), relation.getDimensionColumn()))
+            .toList();
+        var invalidJoins = danglingJoins.stream().map(TableRelationPO::getId).collect(Collectors.toSet());
+        var tableNames = tableNames(danglingJoins, scopedTables);
+        for (var relation : danglingJoins) {
+            blockers.add(localizedIssue(ErrorCode.SM_DANGLING_RELATION, relation.getId(),
+                tableNames.getOrDefault(relation.getFactTableId(), relation.getFactTableId()), relation.getFactColumn(),
+                tableNames.getOrDefault(relation.getDimensionTableId(), relation.getDimensionTableId()),
+                relation.getDimensionColumn()));
         }
         Map<String, TableInfoPO> mappedConcepts = new HashMap<>();
         for (var concept : subjectConcepts) {
@@ -268,6 +271,18 @@ public class SubjectPublishGate {
     private static boolean connects(TableRelationPO join, String from, String to) {
         return (from.equals(join.getFactTableId()) && to.equals(join.getDimensionTableId()))
             || (to.equals(join.getFactTableId()) && from.equals(join.getDimensionTableId()));
+    }
+
+    /** Names of the tables the joins reference, including tables no longer linked to the subject. */
+    private Map<String, String> tableNames(List<TableRelationPO> joins, Map<String, TableInfoPO> scopedTables) {
+        Map<String, String> names = new HashMap<>();
+        scopedTables.forEach((id, table) -> names.put(id, table.getName()));
+        var unscoped = joins.stream().flatMap(join -> java.util.stream.Stream.of(join.getFactTableId(), join.getDimensionTableId()))
+            .filter(id -> !names.containsKey(id)).distinct().toList();
+        if (!unscoped.isEmpty()) {
+            tables.findAllById(unscoped).forEach(table -> names.put(table.getId(), table.getName()));
+        }
+        return names;
     }
 
     private static Issue localizedIssue(ErrorCode code, String id, Object... args) {

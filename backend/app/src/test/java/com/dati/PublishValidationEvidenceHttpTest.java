@@ -60,11 +60,11 @@ class PublishValidationEvidenceHttpTest {
             "fact_schema", "factory", "fact_table_name", "inspection", "measure_expression", "COUNT(*)")));
         String original = id(write(ownerKey, SERVICE_PATH + "/publish", Map.of("release_note", "Initial release")));
 
-        String restricted = createCase(ownerKey, metric, "METRIC_VALUE", true, "9876");
-        String stale = createCase(ownerKey, metric, "EXECUTION_SUCCESS", true, null);
-        String legacy = createCase(ownerKey, metric, "EXECUTION_SUCCESS", true, null);
-        String disabled = createCase(ownerKey, metric, "EXECUTION_SUCCESS", false, null);
-        String pending = createCase(ownerKey, metric, "EXECUTION_SUCCESS", true, null);
+        String restricted = createCase(ownerKey, metric, "Restricted acceptance", "METRIC_VALUE", true, "9876");
+        String stale = createCase(ownerKey, metric, "Stale acceptance", "EXECUTION_SUCCESS", true, null);
+        String legacy = createCase(ownerKey, metric, "Legacy acceptance", "EXECUTION_SUCCESS", true, null);
+        String disabled = createCase(ownerKey, metric, "Disabled acceptance", "EXECUTION_SUCCESS", false, null);
+        String pending = createCase(ownerKey, metric, "Pending acceptance", "EXECUTION_SUCCESS", true, null);
         run(ownerKey, restricted, "FAIL");
         run(ownerKey, stale, "PASS");
         http.perform(put("/v1/metrics/" + metric).header(HttpHeaders.AUTHORIZATION, ownerKey)
@@ -79,8 +79,10 @@ class PublishValidationEvidenceHttpTest {
         assertThat(issueIds(ownerReport.path("blockers"), "VALIDATION_NOT_RUN")).containsExactly(pending);
         assertThat(issueIds(ownerReport.path("warnings"), "VALIDATION_STALE")).isEmpty();
         assertThat(ownerReport.toString()).doesNotContain(disabled, "9876", "sample_rows");
-        assertThat(ownerReport.toString()).contains("metric changed after validation", "table relations changed after validation",
-            "validation has not run");
+        assertThat(ownerReport.toString()).contains("Validation case Restricted acceptance: the latest run did not pass",
+            "Validation case Stale acceptance: the metric changed after its latest run",
+            "Validation case Legacy acceptance: table relations changed after its latest run",
+            "Validation case Pending acceptance has not run");
         assertThat(staleById(ownerKey)).containsExactlyInAnyOrderEntriesOf(Map.of(
             restricted, false, stale, true, legacy, true, disabled, false, pending, false));
         http.perform(get("/v1/validation-cases/" + legacy).header(HttpHeaders.AUTHORIZATION, ownerKey))
@@ -92,7 +94,8 @@ class PublishValidationEvidenceHttpTest {
         assertThat(issueIds(viewerReport.path("blockers"), "VALIDATION_NOT_RUN")).containsExactly(pending);
         assertThat(issueIds(viewerReport.path("warnings"), "VALIDATION_STALE")).isEmpty();
         assertThat(issueIds(viewerReport.path("blockers"), "VALIDATION_ACCESS_REQUIRED")).containsExactly("");
-        assertThat(viewerReport.toString()).doesNotContain(restricted, "9876", "latest validation did not pass");
+        assertThat(viewerReport.toString()).doesNotContain(restricted, "Restricted acceptance", "9876",
+            "the latest run did not pass");
         http.perform(get("/v1/validation-cases/" + stale).header(HttpHeaders.AUTHORIZATION, viewerKey))
             .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(stale));
         http.perform(get("/v1/validation-cases/" + restricted).header(HttpHeaders.AUTHORIZATION, viewerKey))
@@ -140,8 +143,9 @@ class PublishValidationEvidenceHttpTest {
         assertThat(history()).containsExactly(2, 1);
     }
 
-    private String createCase(String auth, String metric, String type, boolean enabled, String expected) throws Exception {
-        var fields = new java.util.HashMap<String, Object>(Map.of("name", "Inspection acceptance", "metric_id", metric,
+    private String createCase(String auth, String metric, String name, String type, boolean enabled, String expected)
+        throws Exception {
+        var fields = new java.util.HashMap<String, Object>(Map.of("name", name, "metric_id", metric,
             "question", "How many units passed inspection?", "assertion_type", type, "enabled", enabled));
         if (expected != null) fields.put("expected_value", expected);
         return id(write(auth, SUBJECT_PATH + "/validation-cases", fields));

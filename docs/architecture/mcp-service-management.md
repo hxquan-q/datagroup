@@ -1006,7 +1006,7 @@ src/
 | `ToolTestDialog` | **工具测试弹窗薄壳**（左右分栏布局）：左侧参数表单、右侧结果区，按工具类型/结果类型动态加载 `tool-test/params/*` 与 `tool-test/results/*` 子组件。打开时 `resetTablePickerCache()` 清空表/列缓存；提交前 `stripEmpty()` 剔除空字段（写工具未填字段保持原值）。 |
 | `ParameterInput` | **共享参数输入组件**。按 `ToolParameter.type` 渲染：String → el-input，Number → el-input type="number"，Boolean → el-switch，DateTime → el-date-picker type="datetime"，Array → el-input-tag，default → el-input。被 ToolTestDialog 和 TemplatePreviewDialog 共用。 |
 | `[id]/version.vue` | **发布与版本 Tab**。左栏：待发布变更表（`buildDraftChanges` 由 diff 生成，类型 / 对象 / 变更，对象可跳到对应配置 Tab）+ 发布说明（≤500 字）+「发布新版本」按钮（无变更或发布检查有阻断项时禁用）；版本历史表（当前版本标记、发布说明、发布时间、回滚）。右栏：发布检查（数据范围 / 指标 / 本体 / 验证 / 工具 / 其他，逐行列出问题与「去修复」链接，可「重新校验」）；访问状态（服务状态 + Endpoint）。 |
-| `useServiceRelease` | 发布检查数据源：并发读取数据范围与工具，再对范围内每个主题读取 `GET /v1/subjects/{id}/publish-check`，按问题码归入检查行并统计阻断项；空数据范围与启用写工具是服务级检查。`subjectIssueLink` 把问题码映射到主题的修复页面；指向单个指标、概念或概念关系的问题直接打开该对象。 |
+| `useServiceRelease` | 发布检查数据源：并发读取数据范围与工具，再对范围内每个主题读取 `GET /v1/subjects/{id}/publish-check`，按问题码归入检查行并统计阻断项；空数据范围与启用写工具是服务级检查。`subjectIssueLink` 把问题码映射到主题的修复页面；指向单个指标、概念、概念关系、表关系或校验样例的问题直接打开该对象。 |
 | `McpRuntimeOverview` | 已发布服务的概述：今日调用、成功率、平均耗时 KPI，最近调用，访问状态摘要；草稿或停用服务仍显示下一步引导。 |
 | `McpConnectClients` | 「连接客户端」页：服务密钥、Endpoint、按客户端（Cursor、VS Code、Claude Code、Codex、Dify、curl）生成配置与一键安装链接，环境变量名按服务生成（`DATAGROUP_MCP_KEY_<CODE>`）。 |
 | `McpServiceKeyPanel` | 「服务密钥」页：显示、复制、确认后重新生成密钥，显示生成时间与生成人、最近调用。 |

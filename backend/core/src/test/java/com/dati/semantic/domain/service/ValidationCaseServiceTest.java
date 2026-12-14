@@ -246,12 +246,12 @@ class ValidationCaseServiceTest {
         metricDAO.findById("metric-1").orElseThrow().setRevision(2);
         assertThat(service.publishValidationIssues(List.of("subject-1")))
             .extracting(ValidationCaseService.PublishValidationIssue::message)
-            .containsExactly("close rate regression: metric changed after validation");
+            .containsExactly("Validation case close rate regression: the metric changed after its latest run");
         metricDAO.findById("metric-1").orElseThrow().setRevision(1);
         metricDAO.findById("baseline").orElseThrow().setRevision(2);
         assertThat(service.publishValidationIssues(List.of("subject-1")))
             .extracting(ValidationCaseService.PublishValidationIssue::message)
-            .containsExactly("close rate regression: baseline metric changed after validation");
+            .containsExactly("Validation case close rate regression: the baseline metric changed after its latest run");
     }
 
     @ParameterizedTest
@@ -387,7 +387,7 @@ class ValidationCaseServiceTest {
         assertThat(service.runCase("case-1").getLastStatus()).isEqualTo("FAIL");
         assertThat(service.publishValidationIssues(java.util.List.of("subject-1")))
             .extracting(ValidationCaseService.PublishValidationIssue::message)
-            .containsExactly("close rate regression: latest validation did not pass");
+            .containsExactly("Validation case close rate regression: the latest run did not pass");
         org.mockito.Mockito.verify(queryMetricExecutor, org.mockito.Mockito.times(2)).execute(any());
     }
 
@@ -405,9 +405,17 @@ class ValidationCaseServiceTest {
                 ValidationCaseService.PublishValidationIssue::message)
             .containsExactly(
                 org.assertj.core.groups.Tuple.tuple("case-1", ValidationCaseService.PublishValidationKind.NOT_RUN,
-                    "close rate regression: validation has not run"),
+                    "Validation case close rate regression has not run"),
                 org.assertj.core.groups.Tuple.tuple("case-2", ValidationCaseService.PublishValidationKind.FAILED,
-                    "close rate regression: latest validation did not pass"));
+                    "Validation case close rate regression: the latest run did not pass"));
+        try {
+            org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.SIMPLIFIED_CHINESE);
+            assertThat(service.publishValidationIssues(List.of("subject-1")))
+                .extracting(ValidationCaseService.PublishValidationIssue::message)
+                .containsExactly("校验样例“close rate regression”尚未运行", "校验样例“close rate regression”最近一次运行未通过");
+        } finally {
+            org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+        }
     }
 
     @ParameterizedTest
@@ -485,7 +493,7 @@ class ValidationCaseServiceTest {
 
         assertThat(service.publishValidationIssues(java.util.List.of("subject-1")))
             .extracting(ValidationCaseService.PublishValidationIssue::message)
-            .containsExactly("FPY regression: table relations changed after validation");
+            .containsExactly("Validation case FPY regression: table relations changed after its latest run");
     }
 
     @Test

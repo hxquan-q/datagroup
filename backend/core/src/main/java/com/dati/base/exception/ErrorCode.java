@@ -96,6 +96,14 @@ public enum ErrorCode {
     SM_PACKAGE_MCP_DRAFT("SM051", 409, "Imported MCP service changes are saved as drafts; published services keep serving their published version until someone publishes the draft in the target"),
     SM_PACKAGE_MCP_CALL_TIMEOUT_KEPT("SM052", 409, "MCP service {0} keeps its current call timeout: the timeout applies to live calls at once, so imports never change it. Adjust it in the access control of the service if needed."),
     SM_PACKAGE_MCP_SCOPE_KEPT("SM053", 409, "MCP service {0} keeps its existing scope {1}: imports never change the access mode or allowed schemas of an existing scope"),
+    SM_DANGLING_RELATION("SM054", 409, "Table relation {0}.{1} → {2}.{3} references a table or column outside the subject"),
+    SM_VALIDATION_METRIC_MISSING("SM055", 409, "Validation case {0}: its metric is no longer in the subject"),
+    SM_VALIDATION_BASELINE_MISSING("SM056", 409, "Validation case {0}: its baseline metric is no longer in the subject"),
+    SM_VALIDATION_NOT_RUN("SM057", 409, "Validation case {0} has not run"),
+    SM_VALIDATION_NOT_PASSING("SM058", 409, "Validation case {0}: the latest run did not pass"),
+    SM_VALIDATION_METRIC_CHANGED("SM059", 409, "Validation case {0}: the metric changed after its latest run"),
+    SM_VALIDATION_BASELINE_CHANGED("SM060", 409, "Validation case {0}: the baseline metric changed after its latest run"),
+    SM_VALIDATION_RELATIONS_CHANGED("SM061", 409, "Validation case {0}: table relations changed after its latest run"),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

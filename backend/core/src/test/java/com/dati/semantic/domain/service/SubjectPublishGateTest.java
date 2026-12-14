@@ -29,10 +29,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.i18n.LocaleContextHolder;
 
 import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 
@@ -335,6 +338,42 @@ class SubjectPublishGateTest {
 
         assertThat(gate.inspectDraft("subject-1").blockers()).extracting(SubjectPublishGate.Issue::code)
             .contains("FIRST_PASS_DIALECT_UNSUPPORTED");
+    }
+
+    @Test
+    void namesADanglingTableRelationByItsTablesAndColumnsInTheRequestLocale() {
+        var events = scopedTable("events-id", "warehouse", "quality", "events");
+        var station = scopedTable("station-id", "warehouse", "quality", "station");
+        scope(events);
+        when(tables.findAllById(List.of("station-id", "retired-id"))).thenReturn(List.of(station));
+        when(columns.findByTableIdIn(anyList())).thenReturn(List.of(column("events-id", "station_id")));
+        var outOfScope = new TableRelationPO();
+        outOfScope.setId("station-join");
+        outOfScope.setFactTableId("events-id");
+        outOfScope.setFactColumn("station_id");
+        outOfScope.setDimensionTableId("station-id");
+        outOfScope.setDimensionColumn("id");
+        var deleted = new TableRelationPO();
+        deleted.setId("retired-join");
+        deleted.setFactTableId("events-id");
+        deleted.setFactColumn("line_id");
+        deleted.setDimensionTableId("retired-id");
+        deleted.setDimensionColumn("id");
+        when(relations.findBySubjectId("subject-1")).thenReturn(List.of(outOfScope, deleted));
+
+        try {
+            LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+            assertThat(gate.inspectDraft("subject-1").blockers())
+                .extracting(SubjectPublishGate.Issue::code, SubjectPublishGate.Issue::resourceId, SubjectPublishGate.Issue::message)
+                .containsExactly(
+                    tuple("DANGLING_RELATION", "station-join", "表关系 events.station_id → station.id 引用了主题外的表或字段"),
+                    tuple("DANGLING_RELATION", "retired-join", "表关系 events.line_id → retired-id.id 引用了主题外的表或字段"));
+            LocaleContextHolder.setLocale(Locale.ENGLISH);
+            assertThat(gate.inspectDraft("subject-1").blockers()).extracting(SubjectPublishGate.Issue::message)
+                .first().isEqualTo("Table relation events.station_id → station.id references a table or column outside the subject");
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
     }
 
     @Test

@@ -42,6 +42,8 @@ const tables = [
   { id: "archive-table", name: "rejects", schema: "archive", datasource_id: "factory" },
   { id: "plants-table", name: "plants", schema: "ref", datasource_id: "factory" },
 ];
+const DANGLING_MESSAGE =
+  "Table relation rejects.line_code → lines.code references a table or column outside the subject";
 const baseCase = {
   id: "rejects",
   subject_id: "quality",
@@ -137,6 +139,7 @@ async function fixture(
     preflight = false,
     preflightFailure = false,
     preflightWarnings = false,
+    danglingRelation = false,
     typedPreflight = false,
     qualityDenied = false,
     qualityOffline = false,
@@ -193,6 +196,13 @@ async function fixture(
       reads.push(url.pathname);
       if (preflightFailure)
         return route.fulfill({ status: 503, json: { message: "Synthetic preflight unavailable" } });
+      if (danglingRelation)
+        return json({
+          blockers: [
+            { code: "DANGLING_RELATION", resource_id: "join a", message: DANGLING_MESSAGE },
+          ],
+          warnings: [],
+        });
       if (preflightWarnings)
         return json({
           blockers: [],
@@ -865,6 +875,22 @@ for (const mobile of [false, true]) {
     assert.deepEqual(f.errors, []);
   });
 }
+
+test("release preflight lists a dangling table relation by name and opens that relation", async (t) => {
+  const f = await fixture(t, { danglingRelation: true });
+  await f.openImpact("?q=topic-catalog");
+  const line = f.page.locator(".check-lines li").filter({ hasText: DANGLING_MESSAGE });
+  await line.waitFor();
+  const fix = line.getByRole("link", { name: f.locale.mcpService.release.fix, exact: true });
+  const href = new URL(await fix.getAttribute("href"), origin);
+  assert.equal(href.pathname, "/subjects/quality/relations");
+  assert.deepEqual(Object.fromEntries(href.searchParams), {
+    q: "topic-catalog",
+    table_relation: "join a",
+  });
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(f.errors, []);
+});
 
 test("release viewers may inspect and return, but cannot trigger subject-wide or individual runs", async (t) => {
   const f = await fixture(t, { viewer: true, typedPreflight: true });

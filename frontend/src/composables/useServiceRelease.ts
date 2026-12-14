@@ -92,11 +92,19 @@ export interface SubjectReleaseCheck {
   check: PublishCheck;
 }
 
+/** The subject tab and query key that open one object of each non-metric kind. */
+const OBJECT_LINKS = {
+  concept: { tab: "concepts", key: "concept" },
+  concept_relation: { tab: "concepts", key: "concept_relation" },
+  table_relation: { tab: "relations", key: "table_relation" },
+  validation_case: { tab: "validation", key: "case_selected" },
+} as const;
+
 /**
  * Gate issues that name one object in a localized message, by the kind of object their
  * resource_id refers to; each is listed per object and links to it.
  */
-const REFERENCE_BY_CODE: Record<string, "metric" | "concept" | "concept_relation"> = {
+const REFERENCE_BY_CODE: Record<string, "metric" | keyof typeof OBJECT_LINKS> = {
   METRIC_TABLE_OUT_OF_SCOPE: "metric",
   METRIC_TABLE_AMBIGUOUS: "metric",
   METRIC_COLUMN_MISSING: "metric",
@@ -108,6 +116,10 @@ const REFERENCE_BY_CODE: Record<string, "metric" | "concept" | "concept_relation
   ONTOLOGY_RELATION_INVALID: "concept_relation",
   ONTOLOGY_CARDINALITY_UNKNOWN: "concept_relation",
   ONTOLOGY_CARDINALITY_CONFLICT: "concept_relation",
+  DANGLING_RELATION: "table_relation",
+  VALIDATION_FAILED: "validation_case",
+  VALIDATION_NOT_RUN: "validation_case",
+  VALIDATION_STALE: "validation_case",
 };
 const METRIC_REFERENCE_CODES = Object.keys(REFERENCE_BY_CODE).filter(
   (code) => REFERENCE_BY_CODE[code] === "metric",
@@ -157,7 +169,7 @@ const SUBJECT_TAB_BY_CODE: Record<string, string> = {
 
 export interface SubjectIssueLink {
   path: string;
-  /** Names exactly one concepts-page object; the other key is undefined so a merged query drops it. */
+  /** Names exactly one object; the other object keys are undefined so a merged query drops them. */
   query?: Record<string, string | undefined>;
 }
 
@@ -175,8 +187,12 @@ export function subjectIssueLink(
   if (reference === "metric")
     return { path: `${subject}/metrics/${encodeURIComponent(resourceId!)}` };
   if (reference) {
-    const query = { concept: undefined, concept_relation: undefined, [reference]: resourceId };
-    return { path: `${subject}/concepts`, query };
+    const { tab, key } = OBJECT_LINKS[reference];
+    const cleared = Object.values(OBJECT_LINKS).map((link) => [link.key, undefined] as const);
+    return {
+      path: `${subject}/${tab}`,
+      query: { ...Object.fromEntries(cleared), [key]: resourceId },
+    };
   }
   const tab = SUBJECT_TAB_BY_CODE[code] ?? (code.startsWith("ONTOLOGY_") ? "concepts" : "impact");
   return { path: `${subject}/${tab}` };
