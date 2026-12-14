@@ -238,7 +238,14 @@ async function fixture(
       if (qualityDenied) return fail(403);
       return send(
         resultPage([
-          qualityCase,
+          {
+            ...qualityCase,
+            stale: Boolean(
+              qualityCase.last_status === "PASS" &&
+              qualityCase.last_metric_revision &&
+              qualityCase.last_metric_revision < draftMetric.revision,
+            ),
+          },
           ...(typed
             ? [
                 {

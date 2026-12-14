@@ -181,17 +181,11 @@ export function buildReleaseChecks(input: {
   add({ code: "WRITE_TOOLS_ENABLED", count: input.writeTools, blocking: false });
 
   for (const { subjectId, check } of input.subjects) {
-    // A stale validation appears as a VALIDATION_FAILED blocker and again as a VALIDATION_STALE warning.
-    const stale = check.warnings.filter((issue) => issue.code === "VALIDATION_STALE").length;
-    const failed = check.blockers.filter((issue) => issue.code === "VALIDATION_FAILED").length;
-    add({ code: "VALIDATION_FAILED", count: failed - stale, blocking: true, subjectId });
-    add({ code: "VALIDATION_STALE", count: stale, blocking: true, subjectId });
     for (const [issues, blocking] of [
       [check.blockers, true],
       [check.warnings, false],
     ] as const) {
       for (const issue of issues) {
-        if (issue.code === "VALIDATION_FAILED" || issue.code === "VALIDATION_STALE") continue;
         const metricReference = METRIC_REFERENCE_CODES.has(issue.code);
         add({
           code: issue.code,

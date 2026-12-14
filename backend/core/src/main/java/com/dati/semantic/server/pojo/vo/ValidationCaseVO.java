@@ -32,4 +32,6 @@ public class ValidationCaseVO extends BaseResourceVO {
     private Integer lastMetricRevision;
     private Integer lastBaselineMetricRevision;
     private Map<String, Object> lastEvidence = new HashMap<>();
+    /** The last result was recorded against an older metric, baseline metric or relation definition and needs a rerun. */
+    private boolean stale;
 }

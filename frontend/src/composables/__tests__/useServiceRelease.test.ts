@@ -95,7 +95,7 @@ describe("buildReleaseChecks", () => {
     expect(subjectIssuePath("plant", "METRIC_TABLE_AMBIGUOUS")).toBe("/subjects/plant/metrics");
   });
 
-  it("counts stale validations once and keeps warnings from blocking", () => {
+  it("counts failing and stale validations apart and keeps warnings from blocking", () => {
     const rows = buildReleaseChecks({
       scopeEmpty: false,
       writeTools: 1,
@@ -105,11 +105,10 @@ describe("buildReleaseChecks", () => {
           check: {
             blockers: [
               { code: "VALIDATION_FAILED", message: "a: failed" },
-              { code: "VALIDATION_FAILED", message: "b: stale" },
+              { code: "VALIDATION_STALE", message: "b: stale" },
               { code: "DANGLING_RELATION", message: "r1" },
             ],
             warnings: [
-              { code: "VALIDATION_STALE", message: "b" },
               { code: "TIME_WINDOW_MISSING", message: "t1" },
               { code: "ONTOLOGY_NEW_RULE", message: "server text" },
             ],

@@ -53,7 +53,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 public class ValidationCaseService {
@@ -227,16 +229,20 @@ public class ValidationCaseService {
         ValidationCasePO po = requireCase(id);
         SubjectPO subject = requireSubject(po.getSubjectId());
         permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.VIEW, subject.getCreatedBy());
-        return prepareForView(ValidationCaseMapper.toModel(po), subject);
+        var item = prepareForView(ValidationCaseMapper.toModel(po), subject);
+        markStale(List.of(item));
+        return item;
     }
 
     @Transactional(readOnly = true)
     public Page<ValidationCase> getCases(String subjectId, Pageable pageable) {
         SubjectPO subject = requireSubject(subjectId);
         permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subject.getCreatedBy());
-        return validationCaseDAO.findBySubjectId(subjectId, pageable)
+        var page = validationCaseDAO.findBySubjectId(subjectId, pageable)
             .map(ValidationCaseMapper::toModel)
             .map(item -> prepareForView(item, subject));
+        markStale(page.getContent());
+        return page;
     }
 
 
@@ -674,17 +680,51 @@ public class ValidationCaseService {
         if (!"PASS".equals(item.getLastStatus())) {
             return issue(item, PublishValidationKind.FAILED, "latest validation did not pass");
         }
-        if (!Objects.equals(item.getLastMetricRevision(), metric.revision())) {
-            return issue(item, PublishValidationKind.STALE, "metric changed after validation");
+        String outdated = staleReason(item, metric.revision(), baseline == null ? null : baseline.revision(),
+            () -> fingerprintBySubject.apply(item.getSubjectId()));
+        return outdated == null ? null : issue(item, PublishValidationKind.STALE, outdated);
+    }
+
+    /** Why the last result no longer describes the current definitions, or null while it still does. */
+    private static String staleReason(ValidationPublishEvidence item, Integer metricRevision, Integer baselineRevision,
+                                      Supplier<String> relationFingerprint) {
+        if (!Objects.equals(item.getLastMetricRevision(), metricRevision)) {
+            return "metric changed after validation";
         }
-        if (baseline != null && !Objects.equals(item.getLastBaselineMetricRevision(), baseline.revision())) {
-            return issue(item, PublishValidationKind.STALE, "baseline metric changed after validation");
+        if (METRIC_RECONCILIATION.equals(item.getAssertionType())
+            && !Objects.equals(item.getLastBaselineMetricRevision(), baselineRevision)) {
+            return "baseline metric changed after validation";
         }
         Object validatedRelations = item.getLastEvidence() == null ? null : item.getLastEvidence().get("relation_fingerprint");
-        if (!Objects.equals(validatedRelations, fingerprintBySubject.apply(item.getSubjectId()))) {
-            return issue(item, PublishValidationKind.STALE, "table relations changed after validation");
+        if (!Objects.equals(validatedRelations, relationFingerprint.get())) {
+            return "table relations changed after validation";
         }
         return null;
+    }
+
+    /**
+     * Flags each passing case that the publish gate reports as stale: its result predates the current metric,
+     * baseline metric or subject relations. Cases whose metrics are missing stay unflagged; the gate fails them.
+     */
+    private void markStale(List<ValidationCase> items) {
+        var passing = items.stream().filter(item -> "PASS".equals(item.getLastStatus())).toList();
+        if (passing.isEmpty()) return;
+        var metricIds = passing.stream().flatMap(item -> Stream.of(item.getMetricId(), item.getBaselineMetricId()))
+            .filter(Objects::nonNull).distinct().toList();
+        Map<String, MetricPO> metrics = new HashMap<>();
+        for (var metric : metricDAO.findAllById(metricIds)) metrics.put(metric.getId(), metric);
+        Map<String, String> fingerprints = new HashMap<>();
+        for (var item : passing) {
+            var metric = metrics.get(item.getMetricId());
+            var baseline = item.getBaselineMetricId() == null ? null : metrics.get(item.getBaselineMetricId());
+            boolean reconciliation = METRIC_RECONCILIATION.equals(item.getAssertionType());
+            if (metric == null || !item.getSubjectId().equals(metric.getSubjectId())
+                || reconciliation && (baseline == null || !item.getSubjectId().equals(baseline.getSubjectId()))) {
+                continue;
+            }
+            item.setStale(staleReason(item, metric.getRevision(), baseline == null ? null : baseline.getRevision(),
+                () -> fingerprints.computeIfAbsent(item.getSubjectId(), id -> validationScope(id).fingerprint())) != null);
+        }
     }
 
     private void requirePublishSource(String dataSourceId, boolean requireView, Predicate<String> sourceExists) {

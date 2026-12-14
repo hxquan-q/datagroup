@@ -49,15 +49,21 @@ export function countDraftChanges(diff: McpServiceDiffVO) {
   return Math.max(detailed + components.size, 1);
 }
 
-export function summarizeValidations(cases: Pick<ValidationCaseVO, "enabled" | "last_status">[]) {
+/** A passing result recorded against older definitions counts as stale, not passed. */
+export function summarizeValidations(
+  cases: Pick<ValidationCaseVO, "enabled" | "last_status" | "stale">[],
+) {
   const enabled = cases.filter((item) => item.enabled !== false);
-  const passed = enabled.filter((item) => item.last_status === "PASS").length;
+  const passing = enabled.filter((item) => item.last_status === "PASS");
+  const stale = passing.filter((item) => item.stale).length;
+  const passed = passing.length - stale;
   const checked = enabled.filter((item) =>
     ["PASS", "FAIL", "ERROR"].includes(item.last_status ?? ""),
   ).length;
   return {
     enabled: enabled.length,
     passed,
+    stale,
     checked,
     pending: enabled.length - checked,
     rate: checked ? Math.round((passed * 100) / checked) : null,

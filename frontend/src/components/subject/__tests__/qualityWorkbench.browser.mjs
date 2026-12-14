@@ -198,7 +198,6 @@ async function fixture(
           warnings: [{ code: "TIME_WINDOW_MISSING", message: "One optional check" }],
         });
       if (typedPreflight) {
-        // Current Spring/H2 contract (#174): stale appears as a blocker plus a warning with the same real ID.
         const issue = (code, resource_id) => ({
           code,
           resource_id,
@@ -207,13 +206,13 @@ async function fixture(
         return json({
           blockers: [
             ...(rows[0]?.last_status === "PASS" ? [] : [issue("VALIDATION_FAILED", "rejects")]),
-            issue("VALIDATION_FAILED", "pass"),
+            issue("VALIDATION_STALE", "pass"),
             issue("VALIDATION_FAILED", "restricted"),
             issue("VALIDATION_FAILED", "foreign-case"),
             issue("VALIDATION_FAILED", "missing-case"),
             issue("VALIDATION_ACCESS_REQUIRED", null),
           ],
-          warnings: [issue("VALIDATION_STALE", "pass")],
+          warnings: [],
         });
       }
       if (!preflight) return json({ blockers: [], warnings: [] });
@@ -229,7 +228,7 @@ async function fixture(
                 },
               ]),
           {
-            code: "VALIDATION_FAILED",
+            code: "VALIDATION_STALE",
             resource_id: null,
             message: "shipped: metric changed after validation",
           },
@@ -239,13 +238,7 @@ async function fixture(
             message: "A validation requires access to its metric data source",
           },
         ],
-        warnings: [
-          {
-            code: "VALIDATION_STALE",
-            resource_id: null,
-            message: "shipped: metric changed after validation",
-          },
-        ],
+        warnings: [],
       });
     }
     if (url.pathname === "/v1/mcp-services")
@@ -281,7 +274,17 @@ async function fixture(
         });
       if (failed)
         return route.fulfill({ status: 503, json: { message: "Synthetic offline quality query" } });
-      return json(responsePage(rows, Number(url.searchParams.get("size")) || 20));
+      // The server flags a pass recorded against an older metric revision as stale.
+      const listed = rows.map((row) => ({
+        ...row,
+        stale: Boolean(
+          row.last_status === "PASS" &&
+          row.last_metric_revision &&
+          row.metric_id === savedMetric.id &&
+          row.last_metric_revision < savedMetric.revision,
+        ),
+      }));
+      return json(responsePage(listed, Number(url.searchParams.get("size")) || 20));
     }
     if (url.pathname === "/v1/subjects/quality/metrics")
       return json(responsePage([savedMetric], 100));

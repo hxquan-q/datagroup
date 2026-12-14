@@ -63,6 +63,8 @@ export interface ValidationCaseVO extends BaseResourceVO {
   last_metric_revision?: number;
   last_baseline_metric_revision?: number;
   last_evidence?: Record<string, unknown>;
+  /** The last result predates the current metric, baseline metric or relations and needs a rerun. */
+  stale?: boolean;
 }
 
 export interface ValidationCasePayload {

@@ -45,6 +45,7 @@ public class ValidationCaseAssembler extends BaseAssembler {
         vo.setLastMetricRevision(item.getLastMetricRevision());
         vo.setLastBaselineMetricRevision(item.getLastBaselineMetricRevision());
         vo.setLastEvidence(item.getLastEvidence());
+        vo.setStale(item.isStale());
         return vo;
     }
 }

@@ -586,6 +586,7 @@ export default {
       validationChecked: "Run",
       validationPassed: "Passed",
       validationPending: "Not run",
+      validationStale: "Needs rerun",
     },
     assets: {
       tables: "Tables",
@@ -602,6 +603,7 @@ export default {
       pendingNone: "None",
       validation: "Validation",
       validationPassed: "{passed}/{checked} passed",
+      validationStale: "{count} need a rerun",
       validationNotRun: "Not run",
       validationEmpty: "No cases",
     },
@@ -1414,8 +1416,8 @@ export default {
       editMetric: "Edit metric",
       editCheck: "Edit check",
       changed:
-        "The metric has changed since this run. Rerun the check to verify the current revision.",
-      outdated: "This result is based on an older metric revision.",
+        "The metric or relation definitions changed after this run. Rerun the check to verify the current definitions.",
+      outdated: "This result is based on older metric or relation definitions.",
       returnHint: "Save or cancel to return to the selected quality check.",
     },
     evidenceView: {
@@ -1462,6 +1464,7 @@ export default {
         ALL: "All statuses",
         ISSUES: "Needs attention",
         PASS: "Passed",
+        STALE: "Needs rerun",
         PENDING: "Not run",
         FAIL: "Failed",
         ERROR: "Execution error",
@@ -1532,7 +1535,7 @@ export default {
     batchProgress: "Running validation cases: {done}/{total}",
     batchFinished: "Batch validation finished: {done}/{total}",
     runFailed: "Validation run failed",
-    stale: "Metric changed",
+    stale: "Needs rerun",
     arguments: "Arguments",
     advancedMode: "Advanced JSON",
     structuredMode: "Structured form",

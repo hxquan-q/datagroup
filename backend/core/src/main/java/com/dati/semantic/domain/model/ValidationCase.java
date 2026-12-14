@@ -10,7 +10,7 @@ import java.util.Map;
 
 @EqualsAndHashCode(callSuper = true)
 @Data
-public class ValidationCase extends BaseResource {
+public class ValidationCase extends BaseResource implements ValidationPublishEvidence {
     private String subjectId;
     private String metricId;
     private String baselineMetricId;
@@ -30,4 +30,6 @@ public class ValidationCase extends BaseResource {
     private Integer lastMetricRevision;
     private Integer lastBaselineMetricRevision;
     private Map<String, Object> lastEvidence;
+    /** The last result was recorded against an older metric, baseline metric or relation definition. */
+    private boolean stale;
 }

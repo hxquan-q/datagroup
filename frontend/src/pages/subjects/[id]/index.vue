@@ -62,6 +62,11 @@ const validationFacts = computed<InfoListItem[]>(() => [
     value: summary.value?.passed,
   },
   {
+    key: "stale",
+    label: t("subjectWorkspace.overview.validationStale"),
+    value: summary.value?.stale,
+  },
+  {
     key: "pending",
     label: t("subjectWorkspace.overview.validationPending"),
     value: summary.value?.pending,

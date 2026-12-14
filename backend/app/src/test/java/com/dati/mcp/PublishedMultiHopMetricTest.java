@@ -139,7 +139,7 @@ class PublishedMultiHopMetricTest {
             jdbc.update("delete from semantic_concept_relation where id = 'e-r2'");
             assertThat(metrics.getMetricJoinPlan(metricId).joinPaths()).isEmpty();
             assertThat(gate.inspectDraft(SUBJECT).blockers()).extracting(SubjectPublishGate.Issue::code)
-                .contains("VALIDATION_FAILED");
+                .contains("VALIDATION_STALE");
             try (var client = client(id)) {
                 client.initialize();
                 assertThat(client.listTools(null).tools()).extracting(McpSchema.Tool::name)

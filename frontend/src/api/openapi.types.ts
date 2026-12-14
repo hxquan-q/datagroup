@@ -2278,6 +2278,7 @@ export interface components {
             last_evidence?: {
                 [key: string]: unknown;
             };
+            stale?: boolean;
         };
         CreateUserRequest: {
             name: string;

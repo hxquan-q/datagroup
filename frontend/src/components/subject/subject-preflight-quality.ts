@@ -19,55 +19,28 @@ function caseId(issue: PublishIssue) {
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
-/** A stale blocker has a matching warning. For old payloads only, pair anonymous counts. */
+const REASON_CODES: Record<QualityReason, string> = {
+  notPassing: "VALIDATION_FAILED",
+  outdated: "VALIDATION_STALE",
+  accessRequired: "VALIDATION_ACCESS_REQUIRED",
+};
+
+/** Groups the gate's validation issues by reason; each validation case appears once. */
 export function preflightQualityGroups(check: PublishCheck): PreflightQualityGroup[] {
-  const failed = check.blockers.filter((issue) => issue.code === "VALIDATION_FAILED");
-  const explicitStale = check.blockers.filter((issue) => issue.code === "VALIDATION_STALE");
-  const staleWarnings = check.warnings.filter((issue) => issue.code === "VALIDATION_STALE");
-  const staleWarningRefs = new Set(staleWarnings.map(caseId).filter((id) => id !== undefined));
-  const matchesStaleWarning = (issue: PublishIssue) => {
-    const id = caseId(issue);
-    return id !== undefined && staleWarningRefs.has(id);
-  };
-  const identifiedStaleFailures = failed.filter(matchesStaleWarning);
-  const anonymous = (issues: PublishIssue[]) => issues.filter((issue) => !caseId(issue)).length;
-  const repeatedExplicit = new Set([...explicitStale, ...identifiedStaleFailures].map(caseId));
-  const anonymousExplicit = Math.min(anonymous(explicitStale), anonymous(staleWarnings));
-  const anonymousFailed = Math.min(anonymous(failed), anonymous(staleWarnings) - anonymousExplicit);
-  const unpairedWarning = (issue: PublishIssue) => {
-    const id = caseId(issue);
-    return id === undefined || !repeatedExplicit.has(id);
-  };
-  const uniqueRefs = (issues: PublishIssue[]) => [
-    ...new Set(issues.map(caseId).filter((id) => id !== undefined)),
-  ];
-  const failedWarnings = check.warnings.filter((issue) => issue.code === "VALIDATION_FAILED");
-  const groups: PreflightQualityGroup[] = [
-    {
-      reason: "notPassing",
-      blockers: failed.length - identifiedStaleFailures.length - anonymousFailed,
-      warnings: failedWarnings.length,
-      caseIds: uniqueRefs([
-        ...failed.filter((issue) => !matchesStaleWarning(issue)),
-        ...failedWarnings,
-      ]),
-    },
-    {
-      reason: "outdated",
-      blockers: explicitStale.length + identifiedStaleFailures.length + anonymousFailed,
-      warnings: staleWarnings.filter(unpairedWarning).length - anonymousExplicit - anonymousFailed,
-      caseIds: uniqueRefs([...explicitStale, ...staleWarnings]),
-    },
-    {
-      reason: "accessRequired",
-      blockers: check.blockers.filter((issue) => issue.code === "VALIDATION_ACCESS_REQUIRED")
-        .length,
-      warnings: check.warnings.filter((issue) => issue.code === "VALIDATION_ACCESS_REQUIRED")
-        .length,
-      caseIds: [],
-    },
-  ];
-  return groups.filter((item) => Boolean(item.blockers || item.warnings));
+  return QUALITY_REASONS.map((reason) => {
+    const of = (issues: PublishIssue[]) =>
+      issues.filter((issue) => issue.code === REASON_CODES[reason]);
+    const blockers = of(check.blockers);
+    const warnings = of(check.warnings);
+    return {
+      reason,
+      blockers: blockers.length,
+      warnings: warnings.length,
+      caseIds: [
+        ...new Set([...blockers, ...warnings].map(caseId).filter((id) => id !== undefined)),
+      ],
+    };
+  }).filter((item) => Boolean(item.blockers || item.warnings));
 }
 
 /** IDs and labels come only from the current subject list and a readable, active check. */

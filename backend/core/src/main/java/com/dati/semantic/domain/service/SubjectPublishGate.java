@@ -200,9 +200,6 @@ public class SubjectPublishGate {
         }
         for (var validation : validations.publishValidationIssues(List.of(subjectId))) {
             blockers.add(validationBlocker(validation));
-            if (validation.kind() == ValidationCaseService.PublishValidationKind.STALE) {
-                warnings.add(new Issue("VALIDATION_STALE", validation.caseId(), validation.message()));
-            }
         }
         return new Report(List.copyOf(blockers), List.copyOf(warnings));
     }
@@ -215,7 +212,8 @@ public class SubjectPublishGate {
     private static Issue validationBlocker(ValidationCaseService.PublishValidationIssue validation) {
         return switch (validation.kind()) {
             case ACCESS_REQUIRED, SOURCE_UNAVAILABLE -> new Issue("VALIDATION_ACCESS_REQUIRED", null, validation.message());
-            case FAILED, STALE -> new Issue("VALIDATION_FAILED", validation.caseId(), validation.message());
+            case FAILED -> new Issue("VALIDATION_FAILED", validation.caseId(), validation.message());
+            case STALE -> new Issue("VALIDATION_STALE", validation.caseId(), validation.message());
         };
     }
 

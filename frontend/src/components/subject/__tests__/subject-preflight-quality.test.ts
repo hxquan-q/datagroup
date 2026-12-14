@@ -12,15 +12,15 @@ import {
 const issue = (code: string) => ({ code, message: "The same content is never a locator" });
 
 describe("subject release preflight quality", () => {
-  it("does not double-count the stale warning that accompanies a legacy blocker", () => {
+  it("groups each validation blocker by its reason and ignores other gate issues", () => {
     const groups = preflightQualityGroups({
       blockers: [
         issue("VALIDATION_FAILED"),
-        issue("VALIDATION_FAILED"),
+        issue("VALIDATION_STALE"),
         issue("VALIDATION_ACCESS_REQUIRED"),
         issue("DANGLING_RELATION"),
       ],
-      warnings: [issue("VALIDATION_STALE")],
+      warnings: [],
     });
     expect(groups).toEqual([
       { reason: "notPassing", blockers: 1, warnings: 0, caseIds: [] },
@@ -75,23 +75,19 @@ describe("subject release preflight quality", () => {
   });
 });
 
-it("pairs stable warnings by identifier instead of names, and never converts an unmatched typed warning into a blocker", () => {
+it("links cases by identifier, never by message, and keeps blockers apart from warnings", () => {
   const typed = (code: string, resource_id: string) => ({ ...issue(code), resource_id });
   const groups = preflightQualityGroups({
     blockers: [
-      typed("VALIDATION_FAILED", "different-check"),
-      typed("VALIDATION_FAILED", "confirmed"),
-      issue("VALIDATION_FAILED"),
-    ],
-    warnings: [
-      typed("VALIDATION_STALE", "confirmed"),
-      typed("VALIDATION_STALE", "standalone"),
+      typed("VALIDATION_FAILED", "failing"),
+      typed("VALIDATION_STALE", "outdated"),
       issue("VALIDATION_STALE"),
     ],
+    warnings: [typed("VALIDATION_STALE", "standalone")],
   });
   expect(groups).toEqual([
-    { reason: "notPassing", blockers: 1, warnings: 0, caseIds: ["different-check"] },
-    { reason: "outdated", blockers: 2, warnings: 1, caseIds: ["confirmed", "standalone"] },
+    { reason: "notPassing", blockers: 1, warnings: 0, caseIds: ["failing"] },
+    { reason: "outdated", blockers: 2, warnings: 1, caseIds: ["outdated", "standalone"] },
   ]);
 });
 

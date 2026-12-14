@@ -135,6 +135,9 @@ const headerFacts = computed<HeaderFact[]>(() => {
         passed: summary.passed,
         checked: summary.checked,
       });
+      if (summary.stale) {
+        validationText += ` · ${t("subjectWorkspace.facts.validationStale", { count: summary.stale })}`;
+      }
     } else {
       validationText = summary.enabled
         ? t("subjectWorkspace.facts.validationNotRun")

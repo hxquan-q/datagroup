@@ -76,15 +76,6 @@ const issues = computed(() => {
 
 const isRestricted = (item: ValidationCaseVO) => item.last_evidence?.result_redacted === true;
 
-/** A case validated an older revision of this metric than the saved draft. */
-const isStale = (item: ValidationCaseVO) => {
-  const checked =
-    item.metric_id === props.metric.id
-      ? item.last_metric_revision
-      : item.last_baseline_metric_revision;
-  return Boolean(checked && props.metric.revision && checked < props.metric.revision);
-};
-
 const evidenceText = (value: unknown) => (value == null ? "—" : toDisplayString(value));
 
 const cases = computed(() =>
@@ -96,7 +87,7 @@ const cases = computed(() =>
     )
     .map((item) => {
       const restricted = isRestricted(item);
-      const stale = isStale(item);
+      const stale = Boolean(item.stale);
       const status = item.last_status ?? "";
       const values: string[] = [];
       if (!restricted && item.assertion_type === "METRIC_VALUE") {

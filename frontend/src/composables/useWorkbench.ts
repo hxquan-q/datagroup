@@ -110,11 +110,10 @@ export function buildAttentionItems(input: {
 
   for (const { subject, check } of input.subjectChecks) {
     const base = { name: subject.name, createdBy: subject.created_by, tone: "warning" as const };
-    // The gate reports a stale validation both as a VALIDATION_FAILED blocker and a VALIDATION_STALE warning.
-    const stale = check.warnings.filter((issue) => issue.code === "VALIDATION_STALE").length;
-    const failed =
-      check.blockers.filter((issue) => issue.code === "VALIDATION_FAILED").length - stale;
-    const other = check.blockers.filter((issue) => issue.code !== "VALIDATION_FAILED").length;
+    const count = (code: string) => check.blockers.filter((issue) => issue.code === code).length;
+    const failed = count("VALIDATION_FAILED");
+    const stale = count("VALIDATION_STALE");
+    const other = check.blockers.length - failed - stale;
     if (failed > 0) {
       items.push({
         ...base,

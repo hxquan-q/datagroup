@@ -37,4 +37,12 @@ describe("quality check classification", () => {
     expect(checkState(caseRow)).toBe("PENDING");
     expect(checkFilter(["ISSUES", "PASS"])).toBe("ALL");
   });
+  it("treats a pass recorded against older definitions as needing a rerun", () => {
+    const stale = { ...caseRow, last_status: "PASS", stale: true };
+    expect(checkState(stale)).toBe("STALE");
+    expect(matchesCheck(checkState(stale), "ISSUES")).toBe(true);
+    expect(matchesCheck(checkState(stale), "PASS")).toBe(false);
+    expect(checkFilter("STALE")).toBe("STALE");
+    expect(checkState({ ...caseRow, last_status: "FAIL", stale: true })).toBe("FAIL");
+  });
 });

@@ -142,6 +142,7 @@ const summary = computed(() => {
       case "PASS":
         passed++;
         break;
+      case "STALE":
       case "FAIL":
       case "ERROR":
         issues++;
@@ -172,16 +173,18 @@ function statusTone(row: ValidationCaseVO): StatusTone {
   const state = checkState(row);
   return state === "PASS"
     ? "success"
-    : state === "FAIL"
+    : state === "FAIL" || state === "STALE"
       ? "warning"
       : state === "ERROR"
         ? "danger"
         : "neutral";
 }
-function isMetricStale(row: ValidationCaseVO) {
+/** The last result predates the saved definitions: flagged stale, or run on an older metric revision. */
+function resultOutdated(row: ValidationCaseVO) {
+  if (checkState(row) === "RESTRICTED") return false;
   const metric = metrics.value.get(row.metric_id);
   return (
-    checkState(row) !== "RESTRICTED" &&
+    Boolean(row.stale) ||
     Boolean(
       row.last_metric_revision && metric?.revision && row.last_metric_revision < metric.revision,
     )
@@ -554,9 +557,6 @@ const detailFacts = computed<InfoListItem[]>(() => {
             <el-table-column :label="t('validation.status')" min-width="120">
               <template #default="{ row }">
                 <StatusBadge :tone="statusTone(row)">{{ resultLabel(row) }}</StatusBadge>
-                <span v-if="isMetricStale(row)" class="mt-1 block text-xs text-muted-foreground">{{
-                  t("validation.stale")
-                }}</span>
               </template>
             </el-table-column>
             <!-- @vue-generic {ValidationCaseVO} -->
@@ -689,7 +689,7 @@ const detailFacts = computed<InfoListItem[]>(() => {
               </RouterLink>
             </Button>
             <p v-if="runProblem" class="text-sm text-destructive" role="alert">{{ runProblem }}</p>
-            <div v-if="isMetricStale(detailCase)" class="quality-problem" role="status">
+            <div v-if="resultOutdated(detailCase)" class="quality-problem" role="status">
               <CircleAlert class="size-4" aria-hidden="true" />
               <p>
                 {{
