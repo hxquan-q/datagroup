@@ -65,6 +65,8 @@ async function fixture(t, mobile, locale = mobile ? "zh" : "en", options = {}) {
     const request = route.request();
     const { pathname } = new URL(request.url());
     const json = (body) => route.fulfill({ json: body });
+    if (request.method() === "HEAD" && pathname === "/v1/acls/DATA_SOURCE/plant")
+      return route.fulfill({ status: 403 });
     if (request.method() !== "GET") {
       writes.push(pathname);
       return route.fulfill({ status: 405, json: {} });
@@ -81,12 +83,17 @@ async function fixture(t, mobile, locale = mobile ? "zh" : "en", options = {}) {
       });
     if (pathname === source)
       return json({ id: "plant", name: "Plant catalog", default_schema: "warehouse" });
-    if (pathname === `${source}/tables`)
-      return json({
-        data: [{ id: "inventory", name: "inventory", schema: "warehouse", datasource_id: "plant" }],
-        total: 1,
-        total_pages: 1,
-      });
+    if (pathname === `${source}/tables`) {
+      const data = ["inventory", "shipments"].map((name) => ({
+        id: name,
+        name,
+        schema: "warehouse",
+        datasource_id: "plant",
+      }));
+      return json({ data, total: data.length, total_pages: 1 });
+    }
+    if (pathname === `${source}/tables/shipments/columns`)
+      return json({ data: [additional], total: 1, total_pages: 1 });
     if (pathname === columns) {
       reads.push(pathname);
       return json({
@@ -202,6 +209,40 @@ test("closing a pasted description link clears only its own query without leavin
   assert.deepEqual(reads, [columns]);
   assert.deepEqual(writes, []);
 });
+
+for (const switchTable of [false, true]) {
+  test(`a replayed field link reveals its table after ${switchTable ? "selecting another table" : "filtering"}`, async (t) => {
+    const { page, panel, copy, labels, reads, writes } = await fixture(t, false);
+    const reader = page.getByRole("dialog", { name: labels.reader, exact: true });
+    await panel.getByRole("button", { name: labels.open, exact: true }).click();
+    await reader.waitFor();
+    await page.goBack();
+    await reader.waitFor({ state: "hidden" });
+    const search = page.getByPlaceholder(copy.tableInfo.treeSearchPlaceholder);
+    await search.fill(switchTable ? "shipments" : "unrelated");
+    if (switchTable) {
+      await page.getByRole("button", { name: copy.tableInfo.openMatch, exact: true }).click();
+      await page.getByRole("region", { name: "warehouse.shipments", exact: true }).waitFor();
+    } else await page.getByText(copy.tableInfo.outsideFilter, { exact: true }).waitFor();
+    await page.goForward();
+    await reader.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("table"), "inventory");
+    assert.equal(await search.inputValue(), "");
+    assert.equal(
+      await reader.getByRole("region", { name: copy.column.description }).textContent(),
+      description,
+    );
+    await page.keyboard.press("Escape");
+    await reader.waitFor({ state: "hidden" });
+    if (switchTable) {
+      await page.getByRole("region", { name: "warehouse.shipments", exact: true }).waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("table"), "shipments");
+      await page.locator('[role="tree"]:focus').waitFor();
+    } else await panel.waitFor();
+    assert.deepEqual(reads, [columns]);
+    assert.deepEqual(writes, []);
+  });
+}
 
 for (const mobile of [true, false]) {
   test(`${mobile ? "390px touch" : "1440px keyboard"} can replay a reader URL after narrowing the field filter`, async (t) => {

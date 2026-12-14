@@ -24,6 +24,7 @@ async function workspace(
     dark = false,
     locale = "en",
     services = [{ id: "sales", name: "Sales service" }],
+    catalogResponse,
     sessionDetail,
     sessionList,
     serviceLink,
@@ -86,6 +87,7 @@ async function workspace(
       case "/v1/assistant/capabilities":
         return json({ models, commands_enabled: true, mcp_enabled: true });
       case "/v1/mcp-services":
+        if (catalogResponse) return route.fulfill(await catalogResponse());
         return json({ total: services.length, data: services });
       case "/v1/assistant/sessions":
         if (sessionList && request.method() === "GET") {
@@ -131,7 +133,7 @@ async function workspace(
   if (!serviceLink)
     await page
       .getByRole("button", {
-        name: locale === "zh" ? zh.assistantChat.requestOptions : "Request options",
+        name: new RegExp("^" + (locale === "zh" ? zh : en).assistantChat.model),
       })
       .waitFor();
   return { page, requests, errors, blockedWrites };
@@ -143,10 +145,10 @@ test("a published service link scopes the first request without submitting autom
     { width: 1366, height: 768 },
     { serviceLink: "sales" },
   );
-  await page.getByRole("button", { name: /Request options.*Service: Sales service/ }).waitFor();
+  await page.getByRole("button", { name: /MCP query service.*Sales service/ }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("service"), "sales");
   await page.reload();
-  await page.getByRole("button", { name: /Request options.*Service: Sales service/ }).waitFor();
+  await page.getByRole("button", { name: /MCP query service.*Sales service/ }).waitFor();
   if (shots) await page.screenshot({ path: path.join(shots, "ask-linked-service.png") });
   assert.deepEqual(requests, []);
   await page.locator('textarea[name="message"]').fill("Compare sales.");
@@ -173,11 +175,9 @@ test("returning to a service link checks current availability and clears the pre
     { width: 1366, height: 768 },
     { serviceLink: "sales" },
   );
-  const options = page.getByRole("button", { name: /Request options/ });
-  await page.getByRole("button", { name: /Service: Sales service/ }).waitFor();
+  await page.getByRole("button", { name: /MCP query service.*Sales service/ }).waitFor();
   await page.getByRole("button", { name: en.assistantChat.newChat, exact: true }).click();
   await page.waitForURL((url) => !url.search);
-  await options.click();
   await page.getByRole("button", { name: /^MCP query service/ }).click();
   await page.getByRole("option", { name: "Sales service" }).click();
   await page.keyboard.press("Escape");
@@ -210,6 +210,202 @@ test("an unavailable linked service requires an explicit choice to continue", as
   assert.equal(requests[0].context, undefined);
 });
 
+test("a draft and its service survive navigation, and sending clears the draft", async (t) => {
+  const { page, requests, errors } = await workspace(t, { width: 1366, height: 768 });
+  const message = page.locator('textarea[name="message"]');
+  await page.getByRole("button", { name: /Select data service/ }).click();
+  await page.getByRole("option", { name: "Sales service" }).click();
+  await page.getByRole("button", { name: /Compare first pass yield by line/ }).click();
+  const prompt = await message.inputValue();
+  assert.ok(prompt.length > 0);
+  await page.locator('.app-sidebar a[href="/mcp-services"]').click();
+  await page.waitForURL("**/mcp-services");
+  await page.goBack();
+  await page.getByRole("button", { name: /MCP query service.*Sales service/ }).waitFor();
+  assert.equal(await message.inputValue(), prompt);
+  assert.equal(requests.length, 0);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.deepEqual(requests[0].context, { mcp_service_id: "sales" });
+  await page
+    .locator("#chat-history")
+    .getByRole("button", { name: en.assistantChat.newChat })
+    .click();
+  await page.waitForURL((url) => url.pathname === "/chat" && !url.search);
+  assert.equal(await message.inputValue(), "");
+  assert.deepEqual(errors, []);
+});
+
+test("a withdrawn draft service requires an explicit choice and preserves the question", async (t) => {
+  const { page, requests } = await workspace(t, { width: 1366, height: 768 });
+  const message = page.locator('textarea[name="message"]');
+  await message.fill("@");
+  await page.getByRole("option", { name: "Sales service" }).click();
+  await message.fill("Compare sales");
+  await page.locator('.app-sidebar a[href="/mcp-services"]').click();
+  await page.waitForURL("**/mcp-services");
+  await page.route("**/v1/mcp-services?**", (route) =>
+    route.fulfill({ json: { total: 0, data: [] } }),
+  );
+  await page.locator('.app-sidebar a[href="/chat"]').click();
+  await page.getByText(en.assistantChat.requestedServiceUnavailable).waitFor();
+  assert.equal(await message.count(), 0);
+  await page.getByRole("button", { name: en.assistantChat.continueWithoutService }).click();
+  assert.equal(await message.inputValue(), "Compare sales");
+  assert.equal(requests.length, 0);
+});
+
+test("a saved conversation and the new question keep distinct drafts", async (t) => {
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    { sessionDetail: (conversation) => ({ conversation, turns: [] }) },
+  );
+  const message = page.locator('textarea[name="message"]');
+  const fresh = page
+    .locator("#chat-history")
+    .getByRole("button", { name: en.assistantChat.newChat });
+  await message.fill("Follow-up draft");
+  await fresh.click();
+  await page.waitForURL((url) => !url.search);
+  await message.fill("New draft");
+  await page.locator(".history-title").first().click();
+  await page.locator(".history-item.is-current").waitFor();
+  await page.waitForFunction(() => document.querySelector("textarea")?.value === "Follow-up draft");
+  await fresh.click();
+  await page.waitForURL((url) => !url.search);
+  assert.equal(await message.inputValue(), "New draft");
+  assert.equal(requests.length, 0);
+});
+
+test("switching history keeps a linked draft separate from an unscoped follow-up", async (t) => {
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    { serviceLink: "sales" },
+  );
+  await page.route("**/v1/assistant/sessions/qa-session", (route) =>
+    route.fulfill({
+      json: { conversation: { id: "qa-session", title: "Quarterly review" }, turns: [] },
+    }),
+  );
+  const input = page.locator('textarea[name="message"]');
+  const scoped = page.getByRole("button", { name: /MCP query service.*Sales service/ });
+  await scoped.waitFor();
+  await input.fill("Compare sales");
+  await page.locator(".history-title").click();
+  await page.locator(".history-item.is-current").waitFor();
+  await input.fill("Follow-up question");
+  await page.goBack();
+  await scoped.waitFor();
+  assert.equal(await input.inputValue(), "Compare sales");
+  await page.goForward();
+  await page.waitForFunction(
+    () => document.querySelector("textarea")?.value === "Follow-up question",
+  );
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.equal(requests[0].context, undefined);
+});
+
+test("clearing the draft after a failed history load does not bring it back", async (t) => {
+  const { page } = await workspace(t, { width: 1366, height: 768 });
+  const input = page.locator('textarea[name="message"]');
+  await input.fill("Discard this");
+  await page.locator(".history-title").click();
+  await page.getByText(en.assistantChat.unavailable, { exact: true }).waitFor();
+  await page.goBack();
+  assert.equal(await input.inputValue(), "Discard this");
+  await input.fill("");
+  await page.locator('.app-sidebar a[href="/mcp-services"]').click();
+  await page.waitForURL("**/mcp-services");
+  await page.goBack();
+  assert.equal(await input.inputValue(), "");
+});
+
+test("Back and Forward separate a service link from a manually scoped draft", async (t) => {
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      serviceLink: "sales",
+      services: [
+        { id: "sales", name: "Sales service" },
+        { id: "factory", name: "Factory service" },
+      ],
+    },
+  );
+  const input = page.locator('textarea[name="message"]');
+  const sales = page.getByRole("button", { name: /MCP query service.*Sales service/ });
+  await sales.waitFor();
+  await input.fill("Compare sales");
+  await page.getByRole("button", { name: en.assistantChat.newChat, exact: true }).click();
+  await page.getByRole("button", { name: /Select data service/ }).click();
+  await page.getByRole("option", { name: "Factory service" }).click();
+  await input.fill("Inspect production");
+  await page.goBack();
+  await sales.waitFor();
+  assert.equal(await input.inputValue(), "Compare sales");
+  await page.goForward();
+  await page.getByRole("button", { name: /MCP query service.*Factory service/ }).waitFor();
+  assert.equal(await input.inputValue(), "Inspect production");
+  await page.goBack();
+  await sales.waitFor();
+  await input.fill("");
+  await sales.click();
+  await page.getByRole("option", { name: "Factory service" }).click();
+  await page.waitForURL((url) => !url.search);
+  await page.getByRole("button", { name: /MCP query service.*Factory service/ }).waitFor();
+  assert.equal(await input.inputValue(), "Inspect production");
+  assert.deepEqual(requests, []);
+});
+
+test("deleting the active conversation restores the unsent new question", async (t) => {
+  const { page } = await workspace(t, { width: 1366, height: 768 });
+  await page.route("**/v1/assistant/sessions/qa-session", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({
+          json: { conversation: { id: "qa-session", title: "Quarterly review" }, turns: [] },
+        }),
+  );
+  const input = page.locator('textarea[name="message"]');
+  await input.fill("Keep this new draft");
+  await page.locator(".history-title").click();
+  await page.locator(".history-item.is-current").hover();
+  await page.getByRole("button", { name: en.assistantChat.delete, exact: true }).click();
+  await page.locator(".el-message-box__btns button, .ep-message-box__btns button").last().click();
+  await page.waitForURL((url) => !url.search);
+  assert.equal(await input.inputValue(), "Keep this new draft");
+});
+
+test("keyboard focus follows a successful service retry and stays put while waiting", async (t) => {
+  let attempt = 0;
+  let release;
+  const wait = new Promise((resolve) => {
+    release = resolve;
+  });
+  const { page } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      catalogResponse: async () => {
+        if (!attempt++) return { status: 503, json: {} };
+        await wait;
+        return { json: { total: 1, data: [{ id: "sales", name: "Sales service" }] } };
+      },
+    },
+  );
+  const retry = page.locator(".retry-trigger");
+  await retry.press("Enter");
+  await page.locator('.retry-trigger[aria-busy="true"]').waitFor();
+  assert.ok(await retry.evaluate((el) => el === document.activeElement));
+  release();
+  const selector = page.getByRole("button", { name: /Select data service/ });
+  await selector.waitFor();
+  assert.ok(await selector.evaluate((el) => el === document.activeElement));
+});
+
 test("first question is editable; applied options reach the streamed request and the composer docks", async (t) => {
   const { page, requests, errors } = await workspace(t, { width: 1366, height: 768 });
   const message = page.locator('textarea[name="message"]');
@@ -222,8 +418,6 @@ test("first question is editable; applied options reach the streamed request and
   assert.equal(await message.evaluate((el) => el === document.activeElement), true);
   assert.deepEqual(requests, []);
   await message.fill("Compare first pass yield by line.");
-  const options = page.getByRole("button", { name: "Request options" });
-  await options.click();
   await page.getByRole("button", { name: /^Model/ }).click();
   await page.getByPlaceholder("Filter options").fill("Analyst");
   await page.getByRole("option", { name: /Analyst model/ }).click();
@@ -261,11 +455,52 @@ test("compact dark workspace keeps history reachable without horizontal overflow
   assert.equal(await toggle.evaluate((el) => el === document.activeElement), true);
   assert.equal(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
   if (shots) await page.screenshot({ path: path.join(shots, "ask-mobile-dark.png") });
-  const options = page.getByRole("button", { name: "Request options" });
+  const options = page.getByRole("button", { name: /^MCP query service/ });
   await options.click();
-  const bounds = await page.getByRole("dialog", { name: "Request options" }).boundingBox();
+  const bounds = await page.getByRole("dialog", { name: "MCP query service" }).boundingBox();
   assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390);
   assert.deepEqual(errors, []);
+});
+
+test("only similar history titles get visible and distinct timestamps", async (t) => {
+  const { page } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      sessionList: (item) => ({
+        json: [
+          item,
+          { ...item, id: "repeat", updated_at: "2025-01-01T12:00:24Z" },
+          { ...item, id: "other", title: "Throughput" },
+        ],
+      }),
+    },
+  );
+  const dates = page.locator(".history-title time");
+  await dates.nth(1).waitFor();
+  assert.equal(await dates.count(), 2);
+  assert.notEqual(await dates.first().innerText(), await dates.last().innerText());
+});
+
+test("long matching history prefixes keep the identifying suffix visible", async (t) => {
+  const { page } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      sessionList: (item) => ({
+        json: ["318542", "938015"].map((id) => ({
+          ...item,
+          id,
+          title: "Equipment report for the same production line " + id,
+        })),
+      }),
+    },
+  );
+  const row = page.locator(".history-title").first();
+  await row.hover();
+  const suffix = await row.getByText("318542", { exact: true }).boundingBox();
+  const actions = await page.locator(".history-actions").first().boundingBox();
+  assert.ok(suffix.x + suffix.width <= actions.x);
 });
 
 test("the Chinese workspace handles long session names and an empty published service list", async (t) => {
@@ -278,8 +513,6 @@ test("the Chinese workspace handles long session names and an empty published se
   const title = page.locator(".history-title");
   assert.equal(await title.evaluate((el) => el.scrollWidth > el.clientWidth), true);
   if (shots) await page.screenshot({ path: path.join(shots, "ask-desktop-zh.png") });
-  const options = page.getByRole("button", { name: zh.assistantChat.requestOptions });
-  await options.click();
   const emptyServices = page.getByRole("button", { name: new RegExp(zh.assistantChat.noServices) });
   await emptyServices.waitFor();
   assert.equal(await emptyServices.isDisabled(), true);

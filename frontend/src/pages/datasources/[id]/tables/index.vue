@@ -15,6 +15,7 @@ import { notifyError } from "~/api/http";
 import { datasourceKeys } from "~/api/query-keys";
 import { deleteTable, type TableInfoVO } from "~/api/tableinfo";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
+import DatasourceTableTree from "~/components/datasource/DatasourceTableTree.vue";
 import DatasourceWorkspaceControls from "~/components/datasource/DatasourceWorkspaceControls.vue";
 import ObjectWorkbenchShell from "~/components/layouts/ObjectWorkbenchShell.vue";
 import { Button } from "~/components/ui/button";
@@ -61,6 +62,13 @@ const syncDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("syncD
 const metadataDialog = useTemplateRef<{ open: (table: TableInfoVO) => void }>("metadataDialog");
 const addDialog = useTemplateRef<{ open: () => void }>("addDialog");
 const tablePanel = useTemplateRef<{ focus: () => void }>("tablePanel");
+const tableTree = useTemplateRef<InstanceType<typeof DatasourceTableTree>>("tableTree");
+const outsideFilter = computed(() => tableTree.value?.outsideFilter);
+const filterDescription = computed(() => {
+  const match = outsideFilter.value?.match;
+  if (match) return match.schema ? `${match.schema}.${match.name}` : match.name;
+  return outsideFilter.value?.count ? t("tableInfo.selectTable") : t("tableInfo.noMatch");
+});
 
 async function retrySourceDetails(event: MouseEvent) {
   const source = datasourceId.value;
@@ -106,6 +114,13 @@ const activeTable = computed<TableInfoVO | undefined>(() => {
   const schema = datasource.value.default_schema;
   return (schema && list.find((table) => table.schema === schema)) || list[0];
 });
+watch(
+  [() => route.query.fieldDescription, () => activeTable.value?.id],
+  ([field]) => {
+    if (field && outsideFilter.value) void tableTree.value?.clearSearch(false);
+  },
+  { flush: "post" },
+);
 watch(
   () => activeTable.value?.id,
   (id) => {
@@ -235,6 +250,8 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
 
     <template #picker>
       <DatasourceTableTree
+        :key="datasourceId"
+        ref="tableTree"
         :tables="orderedTables"
         :active="activeTable?.id"
         @select="selectTable"
@@ -243,6 +260,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
 
     <TableColumnPanel
       v-if="activeTable"
+      v-show="!outsideFilter"
       ref="tablePanel"
       :datasource-id="datasourceId"
       :datasource-name="datasource?.name || datasourceId"
@@ -252,9 +270,37 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
       @edit="openMetadata"
       @remove="removeTable"
     />
-    <template v-if="!activeTable" #fallback>
+    <template v-if="!activeTable || outsideFilter" #fallback>
       <CollectionFeedback
-        v-if="sourceDetailsUnavailable"
+        v-if="activeTable && outsideFilter"
+        :kind="outsideFilter.match ? 'match' : 'filtered'"
+        class="table-filter-feedback [overflow-wrap:anywhere]"
+        :title="t(outsideFilter.match ? 'tableInfo.singleMatch' : 'tableInfo.outsideFilter')"
+        :description="filterDescription"
+      >
+        <p v-if="outsideFilter.match?.description" class="text-sm text-text-secondary">
+          {{ outsideFilter.match.description }}
+        </p>
+        <div class="flex flex-wrap justify-center gap-2">
+          <Button
+            v-if="outsideFilter.match"
+            type="button"
+            variant="outline"
+            @click="tableTree?.openMatch()"
+          >
+            {{ t("tableInfo.openMatch") }}
+          </Button>
+          <Button
+            type="button"
+            :variant="outsideFilter.match ? 'link' : 'outline'"
+            @click="tableTree?.clearSearch()"
+          >
+            {{ t("common.clearSearch") }}
+          </Button>
+        </div>
+      </CollectionFeedback>
+      <CollectionFeedback
+        v-else-if="sourceDetailsUnavailable"
         kind="error"
         :title="t('tableInfo.sourceDetailsFailed')"
         :description="t('tableInfo.sourceDetailsFailedHint')"
@@ -286,6 +332,12 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
 </template>
 
 <style scoped>
+@media (width >= 768px) {
+  .table-filter-feedback {
+    height: 100%;
+  }
+}
+
 @media (width < 768px) {
   .first-table-action {
     min-block-size: var(--list-row-height);

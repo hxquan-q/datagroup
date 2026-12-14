@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { ArrowLeft, Check, ChevronRight, SlidersHorizontal } from "@lucide/vue";
-import { computed, nextTick, ref, useId, watch } from "vue";
+import {
+  Brain,
+  Check,
+  ChevronDown,
+  Database,
+  LoaderCircle,
+  RefreshCw,
+  SlidersHorizontal,
+} from "@lucide/vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantCapabilities, AssistantReasoningEffort } from "~/api/assistantChat";
 import { Button } from "~/components/ui/button";
@@ -22,6 +30,7 @@ const props = defineProps<{
   loadingServices: boolean;
   failedServices: boolean;
   failedCapabilities: boolean;
+  reloading: boolean;
   disabled: boolean;
 }>();
 const modelId = defineModel<string>("modelId");
@@ -29,15 +38,29 @@ const serviceId = defineModel<string>("serviceId");
 const reasoningEffort = defineModel<AssistantReasoningEffort>("reasoningEffort");
 const emit = defineEmits<{ reload: [] }>();
 const { t } = useI18n();
-const titleId = useId();
-const open = ref(false);
+
 type Field = "model" | "reasoningEffort" | "service";
 const field = ref<Field>();
-const fieldButtons = ref<HTMLElement>();
+
 const hasError = computed(
   () => props.failedCapabilities || (props.mcpEnabled && props.failedServices),
 );
+const retryText = computed(() => {
+  if (props.reloading) return t("common.loading");
+  const error = t(props.failedCapabilities ? "common.loadFailed" : "assistantChat.serviceFailed");
+  return `${error} · ${t("common.refresh")}`;
+});
+const retry = useTemplateRef<InstanceType<typeof Button>>("retry");
+watch(hasError, async (failed) => {
+  const button = retry.value?.$el;
+  if (failed || document.activeElement !== button) return;
+  const bar: HTMLElement = button.parentElement;
+  await nextTick();
+  if (document.activeElement === document.body)
+    bar.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+});
 const selectedService = computed(() => props.services.find((item) => item.id === serviceId.value));
+const icons = { service: Database, model: SlidersHorizontal, reasoningEffort: Brain };
 const fields = computed(() => {
   const rows: { field: Field; value: string; disabled?: boolean }[] = [];
   if (props.models.length)
@@ -52,20 +75,14 @@ const fields = computed(() => {
       value: effort ? t(`assistantChat.effort.${effort}`) : t("assistantChat.defaultModel"),
     });
   }
-  if (props.mcpEnabled)
-    rows.push({
+  if (props.mcpEnabled && (!props.failedServices || selectedService.value))
+    rows.unshift({
       field: "service",
       value: props.loadingServices
         ? t("common.loading")
-        : props.failedServices
-          ? t("assistantChat.serviceFailed")
-          : (selectedService.value?.name ??
-            t(
-              props.services.length
-                ? "assistantChat.noServiceSelected"
-                : "assistantChat.noServices",
-            )),
-      disabled: props.loadingServices || props.failedServices || !props.services.length,
+        : (selectedService.value?.name ??
+          t(props.services.length ? "assistantChat.chooseService" : "assistantChat.noServices")),
+      disabled: props.loadingServices || !props.services.length,
     });
   return rows;
 });
@@ -92,7 +109,7 @@ const choices = computed<Choice[]>(() => {
     ];
   return [
     { id: "", label: t("assistantChat.noServiceSelected"), selected: !serviceId.value },
-    ...props.services.map((item) => ({
+    ...(props.failedServices ? [] : props.services).map((item) => ({
       id: item.id,
       label: item.name,
       selected: item.id === serviceId.value,
@@ -103,83 +120,82 @@ const choiceValue = (id?: string) => (id ? `id:${id}` : "default");
 const selectedChoice = computed(() =>
   choiceValue(choices.value.find((choice) => choice.selected)?.id),
 );
-watch(open, (value) => {
-  if (!value) field.value = undefined;
-});
 watch(
   () => props.disabled,
-  (value) => {
-    if (value) open.value = false;
+  (disabled) => {
+    if (disabled) field.value = undefined;
   },
 );
-async function back() {
-  const lastField = field.value;
-  field.value = undefined;
-  await nextTick();
-  fieldButtons.value?.querySelector<HTMLElement>(`[data-field="${lastField}"]`)?.focus();
+
+function toggle(option: Field, open: boolean) {
+  if (open) field.value = option;
+  else if (field.value === option) field.value = undefined;
 }
+
 function choose(id: string) {
   if (field.value === "model") modelId.value = id || undefined;
   else if (field.value === "service") serviceId.value = id || undefined;
   else
     reasoningEffort.value = props.effectiveModel?.reasoning_efforts.find((effort) => effort === id);
-  void back();
+  field.value = undefined;
 }
 </script>
 
 <template>
-  <Popover v-if="fields.length || hasError" v-model:open="open">
+  <Button
+    v-if="hasError"
+    ref="retry"
+    type="button"
+    variant="outline"
+    size="sm"
+    class="option-trigger retry-trigger"
+    :disabled="disabled"
+    :aria-disabled="reloading || disabled"
+    :aria-busy="reloading"
+    :aria-label="retryText"
+    :title="retryText"
+    @click="!reloading && emit('reload')"
+  >
+    <LoaderCircle v-if="reloading" class="animate-spin" aria-hidden="true" />
+    <RefreshCw v-else :stroke-width="1.75" aria-hidden="true" />
+    <span class="option-text truncate">{{ retryText }}</span>
+  </Button>
+  <Popover
+    v-for="item in fields"
+    :key="item.field"
+    :open="field === item.field"
+    @update:open="toggle(item.field, $event)"
+  >
     <PopoverTrigger as-child>
       <Button
         type="button"
-        variant="ghost"
+        :variant="item.field === 'service' ? 'outline' : 'ghost'"
         size="sm"
-        class="min-h-9 min-w-0 max-w-full sm:min-h-0"
-        :disabled="disabled"
-        :aria-label="
-          selectedService
-            ? t('assistantChat.requestOptions') +
-              ' · ' +
-              t('assistantChat.selectedService', { name: selectedService.name })
-            : t('assistantChat.requestOptions')
-        "
+        class="option-trigger"
+        :class="{ 'is-selected': item.field === 'service' && selectedService }"
+        :data-field="item.field"
+        :disabled="disabled || item.disabled"
+        :aria-label="t(`assistantChat.${item.field}`) + ' · ' + item.value"
+        :title="t(`assistantChat.${item.field}`) + ' · ' + item.value"
       >
-        <SlidersHorizontal aria-hidden="true" />
-        <span class="truncate">{{
-          selectedService
-            ? t("assistantChat.selectedService", { name: selectedService.name })
-            : effectiveModel?.name || t("assistantChat.requestOptions")
-        }}</span>
+        <component :is="icons[item.field]" :stroke-width="1.75" aria-hidden="true" />
+        <span class="option-text truncate">{{ item.value }}</span>
+        <ChevronDown class="option-chevron" :stroke-width="1.75" aria-hidden="true" />
       </Button>
     </PopoverTrigger>
     <PopoverContent
       side="top"
       align="start"
       :collision-padding="12"
-      class="w-80 max-w-[calc(100vw-1.5rem)] max-h-[var(--reka-popover-content-available-height)] overflow-auto p-3"
-      :aria-labelledby="titleId"
+      class="w-80 max-w-[calc(100vw-1.5rem)] max-h-[var(--reka-popover-content-available-height)] overflow-auto p-2"
+      :aria-label="t(`assistantChat.${item.field}`)"
     >
-      <div class="flex items-center gap-2 px-1 pb-2">
-        <Button
-          v-if="field"
-          type="button"
-          variant="ghost"
-          size="icon"
-          :aria-label="t('assistantChat.backToOptions')"
-          @click="back"
-          ><ArrowLeft
-        /></Button>
-        <h3 :id="titleId" class="text-sm font-semibold">
-          {{ t(field ? `assistantChat.${field}` : "assistantChat.requestOptions") }}
-        </h3>
-      </div>
-      <Command
-        v-if="field"
-        :key="field"
-        :model-value="selectedChoice"
-        :aria-label="t(`assistantChat.${field}`)"
-      >
+      <h3 class="px-2 pt-1 pb-2 text-sm font-semibold">
+        {{ t(`assistantChat.${item.field}`) }}
+      </h3>
+      <Command :model-value="selectedChoice" :aria-label="t(`assistantChat.${item.field}`)">
         <CommandInput
+          v-if="item.field !== 'reasoningEffort'"
           :aria-label="t('assistantChat.filterOptions')"
           :placeholder="t('assistantChat.filterOptions')"
         />
@@ -187,49 +203,61 @@ function choose(id: string) {
           <CommandEmpty>{{ t("assistantChat.noCommandMatches") }}</CommandEmpty>
           <CommandGroup>
             <CommandItem
-              v-for="item in choices"
-              :key="item.id"
-              :value="choiceValue(item.id)"
-              class="min-h-9 min-w-0"
-              @select="choose(item.id)"
+              v-for="choice in choices"
+              :key="choice.id"
+              :value="choiceValue(choice.id)"
+              class="min-h-10 min-w-0 md:min-h-9"
+              @select="choose(choice.id)"
             >
-              <span class="min-w-0 flex-1 truncate" :title="item.label">{{ item.label }}</span>
-              <span v-if="item.detail" class="max-w-[36%] truncate text-xs text-muted-foreground">{{
-                item.detail
-              }}</span>
-              <Check v-if="item.selected" aria-hidden="true" />
+              <span class="min-w-0 flex-1 truncate" :title="choice.label">{{ choice.label }}</span>
+              <span
+                v-if="choice.detail"
+                class="max-w-[36%] truncate text-xs text-muted-foreground"
+                >{{ choice.detail }}</span
+              >
+              <Check v-if="choice.selected" aria-hidden="true" />
             </CommandItem>
           </CommandGroup>
         </CommandList>
       </Command>
-      <div v-else ref="fieldButtons" class="grid gap-1">
-        <Button
-          v-for="item in fields"
-          :key="item.field"
-          :data-field="item.field"
-          type="button"
-          variant="ghost"
-          class="h-auto min-h-10 justify-start rounded-md px-2 text-left"
-          :disabled="item.disabled"
-          @click="field = item.field"
-        >
-          <span class="shrink-0">{{ t(`assistantChat.${item.field}`) }}</span>
-          <span
-            class="ml-auto min-w-0 truncate text-xs text-muted-foreground"
-            :title="item.value"
-            >{{ item.value }}</span><ChevronRight aria-hidden="true" />
-        </Button>
-        <div
-          v-if="hasError"
-          class="flex items-center justify-between gap-2 px-2 text-xs"
-          role="status"
-        >
-          {{ t("common.loadFailed") }}
-          <Button type="button" variant="link" size="sm" @click="emit('reload')">{{
-            t("common.refresh")
-          }}</Button>
-        </div>
-      </div>
     </PopoverContent>
   </Popover>
 </template>
+
+<style scoped>
+.option-trigger {
+  min-width: 0;
+  max-width: 15rem;
+  height: 32px;
+  padding-inline: 10px;
+  flex-shrink: 1;
+}
+.option-trigger.is-selected {
+  border-color: var(--selection-border);
+  background: var(--brand-soft);
+  color: var(--brand-link);
+}
+.option-trigger .option-chevron {
+  width: 14px;
+  height: 14px;
+}
+@container (width < 540px) {
+  .option-trigger:not([data-field="service"]):not(:only-child) {
+    padding-inline: 6px;
+  }
+  .retry-trigger,
+  .option-trigger[data-field="model"],
+  .option-trigger[data-field="reasoningEffort"] {
+    min-width: 40px;
+  }
+  .option-trigger:not([data-field="service"]) .option-text,
+  .option-chevron {
+    display: none;
+  }
+}
+@media (width < 768px) {
+  .option-trigger {
+    min-height: 40px;
+  }
+}
+</style>

@@ -128,25 +128,25 @@ onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
-  <PageSection
-    :title="t('mcpService.tool.catalog.title')"
-    :description="t('mcpService.tool.catalog.draftNotice')"
-  >
+  <PageSection :title="t('mcpService.tool.catalog.title')" class="tool-catalog">
+    <template #actions>
+      <StatusBadge>{{ t("mcpService.tool.catalog.draft") }}</StatusBadge>
+      <StatusBadge>{{ liveStatus }}</StatusBadge>
+    </template>
     <div class="tool-catalog-context">
-      <div class="tool-catalog-meta">
-        <StatusBadge>{{ t("mcpService.tool.catalog.draft") }}</StatusBadge>
-        <StatusBadge>{{ liveStatus }}</StatusBadge>
+      <div class="tool-catalog-help">
+        <p>{{ t("mcpService.tool.catalog.draftNotice") }}</p>
+        <RouterLink class="surface-link" :to="section('scope', t('mcpService.tab.dataScope')).to">
+          {{ t("mcpService.tool.catalog.viewScope") }}
+        </RouterLink>
       </div>
-      <RouterLink class="surface-link" :to="section('scope', t('mcpService.tab.dataScope')).to">
-        {{ t("mcpService.tool.catalog.viewScope") }}
-      </RouterLink>
+      <McpToolDiscoveryGuide
+        v-if="liveVersion !== null"
+        v-model:open="discoveryOpen"
+        :focus-on-return="route.hash === MCP_TOOL_DISCOVERY_ANCHOR"
+        :connection-to="toolGuideConnectionLocation(serviceId, route.query)"
+      />
     </div>
-    <McpToolDiscoveryGuide
-      v-if="liveVersion !== null"
-      v-model:open="discoveryOpen"
-      :focus-on-return="route.hash === MCP_TOOL_DISCOVERY_ANCHOR"
-      :connection-to="toolGuideConnectionLocation(serviceId, route.query)"
-    />
     <SegmentedTabs
       v-model="activeSubTab"
       :tabs="subTabs"
@@ -226,21 +226,34 @@ onBeforeUnmount(() => controller?.abort());
 </template>
 
 <style scoped>
+.tool-catalog > :deep(.page-section-header) {
+  align-items: center;
+  margin-bottom: 4px;
+}
+.tool-catalog > :deep(.page-section-header .page-section-heading) {
+  flex-basis: auto;
+}
+.tool-catalog-help {
+  display: flex;
+  flex: 1 1 25rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.tool-catalog-help p {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 1.5;
+}
 .tool-catalog-context {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  padding-bottom: 12px;
   margin-bottom: 12px;
-  border-bottom: 1px solid var(--stroke-default);
-}
-.tool-catalog-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
 }
 .tool-catalog-tabs {
   width: max-content;

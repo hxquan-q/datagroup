@@ -10,9 +10,10 @@ const props = defineProps<{
   mentionsEnabled: boolean;
   services: { id: string; name: string }[];
 }>();
-const emit = defineEmits<{ mention: [serviceId: string] }>();
+const emit = defineEmits<{ mention: [serviceId: string]; draft: [text: string] }>();
 const { t } = useI18n();
-const { setTextInput } = usePromptInput();
+const { setTextInput, textInput } = usePromptInput();
+watch(textInput, (text) => emit("draft", text), { flush: "sync" });
 const listId = useId();
 const region = ref<HTMLElement>();
 const trigger = ref<{ kind: "/" | "@"; start: number; end: number; query: string }>();

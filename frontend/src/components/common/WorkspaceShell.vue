@@ -10,6 +10,7 @@ withDefaults(
     /** Loading/failed resource stays visible without reserving a non-existent navigation pane. */
     ready?: boolean;
     contentClass?: string;
+    navigationCollapsed?: boolean;
   }>(),
   { ready: true, catalogTitle: undefined, contentClass: undefined },
 );
@@ -40,7 +41,11 @@ defineExpose({ focusHeading });
     data-workspace-shell
   >
     <slot name="header" />
-    <SectionWorkspace v-if="ready" :content-class="contentClass">
+    <SectionWorkspace
+      v-if="ready"
+      :content-class="contentClass"
+      :navigation-collapsed="navigationCollapsed"
+    >
       <template #navigation><slot name="navigation" /></template>
       <slot />
     </SectionWorkspace>

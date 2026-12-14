@@ -26,6 +26,7 @@ interface Options {
   historyChanged: () => void;
   conversationCreated?: (id: string) => void;
   conversationDeleted?: () => void;
+  discardDraft?: (id: string) => void;
   traceEnabled?: boolean;
   modelOptions?: () => { model_id?: string; reasoning_effort?: AssistantReasoningEffort };
   mode: AssistantBehaviorScope;
@@ -108,6 +109,7 @@ export function useAssistantChat(options: Options) {
           type: "warning",
         });
         await deleteAssistantConversation(item.id);
+        options.discardDraft?.(item.id);
         if (current.value === item.id && newChat(!!options.conversationDeleted)) {
           options.conversationDeleted?.();
         }

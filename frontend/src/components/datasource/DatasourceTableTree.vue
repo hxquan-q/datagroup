@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from "vue";
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { useVirtualList } from "@vueuse/core";
 import { ChevronRight, Search } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
@@ -31,6 +31,7 @@ const props = defineProps<{ tables: TableInfoVO[]; active?: string }>();
 const emit = defineEmits<{ select: [tableId: string] }>();
 const { t } = useI18n();
 const uid = useId();
+const mobilePicker = useTemplateRef<HTMLSelectElement>("mobilePicker");
 const keyword = ref("");
 const collapsed = ref(new Set<string>());
 const focusedIndex = ref(-1);
@@ -68,11 +69,18 @@ const matchCount = computed(() =>
   visibleGroups.value.reduce((sum, group) => sum + group.tables.length, 0),
 );
 // Filtering the picker narrows the options, not the table currently open.
-const mobileSelection = computed(() =>
+const visibleSelection = computed(() =>
   visibleGroups.value.some((group) => group.tables.some((table) => table.id === props.active))
     ? (props.active ?? "")
     : "",
 );
+const outsideFilter = computed(() => {
+  if (!searching.value || !props.active || visibleSelection.value) return;
+  return {
+    count: matchCount.value,
+    match: matchCount.value === 1 ? visibleGroups.value[0]?.tables[0] : undefined,
+  };
+});
 
 const rows = computed<TreeRow[]>(() =>
   visibleGroups.value.flatMap((group, groupIndex) => {
@@ -238,9 +246,32 @@ watch(keyword, () => {
 function selectFromMobile(event: Event) {
   const select = event.target as HTMLSelectElement;
   const tableId = select.value;
-  select.value = mobileSelection.value;
+  select.value = visibleSelection.value;
   if (tableId) emit("select", tableId);
 }
+
+function focusPicker() {
+  const tree = containerProps.ref.value;
+  if (tree?.clientHeight) tree.focus();
+  else mobilePicker.value?.focus();
+}
+
+async function clearSearch(focus = true) {
+  keyword.value = "";
+  if (focus) {
+    await nextTick();
+    focusPicker();
+  }
+}
+
+function openMatch() {
+  const match = outsideFilter.value?.match;
+  if (!match) return;
+  focusPicker();
+  emit("select", match.id);
+}
+
+defineExpose({ outsideFilter, clearSearch, openMatch });
 </script>
 
 <template>
@@ -255,7 +286,7 @@ function selectFromMobile(event: Event) {
       >
         <template #prefix><Search :size="15" :stroke-width="1.75" /></template>
       </el-input>
-      <p class="tree-caption">
+      <p class="tree-caption" role="status">
         {{
           searching
             ? t("tableInfo.treeMatches", { count: matchCount })
@@ -326,7 +357,12 @@ function selectFromMobile(event: Event) {
 
     <label class="mobile-tree">
       <span>{{ t("tableInfo.selectTable") }}</span>
-      <select :value="mobileSelection" :disabled="!matchCount" @change="selectFromMobile">
+      <select
+        ref="mobilePicker"
+        :value="visibleSelection"
+        :disabled="!matchCount"
+        @change="selectFromMobile"
+      >
         <option value="" disabled>{{ t("tableInfo.selectTable") }}</option>
         <optgroup v-for="group in visibleGroups" :key="group.schema" :label="group.schema">
           <option v-for="table in group.tables" :key="table.id" :value="table.id">

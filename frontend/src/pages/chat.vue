@@ -7,7 +7,7 @@ import { PanelLeftClose, PanelLeftOpen, Plus, Slash } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
-import { useRoute, useRouter } from "vue-router";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import {
   listAssistantCapabilities,
   listAssistantConversations,
@@ -41,6 +41,7 @@ import type { ChatArtifact } from "~/components/chat/rich/chatArtifact";
 import { useRunningConversation } from "~/composables/useRunningConversation";
 import { useAssistantChat } from "~/composables/useAssistantChat";
 import { useAuthStore } from "~/stores/auth";
+import { useChatDrafts } from "~/stores/chatDrafts";
 import { assistantReportPlainText } from "~/components/assistant/assistantReport";
 import { copyToClipboard } from "~/utils/clipboard";
 
@@ -52,6 +53,7 @@ const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
 const auth = useAuthStore();
+const { drafts } = useChatDrafts();
 const requestedId = computed(() => (typeof route.query.c === "string" ? route.query.c : undefined));
 const search = ref("");
 const keyword = refDebounced(
@@ -74,11 +76,22 @@ const serviceId = ref<string>();
 const requestedService = computed(() =>
   !requestedId.value && typeof route.query.service === "string" ? route.query.service : undefined,
 );
+const draftKey = computed(
+  () => requestedId.value ?? (requestedService.value ? `service:${requestedService.value}` : ""),
+);
+let editingKey: string | undefined;
+const restoredService = ref<string>();
+const serviceToVerify = computed(() => requestedService.value || restoredService.value);
 const activeServiceId = computed({
-  get: () => requestedService.value || serviceId.value,
+  get: () => serviceToVerify.value || serviceId.value,
   set: (id: string | undefined) => {
+    restoredService.value = undefined;
     serviceId.value = id;
-    if (requestedService.value && requestedService.value !== id) void navigate(undefined, true);
+    if (requestedService.value && requestedService.value !== id) {
+      // Keep typed text. An empty linked composer can resume the target service's draft.
+      if (input.value.trim() || drafts.get("")?.serviceId !== id) editingKey = "";
+      void navigate(undefined, true);
+    }
   },
 });
 const modelId = ref<string>();
@@ -125,6 +138,13 @@ const services = useQuery({
   },
   enabled: computed(() => !!auth.user && mcpEnabled.value),
 });
+const retryingOptions = ref<"capabilities" | "services">();
+async function reloadOptions() {
+  if (retryingOptions.value) return;
+  retryingOptions.value = capabilities.isError.value ? "capabilities" : "services";
+  await (retryingOptions.value === "capabilities" ? capabilities : services).refetch();
+  retryingOptions.value = undefined;
+}
 
 const {
   busy,
@@ -161,15 +181,19 @@ const {
   },
   conversationCreated: (id) => {
     if (router.currentRoute.value.path === "/chat" && !requestedId.value) {
+      editingKey = id;
       serviceId.value = activeServiceId.value;
+      restoredService.value = undefined;
       void navigate(id, true);
     }
   },
   conversationDeleted: () => {
     serviceId.value = undefined;
+    restoredService.value = undefined;
     clearPreview();
     void navigate(undefined, true);
   },
+  discardDraft: (id) => drafts.delete(id),
 });
 const switching = computed(() => requestedId.value !== current.value && !busy.value);
 const runningConversation = computed(() =>
@@ -214,10 +238,35 @@ const title = computed(
 );
 const replacedCount = computed(() => (editTarget.value ? laterTurns(editTarget.value) : 0));
 
+function saveDraft() {
+  const key = draftKey.value;
+  if (!auth.user || editingKey !== key || current.value !== requestedId.value) return;
+  if (input.value.trim()) drafts.set(key, { text: input.value, serviceId: activeServiceId.value });
+  else drafts.delete(key);
+}
+
+function restoreDraft(key: string) {
+  editingKey = key;
+  const saved = drafts.get(key);
+  if (!saved) return;
+  drafts.delete(key);
+  input.value = saved.text;
+  restoredService.value = requestedService.value ? undefined : saved.serviceId;
+  composerRevision.value++;
+}
+
+onBeforeRouteLeave(saveDraft);
+// A linked service belongs to the departing URL, even if the next conversation fails to load.
+onBeforeRouteUpdate(saveDraft);
+
 watch(
-  [requestedId, loadAttempt],
-  async ([id], _, onCleanup) => {
-    if (id === current.value) return;
+  [draftKey, loadAttempt],
+  async ([key], _, onCleanup) => {
+    const id = requestedId.value;
+    if (id === current.value && key === editingKey) {
+      drafts.delete(key);
+      return;
+    }
     const controller = new AbortController();
     onCleanup(() => controller.abort());
     historyOpen.value = false;
@@ -229,18 +278,18 @@ watch(
       await until(busy).toBe(false);
       if (controller.signal.aborted) return;
     }
-    serviceId.value = undefined;
     if (id) {
       const ok = await resume(id, controller.signal);
-      if (!controller.signal.aborted) loadFailed.value = !ok;
+      if (controller.signal.aborted) return;
+      loadFailed.value = !ok;
+      if (!ok) return;
     } else newChat(true);
+    serviceId.value = undefined;
+    restoredService.value = undefined;
+    restoreDraft(key);
   },
   { immediate: true },
 );
-
-watch(mcpEnabled, (enabled) => {
-  if (!enabled) serviceId.value = undefined;
-});
 
 watch(models, (items) => {
   if (modelId.value && !items.some(({ id }) => id === modelId.value)) modelId.value = undefined;
@@ -258,15 +307,18 @@ watch(efforts, () => {
     reasoningEffort.value = undefined;
 });
 
-watch(services.data, (items) => {
-  if (items && !items.some(({ id }) => id === serviceId.value)) serviceId.value = undefined;
+watch([mcpEnabled, services.data], ([enabled, items]) => {
+  if (serviceId.value && (!enabled || (items && !items.some(({ id }) => id === serviceId.value)))) {
+    restoredService.value = serviceId.value;
+    serviceId.value = undefined;
+  }
 });
 
 const linkAttempt = ref(0);
 const checkingService = ref(false);
 const verifiedService = ref<string>();
 watch(
-  [requestedService, linkAttempt, () => auth.user?.id],
+  [serviceToVerify, linkAttempt, () => auth.user?.id],
   async ([id, , user], _, onCleanup) => {
     verifiedService.value = undefined;
     checkingService.value = !!id;
@@ -289,10 +341,10 @@ watch(
 );
 const serviceBlocked = computed(
   () =>
-    !!requestedService.value &&
-    (verifiedService.value !== requestedService.value ||
+    !!serviceToVerify.value &&
+    (verifiedService.value !== serviceToVerify.value ||
       !mcpEnabled.value ||
-      !services.data.value?.some((item) => item.id === requestedService.value)),
+      !services.data.value?.some((item) => item.id === serviceToVerify.value)),
 );
 
 function continueWithoutService() {
@@ -307,11 +359,11 @@ function navigate(id?: string, replace = false) {
 function startNew() {
   clearPreview();
   if (compactHistory.value && historyOpen.value) void closeHistory();
-  if (requestedId.value) void navigate();
+  if (requestedId.value || requestedService.value) void navigate();
   else {
     newChat(true);
+    restoredService.value = undefined;
     serviceId.value = undefined;
-    if (requestedService.value) void navigate();
   }
 }
 
@@ -567,7 +619,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           @feedback="feedback"
           @preview="openPreview"
         />
-        <div class="composer-region">
+        <div class="composer-region" :class="{ 'welcome-composer': welcome }">
           <div class="chat-composer">
             <div
               v-if="runningConversation && followFailed"
@@ -595,6 +647,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
                   :mentions-enabled="mcpEnabled"
                   :services="services.data.value ?? []"
                   @mention="activeServiceId = $event"
+                  @draft="input = $event"
                 />
               </template>
               <template #tools>
@@ -608,18 +661,20 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
                     :mcp-enabled="mcpEnabled"
                     :services="services.data.value ?? []"
                     :loading-services="services.isPending.value"
-                    :failed-services="services.isError.value"
-                    :failed-capabilities="capabilities.isError.value"
-                    :disabled="busy || loading || switching"
-                    @reload="
-                      capabilities.isError.value ? capabilities.refetch() : services.refetch()
+                    :failed-services="services.isError.value || retryingOptions === 'services'"
+                    :failed-capabilities="
+                      capabilities.isError.value || retryingOptions === 'capabilities'
                     "
+                    :reloading="!!retryingOptions"
+                    :disabled="busy || loading || switching"
+                    @reload="reloadOptions"
                   />
                   <Button
                     v-if="commandsEnabled"
                     type="button"
                     variant="ghost"
                     size="icon"
+                    class="max-md:size-10"
                     :disabled="busy || loading || switching"
                     :aria-label="t('assistantChat.commandMenu')"
                     :title="t('assistantChat.commandMenu')"
@@ -697,6 +752,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
   min-width: 0;
 }
 .chat-composer {
+  container-type: inline-size;
   width: var(--chat-content-width);
   margin-inline: auto;
   padding-block: 8px max(20px, env(safe-area-inset-bottom));
@@ -724,15 +780,14 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
   color: var(--ink-muted);
 }
 .chat-composer :deep([data-slot="input-group-addon"][data-align="block-end"]) {
-  padding: 8px 14px 14px;
+  padding: 8px 12px 12px;
 }
-@media (height < 640px) {
-  .chat-composer :deep([data-slot="input-group"] textarea) {
-    min-height: 48px;
-    max-height: 25dvh;
+@media (width > 960px) {
+  .chat-main {
+    --chat-content-width: min(clamp(48rem, 50vw, 56rem), 100% - 2 * var(--workspace-gutter));
   }
-  .chat-composer :deep([data-slot="input-group-addon"][data-align="block-end"]) {
-    padding-block: 4px 8px;
+  .welcome-composer {
+    margin-block-end: auto;
   }
 }
 

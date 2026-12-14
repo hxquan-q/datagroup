@@ -553,6 +553,8 @@ export default {
   },
 
   subjectWorkspace: {
+    collapseNav: "Collapse subject navigation",
+    expandNav: "Expand subject navigation",
     noMatches: "No matching objects",
     tabs: {
       overview: "Overview",
@@ -896,16 +898,14 @@ export default {
   assistantChat: {
     resultMetricRevision: "Metric revision {revision}",
     resultServiceVersion: "Service release v{version}",
-    requestOptions: "Request options",
-    backToOptions: "Back to request options",
     filterOptions: "Filter options",
     serviceSuggestion: "Compare first pass yield by line for the last seven days.",
     askWithService: "Ask about this service",
     checkingService: "Checking service availability…",
     requestedServiceUnavailable: "This service is unavailable for questions.",
     continueWithoutService: "Continue without this service",
-    selectedService: "Service: {name}",
     noServiceSelected: "No service selected",
+    chooseService: "Select data service",
     tryQuestion: "Try a question",
     greeting: "Hello, {name}",
     browseMetrics: "Find metrics",
@@ -1032,7 +1032,8 @@ export default {
     platformSuggestion2: "Add descriptions and aliases to a table's columns",
     platformSuggestion3: "Create a business term in a subject",
     welcome: "What would you like to explore?",
-    welcomeDetail: "Ask about metrics and business terms, or choose an MCP service to query data.",
+    welcomeDetail: "Ask about metrics and terms, or select a data service to query business data.",
+    welcomeWithService: "Query this service’s data or ask about metrics and business terms.",
     search: "Search history",
     noMatches: "No matching conversations.",
     today: "Today",
@@ -1595,7 +1596,10 @@ export default {
 
     // Tree and table workbench
     treeLabel: "Table directory",
-    treeSearchPlaceholder: "Search table or schema.table",
+    treeSearchPlaceholder: "Search table names, descriptions or aliases",
+    outsideFilter: "The current table is outside the search results",
+    singleMatch: "One matching table found",
+    openMatch: "Open matching table",
     treeSummary: "Tables {tables} · Schemas {schemas}",
     treeMatches: "{count} matching tables",
     noMatch: "No matches",
@@ -2391,7 +2395,7 @@ export default {
         title: "Tool directory",
         draft: "Draft configuration",
         draftNotice:
-          "This directory shows the service’s draft tools, not what an external client can call. Tools can span the service’s configured data scopes.",
+          "These are draft tools. Clients use the active release. A tool can cover multiple data scopes.",
         viewScope: "View configured scopes",
         liveVersion: "Active release v{version}",
         notPublished: "No release yet",

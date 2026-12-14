@@ -95,7 +95,13 @@ const missingLabels = computed(() => {
           <div v-for="item in dimensions" :key="item.name" class="dimension-row">
             <dt>{{ item.name }}</dt>
             <dd>
-              <code v-if="item.field">{{ item.field }}</code>
+              <span v-if="item.field" class="inline-flex max-w-full items-center gap-1">
+                <code>{{ item.field }}</code>
+                <CopyButton
+                  :text="item.field"
+                  :label="t('common.copyNamed', { name: item.field })"
+                />
+              </span>
               <span v-else>{{ t("subjectWorkspace.metrics.unmappedDimension") }}</span>
               <p v-if="item.description">{{ item.description }}</p>
             </dd>
@@ -134,6 +140,7 @@ const missingLabels = computed(() => {
 <style scoped>
 .metric-definition-body {
   display: grid;
+  container-type: inline-size;
   min-width: 0;
   gap: 16px;
   padding: 12px;
@@ -201,8 +208,14 @@ const missingLabels = computed(() => {
 
 .definition-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px 24px;
+}
+
+@container (width >= 34rem) {
+  .definition-columns:has(.dimension-list):has(.chip-row) {
+    grid-template-columns: minmax(0, 2fr) minmax(11rem, 1fr);
+  }
 }
 
 .chip-row {

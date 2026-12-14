@@ -541,6 +541,8 @@ export default {
   },
 
   subjectWorkspace: {
+    collapseNav: "收起主题导航",
+    expandNav: "展开主题导航",
     noMatches: "没有匹配的对象",
     tabs: {
       overview: "概览",
@@ -875,16 +877,14 @@ export default {
   assistantChat: {
     resultMetricRevision: "指标修订 {revision}",
     resultServiceVersion: "服务发布版本 v{version}",
-    requestOptions: "提问设置",
-    backToOptions: "返回提问设置",
     filterOptions: "筛选选项",
     serviceSuggestion: "按产线对比过去 7 天的一次通过率。",
     askWithService: "用此服务问数",
     checkingService: "正在确认服务是否可用于问数…",
     requestedServiceUnavailable: "当前无法使用此服务问数。",
     continueWithoutService: "不使用此服务，继续问数",
-    selectedService: "服务：{name}",
     noServiceSelected: "未选择服务",
+    chooseService: "选择数据服务",
     tryQuestion: "从示例开始",
     greeting: "你好，{name}",
     browseMetrics: "查找指标",
@@ -1009,7 +1009,8 @@ export default {
     platformSuggestion2: "给一张表的字段补充说明和别名",
     platformSuggestion3: "在一个主题里新建业务术语",
     welcome: "今天想探索什么？",
-    welcomeDetail: "了解指标口径和业务术语，或选择 MCP 服务查询数据。",
+    welcomeDetail: "可直接问指标和术语，查业务数据请先选服务。",
+    welcomeWithService: "可以查询当前服务的业务数据，也可以了解指标和术语。",
     search: "搜索会话标题",
     noMatches: "没有匹配的会话。",
     today: "今天",
@@ -1537,7 +1538,10 @@ export default {
 
     // 左树右表
     treeLabel: "表目录",
-    treeSearchPlaceholder: "搜索表名或 Schema.表名",
+    treeSearchPlaceholder: "搜索表名、说明或别名",
+    outsideFilter: "当前表不在筛选结果中",
+    singleMatch: "找到一张匹配表",
+    openMatch: "打开匹配表",
     treeSummary: "{tables} 张表 · {schemas} 个 Schema",
     treeMatches: "匹配 {count} 张表",
     noMatch: "没有匹配的结果",
@@ -2284,8 +2288,7 @@ export default {
       catalog: {
         title: "工具目录",
         draft: "草稿配置",
-        draftNotice:
-          "这里展示服务草稿中的工具，不代表外部客户端当前可调用的工具。一个工具可覆盖服务配置的多个数据范围。",
+        draftNotice: "这里展示草稿，客户端使用线上版本。一个工具可覆盖多个数据范围。",
         viewScope: "查看已配置范围",
         liveVersion: "线上版本 v{version}",
         notPublished: "尚未发布",

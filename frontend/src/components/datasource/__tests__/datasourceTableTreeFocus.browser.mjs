@@ -118,6 +118,82 @@ test("keyboard starts at the first matching schema when the selected table is fi
   assert.deepEqual(columnReads, ["east", "west"]);
 });
 
+test("clearing a 601-table filter restores the virtualized selection and the mounted field panel", async (t) => {
+  const seededTables = Array.from({ length: 601 }, (_, index) => ({
+    id: String(index),
+    schema: "plant",
+    name: `asset_${String(index).padStart(3, "0")}`,
+    description: index < 2 ? "报修" : "",
+  }));
+  const { page, columnReads } = await workbench(t, { active: "599", seededTables });
+  const originalUrl = page.url();
+  const panel = page.getByRole("region", { name: "plant.asset_599" });
+  const fieldFilter = panel.getByPlaceholder(en.column.searchPlaceholder);
+  await fieldFilter.fill("599");
+  const originalPanel = await panel.elementHandle();
+  const directory = page.getByRole("navigation", { name: en.tableInfo.treeLabel });
+  const search = directory.getByRole("textbox");
+  const clear = page.getByRole("button", { name: en.common.clearSearch, exact: true });
+  const openMatch = page.getByRole("button", { name: en.tableInfo.openMatch, exact: true });
+  await search.fill("   ");
+  assert.equal(await panel.isVisible(), true);
+  assert.equal(await clear.isVisible(), false);
+
+  for (const keyword of ["报修", "missing-table"]) {
+    await search.fill(keyword);
+    await page.getByRole("heading", { name: en.tableInfo.outsideFilter }).waitFor();
+    assert.equal(await panel.isVisible(), false);
+    for (const name of [en.common.edit, en.tableInfo.syncColumns, en.common.remove]) {
+      assert.equal(await page.getByRole("button", { name, exact: true }).isVisible(), false);
+    }
+    assert.equal(await openMatch.isVisible(), false);
+    assert.equal(page.url(), originalUrl);
+    assert.deepEqual(columnReads, ["599"]);
+    if (keyword === "报修") {
+      await search.press("Tab");
+      await directory.getByRole("tree").press("Tab");
+    } else {
+      await search.press("Tab");
+    }
+    assert.equal(await clear.evaluate((node) => node === document.activeElement), true);
+    await page.keyboard.press("Enter");
+    await panel.waitFor();
+    assert.equal(await panel.evaluate((node, original) => node === original, originalPanel), true);
+    assert.equal(await fieldFilter.inputValue(), "599");
+    assert.equal(await search.inputValue(), "");
+    const tree = directory.getByRole("tree");
+    const selected = tree.getByRole("treeitem", { selected: true });
+    await selected.waitFor();
+    assert.equal(await tree.evaluate((node) => node === document.activeElement), true);
+    assert.deepEqual(await activeRow(tree), { title: "asset_599", selected: "true" });
+    assert.equal(
+      await selected.evaluate((node) => {
+        const viewport = node.closest('[role="tree"]').getBoundingClientRect();
+        const row = node.getBoundingClientRect();
+        return row.top >= viewport.top && row.bottom <= viewport.bottom;
+      }),
+      true,
+    );
+    assert.equal(page.url(), originalUrl);
+    assert.deepEqual(columnReads, ["599"]);
+  }
+});
+
+test("the explicit keyboard action opens only the unique match", async (t) => {
+  const { page, columnReads } = await workbench(t);
+  const tree = await enterFilteredTree(page, "West branch");
+  await tree.press("Tab");
+  const openMatch = page.getByRole("button", { name: en.tableInfo.openMatch, exact: true });
+  assert.equal(await openMatch.evaluate((node) => node === document.activeElement), true);
+  assert.deepEqual(columnReads, ["east"]);
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "west_reference", exact: true }).waitFor();
+  assert.equal(await tree.evaluate((node) => node === document.activeElement), true);
+  assert.equal((await activeRow(tree)).selected, "true");
+  assert.equal(new URL(page.url()).searchParams.get("table"), "west");
+  assert.deepEqual(columnReads, ["east", "west"]);
+});
+
 test("390px table selection resets the previous field filter and keeps actions tied to the new table", async (t) => {
   const { page, columnReads } = await workbench(t, { mobile: true, active: "west" });
   const filter = page.getByPlaceholder(en.column.searchPlaceholder);

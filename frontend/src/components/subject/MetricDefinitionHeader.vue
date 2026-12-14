@@ -98,13 +98,19 @@ async function removeMetric() {
 
 <template>
   <div class="definition-head">
-    <div class="min-w-0">
+    <div class="definition-summary">
       <div class="definition-title">
         <h2 id="metric-definition-title" :title="metric.name">{{ metric.name }}</h2>
         <StatusBadge>{{ t(`subjectWorkspace.metrics.kinds.${kind}`) }}</StatusBadge>
       </div>
       <p class="definition-meta">
-        <code>{{ metric.code }}</code>
+        <span class="inline-flex min-w-0 items-center gap-1">
+          <code>{{ metric.code }}</code>
+          <CopyButton
+            :text="metric.code"
+            :label="t('common.copyNamed', { name: t('metric.code') })"
+          />
+        </span>
         <span v-for="item in meta" :key="item">{{ item }}</span>
       </p>
     </div>
@@ -118,6 +124,7 @@ async function removeMetric() {
             type="button"
             variant="ghost"
             size="icon"
+            :title="t('subjectWorkspace.metrics.moreActions')"
             :aria-label="t('subjectWorkspace.metrics.moreActions')"
           >
             <Ellipsis :size="16" :stroke-width="1.75" aria-hidden="true" />
@@ -165,7 +172,11 @@ async function removeMetric() {
   gap: 12px;
 }
 
-/* The title line and the actions share one 32px line, like the other section headers. */
+.definition-summary {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
 .definition-title {
   display: flex;
   min-width: 0;
@@ -188,14 +199,15 @@ async function removeMetric() {
 .definition-meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 12px;
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
 }
 
 .definition-meta code {
-  overflow-wrap: anywhere;
   font-family: var(--font-mono);
 }
 

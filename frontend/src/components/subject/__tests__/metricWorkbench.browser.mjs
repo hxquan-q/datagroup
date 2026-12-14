@@ -453,6 +453,48 @@ test("unconfigured metric fields expand on demand and stay scoped to the selecti
   await detail.getByText("mfg.units", { exact: true }).waitFor();
 });
 
+test("metric identifiers and mapped fields copy the exact displayed values", async (t) => {
+  const { page, locale } = await fixture(t, { width: 1366, height: 768 });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  for (const [label, text] of [
+    [locale.metric.code, first.code],
+    ["mfg.line.code", "mfg.line.code"],
+  ]) {
+    const button = page.getByRole("button", {
+      name: locale.common.copyNamed.replace("{name}", label),
+      exact: true,
+    });
+    await button.press("Enter");
+    await button.and(page.locator('[data-copied="true"]')).waitFor();
+    await page.waitForFunction(
+      async (value) => (await navigator.clipboard.readText()) === value,
+      text,
+    );
+  }
+});
+
+test("toggling subject navigation preserves an explicit metric across the compact breakpoint", async (t) => {
+  const { page, locale, writes } = await fixture(t, { width: 960, height: 768 });
+  await page.getByRole("button", { name: /Rework rate/ }).click();
+  const heading = page.getByRole("heading", { name: second.name });
+  await heading.waitFor();
+  const url = page.url();
+  const navigation = page.locator("#subject-navigation");
+  const toggle = page.getByRole("button", { name: locale.subjectWorkspace.collapseNav });
+  await toggle.press("Enter");
+  await navigation.waitFor({ state: "hidden" });
+  await page.locator(".master-detail:not(.master-detail--compact)").waitFor();
+  const expand = page.getByRole("button", { name: locale.subjectWorkspace.expandNav });
+  assert.ok(await expand.evaluate((button) => document.activeElement === button));
+  await heading.waitFor();
+  await expand.press("Space");
+  await navigation.waitFor();
+  await page.locator(".master-detail--compact").waitFor();
+  await heading.waitFor();
+  assert.equal(page.url(), url);
+  assert.deepEqual(writes, []);
+});
+
 test("landscape keeps a full catalog row reachable above the footer", async (t) => {
   const { page, locale } = await fixture(t, { width: 844, height: 390, count: 35 });
   const list = page.getByRole("region", {

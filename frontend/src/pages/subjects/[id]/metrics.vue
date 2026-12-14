@@ -177,6 +177,7 @@ async function onDeleted(metricId: string) {
   <TabsRoot as-child :model-value="view" @update:model-value="changeView">
     <MasterDetailWorkspace
       ref="workspace"
+      class="metric-workspace"
       :list-label="t('subjectWorkspace.metrics.listLabel')"
       :detail-label="t('subjectWorkspace.metrics.detailLabel')"
       :detail-open="Boolean(explicitId)"
@@ -317,6 +318,10 @@ async function onDeleted(metricId: string) {
 </template>
 
 <style scoped>
+.metric-workspace {
+  --object-list-track: clamp(14rem, 30%, 20rem);
+}
+
 .metric-detail-header {
   display: grid;
   min-width: 0;

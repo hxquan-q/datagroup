@@ -7,6 +7,12 @@ import { Button } from "~/components/ui/button";
 const props = defineProps<{ name?: string; hasServices: boolean; serviceSelected: boolean }>();
 const emit = defineEmits<{ select: [prompt: string] }>();
 const { t } = useI18n();
+const description = computed(() => {
+  if (props.serviceSelected) return t("assistantChat.welcomeWithService");
+  return t(
+    props.hasServices ? "assistantChat.welcomeDetail" : "assistantChat.welcomeDetailWithoutMcp",
+  );
+});
 
 const starters = computed(() => [
   { icon: Calculator, title: "commands.metric.name", prompt: "suggestion1" },
@@ -27,13 +33,7 @@ const starters = computed(() => [
           </p>
           <h2 class="text-page leading-tight font-semibold">{{ t("assistantChat.welcome") }}</h2>
           <p class="text-body leading-relaxed text-balance text-text-secondary">
-            {{
-              t(
-                hasServices
-                  ? "assistantChat.welcomeDetail"
-                  : "assistantChat.welcomeDetailWithoutMcp",
-              )
-            }}
+            {{ description }}
           </p>
         </div>
         <svg class="data-orbit" viewBox="0 0 260 160" fill="none" aria-hidden="true">
@@ -180,6 +180,16 @@ const starters = computed(() => [
   .starter-question {
     gap: 4px;
     padding: 12px 14px;
+  }
+}
+
+@media (width > 960px) {
+  .welcome-scroll {
+    flex: 0 1 auto;
+    margin-block-start: auto;
+  }
+  .welcome-content {
+    padding-block-end: 16px;
   }
 }
 </style>

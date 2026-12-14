@@ -32,12 +32,12 @@ const discoveryRequest = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/
     class="discovery-guide"
   >
     <div class="discovery-head">
-      <div class="min-w-0">
+      <div class="discovery-intro">
         <h3 :id="titleId" class="discovery-title">{{ t("mcpService.tool.discovery.title") }}</h3>
         <p class="discovery-note">{{ t("mcpService.tool.discovery.description") }}</p>
       </div>
       <CollapsibleTrigger as-child>
-        <Button :id="toggleId" variant="outline" size="sm" class="discovery-toggle">
+        <Button :id="toggleId" type="button" variant="outline" size="sm" class="discovery-toggle">
           {{ t(open ? "mcpService.tool.discovery.hide" : "mcpService.tool.discovery.show") }}
           <ChevronDown
             :size="15"
@@ -80,10 +80,13 @@ const discoveryRequest = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/
 
 <style scoped>
 .discovery-guide {
+  flex-basis: 100%;
   min-width: 0;
-  padding: 12px 0;
-  margin-bottom: 12px;
+  padding-block: 8px 12px;
   border-bottom: 1px solid var(--stroke-default);
+}
+.discovery-intro {
+  min-width: 0;
 }
 .discovery-head,
 .discovery-code-head {
@@ -134,6 +137,16 @@ const discoveryRequest = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/
   background: transparent;
   color: var(--ink-primary);
   font: inherit;
+}
+@media (width >= 768px) {
+  .discovery-guide[data-state="closed"] {
+    flex-basis: auto;
+    padding: 0;
+    border: 0;
+  }
+  .discovery-guide[data-state="closed"] .discovery-intro {
+    display: none;
+  }
 }
 @media (width < 768px) {
   .discovery-toggle,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CircleAlert, PackageOpen, SearchX } from "@lucide/vue";
+import { CircleAlert, PackageOpen, SearchX, Table2 } from "@lucide/vue";
 import {
   Empty,
   EmptyContent,
@@ -10,12 +10,12 @@ import {
 } from "~/components/ui/empty";
 
 defineProps<{
-  kind: "empty" | "filtered" | "error";
+  kind: "empty" | "filtered" | "match" | "error";
   title: string;
   description: string;
   announce?: boolean;
 }>();
-const icons = { empty: PackageOpen, filtered: SearchX, error: CircleAlert };
+const icons = { empty: PackageOpen, filtered: SearchX, match: Table2, error: CircleAlert };
 </script>
 
 <template>

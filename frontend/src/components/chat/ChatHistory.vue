@@ -23,10 +23,22 @@ const emit = defineEmits<{
   reload: [event: MouseEvent];
   close: [];
 }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const searchInput = useTemplateRef<InstanceType<typeof Input>>("searchInput");
 
 defineExpose({ focusSearch: () => searchInput.value?.$el.focus() });
+
+const shortDateTime = computed(
+  () =>
+    new Intl.DateTimeFormat(locale.value, {
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }),
+);
 
 const groups = computed(() => {
   const today = new Date();
@@ -34,16 +46,36 @@ const groups = computed(() => {
   const cutoff = (days: number) => new Date(today).setDate(today.getDate() - days);
   const yesterday = cutoff(1);
   const week = cutoff(6);
+  const counts = new Map<string, number>();
+  const rows = props.items.map((item) => {
+    const title = item.title?.trim() ? item.title : t("assistantChat.untitled");
+    // The docked row fits about 12 full-width characters beside the action buttons.
+    let prefix = "";
+    let width = 0;
+    for (const char of title.trim().replace(/\s+/g, " ").toLowerCase()) {
+      prefix += char;
+      width += char <= "~" ? 1 : 2;
+      if (width >= 24) break;
+    }
+    counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
+    return { item, title, prefix, updated: "", suffix: "" };
+  });
   const buckets = [
-    { key: "today", items: [] as AssistantConversation[] },
-    { key: "yesterday", items: [] as AssistantConversation[] },
-    { key: "lastWeek", items: [] as AssistantConversation[] },
-    { key: "older", items: [] as AssistantConversation[] },
+    { key: "today", items: [] as typeof rows },
+    { key: "yesterday", items: [] as typeof rows },
+    { key: "lastWeek", items: [] as typeof rows },
+    { key: "older", items: [] as typeof rows },
   ] as const;
-  for (const item of props.items) {
-    const time = Date.parse(item.updated_at);
+  for (const row of rows) {
+    const time = Date.parse(row.item.updated_at);
+    if ((counts.get(row.prefix) ?? 0) > 1) {
+      if (Number.isFinite(time)) row.updated = shortDateTime.value.format(time);
+      if (row.title.length > row.prefix.length) {
+        row.suffix = Array.from(row.title).slice(-6).join("");
+      }
+    }
     const index = time >= today.getTime() ? 0 : time >= yesterday ? 1 : time >= week ? 2 : 3;
-    buckets[index].items.push(item);
+    buckets[index].items.push(row);
   }
   return buckets.filter(({ items }) => items.length);
 });
@@ -118,7 +150,7 @@ const groups = computed(() => {
         </h3>
         <ul class="space-y-0.5">
           <li
-            v-for="item in group.items"
+            v-for="{ item, title, updated, suffix } in group.items"
             :key="item.id"
             class="history-item relative flex min-w-0 items-center rounded-[var(--radius-control)]"
             :class="{ 'is-current': activeId === item.id }"
@@ -127,11 +159,22 @@ const groups = computed(() => {
               type="button"
               class="history-title min-h-11 min-w-0 flex-1 truncate rounded-control px-2 py-1.5 text-left text-body md:min-h-9"
               :disabled="busy"
-              :title="item.title || t('assistantChat.untitled')"
+              :title="title"
               :aria-current="activeId === item.id ? 'true' : undefined"
               @click="emit('select', item.id)"
             >
-              {{ item.title || t("assistantChat.untitled") }}
+              <span v-if="suffix" class="flex min-w-0">
+                <span class="truncate">{{ title.slice(0, -suffix.length) }}</span>
+                <span class="shrink-0">{{ suffix }}</span>
+              </span>
+              <template v-else>{{ title }}</template>
+              <time
+                v-if="updated"
+                :datetime="item.updated_at"
+                class="block text-xs font-normal text-[var(--ink-secondary)] tabular-nums"
+              >
+                <span class="sr-only">{{ t("common.updatedAt") }} </span>{{ updated }}
+              </time>
             </button>
             <div class="history-actions flex shrink-0 pr-1">
               <button
