@@ -140,8 +140,18 @@ body {
   --ep-button-hover-border-color: var(--brand-hover);
 }
 
-.ep-button.is-link:not(.is-disabled),
-.el-button.is-link:not(.is-disabled) {
+/* Plain primary buttons sit on the soft brand fill, which only the link blue contrasts with in dark mode. */
+.ep-button--primary.is-plain:not(.is-disabled) {
+  --ep-button-text-color: var(--brand-link);
+}
+
+.ep-button--danger.is-link:not(.is-disabled) {
+  --ep-button-hover-link-text-color: var(--ep-color-danger);
+  --ep-button-active-color: var(--ep-color-danger);
+}
+
+.ep-button.is-link:not(.is-disabled, .ep-button--danger),
+.el-button.is-link:not(.is-disabled, .el-button--danger) {
   --ep-button-text-color: var(--brand-link);
   --ep-button-hover-link-text-color: var(--brand-link);
   --ep-button-active-color: var(--brand-link);
@@ -495,8 +505,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   .sectioned-workspace {
     --workspace-block-space: 12px;
   }
-  .sectioned-workspace .detail-shell h1,
-  .sectioned-workspace .detail-shell-description {
+  .sectioned-workspace .detail-shell h1 {
     display: -webkit-box;
     overflow: clip;
     -webkit-box-orient: vertical;
@@ -511,7 +520,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   .sectioned-workspace .detail-shell-main {
     gap: 6px;
   }
-  .sectioned-workspace .detail-shell-description {
+  .sectioned-workspace .detail-shell .detail-shell-description-text.is-clamped {
     -webkit-line-clamp: 1;
   }
 }

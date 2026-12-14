@@ -459,7 +459,7 @@ async function remove(row: TableRelationVO) {
         </ul>
         <el-table v-else :data="relations" row-key="id" class="console-list-table w-full">
           <!-- @vue-generic {TableRelationVO} -->
-          <el-table-column :label="t('relation.factTable')" min-width="158">
+          <el-table-column :label="t('relation.factTable')" min-width="200">
             <template #default="{ row }">
               <ListIdentityCell
                 :label="row.fact_table_name || row.fact_table_id"
@@ -468,7 +468,7 @@ async function remove(row: TableRelationVO) {
               />
             </template>
           </el-table-column>
-          <el-table-column :label="t('relation.dimensionTable')" min-width="158">
+          <el-table-column :label="t('relation.dimensionTable')" min-width="180">
             <template #default="{ row }">
               <ListIdentityCell
                 :label="row.dimension_table_name || row.dimension_table_id"
@@ -477,12 +477,12 @@ async function remove(row: TableRelationVO) {
               />
             </template>
           </el-table-column>
-          <el-table-column :label="t('relation.cardinality')" min-width="130" align="center">
+          <el-table-column :label="t('relation.cardinality')" width="116" align="center">
             <template #default="{ row }"
               ><StatusBadge>{{ cardinalityLabel(row.cardinality) }}</StatusBadge></template
             >
           </el-table-column>
-          <el-table-column v-if="width >= 820" :label="t('relation.owner')" min-width="115">
+          <el-table-column v-if="width >= 820" :label="t('relation.owner')" width="96">
             <template #default="{ row }"><ListCellText :value="row.owner || null" /></template>
           </el-table-column>
           <el-table-column
@@ -493,7 +493,7 @@ async function remove(row: TableRelationVO) {
           >
             <template #default="{ row }">{{ row.revision ? "v" + row.revision : "—" }}</template>
           </el-table-column>
-          <el-table-column v-if="width >= 880" :label="t('common.updatedAt')" width="150">
+          <el-table-column v-if="width >= 1100" :label="t('common.updatedAt')" width="150">
             <template #default="{ row }"
               ><ListCellText :value="row.updated_at ? formatDateTime(row.updated_at) : null"
             /></template>
@@ -672,6 +672,11 @@ async function remove(row: TableRelationVO) {
 }
 .relation-secondary {
   flex-wrap: wrap;
+}
+/* Related table names often share a long prefix, so they wrap to stay distinguishable. */
+.relation-workspace :deep(.identity-label) {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .relation-deep-link {
   border-inline-start: 2px solid var(--brand-primary);

@@ -119,7 +119,7 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
         </template>
       </el-table-column>
       <!-- @vue-generic {TableColumnVO} -->
-      <el-table-column prop="description" :label="t('column.description')" min-width="200">
+      <el-table-column prop="description" :label="t('column.description')" min-width="280">
         <template #default="{ row }">
           <ColumnDescriptionCell
             :description="row.description"
@@ -131,7 +131,7 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
         </template>
       </el-table-column>
       <!-- @vue-generic {TableColumnVO} -->
-      <el-table-column :label="t('column.sections.primaryKey')" width="104">
+      <el-table-column :label="t('column.sections.primaryKey')" width="96">
         <template #default="{ row }">{{
           row.primary_key == null
             ? "—"
@@ -139,7 +139,7 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
         }}</template>
       </el-table-column>
       <!-- @vue-generic {TableColumnVO} -->
-      <el-table-column :label="t('column.sections.uniqueKey')" width="104">
+      <el-table-column :label="t('column.sections.uniqueKey')" width="96">
         <template #default="{ row }">{{
           row.unique_key == null
             ? "—"

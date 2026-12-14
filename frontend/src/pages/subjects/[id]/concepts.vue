@@ -256,7 +256,7 @@ async function remove(kind: "concept" | "relation", id: string) {
         <el-select
           model-value=""
           filterable
-          class="w-48"
+          class="w-48!"
           :placeholder="t('ontology.reviewCandidates')"
           :aria-label="t('ontology.reviewCandidates')"
           :disabled="loading || failed"
@@ -637,7 +637,7 @@ async function remove(kind: "concept" | "relation", id: string) {
 }
 .concept-item[aria-current="true"],
 .concept-link {
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
 }
 .concept-link:hover {
   text-decoration: underline;

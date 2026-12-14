@@ -602,10 +602,6 @@ function openValues(column: TableColumnVO) {
     font-size: var(--font-size-support);
   }
 
-  .column-panel :deep(.ep-table__body tr:nth-child(even)) {
-    --ep-table-tr-bg-color: var(--surface-subtle);
-  }
-
   .column-panel :deep(.ep-switch) {
     height: 24px;
   }

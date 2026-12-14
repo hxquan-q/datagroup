@@ -85,12 +85,18 @@ const { t } = useI18n();
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--brand-link);
+  color: inherit;
   cursor: pointer;
   text-align: start;
 }
 
-.description-trigger:hover {
+.description-trigger > svg {
+  color: var(--ink-secondary);
+}
+
+.description-trigger:hover,
+.description-trigger:hover > svg {
+  color: var(--brand-link);
   text-decoration: underline;
 }
 

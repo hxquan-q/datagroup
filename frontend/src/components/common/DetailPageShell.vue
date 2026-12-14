@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { inject, onBeforeUnmount, watchEffect } from "vue";
+import { inject, nextTick, onBeforeUnmount, ref, useId, watch, watchEffect } from "vue";
+import { useI18n } from "vue-i18n";
+import { useResizeObserver } from "@vueuse/core";
 import { workspaceBreadcrumbs, type WorkspaceBreadcrumb } from "~/composables/workspaceBreadcrumbs";
 
 export type DetailBreadcrumbItem = WorkspaceBreadcrumb;
@@ -18,6 +20,27 @@ watchEffect(() => {
 onBeforeUnmount(() => {
   if (headerBreadcrumbs?.value === props.breadcrumbs) headerBreadcrumbs.value = [];
 });
+
+/** The description starts collapsed; a show more/less toggle appears when the collapsed text overflows. */
+const { t } = useI18n();
+const descriptionId = useId();
+const descriptionText = ref<HTMLElement>();
+const descriptionExpanded = ref(false);
+const descriptionClipped = ref(false);
+function measureDescription() {
+  const el = descriptionText.value;
+  if (el && !descriptionExpanded.value)
+    descriptionClipped.value = el.scrollHeight > el.clientHeight + 1;
+}
+useResizeObserver(descriptionText, measureDescription);
+watch(
+  () => props.description,
+  () => {
+    descriptionExpanded.value = false;
+    void nextTick(measureDescription);
+  },
+  { flush: "post" },
+);
 </script>
 
 <template>
@@ -35,7 +58,26 @@ onBeforeUnmount(() => {
         <slot name="badges" />
       </div>
 
-      <p v-if="description" class="detail-shell-description">{{ description }}</p>
+      <div v-if="description" class="detail-shell-description">
+        <p
+          :id="descriptionId"
+          ref="descriptionText"
+          class="detail-shell-description-text"
+          :class="{ 'is-clamped': !descriptionExpanded }"
+        >
+          {{ description }}
+        </p>
+        <button
+          v-if="descriptionClipped || descriptionExpanded"
+          type="button"
+          class="detail-shell-toggle"
+          :aria-expanded="descriptionExpanded"
+          :aria-controls="descriptionId"
+          @click="descriptionExpanded = !descriptionExpanded"
+        >
+          {{ t(descriptionExpanded ? "common.showLess" : "common.showMore") }}
+        </button>
+      </div>
       <div v-if="$slots.meta" class="detail-shell-meta">
         <slot name="meta" />
       </div>
@@ -109,11 +151,48 @@ onBeforeUnmount(() => {
 }
 
 .detail-shell-description {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.detail-shell-description-text {
+  min-width: 0;
+  flex: 1;
   margin: 0;
   color: var(--ink-secondary);
   font-size: var(--font-size-body);
   line-height: 1.55;
   overflow-wrap: anywhere;
+}
+
+.detail-shell-description-text.is-clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.detail-shell-toggle {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--brand-link);
+  cursor: pointer;
+  font-size: var(--font-size-support);
+  line-height: 18px;
+}
+
+.detail-shell-toggle:hover {
+  text-decoration: underline;
+}
+
+.detail-shell-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .detail-shell-meta {
@@ -151,6 +230,11 @@ onBeforeUnmount(() => {
   .detail-shell-actions {
     width: 100%;
     justify-content: flex-start;
+  }
+
+  .detail-shell-toggle {
+    min-height: 40px;
+    padding: 0 8px;
   }
 }
 </style>
