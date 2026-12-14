@@ -655,6 +655,66 @@ test("concepts use the available desktop height with separate list and detail sc
   check();
 });
 
+test("concept and concept relation links open the named object", async (t) => {
+  const { page, open, capture, check } = await fixture(t, { width: 1366, height: 768 });
+  const concepts = ["Equipment", "Repair", "Line"].map((name) => ({
+    id: "concept-" + name.toLowerCase(),
+    name,
+    code: name.toLowerCase(),
+    table_id: "repairs",
+    definition: (name + " record details.\n").repeat(20),
+    synonyms: [],
+    primary_key_column: "id",
+  }));
+  const relations = Array.from({ length: 12 }, (_, i) => ({
+    id: "link " + i,
+    subject_id: "quality",
+    name: "Line relation " + i,
+    from_concept_id: "concept-line",
+    to_concept_id: "concept-equipment",
+    cardinality: "MANY_TO_ONE",
+    definition: "Synthetic relation between line and equipment.",
+    table_relation_id: "join-" + i,
+  }));
+  await page.route("**/v1/subjects/quality/concepts?**", (r) =>
+    r.fulfill({ json: paged(concepts) }),
+  );
+  await page.route("**/v1/subjects/quality/concept-relations?**", (r) =>
+    r.fulfill({ json: paged(relations) }),
+  );
+  await page.route("**/v1/subjects/quality/relations?**", (r) => r.fulfill({ json: paged() }));
+  await page.route("**/tables/repairs/relation-columns", (r) => r.fulfill({ json: [] }));
+  const catalog = page.locator('[data-master-detail-body="list"]');
+  const detail = page.locator('[data-master-detail-body="detail"]');
+  const heading = (name) => detail.getByRole("heading", { level: 3, name, exact: true });
+  const current = () => catalog.locator('[aria-current="true"]').innerText();
+
+  await open("/subjects/quality/concepts?concept_relation=" + encodeURIComponent("link 11"));
+  await heading("Line").waitFor();
+  assert.match(await current(), /^Line/);
+  const row = detail.locator('[data-concept-relation="link 11"]');
+  assert.equal(await row.getAttribute("aria-current"), "true");
+  assert.equal(await detail.locator('li[aria-current="true"]').count(), 1);
+  await page.waitForFunction(() => {
+    const pane = document.querySelector('[data-master-detail-body="detail"]');
+    const item = pane?.querySelector('[data-concept-relation="link 11"]');
+    if (!pane || !item || pane.scrollTop === 0) return false;
+    const box = item.getBoundingClientRect();
+    const view = pane.getBoundingClientRect();
+    return box.top >= view.top - 1 && box.bottom <= view.bottom + 1;
+  });
+  await capture("concept-relation-link");
+
+  await open("/subjects/quality/concepts?concept=concept-repair");
+  await heading("Repair").waitFor();
+  assert.match(await current(), /^Repair/);
+
+  await open("/subjects/quality/concepts?concept=missing&concept_relation=missing");
+  await heading("Equipment").waitFor();
+  assert.match(await current(), /^Equipment/);
+  check();
+});
+
 test("compact concepts preserve the filter and keyboard focus when returning from detail", async (t) => {
   const { page, open, check } = await fixture(t, { width: 390, height: 844 });
   const concepts = ["Equipment", "Repair"].map((name) => ({

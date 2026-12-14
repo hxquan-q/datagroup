@@ -18,7 +18,7 @@ import {
 } from "~/components/subject/subject-preflight-quality";
 import {
   buildReleaseChecks,
-  subjectIssuePath,
+  subjectIssueLink,
   type ReleaseCheckRow,
   type ReleaseIssueLine,
 } from "~/composables/useServiceRelease";
@@ -128,8 +128,8 @@ const rowBadge = (row: ReleaseCheckRow): { tone: StatusTone; text: string } => {
 const lineText = (line: ReleaseIssueLine) =>
   line.message ?? t(`mcpService.release.codes.${line.code}`, { count: line.count });
 const fixLink = (line: ReleaseIssueLine) => {
-  const path = subjectIssuePath(props.subjectId, line.code, line.resourceId);
-  return path.endsWith("/impact") ? undefined : { path, query: route.query };
+  const { path, query } = subjectIssueLink(props.subjectId, line.code, line.resourceId);
+  return path.endsWith("/impact") ? undefined : { path, query: { ...route.query, ...query } };
 };
 
 const servicePath = (entry: SubjectService) =>

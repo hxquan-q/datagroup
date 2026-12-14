@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { McpServiceDiffVO } from "~/api/mcp-service";
-import { buildDraftChanges, buildReleaseChecks, subjectIssuePath } from "../useServiceRelease";
+import { buildDraftChanges, buildReleaseChecks, subjectIssueLink } from "../useServiceRelease";
 
 const unchanged: McpServiceDiffVO = {
   has_changes: false,
@@ -89,10 +89,12 @@ describe("buildReleaseChecks", () => {
       "Invalid first-pass order",
     ]);
     const line = row?.lines[0];
-    expect(subjectIssuePath(line!.subjectId!, line!.code, line!.resourceId)).toBe(
-      "/subjects/plant%2Fquality/metrics/first%20pass",
-    );
-    expect(subjectIssuePath("plant", "METRIC_TABLE_AMBIGUOUS")).toBe("/subjects/plant/metrics");
+    expect(subjectIssueLink(line!.subjectId!, line!.code, line!.resourceId)).toEqual({
+      path: "/subjects/plant%2Fquality/metrics/first%20pass",
+    });
+    expect(subjectIssueLink("plant", "METRIC_TABLE_AMBIGUOUS")).toEqual({
+      path: "/subjects/plant/metrics",
+    });
   });
 
   it("links each metric-scoped ontology or permission issue to its metric", () => {
@@ -143,13 +145,85 @@ describe("buildReleaseChecks", () => {
       ["ONTOLOGY_DIMENSION_UNMAPPED", "营收：渠道未映射", "m1"],
       ["ONTOLOGY_DIMENSION_UNMAPPED", "成本：产线未映射", "m2"],
     ]);
-    expect(subjectIssuePath("s1", "ONTOLOGY_DIMENSION_UNMAPPED", "m2")).toBe(
-      "/subjects/s1/metrics/m2",
+    expect(subjectIssueLink("s1", "ONTOLOGY_DIMENSION_UNMAPPED", "m2")).toEqual({
+      path: "/subjects/s1/metrics/m2",
+    });
+    expect(subjectIssueLink("s1", "ONTOLOGY_METRIC_FACT_MISMATCH")).toEqual({
+      path: "/subjects/s1/concepts",
+    });
+    expect(subjectIssueLink("s1", "METRIC_PERMISSION_BINDING_INVALID")).toEqual({
+      path: "/subjects/s1/metrics",
+    });
+  });
+
+  it("lists each concept and concept relation issue with its message and links to that object", () => {
+    const rows = buildReleaseChecks({
+      scopeEmpty: false,
+      writeTools: 0,
+      subjects: [
+        {
+          subjectId: "s1",
+          check: {
+            blockers: [
+              {
+                code: "ONTOLOGY_MAPPING_INVALID",
+                message: "概念“设备”映射无效",
+                resource_id: "c1",
+              },
+              {
+                code: "ONTOLOGY_MAPPING_INVALID",
+                message: "概念“工单”映射无效",
+                resource_id: "c2",
+              },
+              { code: "ONTOLOGY_RELATION_INVALID", message: "关系“维修”无效", resource_id: "r1" },
+              {
+                code: "ONTOLOGY_CARDINALITY_CONFLICT",
+                message: "关系“归属”基数应为 N:1",
+                resource_id: "r2",
+              },
+            ],
+            warnings: [
+              {
+                code: "ONTOLOGY_CARDINALITY_UNKNOWN",
+                message: "关系“维修”基数无法推断",
+                resource_id: "r3",
+              },
+              { code: "ONTOLOGY_MAPPING_INVALID", message: "概念映射无效" },
+            ],
+          },
+        },
+      ],
+    });
+    const ontology = rows.find((row) => row.key === "ontology")!;
+    expect(ontology).toMatchObject({ blockers: 4, warnings: 2 });
+    expect(
+      ontology.lines.map((line) => [line.code, line.message, line.resourceId, line.count]),
+    ).toEqual([
+      ["ONTOLOGY_MAPPING_INVALID", "概念“设备”映射无效", "c1", 1],
+      ["ONTOLOGY_MAPPING_INVALID", "概念“工单”映射无效", "c2", 1],
+      ["ONTOLOGY_RELATION_INVALID", "关系“维修”无效", "r1", 1],
+      ["ONTOLOGY_CARDINALITY_CONFLICT", "关系“归属”基数应为 N:1", "r2", 1],
+      ["ONTOLOGY_CARDINALITY_UNKNOWN", "关系“维修”基数无法推断", "r3", 1],
+      ["ONTOLOGY_MAPPING_INVALID", "概念映射无效", undefined, 1],
+    ]);
+    const links = ontology.lines.map((line) =>
+      subjectIssueLink(line.subjectId!, line.code, line.resourceId),
     );
-    expect(subjectIssuePath("s1", "ONTOLOGY_METRIC_FACT_MISMATCH")).toBe("/subjects/s1/concepts");
-    expect(subjectIssuePath("s1", "METRIC_PERMISSION_BINDING_INVALID")).toBe(
-      "/subjects/s1/metrics",
-    );
+    expect(links).toEqual([
+      { path: "/subjects/s1/concepts", query: { concept: "c1" } },
+      { path: "/subjects/s1/concepts", query: { concept: "c2" } },
+      { path: "/subjects/s1/concepts", query: { concept_relation: "r1" } },
+      { path: "/subjects/s1/concepts", query: { concept_relation: "r2" } },
+      { path: "/subjects/s1/concepts", query: { concept_relation: "r3" } },
+      { path: "/subjects/s1/concepts" },
+    ]);
+    const current = { q: "plant", concept: "c9", concept_relation: "r9" };
+    const merged = (link: { query?: object }) =>
+      Object.fromEntries(
+        Object.entries({ ...current, ...link.query }).filter(([, value]) => value !== undefined),
+      );
+    expect(merged(links[0]!)).toStrictEqual({ q: "plant", concept: "c1" });
+    expect(merged(links[2]!)).toStrictEqual({ q: "plant", concept_relation: "r1" });
   });
 
   it("counts failing and stale validations apart and keeps warnings from blocking", () => {

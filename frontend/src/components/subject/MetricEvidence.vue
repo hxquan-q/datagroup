@@ -7,7 +7,7 @@ import type { MetricVO } from "~/api/metric";
 import type { PublishIssue, ValidationCaseVO } from "~/api/validation-case";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { formatDateTime } from "~/composables/datetime";
-import { subjectIssuePath } from "~/composables/useServiceRelease";
+import { subjectIssueLink } from "~/composables/useServiceRelease";
 import {
   metricReleaseState,
   useSubjectCheck,
@@ -57,7 +57,7 @@ const issues = computed(() => {
         key,
         text: issue.message,
         blocking,
-        to: subjectIssuePath(props.subjectId, issue.code),
+        to: subjectIssueLink(props.subjectId, issue.code).path,
       });
     } else {
       definition.push({

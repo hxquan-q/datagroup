@@ -145,6 +145,10 @@ const shownRelations = computed(() =>
 const conceptById = computed(() => new Map(concepts.value.map((item) => [item.id, item])));
 const relationById = computed(() => new Map(tableRelations.value.map((item) => [item.id, item])));
 
+/** The concept relation named by `?concept_relation`, highlighted in its from concept's detail. */
+const linkedRelation = ref("");
+let openedLink = "";
+
 watch(
   () => props.subjectId,
   () => {
@@ -160,6 +164,32 @@ watch(
     if (!items.length) view.value = "detail";
     if (!active.value) selected.value = items[0]?.id ?? "";
     if (focus.value && !conceptById.value.has(focus.value)) focus.value = "";
+  },
+  { immediate: true },
+);
+/** `?concept=<id>` opens that concept; `?concept_relation=<id>` opens its from concept and shows the relation. */
+watch(
+  [
+    () => route.query.concept,
+    () => route.query.concept_relation,
+    conceptsQuery.data,
+    relationsQuery.data,
+  ],
+  async ([concept, relation, conceptItems, relationItems]) => {
+    const link = `${concept}|${relation}`;
+    const linksRelation = typeof relation === "string";
+    if (link === openedLink || !conceptItems || (linksRelation && !relationItems)) return;
+    openedLink = link;
+    const target = linksRelation ? relationItems?.find(({ id }) => id === relation) : undefined;
+    const id = target?.from_concept_id ?? (typeof concept === "string" ? concept : "");
+    linkedRelation.value = target?.id ?? "";
+    if (!conceptById.value.has(id)) return;
+    choose(id);
+    if (!target) return;
+    await nextTick();
+    document
+      .querySelector(`[data-concept-relation="${CSS.escape(target.id)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
   },
   { immediate: true },
 );
@@ -392,7 +422,13 @@ async function remove(kind: "concept" | "relation", id: string) {
                 }}
               </p>
               <ul v-else class="divide-y divide-[var(--stroke-default)]">
-                <li v-for="item in shownRelations" :key="item.id" class="entity-row py-3">
+                <li
+                  v-for="item in shownRelations"
+                  :key="item.id"
+                  class="entity-row py-3"
+                  :data-concept-relation="item.id"
+                  :aria-current="item.id === linkedRelation ? 'true' : undefined"
+                >
                   <div class="min-w-0 space-y-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <strong class="entity-text">{{ item.name }}</strong>
@@ -581,6 +617,12 @@ async function remove(kind: "concept" | "relation", id: string) {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 8px;
+}
+.entity-row[aria-current="true"] {
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: var(--radius-control);
+  background: var(--ep-color-primary-light-9);
 }
 .entity-actions {
   display: flex;

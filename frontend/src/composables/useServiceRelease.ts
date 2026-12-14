@@ -73,7 +73,7 @@ export interface ReleaseIssueLine {
   code: string;
   count: number;
   blocking: boolean;
-  /** Server text, kept only for codes the console has no label for. */
+  /** Server text, kept for issues listed per object and for codes the console has no label for. */
   message?: string;
   /** First subject reporting this issue, for the fix link. */
   subjectId?: string;
@@ -92,24 +92,33 @@ export interface SubjectReleaseCheck {
   check: PublishCheck;
 }
 
-/** Gate issues that name one metric in a localized message; each links to that metric. */
-const METRIC_REFERENCE_CODES = new Set([
-  "METRIC_TABLE_OUT_OF_SCOPE",
-  "METRIC_TABLE_AMBIGUOUS",
-  "METRIC_COLUMN_MISSING",
-  "FIRST_PASS_DEFINITION_INVALID",
-  "METRIC_PERMISSION_BINDING_INVALID",
-  "ONTOLOGY_METRIC_FACT_MISMATCH",
-  "ONTOLOGY_DIMENSION_UNMAPPED",
-]);
+/**
+ * Gate issues that name one object in a localized message, by the kind of object their
+ * resource_id refers to; each is listed per object and links to it.
+ */
+const REFERENCE_BY_CODE: Record<string, "metric" | "concept" | "concept_relation"> = {
+  METRIC_TABLE_OUT_OF_SCOPE: "metric",
+  METRIC_TABLE_AMBIGUOUS: "metric",
+  METRIC_COLUMN_MISSING: "metric",
+  FIRST_PASS_DEFINITION_INVALID: "metric",
+  METRIC_PERMISSION_BINDING_INVALID: "metric",
+  ONTOLOGY_METRIC_FACT_MISMATCH: "metric",
+  ONTOLOGY_DIMENSION_UNMAPPED: "metric",
+  ONTOLOGY_MAPPING_INVALID: "concept",
+  ONTOLOGY_RELATION_INVALID: "concept_relation",
+  ONTOLOGY_CARDINALITY_UNKNOWN: "concept_relation",
+  ONTOLOGY_CARDINALITY_CONFLICT: "concept_relation",
+};
+const METRIC_REFERENCE_CODES = Object.keys(REFERENCE_BY_CODE).filter(
+  (code) => REFERENCE_BY_CODE[code] === "metric",
+);
 
 /** Issue codes of SubjectPublishGate plus the two service-level checks, by check row. */
-
 const ROW_BY_CODE: Record<string, ReleaseCheckKey> = {
   SCOPE_EMPTY: "scope",
   MISSING_TABLE: "scope",
   DANGLING_RELATION: "scope",
-  ...Object.fromEntries([...METRIC_REFERENCE_CODES].map((code) => [code, "metrics"] as const)),
+  ...Object.fromEntries(METRIC_REFERENCE_CODES.map((code) => [code, "metrics"] as const)),
   INVALID_METRIC_SQL: "metrics",
   FIRST_PASS_DIALECT_UNSUPPORTED: "metrics",
   METRIC_DESCRIPTION_MISSING: "metrics",
@@ -133,7 +142,7 @@ const SUBJECT_TAB_BY_CODE: Record<string, string> = {
   MISSING_TABLE: "tables",
   TIME_WINDOW_MISSING: "tables",
   DANGLING_RELATION: "relations",
-  ...Object.fromEntries([...METRIC_REFERENCE_CODES].map((code) => [code, "metrics"] as const)),
+  ...Object.fromEntries(METRIC_REFERENCE_CODES.map((code) => [code, "metrics"] as const)),
   INVALID_METRIC_SQL: "metrics",
   FIRST_PASS_DIALECT_UNSUPPORTED: "metrics",
   METRIC_DESCRIPTION_MISSING: "metrics",
@@ -144,13 +153,31 @@ const SUBJECT_TAB_BY_CODE: Record<string, string> = {
   VALIDATION_ACCESS_REQUIRED: "validation",
 };
 
-/** The subject tab where a publish gate issue is fixed; unknown codes open the subject's full check. */
-export function subjectIssuePath(subjectId: string, code: string, resourceId?: string) {
-  if (resourceId && METRIC_REFERENCE_CODES.has(code)) {
-    return `/subjects/${encodeURIComponent(subjectId)}/metrics/${encodeURIComponent(resourceId)}`;
+export interface SubjectIssueLink {
+  path: string;
+  /** Names exactly one concepts-page object; the other key is undefined so a merged query drops it. */
+  query?: Record<string, string | undefined>;
+}
+
+/**
+ * Where a publish gate issue is fixed: the named object when the issue carries its id, else the
+ * subject tab for the code; unknown codes open the subject's full check.
+ */
+export function subjectIssueLink(
+  subjectId: string,
+  code: string,
+  resourceId?: string,
+): SubjectIssueLink {
+  const subject = `/subjects/${encodeURIComponent(subjectId)}`;
+  const reference = resourceId ? REFERENCE_BY_CODE[code] : undefined;
+  if (reference === "metric")
+    return { path: `${subject}/metrics/${encodeURIComponent(resourceId!)}` };
+  if (reference) {
+    const query = { concept: undefined, concept_relation: undefined, [reference]: resourceId };
+    return { path: `${subject}/concepts`, query };
   }
   const tab = SUBJECT_TAB_BY_CODE[code] ?? (code.startsWith("ONTOLOGY_") ? "concepts" : "impact");
-  return `/subjects/${encodeURIComponent(subjectId)}/${tab}`;
+  return { path: `${subject}/${tab}` };
 }
 
 const WRITE_TOOL_TYPES = new Set(["UPDATE_TABLE_INFO", "UPDATE_COLUMN_INFO", "UPSERT_TERM"]);
@@ -193,13 +220,13 @@ export function buildReleaseChecks(input: {
       [check.warnings, false],
     ] as const) {
       for (const issue of issues) {
-        const metricReference = METRIC_REFERENCE_CODES.has(issue.code);
+        const reference = issue.code in REFERENCE_BY_CODE;
         add({
           code: issue.code,
           count: 1,
           blocking,
-          message: !metricReference && issue.code in ROW_BY_CODE ? undefined : issue.message,
-          ...(metricReference && issue.resource_id ? { resourceId: issue.resource_id } : {}),
+          message: !reference && issue.code in ROW_BY_CODE ? undefined : issue.message,
+          ...(reference && issue.resource_id ? { resourceId: issue.resource_id } : {}),
           subjectId,
         });
       }
