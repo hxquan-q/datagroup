@@ -95,6 +95,63 @@ describe("buildReleaseChecks", () => {
     expect(subjectIssuePath("plant", "METRIC_TABLE_AMBIGUOUS")).toBe("/subjects/plant/metrics");
   });
 
+  it("links each metric-scoped ontology or permission issue to its metric", () => {
+    const rows = buildReleaseChecks({
+      scopeEmpty: false,
+      writeTools: 0,
+      subjects: [
+        {
+          subjectId: "s1",
+          check: {
+            blockers: [
+              {
+                code: "METRIC_PERMISSION_BINDING_INVALID",
+                message: "营收：权限维度无法绑定",
+                resource_id: "m1",
+              },
+            ],
+            warnings: [
+              {
+                code: "ONTOLOGY_METRIC_FACT_MISMATCH",
+                message: "营收：事实表未映射",
+                resource_id: "m1",
+              },
+              {
+                code: "ONTOLOGY_DIMENSION_UNMAPPED",
+                message: "营收：渠道未映射",
+                resource_id: "m1",
+              },
+              {
+                code: "ONTOLOGY_DIMENSION_UNMAPPED",
+                message: "成本：产线未映射",
+                resource_id: "m2",
+              },
+            ],
+          },
+        },
+      ],
+    });
+    const lines = (key: string) =>
+      rows
+        .find((row) => row.key === key)!
+        .lines.map((line) => [line.code, line.message, line.resourceId]);
+    expect(lines("metrics")).toEqual([
+      ["METRIC_PERMISSION_BINDING_INVALID", "营收：权限维度无法绑定", "m1"],
+    ]);
+    expect(lines("ontology")).toEqual([
+      ["ONTOLOGY_METRIC_FACT_MISMATCH", "营收：事实表未映射", "m1"],
+      ["ONTOLOGY_DIMENSION_UNMAPPED", "营收：渠道未映射", "m1"],
+      ["ONTOLOGY_DIMENSION_UNMAPPED", "成本：产线未映射", "m2"],
+    ]);
+    expect(subjectIssuePath("s1", "ONTOLOGY_DIMENSION_UNMAPPED", "m2")).toBe(
+      "/subjects/s1/metrics/m2",
+    );
+    expect(subjectIssuePath("s1", "ONTOLOGY_METRIC_FACT_MISMATCH")).toBe("/subjects/s1/concepts");
+    expect(subjectIssuePath("s1", "METRIC_PERMISSION_BINDING_INVALID")).toBe(
+      "/subjects/s1/metrics",
+    );
+  });
+
   it("counts failing and stale validations apart and keeps warnings from blocking", () => {
     const rows = buildReleaseChecks({
       scopeEmpty: false,

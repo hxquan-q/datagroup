@@ -92,13 +92,18 @@ export interface SubjectReleaseCheck {
   check: PublishCheck;
 }
 
-/** Issue codes of SubjectPublishGate plus the two service-level checks, by check row. */
+/** Gate issues that name one metric in a localized message; each links to that metric. */
 const METRIC_REFERENCE_CODES = new Set([
   "METRIC_TABLE_OUT_OF_SCOPE",
   "METRIC_TABLE_AMBIGUOUS",
   "METRIC_COLUMN_MISSING",
   "FIRST_PASS_DEFINITION_INVALID",
+  "METRIC_PERMISSION_BINDING_INVALID",
+  "ONTOLOGY_METRIC_FACT_MISMATCH",
+  "ONTOLOGY_DIMENSION_UNMAPPED",
 ]);
+
+/** Issue codes of SubjectPublishGate plus the two service-level checks, by check row. */
 
 const ROW_BY_CODE: Record<string, ReleaseCheckKey> = {
   SCOPE_EMPTY: "scope",
@@ -132,6 +137,8 @@ const SUBJECT_TAB_BY_CODE: Record<string, string> = {
   INVALID_METRIC_SQL: "metrics",
   FIRST_PASS_DIALECT_UNSUPPORTED: "metrics",
   METRIC_DESCRIPTION_MISSING: "metrics",
+  ONTOLOGY_METRIC_FACT_MISMATCH: "concepts",
+  ONTOLOGY_DIMENSION_UNMAPPED: "concepts",
   VALIDATION_FAILED: "validation",
   VALIDATION_STALE: "validation",
   VALIDATION_ACCESS_REQUIRED: "validation",
