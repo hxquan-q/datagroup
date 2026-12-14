@@ -3,7 +3,7 @@ import { defineAsyncComponent } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Copy, Link, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "@lucide/vue";
-import type { AssistantFeedback, AssistantResult, AssistantTurn } from "~/api/assistantChat";
+import type { AssistantFeedback, AssistantRerun, AssistantTurn } from "~/api/assistantChat";
 import Message from "~/components/ai-elements/message/Message.vue";
 import MessageAction from "~/components/ai-elements/message/MessageAction.vue";
 import MessageActions from "~/components/ai-elements/message/MessageActions.vue";
@@ -24,7 +24,7 @@ interface Props {
   turn: AssistantTurn;
   showFailure: boolean;
   rerunning: Set<string>;
-  rerunResults: Record<string, AssistantResult[]>;
+  rerunResults: Record<string, AssistantRerun>;
   fullPage?: boolean;
   latest?: boolean;
   busy?: boolean;
@@ -111,12 +111,18 @@ const { t } = useI18n();
         {{ t("assistantChat.rerunQuery") }}
       </el-button>
       <AssistantQueryResult
-        v-for="(result, i) in rerunResults[query.id]"
+        v-for="(result, i) in rerunResults[query.id]?.results"
         :key="i"
         :result="result"
         :question="turn.message"
       />
-      <p v-if="rerunResults[query.id]?.length === 0" class="text-xs text-muted-foreground">
+      <p v-if="rerunResults[query.id]?.denied" class="text-xs text-muted-foreground">
+        {{ t("assistantChat.rerunPermissionDenied") }}
+      </p>
+      <p
+        v-else-if="rerunResults[query.id]?.results.length === 0"
+        class="text-xs text-muted-foreground"
+      >
         {{ t("assistantChat.emptyResult") }}
       </p>
     </div>

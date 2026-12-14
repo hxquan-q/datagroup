@@ -3416,6 +3416,7 @@ export interface components {
             columns?: string[];
             rows?: unknown[][];
             truncated?: boolean;
+            row_filtered?: boolean;
             evidence?: components["schemas"]["MetricEvidence"];
         };
         ErrorResponse: {
@@ -7314,6 +7315,15 @@ export interface operations {
             };
             /** @description MCP queries are disabled */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description MS030 when the caller's data permissions refuse the query */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

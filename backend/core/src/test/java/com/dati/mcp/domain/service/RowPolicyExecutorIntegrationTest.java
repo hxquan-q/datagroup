@@ -173,6 +173,18 @@ class RowPolicyExecutorIntegrationTest {
     }
 
     @Test
+    @DisplayName("a result reports whether row policies narrowed the rows it could read")
+    void resultsReportRowPolicyFiltering() {
+        String sql = "SELECT id, tenant_id FROM orders ORDER BY id";
+        assertThat(select(executeSql("u-acme", "alice", sql)).rowFiltered()).isTrue();
+        assertThat(select(executeSql("u-none", "carol", sql)).rowFiltered()).isTrue();
+        assertThat(select(executeSql("root", "root", sql)).rowFiltered()).isFalse();
+
+        when(rowPolicyService.findEnabled(DS_ID)).thenReturn(List.of());
+        assertThat(select(executeSql("u-acme", "alice", sql)).rowFiltered()).isFalse();
+    }
+
+    @Test
     @DisplayName("parameterized SQL keeps its binding and applies the filter")
     void parameterizedSqlAppliesFilter() {
         ToolConfig.ParamSqlConfig config = new ToolConfig.ParamSqlConfig();
@@ -274,9 +286,13 @@ class RowPolicyExecutorIntegrationTest {
     }
 
     private static List<List<Object>> rows(SqlExecution execution) {
+        return select(execution).rows();
+    }
+
+    private static StatementResult.SelectResult select(SqlExecution execution) {
         StatementResult result = execution.results().getFirst();
         assertThat(result).isInstanceOf(StatementResult.SelectResult.class);
-        return ((StatementResult.SelectResult) result).rows();
+        return (StatementResult.SelectResult) result;
     }
 
     private static List<McpServiceDataScope> scope() {

@@ -1,5 +1,6 @@
 package com.dati.mcp.server.pojo;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -17,7 +18,7 @@ public interface StatementResult {
      */
     static SelectResult select(List<String> columns, List<List<Object>> rows, boolean truncated) {
         return new SelectResult(true, columns, rows, rows.size(), truncated,
-            truncated ? truncationNotice(rows.size()) : null, null);
+            truncated ? truncationNotice(rows.size()) : null, null, false);
     }
 
     private static String truncationNotice(int returnedRows) {
@@ -31,7 +32,7 @@ public interface StatementResult {
     }
 
     static SelectResult selectFailure(String errorMessage) {
-        return new SelectResult(false, null, null, 0, false, null, errorMessage);
+        return new SelectResult(false, null, null, 0, false, null, errorMessage, false);
     }
 
     static WriteResult write(int affectedRows) {
@@ -46,11 +47,16 @@ public interface StatementResult {
      * @param returnedRows number of rows actually returned
      * @param truncated    true when the result exceeded a row or byte limit
      * @param notice       LLM-facing explanation, present only when truncated
+     * @param rowFiltered  true when the caller's data permissions narrowed the rows this query could read
      */
     record SelectResult(boolean success, List<String> columns, List<List<Object>> rows,
                         int returnedRows, boolean truncated, String notice,
-                        String errorMessage) implements StatementResult {
+                        String errorMessage, @JsonIgnore boolean rowFiltered) implements StatementResult {
         public String type() { return "SELECT"; }
+
+        public SelectResult withRowFiltered(boolean filtered) {
+            return new SelectResult(success, columns, rows, returnedRows, truncated, notice, errorMessage, filtered);
+        }
     }
 
     record WriteResult(boolean success, int affectedRows,

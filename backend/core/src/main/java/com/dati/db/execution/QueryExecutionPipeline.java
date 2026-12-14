@@ -93,7 +93,8 @@ public class QueryExecutionPipeline {
         }
         String filteredSql = rowPolicies.enforce(sql, parsed.analysis(), source.getId(),
             source.getDefaultSchema(), source.getType(), SqlPlaceholderCounter.count(sql));
-        if (!filteredSql.equals(sql)) {
+        boolean rowFiltered = !filteredSql.equals(sql);
+        if (rowFiltered) {
             parsed = QueryAst.parse(filteredSql);
         }
         int rows = rowLimit(rowLimit);
@@ -128,7 +129,7 @@ public class QueryExecutionPipeline {
                         statement.setFetchSize(1);
                     }
                     try (var result = statement.executeQuery()) {
-                        results.add(budget.collect(result, rows));
+                        results.add(budget.collect(result, rows).withRowFiltered(rowFiltered));
                     }
                 }
             }

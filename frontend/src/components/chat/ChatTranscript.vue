@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type {
   AssistantFeedback,
-  AssistantResult,
+  AssistantRerun,
   AssistantToolEvent,
   AssistantTurn,
 } from "~/api/assistantChat";
@@ -36,7 +36,7 @@ interface Props {
   inFlight: string;
   notice: string;
   rerunning: Set<string>;
-  rerunResults: Record<string, AssistantResult[]>;
+  rerunResults: Record<string, AssistantRerun>;
   contentClass?: string;
   fullPage?: boolean;
   scrollId?: string;

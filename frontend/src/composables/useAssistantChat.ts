@@ -15,7 +15,7 @@ import {
   type AssistantConversation,
   type AssistantProposal,
   type AssistantReasoningEffort,
-  type AssistantResult,
+  type AssistantRerun,
   type AssistantToolEvent,
   type AssistantTurn,
 } from "~/api/assistantChat";
@@ -58,7 +58,7 @@ export function useAssistantChat(options: Options) {
   const proposalBusy = ref(new Set<string>());
   const conflicts = ref(new Set<string>());
   const rerunning = ref(new Set<string>());
-  const rerunResults = ref<Record<string, AssistantResult[]>>({});
+  const rerunResults = ref<Record<string, AssistantRerun>>({});
   let stopCurrent: (() => void) | undefined;
   let reading: AbortSignal | undefined;
   let stopped = false;
@@ -300,8 +300,12 @@ export function useAssistantChat(options: Options) {
     rerunning.value.add(queryId);
     try {
       const results = await rerunAssistantQuery(id, turnId, queryId);
-      if (current.value === id) rerunResults.value[queryId] = results;
+      if (current.value === id) rerunResults.value[queryId] = { results, denied: false };
     } catch (error) {
+      if (normalizeError(error).code === "MS030") {
+        if (current.value === id) rerunResults.value[queryId] = { results: [], denied: true };
+        return;
+      }
       notifyError(error, t("common.operationFailed"));
     } finally {
       rerunning.value.delete(queryId);

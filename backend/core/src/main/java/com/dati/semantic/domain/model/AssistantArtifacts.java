@@ -55,9 +55,11 @@ public record AssistantArtifacts(List<Source> sources, List<QueryResult> results
     }
 
     public record Source(String kind, String id, String label, String subjectId) {}
-    public record QueryResult(List<String> columns, List<List<Object>> rows, boolean truncated, MetricEvidence evidence) {
+    /** @param rowFiltered true when the caller's data permissions narrowed the rows the query could read */
+    public record QueryResult(List<String> columns, List<List<Object>> rows, boolean truncated, boolean rowFiltered,
+                              MetricEvidence evidence) {
         public QueryResult(List<String> columns, List<List<Object>> rows, boolean truncated) {
-            this(columns, rows, truncated, null);
+            this(columns, rows, truncated, false, null);
         }
     }
     public record MetricEvidence(String name, String code, Integer revision, Integer serviceVersion,

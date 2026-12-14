@@ -11,6 +11,7 @@ import com.dati.mcp.domain.model.ToolParameter;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.server.pojo.MetricExecution;
 import com.dati.mcp.server.pojo.SqlExecution;
+import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.ToolTestData;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
@@ -91,11 +92,12 @@ public class QueryMetricExecutor implements ToolExecutor {
             }
         });
         boolean temporalWindow = structured && (trend || StructuredMetricSqlBuilder.hasTimeWindow(metric, argumentsWithDefaults));
+        boolean grantFiltered = false;
         if (structured) {
             if (metric.firstPassDedup() != null) {
                 trendTime.requireFirstPassSupport(metric);
             }
-            enforceRowPermission(metric, argumentsWithDefaults);
+            grantFiltered = enforceRowPermission(metric, argumentsWithDefaults);
             var planner = new MetricJoinPlanner(metric, ctx.relations(), ctx.ontology(),
                 MetricJoinPlanner.scope(metric, ctx.scopeItems()));
             if (metric.permissionDimension() != null && !metric.permissionDimension().isBlank()
@@ -159,6 +161,11 @@ public class QueryMetricExecutor implements ToolExecutor {
                     + JsonUtils.toJson(args.arguments()) + "; check argument names and formats with inspect_metric)");
                 default -> e;
             };
+        }
+        if (grantFiltered) {
+            execution = new SqlExecution(execution.executedSql(), execution.results().stream()
+                .map(result -> result instanceof StatementResult.SelectResult select ? select.withRowFiltered(true) : result)
+                .toList(), execution.bindings(), execution.usedParameters());
         }
 
         MetricExecution.MetricInfo info = new MetricExecution.MetricInfo(
@@ -232,11 +239,13 @@ public class QueryMetricExecutor implements ToolExecutor {
      * caller's data grants and forces the result into the query arguments, so rows outside the
      * grants can never be read. Admins and system contexts are exempt; a service-key call, which
      * identifies no user, is refused.
+     *
+     * @return true when the grants narrowed what the caller asked for
      */
-    private void enforceRowPermission(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
+    private boolean enforceRowPermission(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
         String dimension = metric.permissionDimension();
         if (dimension == null || dimension.isBlank()) {
-            return;
+            return false;
         }
         if (RequestContext.isServiceKeyCall()) {
             throw new ToolExecuteException(ToolError.USER_IDENTITY_REQUIRED,
@@ -244,7 +253,7 @@ public class QueryMetricExecutor implements ToolExecutor {
         }
         User user = RequestContext.getUser();
         if (user == null || permissionService.isAdmin(user.getName())) {
-            return;
+            return false;
         }
         List<String> granted = userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId(user.getId(), dimension, metric.dataSourceId()).stream()
             .map(UserDataGrantPO::getGrantValue).distinct().toList();
@@ -252,19 +261,19 @@ public class QueryMetricExecutor implements ToolExecutor {
             throw new ToolExecuteException(ToolError.ROW_PERMISSION_DENIED, dimension);
         }
         Object requested = arguments.get(dimension);
-        List<String> effective;
         if (requested == null) {
-            effective = granted;
-        } else {
-            List<String> requestedValues = requested instanceof List<?> list
-                ? list.stream().map(String::valueOf).toList()
-                : List.of(String.valueOf(requested));
-            effective = requestedValues.stream().filter(granted::contains).toList();
-            if (effective.isEmpty()) {
-                throw new ToolExecuteException(ToolError.ROW_PERMISSION_DENIED, dimension);
-            }
+            arguments.put(dimension, granted);
+            return true;
+        }
+        List<String> requestedValues = requested instanceof List<?> list
+            ? list.stream().map(String::valueOf).toList()
+            : List.of(String.valueOf(requested));
+        List<String> effective = requestedValues.stream().filter(granted::contains).toList();
+        if (effective.isEmpty()) {
+            throw new ToolExecuteException(ToolError.ROW_PERMISSION_DENIED, dimension);
         }
         arguments.put(dimension, effective);
+        return effective.size() < requestedValues.size();
     }
 
     private void validateDimensions(McpServiceSnapshot.MetricDraft metric, List<String> dimensions) {

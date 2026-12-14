@@ -727,6 +727,28 @@ class QueryMetricExecutorTest {
         verifyNoInteractions(parameterizedSqlExecutor);
     }
 
+    @Test
+    @DisplayName("a result reports that grants narrowed the permission dimension, unless the caller asked only for granted values")
+    void grantsNarrowingTheRequestMarkTheResultFiltered() {
+        User user = new User();
+        user.setId("user-1");
+        user.setName("operator");
+        RequestContext.setUser(user);
+        when(permissionService.isAdmin("operator")).thenReturn(false);
+        UserDataGrantPO grant = new UserDataGrantPO();
+        grant.setGrantValue("L1");
+        when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1")).thenReturn(List.of(grant));
+        when(parameterizedSqlExecutor.execute(any())).thenAnswer(ignored -> new SqlExecution("SELECT",
+            List.of(StatementResult.select(List.of("line"), List.of(List.of("L1")), false)), List.of()));
+
+        for (Map<String, Object> request : List.<Map<String, Object>>of(Map.of(), Map.of("line", List.of("L1", "L2")))) {
+            var result = (MetricExecution) executor.execute(fpyCtx(permissionMetric(List.of()), request, List.of("line")));
+            assertThat(((StatementResult.SelectResult) result.execution().results().getFirst()).rowFiltered()).isTrue();
+        }
+        var exact = (MetricExecution) executor.execute(fpyCtx(permissionMetric(List.of()), Map.of("line", "L1"), List.of("line")));
+        assertThat(((StatementResult.SelectResult) exact.execution().results().getFirst()).rowFiltered()).isFalse();
+    }
+
     private static McpServiceSnapshot.MetricDraft permissionMetric(List<MetricParameter> parameters) {
         return new McpServiceSnapshot.MetricDraft(
             "metric-fpy", "subject-1", "ds-1", "fpy", "First pass yield", null,

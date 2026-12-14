@@ -10,6 +10,7 @@ describe("query result CSV export", () => {
         ["002", "第二行", null, false, -3],
       ],
       truncated: false,
+      row_filtered: false,
     });
 
     expect(csv.startsWith("\uFEFFid,名称,note,active,score\r\n")).toBe(true);
@@ -22,6 +23,7 @@ describe("query result CSV export", () => {
       columns: ["note"],
       rows: [['=HYPERLINK("https://invalid")'], ["+cmd"], ['say "hello"'], ["abc;=cmd"]],
       truncated: false,
+      row_filtered: false,
     });
 
     const lines = csv.split("\r\n");

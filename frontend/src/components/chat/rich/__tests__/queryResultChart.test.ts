@@ -6,6 +6,7 @@ const result = (columns: string[], rows: AssistantResult["rows"]): AssistantResu
   columns,
   rows,
   truncated: false,
+  row_filtered: false,
 });
 
 describe("query result chart recommendation", () => {
@@ -175,6 +176,7 @@ describe("query result chart recommendation", () => {
             ["L2", 2],
           ],
           truncated: true,
+          row_filtered: false,
         },
         "占比",
       )?.type,

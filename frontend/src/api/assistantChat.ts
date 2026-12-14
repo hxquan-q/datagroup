@@ -26,6 +26,8 @@ export type AssistantResult = {
   columns: string[];
   rows: AssistantCell[][];
   truncated: boolean;
+  /** True when the caller's data permissions narrowed the rows the query could read. */
+  row_filtered: boolean;
   evidence?: {
     name: string;
     code: string;
@@ -37,6 +39,8 @@ export type AssistantResult = {
   } | null;
 };
 export type AssistantQueryReference = { id: string; arguments: { metric: string } };
+/** A re-run saved query: its results, or `denied` when the caller's data permissions refused it. */
+export type AssistantRerun = { results: AssistantResult[]; denied: boolean };
 export type AssistantSecret = "api_key" | "database_password";
 export type AssistantProposal = {
   id: string;

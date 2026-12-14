@@ -628,6 +628,64 @@ test("question history shows the metric and release used for that answer", async
   }
 });
 
+for (const locale of ["en", "zh"]) {
+  test(`${locale}: results shaped by data permissions say so, and a refused re-run explains why`, async (t) => {
+    const copy = (locale === "zh" ? zh : en).assistantChat;
+    const { page, errors } = await workspace(
+      t,
+      { width: 1366, height: 768 },
+      {
+        locale,
+        sessionDetail: (conversation) => ({
+          conversation,
+          turns: [
+            {
+              id: "lines",
+              message: "Yield by line",
+              reply: "Line yield.\n<!-- query_result:1 -->\nOther lines.\n<!-- query_result:2 -->",
+              status: "SUCCEEDED",
+              proposals: [],
+              artifacts: {
+                sources: [],
+                queries: [{ id: "q1", arguments: { metric: "yield" } }],
+                results: [
+                  {
+                    columns: ["line", "yield"],
+                    rows: [["L1", 0.97]],
+                    truncated: false,
+                    row_filtered: true,
+                  },
+                  { columns: ["line", "yield"], rows: [], truncated: false, row_filtered: true },
+                ],
+              },
+            },
+          ],
+        }),
+      },
+    );
+    const reruns = [];
+    await page.route("**/v1/assistant/sessions/qa-session/turns/lines/queries/q1", (route) => {
+      reruns.push(route.request().method());
+      return route.fulfill({
+        status: 403,
+        json: { code: "MS030", message: "Access denied: no permitted values for dimension line" },
+      });
+    });
+    const results = page.locator(".query-result");
+    await results.first().getByText(copy.rowFiltered, { exact: true }).waitFor();
+    await results.nth(1).getByText(copy.emptyResultRowFiltered, { exact: true }).waitFor();
+    assert.equal(await page.getByText(copy.emptyResult, { exact: true }).count(), 0);
+
+    await page.getByRole("button", { name: copy.rerunQuery }).click();
+    await page.getByText(copy.rerunPermissionDenied, { exact: true }).waitFor();
+    assert.deepEqual(reruns, ["POST"]);
+    assert.equal(await page.locator("[data-sonner-toast]").count(), 0);
+    assert.equal(await page.getByText("Access denied", { exact: false }).count(), 0);
+    if (shots) await page.screenshot({ path: path.join(shots, `ask-permission-${locale}.png`) });
+    assert.deepEqual(errors, []);
+  });
+}
+
 function longConversation(conversation) {
   const fence = String.fromCharCode(96).repeat(3);
   const svg =

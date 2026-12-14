@@ -171,8 +171,17 @@ const option = computed<EChartsOption>(() => {
       >
       <span v-if="result.evidence.time_zone">{{ result.evidence.time_zone }}</span>
     </div>
-    <p v-if="!result.rows.length">{{ t("assistantChat.emptyResult") }}</p>
+    <p v-if="!result.rows.length">
+      {{
+        t(
+          result.row_filtered
+            ? "assistantChat.emptyResultRowFiltered"
+            : "assistantChat.emptyResult",
+        )
+      }}
+    </p>
     <template v-else>
+      <p v-if="result.row_filtered">{{ t("assistantChat.rowFiltered") }}</p>
       <figure v-if="chart">
         <figcaption>{{ caption }}</figcaption>
         <BaseChart

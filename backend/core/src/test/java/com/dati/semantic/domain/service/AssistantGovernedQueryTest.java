@@ -19,7 +19,10 @@ import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.resolver.SnapshotToolResolver.ResolvedTool;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.common.JsonUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 import java.util.Map;
@@ -139,6 +142,51 @@ class AssistantGovernedQueryTest {
             .isInstanceOfSatisfying(DatiException.class, error -> {
                 assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
                 assertThat(error.getMessage()).contains("Invalid parameter: unknown dimension workshop");
+            });
+    }
+
+    @Test
+    void aResultNarrowedByDataPermissionsSaysSo() {
+        var content = stubActiveSnapshot();
+        var type = McpToolType.QUERY_METRIC;
+        var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
+        when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
+        var filtered = StatementResult.select(List.of("count"), List.of(), false).withRowFiltered(true);
+        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any(), any()))
+            .thenReturn(new MetricExecution(null, Map.of(), List.of(), new SqlExecution("SELECT", List.of(filtered), null)));
+
+        var result = query.query("service", Map.of("metric", "m1")).getFirst();
+        assertThat(result.rowFiltered()).isTrue();
+        assertThat(JsonUtils.toJson(result)).contains("\"row_filtered\":true");
+    }
+
+    @Test
+    void aMetricSqlRejectedByPolicyIsNotReportedAsADataPermission() {
+        var content = stubActiveSnapshot();
+        var type = McpToolType.QUERY_METRIC;
+        var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
+        when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
+        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any(), any()))
+            .thenThrow(new ToolExecuteException(ToolError.SQL_POLICY_VIOLATION, "multi-statement not allowed"));
+        assertThatThrownBy(() -> query.query("service", Map.of("metric", "m1")))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ToolError.class, names = {"ROW_PERMISSION_DENIED", "USER_IDENTITY_REQUIRED",
+        "ROW_POLICY_ENFORCEMENT_FAILED"})
+    void aQueryRefusedByDataPermissionsReportsAPermissionError(ToolError refusal) {
+        var content = stubActiveSnapshot();
+        var type = McpToolType.QUERY_METRIC;
+        var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
+        when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
+        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any(), any()))
+            .thenThrow(new ToolExecuteException(refusal, "line"));
+        assertThatThrownBy(() -> query.query("service", Map.of("metric", "m1")))
+            .isInstanceOfSatisfying(DatiException.class, error -> {
+                assertThat(error.getCode()).isEqualTo(ErrorCode.MS_QUERY_PERMISSION_DENIED);
+                assertThat(error.getStatus()).isEqualTo(403);
             });
     }
 

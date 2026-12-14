@@ -6,6 +6,7 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
+import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
@@ -171,7 +172,10 @@ public class AssistantGovernedQuery {
                 return dispatcher.execute(active.serviceId(), content, tool, args, deadlineNanos, active.subjects()::contains);
             });
         } catch (ToolExecuteException e) {
-            throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getMessage());
+            boolean dataPermission = "PERMISSION_DENIED".equals(e.getErrorCategory())
+                && e.getToolError() != ToolError.SQL_POLICY_VIOLATION;
+            var code = dataPermission ? ErrorCode.MS_QUERY_PERMISSION_DENIED : ErrorCode.INVALID_PARAMETER;
+            throw new DatiException(code, e.getMessage());
         }
     }
 
@@ -180,7 +184,7 @@ public class AssistantGovernedQuery {
         var rows = result.rows().stream().limit(MAX_ROWS)
             .map(row -> row.stream().limit(MAX_COLUMNS).map(AssistantGovernedQuery::boundedCell).toList()).toList();
         return new QueryResult(columns, rows, result.truncated() || result.rows().size() > MAX_ROWS
-            || result.columns().size() > MAX_COLUMNS, evidence);
+            || result.columns().size() > MAX_COLUMNS, result.rowFiltered(), evidence);
     }
 
     static Object boundedCell(Object value) {

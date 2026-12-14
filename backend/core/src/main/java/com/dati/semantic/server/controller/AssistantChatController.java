@@ -193,6 +193,8 @@ public class AssistantChatController {
             array = @ArraySchema(schema = @Schema(implementation = QueryResult.class))))
     @ApiResponse(responseCode = "400", description = "MCP queries are disabled",
         content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "403", description = "MS030 when the caller's data permissions refuse the query",
+        content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @PostMapping("/sessions/{id}/turns/{turnId}/queries/{queryId}")
     public WebAsyncTask<ResponseEntity<List<QueryResult>>> rerunQuery(
             @PathVariable String id,

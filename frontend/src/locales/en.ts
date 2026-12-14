@@ -1092,6 +1092,11 @@ export default {
     queryResult: "Query result",
     rerunQuery: "Re-run query",
     emptyResult: "No rows matched the query.",
+    emptyResultRowFiltered:
+      "No rows to show. Any matching rows may be outside your data permissions.",
+    rowFiltered: "Results are filtered by your data permissions.",
+    rerunPermissionDenied:
+      "Your data permissions do not allow this query. Ask an administrator to adjust them if you need this data.",
     truncated: "Only a preview of the results is shown.",
     exportCsv: "Export CSV",
     exportChart: "Export chart",
