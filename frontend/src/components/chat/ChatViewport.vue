@@ -4,7 +4,7 @@ import { useResizeObserver } from "@vueuse/core";
 import { ArrowDown } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantTurn } from "~/api/assistantChat";
-import { MessageAction } from "~/components/ai-elements/message";
+import MessageAction from "~/components/ai-elements/message/MessageAction.vue";
 import ChatMessageRail from "./ChatMessageRail.vue";
 
 interface Props {

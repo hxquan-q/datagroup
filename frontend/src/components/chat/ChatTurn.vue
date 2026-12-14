@@ -1,20 +1,24 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Copy, Link, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "@lucide/vue";
 import type { AssistantFeedback, AssistantResult, AssistantTurn } from "~/api/assistantChat";
-import {
-  Message,
-  MessageAction,
-  MessageActions,
-  MessageContent,
-  MessageResponse,
-} from "~/components/ai-elements/message";
-import AssistantQueryResult from "~/components/assistant/AssistantQueryResult.vue";
+import Message from "~/components/ai-elements/message/Message.vue";
+import MessageAction from "~/components/ai-elements/message/MessageAction.vue";
+import MessageActions from "~/components/ai-elements/message/MessageActions.vue";
+import MessageContent from "~/components/ai-elements/message/MessageContent.vue";
 import { assistantSourcePath } from "~/components/assistant/assistantRoute";
 import ChatProcess from "./ChatProcess.vue";
 import ChatReportAnswer from "./ChatReportAnswer.vue";
 import type { ChatArtifact } from "./rich/chatArtifact";
+
+const MessageResponse = defineAsyncComponent(
+  () => import("~/components/ai-elements/message/MessageResponse.vue"),
+);
+const AssistantQueryResult = defineAsyncComponent(
+  () => import("~/components/assistant/AssistantQueryResult.vue"),
+);
 
 interface Props {
   turn: AssistantTurn;

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from "vue";
 import type { AssistantResult } from "~/api/assistantChat";
-import AssistantQueryResult from "~/components/assistant/AssistantQueryResult.vue";
 import { splitAssistantReport } from "~/components/assistant/assistantReport";
 import type { ChatArtifact } from "./rich/chatArtifact";
 
 const ChatRichResponse = defineAsyncComponent(() => import("./rich/ChatRichResponse.vue"));
+const AssistantQueryResult = defineAsyncComponent(
+  () => import("~/components/assistant/AssistantQueryResult.vue"),
+);
 
 interface Props {
   id: string;

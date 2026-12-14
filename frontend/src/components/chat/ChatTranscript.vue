@@ -14,7 +14,8 @@ import {
   ConversationScrollButton,
 } from "~/components/ai-elements/conversation";
 import { Loader } from "~/components/ai-elements/loader";
-import { Message, MessageContent, MessageResponse } from "~/components/ai-elements/message";
+import Message from "~/components/ai-elements/message/Message.vue";
+import MessageContent from "~/components/ai-elements/message/MessageContent.vue";
 import { useStreamingReveal } from "~/composables/useStreamingReveal";
 import ChatProcess from "./ChatProcess.vue";
 import ChatTurn from "./ChatTurn.vue";
@@ -22,6 +23,9 @@ import ChatViewport from "./ChatViewport.vue";
 import type { ChatArtifact } from "./rich/chatArtifact";
 
 const ChatRichResponse = defineAsyncComponent(() => import("./rich/ChatRichResponse.vue"));
+const MessageResponse = defineAsyncComponent(
+  () => import("~/components/ai-elements/message/MessageResponse.vue"),
+);
 
 interface Props {
   turns: AssistantTurn[];
