@@ -5,6 +5,7 @@ import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
+import { assertJoinPlan, joinPlan } from "../../subject/__tests__/metricJoinFixture.mjs";
 
 const origin = new URL(process.env.MCP_CATALOG_ORIGIN || "http://127.0.0.1:5173");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
@@ -626,6 +627,72 @@ test("a viewer or uncertain access is not offered an EDIT-only test or mutation"
   }
 });
 
+test("metric results label null group keys without changing null measures", async (t) => {
+  const query = {
+    ...prebuiltInventory,
+    id: "QUERY_METRIC",
+    tool_type: "QUERY_METRIC",
+    name: "query_metric",
+  };
+  const { page, locale, effects } = await toolCatalog(t, {
+    mobile: false,
+    suffix: "/tools",
+    replies: [{ data: { prebuilt: [query], custom: [] } }],
+  });
+  const labels = locale.mcpService.tool;
+  const detail = locale.mcpService.toolTest;
+  await page.route("**/tools/QUERY_METRIC/test", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        execution_time_ms: 1,
+        data: {
+          type: "METRIC_EXECUTION",
+          metric: {
+            metric_id: "sales",
+            subject_id: "dw",
+            code: "sales",
+            name: "Sales",
+            revision: 1,
+          },
+          dimensions: ["category"],
+          parameters: {},
+          execution: {
+            executed_sql: "SELECT 1",
+            results: [
+              {
+                success: true,
+                type: "SELECT",
+                columns: ["CATEGORY", "metric_value"],
+                rows: [
+                  [null, 25],
+                  ["Bikes", null],
+                ],
+                returned_rows: 2,
+                truncated: false,
+              },
+            ],
+          },
+        },
+      },
+    }),
+  );
+  await page
+    .getByRole("button", { name: toolTitle(labels.actions.testNamed, labels.type.QUERY_METRIC) })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder(detail.metricPlaceholder).fill("sales");
+  const dimensions = dialog.getByPlaceholder(detail.dimensionsPlaceholder);
+  await dimensions.fill("category");
+  await dimensions.press("Enter");
+  await dialog.getByRole("button", { name: detail.runTest }).click();
+  await dialog.getByRole("tab", { name: detail.metricDataTab }).click();
+  await dialog.getByText(locale.metric.unclassified, { exact: true }).waitFor();
+  assert.equal(await dialog.getByText(locale.metric.unclassified, { exact: true }).count(), 1);
+  await dialog.getByText("25", { exact: true }).waitFor();
+  assert.deepEqual(effects.errors, []);
+});
+
 test("metric details survive omitted and null query examples and show a restored example", async (t) => {
   const inspect = {
     ...prebuiltInventory,
@@ -635,13 +702,15 @@ test("metric details survive omitted and null query examples and show a restored
   };
   const { page, locale, effects } = await toolCatalog(t, {
     mobile: false,
+    width: 1366,
+    height: 768,
     suffix: "/tools",
     replies: [{ data: { prebuilt: [inspect], custom: [] } }],
   });
   const labels = locale.mcpService.tool;
   const detail = locale.mcpService.toolTest;
   const example = { tool: "query_metric", arguments: { metric: "yield" } };
-  const variants = [{ example }, { example: null }, {}, { example }];
+  const variants = [{ example, ...joinPlan }, { example: null }, {}, { example, ...joinPlan }];
   let reads = 0;
   await page.route("**/tools/INSPECT_METRIC/test", (route) => {
     assert.deepEqual(route.request().postDataJSON(), { arguments: { metric: "yield" } });
@@ -675,12 +744,19 @@ test("metric details survive omitted and null query examples and show a restored
   const dialog = page.getByRole("dialog");
   await dialog.getByPlaceholder(detail.metricPlaceholder).fill("yield");
   for (const variant of variants) {
+    if (variant === variants.at(-1)) {
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.setViewportSize({ width: 960, height: 768 });
+      await page.locator("html.dark").waitFor();
+    }
     const response = page.waitForResponse((r) => r.url().endsWith("/tools/INSPECT_METRIC/test"));
     await dialog.getByRole("button", { name: detail.runTest }).click();
     await response;
     await dialog.getByText("First pass yield", { exact: true }).waitFor();
     await dialog.getByText("Station", { exact: true }).waitFor();
     await dialog.getByText("start_time", { exact: true }).waitFor();
+    if (variant.join_paths) await assertJoinPlan(dialog);
+    else assert.equal(await dialog.locator("[data-join-path]").count(), 0);
     const caption = dialog.getByText(detail.exampleInvocation, { exact: true });
     if (variant.example) {
       await caption.waitFor();

@@ -23,6 +23,10 @@ public class AssistantToolScope {
         }
     }
 
+    static Scope published(AssistantGovernedQuery.Publication publication, boolean mcpEnabled) {
+        return new Scope(publication.subjects(), publication.serviceId(), mcpEnabled);
+    }
+
     private final PermissionService permissions;
     private final SubjectDAO subjects;
     private final SubjectTableDAO subjectTables;

@@ -11,6 +11,15 @@ export interface MetricDimension {
 }
 
 export interface MetricJoinPath {
+  dimension: string;
+  steps: MetricJoinStep[];
+}
+
+export interface MetricJoinStep {
+  table_relation_id?: string;
+  relation_name?: string;
+  from_concept?: string;
+  to_concept?: string;
   fact_schema?: string;
   fact_table: string;
   fact_column: string;
@@ -25,8 +34,20 @@ export interface MetricJoinPlan {
   join_paths: MetricJoinPath[];
   join_rejections: {
     dimension: string;
-    code: "MISSING_ONE_HOP" | "AMBIGUOUS_ONE_HOP" | "FAN_OUT" | "INVALID_JOIN_COLUMN";
+    code:
+      | "MISSING_ONE_HOP"
+      | "AMBIGUOUS_ONE_HOP"
+      | "FAN_OUT"
+      | "INVALID_JOIN_COLUMN"
+      | "MISSING_PATH"
+      | "AMBIGUOUS_PATH"
+      | "UNPROVEN_UNIQUENESS"
+      | "UNKNOWN_CARDINALITY"
+      | "CARDINALITY_CONFLICT"
+      | "SEARCH_LIMIT"
+      | "OUT_OF_SCOPE";
     message: string;
+    failed_step?: number | null;
     candidates: MetricJoinPath[];
   }[];
 }

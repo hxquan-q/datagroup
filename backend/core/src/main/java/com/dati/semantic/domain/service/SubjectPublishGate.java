@@ -69,6 +69,7 @@ public class SubjectPublishGate {
     private final TemplateParser templates;
     private final SqlRenderer renderer;
     private final DataSourceService dataSources;
+    private final OntologyGraphService ontology;
 
     @Schema(name = "SubjectPublishIssue")
     public record Issue(String code, String resourceId, String message) {}
@@ -158,20 +159,25 @@ public class SubjectPublishGate {
                     "Configure a time column for " + table.getName()));
             }
         }
+        var singleKeys = McpServiceSnapshotMapper.singlePrimaryKeys(scopedColumns);
         List<McpServiceSnapshot.TableRelationDraft> permissionJoins = subjectMetrics.stream()
             .anyMatch(metric -> !isBlank(metric.getPermissionDimension()))
             ? joins.values().stream()
                 .filter(join -> hasExactColumn(columnNames, join.getFactTableId(), join.getFactColumn())
                     && hasExactColumn(columnNames, join.getDimensionTableId(), join.getDimensionColumn()))
                 .map(join -> McpServiceSnapshotMapper.toTableRelationDraft(join,
-                    scopedTables.get(join.getFactTableId()), scopedTables.get(join.getDimensionTableId())))
+                    scopedTables.get(join.getFactTableId()), scopedTables.get(join.getDimensionTableId()), singleKeys))
                 .toList()
             : List.of();
+        var permissionGraph = permissionJoins.isEmpty() ? com.dati.semantic.domain.model.OntologyGraph.EMPTY
+            : ontology.buildSnapshot(List.of(subjectId));
+        var permissionScope = scopedTables.values().stream()
+            .map(t -> new McpResolvedTable(t.getDataSourceId(), t.getSchema(), t.getName())).collect(Collectors.toSet());
         for (var metric : subjectMetrics) {
             checkMetric(metric, scopedTables.values(), columnNames, blockers, warnings);
             if (!isBlank(metric.getPermissionDimension())) {
                 var draft = McpServiceSnapshotMapper.toMetricDraft(MetricMapper.toMetric(metric));
-                if (InspectMetricExecutor.resolvePermissionBinding(draft, permissionJoins).isEmpty()) {
+                if (InspectMetricExecutor.resolvePermissionBinding(draft, permissionJoins, permissionGraph, permissionScope).isEmpty()) {
                     blockers.add(invalidPermissionBinding(draft));
                 }
             }
@@ -227,12 +233,18 @@ public class SubjectPublishGate {
         var catalogBySubject = subjectTables.findCurrentCatalog(subjectIds).stream()
             .collect(Collectors.groupingBy(CatalogEntry::getSubjectId));
         return protectedMetrics.stream()
-            .filter(metric -> InspectMetricExecutor.resolvePermissionBinding(metric, candidate.getRelations())
+            .filter(metric -> InspectMetricExecutor.resolvePermissionBinding(metric, candidate.getRelations(),
+                    candidate.getOntology(), scopesBySubject.getOrDefault(metric.subjectId(), Set.of()))
                 .filter(binding -> {
                     var rows = catalogBySubject.getOrDefault(metric.subjectId(), List.of());
                     var scope = scopesBySubject.getOrDefault(metric.subjectId(), Set.of());
                     return containsBindingTable(rows, scope, binding.fact(), null)
-                        && containsBindingTable(rows, scope, binding.dimension(), binding.column());
+                        && containsBindingTable(rows, scope, binding.dimension(), binding.column())
+                        && binding.steps().stream().allMatch(step ->
+                            containsBindingTable(rows, scope, new McpResolvedTable(metric.dataSourceId(),
+                                step.factSchema(), step.factTable()), step.factColumn())
+                            && containsBindingTable(rows, scope, new McpResolvedTable(metric.dataSourceId(),
+                                step.dimensionSchema(), step.dimensionTable()), step.dimensionColumn()));
                 }).isEmpty())
             .map(SubjectPublishGate::invalidPermissionBinding)
             .toList();

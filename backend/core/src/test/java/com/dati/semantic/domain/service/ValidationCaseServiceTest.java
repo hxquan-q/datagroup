@@ -83,6 +83,7 @@ class ValidationCaseServiceTest {
     @Mock private DataSourceDAO dataSourceDAO;
     @Mock private QueryMetricExecutor queryMetricExecutor;
     @Mock private McpTableRelationSnapshotService relationSnapshotService;
+    @Mock private OntologyGraphService ontology;
     @InjectMocks private ValidationCaseService service;
 
     @BeforeEach
@@ -110,6 +111,7 @@ class ValidationCaseServiceTest {
         lenient().when(validationCaseDAO.save(any(ValidationCasePO.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(dataSourceDAO.existsById("ds-1")).thenReturn(true);
         lenient().when(relationSnapshotService.buildRelationDrafts(any(), any())).thenReturn(java.util.List.of());
+        lenient().when(ontology.buildSnapshot(any())).thenReturn(com.dati.semantic.domain.model.OntologyGraph.EMPTY);
         lenient().when(subjectTableDAO.findBySubjectId(anyString())).thenReturn(java.util.List.of());
         lenient().when(tableInfoDAO.findAllById(any())).thenReturn(java.util.List.of());
     }
@@ -321,6 +323,31 @@ class ValidationCaseServiceTest {
         assertThat(executed).hasSize(reconciliation ? 2 : 1).allMatch(List::isEmpty);
         assertThat(service.runCase("case-1").getLastStatus()).isEqualTo("PASS");
         assertThat(service.publishValidationIssues(List.of("subject-1"))).isEmpty();
+    }
+
+    @Test
+    void validationUsesTheExecutedOntologyAndIgnoresDisplayOnlyChanges() {
+        var item = existingCase("NON_EMPTY");
+        when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
+        when(validationCaseDAO.findBySubjectIdIn(List.of("subject-1"))).thenReturn(List.of(item));
+        var graph = graph("Sales", "fact");
+        when(ontology.buildSnapshot(List.of("subject-1"))).thenReturn(graph, graph("Renamed", "fact"), graph("Sales", "other"));
+        when(queryMetricExecutor.execute(any())).thenAnswer(call -> {
+            ToolExecutionContext context = call.getArgument(0);
+            assertThat(context.ontology()).isEqualTo(graph);
+            return scalar(100);
+        });
+        assertThat(service.runCase("case-1").getLastStatus()).isEqualTo("PASS");
+        assertThat(service.publishValidationIssues(List.of("subject-1"))).isEmpty();
+        assertThat(service.publishValidationIssues(List.of("subject-1")))
+            .extracting(ValidationCaseService.PublishValidationIssue::kind)
+            .containsExactly(ValidationCaseService.PublishValidationKind.STALE);
+    }
+
+    private static com.dati.semantic.domain.model.OntologyGraph graph(String name, String table) {
+        return new com.dati.semantic.domain.model.OntologyGraph(List.of(
+            new com.dati.semantic.domain.model.OntologyGraph.Node("subject-1", "c", "sales", name,
+                null, List.of(), table, "id", null)), List.of(), List.of());
     }
 
     private ValidationCasePO reconciliationCase() {

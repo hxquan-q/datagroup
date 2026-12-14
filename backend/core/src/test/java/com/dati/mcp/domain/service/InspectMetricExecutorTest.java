@@ -110,14 +110,15 @@ class InspectMetricExecutorTest {
             original.parameters(), original.timeout(), original.maxRows(), original.revision());
         var relations = List.of(relation());
         var query = new QueryMetricArgs(metric.metricId(), Map.of(), List.of("station"));
-        assertThat(StructuredMetricSqlBuilder.build(metric, query, null, false, null, relations, Map.of()))
+        assertThat(StructuredMetricSqlBuilder.build(metric, query, null, false, null,
+            new MetricJoinPlanner(metric, relations, com.dati.semantic.domain.model.OntologyGraph.EMPTY, java.util.Set.of()), Map.of()))
             .contains("LEFT JOIN mes.t_mes_station").doesNotContain("unrelated");
 
         var ctx = new ToolExecutionContext("svc-1", McpToolType.INSPECT_METRIC, new ToolConfig.QueryMetricConfig(),
             new InspectMetricArgs(metric.metricId()), List.of(), List.of(metric), relations);
         var result = (MetricInspection) executor.execute(ctx);
         assertThat(result.dimensions()).extracting(MetricInspection.DimensionDetail::tableName).containsExactly("t_mes_station");
-        assertThat(result.joinPaths()).extracting(MetricInspection.JoinPath::dimensionTable).containsExactly("t_mes_station");
+        assertThat(result.joinPaths()).flatExtracting(MetricInspection.JoinPath::steps).extracting(MetricInspection.JoinStep::dimensionTable).containsExactly("t_mes_station");
         assertThat(result.joinRejections()).isEmpty();
         assertThat(result.filterableFields()).contains("station");
         assertThat(result.groupableDimensions()).containsExactly("station");
@@ -171,9 +172,9 @@ class InspectMetricExecutorTest {
         assertThat(result.joinRejections()).singleElement().satisfies(rejection -> {
             assertThat(rejection.code()).isEqualTo(MetricInspection.JoinRejectionCode.FAN_OUT);
             assertThat(rejection.candidates()).singleElement().satisfies(path -> {
-                assertThat(path.factTable()).isEqualTo("t_station_pass");
-                assertThat(path.factColumn()).isEqualTo("FStationId");
-                assertThat(path.cardinality()).isEqualTo("ONE_TO_MANY");
+                assertThat(path.steps().getFirst().factTable()).isEqualTo("t_station_pass");
+                assertThat(path.steps().getFirst().factColumn()).isEqualTo("FStationId");
+                assertThat(path.steps().getFirst().cardinality()).isEqualTo("ONE_TO_MANY");
             });
         });
     }
@@ -199,9 +200,9 @@ class InspectMetricExecutorTest {
             assertThat(parameter.required()).isTrue();
         });
         assertThat(result.joinPaths()).singleElement().satisfies(join -> {
-            assertThat(join.factTable()).isEqualTo("t_station_pass");
-            assertThat(join.dimensionTable()).isEqualTo("t_mes_station");
-            assertThat(join.cardinality()).isEqualTo("MANY_TO_ONE");
+            assertThat(join.steps().getFirst().factTable()).isEqualTo("t_station_pass");
+            assertThat(join.steps().getFirst().dimensionTable()).isEqualTo("t_mes_station");
+            assertThat(join.steps().getFirst().cardinality()).isEqualTo("MANY_TO_ONE");
         });
         assertThat(result.example().tool()).isEqualTo("query_metric");
         assertThat(result.example().arguments()).containsEntry("metric", "metric-1");

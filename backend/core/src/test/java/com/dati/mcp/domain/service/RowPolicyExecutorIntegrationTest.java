@@ -25,6 +25,9 @@ import com.dati.mcp.domain.model.param.ExecuteSqlArgs;
 import com.dati.mcp.domain.model.param.GetSampleDataArgs;
 import com.dati.mcp.server.pojo.SampleData;
 import com.dati.mcp.server.pojo.SqlExecution;
+import com.dati.mcp.server.pojo.MetricExecution;
+import com.dati.permission.repository.dao.UserDataGrantDAO;
+import com.dati.permission.repository.po.UserDataGrantPO;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.permission.domain.model.RowPolicy;
 import com.dati.permission.domain.model.UserAttributeDef;
@@ -217,6 +220,46 @@ class RowPolicyExecutorIntegrationTest {
             count.next();
             assertThat(count.getInt(1)).isEqualTo(2);
         }
+    }
+
+    @Test
+    void salesPreserveNullsAndApplyIntermediatePoliciesBeforeAggregation() throws Exception {
+        try (var db = DriverManager.getConnection(JDBC_URL, "sa", ""); var statement = db.createStatement()) {
+            statement.execute("CREATE TABLE sales (product_id INT, amount INT)");
+            statement.execute("INSERT INTO sales VALUES (1,60),(1,40),(2,50),(3,25)");
+            statement.execute("CREATE TABLE dimproduct (id INT PRIMARY KEY, label VARCHAR, sub_id INT)");
+            statement.execute("INSERT INTO dimproduct VALUES (1,'P1',11),(2,'P2',12),(3,'P3',NULL)");
+            statement.execute("CREATE TABLE subcategory (id INT PRIMARY KEY, label VARCHAR, category_id INT)");
+            statement.execute("INSERT INTO subcategory VALUES (11,'S1',21),(12,'S2',22)");
+            statement.execute("CREATE TABLE category (id INT PRIMARY KEY, label VARCHAR)");
+            statement.execute("INSERT INTO category VALUES (21,'Bikes'),(22,'Accessories')");
+        }
+        RequestContext.setUser(user("u-acme", "alice"));
+        var grants = mock(UserDataGrantDAO.class);
+        var executor = new QueryMetricExecutor(parameterizedSqlExecutor, grants, permissionService, mock(MetricTrendTime.class));
+        for (String group : List.of("", "product", "sub", "category")) {
+            var execution = (MetricExecution) executor.execute(MetricJoinPlannerTest.query(null,
+                group.isEmpty() ? List.of() : List.of(group), Map.of(), MetricJoinPlannerTest.RELATIONS));
+            var result = rows(execution.execution());
+            assertThat(result.stream().mapToInt(row -> ((Number) row.getLast()).intValue()).sum()).isEqualTo(175);
+            if (group.equals("category")) {
+                assertThat(result).containsExactlyInAnyOrder(List.of("Bikes", 100L), List.of("Accessories", 50L),
+                    java.util.Arrays.asList(null, 25L));
+            }
+        }
+        var filtered = (MetricExecution) executor.execute(MetricJoinPlannerTest.query(null, List.of("sub", "category"),
+            Map.of("category", "Bikes"), MetricJoinPlannerTest.RELATIONS));
+        assertThat(rows(filtered.execution())).containsExactly(List.of("S1", "Bikes", 100L));
+        assertThat(filtered.execution().executedSql().split("LEFT JOIN")).hasSize(4);
+        var grant = new UserDataGrantPO();
+        grant.setGrantValue("Bikes");
+        when(grants.findByUserIdAndGrantKeyAndDataSourceId("u-acme", "category", DS_ID)).thenReturn(List.of(grant));
+        var authorized = MetricJoinPlannerTest.query("category", List.of("category"), Map.of(), MetricJoinPlannerTest.RELATIONS);
+        assertThat(rows(((MetricExecution) executor.execute(authorized)).execution())).containsExactly(List.of("Bikes", 100L));
+        when(rowPolicyService.findEnabled(DS_ID)).thenReturn(List.of(policy("public", "dimproduct", "id <> 1")));
+        assertThat(rows(((MetricExecution) executor.execute(authorized)).execution())).isEmpty();
+        when(rowPolicyService.findEnabled(DS_ID)).thenReturn(List.of());
+        assertThat(rows(((MetricExecution) executor.execute(authorized)).execution())).containsExactly(List.of("Bikes", 100L));
     }
 
     private SqlExecution executeSql(String userId, String userName, String sql) {

@@ -52,7 +52,7 @@ public class PublishedToolDispatcher {
                 .filter(query -> query.toolType() == McpToolType.QUERY_METRIC).isPresent();
         return executor.execute(new ToolExecutionContext(serviceId, tool.toolType(), tool.config(),
             binder.bind(tool.toolType().getParameterType(), arguments), scopes, metrics, relations, deadlineNanos,
-            tool.toolType() == McpToolType.INSPECT_METRIC || tool.toolType() == McpToolType.SEARCH_SEMANTICS
+            ToolExecutionContext.usesMetricContext(tool.toolType())
                 ? content.getOntology().select(includeSubject, Integer.MAX_VALUE) : OntologyGraph.EMPTY,
             metricQueryAvailable));
     }

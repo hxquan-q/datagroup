@@ -12,6 +12,12 @@ import com.dati.mcp.domain.service.McpParameterSchemaGenerator;
 import com.dati.mcp.domain.service.McpServiceInstructions;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
 import com.dati.mcp.domain.service.ToolExecutor;
+import com.dati.mcp.domain.service.ToolResultCache;
+import com.dati.mcp.domain.service.SearchSemanticsExecutor;
+import com.dati.mcp.domain.service.ToolExecutionContext;
+import com.dati.mcp.domain.model.param.SearchSemanticsArgs;
+import com.dati.mcp.server.pojo.SemanticCatalog;
+import com.dati.semantic.domain.model.OntologyGraph;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.domain.service.ToolParameterBinder;
 import com.dati.mcp.domain.model.ToolError;
@@ -47,6 +53,8 @@ class McpProtocolHandlerTest {
     @Mock
     private DataSourceService dataSources;
 
+    private final ToolResultCache cache = new ToolResultCache();
+    private final SearchSemanticsExecutor semantics = new SearchSemanticsExecutor(null, null, null);
     private McpProtocolHandler handler;
     private McpServicePO service;
     private McpServiceSnapshot.SnapshotContent content;
@@ -57,10 +65,10 @@ class McpProtocolHandlerTest {
         handler = new McpProtocolHandler(
             new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
                 new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null, null)),
-            new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(executor)),
+            new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(executor, semantics)),
             new ToolResultConverter(),
             new PromptDefinitionConverter(new HandlebarsStyleParser(), new TextRenderer(), new SystemVariableResolver()),
-            new com.dati.mcp.domain.service.ToolResultCache(),
+            cache,
             org.mockito.Mockito.mock(com.dati.permission.domain.service.PermissionService.class),
             org.mockito.Mockito.mock(com.dati.permission.repository.dao.UserDataGrantDAO.class),
             new com.dati.mcp.audit.McpAuditTrail(null, 30), new McpServiceInstructions(dataSources));
@@ -69,6 +77,58 @@ class McpProtocolHandlerTest {
         service.setActiveVersionId("snapshot-001");
         service.setActiveVersionNumber(1);
         content = TestFixtures.createTestSnapshotContent();
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "qa.benchmark", matches = "true")
+    void benchmarkCatalog() {
+        var type = McpToolType.SEARCH_SEMANTICS;
+        content.setPrebuiltTools(List.of(new McpServiceSnapshot.PrebuiltToolDraft(service.getId(), type, true, type.getDefaultConfig())));
+        var words = List.of("workshop");
+        var request = new McpSchema.JSONRPCRequest("tools/call", 1,
+            Map.of("name", type.getToolName(), "arguments", Map.of("keywords", words)));
+        int version = 0;
+        for (int size : List.of(100, 1000, 10000)) {
+            var metrics = java.util.stream.IntStream.range(0, size).mapToObj(i ->
+                new McpServiceSnapshot.MetricDraft("m" + i, "s", "ds", "code_" + i, "Workshop count " + i,
+                    "Daily aggregate", List.of("Area " + i), null, null, null, null, List.of(), null, List.of(), 10, 20, 1)).toList();
+            var graph = new OntologyGraph(List.of(new OntologyGraph.Node("s", "n", "area", "Area", null,
+                List.of("workshop"), null, null, null)), List.of(),
+                metrics.stream().map(m -> new OntologyGraph.MetricTag("s", m.metricId(), "n")).toList());
+            content.setMetrics(metrics);
+            content.setOntology(graph);
+            var context = new ToolExecutionContext(service.getId(), type, type.getDefaultConfig(), new SearchSemanticsArgs(words),
+                List.of(), metrics, List.of(), null, graph, false);
+            var samples = new long[3][100];
+            var before = cache.stats().get("metadata");
+            for (int i = -20; i < 100; i++) {
+                service.setActiveVersionNumber(++version);
+                long start = System.nanoTime();
+                var direct = (SemanticCatalog) semantics.execute(context);
+                long cold = System.nanoTime();
+                var first = (McpSchema.CallToolResult) handler.handle(service, content, request).result();
+                long warm = System.nanoTime();
+                var second = (McpSchema.CallToolResult) handler.handle(service, content, request).result();
+                long end = System.nanoTime();
+                assertEquals(20, direct.metrics().size());
+                assertFalse(first.isError());
+                assertEquals(first.structuredContent(), second.structuredContent());
+                if (i >= 0) {
+                    samples[0][i] = cold - start;
+                    samples[1][i] = warm - cold;
+                    samples[2][i] = end - warm;
+                }
+            }
+            var delta = cache.stats().get("metadata").minus(before);
+            assertEquals(120, delta.hitCount());
+            assertEquals(120, delta.missCount());
+            for (int i = 0; i < samples.length; i++) {
+                var times = samples[i];
+                java.util.Arrays.sort(times);
+                System.out.printf(java.util.Locale.ROOT, "QA_PERF n=%d path=%s candidates=20 median_ms=%.3f p95_ms=%.3f%n",
+                    size, List.of("direct", "cold", "warm").get(i), (times[49] + times[50]) / 2e6, times[94] / 1e6);
+            }
+        }
     }
 
     @Test
@@ -174,6 +234,7 @@ class McpProtocolHandlerTest {
     @Test
     @DisplayName("tools/call executes via executor and converts result")
     void toolsCallExecutes() {
+        content.getServiceInfo().setCode("factory-quality");
         when(executor.execute(any())).thenReturn(
             new com.dati.mcp.server.pojo.SqlExecution("SELECT 1",
                 List.of(com.dati.mcp.server.pojo.StatementResult.select(List.of("a"), List.of(List.of(1)), false)), null));
@@ -183,6 +244,11 @@ class McpProtocolHandlerTest {
         assertNull(resp.error());
         McpSchema.CallToolResult result = (McpSchema.CallToolResult) resp.result();
         assertFalse(result.isError());
+        var cached = (McpSchema.CallToolResult) handler.handle(service, content, req).result();
+        org.mockito.Mockito.verify(executor).execute(any());
+        for (var reply : List.of(result, cached)) {
+            assertEquals(Map.of("datagroup/publishedService", Map.of("code", "factory-quality", "version", 1)), reply.meta());
+        }
     }
 
     @Test
@@ -225,6 +291,7 @@ class McpProtocolHandlerTest {
     @Test
     @DisplayName("a service-key call refuses a custom tool whose template reads the caller, before running it")
     void serviceKeyCallRefusesCallerBoundToolTemplate() {
+        content.getServiceInfo().setCode("factory-quality");
         var config = TestFixtures.createTestParamSqlConfig();
         config.setSqlTemplate("SELECT * FROM tasks WHERE owner = {{_user.name}} AND status = {{status}}");
         content.setCustomTools(List.of(
@@ -244,6 +311,7 @@ class McpProtocolHandlerTest {
         McpSchema.CallToolResult result = (McpSchema.CallToolResult) resp.result();
         assertTrue(result.isError());
         assertEquals("USER_IDENTITY_REQUIRED", result.meta().get("datagroup/errorCode"));
+        assertEquals(Map.of("code", "factory-quality", "version", 1), result.meta().get("datagroup/publishedService"));
         String text = ((McpSchema.TextContent) result.content().getFirst()).text();
         assertTrue(text.contains("Tool my_tasks") && text.contains("_user.name"), text);
     }

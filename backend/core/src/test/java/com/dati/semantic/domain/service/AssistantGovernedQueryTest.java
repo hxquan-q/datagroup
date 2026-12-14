@@ -96,7 +96,7 @@ class AssistantGovernedQueryTest {
         when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
         when(tools.execute(eq("service"), eq(content), eq(tool), eq(submitted), eq(123L), any())).thenReturn(data);
 
-        var result = query.run("service", submitted, 123L);
+        var result = query.run(query.active("service"), submitted, 123L);
         assertThat(result.results().getFirst().evidence().filters()).containsExactlyEntriesOf(Map.of("line", List.of("allowed")));
         assertThat(result.replayArguments())
             .containsExactlyInAnyOrderEntriesOf(Map.of("metric", "m1", "arguments", Map.of("line", List.of("allowed"))));
@@ -140,6 +140,50 @@ class AssistantGovernedQueryTest {
                 assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
                 assertThat(error.getMessage()).contains("Invalid parameter: unknown dimension workshop");
             });
+    }
+
+    @Test
+    void publishedCatalogRequiresBothBindingAndCurrentAccess() {
+        var content = stubActiveSnapshot();
+        content.setDataScopes(List.of(new com.dati.mcp.domain.model.McpServiceSnapshot.DataScopeDraft(
+            "service", com.dati.mcp.domain.model.McpDataScopeType.SUBJECT, "s1")));
+        content.setMetrics(List.of(metric("s1"), metric("s2")));
+        when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(true, false);
+        when(permissions.canSubject("s2", Permission.VIEW)).thenReturn(true);
+        assertThat(query.search("service", "", null)).extracting(item -> item.subjectId()).containsExactly("s1");
+        assertThat(query.search("service", "", null)).isEmpty();
+        assertThatThrownBy(() -> query.detail("service", "s2")).isInstanceOf(DatiException.class);
+    }
+
+    private static com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft metric(String id) {
+        return new com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft(id, id, "ds", id, "Yield", null,
+            List.of(), null, null, null, "UTC", List.of(), List.of(), null, null, null, "SELECT 1", List.of(), 10, 10, 1);
+    }
+
+    @Test
+    void disabledServiceCannotUseAStoredSnapshot() {
+        stubActiveSnapshot();
+        services.findById("service").orElseThrow().setStatus(McpServiceStatus.DISABLED);
+        assertThatThrownBy(() -> query.search("service", "", null)).isInstanceOfSatisfying(DatiException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.MS_SERVICE_STATUS_INVALID));
+        verifyNoInteractions(tools);
+    }
+
+    @Test
+    void conceptSearchRequiresVisibleTagsInTheRequestedSubject() {
+        var content = stubActiveSnapshot();
+        content.setDataScopes(List.of(new com.dati.mcp.domain.model.McpServiceSnapshot.DataScopeDraft(
+            "service", com.dati.mcp.domain.model.McpDataScopeType.SUBJECT, "s1")));
+        content.setMetrics(List.of(metric("s1"), metric("s2")));
+        content.setOntology(new com.dati.semantic.domain.model.OntologyGraph(
+            List.of(new com.dati.semantic.domain.model.OntologyGraph.Node("s1", "c", "station", "Station", null,
+                List.of("workshop"), null, null, null)), List.of(),
+            List.of(new com.dati.semantic.domain.model.OntologyGraph.MetricTag("s1", "s1", "c"))));
+        when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(true);
+        assertThat(query.search("service", "workshop", null)).extracting(item -> item.subjectId()).containsExactly("s1");
+        assertThat(query.search("service", "workshop", "s2")).isEmpty();
+        when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(false);
+        assertThat(query.search("service", "workshop", null)).isEmpty();
     }
 
     private SnapshotContent stubActiveSnapshot() {

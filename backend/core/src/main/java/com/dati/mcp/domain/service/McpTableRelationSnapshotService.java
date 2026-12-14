@@ -56,7 +56,9 @@ public class McpTableRelationSnapshotService {
                 .toList();
         Map<String, TableInfoPO> tablesById = tableInfoDAO.findAllById(tableIds).stream()
                 .collect(Collectors.toMap(TableInfoPO::getId, Function.identity(), (a, b) -> a));
-        Set<String> existingColumns = columnInfoDAO.findByTableIdIn(tableIds).stream()
+        List<ColumnInfoPO> columns = columnInfoDAO.findByTableIdIn(tableIds);
+        var singleKeys = McpServiceSnapshotMapper.singlePrimaryKeys(columns);
+        Set<String> existingColumns = columns.stream()
                 .map(column -> columnKey(column.getTableId(), column.getName()))
                 .collect(Collectors.toSet());
         return rows.stream()
@@ -64,7 +66,7 @@ public class McpTableRelationSnapshotService {
                 .filter(row -> existingColumns.contains(columnKey(row.getFactTableId(), row.getFactColumn()))
                         && existingColumns.contains(columnKey(row.getDimensionTableId(), row.getDimensionColumn())))
                 .map(row -> McpServiceSnapshotMapper.toTableRelationDraft(row,
-                        tablesById.get(row.getFactTableId()), tablesById.get(row.getDimensionTableId())))
+                        tablesById.get(row.getFactTableId()), tablesById.get(row.getDimensionTableId()), singleKeys))
                 .filter(relation -> McpScopeResolution.relationAllowed(scopeItems, relation))
                 .sorted((a, b) -> {
                     int byFact = a.factTableName().compareTo(b.factTableName());

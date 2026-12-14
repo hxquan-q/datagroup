@@ -25,6 +25,16 @@ import static org.mockito.Mockito.when;
 
 class AssistantToolScopeTest {
     @Test
+    void publishedScopeUsesOnlyReadableSnapshotSubjects() {
+        var active = new AssistantGovernedQuery.Publication("service", "snapshot", 1,
+            new com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent(), java.util.Set.of("s1"));
+        var scope = AssistantToolScope.published(active, false);
+        assertThat(scope.includes("s1")).isTrue();
+        assertThat(scope.includes("draft")).isFalse();
+        assertThat(scope.canQuery()).isFalse();
+    }
+
+    @Test
     void viewersGetCatalogScopeAndGovernedQueryTools() {
         var permissions = mock(PermissionService.class);
         var scopeDAO = mock(McpServiceDataScopeDAO.class);

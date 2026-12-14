@@ -1,6 +1,8 @@
 package com.dati.mcp.domain.service;
 
 import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
+import com.dati.mcp.server.resolver.SnapshotToolResolver;
 import com.dati.mcp.audit.McpAuditTrail;
 import com.dati.mcp.domain.model.ToolConfig.ExecuteSqlConfig;
 import com.dati.mcp.domain.model.ToolError;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -178,6 +181,38 @@ class McpToolTestServiceTest {
         assertThat(resp.success()).isTrue();
         verify(metricService).getMetricsBySubjectIds(List.of());
         verify(relationSnapshotService).buildRelationDrafts(eq(List.of()), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = McpToolType.class, names = {"SEARCH_METADATA", "QUERY_METRIC"})
+    void draftAndPublishedToolsReceiveOnlyVisibleConcepts(McpToolType type) {
+        var visible = new OntologyGraph.Node("sub", "c", "c", "Product", null, List.of(), "t", "id", null);
+        var hidden = new OntologyGraph.Node("hidden", "h", "h", "Private", null, List.of(), "t2", "id", null);
+        var graph = new OntologyGraph(List.of(visible), List.of(), List.of());
+        var scope = new com.dati.mcp.repository.po.McpServiceDataScopePO();
+        scope.setScopeType(com.dati.mcp.domain.model.McpDataScopeType.SUBJECT);
+        scope.setReferenceId("sub");
+        when(scopeDAO.findAllByServiceId("svc")).thenReturn(List.of(scope));
+        when(permissionService.canSubject("sub", com.dati.permission.domain.model.Permission.VIEW)).thenReturn(true);
+        when(ontology.buildSnapshot(List.of("sub"))).thenReturn(graph);
+        when(toolResolver.resolve("svc", type.name())).thenReturn(
+            new ToolResolver.ResolvedTool(type, true, type.getDefaultConfig(), true));
+        var executor = mock(ToolExecutor.class);
+        when(executor.getToolType()).thenReturn(type);
+        when(executor.execute(any())).thenReturn(new SqlExecution("SELECT 1", List.of(), null));
+        var binder = new ToolParameterBinder();
+        var preview = new McpToolTestService(toolResolver, scopeDAO, List.of(executor), binder,
+            permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, 30));
+        Map<String, Object> args = type == McpToolType.QUERY_METRIC
+            ? Map.of("metric", "m") : Map.of("keywords", List.of("product"));
+        preview.test("svc", type.name(), new ToolTestRequest(args));
+        var frozen = new SnapshotContent();
+        frozen.setOntology(new OntologyGraph(List.of(visible, hidden), List.of(), List.of()));
+        new PublishedToolDispatcher(new SnapshotToolResolver(), binder, List.of(executor)).execute("svc", frozen,
+            new SnapshotToolResolver.ResolvedTool(type, type.getDefaultConfig(), type.name()), args, null, "sub"::equals);
+        var contexts = org.mockito.ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(executor, org.mockito.Mockito.times(2)).execute(contexts.capture());
+        assertThat(contexts.getAllValues()).extracting(ToolExecutionContext::ontology).containsExactly(graph, graph);
     }
 
     @ParameterizedTest

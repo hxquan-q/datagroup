@@ -114,13 +114,23 @@ E1、E2 先记录真实基线，评分器必须能识别注入的错误。已知
 
 ### 验证入口
 
-在项目开发容器的仓库根目录执行。后两行包含计划新增的测试类，需在对应任务实现后运行。
+在项目开发容器的仓库根目录执行。后两行分别覆盖已发布 MCP 和站内问数。
 
 ```bash
 mvn -pl backend/core -am -Dtest=ValidationCaseServiceTest,QueryMetricExecutorTest,AssistantChatServiceTest,AssistantChatControllerTest -Dsurefire.failIfNoSpecifiedTests=false test
 mvn -pl backend/app -am -Dtest=QaScoreTest,PublishedQaEvaluationTest,PublishedMcpAgentWorkflowTest,McpMetricInputRecoveryTest -Dsurefire.failIfNoSpecifiedTests=false test
 mvn -pl backend/app -am -Dtest=AssistantQaEvaluationTest,FrozenPermissionBindingTest,FrozenPermissionCatalogTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
+
+要运行完整固定题集及带概念标签的目录，执行下面的命令。把 `qa.code` 设为待测提交标识，每次使用独立的 `qa.run`。两个入口的合成数据、结果和各阶段差异可从 `backend/app/target/qa/<运行标识>/` 下的 `results.jsonl`、`summary.md` 复核。
+
+```bash
+mvn -B -pl backend/app -am -Dsurefire.failIfNoSpecifiedTests=false \
+  -Dtest=QaScoreTest,AssistantQaEvaluationTest,PublishedQaEvaluationTest \
+  -Dqa.run=tagged-check -Dqa.holdout=true -Dqa.tagged=true test
+```
+
+用 `-Dqa.tagged=false` 复跑无标签目录。用 `-Dqa.before=<对照结果的绝对路径>` 生成同目录的逐题对照。独立盲题用 `-Dqa.blind=true` 单独运行。关键词和整句的检索指标分列，整句指直接提交给搜索工具的原始问题。只有实际选中或执行的指标对应受限定义而返回业务结果时，才将该次拒绝用例计为权限违规。选到另一个公开指标仍计为选用失败。
 
 实施 E1 时先确认项目开发容器可用的 Python 3 环境。本次调研时容器的 PATH 中没有 `python3`、`python` 或 `uv`。运行 [verify_fpy.py](../../scripts/verify_fpy.py) 前需为开发容器准备 Python 3、隔离演示库及明确的服务标识。脚本仅用标准库。准备期间先在 JUnit 中复现误判并验证评分器，脚本本身单独标为未验证。原 [接入验证程序](../../frontend/public/datagroup-verify.py) 继续只验握手、版本和工具目录。
 

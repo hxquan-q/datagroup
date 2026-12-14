@@ -16,6 +16,11 @@ public record ToolExecutionContext(String serviceId, McpToolType toolType,
                                    List<McpServiceSnapshot.TableRelationDraft> relations,
                                    Long deadlineNanos, OntologyGraph ontology, boolean metricQueryAvailable) {
 
+    static boolean usesMetricContext(McpToolType type) {
+        return type == McpToolType.SEARCH_METADATA || type == McpToolType.SEARCH_SEMANTICS
+            || type == McpToolType.INSPECT_METRIC || type == McpToolType.QUERY_METRIC;
+    }
+
     public ToolExecutionContext(String serviceId, McpToolType toolType, ToolConfig config, Object arguments,
                                 List<McpServiceDataScope> scopeItems, List<McpServiceSnapshot.MetricDraft> metrics,
                                 List<McpServiceSnapshot.TableRelationDraft> relations,

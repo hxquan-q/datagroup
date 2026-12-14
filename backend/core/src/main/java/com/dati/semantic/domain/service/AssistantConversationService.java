@@ -6,6 +6,7 @@ import com.dati.common.JsonUtils;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts;
+import com.dati.semantic.domain.model.AssistantArtifacts.ReadScope;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
@@ -23,16 +24,19 @@ import com.dati.semantic.repository.po.AssistantMessagePO;
 import com.dati.semantic.repository.po.AssistantMessagePO.Feedback;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.ResourceBundle;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.stream.Collectors;
@@ -62,7 +66,12 @@ public class AssistantConversationService {
      * proposal outcomes as JSON when it has any, followed by user and assistant messages.
      */
     public record StartedTurn(String conversationId, String turnId, String attemptId, AssistantMode mode,
-                              AssistantPageContext context, List<Map<String, String>> history) {}
+                              AssistantPageContext context, List<Map<String, String>> history, ReadScope historyScope) {
+        public StartedTurn(String conversationId, String turnId, String attemptId, AssistantMode mode,
+                           AssistantPageContext context, List<Map<String, String>> history) {
+            this(conversationId, turnId, attemptId, mode, context, history, ReadScope.EMPTY);
+        }
+    }
     public record TurnResult(Turn turn, boolean llmConfigured) {}
     /**
      * A stored proposal. {@code resultId} is the object an applied proposal created; {@code secret} names the
@@ -235,12 +244,19 @@ public class AssistantConversationService {
             history.add(Map.of("role", "system", "content",
                 JsonUtils.toJson(outcomes.subList(Math.max(0, outcomes.size() - MAX_PROPOSAL_RECORDS), outcomes.size()))));
         }
-        stored.reversed().stream().filter(turn -> turn.answer() != null).limit(9).toList().reversed().forEach(turn -> {
+        var historyServices = new HashSet<String>();
+        var historySubjects = new HashSet<String>();
+        for (var turn : stored.reversed().stream().filter(item -> item.answer() != null).limit(9).toList().reversed()) {
+            var scope = readScope(turn);
+            if (!answerAccessible(turn, scope)) continue;
+            historyServices.addAll(scope.serviceIds());
+            historySubjects.addAll(scope.subjectIds());
             history.add(Map.of("role", "user", "content", turn.prompt().getContent()));
             history.add(Map.of("role", "assistant", "content", turn.answer().getContent()));
-        });
+        }
         history.add(Map.of("role", "user", "content", prompt.getContent()));
-        return new StartedTurn(id, prompt.getId(), attemptId, session.getMode(), context, List.copyOf(history));
+        return new StartedTurn(id, prompt.getId(), attemptId, session.getMode(), context, List.copyOf(history),
+            new ReadScope(historyServices, historySubjects));
     }
 
     /** What became of one proposal: the id of the object it created, or why its latest confirmation failed. */
@@ -305,7 +321,10 @@ public class AssistantConversationService {
             discardReply(turn);
         }
         var answer = newMessage(session.getId(), "assistant", reply.reply());
-        answer.setArtifacts(reply.artifacts().persisted(reply.trace()));
+        var subjects = new HashSet<>(started.historyScope().subjectIds());
+        subjects.addAll(reply.referencedSubjects());
+        answer.setArtifacts(reply.artifacts().persisted(reply.trace(),
+            new ReadScope(started.historyScope().serviceIds(), subjects)));
         messages.save(answer);
         for (Proposal draft : reply.proposals()) {
             var proposal = new AssistantProposalPO();
@@ -411,27 +430,51 @@ public class AssistantConversationService {
     private Turn view(Messages turn, List<SavedProposal> saved) {
         var answer = turn.answer();
         var persisted = answer == null ? null : answer.getArtifacts();
+        var artifacts = persisted == null ? AssistantArtifacts.EMPTY : persisted.view();
+        if (answer != null && !answerAccessible(turn, readScope(turn))) {
+            String denied = ResourceBundle.getBundle("ErrorCodeMessages", LocaleContextHolder.getLocale())
+                .getString("assistant.answerRestricted");
+            return new Turn(turn.prompt().getId(), turn.prompt().getContent(), denied, turn.status(), List.of(),
+                new AssistantArtifacts(List.of(), List.of(), artifacts.queries()), answer.getId(),
+                answer.getFeedback(), AssistantTrace.EMPTY);
+        }
         return new Turn(turn.prompt().getId(), turn.prompt().getContent(),
-            answer == null ? null : answer.getContent(), turn.status(), saved, artifacts(turn),
+            answer == null ? null : answer.getContent(), turn.status(), saved, artifacts,
             answer == null ? null : answer.getId(), answer == null ? null : answer.getFeedback(),
             persisted == null || persisted.trace() == null ? AssistantTrace.EMPTY : persisted.trace());
     }
 
-    private AssistantArtifacts artifacts(Messages turn) {
-        var artifacts = turn.answer() == null || turn.answer().getArtifacts() == null
-            ? AssistantArtifacts.EMPTY : turn.answer().getArtifacts().view();
-        if (artifacts.results().isEmpty() || evidenceAccessible(artifacts)) {
-            return artifacts;
+    private ReadScope readScope(Messages turn) {
+        var artifacts = turn.answer().getArtifacts();
+        var persisted = artifacts == null ? ReadScope.EMPTY : artifacts.readScope();
+        var services = new HashSet<>(persisted.serviceIds());
+        var subjects = new HashSet<>(persisted.subjectIds());
+        if (turn.prompt().getContext() != null) {
+            var context = JsonUtils.fromJson(turn.prompt().getContext(), AssistantPageContext.class);
+            if (context.mcpServiceId() != null) services.add(context.mcpServiceId());
+            if (context.subjectId() != null) subjects.add(context.subjectId());
         }
-        return new AssistantArtifacts(artifacts.sources(), List.of(), artifacts.queries());
+        if (artifacts != null) {
+            artifacts.sources().forEach(source -> {
+                if (source.subjectId() != null) subjects.add(source.subjectId());
+            });
+            artifacts.queries().forEach(query -> {
+                if (query.serviceId() != null) services.add(query.serviceId());
+                if (query.subjectId() != null) subjects.add(query.subjectId());
+            });
+        }
+        return new ReadScope(services, subjects);
     }
 
-    private boolean evidenceAccessible(AssistantArtifacts artifacts) {
-        var servicesAccessible = !artifacts.queries().isEmpty() && artifacts.queries().stream()
-            .allMatch(query -> query.serviceId() != null && permissions.canMcpService(query.serviceId(), Permission.VIEW));
-        var subjectsAccessible = artifacts.queries().stream()
-            .allMatch(query -> query.subjectId() != null && permissions.canSubject(query.subjectId(), Permission.VIEW));
-        return servicesAccessible && subjectsAccessible;
+    private boolean answerAccessible(Messages turn, ReadScope scope) {
+        var artifacts = turn.answer().getArtifacts();
+        if (artifacts != null && ((!artifacts.results().isEmpty() && artifacts.queries().isEmpty())
+            || artifacts.sources().stream().anyMatch(source -> source.subjectId() == null)
+            || artifacts.queries().stream().anyMatch(query -> query.serviceId() == null || query.subjectId() == null))) {
+            return false;
+        }
+        return scope.serviceIds().stream().allMatch(id -> permissions.canMcpService(id, Permission.VIEW))
+            && scope.subjectIds().stream().allMatch(id -> permissions.canSubject(id, Permission.VIEW));
     }
 
     private SavedProposal view(AssistantProposalPO proposal) {

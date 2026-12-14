@@ -1222,6 +1222,18 @@ export default {
     joinAmbiguous: "Multiple confirmed relations match. Keep one governed join path.",
     joinFanOut: "This relationship can multiply fact rows and cannot be used for aggregation.",
     joinInvalidColumn: "A join column is not a supported unquoted SQL identifier.",
+    joinNoPath:
+      "No confirmed path within three joins. Check the concept mappings and table relations.",
+    joinUnproven:
+      "The target key lacks single-column uniqueness evidence. Refresh metadata and check its primary key.",
+    joinUnknown: "Unknown cardinality. Check the table and concept relations.",
+    joinConflict:
+      "The direction or cardinality differs between the concept and table relations. Check the binding.",
+    joinLimit: "Too many relations to confirm a unique path. Simplify the subject graph and retry.",
+    joinUnavailable: "This path is unavailable. Check the subject scope and access permissions.",
+    joinCandidate: "Candidate {index}",
+    joinFailedStep: "Step {index}",
+    unclassified: "Unclassified",
     title: "Metrics",
     subtitle:
       "Maintain governed business metrics with stable codes, owners, grains, dimensions, and executable SQL definitions",

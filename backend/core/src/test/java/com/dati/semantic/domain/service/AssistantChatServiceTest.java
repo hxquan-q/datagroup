@@ -6,6 +6,13 @@ import com.dati.datasource.repository.dao.DataSourceDAO;
 import com.dati.datasource.repository.dao.TableForeignKeyDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.mcp.domain.model.McpDataScopeType;
+import com.dati.mcp.domain.model.McpServiceSnapshot;
+import com.dati.mcp.domain.model.McpServiceStatus;
+import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.service.McpActiveSnapshotCache;
+import com.dati.mcp.domain.service.PublishedToolDispatcher;
+import com.dati.mcp.repository.dao.McpServiceDAO;
+import com.dati.mcp.server.resolver.SnapshotToolResolver.ResolvedTool;
 import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
 import com.dati.mcp.repository.po.McpServiceDataScopePO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
@@ -29,6 +36,7 @@ import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.TermDAO;
 import com.dati.semantic.repository.po.MetricPO;
 import com.dati.semantic.repository.po.SubjectPO;
+import com.dati.semantic.domain.model.OntologyGraph;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,6 +81,8 @@ class AssistantChatServiceTest {
     private PermissionService permissionService;
     private AssistantToolScope scopes;
     private AssistantGovernedQuery queries;
+    private AssistantGovernedQuery.Publication publishedService;
+    private AssistantGovernedQuery.Publication oldService;
     private DatasourceAssistantProposals datasources;
     private PlatformAssistantTools platformTools;
     private AssistantChatService service;
@@ -106,6 +116,11 @@ class AssistantChatServiceTest {
         permissionService = mock(PermissionService.class);
         scopes = mock(AssistantToolScope.class);
         queries = mock(AssistantGovernedQuery.class);
+        var published = publish("1", 1);
+        publishedService = new AssistantGovernedQuery.Publication("service", "1", 1, published, Set.of("s1"));
+        oldService = new AssistantGovernedQuery.Publication("old-service", "1", 1, published, Set.of("s1"));
+        when(queries.active("service")).thenReturn(publishedService);
+        when(queries.active("old-service")).thenReturn(oldService);
         when(scopes.resolve(null, true)).thenReturn(new AssistantToolScope.Scope(null, null, false));
         var registry = new AssistantProposalRegistry(List.of(
             new CatalogFieldProposals(metricDAO, termDAO, metricService, termService, permissionService)));
@@ -116,6 +131,143 @@ class AssistantChatServiceTest {
             permissionService, mock(OntologyGraphService.class), datasources, mock(McpAssistantProposals.class), registry);
         service = new AssistantChatService(llmClient, subjectDAO, metricDAO, termDAO,
             permissionService, scopes, queries, platformTools);
+    }
+
+    private final McpServiceDAO services = mock(McpServiceDAO.class);
+    private final McpActiveSnapshotCache snapshots = mock(McpActiveSnapshotCache.class);
+    private final PublishedToolDispatcher dispatcher = mock(PublishedToolDispatcher.class);
+    private final AssistantPageContext selected = new AssistantPageContext(null, "service", null, null, null);
+
+    @Test
+    void recordsSubjectsSentInTheOntologyEvenWhenTheModelUsesNoTools() {
+        var graph = new OntologyGraph(
+            List.of(new OntologyGraph.Node("s1", "concept", "quality", "Quality",
+                "Published definition", List.of(), "table", "id", "name")), List.of(), List.of());
+        publishedService.content().setOntology(graph);
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(finalReply("Definition"));
+
+        var reply = chat(List.of(Map.of("role", "user", "content", "What counts as quality?")), selected, ignored -> {});
+
+        assertThat(reply.artifacts().sources()).isEmpty();
+        assertThat(reply.referencedSubjects()).containsExactly("s1");
+    }
+
+    @Test
+    void retainsPermissionChecksForSourcesBeyondTheDisplayLimit() {
+        var subjects = new ArrayList<SubjectPO>();
+        for (int number = 1; number <= 13; number++) {
+            var subject = new SubjectPO();
+            subject.setId("subject-" + number);
+            subject.setName("Subject " + number);
+            subjects.add(subject);
+            when(permissionService.canSubject(subject.getId(), Permission.VIEW)).thenReturn(true);
+        }
+        when(subjectDAO.findAll()).thenReturn(subjects);
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
+            .thenReturn(toolCallResult("list_subjects", "{}"), finalReply("Listed the subjects"));
+
+        var reply = chat(List.of(Map.of("role", "user", "content", "List the subjects")), null, ignored -> {});
+
+        assertThat(reply.artifacts().sources()).hasSize(12)
+            .extracting(com.dati.semantic.domain.model.AssistantArtifacts.Source::subjectId).doesNotContain("subject-13");
+        assertThat(reply.referencedSubjects()).hasSize(13).contains("subject-13");
+    }
+
+    private McpServiceSnapshot.SnapshotContent publish(String version, int revision) {
+        var active = com.dati.TestFixtures.createTestMcpServicePO();
+        active.setStatus(McpServiceStatus.PUBLISHED);
+        active.setActiveVersionId(version);
+        active.setActiveVersionNumber(Integer.parseInt(version));
+        when(services.findById("service")).thenReturn(Optional.of(active));
+        var content = new McpServiceSnapshot.SnapshotContent();
+        content.setDataScopes(List.of(new McpServiceSnapshot.DataScopeDraft("service", McpDataScopeType.SUBJECT, "s1")));
+        content.setMetrics(List.of(new McpServiceSnapshot.MetricDraft("m1", "s1", "ds", "fpy", "Yield", null,
+            List.of(), null, null, null, "UTC", List.of(), List.of(), null, null, null, "SELECT 1", List.of(), 10, 10, revision)));
+        when(snapshots.get("service", version)).thenReturn(content);
+        return content;
+    }
+
+    private void publishedChat() {
+        seedCatalog();
+        var draft = new McpServiceDataScopePO();
+        draft.setScopeType(McpDataScopeType.SUBJECT);
+        draft.setReferenceId("s2");
+        var bindings = mock(McpServiceDataScopeDAO.class);
+        when(bindings.findAllByServiceId("service")).thenReturn(List.of(draft));
+        var resolver = new AssistantToolScope(permissionService, subjectDAO, mock(SubjectTableDAO.class),
+            mock(TableInfoDAO.class), bindings);
+        var governed = new AssistantGovernedQuery(services, snapshots, dispatcher, permissionService,
+            new com.dati.mcp.audit.McpAuditTrail(null, 30));
+        service = new AssistantChatService(llmClient, subjectDAO, metricDAO, termDAO,
+            permissionService, resolver, governed, platformTools);
+    }
+
+    @Test
+    void chatListsPublishedSubjectsInsteadOfDraftBindings() {
+        publishedChat();
+        publish("1", 1);
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
+            toolCallResult("list_subjects", "{}"), finalReply("Done"));
+        var reply = chat(List.of(), selected, ignored -> {});
+        assertThat(reply.artifacts().sources()).extracting(source -> source.id()).containsExactly("s1");
+    }
+
+    @Test
+    void internalSearchExplainsPublishedMatches() {
+        publishedChat();
+        publish("1", 1);
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
+            toolCallResult("search_metrics", "{\"keyword\":\"show fpy by station\"}"), finalReply("Done"));
+        chat(List.of(), selected, ignored -> {});
+        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.captor();
+        verify(llmClient, atLeastOnce()).chat(eq(model), messages.capture(), anyList(), any(), any(), any());
+        assertThat(messages.getValue()).anySatisfy(message -> {
+            assertThat(message.get("role")).isEqualTo("tool");
+            assertThat(message.get("content").toString()).contains("match_reasons", "CODE_PHRASE");
+        });
+    }
+
+    private void stubPublishedInspection() {
+        publishedChat();
+        var content = publish("1", 1);
+        var type = McpToolType.INSPECT_METRIC;
+        var inspect = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
+        when(dispatcher.resolve(content, type.getToolName())).thenReturn(Optional.of(inspect));
+        var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Yield", null, List.of(),
+            null, null, null, null, true, null, null, null, null, null, null, 1, null);
+        when(dispatcher.execute(eq("service"), eq(content), eq(inspect), any(), any(), any()))
+            .thenReturn(new MetricInspection(detail, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null));
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1, 2})
+    void republishingAfterInspectStopsTheTurnEvenWhenRevisionIsRestored(int revision) {
+        stubPublishedInspection();
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
+            toolCallResult("search_metrics", "{}"), toolCallResult("inspect_metric", "{\"metric\":\"m1\"}"))
+            .thenAnswer(invocation -> {
+                publish("2", revision);
+                return toolCallResult("query_metric", "{\"metric\":\"m1\"}");
+            }).thenReturn(finalReply("Stale answer"));
+        var reply = chat(List.of(), selected, ignored -> {});
+        assertThat(reply.reply()).isNotBlank().isNotEqualTo("Stale answer");
+        verify(dispatcher, never()).resolve(any(), eq(McpToolType.QUERY_METRIC.getToolName()));
+        assertThat(reply.artifacts().results()).isEmpty();
+        verify(llmClient, times(3)).chat(eq(model), anyList(), anyList(), any(), any(), any());
+    }
+
+    @Test
+    void revokedSubjectAfterInspectionCannotBeTreatedAsAReleaseChange() {
+        stubPublishedInspection();
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
+            toolCallResult("search_metrics", "{}"), toolCallResult("inspect_metric", "{\"metric\":\"m1\"}"))
+            .thenAnswer(invocation -> {
+                when(permissionService.canSubject("s1", Permission.VIEW)).thenReturn(false);
+                return toolCallResult("query_metric", "{\"metric\":\"m1\"}");
+            });
+        assertThatThrownBy(() -> chat(List.of(), selected, ignored -> {}))
+            .isInstanceOfSatisfying(DatiException.class, error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        verify(dispatcher, never()).resolve(any(), eq(McpToolType.QUERY_METRIC.getToolName()));
     }
 
     private void seedCatalog() {
@@ -329,15 +481,14 @@ class AssistantChatServiceTest {
     void toolFailureReasonReachesTheModel() {
         seedCatalog();
         var context = new AssistantPageContext(null, "service", null, null, null);
-        when(scopes.resolve(context, true)).thenReturn(new AssistantToolScope.Scope(Set.of(), "service", true));
-        when(queries.search("service", "yield", null)).thenReturn(List.of(
+        when(queries.search(publishedService, "yield", null)).thenReturn(List.of(
             new com.dati.mcp.server.pojo.SemanticCatalog.SemanticMetric("m1", "s1", "fpy", "Published yield",
                 null, List.of(), null, null, null, null, List.of(), List.of(), 1)));
         var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Published yield", null, List.of(),
             null, null, null, null, true, null, null, null, null, null, null, 1, null);
-        when(queries.inspect("service", "m1")).thenReturn(new MetricInspection(
+        when(queries.inspect(publishedService, "m1")).thenReturn(new MetricInspection(
             detail, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null));
-        when(queries.run(eq("service"), eq(Map.of("metric", "m1")), anyLong()))
+        when(queries.run(eq(publishedService), eq(Map.of("metric", "m1")), anyLong()))
             .thenThrow(new DatiException(ErrorCode.INVALID_PARAMETER, "Invalid parameter: unknown dimension workshop"));
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
             toolCallResult("search_metrics", "{\"keyword\":\"yield\"}"),
@@ -433,10 +584,9 @@ class AssistantChatServiceTest {
     void mcpViewerGetsPublishedMetricDetailWithoutReadingDrafts() {
         seedCatalog();
         var context = new AssistantPageContext(null, "service", null, null, null);
-        when(scopes.resolve(context, true)).thenReturn(new AssistantToolScope.Scope(Set.of("s1"), "service", false));
         var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Published yield", null, List.of(),
             null, null, null, null, true, null, null, null, null, null, null, 1, null);
-        when(queries.detail("service", "m1")).thenReturn(detail);
+        when(queries.detail(publishedService, "m1")).thenReturn(detail);
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
             .thenReturn(toolCallResult("get_metric_detail", "{\"id\":\"m1\"}"))
             .thenReturn(finalReply("Published definition"));
@@ -458,20 +608,19 @@ class AssistantChatServiceTest {
     void onlySearchThenInspectUnlocksAQueryInTheCurrentService() {
         seedCatalog();
         var context = new AssistantPageContext(null, "service", null, null, null);
-        when(scopes.resolve(context, true)).thenReturn(new AssistantToolScope.Scope(Set.of(), "service", true));
-        when(queries.search("service", "yield", null)).thenReturn(List.of(
+        when(queries.search(publishedService, "yield", null)).thenReturn(List.of(
             new com.dati.mcp.server.pojo.SemanticCatalog.SemanticMetric("m1", "s1", "fpy", "Published yield",
                 null, List.of(), null, null, null, null, List.of(), List.of(), 1)));
         var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Published yield", null, List.of(),
             null, null, null, null, true, null, null, null, null, null, null, 1, null);
-        when(queries.detail("service", "m1")).thenReturn(detail);
-        when(queries.inspect("service", "m1")).thenReturn(new MetricInspection(
+        when(queries.detail(publishedService, "m1")).thenReturn(detail);
+        when(queries.inspect(publishedService, "m1")).thenReturn(new MetricInspection(
             detail, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null));
         String longValue = "a".repeat(300);
         var rows = new QueryResult(List.of("yield", "label", "missing"), IntStream.range(17, 38)
             .mapToObj(value -> Arrays.<Object>asList(value, longValue, null)).toList(), false);
         var replay = Map.<String, Object>of("metric", "m1", "arguments", Map.of("line", "L1"));
-        when(queries.run(eq("service"), eq(Map.of("metric", "m1")), anyLong()))
+        when(queries.run(eq(publishedService), eq(Map.of("metric", "m1")), anyLong()))
             .thenReturn(new AssistantGovernedQuery.QueryRun(List.of(rows), replay));
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
             toolCallResult("get_metric_detail", "{\"id\":\"m1\"}"),
@@ -483,9 +632,9 @@ class AssistantChatServiceTest {
 
         ChatReply reply = chat(List.of(Map.of("role", "user", "content", "query yield")), context, ignored -> {});
 
-        verify(queries).search("service", "yield", null);
-        verify(queries).inspect("service", "m1");
-        verify(queries).run(eq("service"), eq(Map.of("metric", "m1")), anyLong());
+        verify(queries).search(publishedService, "yield", null);
+        verify(queries).inspect(publishedService, "m1");
+        verify(queries).run(eq(publishedService), eq(Map.of("metric", "m1")), anyLong());
         assertThat(reply.artifacts().queries()).singleElement().satisfies(query -> {
             assertThat(query.arguments()).isEqualTo(replay);
             assertThat(query.subjectId()).isEqualTo("s1");
@@ -652,7 +801,7 @@ class AssistantChatServiceTest {
         var scopedChat = new AssistantChatService(llmClient, subjectDAO, metricDAO, termDAO,
             permissionService, resolver, queries, platformTools);
 
-        when(queries.search("old-service", "yield", null)).thenReturn(List.of(
+        when(queries.search(oldService, "yield", null)).thenReturn(List.of(
             new com.dati.mcp.server.pojo.SemanticCatalog.SemanticMetric("m1", "s1", "fpy", "Published yield",
                 null, List.of(), null, null, null, null, List.of(), List.of(), 1)));
         when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
@@ -663,7 +812,7 @@ class AssistantChatServiceTest {
         var reply = scopedChat.chat(List.of(), new AssistantPageContext(null, "old-service", null, null, null),
             model, behavior, AssistantMode.chat, deadline, ignored -> {}, ignored -> {}, ignored -> {});
 
-        verify(queries).search("old-service", "yield", null);
+        verify(queries).search(oldService, "yield", null);
         verify(metricDAO, never()).searchAssistantCatalog(anyList(), any(), any());
         verify(queries, never()).run(any(), any(), any());
         assertThat(reply.artifacts().sources()).extracting(source -> source.id()).containsExactly("m1");

@@ -2,6 +2,7 @@ package com.dati.semantic.domain.model;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public record AssistantArtifacts(List<Source> sources, List<QueryResult> results, List<QueryReference> queries) {
     public static final AssistantArtifacts EMPTY = new AssistantArtifacts(List.of(), List.of(), List.of());
@@ -17,7 +18,11 @@ public record AssistantArtifacts(List<Source> sources, List<QueryResult> results
     }
 
     public Persisted persisted(AssistantTrace trace) {
-        return new Persisted(sources, results, queries, trace);
+        return persisted(trace, ReadScope.EMPTY);
+    }
+
+    public Persisted persisted(AssistantTrace trace, ReadScope readScope) {
+        return new Persisted(sources, results, queries, trace, readScope);
     }
 
     public AssistantArtifacts forClient() {
@@ -25,16 +30,27 @@ public record AssistantArtifacts(List<Source> sources, List<QueryResult> results
     }
 
     public record Persisted(List<Source> sources, List<QueryResult> results,
-                            List<QueryReference> queries, AssistantTrace trace) {
+                            List<QueryReference> queries, AssistantTrace trace, ReadScope readScope) {
         public Persisted {
             sources = sources == null ? List.of() : sources;
             results = results == null ? List.of() : results;
             queries = queries == null ? List.of() : queries;
             trace = trace == null ? AssistantTrace.EMPTY : trace;
+            readScope = readScope == null ? ReadScope.EMPTY : readScope;
         }
 
         public AssistantArtifacts view() {
             return new AssistantArtifacts(sources, results, queries).forClient();
+        }
+    }
+
+    /** Services and subjects whose content could inform a persisted answer. */
+    public record ReadScope(Set<String> serviceIds, Set<String> subjectIds) {
+        public static final ReadScope EMPTY = new ReadScope(Set.of(), Set.of());
+
+        public ReadScope {
+            serviceIds = Set.copyOf(serviceIds);
+            subjectIds = Set.copyOf(subjectIds);
         }
     }
 

@@ -2,6 +2,9 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.RequestContext;
+import com.dati.common.HashUtils;
+import com.dati.common.JsonUtils;
+import com.dati.semantic.domain.model.OntologyGraph;
 import com.dati.base.exception.ErrorCode;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
@@ -65,13 +68,14 @@ public class ValidationCaseService {
     private final QueryMetricExecutor queryMetricExecutor;
     private final McpTableRelationSnapshotService relationSnapshotService;
     private final PermissionService permissionService;
+    private final OntologyGraphService ontology;
 
     public ValidationCaseService(ValidationCaseDAO validationCaseDAO, SubjectDAO subjectDAO,
                                  MetricDAO metricDAO, SubjectTableDAO subjectTableDAO,
                                  TableInfoDAO tableInfoDAO, DataSourceDAO dataSourceDAO,
                                  QueryMetricExecutor queryMetricExecutor,
                                  McpTableRelationSnapshotService relationSnapshotService,
-                                 PermissionService permissionService) {
+                                 PermissionService permissionService, OntologyGraphService ontology) {
         this.validationCaseDAO = validationCaseDAO;
         this.subjectDAO = subjectDAO;
         this.metricDAO = metricDAO;
@@ -81,6 +85,7 @@ public class ValidationCaseService {
         this.queryMetricExecutor = queryMetricExecutor;
         this.relationSnapshotService = relationSnapshotService;
         this.permissionService = permissionService;
+        this.ontology = ontology;
     }
 
     @Transactional
@@ -294,7 +299,7 @@ public class ValidationCaseService {
         }
         boolean truncated = "NON_EMPTY".equals(po.getAssertionType()) ? first != null && first.truncated() : isTruncated(execution);
         Map<String, Object> resultEvidence = evidence(execution, first, truncated);
-        resultEvidence.put("relation_fingerprint", relationFingerprint(scope.relations()));
+        resultEvidence.put("relation_fingerprint", scope.fingerprint());
         po.setLastEvidence(resultEvidence);
     }
 
@@ -303,7 +308,7 @@ public class ValidationCaseService {
         BigDecimal expected = reconciliationValue(po, baseline, "baseline metric", scope);
         compareValues(po, actual, expected);
         po.setLastEvidence(Map.of("metric_value", actual.toPlainString(), "baseline_value", expected.toPlainString(),
-            "relation_fingerprint", relationFingerprint(scope.relations())));
+            "relation_fingerprint", scope.fingerprint()));
     }
 
     private BigDecimal reconciliationValue(ValidationCasePO po, MetricPO metric, String label, ValidationScope scope) {
@@ -412,25 +417,40 @@ public class ValidationCaseService {
         ToolExecutionContext ctx = new ToolExecutionContext("validation-case", McpToolType.QUERY_METRIC,
             new ToolConfig.QueryMetricConfig(),
             new com.dati.mcp.domain.model.param.QueryMetricArgs(metric.getId(), arguments, dimensions),
-            scope.dataScopes(), List.of(draft), scope.relations());
+            scope.dataScopes(), List.of(draft), scope.relations(), null, scope.graph());
         MetricExecution execution = (MetricExecution) queryMetricExecutor.execute(ctx);
         return execution.execution();
     }
 
-    private record ValidationScope(List<McpServiceDataScope> dataScopes, List<McpServiceSnapshot.TableRelationDraft> relations) {}
+    private record ValidationScope(List<McpServiceDataScope> dataScopes,
+                                   List<McpServiceSnapshot.TableRelationDraft> relations, OntologyGraph graph) {
+        String fingerprint() {
+            return relationFingerprint(relations, graph);
+        }
+    }
 
     private ValidationScope validationScope(String subjectId) {
         var dataScopes = List.of(subjectScope(subjectId));
-        return new ValidationScope(dataScopes, relationSnapshotService.buildRelationDrafts(List.of(subjectId), dataScopes));
+        return new ValidationScope(dataScopes, relationSnapshotService.buildRelationDrafts(List.of(subjectId), dataScopes),
+            ontology.buildSnapshot(List.of(subjectId)));
     }
 
-    private static String relationFingerprint(List<McpServiceSnapshot.TableRelationDraft> relations) {
-        return relations.stream()
-            .map(relation -> relation.factDataSourceId() + "." + relation.factSchema() + "." + relation.factTableName() + "." + relation.factColumn()
-                + "->" + relation.dimensionDataSourceId() + "." + relation.dimensionSchema() + "." + relation.dimensionTableName() + "." + relation.dimensionColumn()
-                + "|" + relation.cardinality() + "|" + relation.revision())
-            .sorted()
-            .collect(java.util.stream.Collectors.joining("\n"));
+    private static String relationFingerprint(List<McpServiceSnapshot.TableRelationDraft> relations, OntologyGraph graph) {
+        var keys = new ArrayList<String>();
+        for (var row : relations) keys.add(row.pathEvidence());
+        for (var node : graph.concepts()) {
+            keys.add(JsonUtils.toJson(new Object[]{"node", node.subjectId(), node.id(), node.tableId(), node.primaryKeyColumn()}));
+        }
+        for (var edge : graph.relations()) {
+            keys.add(JsonUtils.toJson(new Object[]{"edge", edge.subjectId(), edge.id(), edge.fromConceptId(),
+                edge.toConceptId(), edge.tableRelationId(), edge.cardinality()}));
+        }
+        for (var tag : graph.metricTags()) {
+            keys.add(JsonUtils.toJson(new Object[]{"tag", tag.subjectId(), tag.metricId(), tag.conceptId()}));
+        }
+        if (keys.isEmpty()) return "";
+        keys.sort(String::compareTo);
+        return HashUtils.sha256Hex(String.join("\n", keys));
     }
 
     private McpServiceDataScope subjectScope(String subjectId) {
@@ -579,7 +599,7 @@ public class ValidationCaseService {
         return publishValidationIssues(enabled,
             id -> metricDAO.findById(id).map(metric -> new MetricVersion(
                 metric.getSubjectId(), metric.getDataSourceId(), metric.getRevision())).orElse(null),
-            subjectId -> relationFingerprint(validationScope(subjectId).relations()));
+            subjectId -> validationScope(subjectId).fingerprint());
     }
 
     /** Compares fresh validation records to the exact metrics and relationships being activated. */
@@ -595,7 +615,8 @@ public class ValidationCaseService {
         var relations = candidate.getRelations().stream()
             .collect(Collectors.groupingBy(McpServiceSnapshot.TableRelationDraft::subjectId));
         return publishValidationIssues(evidence, metrics::get,
-            subjectId -> relationFingerprint(relations.getOrDefault(subjectId, List.of())));
+            subjectId -> relationFingerprint(relations.getOrDefault(subjectId, List.of()),
+                candidate.getOntology().select(subjectId::equals, Integer.MAX_VALUE)));
     }
 
     private record MetricVersion(String subjectId, String dataSourceId, Integer revision) {}
@@ -605,12 +626,14 @@ public class ValidationCaseService {
                                                                 Function<String, String> fingerprintBySubject) {
         var issues = new ArrayList<PublishValidationIssue>();
         var checkedSources = new HashMap<String, Boolean>();
+        var fingerprints = new HashMap<String, String>();
         Predicate<String> sourceExists = id -> checkedSources.computeIfAbsent(id, dataSourceDAO::existsById);
         boolean accessRequired = false;
         boolean sourceUnavailable = false;
         for (var item : cases) {
             try {
-                var issue = publishValidationIssue(item, metricById, fingerprintBySubject, sourceExists);
+                var issue = publishValidationIssue(item, metricById,
+                    subjectId -> fingerprints.computeIfAbsent(subjectId, fingerprintBySubject), sourceExists);
                 if (issue != null) issues.add(issue);
             } catch (DatiException e) {
                 switch (e.getCode()) {

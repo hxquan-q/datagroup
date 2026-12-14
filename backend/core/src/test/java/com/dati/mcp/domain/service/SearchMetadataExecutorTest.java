@@ -13,6 +13,7 @@ import com.dati.mcp.domain.model.param.SearchMetadataArgs;
 import com.dati.mcp.domain.model.McpServiceSnapshot.TableRelationDraft;
 import com.dati.mcp.server.pojo.SearchHit;
 import com.dati.permission.domain.service.RowPolicyService;
+import com.dati.semantic.domain.model.OntologyGraph;
 import com.dati.semantic.domain.service.SemanticSearchService;
 import com.dati.semantic.domain.service.SemanticSearchService.SearchResult;
 import org.junit.jupiter.api.BeforeEach;
@@ -187,6 +188,31 @@ class SearchMetadataExecutorTest {
         assertThat(hit.metrics().getFirst().code()).isEqualTo("mo_close_rate");
         assertThat(hit.metrics().getFirst().callExample().arguments()).containsKey("start");
     }
+    @Test
+    void bothSearchToolsShareTheFirstTenTaggedMetrics() {
+        var scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.SUBJECT);
+        scope.setReferenceId("sub");
+        var words = List.of("workshop");
+        when(semanticSearchService.search(words, List.of(), List.of("sub"), List.of()))
+            .thenReturn(new SearchResult(List.of(), List.of()));
+        var metrics = java.util.stream.IntStream.range(0, 25).mapToObj(i ->
+            new com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft("m" + i, "sub", "ds", "c" + i, "Metric " + i,
+                null, List.of(), null, null, null, null, List.of(), null, List.of(), 10, 20, 1)).toList();
+        var graph = new OntologyGraph(List.of(new OntologyGraph.Node("sub", "c", "area", "Workshop", null,
+            List.of(), null, null, null)), List.of(),
+            metrics.stream().map(m -> new OntologyGraph.MetricTag("sub", m.metricId(), "c")).toList());
+        var metadata = new ToolExecutionContext("svc", McpToolType.SEARCH_METADATA, new ToolConfig.SearchMetadataConfig(),
+            new SearchMetadataArgs(words), List.of(scope), metrics, List.of(), null, graph);
+        var semantics = new ToolExecutionContext("svc", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new com.dati.mcp.domain.model.param.SearchSemanticsArgs(words), List.of(scope), metrics, List.of(), null, graph);
+        var ten = ((SearchHit) executor.execute(metadata)).metrics();
+        var twenty = ((com.dati.mcp.server.pojo.SemanticCatalog)
+            new SearchSemanticsExecutor(semanticSearchService, tableInfoDAO, null).execute(semantics)).metrics();
+        assertThat(twenty).hasSize(20);
+        assertThat(ten).containsExactlyElementsOf(twenty.subList(0, 10));
+    }
+
     @Test
     @DisplayName("keyword search omits unrelated relations")
     void keywordSearchOmitsUnrelatedRelations() {

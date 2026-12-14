@@ -61,7 +61,8 @@ class QueryMetricExecutorTest {
         var draft = com.dati.mcp.repository.mapper.McpServiceSnapshotMapper.toMetricDraft(metric);
         Map<String, Object> bounds = Map.of("start_time", "2026-01-02 00:00:00", "end_time", "2026-01-03 00:00:00");
         var query = new com.dati.mcp.domain.model.param.QueryMetricArgs("fpy", bounds, List.of());
-        String template = StructuredMetricSqlBuilder.build(draft, query, null, false, null, List.of(), bounds);
+        String template = StructuredMetricSqlBuilder.build(draft, query, null, false, null,
+            new MetricJoinPlanner(draft, List.of(), com.dati.semantic.domain.model.OntologyGraph.EMPTY, java.util.Set.of()), bounds);
         var sql = new SqlRenderer().render(new HandlebarsStyleParser().parse(template), bounds);
         var statementAst = net.sf.jsqlparser.parser.CCJSqlParserUtil.parse(sql.sql());
         assertThat(TimeWindowEnforcer.checkSelect(statementAst, List.of(),

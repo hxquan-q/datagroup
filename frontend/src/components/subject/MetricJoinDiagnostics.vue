@@ -1,53 +1,113 @@
 <script setup lang="ts">
+import { ChevronDown } from "@lucide/vue";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { MetricJoinPath, MetricJoinPlan } from "~/api/metric";
+import { Button } from "~/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 
-defineProps<{ plan: MetricJoinPlan }>();
+const props = defineProps<{ plan: MetricJoinPlan }>();
 const { t } = useI18n();
 const reasons = computed(() => ({
   MISSING_ONE_HOP: t("metric.joinMissing"),
   AMBIGUOUS_ONE_HOP: t("metric.joinAmbiguous"),
   FAN_OUT: t("metric.joinFanOut"),
   INVALID_JOIN_COLUMN: t("metric.joinInvalidColumn"),
+  MISSING_PATH: t("metric.joinNoPath"),
+  AMBIGUOUS_PATH: t("metric.joinAmbiguous"),
+  UNPROVEN_UNIQUENESS: t("metric.joinUnproven"),
+  UNKNOWN_CARDINALITY: t("metric.joinUnknown"),
+  CARDINALITY_CONFLICT: t("metric.joinConflict"),
+  SEARCH_LIMIT: t("metric.joinLimit"),
+  OUT_OF_SCOPE: t("metric.joinUnavailable"),
 }));
 
-function pathLabel(path: MetricJoinPath) {
-  const fact = [path.fact_schema, path.fact_table, path.fact_column].filter(Boolean).join(".");
-  const dimension = [path.dimension_schema, path.dimension_table, path.dimension_column]
-    .filter(Boolean)
-    .join(".");
-  return `${fact} → ${dimension}`;
+const groups = computed(() => [
+  ...props.plan.join_paths.map((path) => ({
+    dimension: path.dimension,
+    reason: "",
+    failedStep: null,
+    paths: [path],
+  })),
+  ...props.plan.join_rejections.map((rejection) => ({
+    dimension: rejection.dimension,
+    reason: reasons.value[rejection.code],
+    failedStep: rejection.failed_step,
+    paths: rejection.candidates,
+  })),
+]);
+
+function pathLabel({ steps }: MetricJoinPath) {
+  return [
+    steps[0]?.from_concept || steps[0]?.fact_table,
+    ...steps.map((step) => step.to_concept || step.dimension_table),
+  ].join(" → ");
+}
+
+function column(schema: string | undefined, table: string, key: string) {
+  return [schema, table, key].filter(Boolean).join(".");
 }
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
-    <p
-      v-if="!plan.join_paths.length && !plan.join_rejections.length"
-      class="text-[var(--ep-text-color-secondary)]"
-    >
-      {{ t("metric.joinNone") }}
-    </p>
-    <ul v-if="plan.join_paths.length" class="flex flex-col gap-2">
-      <li
-        v-for="path in plan.join_paths"
-        :key="pathLabel(path)"
-        class="flex flex-wrap items-center gap-2"
-      >
-        <code class="break-all text-xs">{{ pathLabel(path) }}</code>
-        <StatusBadge v-if="path.cardinality">{{ path.cardinality }}</StatusBadge>
-      </li>
-    </ul>
-    <div v-for="rejection in plan.join_rejections" :key="rejection.dimension">
-      <p class="font-medium text-[var(--ep-color-warning)]">
-        {{ rejection.dimension }}: {{ reasons[rejection.code] }}
+  <div class="flex min-w-0 flex-col gap-3 wrap-anywhere">
+    <p v-if="!groups.length" class="text-[var(--ink-secondary)]">{{ t("metric.joinNone") }}</p>
+    <div v-for="group in groups" :key="group.dimension" class="min-w-0">
+      <p class="font-semibold text-[var(--ink-heading)]">{{ group.dimension }}</p>
+      <p v-if="group.reason" class="text-[var(--ink-secondary)]" role="status">
+        <strong v-if="group.failedStep" class="me-1 text-[var(--ink-heading)]">
+          {{ t("metric.joinFailedStep", { index: group.failedStep }) }}
+        </strong>
+        {{ group.reason }}
       </p>
-      <ul v-if="rejection.candidates.length" class="flex flex-col gap-1">
-        <li v-for="path in rejection.candidates" :key="pathLabel(path)">
-          <code class="break-all text-xs">{{ pathLabel(path) }} ({{ path.cardinality }})</code>
-        </li>
-      </ul>
+      <Collapsible
+        v-for="(path, index) in group.paths"
+        :key="path.steps.map((step) => step.table_relation_id).join('/') + '-' + index"
+        data-join-path
+      >
+        <CollapsibleTrigger as-child>
+          <Button
+            variant="link"
+            type="button"
+            class="group min-h-8 w-full justify-start text-start whitespace-normal"
+          >
+            <ChevronDown
+              :stroke-width="1.75"
+              aria-hidden="true"
+              class="group-data-[state=open]:rotate-180"
+            />
+            <span
+              v-if="group.paths.length > 1"
+              class="shrink-0 text-xs text-[var(--ink-secondary)]"
+            >
+              {{ t("metric.joinCandidate", { index: index + 1 }) }}
+            </span>
+            <span>{{ pathLabel(path) }}</span>
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <ol class="grid gap-2 border-s border-[var(--stroke-default)] py-1 ps-4">
+            <li v-for="(step, position) in path.steps" :key="position" class="grid min-w-0 gap-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <StatusBadge v-if="group.failedStep === position + 1" tone="warning">
+                  {{ t("metric.joinFailedStep", { index: group.failedStep }) }}
+                </StatusBadge>
+                <span v-if="step.relation_name">{{ step.relation_name }}</span>
+                <code v-if="step.table_relation_id" class="text-xs text-[var(--ink-secondary)]">{{
+                  step.table_relation_id
+                }}</code>
+                <StatusBadge v-if="step.cardinality">{{ step.cardinality }}</StatusBadge>
+              </div>
+              <code class="text-xs"
+                >{{ column(step.fact_schema, step.fact_table, step.fact_column) }} →
+                {{
+                  column(step.dimension_schema, step.dimension_table, step.dimension_column)
+                }}</code
+              >
+            </li>
+          </ol>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   </div>
 </template>

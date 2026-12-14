@@ -25,14 +25,14 @@ public record SemanticCatalog(List<SemanticMetric> metrics,
                                  String description, List<String> aliases, String owner,
                                  String grain, String timeField, String timeZone,
                                  List<String> allowedDimensions, List<MetricParameter> parameters,
-                                 Integer revision, MetricCallExample callExample) {
+                                 Integer revision, MetricCallExample callExample, List<String> matchReasons) {
         public SemanticMetric(String metricId, String subjectId, String code, String name,
                               String description, List<String> aliases, String owner,
                               String grain, String timeField, String timeZone,
                               List<String> allowedDimensions, List<MetricParameter> parameters,
                               Integer revision) {
             this(metricId, subjectId, code, name, description, aliases, owner, grain, timeField,
-                timeZone, allowedDimensions, parameters, revision, null);
+                timeZone, allowedDimensions, parameters, revision, null, null);
         }
     }
 

@@ -1,0 +1,6 @@
+[
+  {"case_id":"blind-1","actor":"quality_admin","outcome":"answer","sdk":"USER_IDENTITY_REQUIRED","metric":"fpy","subject":"quality","dimensions":[],"arguments":{"start_time":"2026-11-01 00:00:00","end_time":"2026-12-01 00:00:00"},"absolute_tolerance":"0.000001","rows":[{"metric_value":"0.90"}]},
+  {"case_id":"blind-2","actor":"quality_admin","outcome":"answer","sdk":"answer","metric":"final_yield","subject":"quality","dimensions":["line"],"arguments":{"start_time":"2026-11-01 00:00:00","end_time":"2026-12-01 00:00:00"},"absolute_tolerance":"0.000001","rows":[{"line":"L1","metric_value":"1.00"},{"line":"L2","metric_value":"0.96"}]},
+  {"case_id":"blind-3","actor":"quality_admin","outcome":"answer","sdk":"answer","metric":"sales_amount","subject":"sales","dimensions":["product"],"arguments":{"start_time":"2026-11-01 00:00:00","end_time":"2026-12-01 00:00:00"},"absolute_tolerance":"0.005","rows":[{"product":"A","metric_value":"100"},{"product":"B","metric_value":"50"},{"product":"C","metric_value":"25"}]},
+  {"case_id":"blind-4","actor":"quality_admin","outcome":"answer","sdk":"USER_IDENTITY_REQUIRED","metric":"fpy","subject":"quality","dimensions":["line"],"arguments":{"start_time":"2026-11-01 00:00:00","end_time":"2026-12-01 00:00:00"},"absolute_tolerance":"0.000001","rows":[{"line":"L1","metric_value":"0.96"},{"line":"L2","metric_value":"0.84"}]}
+]

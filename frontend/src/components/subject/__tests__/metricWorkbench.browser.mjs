@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
+import { assertJoinPlan, joinPlan } from "./metricJoinFixture.mjs";
 
 const origin = new URL(process.env.DG_METRIC_URL || "http://127.0.0.1:5173");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
@@ -61,6 +62,7 @@ async function fixture(
     height = mobile ? 844 : 900,
     extra = "",
     issueInitiallyFails = false,
+    plan = { join_paths: [], join_rejections: [] },
     count = 2,
     dimensions = false,
   } = {},
@@ -155,6 +157,8 @@ async function fixture(
       case "/v1/metrics/unrelated":
         return json({ ...first, id: "unrelated", subject_id: "other", name: "Foreign object" });
       case "/v1/metrics/fpy/join-plan":
+        return json(plan);
+      case "/v1/metrics/rework/join-plan":
         return json({ join_paths: [], join_rejections: [] });
       case "/v1/subjects/quality/publish-check":
         if (fail) {
@@ -183,6 +187,37 @@ async function fixture(
   await page.locator("[data-master-detail-workspace]").waitFor();
   return { page, errors, hits, locale, writes };
 }
+
+test("metric planning keeps ordered steps and competing routes separate across selections", async (t) => {
+  const { page, locale, errors } = await fixture(t, { width: 1366, height: 768, plan: joinPlan });
+  const open = page.getByRole("button", { name: locale.metric.joinPlan });
+  await open.click();
+  const dialog = page.getByRole("dialog");
+  await assertJoinPlan(dialog);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.locator("html.dark").waitFor();
+  await page.route(
+    "**/metrics/fpy/join-plan",
+    (route) => route.fulfill({ status: 503, json: {} }),
+    { times: 1 },
+  );
+  await open.click();
+  await dialog.getByText(locale.common.loadFailed, { exact: true }).waitFor();
+  assert.equal(await dialog.locator("[data-join-path]").count(), 0);
+  await dialog.getByRole("button", { name: locale.subjectWorkspace.metrics.retry }).click();
+  await assertJoinPlan(dialog);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: /Rework rate/ }).click();
+  await page.getByRole("heading", { name: second.name }).waitFor();
+  await open.click();
+  await dialog.getByText(locale.metric.joinNone).waitFor();
+  assert.equal(await dialog.locator("[data-join-path]").count(), 0);
+  assert.deepEqual(errors, []);
+});
 
 test("desktop: a metric's actual dimension mappings and scoped publish evidence are distinct", async (t) => {
   const { page, errors, locale } = await fixture(t, { issueInitiallyFails: true });

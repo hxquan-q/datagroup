@@ -1,0 +1,45 @@
+[
+  {
+    "subject": "quality",
+    "code": "first_inspection",
+    "name": "首检",
+    "definition": "每件产品进入质量检验流程后的首次检验，不包含返工或复检。",
+    "synonyms": [
+      "第一次检测",
+      "首次送检",
+      "初次检验",
+      "首次检验"
+    ],
+    "table": "inspections",
+    "key": "inspection_id",
+    "metric": "fpy"
+  },
+  {
+    "subject": "quality",
+    "code": "final_inspection",
+    "name": "终检",
+    "definition": "完成检验流程后按产品判定的验收状态，包含返工后的复检。",
+    "synonyms": [
+      "最终检验",
+      "最终验收",
+      "末次检验"
+    ],
+    "table": "inspections",
+    "key": "inspection_id",
+    "metric": "final_yield"
+  },
+  {
+    "subject": "sales",
+    "code": "product",
+    "name": "产品",
+    "definition": "以产品编码区分的销售对象。",
+    "synonyms": [
+      "商品",
+      "货品",
+      "品项"
+    ],
+    "table": "orders",
+    "key": "product",
+    "metric": "sales_amount"
+  }
+]

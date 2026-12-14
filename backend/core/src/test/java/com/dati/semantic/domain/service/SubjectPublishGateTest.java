@@ -48,6 +48,7 @@ class SubjectPublishGateTest {
     @Mock private ConceptRelationDAO conceptRelations;
     @Mock private TableForeignKeyDAO foreignKeys;
     @Mock private ValidationCaseService validations;
+    @Mock private OntologyGraphService ontology;
     @Mock private PermissionService permissions;
     @Spy private HandlebarsStyleParser templates = new HandlebarsStyleParser();
     @Spy private SqlRenderer renderer = new SqlRenderer();
@@ -206,6 +207,7 @@ class SubjectPublishGateTest {
 
     @Test
     void permissionDimensionRequiresSafeJoinButOptionalDimensionDoesNotBlockPublication() {
+        when(ontology.buildSnapshot(List.of("subject-1"))).thenReturn(com.dati.semantic.domain.model.OntologyGraph.EMPTY);
         var fact = scopedTable("fact", "warehouse", "quality", "events");
         var station = scopedTable("station", "warehouse", "quality", "station");
         var metric = structuredMetric();

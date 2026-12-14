@@ -1,0 +1,6 @@
+[
+  {"case_id":"blind-1","group":"phrase","split":"blind","input":{"question":"帮忙核对 2026 年 11 月的首次送检合格占比。","actor":"quality_admin","scenario":"standard","keyword":"首次送检","dimensions":[],"arguments":{"start_time":"2026-11-01 00:00:00","end_time":"2026-12-01 00:00:00"}}},
+  {"case_id":"blind-2","group":"phrase","split":"blind","input":{"question":"把 2026 年 11 月生产线的最终验收合格比例列出来。","actor":"quality_admin","scenario":"standard","keyword":"最终验收","dimensions":["line"],"arguments":{"start_time":"2026-11-01 00:00:00","end_time":"2026-12-01 00:00:00"}}},
+  {"case_id":"blind-3","group":"concept","split":"blind","input":{"question":"2026 年 11 月按货品拆开看销售收入。","actor":"quality_admin","scenario":"standard","keyword":"货品","dimensions":["product"],"arguments":{"start_time":"2026-11-01 00:00:00","end_time":"2026-12-01 00:00:00"}}},
+  {"case_id":"blind-4","group":"phrase","split":"blind","input":{"question":"2026 年 11 月的检验里，L1 和 L2 各自的 FPY 是多少？","actor":"quality_admin","scenario":"standard","keyword":"FPY","dimensions":["line"],"arguments":{"start_time":"2026-11-01 00:00:00","end_time":"2026-12-01 00:00:00"}}}
+]

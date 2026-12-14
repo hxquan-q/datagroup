@@ -161,7 +161,16 @@ const statusText = computed(() => {
                 :prop="String(ci)"
                 :label="col"
               >
-                <template #default="{ row }"><ListCellText :value="row[ci]" /></template>
+                <template #default="{ row }">
+                  <ListCellText
+                    :value="
+                      row[ci] === null &&
+                      data.dimensions.some((name) => name.toLowerCase() === col.toLowerCase())
+                        ? t('metric.unclassified')
+                        : row[ci]
+                    "
+                  />
+                </template>
               </el-table-column>
             </el-table>
             <div class="mt-2 text-xs text-[var(--ep-text-color-secondary)]">

@@ -42,21 +42,6 @@ export interface SemanticCatalog {
   relations: TableRelationPath[];
 }
 
-export interface SemanticMetric {
-  metric_id: string;
-  subject_id: string;
-  code: string;
-  name: string;
-  description?: string;
-  aliases?: string[];
-  owner?: string;
-  grain?: string;
-  time_field?: string;
-  time_zone?: string;
-  allowed_dimensions?: string[];
-  revision?: number;
-}
-
 export interface SampleData {
   type: "SAMPLE_DATA";
   table: string;
@@ -196,6 +181,7 @@ export interface SearchHit {
 }
 
 export interface SemanticMetric {
+  match_reasons?: string[];
   metric_id: string;
   subject_id: string;
   code: string;

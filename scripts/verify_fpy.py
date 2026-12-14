@@ -1,67 +1,100 @@
-import json, sys, urllib.request
+"""Check an explicitly selected isolated draft service, never a published release."""
+import argparse
+from decimal import Decimal, InvalidOperation
+import json
+import os
+from urllib.parse import quote
+from urllib.request import Request, urlopen
 
-BASE = "http://localhost:8085"
 
-def api(method, path, body=None, token=None):
-    req = urllib.request.Request(BASE + path,
-        data=json.dumps(body).encode() if body is not None else None,
-        method=method, headers={"Content-Type": "application/json"})
-    if token: req.add_header("Authorization", f"Bearer {token}")
-    try:
-        with urllib.request.urlopen(req, timeout=90) as resp:
-            raw = resp.read().decode()
-            return json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as e:
-        return {"_err": e.code, "_detail": e.read().decode()[:500]}
+def data(response):
+    return response.get("data") or {} if response.get("success") is True and not response.get("error") else {}
 
-def login(name, pw):
-    return api("POST", "/v1/auth/login", {"type":"local","name":name,"password":pw})["token"]
 
-def test_tool(token, svc, tool, args):
-    return api("POST", f"/v1/mcp-services/{svc}/tools/{tool}/test", {"arguments": args}, token=token)
+def matches(response, expected):
+    payload = data(response)
+    results = payload.get("execution", {}).get("results", [])
+    if payload.get("metric", {}).get("code") != "fpy" or len(results) != 1:
+        return False
+    statement = results[0]
+    columns = [column.lower() for column in statement.get("columns") or []]
+    rows = statement.get("rows") or []
+    required = ["metric_value"] if None in expected else ["line", "metric_value"]
+    if (statement.get("success") is not True or statement.get("truncated") is not False
+            or sorted(columns) != required or len(rows) != len(expected)
+            or statement.get("returned_rows") != len(rows)):
+        return False
+    remaining = expected.copy()
+    for row in rows:
+        if len(row) != len(columns):
+            return False
+        record = dict(zip(columns, row))
+        key = record.get("line")
+        if key not in remaining:
+            return False
+        try:
+            value = Decimal(str(record["metric_value"]))
+            if not value.is_finite() or abs(value - Decimal(remaining.pop(key))) > Decimal("0.000001"):
+                return False
+        except InvalidOperation:
+            return False
+    return not remaining
 
-admin = login("admin", "admin123")
-svc = api("GET", "/v1/mcp-services?page=1&page_size=50", token=admin)["data"][0]["id"]
-results = []
 
-def check(label, cond, detail=""):
-    results.append((label, cond, detail))
-    print(("PASS " if cond else "FAIL ") + label + (f" — {detail}" if detail and not cond else ""))
+def denied(response):
+    return (response.get("success") is False and response.get("data") is None
+            and (response.get("error") or {}).get("error_category") == "PERMISSION_DENIED")
 
-# 1. search finds the metric
-r = test_tool(admin, svc, "SEARCH_SEMANTICS", {"keywords": ["一次通过率"]})
-dump = json.dumps(r, ensure_ascii=False)
-check("search finds fpy by alias", "fpy" in dump and "_err" not in r, dump[:200])
 
-# 2. inspect_metric returns caliber
-r = test_tool(admin, svc, "INSPECT_METRIC", {"metric": "fpy"})
-dump = json.dumps(r, ensure_ascii=False)
-check("inspect returns numerator", "numerator" in dump and "FIRST" in dump, dump[:200])
-check("inspect returns permission dimension", "permission" in dump and "line" in dump, dump[:200])
-check("inspect returns time field", "inspect_time" in dump, dump[:200])
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base-url", required=True)
+    parser.add_argument("--service-id", required=True)
+    args = parser.parse_args()
+    if not args.service_id.strip():
+        parser.error("A draft service ID is required")
+    base = args.base_url.rstrip("/")
+    service = quote(args.service_id, safe="")
 
-# 3. admin query overall: FPY = 0.9
-r = test_tool(admin, svc, "QUERY_METRIC", {"metric": "fpy", "arguments": {"start_time": "2026-10-01 00:00:00", "end_time": "2026-12-01 00:00:00"}})
-dump = json.dumps(r)
-check("admin overall FPY = 0.9", '"metric_value"' in dump.replace("metricValue","metric_value") and ("0.9" in dump), dump[:300])
+    def post(path, body, token=None):
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        with urlopen(Request(base + path, json.dumps(body).encode(), headers), timeout=90) as response:
+            return json.load(response, parse_float=Decimal)
 
-# 4. admin group by line: L1=0.96, L2=0.84
-r = test_tool(admin, svc, "QUERY_METRIC", {"metric": "fpy", "dimensions": ["line"], "arguments": {"start_time": "2026-10-01 00:00:00", "end_time": "2026-12-01 00:00:00"}})
-dump = json.dumps(r)
-check("admin by line: L1=0.96 L2=0.84", "L1" in dump and "L2" in dump and "0.96" in dump and "0.84" in dump, dump[:400])
+    def login(user):
+        return post("/v1/auth/login", {"type": "local", "name": user,
+                                       "password": os.environ[f"FPY_{user.upper()}_PASSWORD"]})["token"]
 
-# 5. operator (grant L1): overall query forced to L1 only; by-line query shows only L1
-op = login("operator", "operator123")
-r = test_tool(op, svc, "QUERY_METRIC", {"metric": "fpy", "dimensions": ["line"], "arguments": {"start_time": "2026-10-01 00:00:00", "end_time": "2026-12-01 00:00:00"}})
-dump = json.dumps(r)
-check("operator sees only L1 (0.96), no L2", "L1" in dump and "L2" not in dump and "0.96" in dump, dump[:400])
+    def tool(token, name, arguments):
+        return post(f"/v1/mcp-services/{service}/tools/{name}/test", {"arguments": arguments}, token)
 
-# 6. operator asking L2 explicitly gets nothing / denied
-r = test_tool(op, svc, "QUERY_METRIC", {"metric": "fpy", "dimensions": ["line"], "arguments": {"line": ["L2"], "start_time": "2026-10-01 00:00:00", "end_time": "2026-12-01 00:00:00"}})
-dump = json.dumps(r)
-check("operator requesting only L2 is denied/empty", "L2" not in dump or "denied" in dump.lower() or "Access denied" in dump, dump[:300])
+    def query(token, grouped=True, **filters):
+        return tool(token, "QUERY_METRIC", {
+            "metric": "fpy", "dimensions": ["line"] if grouped else [],
+            "arguments": {"start_time": "2026-11-01 00:00:00", "end_time": "2026-12-01 00:00:00", **filters},
+        })
 
-print()
-failed = [x for x in results if not x[1]]
-print(f"{len(results)-len(failed)}/{len(results)} acceptance checks passed")
-sys.exit(1 if failed else 0)
+    admin = login("admin")
+    operator = login("operator")
+    catalog = data(tool(admin, "SEARCH_SEMANTICS", {"keywords": ["一次通过率"]}))
+    metric = data(tool(admin, "INSPECT_METRIC", {"metric": "fpy"})).get("metric", {})
+    checks = {
+        "alias": any(item.get("code") == "fpy" for item in catalog.get("metrics", [])),
+        "definition": metric.get("code") == "fpy" and metric.get("time_field") == "inspect_time"
+                      and metric.get("permission_dimension") == "line"
+                      and "'FIRST'" in (metric.get("numerator_expression") or "")
+                      and "'FIRST'" in (metric.get("denominator_expression") or ""),
+        "overall": matches(query(admin, False), {None: "0.90"}),
+        "by line": matches(query(admin), {"L1": "0.96", "L2": "0.84"}),
+        "operator": matches(query(operator), {"L1": "0.96"}),
+        "operator L2 denial": denied(query(operator, line=["L2"])),
+    }
+    for label, passed in checks.items():
+        print("PASS" if passed else "FAIL", label)
+    return int(not all(checks.values()))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

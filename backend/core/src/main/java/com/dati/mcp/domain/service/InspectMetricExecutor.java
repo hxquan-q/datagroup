@@ -2,6 +2,7 @@ package com.dati.mcp.domain.service;
 
 import com.dati.mcp.domain.model.McpResolvedTable;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
+import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.param.InspectMetricArgs;
 import com.dati.mcp.server.pojo.MetricInspection;
@@ -15,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Component
 public class InspectMetricExecutor implements ToolExecutor {
@@ -47,7 +49,7 @@ public class InspectMetricExecutor implements ToolExecutor {
             .map(this::toDetail)
             .toList();
 
-        var joins = inspectJoins(metric, ctx.relations());
+        var joins = inspectJoins(metric, ctx.relations(), ctx.ontology(), ctx.scopeItems());
         var rejectedDimensions = joins.joinRejections().stream().map(MetricInspection.JoinRejection::dimension).toList();
         var groupable = detail.structured() ? metric.allowedDimensions().stream()
             .filter(mappings::containsKey)
@@ -71,8 +73,12 @@ public class InspectMetricExecutor implements ToolExecutor {
         } else {
             metric.parameters().stream().map(MetricParameter::getName).forEach(filters::add);
         }
+        String permission = metric.permissionDimension();
+        boolean executable = ctx.metricQueryAvailable()
+            && (permission == null || permission.isBlank() || filters.contains(permission))
+            && metric.parameters().stream().noneMatch(p -> p.isRequired() && rejectedDimensions.contains(p.getName()));
         return new MetricInspection(detail, dimensions, parameters, joins.joinPaths(), joins.joinRejections(),
-            grains, List.copyOf(filters), groupable, ctx.metricQueryAvailable() ? example(metric, grains, groupable) : null,
+            grains, List.copyOf(filters), groupable, executable ? example(metric, grains, groupable) : null,
             ctx.ontology().forMetric(metric.subjectId(), metric.metricId(), OntologyGraph.TOOL_LIMIT));
     }
 
@@ -85,17 +91,17 @@ public class InspectMetricExecutor implements ToolExecutor {
             metric.revision(), metric.firstPassDedup());
     }
 
-    public record PermissionBinding(McpResolvedTable fact, McpResolvedTable dimension, String column) {}
+    public record PermissionBinding(McpResolvedTable fact, McpResolvedTable dimension, String column,
+                                    List<MetricInspection.JoinStep> steps) {}
 
-    /** Resolves a mandatory row filter under the same join rules as metric queries. */
     public static Optional<PermissionBinding> resolvePermissionBinding(McpServiceSnapshot.MetricDraft metric,
-                                                                       List<McpServiceSnapshot.TableRelationDraft> relations) {
-        return StructuredMetricSqlBuilder.resolvePermissionBinding(metric, relations);
+            List<McpServiceSnapshot.TableRelationDraft> relations, OntologyGraph graph, Set<McpResolvedTable> scope) {
+        return new MetricJoinPlanner(metric, relations, graph, scope).permissionBinding();
     }
 
     public static MetricInspection.JoinPlan inspectJoins(McpServiceSnapshot.MetricDraft metric,
-                                                          List<McpServiceSnapshot.TableRelationDraft> relations) {
-        return StructuredMetricSqlBuilder.inspectJoins(metric, relations);
+            List<McpServiceSnapshot.TableRelationDraft> relations, OntologyGraph graph, List<McpServiceDataScope> scopes) {
+        return new MetricJoinPlanner(metric, relations, graph, MetricJoinPlanner.scope(metric, scopes)).inspect();
     }
 
     private MetricInspection.ParameterDetail toDetail(MetricParameter parameter) {

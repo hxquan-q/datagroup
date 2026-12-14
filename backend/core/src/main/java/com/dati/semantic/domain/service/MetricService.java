@@ -52,11 +52,12 @@ public class MetricService {
     private final SemanticSearchEngine search;
     private final DataSourceService dataSources;
     private final ConceptDAO concepts;
+    private final OntologyGraphService ontology;
 
     public MetricService(MetricDAO metricDAO, SubjectDAO subjectDAO, ValidationCaseDAO validationCaseDAO,
                          PermissionService permissionService, McpScopeResolver scopeResolver,
                          McpTableRelationSnapshotService relationSnapshots, SemanticSearchEngine search,
-                         DataSourceService dataSources, ConceptDAO concepts) {
+                         DataSourceService dataSources, ConceptDAO concepts, OntologyGraphService ontology) {
         this.metricDAO = metricDAO;
         this.subjectDAO = subjectDAO;
         this.validationCaseDAO = validationCaseDAO;
@@ -66,6 +67,7 @@ public class MetricService {
         this.search = search;
         this.dataSources = dataSources;
         this.concepts = concepts;
+        this.ontology = ontology;
     }
 
     @Transactional
@@ -206,7 +208,8 @@ public class MetricService {
         scope.setReferenceId(metric.getSubjectId());
         var scopes = scopeResolver.resolve(List.of(scope));
         var relations = relationSnapshots.buildRelationDrafts(List.of(metric.getSubjectId()), scopes);
-        return InspectMetricExecutor.inspectJoins(McpServiceSnapshotMapper.toMetricDraft(metric), relations);
+        return InspectMetricExecutor.inspectJoins(McpServiceSnapshotMapper.toMetricDraft(metric), relations,
+            ontology.buildSnapshot(List.of(metric.getSubjectId())), scopes);
     }
 
     @Transactional(readOnly = true)

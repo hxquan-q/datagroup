@@ -150,7 +150,7 @@ async function removeMetric() {
         }}</DialogTitle>
         <DialogDescription>{{ t("subjectWorkspace.metrics.joinDescription") }}</DialogDescription>
       </DialogHeader>
-      <div v-loading="joinLoading" class="min-h-16">
+      <div v-loading="joinLoading" class="min-h-16 min-w-0" :aria-busy="joinLoading">
         <MetricJoinDiagnostics v-if="joinPlan" :plan="joinPlan" />
         <div v-else-if="joinFailed" class="grid justify-items-start gap-2" role="status">
           <p>{{ t("common.loadFailed") }}</p>

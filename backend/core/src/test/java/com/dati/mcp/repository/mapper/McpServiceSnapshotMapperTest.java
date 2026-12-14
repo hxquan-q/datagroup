@@ -20,6 +20,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 class McpServiceSnapshotMapperTest {
 
     @Test
+    void storedRelationsWithoutPhysicalEvidenceOnlySupportDirectJoins() {
+        var po = new McpServiceSnapshotPO();
+        po.setSnapshotContent("""
+            {"relations":[
+              {"subject_id":"s","fact_table_id":"a","fact_data_source_id":"ds","fact_schema":"db",
+               "fact_table_name":"sales","fact_column":"product_id","dimension_table_id":"b",
+               "dimension_data_source_id":"ds","dimension_schema":"db","dimension_table_name":"product",
+               "dimension_column":"id","cardinality":"MANY_TO_ONE","owner":"owner","revision":1},
+              {"subject_id":"s","fact_table_id":"b","fact_data_source_id":"ds","fact_schema":"db",
+               "fact_table_name":"product","fact_column":"category_id","dimension_table_id":"c",
+               "dimension_data_source_id":"ds","dimension_schema":"db","dimension_table_name":"category",
+               "dimension_column":"id","cardinality":"MANY_TO_ONE","owner":"owner","revision":1}]}
+            """);
+        var rows = McpServiceSnapshotMapper.toModel(po).getContent().getRelations();
+        assertThat(rows).hasSize(2).allSatisfy(row -> {
+            assertThat(row.tableRelationId()).isNull();
+            assertThat(row.factKeyUnique()).isFalse();
+            assertThat(row.dimensionKeyUnique()).isFalse();
+        });
+        var metric = new McpServiceSnapshot.MetricDraft("m", "s", "ds", "sales", "Sales", null, List.of(),
+            null, null, null, null, List.of("product", "category"), List.of(
+                new com.dati.semantic.domain.model.MetricDimension("product", "db", "product", "label", null),
+                new com.dati.semantic.domain.model.MetricDimension("category", "db", "category", "label", null)),
+            "SUM(f.amount)", "db", "sales", null, List.of(), 30, 100, 1);
+        var plan = com.dati.mcp.domain.service.InspectMetricExecutor.inspectJoins(metric, rows, OntologyGraph.EMPTY, List.of());
+        assertThat(plan.joinPaths()).hasSize(1);
+        assertThat(plan.joinRejections()).singleElement().satisfies(r -> assertThat(r.dimension()).isEqualTo("category"));
+    }
+
+    @Test
     void freezesConceptsAndMetricTagsInThePublishedJson() {
         var graph = new OntologyGraph(
             List.of(new OntologyGraph.Node("subject", "station", "station", "Station", "A production station",

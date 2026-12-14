@@ -87,16 +87,25 @@ class PublishedMcpAgentWorkflowTest {
 
             var catalog = client.callTool(new McpSchema.CallToolRequest("search_semantics", Map.of("keywords", List.of())));
             assertThat(catalog.isError()).isFalse();
-            assertThat(JsonUtils.toJson(catalog.structuredContent())).contains(METRIC);
+            assertThat(catalog.meta()).containsEntry("datagroup/publishedService", expectedMeta);
+            assertThat(JsonUtils.toJson(catalog.structuredContent())).contains(METRIC).doesNotContain("match_reasons");
+            var question = new McpSchema.CallToolRequest("search_semantics", Map.of("keywords", List.of("Count inspections by plant")));
+            for (int i = 0; i < 2; i++) {
+                var matches = client.callTool(question);
+                assertThat(matches.meta()).containsEntry("datagroup/publishedService", expectedMeta);
+                assertThat(JsonUtils.toJson(matches.structuredContent())).contains(METRIC, "match_reasons", "NAME_PHRASE");
+            }
 
             var inspected = client.callTool(new McpSchema.CallToolRequest("inspect_metric", Map.of("metric", METRIC)));
             assertThat(inspected.isError()).isFalse();
+            assertThat(inspected.meta()).containsEntry("datagroup/publishedService", expectedMeta);
             var detail = JsonUtils.parseJson(JsonUtils.toJson(inspected.structuredContent())).path("metric");
             assertThat(detail.path("code").asText()).isEqualTo(METRIC);
             assertThat(detail.path("permission_dimension").asText()).isEqualTo("plant");
 
             var queried = client.callTool(new McpSchema.CallToolRequest("query_metric", Map.of("metric", METRIC)));
             assertThat(queried.isError()).isTrue();
+            assertThat(queried.meta()).containsEntry("datagroup/publishedService", expectedMeta);
             assertThat(queried.meta()).containsEntry("datagroup/errorCode", "USER_IDENTITY_REQUIRED");
             assertThat(queried.structuredContent()).isNull();
             assertThat(queried.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,

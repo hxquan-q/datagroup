@@ -49,7 +49,7 @@ public class SearchSemanticsExecutor implements ToolExecutor {
     public ToolTestData execute(ToolExecutionContext ctx) {
         SearchSemanticsArgs args = ctx.args(SearchSemanticsArgs.class);
         List<SemanticCatalog.SemanticMetric> metrics = SemanticMetricSearch.search(
-            ctx.metrics(), args.keywords(), MAX_RESULTS, ctx.metricQueryAvailable());
+            ctx.metrics(), ctx.ontology(), args.keywords(), MAX_RESULTS, ctx.metricQueryAvailable());
         List<String> keywords = args.keywords().stream().map(word -> word.toLowerCase(Locale.ROOT).trim())
             .filter(word -> !word.isEmpty()).toList();
         List<DataSourceDef> matchedTables = searchMatchedTables(ctx, args.keywords(), keywords);

@@ -92,7 +92,9 @@ public class McpProtocolHandler {
                 default -> McpSchema.JSONRPCResponse.error(request.id(), methodNotImplemented(request.method()));
             };
         } catch (ToolExecuteException e) {
-            return McpSchema.JSONRPCResponse.result(request.id(), toolResultConverter.toError(e));
+            Map<String, Object> meta = McpSchema.METHOD_TOOLS_CALL.equals(request.method())
+                ? publishedMeta(service.getActiveVersionNumber(), content) : Map.of();
+            return McpSchema.JSONRPCResponse.result(request.id(), toolResultConverter.toError(e, meta));
         } catch (Exception e) {
             log.error("MCP request failed: {}", e.getMessage(), e);
             return McpSchema.JSONRPCResponse.error(request.id(),
@@ -126,18 +128,16 @@ public class McpProtocolHandler {
         var serverInfo = serverInfoBuilder.build();
         McpSchema.InitializeResult result = McpSchema.InitializeResult.builder(
                 PROTOCOL_VERSION, capabilities.build(), serverInfo)
-            .meta(discoveryMeta(service, content))
+            .meta(publishedMeta(service.getActiveVersionNumber(), content))
             .instructions(instructions.build(info.getName(), info.getDescription(), content,
                 tools.stream().map(McpSchema.Tool::name).toList(), RequestContext.getUser()))
             .build();
         return McpSchema.JSONRPCResponse.result(request.id(), result);
     }
 
-    /** Clients can pin both discovery replies to the same active service and revision. */
-    private Map<String, Object> discoveryMeta(McpServicePO service, McpServiceSnapshot.SnapshotContent content) {
+    private Map<String, Object> publishedMeta(Integer version, McpServiceSnapshot.SnapshotContent content) {
         var info = content.getServiceInfo();
         String code = info == null ? null : info.getCode();
-        Integer version = service.getActiveVersionNumber();
         if (code == null || code.isBlank() || version == null || version < 1) {
             return Map.of();
         }
@@ -148,7 +148,7 @@ public class McpProtocolHandler {
                                                       McpSchema.JSONRPCRequest request) {
         return McpSchema.JSONRPCResponse.result(request.id(),
             McpSchema.ListToolsResult.builder(toolDefinitionConverter.convert(content))
-                .meta(discoveryMeta(service, content)).build());
+                .meta(publishedMeta(service.getActiveVersionNumber(), content)).build());
     }
 
     private McpSchema.JSONRPCResponse handleToolsCall(String serviceId,
@@ -229,7 +229,7 @@ public class McpProtocolHandler {
         if (tool.toolType() == McpToolType.EXECUTE_SQL || tool.toolType() == McpToolType.EXECUTE_QUERY_BATCH) {
             data = withRequestedSql(data, arguments);
         }
-        return McpSchema.JSONRPCResponse.result(request.id(), toolResultConverter.toResult(data));
+        return McpSchema.JSONRPCResponse.result(request.id(), toolResultConverter.toResult(data, publishedMeta(versionNumber, content)));
     }
 
     /**

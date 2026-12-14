@@ -59,6 +59,7 @@ class McpTableRelationSnapshotServiceTest {
 
     private TableRelationPO relation() {
         TableRelationPO relation = new TableRelationPO();
+        relation.setId("r1");
         relation.setSubjectId("sub-1");
         relation.setFactTableId("fact-1");
         relation.setFactColumn("FMoID");
@@ -81,6 +82,24 @@ class McpTableRelationSnapshotServiceTest {
         TableInfoPO dimension = table("dim-1", "t_mo");
         when(tableRelationDAO.findBySubjectId("sub-1")).thenReturn(List.of(relation()));
         when(tableInfoDAO.findAllById(any())).thenReturn(List.of(fact, dimension));
+    }
+
+    @Test
+    void freezesOnlySingleColumnPrimaryKeysInBothDirections() {
+        mockMetadata();
+        var fact = column("fact-1", "FMoID");
+        fact.setPrimaryKey(true);
+        var other = column("fact-1", "line");
+        other.setPrimaryKey(true);
+        var target = column("dim-1", "F_id");
+        target.setPrimaryKey(true);
+        when(columnInfoDAO.findByTableIdIn(any())).thenReturn(List.of(fact, other, target));
+        var row = service.buildRelationDrafts(List.of("sub-1"), List.of(scope("t_pass", "t_mo"))).getFirst();
+        assertThat(row.tableRelationId()).isEqualTo("r1");
+        assertThat(row.factKeyUnique()).isFalse();
+        assertThat(row.dimensionKeyUnique()).isTrue();
+        assertThat(com.dati.common.JsonUtils.fromJson(com.dati.common.JsonUtils.toJson(row),
+            McpServiceSnapshot.TableRelationDraft.class)).isEqualTo(row);
     }
 
     @Test

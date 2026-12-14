@@ -659,9 +659,7 @@ public class McpServicePublishService {
 
     private List<String> relationKeys(List<McpServiceSnapshot.TableRelationDraft> relations) {
         return relations == null ? List.of() : relations.stream()
-                .map(row -> row.factDataSourceId() + "." + row.factSchema() + "." + row.factTableName() + "." + row.factColumn()
-                        + "->" + row.dimensionDataSourceId() + "." + row.dimensionSchema() + "." + row.dimensionTableName() + "." + row.dimensionColumn()
-                        + "|" + row.cardinality() + "|" + row.owner() + "|" + row.revision())
+                .map(row -> row.pathEvidence() + "|" + row.owner())
                 .sorted()
                 .toList();
     }

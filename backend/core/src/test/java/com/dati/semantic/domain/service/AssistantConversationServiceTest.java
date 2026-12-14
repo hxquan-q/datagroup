@@ -204,6 +204,7 @@ class AssistantConversationServiceTest {
             List.of(new QueryResult(List.of("yield"), List.of(List.of(17)), false)), List.of(query));
         when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(true);
         when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(true);
+        when(permissions.canSubject("s2", Permission.VIEW)).thenReturn(true);
         assertThat(service.finish("alice", first, new ChatReply("Found yield", List.of(), true, artifacts, AssistantTrace.EMPTY)).turn().artifacts())
             .isEqualTo(artifacts.forClient());
         entityManager.flush();
@@ -234,15 +235,78 @@ class AssistantConversationServiceTest {
         var query = new QueryReference("query", "service", "s1", Map.of("metric", "m1"));
         var artifacts = new AssistantArtifacts(List.of(new Source("metric", "m1", "Yield", "s1")),
             List.of(new QueryResult(List.of("yield"), List.of(List.of(17)), false)), List.of(query));
-        service.finish("alice", turn, new ChatReply("Found yield", List.of(), true, artifacts, AssistantTrace.EMPTY));
-        when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(false);
+        service.finish("alice", turn, new ChatReply("Yield 17", List.of(), true, artifacts,
+            new AssistantTrace("Yield 17", List.of(), null)));
+        for (boolean serviceVisible : List.of(false, true)) {
+            when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(serviceVisible);
+            when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(!serviceVisible);
+            var hidden = service.read("alice", conversation.id()).turns().getFirst();
+            assertThat(hidden.message()).isEqualTo("Find yield");
+            assertThat(hidden.reply()).isNotBlank().doesNotContain("17");
+            assertThat(hidden.trace()).isEqualTo(AssistantTrace.EMPTY);
+            assertThat(hidden.artifacts().sources()).isEmpty();
+            assertThat(hidden.artifacts().results()).isEmpty();
+            assertThat(hidden.artifacts().queries()).containsExactly(query);
+        }
+        var follow = service.start("alice", conversation.id(), "Continue", false, null, null, TIMEOUT);
+        assertThat(follow.history()).containsExactly(Map.of("role", "user", "content", "Continue"));
+        service.fail("alice", follow);
+        var retry = service.start("alice", conversation.id(), null, true, follow.turnId(), null, TIMEOUT);
+        assertThat(retry.history()).isEqualTo(follow.history());
         when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(true);
+        assertThat(service.read("alice", conversation.id()).turns().getFirst().reply()).isEqualTo("Yield 17");
+    }
 
-        assertThat(service.read("alice", conversation.id()).turns().getFirst().artifacts())
-            .satisfies(view -> {
-                assertThat(view.results()).isEmpty();
-                assertThat(view.queries()).hasSize(1);
-            });
+    @Test
+    void revokedContextHidesAnAnswerWithoutResultRows() {
+        var session = service.create("alice", AssistantMode.chat).id();
+        var context = new AssistantPageContext(null, "service", null, null, null);
+        var first = service.start("alice", session, "Find yield", false, null, context, TIMEOUT);
+        service.finish("alice", first, new ChatReply("Yield 17", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+        assertThat(service.read("alice", session).turns().getFirst().reply()).doesNotContain("17");
+        assertThat(service.start("alice", session, "Continue", false, null, null, TIMEOUT).history())
+            .containsExactly(Map.of("role", "user", "content", "Continue"));
+    }
+
+    @Test
+    void readsStoredArtifactsCreatedWithoutAReadScope() {
+        var artifacts = JsonUtils.fromJson("""
+            {"sources":[],"results":[],"queries":[]}
+            """, AssistantArtifacts.Persisted.class);
+
+        assertThat(artifacts.readScope()).isEqualTo(AssistantArtifacts.ReadScope.EMPTY);
+        assertThat(artifacts.view()).isEqualTo(AssistantArtifacts.EMPTY);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void revokedAccessAlsoHidesAnswersBasedOnPriorTurns(boolean revokeService) {
+        when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(true);
+        when(permissions.canSubject("quality", Permission.VIEW)).thenReturn(true);
+        var session = service.create("alice", AssistantMode.chat).id();
+        var context = new AssistantPageContext("quality", "service", null, null, null);
+        var first = service.start("alice", session, "What does this metric mean?", false, null, context, TIMEOUT);
+        var artifacts = new AssistantArtifacts(List.of(new Source("term", "term-1", "Yield", "quality")),
+            List.of(), List.of());
+        service.finish("alice", first, new ChatReply("Restricted definition", List.of(), true, artifacts, AssistantTrace.EMPTY));
+
+        var second = service.start("alice", session, "Summarize", false, null, null, TIMEOUT);
+        assertThat(second.history()).extracting(message -> message.get("content")).contains("Restricted definition");
+        service.finish("alice", second, new ChatReply("Restricted summary", List.of(), true, AssistantArtifacts.EMPTY,
+            AssistantTrace.EMPTY));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(service.read("alice", session).turns().getLast().reply()).isEqualTo("Restricted summary");
+
+        if (revokeService) {
+            when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(false);
+        } else {
+            when(permissions.canSubject("quality", Permission.VIEW)).thenReturn(false);
+        }
+        assertThat(service.read("alice", session).turns()).allSatisfy(turn ->
+            assertThat(turn.reply()).isNotBlank().doesNotContain("Restricted"));
+        assertThat(service.start("alice", session, "Continue", false, null, null, TIMEOUT).history())
+            .containsExactly(Map.of("role", "user", "content", "Continue"));
     }
 
     @Test

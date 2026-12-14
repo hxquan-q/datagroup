@@ -68,7 +68,8 @@ class MetricAssistantProposalsTest {
     @BeforeEach
     void setUp() {
         metricService = new MetricService(metricDAO, subjectDAO, validationCaseDAO, permissionService,
-            mock(McpScopeResolver.class), mock(McpTableRelationSnapshotService.class), search, dataSources, conceptDAO);
+            mock(McpScopeResolver.class), mock(McpTableRelationSnapshotService.class), search, dataSources, conceptDAO,
+            mock(OntologyGraphService.class));
         registry = new AssistantProposalRegistry(List.of(new MetricAssistantProposals(subjectDAO, metricDAO, conceptDAO,
             metricService, permissionService, Validation.buildDefaultValidatorFactory().getValidator())));
         var user = new User();

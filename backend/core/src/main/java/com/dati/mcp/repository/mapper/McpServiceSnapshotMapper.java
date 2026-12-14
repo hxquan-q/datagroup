@@ -10,6 +10,7 @@ import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.repository.po.TableRelationPO;
 import com.dati.mcp.repository.po.McpServiceSnapshotPO;
@@ -18,6 +19,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 public class McpServiceSnapshotMapper {
 
@@ -232,15 +235,23 @@ public class McpServiceSnapshotMapper {
                 metric.getTimeout(), metric.getMaxRows(), metric.getRevision(), metric.getFirstPassDedup());
     }
 
-    public static McpServiceSnapshot.TableRelationDraft toTableRelationDraft(TableRelationPO relation,
-                                                                              TableInfoPO factTable,
-                                                                              TableInfoPO dimensionTable) {
+    public static Map<String, String> singlePrimaryKeys(List<ColumnInfoPO> columns) {
+        return columns.stream().filter(ColumnInfoPO::isPrimaryKey)
+            .collect(Collectors.groupingBy(ColumnInfoPO::getTableId)).entrySet().stream()
+            .filter(entry -> entry.getValue().size() == 1)
+            .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().getFirst().getName()));
+    }
+
+    public static McpServiceSnapshot.TableRelationDraft toTableRelationDraft(
+            TableRelationPO relation, TableInfoPO factTable, TableInfoPO dimensionTable, Map<String, String> singleKeys) {
         return new McpServiceSnapshot.TableRelationDraft(
                 relation.getSubjectId(), relation.getFactTableId(), factTable.getDataSourceId(),
                 factTable.getSchema(), factTable.getName(), relation.getFactColumn(),
                 relation.getDimensionTableId(), dimensionTable.getDataSourceId(),
                 dimensionTable.getSchema(), dimensionTable.getName(), relation.getDimensionColumn(),
-                relation.getCardinality(), relation.getOwner(), relation.getRevision());
+                relation.getCardinality(), relation.getOwner(), relation.getRevision(), relation.getId(),
+                relation.getFactColumn().equals(singleKeys.get(factTable.getId())),
+                relation.getDimensionColumn().equals(singleKeys.get(dimensionTable.getId())));
     }
 
     public static McpServiceSnapshot.DataScopeDraft toDataScopeDraft(McpServiceDataScope scope) {

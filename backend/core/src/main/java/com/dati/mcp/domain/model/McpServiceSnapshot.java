@@ -2,6 +2,7 @@ package com.dati.mcp.domain.model;
 
 import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.base.pojo.BaseResource;
+import com.dati.common.JsonUtils;
 import com.dati.semantic.domain.model.MetricDimension;
 import com.dati.semantic.domain.model.MetricParameter;
 import com.dati.semantic.domain.model.OntologyGraph;
@@ -169,9 +170,29 @@ public class McpServiceSnapshot extends BaseResource {
                                      String factSchema, String factTableName, String factColumn,
                                      String dimensionTableId, String dimensionDataSourceId,
                                      String dimensionSchema, String dimensionTableName, String dimensionColumn,
-                                     String cardinality, String owner, Integer revision) {
+                                     String cardinality, String owner, Integer revision,
+                                     String tableRelationId, Boolean factKeyUnique, Boolean dimensionKeyUnique) {
+        public TableRelationDraft(String subjectId, String factTableId, String factDataSourceId,
+                                  String factSchema, String factTableName, String factColumn,
+                                  String dimensionTableId, String dimensionDataSourceId,
+                                  String dimensionSchema, String dimensionTableName, String dimensionColumn,
+                                  String cardinality, String owner, Integer revision) {
+            this(subjectId, factTableId, factDataSourceId, factSchema, factTableName, factColumn,
+                dimensionTableId, dimensionDataSourceId, dimensionSchema, dimensionTableName, dimensionColumn,
+                cardinality, owner, revision, null, false, false);
+        }
+
+        public String pathEvidence() {
+            return JsonUtils.toJson(new Object[]{"relation", subjectId, tableRelationId,
+                factTableId, factDataSourceId, factSchema, factTableName, factColumn, factKeyUnique,
+                dimensionTableId, dimensionDataSourceId, dimensionSchema, dimensionTableName, dimensionColumn,
+                dimensionKeyUnique, cardinality, revision});
+        }
+
         public TableRelationDraft {
-            cardinality = cardinality == null ? "MANY_TO_ONE" : cardinality;
+            factKeyUnique = Boolean.TRUE.equals(factKeyUnique);
+            dimensionKeyUnique = Boolean.TRUE.equals(dimensionKeyUnique);
+            if (cardinality == null && tableRelationId == null) cardinality = "MANY_TO_ONE";
             revision = revision == null ? 1 : revision;
         }
     }

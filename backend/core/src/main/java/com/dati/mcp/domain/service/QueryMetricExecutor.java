@@ -96,6 +96,12 @@ public class QueryMetricExecutor implements ToolExecutor {
                 trendTime.requireFirstPassSupport(metric);
             }
             enforceRowPermission(metric, argumentsWithDefaults);
+            var planner = new MetricJoinPlanner(metric, ctx.relations(), ctx.ontology(),
+                MetricJoinPlanner.scope(metric, ctx.scopeItems()));
+            if (metric.permissionDimension() != null && !metric.permissionDimension().isBlank()
+                && planner.permissionBinding().isEmpty()) {
+                throw new ToolExecuteException(ToolError.ROW_PERMISSION_DENIED, "Metric permission path unavailable");
+            }
             if (trend) StructuredMetricSqlBuilder.requireTrendGrain(metric, args);
             String mysqlZone = trend ? StructuredMetricSqlBuilder.mysqlTimeZone(metric, args) : null;
             boolean timestamp = temporalWindow && trendTime.isTimestamp(metric, mysqlZone, ctx.deadlineNanos());
@@ -103,7 +109,7 @@ public class QueryMetricExecutor implements ToolExecutor {
                 StructuredMetricSqlBuilder.applyTimeWindow(metric, args, argumentsWithDefaults, timestamp);
             }
             sqlTemplate = StructuredMetricSqlBuilder.build(metric, args, rowLimit, timestamp, timestamp ? mysqlZone : null,
-                ctx.relations(), argumentsWithDefaults);
+                planner, argumentsWithDefaults);
         }
         if (containsRawPlaceholder(sqlTemplate)) {
             throw new ToolExecuteException(ToolError.PARAM_INVALID,

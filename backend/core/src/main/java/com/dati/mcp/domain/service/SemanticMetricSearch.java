@@ -1,6 +1,9 @@
 package com.dati.mcp.domain.service;
 
-import com.dati.mcp.domain.model.McpServiceSnapshot;
+import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
+import com.dati.semantic.domain.model.OntologyGraph;
+import com.dati.semantic.domain.model.OntologyGraph.ConceptMatch;
+import com.dati.semantic.domain.model.OntologyGraph.Match;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.server.pojo.SemanticCatalog;
@@ -8,11 +11,16 @@ import com.dati.semantic.domain.model.MetricParameter;
 
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.dati.mcp.domain.service.StructuredMetricSqlBuilder.END_TIME;
 import static com.dati.mcp.domain.service.StructuredMetricSqlBuilder.START_TIME;
@@ -22,59 +30,163 @@ public final class SemanticMetricSearch {
     private SemanticMetricSearch() {
     }
 
-    public static List<SemanticCatalog.SemanticMetric> search(List<McpServiceSnapshot.MetricDraft> metrics,
-                                                              List<String> rawKeywords, int maxResults) {
-        return search(metrics, rawKeywords, maxResults, true);
+    private static final int WINDOW = 50;
+    private static final Comparator<MetricDraft> IDENTITY = Comparator.comparing(MetricDraft::code)
+        .thenComparing(MetricDraft::subjectId).thenComparing(MetricDraft::metricId);
+
+    public static List<SemanticCatalog.SemanticMetric> search(List<MetricDraft> metrics, List<String> keywords, int limit) {
+        return search(metrics, OntologyGraph.EMPTY, keywords, limit, true);
     }
 
-    public static List<SemanticCatalog.SemanticMetric> search(List<McpServiceSnapshot.MetricDraft> metrics,
-                                                              List<String> rawKeywords, int maxResults,
-                                                              boolean metricQueryAvailable) {
+    public static List<SemanticCatalog.SemanticMetric> search(List<MetricDraft> metrics, OntologyGraph graph,
+                                                              List<String> rawKeywords, int limit, boolean queryAvailable) {
         List<String> keywords = rawKeywords == null ? List.of() : rawKeywords.stream()
-            .map(keyword -> keyword == null ? "" : keyword.toLowerCase(Locale.ROOT).trim())
-            .filter(keyword -> !keyword.isEmpty())
-            .toList();
-        return metrics.stream()
-            .filter(metric -> keywords.isEmpty() || keywords.stream().anyMatch(keyword -> matches(metric, keyword)))
-            .map(metric -> new RankedMetric(metric, keywords.stream().anyMatch(keyword -> exactMatch(metric, keyword))))
-            .sorted(Comparator.comparing(RankedMetric::exact).reversed().thenComparing(hit -> hit.metric().code()))
-            .limit(maxResults)
-            .map(hit -> toSemanticMetric(hit.metric(), metricQueryAvailable))
-            .toList();
+            .map(keyword -> keyword == null ? "" : keyword.toLowerCase(Locale.ROOT).strip())
+            .filter(keyword -> !keyword.isEmpty()).distinct().toList();
+        if (keywords.isEmpty()) {
+            return metrics.stream().sorted(Comparator.comparing(MetricDraft::code)).limit(limit)
+                .map(metric -> toSemanticMetric(metric, queryAvailable, null)).toList();
+        }
+        return rank(metrics, graph, keywords).stream().limit(limit)
+            .map(hit -> toSemanticMetric(hit.metric(), queryAvailable, hit.reasons())).toList();
     }
 
-    private record RankedMetric(McpServiceSnapshot.MetricDraft metric, boolean exact) {}
+    private record Key(String subjectId, String id) {}
+    private enum Field { CODE, NAME, ALIAS, DESCRIPTION }
+    private record TextHit(Match level, Field field, int length, int coverage, int priority) {
+        static final Comparator<TextHit> ORDER = Comparator.comparingInt(TextHit::priority)
+            .thenComparing(hit -> hit.field() == Field.DESCRIPTION)
+            .thenComparing(TextHit::level)
+            .thenComparingInt(hit -> hit.level() == Match.PHRASE ? -hit.length() : 0)
+            .thenComparingInt(hit -> hit.priority() < 2 ? 0 : hit.field().ordinal())
+            .thenComparingInt(hit -> hit.priority() < 2 ? 0 : -hit.coverage());
 
-    private static boolean exactMatch(McpServiceSnapshot.MetricDraft metric, String keyword) {
-        return equalsKeyword(metric.code(), keyword)
-            || equalsKeyword(metric.name(), keyword)
-            || metric.aliases().stream().anyMatch(alias -> equalsKeyword(alias, keyword));
+        static TextHit better(TextHit current, Field field, String value, String keyword, boolean codeExists) {
+            var level = OntologyGraph.matchText(value, keyword);
+            if (level == Match.CONTEXT && field == Field.CODE && keyword.length() > 1 && keyword.endsWith("_")
+                    && value.toLowerCase(Locale.ROOT).strip().startsWith(keyword)) level = Match.PARTIAL;
+            if (level == Match.CONTEXT) return current;
+            int priority = 2;
+            if (level == Match.EXACT && field != Field.DESCRIPTION) {
+                // Independent exact references share a group. Only a competing code shadows a name or alias.
+                priority = field != Field.CODE && codeExists ? 1 : 0;
+            }
+            var hit = new TextHit(level, field, value.length(), 1, priority);
+            return current == null || ORDER.compare(hit, current) < 0 ? hit : current;
+        }
     }
 
-    private static boolean equalsKeyword(String value, String keyword) {
-        return value != null && value.toLowerCase(Locale.ROOT).trim().equals(keyword);
+    private record Candidate(MetricDraft metric, TextHit text, ConceptMatch concept) {
+        int priority() {
+            if (text != null) return text.priority();
+            return concept.level() == Match.DEFINITION ? 3 : 2;
+        }
     }
 
-    private static boolean matches(McpServiceSnapshot.MetricDraft metric, String keyword) {
-        return contains(metric.code(), keyword)
-            || contains(metric.name(), keyword)
-            || contains(metric.description(), keyword)
-            || metric.aliases().stream().anyMatch(alias -> contains(alias, keyword));
+    record RankedMetric(MetricDraft metric, int priority, int textRank, int conceptRank, List<String> reasons) {
+        private static double contribution(int rank) {
+            return rank == 0 ? 0 : 1.0 / (60 + rank);
+        }
+
+        double score() {
+            return contribution(textRank) + contribution(conceptRank);
+        }
+
+        int bestRank() {
+            if (textRank == 0) return conceptRank == 0 ? Integer.MAX_VALUE : conceptRank;
+            return conceptRank == 0 ? textRank : Math.min(textRank, conceptRank);
+        }
     }
 
-    private static boolean contains(String value, String keyword) {
-        return value != null && value.toLowerCase(Locale.ROOT).contains(keyword);
+    static List<RankedMetric> rank(List<MetricDraft> metrics, OntologyGraph graph, List<String> keywords) {
+        var concepts = conceptMatches(graph, keywords);
+        var codes = metrics.stream().map(metric -> metric.code().strip().toLowerCase(Locale.ROOT))
+            .filter(keywords::contains).collect(Collectors.toSet());
+        var candidates = new HashMap<Key, Candidate>();
+        for (var metric : metrics) {
+            var key = new Key(metric.subjectId(), metric.metricId());
+            var text = textMatch(metric, keywords, codes);
+            var concept = concepts.get(key);
+            // Definition evidence only fills gaps. It never boosts a text match or displaces a stronger candidate.
+            if (text != null && concept != null && concept.level() == Match.DEFINITION) concept = null;
+            if (text != null || concept != null) candidates.putIfAbsent(key, new Candidate(metric, text, concept));
+        }
+        var textOrder = candidates.values().stream().filter(c -> c.text() != null)
+            .sorted(Comparator.comparing(Candidate::text, TextHit.ORDER).thenComparing(Candidate::metric, IDENTITY))
+            .limit(WINDOW).toList();
+        var conceptOrder = candidates.values().stream().filter(c -> c.concept() != null)
+            .sorted(Comparator.comparing((Candidate c) -> c.concept().level()).thenComparing(Candidate::metric, IDENTITY))
+            .limit(WINDOW).toList();
+        var textRanks = ranks(textOrder);
+        var conceptRanks = ranks(conceptOrder);
+        var ranked = new ArrayList<RankedMetric>();
+        for (var hit : candidates.values()) {
+            int textRank = textRanks.getOrDefault(hit, 0);
+            int conceptRank = conceptRanks.getOrDefault(hit, 0);
+            if (hit.priority() >= 2 && textRank == 0 && conceptRank == 0) continue;
+            var reasons = new ArrayList<String>(2);
+            if (textRank > 0 || hit.priority() < 2) reasons.add(hit.text().field() + "_" + hit.text().level());
+            if (conceptRank > 0) reasons.add(hit.concept().reason());
+            ranked.add(new RankedMetric(hit.metric(), hit.priority(), textRank, conceptRank, List.copyOf(reasons)));
+        }
+        ranked.sort(Comparator.comparingInt(RankedMetric::priority)
+            .thenComparing(Comparator.comparingDouble(RankedMetric::score).reversed())
+            .thenComparingInt(RankedMetric::bestRank).thenComparing(RankedMetric::metric, IDENTITY));
+        return ranked;
     }
 
-    private static SemanticCatalog.SemanticMetric toSemanticMetric(McpServiceSnapshot.MetricDraft metric,
-                                                                    boolean metricQueryAvailable) {
+    private static Map<Candidate, Integer> ranks(List<Candidate> branch) {
+        var ranks = new IdentityHashMap<Candidate, Integer>();
+        for (int i = 0; i < branch.size(); i++) ranks.put(branch.get(i), i + 1);
+        return ranks;
+    }
+
+    private static Map<Key, ConceptMatch> conceptMatches(OntologyGraph graph, List<String> keywords) {
+        if (graph.metricTags().isEmpty()) return Map.of();
+        var nodes = new HashMap<Key, ConceptMatch>();
+        for (var node : graph.concepts()) {
+            var match = OntologyGraph.match(node, keywords);
+            if (match.level() != Match.CONTEXT) nodes.put(new Key(node.subjectId(), node.id()), match);
+        }
+        var tagged = new HashMap<Key, ConceptMatch>();
+        for (var tag : graph.metricTags()) {
+            var match = nodes.get(new Key(tag.subjectId(), tag.conceptId()));
+            if (match != null) tagged.merge(new Key(tag.subjectId(), tag.metricId()), match,
+                (a, b) -> a.level().compareTo(b.level()) <= 0 ? a : b);
+        }
+        return tagged;
+    }
+
+    private static TextHit textMatch(MetricDraft metric, List<String> keywords, Set<String> codes) {
+        TextHit best = null;
+        int coverage = 0;
+        for (String keyword : keywords) {
+            boolean codeExists = codes.contains(keyword);
+            var hit = TextHit.better(null, Field.CODE, metric.code(), keyword, codeExists);
+            hit = TextHit.better(hit, Field.NAME, metric.name(), keyword, codeExists);
+            for (String alias : metric.aliases()) {
+                hit = TextHit.better(hit, Field.ALIAS, alias, keyword, codeExists);
+            }
+            if (hit == null) {
+                hit = TextHit.better(null, Field.DESCRIPTION, metric.description(), keyword, codeExists);
+            }
+            if (hit == null) continue;
+            coverage++;
+            if (best == null || TextHit.ORDER.compare(hit, best) < 0) best = hit;
+        }
+        return best == null ? null : new TextHit(best.level(), best.field(), best.length(), coverage, best.priority());
+    }
+
+    private static SemanticCatalog.SemanticMetric toSemanticMetric(MetricDraft metric, boolean queryAvailable,
+                                                                    List<String> reasons) {
         return new SemanticCatalog.SemanticMetric(
             metric.metricId(), metric.subjectId(), metric.code(), metric.name(), metric.description(),
             metric.aliases(), metric.owner(), metric.grain(), metric.timeField(), metric.timeZone(),
-            metric.allowedDimensions(), metric.parameters(), metric.revision(), metricQueryAvailable ? callExample(metric) : null);
+            metric.allowedDimensions(), metric.parameters(), metric.revision(), queryAvailable ? callExample(metric) : null,
+            reasons);
     }
 
-    private static SemanticCatalog.MetricCallExample callExample(McpServiceSnapshot.MetricDraft metric) {
+    private static SemanticCatalog.MetricCallExample callExample(MetricDraft metric) {
         Map<String, Object> arguments = new LinkedHashMap<>();
         for (MetricParameter parameter : metric.parameters()) {
             if (parameter != null && parameter.isRequired()) {
@@ -89,7 +201,7 @@ public final class SemanticMetricSearch {
     }
 
     /** Keeps a copyable date window, accounting for defaults without making them explicit arguments. */
-    static boolean completeExampleWindow(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
+    static boolean completeExampleWindow(MetricDraft metric, Map<String, Object> arguments) {
         if (!StructuredMetricSqlBuilder.isStructured(metric)) return true;
         var effective = new LinkedHashMap<>(arguments);
         for (MetricParameter parameter : metric.parameters()) {
@@ -123,12 +235,12 @@ public final class SemanticMetricSearch {
         }
     }
 
-    private static boolean hasSuggestedValue(McpServiceSnapshot.MetricDraft metric, String bound) {
+    private static boolean hasSuggestedValue(MetricDraft metric, String bound) {
         return metric.parameters().stream().anyMatch(parameter -> parameter != null && bound.equals(parameter.getName())
             && parameter.getDefaultValue() != null && !parameter.getDefaultValue().isBlank());
     }
 
-    private static boolean validExampleWindow(McpServiceSnapshot.MetricDraft metric, Map<String, Object> arguments) {
+    private static boolean validExampleWindow(MetricDraft metric, Map<String, Object> arguments) {
         try {
             var query = new QueryMetricArgs(metric.metricId(), arguments, List.of());
             StructuredMetricSqlBuilder.applyTimeWindow(metric, query, new LinkedHashMap<>(arguments), false);

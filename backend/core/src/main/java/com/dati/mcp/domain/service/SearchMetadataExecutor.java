@@ -87,7 +87,8 @@ public class SearchMetadataExecutor implements ToolExecutor {
                 .filter(relation -> TableRelationSearch.relevant(relation, keywords, dataSources))
                 .toList();
 
-        List<SemanticCatalog.SemanticMetric> metrics = SemanticMetricSearch.search(ctx.metrics(), keywords, 10, ctx.metricQueryAvailable());
+        List<SemanticCatalog.SemanticMetric> metrics = SemanticMetricSearch.search(
+            ctx.metrics(), ctx.ontology(), keywords, 10, ctx.metricQueryAvailable());
         return new SearchHit(keywords, metrics, relations, terms, dataSources);
     }
 

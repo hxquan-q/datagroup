@@ -54,16 +54,24 @@ public record MetricInspection(
     public record ParameterDetail(String name, String type, boolean required, String defaultValue, String description) {
     }
 
-    public record JoinPath(String factSchema, String factTable, String factColumn,
+    public record JoinStep(String tableRelationId, String relationName, String fromConcept, String toConcept,
+                           String factSchema, String factTable, String factColumn,
                            String dimensionSchema, String dimensionTable, String dimensionColumn,
-                           String cardinality) {
-    }
+                           String cardinality) {}
+
+    public record JoinPath(String dimension, List<JoinStep> steps) {}
 
     public record JoinPlan(List<JoinPath> joinPaths, List<JoinRejection> joinRejections) {}
 
-    public record JoinRejection(String dimension, JoinRejectionCode code, String message, List<JoinPath> candidates) {}
+    /** failedStep is the first unsafe step (one-based) of a rejected candidate. */
+    public record JoinRejection(String dimension, JoinRejectionCode code, String message,
+                                List<JoinPath> candidates, Integer failedStep) {}
 
-    public enum JoinRejectionCode { MISSING_ONE_HOP, AMBIGUOUS_ONE_HOP, FAN_OUT, INVALID_JOIN_COLUMN }
+    public enum JoinRejectionCode {
+        MISSING_ONE_HOP, AMBIGUOUS_ONE_HOP, FAN_OUT, INVALID_JOIN_COLUMN,
+        MISSING_PATH, AMBIGUOUS_PATH, UNPROVEN_UNIQUENESS, UNKNOWN_CARDINALITY,
+        CARDINALITY_CONFLICT, SEARCH_LIMIT, OUT_OF_SCOPE
+    }
 
     public record ExampleCall(String tool, Map<String, Object> arguments) {
     }

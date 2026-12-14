@@ -88,16 +88,14 @@ public class McpToolTestService {
             .filter(subjectId -> permissionService.canSubject(subjectId, Permission.VIEW))
             .toList();
         List<com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft> metrics = List.of();
-        if (tool.toolType() == McpToolType.SEARCH_SEMANTICS || tool.toolType() == McpToolType.QUERY_METRIC
-                || tool.toolType() == McpToolType.INSPECT_METRIC || tool.toolType() == McpToolType.SEARCH_METADATA) {
+        boolean metricContext = ToolExecutionContext.usesMetricContext(tool.toolType());
+        if (metricContext) {
             metrics = metricService.getMetricsBySubjectIds(readableSubjectIds).stream()
                 .map(McpServiceSnapshotMapper::toMetricDraft)
                 .toList();
         }
         List<com.dati.mcp.domain.model.McpServiceSnapshot.TableRelationDraft> relations = List.of();
-        if (tool.toolType() == McpToolType.SEARCH_METADATA || tool.toolType() == McpToolType.LIST_TABLES
-                || tool.toolType() == McpToolType.GET_TABLE_INFO || tool.toolType() == McpToolType.SEARCH_SEMANTICS
-                || tool.toolType() == McpToolType.QUERY_METRIC || tool.toolType() == McpToolType.INSPECT_METRIC) {
+        if (metricContext || tool.toolType() == McpToolType.LIST_TABLES || tool.toolType() == McpToolType.GET_TABLE_INFO) {
             relations = relationSnapshotService.buildRelationDrafts(readableSubjectIds, scopeItems);
         }
         ToolExecutionContext ctx = new ToolExecutionContext(
@@ -107,8 +105,7 @@ public class McpToolTestService {
             metrics,
             relations,
             deadlineNanos,
-            tool.toolType() == McpToolType.SEARCH_SEMANTICS || tool.toolType() == McpToolType.INSPECT_METRIC
-                ? ontology.buildSnapshot(readableSubjectIds) : OntologyGraph.EMPTY,
+            metricContext ? ontology.buildSnapshot(readableSubjectIds) : OntologyGraph.EMPTY,
             !tool.toolType().returnsMetricCallExamples() || toolResolver.isPrebuiltEnabled(serviceId, McpToolType.QUERY_METRIC));
         ToolExecutor executor = executorMap.get(tool.toolType());
         if (executor == null) {

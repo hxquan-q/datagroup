@@ -153,9 +153,166 @@ class SearchSemanticsExecutorTest {
         assertThat(SemanticMetricSearch.search(List.of(partial, exact), List.of(" REVIEW TOTAL "), 1))
             .extracting(SemanticCatalog.SemanticMetric::code).containsExactly("z_review");
         assertThat(SemanticMetricSearch.search(List.of(exact, partial), List.of("review"), 2))
-            .extracting(SemanticCatalog.SemanticMetric::code).containsExactly("a_summary", "z_review");
+            .extracting(SemanticCatalog.SemanticMetric::code).containsExactly("z_review", "a_summary");
         assertThat(SemanticMetricSearch.search(List.of(exact, partial), List.of(), 1))
             .extracting(SemanticCatalog.SemanticMetric::code).containsExactly("a_summary");
+    }
+
+    @Test
+    void fullQuestionsMatchAliasesAndRespectIdentifierBoundaries() {
+        var question = List.of("Show FPY for the previous month");
+        var hits = SemanticMetricSearch.search(List.of(metric()), question, 20);
+        assertThat(hits).hasSize(1);
+        assertThat(com.dati.common.JsonUtils.toJson(hits)).contains("match_reasons", "ALIAS_PHRASE");
+        var line = searchMetric("L10", "Line L10", null);
+        assertThat(SemanticMetricSearch.search(List.of(line), List.of("L1"), 20)).isEmpty();
+        assertThat(SemanticMetricSearch.search(List.of(metric()), List.of("率"), 20)).isEmpty();
+        assertThat(SemanticMetricSearch.search(List.of(metric()), List.of("Quality report FPY2"), 20)).isEmpty();
+    }
+
+    @Test
+    void conceptTagsUseTheFullGraphAndNeverUseContextOrJoinAcrossSubjects() {
+        var nodes = new ArrayList<OntologyGraph.Node>();
+        for (int i = 0; i < 55; i++) {
+            nodes.add(new OntologyGraph.Node("subject-1", "id-" + i, "c" + i, "Report " + i, null, List.of(), null, null, null));
+        }
+        nodes.add(new OntologyGraph.Node("subject-1", "target", "first_check", "Initial inspection", null,
+            List.of("first attempt"), null, null, null));
+        var graph = new OntologyGraph(nodes, List.of(), List.of(
+            new OntologyGraph.MetricTag("subject-1", "metric-1", "target"),
+            new OntologyGraph.MetricTag("subject-1", "id-other", "id-0"),
+            new OntologyGraph.MetricTag("subject-2", "id-other", "target")));
+        var ctx = new ToolExecutionContext("svc", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(List.of("show the first attempt by station")), List.of(),
+            List.of(metric(), searchMetric("other", "Other", null)), List.of(), null, graph, false);
+        var result = (SemanticCatalog) executor.execute(ctx);
+        assertThat(result.metrics()).extracting(SemanticCatalog.SemanticMetric::metricId).containsExactly("metric-1");
+        assertThat(result.metrics().getFirst().callExample()).isNull();
+        assertThat(com.dati.common.JsonUtils.toJson(result.metrics())).contains("CONCEPT_SYNONYM");
+        assertThat(result.ontology().concepts().getFirst().id()).isEqualTo("target");
+    }
+
+    @Test
+    void repeatsDoNotBoostAndAnExactCodeWinsEvenOutsideTheBranchWindow() {
+        var metrics = new ArrayList<McpServiceSnapshot.MetricDraft>();
+        for (int i = 0; i < 60; i++) metrics.add(searchMetric("c" + i, "Target", null));
+        metrics.add(searchMetric("target", "Other", null));
+        var all = SemanticMetricSearch.search(metrics, List.of("target"), 80);
+        assertThat(all).hasSize(61);
+        assertThat(all.getFirst().code()).isEqualTo("target");
+        assertThat(SemanticMetricSearch.search(metrics.reversed(), List.of("target", " TARGET "), 20))
+            .containsExactlyElementsOf(all.subList(0, 20));
+        assertThat(SemanticMetricSearch.search(metrics, List.of(), 80)).hasSize(61);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> PublishedMetricResolver.resolve(metrics, "Target"))
+            .isInstanceOf(ToolExecuteException.class).hasMessageContaining("ambiguous");
+    }
+
+    @Test
+    void fusionKeepsDistinctSubjectsAndRewardsIndependentBranches() {
+        var first = searchMetric("a", "Workshop report", null);
+        var second = searchMetric("b", "Workshop count", null);
+        var other = new McpServiceSnapshot.MetricDraft("id-b", "subject-2", "ds-2", "b", "Workshop count",
+            null, List.of(), null, null, null, null, List.of(), null, List.of(), 1, 5, 1);
+        var graph = new OntologyGraph(List.of(new OntologyGraph.Node("subject-1", "c", "site", "Workshop",
+            null, List.of("workshop"), null, null, null)), List.of(),
+            List.of(new OntologyGraph.MetricTag("subject-1", "id-b", "c")));
+        var ctx = new ToolExecutionContext("svc", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(List.of("workshop")), List.of(), List.of(first, second, other, second), List.of(), null, graph);
+        var result = (SemanticCatalog) executor.execute(ctx);
+        assertThat(result.metrics()).extracting(item -> item.subjectId() + "/" + item.code())
+            .containsExactly("subject-1/b", "subject-1/a", "subject-2/b");
+    }
+
+    @Test
+    void longerBusinessPhrasesOutrankEmbeddedNamesAndDescriptionFragmentsRemainSearchable() {
+        var shortName = searchMetric("a", "合格率", null);
+        var hits = SemanticMetricSearch.search(List.of(shortName, metric()), List.of("本月质量合格率如何"), 2);
+        assertThat(hits.getFirst().metricId()).isEqualTo("metric-1");
+        var subject = searchMetric("b", "Monthly total", "每月新签订单的总金额");
+        assertThat(SemanticMetricSearch.search(List.of(subject), List.of("新签订单有多少"), 2)).hasSize(1);
+        assertThat(SemanticMetricSearch.search(List.of(subject), List.of("总数"), 2)).isEmpty();
+    }
+
+    @Test
+    void chineseCompoundFragmentsCanMatchVisibleSynonymsWithoutIsolatedCharacterMatches() {
+        var graph = new OntologyGraph(List.of(new OntologyGraph.Node("subject-1", "c", "shipping", "发货", null,
+            List.of("海外仓发运"), null, null, null)), List.of(),
+            List.of(new OntologyGraph.MetricTag("subject-1", "metric-1", "c")));
+        var ctx = new ToolExecutionContext("svc", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(List.of("查看海外仓的情况")), List.of(), List.of(metric()), List.of(), null, graph);
+        assertThat(((SemanticCatalog) executor.execute(ctx)).metrics()).hasSize(1);
+        assertThat(graph.search(List.of("仓"), id -> false, 10).concepts()).isEmpty();
+    }
+
+    @Test
+    void shortCompoundsNeedThreeOrderedCharactersAndCanOmitOneInternalCharacter() {
+        var metric = searchMetric("x", "设备运行时长", null);
+        assertThat(SemanticMetricSearch.search(List.of(metric), List.of("查看设备故障"), 10))
+            .isEmpty();
+        assertThat(SemanticMetricSearch.search(List.of(searchMetric("x", "库存周转率", null)), List.of("库存转率"), 10))
+            .hasSize(1);
+        assertThat(SemanticMetricSearch.search(List.of(searchMetric("x", "线上订单", null)), List.of("线下订单"), 10))
+            .isEmpty();
+    }
+
+    @Test
+    void delimitedCodePrefixesMatchWithoutSplittingIdentifiers() {
+        var metrics = List.of(searchMetric("plant_L10_total", "Ten", null), searchMetric("plant_L1_total", "One", null));
+        assertThat(SemanticMetricSearch.search(metrics, List.of("plant_"), 10)).hasSize(2);
+        assertThat(SemanticMetricSearch.search(metrics, List.of("plant_l1_"), 10))
+            .extracting(SemanticCatalog.SemanticMetric::code).containsExactly("plant_L1_total");
+        assertThat(SemanticMetricSearch.search(metrics, List.of("plant_l1"), 10)).isEmpty();
+    }
+
+    @Test
+    void onlyCompetingReferencesForTheSameWordGiveTheCodePriority() {
+        var alias = new McpServiceSnapshot.MetricDraft("a", "subject-1", "ds", "a", "Summary", null,
+            List.of("processed", "approved"), null, null, null, null, List.of(), null, List.of(), 10, 20, 1);
+        var metrics = List.of(searchMetric("processed", "Processed quantity", null), alias);
+        for (var terms : List.of(List.of("approved", "processed"), List.of("PROCESSED", "APPROVED"))) {
+            assertThat(SemanticMetricSearch.search(metrics, terms, 10))
+                .extracting(SemanticCatalog.SemanticMetric::code).containsExactly("a", "processed");
+        }
+        assertThat(SemanticMetricSearch.search(metrics, List.of("processed"), 10))
+            .extracting(SemanticCatalog.SemanticMetric::code).containsExactly("processed", "a");
+    }
+
+    @Test
+    void definitionsRequireMatchingPolarityAndCompleteExcludedItems() {
+        var excluded = new OntologyGraph.Node("subject-1", "shipping", "shipping", "配送成本",
+            "按出库单汇总，不包含包装费或保价费。", List.of(), null, null, null);
+        var included = new OntologyGraph.Node("subject-1", "total", "total", "综合成本",
+            "包含包装费和保价费。", List.of(), null, null, null);
+        for (String input : List.of("不含保价费", "今年无需保价费的占比", "不用包装费就能发货吗")) {
+            assertThat(OntologyGraph.match(excluded, List.of(input)).reason()).isEqualTo("CONCEPT_DEFINITION");
+            assertThat(OntologyGraph.match(included, List.of(input)).level()).isEqualTo(OntologyGraph.Match.CONTEXT);
+        }
+        for (String input : List.of("包含保价费", "保价费", "不用保价费率", "不含包装", "不能不含包装费", "费")) {
+            assertThat(OntologyGraph.match(excluded, List.of(input)).level()).isEqualTo(OntologyGraph.Match.CONTEXT);
+        }
+        assertThat(OntologyGraph.match(included, List.of("保价费")).reason()).isEqualTo("CONCEPT_DEFINITION");
+    }
+
+    @Test
+    void definitionEvidenceIsWeakDeduplicatedAndScopedToVisibleTags() {
+        var concept = new OntologyGraph.Node("subject-1", "active", "active", "在岗人员",
+            "统计在岗人员的实际出勤人数，不包括实习生、外派人员。", List.of("职工"), null, null, null);
+        var tag = new OntologyGraph.MetricTag("subject-1", "id-a", "active");
+        var graph = new OntologyGraph(List.of(concept), List.of(), List.of(tag, tag,
+            new OntologyGraph.MetricTag("subject-2", "id-b", "active")));
+        var metrics = List.of(searchMetric("a", "Headcount", null), searchMetric("b", "Count", null),
+            searchMetric("z", "不含实习生", null), searchMetric("y", "每月不含实习生人数", null));
+        var hits = SemanticMetricSearch.search(metrics, graph, List.of("不含实习生", "不含实习生"), 20, false);
+        assertThat(hits).extracting(SemanticCatalog.SemanticMetric::code).containsExactly("z", "y", "a");
+        assertThat(hits.getLast().matchReasons()).containsExactly("CONCEPT_DEFINITION");
+        assertThat(SemanticMetricSearch.search(metrics, graph, List.of("不含外派人员", "职工"), 20, false))
+            .singleElement().satisfies(hit -> assertThat(hit.matchReasons()).containsExactly("CONCEPT_SYNONYM"));
+        assertThat(SemanticMetricSearch.search(metrics, graph.select(id -> false, 50), List.of("不含外派人员"), 20, false))
+            .isEmpty();
+        assertThat(SemanticMetricSearch.search(metrics, graph, List.of("在岗人员"), 20, false))
+            .singleElement().satisfies(hit -> assertThat(hit.matchReasons()).containsExactly("CONCEPT_NAME"));
+        assertThat(SemanticMetricSearch.search(metrics, graph, List.of("出勤人数"), 20, false))
+            .singleElement().satisfies(hit -> assertThat(hit.matchReasons()).containsExactly("CONCEPT_DEFINITION"));
     }
 
     private static McpServiceSnapshot.MetricDraft searchMetric(String code, String name, String description) {

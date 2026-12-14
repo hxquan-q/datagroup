@@ -1,7 +1,7 @@
 package com.dati.semantic.domain.service;
 
 import com.dati.mcp.audit.McpAuditTrail;
-import com.dati.mcp.repository.po.McpServicePO;
+import com.dati.mcp.domain.service.SnapshotCacheScope;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
@@ -28,7 +28,7 @@ import com.dati.semantic.domain.model.AssistantArtifacts.MetricEvidence;
 import com.dati.common.template.PreparedSql.ParameterUse;
 import org.springframework.stereotype.Component;
 
-import java.util.HashMap;
+import java.util.stream.Collectors;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,46 +57,65 @@ public class AssistantGovernedQuery {
     }
 
     public List<SemanticCatalog.SemanticMetric> search(String serviceId, String keyword, String subjectId) {
-        var content = activeSnapshot(serviceId, Permission.VIEW);
-        var readable = new HashMap<String, Boolean>();
-        var metrics = metrics(content).stream()
-            .filter(metric -> subjectId == null || subjectId.isBlank() || subjectId.equals(metric.subjectId()))
-            .filter(metric -> readable.computeIfAbsent(metric.subjectId(), id -> permissions.canSubject(id, Permission.VIEW)))
-            .toList();
-        return SemanticMetricSearch.search(metrics, List.of(keyword), MAX_SEARCH_RESULTS);
+        return search(active(serviceId), keyword, subjectId);
     }
 
     public MetricInspection inspect(String serviceId, String metric) {
-        return (MetricInspection) execute(serviceId, activeService(serviceId, Permission.VIEW), McpToolType.INSPECT_METRIC, Map.of("metric", metric), null);
-    }
-
-    public OntologyGraph ontology(String serviceId, java.util.function.Predicate<String> includeSubject) {
-        var service = activeService(serviceId, Permission.VIEW);
-        if (service.getStatus() != McpServiceStatus.PUBLISHED || service.getActiveVersionId() == null) {
-            return OntologyGraph.EMPTY;
-        }
-        var content = snapshots.get(serviceId, service.getActiveVersionId());
-        if (content == null) {
-            return OntologyGraph.EMPTY;
-        }
-        var readable = new HashMap<String, Boolean>();
-        return content.getOntology().select(
-            id -> includeSubject.test(id)
-                && readable.computeIfAbsent(id, key -> permissions.canSubject(key, Permission.VIEW)),
-            OntologyGraph.TOOL_LIMIT);
-    }
-
-    /** Metrics of the service's active snapshot, which carry the time zones of its questions; empty before publishing. */
-    public List<MetricDraft> publishedMetrics(String serviceId) {
-        var service = activeService(serviceId, Permission.VIEW);
-        var content = service.getActiveVersionId() == null ? null : snapshots.get(serviceId, service.getActiveVersionId());
-        return content == null ? List.of() : metrics(content);
+        return inspect(active(serviceId), metric);
     }
 
     public MetricInspection.MetricDetail detail(String serviceId, String metricId) {
-        var content = activeSnapshot(serviceId, Permission.VIEW);
-        return metrics(content).stream()
-            .filter(metric -> metricId.equals(metric.metricId()) && permissions.canSubject(metric.subjectId(), Permission.VIEW))
+        return detail(active(serviceId), metricId);
+    }
+
+    public OntologyGraph ontology(String serviceId, java.util.function.Predicate<String> includeSubject) {
+        var active = active(serviceId);
+        return active.content().getOntology().select(includeSubject.and(active.subjects()::contains), OntologyGraph.TOOL_LIMIT);
+    }
+
+    record Publication(String serviceId, String snapshotId, Integer version, SnapshotContent content, Set<String> subjects) {
+        List<MetricDraft> metrics() {
+            if (content.getMetrics() == null) return List.of();
+            return content.getMetrics().stream().filter(metric -> subjects.contains(metric.subjectId())).toList();
+        }
+
+        OntologyGraph ontology() {
+            return content.getOntology().select(subjects::contains, OntologyGraph.TOOL_LIMIT);
+        }
+    }
+
+    Publication active(String serviceId) {
+        if (serviceId == null) throw new DatiException(ErrorCode.INVALID_PARAMETER, "open an MCP service to query data");
+        permissions.requireMcpService(serviceId, Permission.VIEW);
+        var service = services.findById(serviceId).orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
+        var snapshotId = service.getActiveVersionId();
+        if (snapshotId == null) throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
+        if (service.getStatus() != McpServiceStatus.PUBLISHED) {
+            throw new DatiException(ErrorCode.MS_SERVICE_STATUS_INVALID, service.getStatus());
+        }
+        var content = snapshots.get(serviceId, snapshotId);
+        if (content == null) throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
+        var subjects = SnapshotCacheScope.subjects(content).stream()
+            .filter(id -> permissions.canSubject(id, Permission.VIEW)).collect(Collectors.toUnmodifiableSet());
+        return new Publication(serviceId, snapshotId, service.getActiveVersionNumber(), content, subjects);
+    }
+
+    List<SemanticCatalog.SemanticMetric> search(Publication active, String keyword, String subjectId) {
+        var metrics = active.metrics().stream()
+            .filter(metric -> subjectId == null || subjectId.isBlank() || subjectId.equals(metric.subjectId()))
+            .toList();
+        var graph = active.content().getOntology().select(id -> active.subjects().contains(id)
+            && (subjectId == null || subjectId.isBlank() || subjectId.equals(id)), Integer.MAX_VALUE);
+        return SemanticMetricSearch.search(metrics, graph, List.of(keyword), MAX_SEARCH_RESULTS, true);
+    }
+
+    MetricInspection inspect(Publication active, String metric) {
+        return (MetricInspection) execute(active, McpToolType.INSPECT_METRIC, Map.of("metric", metric), null);
+    }
+
+    MetricInspection.MetricDetail detail(Publication active, String metricId) {
+        return active.metrics().stream()
+            .filter(metric -> metricId.equals(metric.metricId()))
             .findFirst().map(InspectMetricExecutor::describe)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, metricId));
     }
@@ -106,18 +125,17 @@ public class AssistantGovernedQuery {
     }
 
     public List<QueryResult> query(String serviceId, Map<String, Object> args, Long deadlineNanos) {
-        return run(serviceId, args, deadlineNanos).results();
+        return run(active(serviceId), args, deadlineNanos).results();
     }
 
     record QueryRun(List<QueryResult> results, Map<String, Object> replayArguments) {}
 
-    QueryRun run(String serviceId, Map<String, Object> args, Long deadlineNanos) {
+    QueryRun run(Publication active, Map<String, Object> args, Long deadlineNanos) {
         if (!(args.get("metric") instanceof String metric) || metric.isBlank() || !QUERY_FIELDS.containsAll(args.keySet())) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "governed metric arguments");
         }
-        var active = activeService(serviceId, Permission.VIEW);
-        var result = (MetricExecution) execute(serviceId, active, McpToolType.QUERY_METRIC, args, deadlineNanos);
-        var evidence = evidence(result, active.getActiveVersionNumber());
+        var result = (MetricExecution) execute(active, McpToolType.QUERY_METRIC, args, deadlineNanos);
+        var evidence = evidence(result, active.version());
         var rows = result.execution().results().stream()
             .filter(item -> item instanceof StatementResult.SelectResult select && select.success())
             .map(item -> view((StatementResult.SelectResult) item, evidence)).limit(1).toList();
@@ -144,43 +162,17 @@ public class AssistantGovernedQuery {
             metric.timeZone(), result.dimensions(), filters);
     }
 
-    private ToolTestData execute(String serviceId, McpServicePO active, McpToolType type, Map<String, Object> args, Long deadlineNanos) {
-        var content = activeSnapshot(serviceId, active);
-        var readable = new HashMap<String, Boolean>();
+    private ToolTestData execute(Publication active, McpToolType type, Map<String, Object> args, Long deadlineNanos) {
+        var content = active.content();
         try {
-            var version = active.getActiveVersionNumber();
-            return audit.record(serviceId, version, "PLATFORM_ASSISTANT", type.getToolName(), args, () -> {
+            return audit.record(active.serviceId(), active.version(), "PLATFORM_ASSISTANT", type.getToolName(), args, () -> {
                 var tool = dispatcher.resolve(content, type.getToolName()).filter(resolved -> resolved.toolType() == type)
                     .orElseThrow(() -> new DatiException(ErrorCode.MS_TOOL_DISABLED, type.getToolName()));
-                return dispatcher.execute(serviceId, content, tool, args, deadlineNanos,
-                    id -> readable.computeIfAbsent(id, key -> permissions.canSubject(key, Permission.VIEW)));
+                return dispatcher.execute(active.serviceId(), content, tool, args, deadlineNanos, active.subjects()::contains);
             });
         } catch (ToolExecuteException e) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, e.getMessage());
         }
-    }
-
-    private SnapshotContent activeSnapshot(String serviceId, Permission requiredPermission) {
-        return activeSnapshot(serviceId, activeService(serviceId, requiredPermission));
-    }
-
-    private McpServicePO activeService(String serviceId, Permission requiredPermission) {
-        if (serviceId == null) throw new DatiException(ErrorCode.INVALID_PARAMETER, "open an MCP service to query data");
-        permissions.requireMcpService(serviceId, requiredPermission);
-        return services.findById(serviceId).orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-    }
-
-    private SnapshotContent activeSnapshot(String serviceId, McpServicePO service) {
-        var content = snapshots.get(serviceId, service.getActiveVersionId());
-        if (content == null) throw new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED);
-        if (service.getStatus() != McpServiceStatus.PUBLISHED) {
-            throw new DatiException(ErrorCode.MS_SERVICE_STATUS_INVALID, service.getStatus());
-        }
-        return content;
-    }
-
-    private static List<MetricDraft> metrics(SnapshotContent content) {
-        return content.getMetrics() == null ? List.of() : content.getMetrics();
     }
 
     private QueryResult view(StatementResult.SelectResult result, MetricEvidence evidence) {

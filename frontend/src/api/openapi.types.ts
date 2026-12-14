@@ -2963,6 +2963,23 @@ export interface components {
             };
         };
         JoinPath: {
+            dimension?: string;
+            steps?: components["schemas"]["JoinStep"][];
+        };
+        JoinRejection: {
+            dimension?: string;
+            /** @enum {string} */
+            code?: "MISSING_ONE_HOP" | "AMBIGUOUS_ONE_HOP" | "FAN_OUT" | "INVALID_JOIN_COLUMN" | "MISSING_PATH" | "AMBIGUOUS_PATH" | "UNPROVEN_UNIQUENESS" | "UNKNOWN_CARDINALITY" | "CARDINALITY_CONFLICT" | "SEARCH_LIMIT" | "OUT_OF_SCOPE";
+            message?: string;
+            candidates?: components["schemas"]["JoinPath"][];
+            /** Format: int32 */
+            failed_step?: number;
+        };
+        JoinStep: {
+            table_relation_id?: string;
+            relation_name?: string;
+            from_concept?: string;
+            to_concept?: string;
             fact_schema?: string;
             fact_table?: string;
             fact_column?: string;
@@ -2970,13 +2987,6 @@ export interface components {
             dimension_table?: string;
             dimension_column?: string;
             cardinality?: string;
-        };
-        JoinRejection: {
-            dimension?: string;
-            /** @enum {string} */
-            code?: "MISSING_ONE_HOP" | "AMBIGUOUS_ONE_HOP" | "FAN_OUT" | "INVALID_JOIN_COLUMN";
-            message?: string;
-            candidates?: components["schemas"]["JoinPath"][];
         };
         MetadataUpdateData: {
             type: "MetadataUpdateData";
@@ -3140,6 +3150,7 @@ export interface components {
             /** Format: int32 */
             revision?: number;
             call_example?: components["schemas"]["MetricCallExample"];
+            match_reasons?: string[];
         };
         SqlExecution: {
             executed_sql?: string;
@@ -3191,6 +3202,9 @@ export interface components {
             owner?: string;
             /** Format: int32 */
             revision?: number;
+            table_relation_id?: string;
+            fact_key_unique?: boolean;
+            dimension_key_unique?: boolean;
         };
         TermDef: {
             name?: string;

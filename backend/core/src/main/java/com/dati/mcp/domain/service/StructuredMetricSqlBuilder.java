@@ -1,13 +1,9 @@
 package com.dati.mcp.domain.service;
 
-import com.dati.mcp.domain.model.McpResolvedTable;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
-import com.dati.mcp.server.pojo.MetricInspection.JoinPath;
-import com.dati.mcp.server.pojo.MetricInspection.JoinPlan;
-import com.dati.mcp.server.pojo.MetricInspection.JoinRejection;
-import com.dati.mcp.server.pojo.MetricInspection.JoinRejectionCode;
+import com.dati.mcp.server.pojo.MetricInspection.JoinStep;
 import com.dati.semantic.domain.model.MetricDimension;
 
 import java.math.BigDecimal;
@@ -24,8 +20,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 final class StructuredMetricSqlBuilder {
@@ -193,7 +187,7 @@ final class StructuredMetricSqlBuilder {
 
     static String build(McpServiceSnapshot.MetricDraft metric, QueryMetricArgs query, Integer rowLimit, boolean timestamp,
                         String timestampZone,
-                        List<McpServiceSnapshot.TableRelationDraft> relations, Map<String, Object> arguments) {
+                        MetricJoinPlanner planner, Map<String, Object> arguments) {
         List<String> selectedDimensions = projectedDimensions(query);
         String measureExpression = effectiveMeasure(metric);
         for (String expression : new String[]{metric.measureExpression(), metric.numeratorExpression(), metric.denominatorExpression()}) {
@@ -220,30 +214,31 @@ final class StructuredMetricSqlBuilder {
             }
         }
 
-        Endpoint fact = new Endpoint(metric.dataSourceId(), metric.factSchema(), metric.factTableName());
-        Map<String, String> aliases = new LinkedHashMap<>();
-        aliases.put(fact.key(), "f");
+        record JoinKey(String id, String from, String fromKey, String toSchema, String to, String toKey) {}
+        Map<List<JoinKey>, String> aliases = new LinkedHashMap<>();
         List<String> joins = new ArrayList<>();
         Map<String, String> dimensionAliases = new LinkedHashMap<>();
-        int joinIndex = 1;
-        for (String dimensionName : activeDimensionNames) {
-            MetricDimension dimension = mappings.get(dimensionName);
-            validateIdentifier(dimension.getSchema(), "dimension schema");
-            validateIdentifier(dimension.getTableName(), "dimension table");
-            validateIdentifier(dimension.getColumn(), "dimension column");
-            Endpoint endpoint = dimensionEndpoint(metric, dimension);
-            String key = endpoint.key();
-            String alias = aliases.get(key);
-            if (alias == null) {
-                alias = "d" + joinIndex++;
-                aliases.put(key, alias);
-                JoinResolution resolved = resolveJoin(metric, fact, endpoint, dimensionName, relations);
-                if (resolved.rejection() != null) {
-                    throw new ToolExecuteException(ToolError.PARAM_INVALID, resolved.rejection().message());
-                }
-                joins.add(buildJoin(resolved.path(), alias));
+        for (String name : activeDimensionNames) {
+            var resolved = planner.resolve(mappings.get(name));
+            if (resolved.rejection() != null) {
+                throw new ToolExecuteException(ToolError.PARAM_INVALID, resolved.rejection().message());
             }
-            dimensionAliases.put(dimensionName, alias);
+            String parent = "f";
+            var keys = new ArrayList<JoinKey>();
+            for (JoinStep step : resolved.path().steps()) {
+                keys.add(new JoinKey(step.tableRelationId(), step.factTable(), step.factColumn(),
+                    step.dimensionSchema(), step.dimensionTable(), step.dimensionColumn()));
+                var prefix = List.copyOf(keys);
+                String alias = aliases.get(prefix);
+                if (alias == null) {
+                    alias = "d" + (aliases.size() + 1);
+                    aliases.put(prefix, alias);
+                    joins.add("LEFT JOIN " + qualified(step.dimensionSchema(), step.dimensionTable()) + " " + alias
+                        + " ON " + parent + "." + step.factColumn() + " = " + alias + "." + step.dimensionColumn());
+                }
+                parent = alias;
+            }
+            dimensionAliases.put(name, parent);
         }
 
         List<String> projections = new ArrayList<>();
@@ -377,39 +372,6 @@ final class StructuredMetricSqlBuilder {
         return metric.measureExpression();
     }
 
-    static Optional<InspectMetricExecutor.PermissionBinding> resolvePermissionBinding(McpServiceSnapshot.MetricDraft metric,
-                                                                                      List<McpServiceSnapshot.TableRelationDraft> relations) {
-        String name = metric.permissionDimension();
-        if (!isStructured(metric) || !isIdentifier(name) || !isIdentifier(metric.factTableName())) return Optional.empty();
-        var mapping = dimensionMappings(metric).get(name);
-        if (mapping == null || !isIdentifier(mapping.getTableName()) || !isIdentifier(mapping.getColumn())) {
-            return Optional.empty();
-        }
-        Endpoint fact = new Endpoint(metric.dataSourceId(), metric.factSchema(), metric.factTableName());
-        Endpoint dimension = dimensionEndpoint(metric, mapping);
-        if ((fact.schema() != null && !fact.schema().isBlank() && !isIdentifier(fact.schema()))
-            || (dimension.schema() != null && !dimension.schema().isBlank() && !isIdentifier(dimension.schema()))
-            || (!fact.matches(dimension) && resolveJoin(metric, fact, dimension, name, relations).rejection() != null)) {
-            return Optional.empty();
-        }
-        return Optional.of(new InspectMetricExecutor.PermissionBinding(fact.table(), dimension.table(), mapping.getColumn()));
-    }
-
-    static JoinPlan inspectJoins(McpServiceSnapshot.MetricDraft metric, List<McpServiceSnapshot.TableRelationDraft> relations) {
-        if (!isStructured(metric)) return new JoinPlan(List.of(), List.of());
-        Endpoint fact = new Endpoint(metric.dataSourceId(), metric.factSchema(), metric.factTableName());
-        Set<JoinPath> paths = new LinkedHashSet<>();
-        List<JoinRejection> rejections = new ArrayList<>();
-        for (MetricDimension mapping : dimensionMappings(metric).values()) {
-            Endpoint dimension = dimensionEndpoint(metric, mapping);
-            if (fact.matches(dimension)) continue;
-            JoinResolution resolved = resolveJoin(metric, fact, dimension, mapping.getName(), relations);
-            if (resolved.rejection() != null) rejections.add(resolved.rejection());
-            else paths.add(resolved.path());
-        }
-        return new JoinPlan(List.copyOf(paths), List.copyOf(rejections));
-    }
-
     static Map<String, MetricDimension> dimensionMappings(McpServiceSnapshot.MetricDraft metric) {
         Map<String, MetricDimension> mappings = new LinkedHashMap<>();
         for (MetricDimension dimension : metric.dimensionMappings()) {
@@ -419,79 +381,6 @@ final class StructuredMetricSqlBuilder {
         }
         return mappings;
     }
-
-    private static Endpoint dimensionEndpoint(McpServiceSnapshot.MetricDraft metric, MetricDimension dimension) {
-        String schema = dimension.getSchema();
-        return new Endpoint(metric.dataSourceId(), schema == null || schema.isBlank() ? metric.factSchema() : schema,
-            dimension.getTableName());
-    }
-
-    private static JoinResolution resolveJoin(McpServiceSnapshot.MetricDraft metric, Endpoint fact, Endpoint dimension,
-                                              String dimensionName, List<McpServiceSnapshot.TableRelationDraft> relations) {
-        List<JoinMatch> matches = relations.stream()
-            .filter(relation -> Objects.equals(metric.subjectId(), relation.subjectId()))
-            .map(relation -> joinMatch(relation, fact, dimension))
-            .filter(Objects::nonNull)
-            .toList();
-        List<JoinPath> candidates = matches.stream().map(match -> match.path(fact, dimension)).toList();
-        if (candidates.isEmpty()) {
-            return rejected(dimensionName, JoinRejectionCode.MISSING_ONE_HOP, candidates,
-                "No confirmed one-hop table relation from " + metric.factTableName() + " to " + dimension.tableName()
-                    + " for metric " + metric.code());
-        }
-        if (candidates.size() > 1) {
-            return rejected(dimensionName, JoinRejectionCode.AMBIGUOUS_ONE_HOP, candidates,
-                "Multiple confirmed relations connect " + metric.factTableName() + " to " + dimension.tableName()
-                    + " for metric " + metric.code() + "; keep one governed join path");
-        }
-        JoinPath path = candidates.getFirst();
-        if ("ONE_TO_MANY".equals(path.cardinality()) || "MANY_TO_MANY".equals(path.cardinality())) {
-            return rejected(dimensionName, JoinRejectionCode.FAN_OUT, candidates,
-                "Relation " + metric.factTableName() + " to " + dimension.tableName()
-                    + " can duplicate fact rows and cannot be used for metric aggregation");
-        }
-        if (!isIdentifier(path.factColumn()) || !isIdentifier(path.dimensionColumn())) {
-            String label = !isIdentifier(path.factColumn()) ? "fact join column" : "dimension join column";
-            return rejected(dimensionName, JoinRejectionCode.INVALID_JOIN_COLUMN, candidates,
-                label + " must be an unquoted SQL identifier");
-        }
-        return new JoinResolution(path, null);
-    }
-
-    private static JoinResolution rejected(String dimension, JoinRejectionCode code, List<JoinPath> candidates, String message) {
-        return new JoinResolution(null, new JoinRejection(dimension, code, message, candidates));
-    }
-
-    private static String buildJoin(JoinPath path, String dimensionAlias) {
-        return "LEFT JOIN " + qualified(path.dimensionSchema(), path.dimensionTable()) + " " + dimensionAlias
-            + " ON f." + path.factColumn() + " = " + dimensionAlias + "." + path.dimensionColumn();
-    }
-
-    private static JoinMatch joinMatch(McpServiceSnapshot.TableRelationDraft relation, Endpoint fact, Endpoint dimension) {
-        Endpoint relationFact = new Endpoint(relation.factDataSourceId(), relation.factSchema(), relation.factTableName());
-        Endpoint relationDimension = new Endpoint(relation.dimensionDataSourceId(), relation.dimensionSchema(), relation.dimensionTableName());
-        if (fact.matches(relationFact) && dimension.matches(relationDimension)) {
-            return new JoinMatch(relation, false);
-        }
-        if (fact.matches(relationDimension) && dimension.matches(relationFact)) {
-            return new JoinMatch(relation, true);
-        }
-        return null;
-    }
-
-    private record JoinMatch(McpServiceSnapshot.TableRelationDraft relation, boolean reverse) {
-        JoinPath path(Endpoint fact, Endpoint dimension) {
-            String cardinality = relation.cardinality();
-            if (reverse) {
-                if ("ONE_TO_MANY".equals(cardinality)) cardinality = "MANY_TO_ONE";
-                else if ("MANY_TO_ONE".equals(cardinality)) cardinality = "ONE_TO_MANY";
-            }
-            return new JoinPath(fact.schema(), fact.tableName(), reverse ? relation.dimensionColumn() : relation.factColumn(),
-                dimension.schema(), dimension.tableName(), reverse ? relation.factColumn() : relation.dimensionColumn(), cardinality);
-        }
-    }
-
-    private record JoinResolution(JoinPath path, JoinRejection rejection) {}
 
     private static String qualified(String schema, String table) {
         validateIdentifier(schema, "schema");
@@ -508,27 +397,7 @@ final class StructuredMetricSqlBuilder {
         }
     }
 
-    private static boolean isIdentifier(String value) {
+    static boolean isIdentifier(String value) {
         return value != null && value.matches("[\\p{L}_][\\p{L}\\p{N}_]*");
-    }
-
-    private record Endpoint(String dataSourceId, String schema, String tableName) {
-        McpResolvedTable table() {
-            return new McpResolvedTable(dataSourceId, schema, tableName);
-        }
-
-        String key() {
-            return lower(schema) + "|" + lower(tableName);
-        }
-
-        boolean matches(Endpoint other) {
-            return Objects.equals(dataSourceId, other.dataSourceId)
-                && Objects.equals(lower(schema), lower(other.schema))
-                && Objects.equals(lower(tableName), lower(other.tableName));
-        }
-
-        private static String lower(String value) {
-            return value == null ? null : value.toLowerCase(Locale.ROOT);
-        }
     }
 }

@@ -76,7 +76,10 @@ const grainLabels = computed(() => ({
       </el-table>
     </div>
 
-    <div v-if="data.join_paths.length || data.join_rejections.length" class="detail-section">
+    <div
+      v-if="data.join_paths.length || data.join_rejections.length"
+      class="detail-section min-w-0"
+    >
       <div class="section-caption">{{ t("mcpService.toolTest.joinPaths") }}</div>
       <MetricJoinDiagnostics :plan="data" />
     </div>
