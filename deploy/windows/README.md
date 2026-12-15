@@ -25,6 +25,8 @@ xiaoai-windows-server-<version>/
     ├── Deploy-GUI.ps1                 # WinForms 可视化部署窗口
     ├── Manage-Core.ps1                # 启动/停止/重启/卸载
     ├── Manage-GUI.ps1                 # 安装后的服务管理窗口
+    ├── Start-Silent.ps1               # 后台静默启动脚本
+    ├── start.cmd                      # 部署完成后复制到安装目录的静默启动入口
     └── manage.cmd                     # 部署完成后复制到安装目录
 ```
 
@@ -48,9 +50,14 @@ C:\XIAOAI\
 │   ├── postgres\                      # 数据库文件与数据库日志
 │   └── tmp\                           # JVM 临时目录
 ├── logs\app.log、app-error.log        # 应用日志（NSSM 按 10 MB 轮转）
+├── logs\deploy.log、start.log         # 部署记录与后台静默启动记录
+├── start.cmd                          # 后台静默一键启动服务
+├── scripts\Start-Silent.ps1           # 静默启动逻辑
 ├── manage.cmd                         # 服务管理窗口
 └── README.txt
 ```
+
+`start.cmd` 通过隐藏窗口启动 PowerShell，自动提权后调用 `Manage-Core` 启动 PostgreSQL 与 XIAOAI 服务并等待健康检查，结果追加到 `logs\start.log`。`deploy.cmd` 与 `manage.cmd` 也使用隐藏窗口启动 WinForms 界面，桌面只保留可视窗口。两个 Windows 服务默认开机自启；应用与 PostgreSQL 日志分别由 NSSM 与 PostgreSQL 自身轮转。
 
 ## 部署流程
 
@@ -100,4 +107,5 @@ deploy/windows/build-package.sh 0.14.0 \
 - 运行时解压逻辑已在 Linux 容器中实测：JRE 归档正确展开到 `bin/java.exe`；PostgreSQL 归档按 `bin`、`lib`、`share` 筛选解压，跳过 pgAdmin 与文档，生成物包含 `bin/pg_ctl.exe` 且不含 pgAdmin。
 - `Write-AppConfig` 生成的 `application-prod.yaml` 已在 Linux 容器中对照 PostgreSQL 17 验证：外部配置覆盖数据源、管理员账号、JWT 密钥、内置检索与 MCP 地址；应用启动后 Flyway 迁移、管理员初始化和 `/v1/auth/login` 返回 200。
 - 部署包已实际构建并解包检查：清单路径齐全、`.ps1` 为 UTF-8 BOM + CRLF 且解析通过、`.cmd` 为 ASCII + CRLF、`README.txt` 为 UTF-8 BOM + CRLF。
-- Windows 服务注册、NSSM、ACL 与 WinForms 交互依赖真实 Windows 环境，发布前建议在一台 Windows Server 测试机执行一遍 `deploy.cmd`，核对健康检查、管理员登录和 `manage.cmd` 的服务启停。
+- `start.cmd` 与 `Start-Silent.ps1` 已在 PowerShell 7 下通过语法解析与模拟启动测试：成功、启动失败、健康异常三条路径均正确写入 `logs\start.log` 并返回对应退出码；模拟部署确认安装目录生成 `start.cmd` 与 `scripts\Start-Silent.ps1`。
+- Windows 服务注册、NSSM、ACL 与 WinForms 交互依赖真实 Windows 环境，发布前建议在一台 Windows Server 测试机执行一遍 `deploy.cmd`，核对健康检查、管理员登录、`start.cmd` 静默启动与 `manage.cmd` 的服务启停。

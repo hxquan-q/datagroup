@@ -10,7 +10,7 @@ Add-Type -AssemblyName System.Drawing
 if (-not (Test-IsAdministrator)) {
     try {
         $quoted = '"' + $PSCommandPath + '"'
-        Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', $quoted) -ErrorAction Stop | Out-Null
+        Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', $quoted) -WindowStyle Hidden -ErrorAction Stop | Out-Null
     } catch {
         [System.Windows.Forms.MessageBox]::Show('需要管理员权限才能管理服务，请在系统提示中点击“是”。', 'XIAOAI 服务管理', 'OK', 'Warning') | Out-Null
     }

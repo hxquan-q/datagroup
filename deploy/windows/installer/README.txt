@@ -17,12 +17,13 @@ XIAOAI Windows Server 一键部署包
 - 程序目录：默认 C:\XIAOAI（可在“高级选项”修改安装目录、PostgreSQL 端口和 Java 内存；安装目录需为英文路径且不含空格）
 - 内置依赖：Java 21 运行时、PostgreSQL 17、NSSM 服务管理器、XIAOAI 应用包（已包含前端与使用文档）
 - Windows 服务：XIAOAI（应用）、XIAOAIPostgresql（数据库），均设置为开机自动启动
-- 数据目录：C:\XIAOAI\data\postgres；应用日志：C:\XIAOAI\logs\app.log、app-error.log；数据库日志：C:\XIAOAI\data\postgres\log
+- 数据目录：C:\XIAOAI\data\postgres；应用日志：C:\XIAOAI\logs\app.log、app-error.log（NSSM 按 10 MB 轮转）；启停日志：C:\XIAOAI\logs\start.log、deploy.log；数据库日志：C:\XIAOAI\data\postgres\log\postgresql-YYYY-MM-DD.log
 - 配置文件：C:\XIAOAI\config\deployment.json（含数据库密码、JWT 密钥和登录密码，目录权限仅管理员、SYSTEM 与服务账号可读）
 - 搜索模式：内置检索（embedded），免 Elasticsearch 部署
 
 日常管理
 - 部署完成后安装目录会生成 manage.cmd，双击可启动、停止、重启服务、打开网页、查看日志目录或卸载。
+- 一键启动：双击安装目录下的 start.cmd，后台静默运行（无控制台窗口），自动启动 XIAOAIPostgresql 与 XIAOAI 服务并等待健康检查，结果写入 C:\XIAOAI\logs\start.log。
 - 也可在“Windows 服务”中管理 XIAOAI 与 XIAOAIPostgresql。
 - 更新版本或修改公网地址/端口：解压新部署包后双击 deploy.cmd，安装目录保持 C:\XIAOAI，程序会识别已有部署并保留数据库与登录凭据，按提示更新即可。若已在控制台修改过管理员密码，更新后继续使用新密码。
 - 卸载：运行安装目录的 manage.cmd，点击“卸载服务...”。选择“是”删除整个安装目录和数据，选择“否”保留数据（之后可重新部署继续使用）。

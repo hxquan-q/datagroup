@@ -10,7 +10,7 @@ Add-Type -AssemblyName System.Drawing
 if (-not (Test-IsAdministrator)) {
     try {
         $quoted = '"' + $PSCommandPath + '"'
-        Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', $quoted) -ErrorAction Stop | Out-Null
+        Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', $quoted) -WindowStyle Hidden -ErrorAction Stop | Out-Null
     } catch {
         [System.Windows.Forms.MessageBox]::Show('需要管理员权限才能部署，请在系统提示中点击“是”。', 'XIAOAI 一键部署', 'OK', 'Warning') | Out-Null
     }
@@ -552,6 +552,9 @@ $DeployButton.Add_Click({
     $script:Deploying = $true
     $script:DeployResult = $null
     $script:DeployError = $null
+    $deployLogDir = Join-Path ([System.IO.Path]::GetFullPath([string]$options.InstallDir).TrimEnd('\')) 'logs'
+    $script:DeployLogDir = $deployLogDir
+    $script:DeployLogPath = Join-Path $deployLogDir 'deploy.log'
     $DeployButton.Text = '正在部署，请稍候...'
     foreach ($ctrl in $script:EditableControls) { $ctrl.Enabled = $false }
     $DeployButton.Enabled = $false
@@ -565,6 +568,13 @@ $DeployButton.Add_Click({
         $LogBox.AppendText($line + "`r`n")
         $LogBox.SelectionStart = $LogBox.TextLength
         $LogBox.ScrollToCaret()
+        if (Test-Path -LiteralPath $script:DeployLogDir) {
+            try {
+                Add-Content -LiteralPath $script:DeployLogPath -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $line) -Encoding UTF8
+            } catch {
+                # Log persistence is best effort; the UI log remains available for this run.
+            }
+        }
         [System.Windows.Forms.Application]::DoEvents()
     }
     $progressCallback = {
@@ -584,6 +594,13 @@ $DeployButton.Add_Click({
     } catch {
         $script:DeployError = $_.Exception.Message
         $LogBox.AppendText("[错误] " + $script:DeployError + "`r`n")
+        if (Test-Path -LiteralPath $script:DeployLogDir) {
+            try {
+                Add-Content -LiteralPath $script:DeployLogPath -Value ("[{0}] [错误] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $script:DeployError) -Encoding UTF8
+            } catch {
+                # Log persistence is best effort; the error dialog remains available for this run.
+            }
+        }
         $StatusLabel.Text = '部署失败，请查看错误提示'
         $ProgressBar.Value = 0
     } finally {

@@ -580,10 +580,11 @@ function Invoke-XiaoaiDeploy {
 
     Send-Progress $OnProgress 18 '复制程序与脚本'
     Copy-Item -LiteralPath (Join-Path $packageRoot 'tools\nssm.exe') -Destination (Join-Path $toolsDir 'nssm.exe') -Force
-    foreach ($file in @('Common.ps1', 'Manage-Core.ps1', 'Manage-GUI.ps1')) {
+    foreach ($file in @('Common.ps1', 'Manage-Core.ps1', 'Manage-GUI.ps1', 'Start-Silent.ps1')) {
         Copy-Item -LiteralPath (Join-Path (Join-Path $packageRoot 'scripts') $file) -Destination (Join-Path $scriptsDir $file) -Force
     }
     Copy-Item -LiteralPath (Join-Path (Join-Path $packageRoot 'scripts') 'manage.cmd') -Destination (Join-Path $installDir 'manage.cmd') -Force
+    Copy-Item -LiteralPath (Join-Path (Join-Path $packageRoot 'scripts') 'start.cmd') -Destination (Join-Path $installDir 'start.cmd') -Force
     Copy-Item -LiteralPath (Join-Path $packageRoot 'README.txt') -Destination (Join-Path $installDir 'README.txt') -Force
     $jarDest = Join-Path $appDir $appJarName
     Copy-Item -LiteralPath $jarSource -Destination $jarDest -Force

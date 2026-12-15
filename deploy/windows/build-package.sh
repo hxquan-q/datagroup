@@ -143,6 +143,7 @@ cp "$DIR/installer/deploy.cmd" "$STAGE/deploy.cmd"
 cp "$DIR/installer/README.txt" "$STAGE/README.txt"
 cp "$DIR/installer/scripts/"*.ps1 "$STAGE/scripts/"
 cp "$DIR/installer/scripts/manage.cmd" "$STAGE/scripts/manage.cmd"
+cp "$DIR/installer/scripts/start.cmd" "$STAGE/scripts/start.cmd"
 
 unzip -p "$CACHE_DIR/nssm-$NSSM_VERSION.zip" "nssm-$NSSM_VERSION/win64/nssm.exe" > "$STAGE/tools/nssm.exe"
 unzip -p "$CACHE_DIR/nssm-$NSSM_VERSION.zip" "nssm-$NSSM_VERSION/README.txt" > "$STAGE/tools/NSSM-README.txt"
