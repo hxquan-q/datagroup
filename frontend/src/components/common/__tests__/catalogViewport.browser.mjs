@@ -142,7 +142,6 @@ async function geometry(page) {
     return {
       viewportHeight: main.getBoundingClientRect().bottom,
       page: rect(pageRoot),
-      pagePaddingBottom: parseFloat(getComputedStyle(pageRoot).paddingBottom),
       table: rect(find(".data-table-shell")),
       body: rect(body),
       footer: rect(footer),
@@ -160,10 +159,6 @@ async function geometry(page) {
 function checkDocked(box) {
   assert.ok(box.footer, "only positive result sets have visible pagination");
   assert.ok(box.footer.bottom <= box.viewportHeight + 1);
-  assert.ok(
-    Math.abs(box.footer.bottom - (box.page.bottom - box.pagePaddingBottom)) <= 1,
-    "short tables fill the content lane and dock pagination at the bottom",
-  );
   assert.ok(
     Math.abs(box.footer.bottom - box.table.bottom) <= 1,
     "footer stays in its own table track",

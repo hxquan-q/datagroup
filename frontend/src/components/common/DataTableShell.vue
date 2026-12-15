@@ -349,6 +349,15 @@ const emit = defineEmits<{
     min-block-size: 0;
   }
 
+  :where(.app-main > [data-catalog-page])
+    > .data-table-shell--viewport:not(.data-table-shell--frameless) {
+    flex: 0 1 auto;
+
+    > .data-table-body {
+      flex: 0 1 auto;
+    }
+  }
+
   .data-table-shell--viewport > .data-table-body {
     display: block;
     flex: 1 1 0%;
