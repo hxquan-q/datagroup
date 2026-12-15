@@ -50,18 +50,27 @@ const descriptionField = computed(() =>
   typeof route.query.fieldDescription === "string" ? route.query.fieldDescription : "",
 );
 const descriptionReturnKey = "datagroupFieldDescriptionReturn";
+/** Name of the field a shared `?column=` link points at. */
+const linkField = computed(() =>
+  typeof route.query.column === "string" ? route.query.column : "",
+);
 
-function locationWithoutDescription() {
+function locationWithout(key: "fieldDescription" | "column") {
   const query = { ...route.query };
-  delete query.fieldDescription;
+  delete query[key];
   return { path: route.path, query, hash: route.hash };
 }
 
 async function clearUnavailableDescription() {
   await router.replace({
-    ...locationWithoutDescription(),
+    ...locationWithout("fieldDescription"),
     state: { [descriptionReturnKey]: null },
   });
+  focusPanel();
+}
+
+async function clearUnavailableColumnLink() {
+  await router.replace(locationWithout("column"));
   focusPanel();
 }
 
@@ -75,7 +84,7 @@ function toggleDescription(column: TableColumnVO, open: boolean) {
       state: { [descriptionReturnKey]: route.fullPath },
     });
   } else if (descriptionField.value === key) {
-    const location = locationWithoutDescription();
+    const location = locationWithout("fieldDescription");
     const returnPath = router.resolve(location).fullPath;
     const history = router.options.history.state;
 
@@ -135,6 +144,16 @@ const descriptionLinkUnavailable = computed(
     columnsQuery.isSuccess.value &&
     !columnsQuery.isFetching.value &&
     !linkedDescription.value,
+);
+const linkedColumn = computed(() =>
+  linkField.value ? columns.value.find((column) => column.name === linkField.value) : undefined,
+);
+const columnLinkUnavailable = computed(
+  () =>
+    !!linkField.value &&
+    columnsQuery.isSuccess.value &&
+    !columnsQuery.isFetching.value &&
+    !linkedColumn.value,
 );
 const primaryKeys = computed(() =>
   columns.value.filter((column) => column.primary_key).map((column) => column.name),
@@ -208,6 +227,32 @@ watch(
   descriptionPage,
   (target) => {
     if (target !== undefined) page.value = target;
+  },
+  { immediate: true, flush: "post" },
+);
+
+// Reveal a linked field once per table and name: clear a search that hides it, turn to its
+// page, scroll its row into view and focus its name unless focus is already placed.
+let revealedLink = "";
+watch(
+  linkedColumn,
+  async (column) => {
+    const link = column ? JSON.stringify([props.table.id, column.name]) : "";
+    if (!column || link === revealedLink) return;
+    revealedLink = link;
+    if (!filteredColumns.value.includes(column)) {
+      keyword.value = "";
+      await nextTick();
+    }
+    const index = filteredColumns.value.indexOf(column);
+    if (index < 0) return;
+    page.value = Math.floor(index / PAGE_SIZE) + 1;
+    await nextTick();
+    const row = columnPanel.value?.querySelector<HTMLElement>("tr.column-link-target");
+    row?.scrollIntoView({ block: "center" });
+    if (document.activeElement === document.body) {
+      row?.querySelector<HTMLElement>(".identity-label")?.focus({ preventScroll: true });
+    }
   },
   { immediate: true, flush: "post" },
 );
@@ -345,6 +390,21 @@ function openValues(column: TableColumnVO) {
         </el-button>
       </Alert>
     </div>
+    <div v-if="columnLinkUnavailable" class="workbench-row mb-3">
+      <Alert>
+        <Info aria-hidden="true" />
+        <AlertTitle>{{ t("datasource.columnLink.unavailable", { name: linkField }) }}</AlertTitle>
+        <AlertDescription>{{ t("datasource.columnLink.unavailableHint") }}</AlertDescription>
+        <el-button
+          class="col-start-2 mt-2 justify-self-start"
+          size="small"
+          plain
+          @click="clearUnavailableColumnLink"
+        >
+          {{ t("datasource.columnLink.clear") }}
+        </el-button>
+      </Alert>
+    </div>
     <div v-if="columnsRefreshFailed" class="workbench-row mb-3">
       <Alert role="group" :aria-label="t('column.refreshFailed')">
         <Info aria-hidden="true" />
@@ -387,6 +447,7 @@ function openValues(column: TableColumnVO) {
         :table-name="qualifiedName"
         :section="section"
         :description-field="descriptionField"
+        :linked-column="linkedColumn?.name ?? ''"
         :rows="pagedColumns"
         :empty-text="emptyText"
         @open-metadata="openMetadata"
@@ -640,6 +701,15 @@ function openValues(column: TableColumnVO) {
 .column-panel > .data-table-shell :deep(.identity-label:hover),
 .column-panel > .data-table-shell :deep(.identity-label:focus-visible) {
   color: var(--brand-link);
+}
+
+.column-panel > .data-table-shell :deep(tr.column-link-target > td.ep-table__cell) {
+  background: var(--brand-soft);
+}
+
+.column-panel > .data-table-shell :deep(tr.column-link-target .identity-label) {
+  color: var(--brand-link);
+  font-weight: 600;
 }
 
 .column-panel > .data-table-shell :deep(.column-type) {

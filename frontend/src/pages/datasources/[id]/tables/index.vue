@@ -114,23 +114,27 @@ const activeTable = computed<TableInfoVO | undefined>(() => {
   const schema = datasource.value.default_schema;
   return (schema && list.find((table) => table.schema === schema)) || list[0];
 });
+// A field link must land on its table's field list, not behind the tree's search result.
 watch(
-  [() => route.query.fieldDescription, () => activeTable.value?.id],
-  ([field]) => {
-    if (field && outsideFilter.value) void tableTree.value?.clearSearch(false);
+  [() => route.query.fieldDescription, () => route.query.column, () => activeTable.value?.id],
+  ([description, column]) => {
+    if ((description || column) && outsideFilter.value) void tableTree.value?.clearSearch(false);
   },
   { flush: "post" },
 );
 watch(
   () => activeTable.value?.id,
   (id) => {
-    if (id && id !== tableQuery.value) tableQuery.value = id;
+    if (id && id !== tableQuery.value) selectTable(id);
   },
   { immediate: true },
 );
 
+/** A `?column=` link names a field of the linked table only, so choosing a table drops it. */
 function selectTable(tableId: string) {
-  tableQuery.value = tableId;
+  void router.replace({
+    query: { ...route.query, table: tableId || undefined, column: undefined },
+  });
 }
 
 function refresh() {

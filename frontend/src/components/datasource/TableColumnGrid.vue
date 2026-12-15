@@ -15,6 +15,8 @@ const props = defineProps<{
   tableName: string;
   section: string;
   descriptionField: string;
+  /** Name of the column a shared link points at; its row is highlighted. */
+  linkedColumn: string;
   rows: TableColumnVO[];
   emptyText: string;
 }>();
@@ -100,7 +102,12 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
 </script>
 
 <template>
-  <el-table :key="section" :data="rows" class="console-responsive-table console-list-table">
+  <el-table
+    :key="section"
+    :data="rows"
+    :row-class-name="({ row }) => (row.name === linkedColumn ? 'column-link-target' : '')"
+    class="console-responsive-table console-list-table"
+  >
     <!-- @vue-generic {TableColumnVO} -->
     <el-table-column prop="name" :label="t('column.columnName')" min-width="180">
       <template #default="{ row }">

@@ -115,6 +115,7 @@ async function visit(
           results([
             { id: "t-factories", name: "factories", schema: "reference" },
             { id: "t-plant-factories", name: "factories", schema: "manufacturing" },
+            { id: "t-plants", name: "plants", schema: "reference" },
           ]),
         );
       case "/v1/subjects/quality/tables/t-factories/relation-columns":
@@ -247,7 +248,7 @@ if (!beforeRedesign) {
     const rows = page.locator(".mapping-row");
     const unlisted = i18n.metric.editor.mappingUnlisted.replace("{name}", "lines");
     await rows.nth(1).getByText(unlisted, { exact: true }).waitFor();
-    assert.equal(await rows.nth(0).getByText("factories · reference", { exact: true }).count(), 1);
+    assert.equal(await rows.nth(0).getByText("reference.factories", { exact: true }).count(), 1);
     await page.getByRole("button", { name: i18n.common.save, exact: true }).click();
     await page.waitForURL(/\/subjects\/quality\/metrics\?metric=fpy/);
     assert.equal(writes.length, 1);
@@ -268,7 +269,7 @@ if (!beforeRedesign) {
     await table.fill("factories");
     await table.press("Enter");
     const row = page.locator(".mapping-row").nth(2);
-    await row.getByText("factories · manufacturing", { exact: true }).waitFor();
+    await row.getByText("manufacturing.factories", { exact: true }).waitFor();
     await page.locator("#metric-mapping-2-column").click();
     await page
       .locator(".ep-select-dropdown__item:visible", { hasText: "site_code · varchar" })
@@ -282,6 +283,36 @@ if (!beforeRedesign) {
         schema: "manufacturing",
         table_name: "factories",
         column: "site_code",
+        description: "",
+      },
+    ]);
+    assert.deepEqual(errors, []);
+  });
+
+  test("a typed table name keeps the schema already typed in its row", async (t) => {
+    const { page, i18n, writes, errors } = await visit(t);
+    await page.getByRole("tab", { name: i18n.metric.editor.dimensionsTab }).click();
+    await page.locator("#metric-mapping-add").click();
+    await page.locator("#metric-mapping-2-name").fill("plant_name");
+    await page.locator("#metric-mapping-2-schema").fill("staging");
+    const table = page.locator("#metric-mapping-2-table_name");
+    await table.click();
+    await table.fill("plants");
+    await table.press("Enter");
+    const row = page.locator(".mapping-row").nth(2);
+    const unlisted = i18n.metric.editor.mappingUnlisted.replace("{name}", "plants");
+    await row.getByText(unlisted, { exact: true }).waitFor();
+    assert.equal(await page.locator("#metric-mapping-2-schema").inputValue(), "staging");
+    await page.locator("#metric-mapping-2-column").fill("name");
+    await page.getByRole("button", { name: i18n.common.save, exact: true }).click();
+    await page.waitForURL(/\/subjects\/quality\/metrics\?metric=fpy/);
+    assert.deepEqual(writes[0].payload.dimension_mappings, [
+      ...metric.dimension_mappings,
+      {
+        name: "plant_name",
+        schema: "staging",
+        table_name: "plants",
+        column: "name",
         description: "",
       },
     ]);

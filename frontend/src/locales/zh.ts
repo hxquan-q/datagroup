@@ -415,6 +415,11 @@ export default {
     createButton: "创建数据源",
     searchPlaceholder: "名称或ID",
     emptyList: "暂无数据源",
+    columnLink: {
+      unavailable: "未找到字段 {name}",
+      unavailableHint: "当前表中没有这个名称的字段。你仍可继续浏览该表的字段。",
+      clear: "清除此字段链接",
+    },
   },
 
   semanticPackage: {

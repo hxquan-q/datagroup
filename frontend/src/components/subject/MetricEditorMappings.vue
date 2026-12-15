@@ -10,6 +10,8 @@ import { getSubjectTables } from "~/api/subject";
 import { listRelationColumns } from "~/api/table-relation";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { qualifiedTableName } from "~/utils/table-name";
+import { mappingTableKey as tableKey, resolveMappingTable } from "./metricMappingTable";
 
 /**
  * Table and column pickers offer the subject's registered metadata and accept typed values.
@@ -43,9 +45,6 @@ const tablesResource = useQuery({
   meta: { inlineError: true },
 });
 const tables = computed(() => tablesResource.data.value ?? []);
-const tableKey = (schema: string, name: string) => JSON.stringify([schema, name]);
-/** The name leads because the schema has its own field beside the picker. */
-const tableLabel = (schema: string, name: string) => (schema ? name + " · " + schema : name);
 
 /** An empty mapping schema resolves to the fact table's schema. */
 function registeredTable(row: MetricDimension) {
@@ -84,7 +83,7 @@ function tableValue(row: MetricDimension) {
 function tableOptions(row: MetricDimension) {
   const options = tables.value.map((table) => ({
     value: tableKey(table.schema ?? "", table.name),
-    label: tableLabel(table.schema ?? "", table.name),
+    label: qualifiedTableName(table),
   }));
   const current = tableValue(row);
   if (current && !options.some((option) => option.value === current)) {
@@ -93,13 +92,8 @@ function tableOptions(row: MetricDimension) {
   }
   return options;
 }
-/** A typed name selects the registered table it names, preferring the row's effective schema. */
 function pickTable(row: MetricDimension, value: string) {
-  const named = tables.value.filter((item) => item.name === value.trim());
-  const schema = row.schema?.trim() || props.factSchema?.trim() || "";
-  const table =
-    tables.value.find((item) => tableKey(item.schema ?? "", item.name) === value) ??
-    (named.length === 1 ? named[0] : named.find((item) => (item.schema ?? "") === schema));
+  const table = resolveMappingTable(tables.value, value, row.schema ?? "", props.factSchema ?? "");
   if (table) {
     row.schema = table.schema ?? "";
     row.table_name = table.name;

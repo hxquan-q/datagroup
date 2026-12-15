@@ -420,6 +420,11 @@ export default {
     createButton: "New Data Source",
     searchPlaceholder: "Search by name or ID...",
     emptyList: "No data sources yet",
+    columnLink: {
+      unavailable: "Field {name} not found",
+      unavailableHint: "This table has no field with that name. You can keep browsing its fields.",
+      clear: "Clear field link",
+    },
   },
 
   semanticPackage: {
