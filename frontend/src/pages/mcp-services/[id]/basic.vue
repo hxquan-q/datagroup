@@ -158,6 +158,7 @@ async function save() {
           ref="basic-form"
           :model="form"
           :rules="rules"
+          class="basic-form"
           label-position="top"
           @submit.prevent="save"
         >
@@ -199,6 +200,10 @@ async function save() {
 </template>
 
 <style scoped>
+.basic-form {
+  max-inline-size: 48rem;
+}
+
 .basic-access {
   margin: 0 0 12px;
   color: var(--ink-secondary);

@@ -144,7 +144,7 @@ watch(
   color: var(--ink-heading);
   font-size: var(--font-size-page);
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   line-height: 1.25;
   overflow-wrap: anywhere;
   text-wrap: balance;
@@ -159,12 +159,14 @@ watch(
 
 .detail-shell-description-text {
   min-width: 0;
+  max-inline-size: 72em;
   flex: 1;
   margin: 0;
   color: var(--ink-secondary);
   font-size: var(--font-size-body);
   line-height: 1.55;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .detail-shell-description-text.is-clamped {

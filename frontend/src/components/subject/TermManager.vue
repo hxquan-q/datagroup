@@ -651,7 +651,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
         class="console-responsive-table console-list-table"
       >
         <!-- @vue-generic {TermVO} -->
-        <el-table-column prop="name" :label="t('common.name')" min-width="160">
+        <el-table-column prop="name" :label="t('common.name')" min-width="180">
           <template #default="{ row }">
             <ListIdentityCell
               :label="row.name"
@@ -661,7 +661,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
           </template>
         </el-table-column>
         <!-- @vue-generic {TermVO} -->
-        <el-table-column :label="t('common.aliases')" min-width="200">
+        <el-table-column :label="t('common.aliases')" width="180">
           <template #default="{ row }">
             <AliasOverflowCell
               :aliases="row.aliases"
@@ -672,11 +672,11 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
             />
           </template>
         </el-table-column>
-        <el-table-column prop="description" :label="t('common.description')" min-width="140">
+        <el-table-column prop="description" :label="t('common.description')" min-width="240">
           <template #default="{ row }"><ListCellText :value="row.description" /></template>
         </el-table-column>
         <!-- @vue-generic {TermVO} -->
-        <el-table-column :label="t('subject.linkedEntities')" min-width="200">
+        <el-table-column :label="t('subject.linkedEntities')" width="160">
           <template #default="{ row }">
             <template v-if="getTermRelations(row).length > 0">
               <div class="semantic-chip-row">
@@ -781,7 +781,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
           class-name="console-action-column"
           fixed="right"
           :label="t('common.actions')"
-          :width="compactActions ? 76 : 168"
+          :width="compactActions ? 76 : 152"
           align="right"
         >
           <template #default="{ row }">

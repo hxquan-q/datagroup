@@ -20,7 +20,7 @@ const VISIT_ICONS: Record<RecentVisitType, typeof Database> = {
   "mcp-service": PlugZap,
 };
 
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 const auth = useAuthStore();
 const relativeDay = useRelativeDay();
 const {
@@ -98,15 +98,21 @@ watch(extraCount, (count) => {
   if (!count) expanded.value = false;
 });
 
-const attentionText = (item: AttentionItem) => ({
-  title: t(`workbench.attention.kinds.${item.kind}.title`),
-  detail: t(`workbench.attention.kinds.${item.kind}.detail`, {
+const attentionText = (item: AttentionItem) => {
+  const params = {
     name: item.name ?? "",
     count: item.count ?? 0,
     version: item.version ?? "",
-  }),
-  action: t(`workbench.attention.kinds.${item.kind}.action`),
-});
+  };
+  // Named objects lead with the object; the kind explains what needs doing underneath.
+  const summaryKey = `workbench.attention.kinds.${item.kind}.summary`;
+  const named = Boolean(item.name) && te(summaryKey);
+  return {
+    title: named ? item.name! : t(`workbench.attention.kinds.${item.kind}.title`),
+    detail: t(`workbench.attention.kinds.${item.kind}.${named ? "summary" : "detail"}`, params),
+    action: t(`workbench.attention.kinds.${item.kind}.action`),
+  };
+};
 
 const visitTypeLabel = (type: string) => t(`workbench.recent.types.${type}`);
 const formatCount = (value: number) => value.toLocaleString(locale.value);
@@ -316,7 +322,6 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
 <style scoped>
 .workbench-page {
-  --xiaoai-page-max: 1440px;
   gap: var(--workspace-block-space);
 }
 
@@ -391,10 +396,10 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
 .attention-row {
   display: flex;
-  min-height: 60px;
+  min-height: 56px;
   align-items: center;
   gap: 14px;
-  padding: 10px 0;
+  padding: 8px 0;
   color: inherit;
   text-decoration: none;
 }

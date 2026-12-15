@@ -35,7 +35,7 @@
 
 :root {
   --xiaoai-blue: var(--brand-primary);
-  --xiaoai-page-max: 1680px;
+  --xiaoai-page-max: 1440px;
 }
 
 body {
@@ -84,6 +84,11 @@ body {
   border-radius: var(--radius-control);
   font-weight: 500;
   transition: all var(--xiaoai-motion);
+}
+
+.ep-button.is-round:not(.is-circle),
+.el-button.is-round:not(.is-circle) {
+  border-radius: var(--radius-control);
 }
 
 @media (width >= 768px) {
@@ -439,7 +444,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   display: grid;
   flex: 1 1 0;
   min-block-size: 0;
-  grid-template-columns: 11rem minmax(0, 1fr);
+  grid-template-columns: 10rem minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
   gap: var(--workspace-block-space);
@@ -536,6 +541,17 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   padding: var(--workspace-block-space) var(--workspace-gutter);
 }
 
+/* The topbar title and breadcrumbs start on the same line as the centered page lane. */
+.app-header .header-context:has(> .page-heading),
+.app-header .header-context:has(> nav) {
+  padding-inline-start: max(
+    var(--workspace-gutter),
+    calc(
+      (100vw - var(--console-sidebar-size) - var(--xiaoai-page-max)) / 2 + var(--workspace-gutter)
+    )
+  );
+}
+
 @media (width >= 768px) {
   .table-page {
     gap: 16px;
@@ -564,7 +580,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   min-width: 0;
   flex-direction: column;
   gap: 16px;
-  padding: 24px;
+  padding: 20px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-card);
   background: var(--surface-default);
@@ -696,7 +712,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   min-width: 0;
   flex-direction: column;
   gap: 16px;
-  padding: 24px;
+  padding: 20px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
   background: var(--surface-default);
@@ -888,7 +904,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   color: var(--ink-heading);
   font-size: var(--font-size-page);
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   line-height: 1.2;
   text-wrap: balance;
 }
@@ -1001,20 +1017,31 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     --list-cell-size: calc(var(--table-row-min) - 13px);
 
     .ep-table__header th.ep-table__cell {
-      padding-block: 7px;
+      padding-block: 6px;
       font-size: var(--font-size-support);
-      font-weight: 600;
+      font-weight: 500;
     }
 
     .ep-table__body td.ep-table__cell {
       height: var(--table-row-min);
-      padding-block: 6px;
+      padding-block: 4px;
     }
   }
 
   /* Clickable list rows carry a two-line identity cell, so pin the row to 44px. */
   .data-table-shell .console-list-table :is(.ep-table__body, .el-table__body) > tbody > tr {
     height: var(--list-row-height);
+  }
+
+  /* Frameless workspace tables align their first and last cells with the toolbar edge. */
+  :where([data-workspace-shell]) .data-table-shell .console-list-table {
+    :is(th, td):first-child > .cell {
+      padding-inline-start: 0;
+    }
+
+    :is(th, td):last-child > .cell {
+      padding-inline-end: 0;
+    }
   }
 }
 

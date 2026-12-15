@@ -157,7 +157,7 @@ html:root {
   --ep-box-shadow-dark: var(--shadow-overlay);
 
   --workspace-gutter: 24px;
-  --workspace-block-space: 24px;
+  --workspace-block-space: 20px;
   --console-sidebar-expanded: 208px;
   --console-sidebar-rail: 64px;
   --console-topbar-size: 52px;

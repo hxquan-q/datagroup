@@ -56,7 +56,7 @@ defineSlots<{
 <style scoped>
 .workbench-page :deep(.detail-shell-title-row h1) {
   font-size: var(--font-size-page);
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
 }
 
 .workbench-page :deep(.detail-shell-actions) {

@@ -75,7 +75,7 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
   min-width: 0;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
+  gap: 0;
 }
 
 .identity-name {
@@ -132,9 +132,15 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
   min-width: 0;
   align-items: center;
   gap: 4px;
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   font-size: var(--font-size-support);
-  line-height: 18px;
+  line-height: 16px;
+}
+
+/* A compact hit area keeps the two-line identity cell within the list row height. */
+.identity-meta :deep(.copy-button) {
+  width: 16px;
+  height: 16px;
 }
 
 @media (width < 768px) {

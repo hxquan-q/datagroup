@@ -272,22 +272,22 @@ async function remove(table: TableInfoVO) {
         </ul>
         <el-table v-else :data="data" row-key="id" class="console-list-table w-full">
           <!-- @vue-generic {TableInfoVO} -->
-          <el-table-column :label="t('common.tableName')" min-width="190">
+          <el-table-column :label="t('common.tableName')" min-width="200">
             <template #default="{ row }">
               <ListIdentityCell :label="row.name" :identifier="row.id" copyable-label />
             </template>
           </el-table-column>
-          <el-table-column :label="t('common.schema')" min-width="110">
+          <el-table-column :label="t('common.schema')" width="120">
             <template #default="{ row }"
               ><ListCellText :value="row.schema || null" mono
             /></template>
           </el-table-column>
-          <el-table-column v-if="width >= 575" :label="t('common.aliases')" min-width="110">
+          <el-table-column v-if="width >= 575" :label="t('common.aliases')" width="150">
             <template #default="{ row }"
               ><ListCellText :value="row.aliases?.join(', ') || null"
             /></template>
           </el-table-column>
-          <el-table-column v-if="width >= 715" :label="t('common.description')" min-width="125">
+          <el-table-column v-if="width >= 715" :label="t('common.description')" min-width="220">
             <template #default="{ row }"><ListCellText :value="row.description" /></template>
           </el-table-column>
           <!-- @vue-generic {TableInfoVO} -->

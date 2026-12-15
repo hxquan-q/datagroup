@@ -290,7 +290,7 @@ const toolDistributionOption = computed<EChartsCoreOption>(() => {
       type: "category",
       data: tools.map((tool) => tool.tool_name),
       axisLabel: {
-        width: 112,
+        width: 140,
         overflow: "truncate",
       },
       axisLine: { show: false },

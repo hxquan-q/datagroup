@@ -41,8 +41,8 @@ const headingId = useId();
 }
 
 .page-section + .page-section {
-  margin-top: 24px;
-  padding-top: 24px;
+  margin-top: 20px;
+  padding-top: 20px;
   border-top: 1px solid var(--stroke-default);
 }
 

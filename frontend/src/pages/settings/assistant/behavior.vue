@@ -212,7 +212,7 @@ async function saveBehavior() {
         ref="behavior-form"
         :model="form"
         :rules="rules"
-        class="w-full"
+        class="behavior-form w-full"
         label-position="top"
         :disabled="saving"
         @submit.prevent="saveBehavior"
@@ -298,6 +298,10 @@ async function saveBehavior() {
 </template>
 
 <style scoped>
+.behavior-form {
+  max-inline-size: 56rem;
+}
+
 .behavior-option {
   display: grid;
   min-inline-size: 0;

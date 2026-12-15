@@ -121,7 +121,7 @@ const authVisible = ref(false);
     </PageSection>
 
     <PageSection :title="t('subject.nameAliasesDescription')">
-      <form novalidate @submit.prevent="save">
+      <form class="settings-form" novalidate @submit.prevent="save">
         <fieldset :disabled="saving" class="m-0 min-w-0 border-0 p-0">
           <FormFieldRows>
             <FormFieldRow
@@ -175,3 +175,9 @@ const authVisible = ref(false);
 
   <AuthDialog v-model:visible="authVisible" resource-type="SUBJECT" :resource-id="subjectId" />
 </template>
+
+<style scoped>
+.settings-form {
+  max-inline-size: 56rem;
+}
+</style>

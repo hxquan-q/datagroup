@@ -468,7 +468,7 @@ async function remove(row: TableRelationVO) {
         </ul>
         <el-table v-else :data="relations" row-key="id" class="console-list-table w-full">
           <!-- @vue-generic {TableRelationVO} -->
-          <el-table-column :label="t('relation.factTable')" min-width="200">
+          <el-table-column :label="t('relation.factTable')" min-width="240">
             <template #default="{ row }">
               <ListIdentityCell
                 :label="tableLabel(row.fact_table_id, row.fact_table_name)"
@@ -477,7 +477,7 @@ async function remove(row: TableRelationVO) {
               />
             </template>
           </el-table-column>
-          <el-table-column :label="t('relation.dimensionTable')" min-width="180">
+          <el-table-column :label="t('relation.dimensionTable')" min-width="220">
             <template #default="{ row }">
               <ListIdentityCell
                 :label="tableLabel(row.dimension_table_id, row.dimension_table_name)"
@@ -491,13 +491,13 @@ async function remove(row: TableRelationVO) {
               ><StatusBadge>{{ cardinalityLabel(row.cardinality) }}</StatusBadge></template
             >
           </el-table-column>
-          <el-table-column v-if="width >= 820" :label="t('relation.owner')" width="96">
+          <el-table-column v-if="width >= 1100" :label="t('relation.owner')" width="72">
             <template #default="{ row }"><ListCellText :value="row.owner || null" /></template>
           </el-table-column>
           <el-table-column
-            v-if="width >= 820"
+            v-if="width >= 1100"
             :label="t('metric.revision')"
-            width="80"
+            width="64"
             align="center"
           >
             <template #default="{ row }">{{ row.revision || "—" }}</template>
@@ -508,7 +508,7 @@ async function remove(row: TableRelationVO) {
             /></template>
           </el-table-column>
           <!-- @vue-generic {TableRelationVO} -->
-          <el-table-column v-if="editable" :label="t('common.actions')" width="128" align="right">
+          <el-table-column v-if="editable" :label="t('common.actions')" width="112" align="right">
             <template #default="{ row }">
               <div class="relation-row-actions">
                 <Button type="button" variant="ghost" size="sm" @click="openEdit(row)">{{

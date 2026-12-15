@@ -65,7 +65,7 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
         :aria-label="t('common.description')"
         :disabled="disabled"
         :placeholder="t('common.placeholder.description')"
-        :rows="compact ? 3 : 4"
+        :rows="compact ? 6 : 5"
         type="textarea"
         maxlength="500"
         show-word-limit
@@ -84,11 +84,16 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
 
 .identity-fields--compact {
   display: block;
-  width: 100%;
+  width: min(100%, 48rem);
 }
 
 .identity-fields :deep(.ep-form-item) {
   margin-bottom: 0;
+}
+
+/* The word counter sits inside the bottom-right corner of the textarea. */
+.identity-fields :deep(.ep-textarea__inner) {
+  padding-block-end: 26px;
 }
 
 .identity-hint {
