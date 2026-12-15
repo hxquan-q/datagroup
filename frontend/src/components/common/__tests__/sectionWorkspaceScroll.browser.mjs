@@ -379,7 +379,7 @@ if (!baseline) {
     f.check();
   });
 
-  test("short section directories keep pagination under the last row", async (t) => {
+  test("short section directories fill the section and dock pagination at the bottom", async (t) => {
     const f = await fixture(t, { width: 1366, height: 768 });
     const few = terms.slice(0, 2);
     await f.page.route(/\/v1\/subjects\/quality\/terms(\?.*)?$/, (route) =>
@@ -402,9 +402,9 @@ if (!baseline) {
       };
     });
     assert.ok(box.footerTop >= box.lastRowBottom - 1, "pagination starts below the last row");
-    assert.ok(box.footerTop - box.lastRowBottom <= 2, "pagination hugs the last row");
+    assert.ok(box.footerTop - box.lastRowBottom > 40, "short table body fills the remaining space");
     assert.ok(Math.abs(box.footerBottom - box.tableBottom) <= 1);
-    assert.ok(box.sectionBottom - box.tableBottom > 40, "short table stays at content height");
+    assert.ok(box.sectionBottom - box.footerBottom <= 10, "pagination docks at the section bottom");
     f.check();
   });
 

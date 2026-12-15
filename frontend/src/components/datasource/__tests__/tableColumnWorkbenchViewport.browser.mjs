@@ -96,7 +96,7 @@ test("1440px desktop caps a long column list and only scrolls the table body", a
   assert.equal((await footer.boundingBox()).y, start.y);
 });
 
-test("1440px desktop keeps pagination under the last row for a short column list", async (t) => {
+test("1440px desktop stretches a short column list to the workbench bottom", async (t) => {
   const { panel } = await fixture(t, false, rows.slice(0, 2));
   await panel.getByText("field_2", { exact: true }).waitFor();
   const footer = await panel.locator(".data-table-footer").boundingBox();
@@ -104,8 +104,11 @@ test("1440px desktop keeps pagination under the last row for a short column list
   const workbench = await panel.boundingBox();
   assert.ok(footer && lastRow && workbench);
   assert.ok(footer.y >= lastRow.y + lastRow.height - 1, "pagination starts below the last row");
-  assert.ok(footer.y - (lastRow.y + lastRow.height) <= 2, "pagination hugs the last row");
-  assert.ok(workbench.y + workbench.height - (footer.y + footer.height) > 40);
+  assert.ok(footer.y - (lastRow.y + lastRow.height) > 40, "short table body fills the panel");
+  assert.ok(
+    Math.abs(footer.y + footer.height - (workbench.y + workbench.height)) <= 2,
+    "pagination docks at the workbench bottom",
+  );
 });
 
 test("390px touch can open the only column's values, with the footer below the row", async (t) => {

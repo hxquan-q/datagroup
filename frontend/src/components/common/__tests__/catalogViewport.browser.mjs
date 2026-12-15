@@ -260,7 +260,14 @@ for (const { width, height } of [
           if (count === 5) {
             assert.equal(box.innerRange, 0);
             assert.deepEqual(box.verticalOwners, []);
-            assert.ok(box.footer.top - box.body.bottom <= 1, "short pagination hugs the last row");
+            assert.ok(
+              Math.abs(box.page.bottom - 20 - box.footer.bottom) <= 1,
+              "short catalog pagination docks at the bottom of the content area",
+            );
+            assert.ok(
+              box.body.height - box.rowHeights.reduce((sum, value) => sum + value, 0) > 100,
+              "short catalog table body absorbs the spare height",
+            );
           } else {
             assert.deepEqual(box.rowHeights.slice(0, 5), states[key][5].rowHeights);
             assert.ok(box.innerRange > 1);

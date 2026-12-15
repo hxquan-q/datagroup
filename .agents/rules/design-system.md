@@ -176,7 +176,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 ### 6.4 Tables and list pages
 
 - Directory pages render the flat `DetailPageShell` heading on the canvas: a breadcrumb in the top bar, then page title, one-line description and primary actions above the directory surface, never an elevated or gradient header card.
-- Directory tables keep pagination directly under the last row. When rows exceed the available desktop height the shell caps to its workspace and only the table body scrolls; short windows and phones keep natural height.
+- Directory and embedded workspace tables fill the available desktop height below their heading; pagination sits in normal flow at the bottom of the table area. When rows exceed that height only the table body scrolls; short windows and phones keep natural height with the footer after the last row.
 - Toolbar controls belong in `DataTableShell`'s `toolbar` slot so search/filter, table, and pagination read as one workbench surface.
 - Page tables sit directly on the canvas with a hairline toolbar divider, table header/row separators, and footer divider; first and last cells align with the toolbar edges. Tables inside dialogs or pickers keep the flat neutral panel frame (1px border, `12px` radius). Do not box a table inside another card.
 - Tables use quiet light-gray headers, horizontal row separators, compact action links, and no zebra striping.
@@ -240,7 +240,7 @@ Compose page content from the shared blocks in `components/common` instead of ha
 
 The component writes one static `@container` query per width, because a query condition cannot read a custom property. Below `640px` every workspace is one column and `data-span` falls back to normal flow.
 
-**Content height.** Collection cards follow their content. On desktop, subject settings fill the content lane, validation results keep pagination directly under the last row, the concept view switch sits below its expanding canvas or detail area, and side-by-side impact panels stretch to the same bottom edge. Stacked panels retain natural height. Use the shared section workspace scroll region or `.app-main` on ordinary pages. Chat, the metric/subject/tool editors and the datasource tables workbench are app-style screens with their own viewport height; they keep their internal scrolling.
+**Content height.** Collection cards follow their content. On desktop, subject settings fill the content lane, validation results fill the lane with pagination at the bottom, the concept view switch sits below its expanding canvas or detail area, and side-by-side impact panels stretch to the same bottom edge. Stacked panels retain natural height. Use the shared section workspace scroll region or `.app-main` on ordinary pages. Chat, the metric/subject/tool editors and the datasource tables workbench are app-style screens with their own viewport height; they keep their internal scrolling.
 
 For a **bounded master/detail workbench** (subject metrics and concepts), use `MasterDetailWorkspace` instead of the natural-height grid. Its list and detail headers, filters, tabs, and action footers do not scroll. Only its two named body regions do; the shared `SectionWorkspace` delegates vertical ownership and does not become a third scrollbar. At narrow content widths show either the list or the selected detail, and retain the data flow, return route, and focus. Do not use this pattern for ordinary single-content pages.
 

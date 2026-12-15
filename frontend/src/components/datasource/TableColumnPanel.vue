@@ -669,14 +669,13 @@ function openValues(column: TableColumnVO) {
   }
 
   .column-panel > .data-table-shell {
-    flex: 0 1 auto;
-    max-block-size: 100%;
+    flex: 1 1 0;
     min-block-size: 0;
   }
 
   .column-panel > .data-table-shell :deep(.data-table-body) {
     display: block;
-    flex: 0 1 auto;
+    flex: 1 1 0;
     min-block-size: 0;
     overflow: auto;
     overscroll-behavior-block: contain;

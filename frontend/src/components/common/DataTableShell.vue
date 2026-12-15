@@ -333,14 +333,13 @@ const emit = defineEmits<{
 
 @media (width >= 768px) and (height >= 30rem) {
   .data-table-shell--viewport {
-    flex: 0 1 auto;
-    max-block-size: 100%;
+    flex: 1 1 0%;
     min-block-size: 0;
   }
 
   .data-table-shell--viewport > .data-table-body {
     display: block;
-    flex: 0 1 auto;
+    flex: 1 1 0%;
     min-block-size: 0;
     /* The footer is a separate flex item, never a sticky overlay over the rows. */
     overflow: auto;
