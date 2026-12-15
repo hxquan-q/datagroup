@@ -37,6 +37,19 @@ export default {
       more: "Show {count} more",
       partial: "Some checks could not be loaded; the list may be incomplete.",
       truncated: "Only the latest {limit} data sources, subjects and services are checked.",
+      groups: {
+        setupDatasource: "Get started",
+        setupSubject: "Get started",
+        setupService: "Get started",
+        syncFailed: "Sync failed · {count} data sources",
+        syncPartial: "Sync partly failed · {count} data sources",
+        validationFailed: "Validation failed · {count} subjects",
+        validationNotRun: "Validation not run · {count} subjects",
+        validationStale: "Validation outdated · {count} subjects",
+        publishBlocked: "Publishing blocked · {count} subjects",
+        serviceUnpublished: "Services to publish · {count} services",
+        serviceDraft: "Drafts to publish · {count} services",
+      },
       kinds: {
         setupDatasource: {
           title: "Connect your first data source",
@@ -124,8 +137,6 @@ export default {
     recent: {
       title: "Recently visited",
       empty: "Data sources, subjects and MCP services you open appear here.",
-      object: "Object",
-      visitedAt: "Visited",
       types: {
         subject: "Subject",
         "mcp-service": "MCP service",
@@ -580,8 +591,6 @@ export default {
   },
 
   subjectWorkspace: {
-    collapseNav: "Collapse subject navigation",
-    expandNav: "Expand subject navigation",
     noMatches: "No matching objects",
     tabs: {
       overview: "Overview",

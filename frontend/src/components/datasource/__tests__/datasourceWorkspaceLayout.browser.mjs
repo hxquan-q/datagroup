@@ -258,6 +258,12 @@ test("crowded short workbench scrolls the table catalogue and field rows separat
   });
   await open();
   await page.getByRole("button", { name: "measurements_field_01", exact: true }).first().waitFor();
+  const meta = page.locator(".detail-shell-meta");
+  assert.equal(await meta.isVisible(), true);
+  assert.equal(
+    await meta.getByText(`${i18n.common.type}: ${datasource.type}`, { exact: true }).count(),
+    1,
+  );
   const body = page.locator(".column-panel .ep-table__body-wrapper .ep-scrollbar__wrap");
   const tree = page.getByRole("tree");
   const before = await workArea(page);

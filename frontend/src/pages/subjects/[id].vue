@@ -4,9 +4,8 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
-import { PanelLeftClose, PanelLeftOpen } from "@lucide/vue";
-import { useEventBus, useMediaQuery } from "@vueuse/core";
+import { computed, nextTick, ref } from "vue";
+import { useEventBus } from "@vueuse/core";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
@@ -57,14 +56,6 @@ useEventBus(assistantWorkspaceChange).on(refresh);
 // /subjects/:id is the overview; every other section is its own path segment.
 const { tab: segment, section } = useDetailTabs("/subjects", { indexTab: "overview" });
 const isMetrics = computed(() => segment.value === "metrics");
-const desktop = useMediaQuery("(width >= 768px)");
-const navCollapsed = ref(false);
-const navToggleLabel = computed(() =>
-  t(navCollapsed.value ? "subjectWorkspace.expandNav" : "subjectWorkspace.collapseNav"),
-);
-watch([subjectId, segment], () => {
-  navCollapsed.value = false;
-});
 
 const sections = computed<SectionNavGroup[]>(() => [
   { key: "overview", items: [section("overview", t("subjectWorkspace.tabs.overview"))] },
@@ -204,7 +195,6 @@ async function runValidations() {
   <WorkspaceShell
     ref="workspace"
     :ready="Boolean(subject)"
-    :navigation-collapsed="navCollapsed"
     content-class="detail-page-content pb-2"
   >
     <template #header>
@@ -214,21 +204,6 @@ async function runValidations() {
         :description="subject?.description || undefined"
         focusable-title
       >
-        <template v-if="subject && isMetrics && desktop" #badges>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            :title="navToggleLabel"
-            :aria-label="navToggleLabel"
-            :aria-expanded="!navCollapsed"
-            aria-controls="subject-navigation"
-            @click="navCollapsed = !navCollapsed"
-          >
-            <PanelLeftOpen v-if="navCollapsed" :stroke-width="1.75" aria-hidden="true" />
-            <PanelLeftClose v-else :stroke-width="1.75" aria-hidden="true" />
-          </Button>
-        </template>
         <template v-if="subject" #meta>
           <HeaderFacts :items="headerFacts" />
         </template>
@@ -294,7 +269,6 @@ async function runValidations() {
     </template>
     <template #navigation>
       <SectionNav
-        :id="isMetrics && desktop ? 'subject-navigation' : undefined"
         :groups="sections"
         :active="segment"
         :label="t('subjectWorkspace.sectionsLabel')"

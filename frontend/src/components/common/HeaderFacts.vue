@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Component } from "vue";
-import type { RouteLocationRaw } from "vue-router";
+import { RouterLink, type RouteLocationRaw } from "vue-router";
 
 export interface HeaderFact {
   key: string;
@@ -13,14 +13,41 @@ export interface HeaderFact {
   to?: RouteLocationRaw;
 }
 
-/** `large` is the workbench statistics band: equal cells with an icon, a label and a number. */
+/** `large` is the workbench statistics band: separate metric cards with an icon, label and number. */
 withDefaults(defineProps<{ items: HeaderFact[]; size?: "default" | "large" }>(), {
   size: "default",
 });
 </script>
 
 <template>
-  <dl class="header-facts" :data-size="size">
+  <div v-if="size === 'large'" class="header-facts" data-size="large">
+    <component
+      :is="item.to ? RouterLink : 'div'"
+      v-for="item in items"
+      :key="item.key"
+      v-bind="item.to ? { to: item.to } : {}"
+      class="header-fact-card"
+    >
+      <span class="header-fact-card-head">
+        <component
+          :is="item.icon"
+          v-if="item.icon"
+          class="header-fact-card-icon"
+          :size="16"
+          :stroke-width="1.75"
+          aria-hidden="true"
+        />
+        <span class="header-fact-card-label">{{ item.label }}</span>
+      </span>
+      <span
+        class="header-fact-card-value"
+        :class="{ 'is-mono': item.mono }"
+        :title="String(item.value)"
+        >{{ item.value }}</span
+      >
+    </component>
+  </div>
+  <dl v-else class="header-facts" :data-size="size">
     <div v-for="item in items" :key="item.key" class="header-fact">
       <dt>
         <component
@@ -103,62 +130,78 @@ withDefaults(defineProps<{ items: HeaderFact[]; size?: "default" | "large" }>(),
 
 .header-facts[data-size="large"] {
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
+  gap: 12px;
+}
+
+.header-fact-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
   background: var(--surface-default);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--xiaoai-motion);
 }
 
-.header-facts[data-size="large"] .header-fact {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 16px 20px;
+.header-fact-card:hover {
+  border-color: var(--stroke-strong);
 }
 
-.header-facts[data-size="large"] .header-fact + .header-fact {
-  border-inline-start: 1px solid var(--stroke-default);
+.header-fact-card:focus-visible {
+  border-color: var(--stroke-strong);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
-.header-facts[data-size="large"] .header-fact dt {
+.header-fact-card-head {
   display: flex;
-  max-width: 100%;
   min-width: 0;
   align-items: center;
   gap: 8px;
-  font-size: var(--font-size-body);
 }
 
-.header-facts[data-size="large"] .header-fact dd {
+.header-fact-card-icon {
+  flex: none;
+  color: var(--brand-link);
+}
+
+.header-fact-card-label {
+  min-width: 0;
+  color: var(--ink-primary);
+  font-size: var(--font-size-body);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.header-fact-card:hover .header-fact-card-label {
+  text-decoration: underline;
+}
+
+.header-fact-card-value {
   max-width: 100%;
+  overflow: hidden;
   color: var(--ink-heading);
   font-size: var(--font-size-page);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Narrow screens stack the facts as rows: label on the left, number on the right. */
+.header-fact-card-value.is-mono {
+  font-family: var(--font-mono);
+}
+
 @media (width < 640px) {
   .header-facts[data-size="large"] {
-    grid-auto-flow: row;
-  }
-
-  .header-facts[data-size="large"] .header-fact {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 16px;
-  }
-
-  .header-facts[data-size="large"] .header-fact + .header-fact {
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--stroke-default);
-  }
-
-  .header-facts[data-size="large"] .header-fact dd {
-    font-size: var(--font-size-section);
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

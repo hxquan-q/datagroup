@@ -203,7 +203,7 @@ test("mobile exposes every subject group with a touch target and keyboard route 
 
 if (!beforeFix) {
   for (const width of [1440, 1024]) {
-    test(`desktop keeps grouped native subject route links at ${width}px`, async (t) => {
+    test(`desktop renders native subject section links as tabs at ${width}px`, async (t) => {
       const { page, i18n, goto, at, errors, writes } = await fixture(t, width);
       const labels = i18n.subjectWorkspace;
       await goto("/subjects/quality" + contextQuery);

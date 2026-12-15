@@ -36,6 +36,19 @@ export default {
       more: "显示其余 {count} 项",
       partial: "部分检查未能加载，列表可能不完整。",
       truncated: "仅检查最近的 {limit} 个数据源、主题和服务。",
+      groups: {
+        setupDatasource: "开始使用",
+        setupSubject: "开始使用",
+        setupService: "开始使用",
+        syncFailed: "同步失败 · {count} 个数据源",
+        syncPartial: "同步部分失败 · {count} 个数据源",
+        validationFailed: "校验未通过 · {count} 个主题",
+        validationNotRun: "待运行校验 · {count} 个主题",
+        validationStale: "待重跑校验 · {count} 个主题",
+        publishBlocked: "发布受阻 · {count} 个主题",
+        serviceUnpublished: "待发布服务 · {count} 个服务",
+        serviceDraft: "草稿待发布 · {count} 个服务",
+      },
       kinds: {
         setupDatasource: {
           title: "接入第一个数据源",
@@ -123,8 +136,6 @@ export default {
     recent: {
       title: "最近访问",
       empty: "打开数据源、语义主题或 MCP 服务后，会显示在这里。",
-      object: "对象",
-      visitedAt: "访问时间",
       types: {
         subject: "语义主题",
         "mcp-service": "MCP 服务",
@@ -568,8 +579,6 @@ export default {
   },
 
   subjectWorkspace: {
-    collapseNav: "收起主题导航",
-    expandNav: "展开主题导航",
     noMatches: "没有匹配的对象",
     tabs: {
       overview: "概览",

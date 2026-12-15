@@ -444,10 +444,10 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   display: grid;
   flex: 1 1 0;
   min-block-size: 0;
-  grid-template-columns: 10rem minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   align-items: stretch;
-  gap: var(--workspace-block-space);
+  gap: 12px;
 }
 
 .section-workspace-content {
@@ -499,13 +499,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   outline-offset: -2px;
 }
 
-@media (width < 768px) {
-  .section-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-}
-
 @media (height < 40rem) {
   .sectioned-workspace {
     --workspace-block-space: 12px;
@@ -516,9 +509,15 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
+  .section-layout {
+    gap: 8px;
+  }
 }
 
 @media (height < 30rem) {
+  .sectioned-workspace {
+    --workspace-block-space: 8px;
+  }
   .sectioned-workspace .detail-shell {
     gap: 6px;
   }

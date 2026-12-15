@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { claimSectionWorkspaceBodies } from "./sectionWorkspaceBodies";
 
-defineProps<{ contentClass?: string; navigationCollapsed?: boolean }>();
+defineProps<{ contentClass?: string }>();
 const { t } = useI18n();
 const route = useRoute();
 const content = useTemplateRef<HTMLElement>("content");
@@ -44,7 +44,7 @@ watch(
 </script>
 
 <template>
-  <div class="section-layout" :class="{ 'navigation-collapsed': navigationCollapsed }">
+  <div class="section-layout">
     <slot name="navigation" />
     <div
       ref="content"
@@ -60,15 +60,3 @@ watch(
     </div>
   </div>
 </template>
-
-<style scoped>
-@media (width >= 768px) {
-  .section-layout.navigation-collapsed {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .section-layout.navigation-collapsed > :deep([data-section-navigation-frame]) {
-    display: none;
-  }
-}
-</style>

@@ -546,24 +546,22 @@ test("metric identifiers and mapped fields copy the exact displayed values", asy
   }
 });
 
-test("toggling subject navigation preserves an explicit metric across the compact breakpoint", async (t) => {
-  const { page, locale, writes } = await fixture(t, { width: 960, height: 768 });
+test("resizing across the compact breakpoint preserves an explicit metric", async (t) => {
+  const { page, writes } = await fixture(t, { width: 960, height: 768 });
   await page.getByRole("button", { name: /Rework rate/ }).click();
   const heading = page.getByRole("heading", { name: second.name });
   await heading.waitFor();
   const url = page.url();
-  const navigation = page.locator("#subject-navigation");
-  const toggle = page.getByRole("button", { name: locale.subjectWorkspace.collapseNav });
-  await toggle.press("Enter");
-  await navigation.waitFor({ state: "hidden" });
   await page.locator(".master-detail:not(.master-detail--compact)").waitFor();
-  const expand = page.getByRole("button", { name: locale.subjectWorkspace.expandNav });
-  assert.ok(await expand.evaluate((button) => document.activeElement === button));
-  await heading.waitFor();
-  await expand.press("Space");
-  await navigation.waitFor();
+  await page.setViewportSize({ width: 780, height: 768 });
   await page.locator(".master-detail--compact").waitFor();
   await heading.waitFor();
+  assert.equal(await heading.isVisible(), true);
+  assert.equal(page.url(), url);
+  await page.setViewportSize({ width: 960, height: 768 });
+  await page.locator(".master-detail:not(.master-detail--compact)").waitFor();
+  await heading.waitFor();
+  assert.equal(await heading.isVisible(), true);
   assert.equal(page.url(), url);
   assert.deepEqual(writes, []);
 });

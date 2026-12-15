@@ -7,7 +7,6 @@ const props = defineProps<{
   groups: SectionNavGroup[];
   active: string;
   label: string;
-  showHeading?: boolean;
 }>();
 const emit = defineEmits<{ navigate: [] }>();
 const scroll = useTemplateRef<ScrollbarInstance>("scroll");
@@ -34,9 +33,6 @@ watch(
 
 <template>
   <nav class="section-nav section-nav-list" :aria-label="label">
-    <p v-if="showHeading" class="section-nav-heading" data-section-navigation-heading>
-      {{ label }}
-    </p>
     <el-scrollbar
       ref="scroll"
       native
@@ -81,15 +77,6 @@ watch(
   flex: 1 1 0;
   flex-direction: column;
   overflow: clip;
-}
-
-.section-nav-heading {
-  padding: 10px 12px;
-  border-block-end: 1px solid var(--stroke-default);
-  color: var(--ink-muted);
-  font-size: var(--font-size-support);
-  font-weight: 400;
-  letter-spacing: 0.01em;
 }
 
 .section-nav-scroll {

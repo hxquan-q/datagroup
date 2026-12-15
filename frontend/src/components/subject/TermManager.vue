@@ -623,6 +623,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
       <template #toolbar>
         <ListToolbar
           v-model="searchKeyword"
+          catalog
           :placeholder="t('common.search')"
           @search="handleSearch"
           @clear="handleClearSearch"

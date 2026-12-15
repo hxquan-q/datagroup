@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronRight } from "@lucide/vue";
 import { useMediaQuery } from "@vueuse/core";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -40,16 +40,49 @@ const phone = useMediaQuery("(width < 768px)");
 const open = ref(false);
 const route = useRoute();
 const { t } = useI18n();
-const activeItem = computed(() =>
-  props.groups.flatMap((group) => group.items).find((item) => item.key === props.active),
-);
+const items = computed(() => props.groups.flatMap((group) => group.items));
+const activeItem = computed(() => items.value.find((item) => item.key === props.active));
+const tabs = ref<HTMLElement>();
 watch([phone, () => route.path], () => (open.value = false));
+
+// Reveal the active tab when a deep link or Back lands on a section scrolled out of view.
+watch(
+  [() => props.active, items, tabs],
+  async () => {
+    await nextTick();
+    const wrap = tabs.value;
+    const selected = wrap?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!wrap || !selected) return;
+    const visible = wrap.getBoundingClientRect();
+    const box = selected.getBoundingClientRect();
+    if (box.left < visible.left) wrap.scrollLeft -= visible.left - box.left + 16;
+    else if (box.right > visible.right) wrap.scrollLeft += box.right - visible.right + 16;
+  },
+  { immediate: true, flush: "post" },
+);
 </script>
 
 <template>
-  <el-aside v-if="!phone" width="auto" class="section-nav-frame" data-section-navigation-frame>
-    <SectionNavList :label="label" :groups="groups" :active="active" show-heading />
-  </el-aside>
+  <nav
+    v-if="!phone"
+    ref="tabs"
+    class="section-nav section-tabs"
+    :aria-label="label"
+    data-section-navigation-tabs
+  >
+    <ul class="section-tabs-list">
+      <li v-for="item in items" :key="item.key">
+        <RouterLink
+          :to="item.to"
+          class="section-tab"
+          :aria-current="item.key === active ? 'page' : undefined"
+        >
+          <span class="section-tab-label">{{ item.label }}</span>
+          <span v-if="item.badge !== undefined" class="section-tab-badge">{{ item.badge }}</span>
+        </RouterLink>
+      </li>
+    </ul>
+  </nav>
   <nav v-else class="section-nav section-nav-mobile" :aria-label="label">
     <Sheet v-model:open="open">
       <SheetTrigger as-child>
@@ -77,14 +110,81 @@ watch([phone, () => route.path], () => (open.value = false));
 </template>
 
 <style scoped>
-.section-nav-frame.ep-aside {
-  display: flex;
+.section-tabs {
   min-inline-size: 0;
-  min-block-size: 0;
-  flex-direction: column;
-  overflow: clip;
-  border-inline-end: 1px solid var(--stroke-default);
-  background: transparent;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-block-end: 1px solid var(--stroke-default);
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.section-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.section-tabs-list {
+  display: flex;
+  min-inline-size: max-content;
+  align-items: stretch;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section-tabs-list li {
+  display: flex;
+}
+
+.section-tab {
+  display: inline-flex;
+  min-block-size: 40px;
+  align-items: center;
+  gap: 6px;
+  margin-block-end: -1px;
+  padding: 0 2px;
+  border-block-end: 2px solid transparent;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-body);
+  font-weight: 400;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--xiaoai-motion),
+    border-color var(--xiaoai-motion);
+}
+
+.section-tab:hover {
+  color: var(--ink-heading);
+}
+
+.section-tab[aria-current="page"] {
+  border-block-end-color: var(--brand-link);
+  color: var(--brand-link);
+  font-weight: 600;
+}
+
+.section-tab:focus-visible {
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.section-tab-badge {
+  color: var(--ink-muted);
+  font-size: var(--font-size-support);
+  font-variant-numeric: tabular-nums;
+}
+
+.section-tab[aria-current="page"] .section-tab-badge {
+  color: var(--brand-link);
+}
+
+@media (height < 40rem) {
+  .section-tab {
+    min-block-size: 32px;
+  }
 }
 
 .section-nav-mobile {

@@ -9,7 +9,13 @@ import {
   useRecentVisits,
   type RecentVisitType,
 } from "~/composables/useRecentVisits";
-import { useWorkbench, WORKBENCH_LIMIT, type AttentionItem } from "~/composables/useWorkbench";
+import {
+  useWorkbench,
+  WORKBENCH_LIMIT,
+  type AttentionItem,
+  type AttentionKind,
+  type AttentionTone,
+} from "~/composables/useWorkbench";
 import { useAuthStore } from "~/stores/auth";
 
 const ATTENTION_VISIBLE = 6;
@@ -98,6 +104,32 @@ watch(extraCount, (count) => {
   if (!count) expanded.value = false;
 });
 
+/** Kinds keep the order they first appear in the scoped list; counts cover the full kind. */
+const attentionGroups = computed(() => {
+  const order: AttentionKind[] = [];
+  const counts = new Map<AttentionKind, number>();
+  const tones = new Map<AttentionKind, AttentionTone>();
+  for (const item of scopedItems.value) {
+    if (!counts.has(item.kind)) order.push(item.kind);
+    counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
+    if (!tones.has(item.kind)) tones.set(item.kind, item.tone);
+  }
+  const visibleByKind = new Map<AttentionKind, AttentionItem[]>();
+  for (const item of visibleItems.value) {
+    const items = visibleByKind.get(item.kind);
+    if (items) items.push(item);
+    else visibleByKind.set(item.kind, [item]);
+  }
+  return order
+    .filter((kind) => visibleByKind.has(kind))
+    .map((kind) => ({
+      kind,
+      tone: tones.get(kind)!,
+      count: counts.get(kind)!,
+      items: visibleByKind.get(kind)!,
+    }));
+});
+
 const attentionText = (item: AttentionItem) => {
   const params = {
     name: item.name ?? "",
@@ -113,6 +145,8 @@ const attentionText = (item: AttentionItem) => {
     action: t(`workbench.attention.kinds.${item.kind}.action`),
   };
 };
+const attentionGroupLabel = (kind: AttentionKind, count: number) =>
+  t(`workbench.attention.groups.${kind}`, { count });
 
 const visitTypeLabel = (type: string) => t(`workbench.recent.types.${type}`);
 const formatCount = (value: number) => value.toLocaleString(locale.value);
@@ -155,19 +189,25 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
             }}
           </p>
           <ul v-else id="workbench-attention-items" class="attention-list">
-            <li v-for="item in visibleItems" :key="item.key">
-              <RouterLink :to="item.to" class="attention-row">
-                <span class="attention-dot" :data-tone="item.tone" aria-hidden="true" />
-                <span class="attention-copy">
-                  <strong>{{ attentionText(item).title }}</strong>
-                  <span>{{ attentionText(item).detail }}</span>
-                </span>
-                <span class="attention-action">
-                  {{ attentionText(item).action }}
-                  <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
-                </span>
-              </RouterLink>
-            </li>
+            <template v-for="group in attentionGroups" :key="group.kind">
+              <li class="attention-group-header">
+                <span class="attention-dot" :data-tone="group.tone" aria-hidden="true" />
+                <span>{{ attentionGroupLabel(group.kind, group.count) }}</span>
+              </li>
+              <li v-for="item in group.items" :key="item.key">
+                <RouterLink :to="item.to" class="attention-row">
+                  <span class="attention-dot" :data-tone="item.tone" aria-hidden="true" />
+                  <span class="attention-name" :title="attentionText(item).title">
+                    {{ attentionText(item).title }}
+                  </span>
+                  <span class="attention-detail">{{ attentionText(item).detail }}</span>
+                  <span class="attention-action">
+                    {{ attentionText(item).action }}
+                    <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+                  </span>
+                </RouterLink>
+              </li>
+            </template>
           </ul>
           <button
             v-if="!attentionLoading && extraCount > 0"
@@ -288,32 +328,32 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
         <WorkSurface variant="card" :title="t('workbench.recent.title')">
           <p v-if="!recentVisits.length" class="card-empty">{{ t("workbench.recent.empty") }}</p>
-          <!-- A third of the page wide: the type is an icon so the name gets the room. -->
-          <table v-else class="summary-table recent-table">
-            <thead>
-              <tr>
-                <th scope="col">{{ t("workbench.recent.object") }}</th>
-                <th scope="col" class="is-num">{{ t("workbench.recent.visitedAt") }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="visit in recentVisits.slice(0, 5)" :key="`${visit.type}-${visit.id}`">
-                <td :title="`${visitTypeLabel(visit.type)} · ${visit.name}`">
-                  <RouterLink :to="recentVisitPath(visit)" class="recent-object">
-                    <component
-                      :is="VISIT_ICONS[visit.type]"
-                      :size="15"
-                      :stroke-width="1.75"
-                      aria-hidden="true"
-                    />
-                    <span class="sr-only">{{ visitTypeLabel(visit.type) }}</span>
-                    <span class="recent-name">{{ visit.name }}</span>
-                  </RouterLink>
-                </td>
-                <td class="is-num">{{ relativeDay(visit.visitedAt) }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <!-- Narrow column: two-line rows keep the name and its type and visit time readable. -->
+          <ul v-else class="recent-list">
+            <li v-for="visit in recentVisits.slice(0, 5)" :key="`${visit.type}-${visit.id}`">
+              <RouterLink :to="recentVisitPath(visit)" class="recent-item">
+                <component
+                  :is="VISIT_ICONS[visit.type]"
+                  class="recent-icon"
+                  :size="16"
+                  :stroke-width="1.75"
+                  aria-hidden="true"
+                />
+                <span class="recent-copy">
+                  <span class="recent-name" :title="visit.name">{{ visit.name }}</span>
+                  <span class="recent-meta">
+                    {{ visitTypeLabel(visit.type) }} · {{ relativeDay(visit.visitedAt) }}
+                  </span>
+                </span>
+                <ChevronRight
+                  class="recent-chevron"
+                  :size="16"
+                  :stroke-width="1.75"
+                  aria-hidden="true"
+                />
+              </RouterLink>
+            </li>
+          </ul>
         </WorkSurface>
       </div>
     </WorkspaceColumns>
@@ -355,31 +395,82 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   font-size: var(--font-size-body);
 }
 
-/* The time column keeps the width of its text; the name takes the rest. */
-.recent-table {
-  table-layout: auto;
-}
-
-.recent-table td:first-child {
-  width: 100%;
-  max-width: 0;
-}
-
-.recent-object {
+.recent-list {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.recent-object svg {
+.recent-list li + li {
+  border-top: 1px solid var(--stroke-default);
+}
+
+.recent-item {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.recent-item:focus-visible {
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.recent-icon {
   flex: none;
   color: var(--ink-muted);
 }
 
-.recent-name {
+.recent-copy {
+  display: flex;
   min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.recent-name {
   overflow: hidden;
+  color: var(--ink-primary);
+  font-size: var(--font-size-body);
+  line-height: 20px;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-item:hover .recent-name {
+  color: var(--brand-link);
+}
+
+.recent-meta {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: var(--font-size-support);
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-chevron {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .recent-chevron {
+    transition: transform var(--xiaoai-motion);
+  }
+
+  .recent-item:hover .recent-chevron {
+    transform: translateX(2px);
+  }
 }
 
 .attention-list {
@@ -394,11 +485,32 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   border-top: 1px solid var(--stroke-default);
 }
 
-.attention-row {
+.attention-group-header + li {
+  border-top: 0;
+}
+
+.attention-group-header {
   display: flex;
-  min-height: 56px;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink-heading);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.attention-group-header:not(:first-child) {
+  margin-top: 8px;
+}
+
+.attention-row {
+  display: grid;
+  min-height: var(--list-row-height);
+  grid-template-columns: 8px minmax(0, 156px) minmax(0, 1fr) auto;
+  grid-template-areas: "dot name detail action";
+  align-items: center;
+  column-gap: 12px;
   padding: 8px 0;
   color: inherit;
   text-decoration: none;
@@ -410,15 +522,21 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   outline-offset: 2px;
 }
 
-/* Centred on the 20px title line rather than on the two-line block. */
 .attention-dot {
-  width: 8px;
-  height: 8px;
   flex: none;
-  align-self: flex-start;
-  margin-top: 6px;
   border-radius: 50%;
   background: var(--ink-muted);
+}
+
+.attention-group-header .attention-dot {
+  width: 6px;
+  height: 6px;
+}
+
+.attention-row .attention-dot {
+  grid-area: dot;
+  width: 8px;
+  height: 8px;
 }
 
 .attention-dot[data-tone="danger"] {
@@ -429,40 +547,52 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   background: var(--status-warning-dot);
 }
 
-.attention-copy {
-  display: flex;
+.attention-name {
+  grid-area: name;
   min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.attention-copy strong {
+  max-width: 156px;
+  overflow: hidden;
   color: var(--ink-primary);
   font-size: var(--font-size-body);
-  font-weight: 600;
   line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.attention-copy span {
+.attention-detail {
+  grid-area: detail;
+  min-width: 0;
   overflow: hidden;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .attention-action {
+  grid-area: action;
   display: inline-flex;
-  flex: none;
   align-items: center;
   gap: 2px;
   color: var(--brand-link);
   font-size: var(--font-size-body);
+  line-height: 20px;
+  white-space: nowrap;
 }
 
 .attention-row:hover .attention-action {
   text-decoration: underline;
+}
+
+@media (width < 768px) {
+  .attention-row {
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "dot name action"
+      ". detail detail";
+    row-gap: 12px;
+  }
 }
 
 .attention-more {

@@ -165,7 +165,7 @@ test("1440 shell preserves route state and grouped app navigation", async (t) =>
   if (beforeChange) return;
   assert.equal(await page.locator("[data-app-shell] > .app-body > main#main-content").count(), 1);
   assert.equal(await page.locator("header header").count(), 0);
-  await page.getByRole("link", { name: i18n.workbench.facts.published, exact: true }).click();
+  await page.getByRole("link", { name: i18n.workbench.facts.published }).click();
   await page.waitForURL(/\/mcp-services\?status=PUBLISHED$/);
   await page.getByRole("heading", { name: i18n.mcpService.title, level: 1 }).waitFor();
   await page.goBack();
@@ -449,6 +449,59 @@ for (const mobile of [false, true]) {
     );
   });
 }
+
+test("workbench attention groups mixed kinds with counts", async (t) => {
+  const { page, go, i18n, errors } = await fixture(t, { width: 1366, height: 768 });
+  const subjects = [
+    { id: "alpha", name: "Alpha subject", data_source_id: "factory", created_by: "fixture" },
+    { id: "beta", name: "Beta subject", data_source_id: "factory", created_by: "fixture" },
+  ];
+  const draft = {
+    id: "draft",
+    code: "draft",
+    name: "Draft service",
+    status: "DRAFT",
+    active_version_number: null,
+    endpoint_path: "/draft/mcp",
+    tool_count: 0,
+    created_by: "fixture",
+  };
+  await page.route(/\/v1\/subjects(\?.*)?$/, (route) => route.fulfill({ json: result(subjects) }));
+  await page.route(/\/v1\/subjects\/[^/]+\/publish-check(\?.*)?$/, (route) => {
+    const id = new URL(route.request().url()).pathname.split("/")[3];
+    const count = id === "alpha" ? 2 : 1;
+    const blockers = Array.from({ length: count }, () => ({
+      code: "VALIDATION_STALE",
+      message: "Validation is stale",
+    }));
+    return route.fulfill({ json: { blockers, warnings: [] } });
+  });
+  await page.route(/\/v1\/mcp-services(\?.*)?$/, (route) => {
+    const url = new URL(route.request().url());
+    return route.fulfill({
+      json: result(url.searchParams.get("status") === "PUBLISHED" ? [] : [draft]),
+    });
+  });
+  await go("/");
+  const headers = page.locator(".attention-group-header");
+  await headers.first().waitFor();
+  assert.deepEqual(
+    await headers.evaluateAll((nodes) => nodes.map((node) => node.textContent.trim())),
+    [
+      i18n.workbench.attention.groups.validationStale.replace("{count}", "2"),
+      i18n.workbench.attention.groups.serviceUnpublished.replace("{count}", "1"),
+    ],
+  );
+  const list = page.locator(".attention-list");
+  assert.equal(await list.getByRole("link").count(), 3);
+  assert.deepEqual(
+    await list
+      .locator(".attention-name")
+      .evaluateAll((nodes) => nodes.map((node) => node.textContent.trim())),
+    ["Alpha subject", "Beta subject", "Draft service"],
+  );
+  assert.deepEqual(errors, []);
+});
 
 test("a confirmed revocation stays removed when refreshing the key list fails", async (t) => {
   const { page, go, i18n } = await fixture(t, { width: 1366, height: 768 });

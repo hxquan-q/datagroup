@@ -219,6 +219,12 @@ watch(
   margin-inline-start: 0;
 }
 
+@media (height < 30rem) {
+  .sectioned-workspace .detail-shell-meta {
+    display: none;
+  }
+}
+
 @media (max-width: 768px) {
   .detail-shell {
     flex-direction: column;

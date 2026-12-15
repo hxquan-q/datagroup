@@ -10,8 +10,6 @@ import zh from "../../../locales/zh.ts";
 const origin = new URL(process.env.SECTION_SCROLL_ORIGIN || "http://127.0.0.1:5173");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
 const baseline = Boolean(process.env.SECTION_SCROLL_BEFORE);
-const strictBaseline = process.env.STRICT_SCROLL_BEFORE === "1";
-const fullHeightBaseline = process.env.FULLHEIGHT_NAV_BEFORE === "1";
 const shots = process.env.SECTION_SCROLL_SHOTS;
 const source = "/mcp-services/quality";
 const release = source + "/version";
@@ -174,7 +172,7 @@ async function fixture(t, { width, height, locale = "en", status = service.statu
       ? page.screenshot({
           path: path.join(
             shots,
-            `section-workspace-${baseline || strictBaseline || fullHeightBaseline ? "before" : "after"}-${width}-${name}.png`,
+            `section-workspace-${baseline ? "before" : "after"}-${width}-${name}.png`,
           ),
           animations: "disabled",
         })
@@ -209,7 +207,7 @@ async function wheel(page, rect, dy) {
 }
 
 for (const width of [1440, 1024]) {
-  test(`MCP release contents can scroll independently of the workspace rail at ${width}px`, async (t) => {
+  test(`MCP release contents can scroll independently of the section tabs at ${width}px`, async (t) => {
     const f = await fixture(t, { width, height: width === 1440 ? 820 : 620 });
     await f.open(release + query);
     await f.page.getByText("Synthetic quality release 32", { exact: true }).waitFor();
@@ -239,71 +237,54 @@ if (!baseline) {
     [1440, 615],
     [1024, 476],
   ]) {
-    test(`height ${width} × ${height} keeps all navigation outside the only scrolling pane`, async (t) => {
+    test(`horizontal section tabs stay fixed above the only scrolling pane at ${width} × ${height}`, async (t) => {
       const f = await fixture(t, { width, height });
       await f.open(release);
       await f.page.getByText("Synthetic quality release 32", { exact: true }).waitFor();
       const nav = f.page.getByRole("navigation", { name: f.labels.mcpService.sectionsLabel });
       const primary = f.page.locator(".app-sidebar");
       const previous = await nav.boundingBox();
-      await f.capture(`short-${height}-top`);
-      if (strictBaseline) {
-        const oldScroll = height < 512 ? f.main : nav;
-        await wheel(f.page, await (height < 512 ? f.main : nav).boundingBox(), 280);
-        await waitScrolled(f.page, oldScroll, 10);
-        t.diagnostic(`old main=${await scrollOf(f.main)}, old nav=${await scrollOf(nav)}`);
-        await f.capture(`short-${height}-scrolled`);
-        return;
-      }
-      if (fullHeightBaseline) {
-        assert.equal(await nav.getByRole("link").count(), 0);
-        assert.equal(await nav.getByRole("button").count(), 1);
-        await wheel(f.page, await f.content.boundingBox(), 280);
-        await waitScrolled(f.page, f.content, 120);
-        await f.capture(`short-${height}-scrolled`);
-        return;
-      }
+      assert.equal(await f.page.locator("[data-section-navigation-tabs]").count(), 1);
       assert.equal(await nav.getByRole("button").count(), 0);
       assert.equal(await nav.getByRole("link").count(), 10);
       assert.equal(await primary.getByRole("link").count(), 6);
-      const frame = f.page.locator("[data-section-navigation-frame]");
-      const header = frame.locator("[data-section-navigation-heading]");
-      const list = frame.locator(".section-navigation-scroll-body");
-      const parentScroll = primary.locator(".primary-navigation-scroll-body");
-      const y = (await header.boundingBox()).y;
-      const footerY = (await primary.locator(".sidebar-footer").boundingBox()).y;
-      const full = await frame.boundingBox();
-      assert.ok(Math.abs(full.y + full.height - height) <= 1, JSON.stringify(full));
+      await f.capture(`short-${height}-top`);
 
       await wheel(f.page, await f.content.boundingBox(), 280);
       await waitScrolled(f.page, f.content, 120);
       const rightTop = await scrollOf(f.content);
-      await list.evaluate((el) => {
-        el.scrollTop = 0;
-      });
-      await wheel(f.page, await list.boundingBox(), 260);
-      await waitScrolled(f.page, list, 10);
-      const audit = nav.getByRole("link", { name: f.labels.mcpService.tab.audit });
-      await audit.focus();
-      assert.equal(await audit.evaluate((element) => document.activeElement === element), true);
-      assert.ok((await audit.boundingBox()).y + (await audit.boundingBox()).height <= height + 1);
-      await wheel(f.page, await parentScroll.boundingBox(), 260);
-
-      assert.equal((await header.boundingBox()).y, y);
-      assert.equal((await primary.locator(".sidebar-footer").boundingBox()).y, footerY);
-      assert.equal(await scrollOf(nav), 0);
-      assert.equal(await scrollOf(frame), 0);
+      const moved = await nav.boundingBox();
+      assert.ok(Math.abs(moved.y - previous.y) <= 1, JSON.stringify({ previous, moved }));
+      await wheel(
+        f.page,
+        await primary.locator(".primary-navigation-scroll-body").boundingBox(),
+        260,
+      );
       assert.equal(await scrollOf(primary), 0);
       assert.equal(await scrollOf(f.main), 0);
       assert.equal(await docScroll(f.page), 0);
       assert.equal(await scrollOf(f.content), rightTop);
-      assert.ok(Math.abs((await nav.boundingBox()).y - previous.y) <= 1);
-      t.diagnostic(
-        `frame bottom ${full.y + full.height}px; inner list scroll ${await scrollOf(list)}; page scroll ${await scrollOf(f.main)}`,
+
+      // A tab past the visible edge reveals itself inside the strip without moving the page.
+      const audit = nav.getByRole("link", { name: f.labels.mcpService.tab.audit });
+      await audit.focus();
+      assert.equal(await audit.evaluate((element) => document.activeElement === element), true);
+      const strip = await nav.boundingBox();
+      const tab = await audit.boundingBox();
+      assert.ok(
+        tab.x >= strip.x - 1 && tab.x + tab.width <= strip.x + strip.width + 1,
+        JSON.stringify({ strip, tab }),
       );
-      await list.evaluate((el) => {
-        el.scrollTop = 0;
-      });
+      assert.ok(Math.abs((await nav.boundingBox()).y - previous.y) <= 1);
+      assert.equal(
+        await f.page
+          .locator("#main-content")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        true,
+      );
+      t.diagnostic(
+        `tabs y ${previous.y}px; inner scroll ${await scrollOf(f.content)}; content scroll ${rightTop}`,
+      );
       await f.capture(`short-${height}-scrolled`);
       f.check();
     });
