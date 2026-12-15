@@ -177,7 +177,7 @@ function tableLabel(id: string, name?: string) {
 }
 
 function openColumn(tableId: string, column: string) {
-  return relationColumnRoute(tables.value, props.datasourceId, tableId, column);
+  return relationColumnRoute(props.datasourceId, tableId, column);
 }
 
 function recommendationKey(item: TableRelationRecommendationVO) {

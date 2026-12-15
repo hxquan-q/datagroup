@@ -30,9 +30,10 @@ const { t } = useI18n();
         :position="data.expanded ? Position.Right : Position.Bottom"
         class="table-handle"
       />
-      <span class="table-name" :title="qualifiedTableName(data.table)">{{
-        qualifiedTableName(data.table)
-      }}</span>
+      <span class="table-name" :title="qualifiedTableName(data.table)">
+        <span v-if="data.table.schema" class="table-schema">{{ data.table.schema }}.</span
+        ><span class="table-base">{{ data.table.name }}</span>
+      </span>
       <span
         class="field-count"
         :aria-label="t('relation.joinColumnCount', { count: data.columns.length })"
@@ -99,13 +100,28 @@ const { t } = useI18n();
   border-bottom: 0;
   border-radius: calc(var(--radius-control) - 1px);
 }
+/* The schema gives up its width long before the table name does. */
 .table-name {
-  overflow: hidden;
+  display: flex;
+  min-width: 0;
   color: var(--ink-primary);
   font-size: var(--font-size-body);
   font-weight: 600;
+}
+.table-schema,
+.table-base {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.table-schema {
+  flex: 0 100 auto;
+  color: var(--ink-secondary);
+  font-weight: 400;
+}
+.table-base {
+  flex: 0 1 auto;
 }
 .field-count {
   margin-left: auto;

@@ -70,7 +70,7 @@ function nodeData(data: unknown) {
   return data as TableNodeData;
 }
 function openColumn(tableId: string, column: string) {
-  return relationColumnRoute(props.tables, props.datasourceId, tableId, column);
+  return relationColumnRoute(props.datasourceId, tableId, column);
 }
 function evidenceLabel(code: string) {
   return t(`relation.evidenceLabels.${code}`);

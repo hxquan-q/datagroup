@@ -580,7 +580,7 @@ if (!graphBaseline) {
 test("same-named tables in different schemas stay distinct and link to their exact column", async (t) => {
   const { page, locale, errors } = await fixture(t, {
     extraTables: [
-      { id: "orders-staging", name: "orders", schema: "staging", datasource_id: "lake" },
+      { id: "orders-staging", name: "orders", schema: "staging", datasource_id: "factory" },
     ],
     extraRelations: [
       {
@@ -596,7 +596,7 @@ test("same-named tables in different schemas stay distinct and link to their exa
   await staging.waitFor();
   assert.equal(
     await staging.getAttribute("href"),
-    "/datasources/lake/tables?table=orders-staging&column=buyer_id",
+    "/datasources/factory/tables?table=orders-staging&column=buyer_id",
   );
   const production = page.getByRole("link", { name: "production.orders", exact: true });
   assert.equal(
@@ -624,7 +624,7 @@ test("same-named tables in different schemas stay distinct and link to their exa
   await fact.waitFor();
   assert.equal(
     await fact.getAttribute("href"),
-    "/datasources/lake/tables?table=orders-staging&column=buyer_id",
+    "/datasources/factory/tables?table=orders-staging&column=buyer_id",
   );
   assert.equal(
     await page.getByRole("link", { name: "reference.customers", exact: true }).getAttribute("href"),
@@ -656,6 +656,7 @@ if (!graphBaseline) {
     const dialog = page.getByRole("dialog", { name: locale.relation.recommendTitle });
     await dialog.getByRole("heading", { name: locale.relation.recommendationsFailed }).waitFor();
     assert.equal(await dialog.getByText(locale.relation.emptyRecommendations).count(), 0);
+    assert.equal(await page.locator("[data-sonner-toast]").count(), 0);
     await capture(page, "recommendations-failed-1440");
     await dialog.getByRole("button", { name: locale.relation.editor.retry, exact: true }).click();
     await dialog.getByText("alternate_id", { exact: true }).waitFor();
