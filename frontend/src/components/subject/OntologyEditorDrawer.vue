@@ -29,6 +29,7 @@ import { relationColumnKeys } from "~/api/query-keys";
 import type { TableInfoVO } from "~/api/subject";
 import { conceptCandidate, primaryKeyCandidate } from "./ontologyCandidates";
 import { matchingTableRelations, tableRelationLabel } from "./conceptGraphLogic";
+import { qualifiedTableName } from "~/utils/table-name";
 
 const props = defineProps<{
   subjectId: string;
@@ -89,8 +90,27 @@ const columnsQuery = useQuery({
   queryFn: ({ queryKey: [, subjectId, tableId], signal }) =>
     listRelationColumns(subjectId, tableId, signal),
   enabled: () => props.mode === "concept" && Boolean(concept.value.table_id),
+  meta: { inlineError: true },
 });
 const columns = computed(() => columnsQuery.data.value ?? []);
+/** Subject tables, led by the stored table when it is no longer among them. */
+const tableOptions = computed(() => {
+  const options = props.tables.map((table) => ({
+    value: table.id,
+    label: qualifiedTableName(table),
+  }));
+  const stored = props.concept?.table_id;
+  if (stored && !options.some(({ value }) => value === stored))
+    options.unshift({ value: stored, label: t("ontology.unlistedTable") });
+  return options;
+});
+/** Loaded columns of the mapped table, led by `stored` when it is no longer among them. */
+function columnOptions(stored?: string | null) {
+  const options = columns.value.map(({ name }) => ({ value: name, label: name }));
+  if (stored && columnsQuery.data.value && !options.some(({ value }) => value === stored))
+    options.unshift({ value: stored, label: t("ontology.unlisted", { name: stored }) });
+  return options;
+}
 const declaredKeys = computed(() =>
   columns.value.filter((column) => column.primary_key).map((column) => column.name),
 );
@@ -134,18 +154,23 @@ const mappingLocked = computed(
     ),
 );
 const required = { required: true, message: t("ontology.required"), trigger: ["blur", "change"] };
-function matches(values: () => string[], optional = false) {
+function matches(
+  values: () => string[],
+  optional = false,
+  message = t("ontology.invalidReference"),
+) {
   return {
     trigger: "change",
     validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
       if ((!value && optional) || values().includes(value)) {
         callback();
       } else {
-        callback(new Error(t("ontology.invalidReference")));
+        callback(new Error(message));
       }
     },
   };
 }
+const columnNames = () => columns.value.map(({ name }) => name);
 const conceptRules: FormRules<ConceptInput> = {
   code: [
     required,
@@ -153,9 +178,12 @@ const conceptRules: FormRules<ConceptInput> = {
   ],
   name: [required],
   definition: [required],
-  table_id: [required, matches(() => props.tables.map(({ id }) => id))],
-  primary_key_column: [required, matches(() => columns.value.map(({ name }) => name))],
-  display_column: [matches(() => columns.value.map(({ name }) => name), true)],
+  table_id: [
+    required,
+    matches(() => props.tables.map(({ id }) => id), false, t("ontology.tableUnavailable")),
+  ],
+  primary_key_column: [required, matches(columnNames, false, t("ontology.columnUnavailable"))],
+  display_column: [matches(columnNames, true, t("ontology.columnUnavailable"))],
   synonyms: [
     {
       trigger: "change",
@@ -195,7 +223,12 @@ function resetJoin() {
 }
 
 async function submit() {
-  if (saving.value || columnsLoading.value || !(await form.value?.validate().catch(() => false)))
+  if (
+    saving.value ||
+    columnsLoading.value ||
+    columnsQuery.isError.value ||
+    !(await form.value?.validate().catch(() => false))
+  )
     return;
   saving.value = true;
   try {
@@ -240,14 +273,10 @@ async function close() {
           <p v-if="reviewingTable && candidateTable" class="mt-2 text-sm">
             {{
               t("ontology.tableEvidence", {
-                table: [candidateTable.schema, candidateTable.name].filter(Boolean).join("."),
+                table: qualifiedTableName(candidateTable),
               })
             }}
-            <span v-if="columnsQuery.isError.value"
-              >{{ t("ontology.loadFailed") }}
-              <el-button link @click="columnsQuery.refetch()">{{ t("common.refresh") }}</el-button>
-            </span>
-            <span v-else-if="!columnsLoading">{{
+            <span v-if="!columnsLoading && !columnsQuery.isError.value">{{
               candidateKey
                 ? t("ontology.keyEvidence", { key: candidateKey })
                 : declaredKeys.length > 1
@@ -290,10 +319,10 @@ async function close() {
               class="w-full"
             >
               <el-option
-                v-for="item in tables"
-                :key="item.id"
-                :label="item.schema ? `${item.schema}.${item.name}` : item.name"
-                :value="item.id"
+                v-for="item in tableOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
               />
             </el-select>
             <span v-if="mappingLocked" class="text-xs text-[var(--ink-secondary)]">{{
@@ -311,12 +340,21 @@ async function close() {
                 class="w-full"
               >
                 <el-option
-                  v-for="item in columns"
-                  :key="item.name"
-                  :label="item.name"
-                  :value="item.name"
+                  v-for="item in columnOptions(concept.primary_key_column)"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
                 />
               </el-select>
+              <span
+                v-if="columnsQuery.isError.value && !columnsLoading"
+                role="alert"
+                class="text-xs text-[var(--ink-secondary)]"
+                >{{ t("ontology.columnsLoadFailed") }}
+                <el-button link type="primary" @click="columnsQuery.refetch()">{{
+                  t("ontology.retry")
+                }}</el-button></span
+              >
             </el-form-item>
             <el-form-item :label="t('ontology.displayColumn')" prop="display_column">
               <el-select
@@ -330,10 +368,10 @@ async function close() {
                 class="w-full"
               >
                 <el-option
-                  v-for="item in columns"
-                  :key="item.name"
-                  :label="item.name"
-                  :value="item.name"
+                  v-for="item in columnOptions(concept.display_column)"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
                 />
               </el-select>
             </el-form-item>
@@ -432,7 +470,11 @@ async function close() {
           <el-button
             type="primary"
             :loading="saving"
-            :disabled="(!dirty && !candidateTable && !candidateJoin) || columnsLoading"
+            :disabled="
+              (!dirty && !candidateTable && !candidateJoin) ||
+              columnsLoading ||
+              columnsQuery.isError.value
+            "
             @click="submit"
             >{{ t("common.save") }}</el-button
           >

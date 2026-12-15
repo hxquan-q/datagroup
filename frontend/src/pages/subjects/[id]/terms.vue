@@ -7,5 +7,5 @@ defineEmits<{ refresh: [] }>();
 </script>
 
 <template>
-  <TermManager :subject-id="subjectId" @refresh="$emit('refresh')" />
+  <TermManager :subject-id="subjectId" :datasource-id="datasourceId" @refresh="$emit('refresh')" />
 </template>

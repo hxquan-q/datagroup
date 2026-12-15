@@ -1091,25 +1091,199 @@ test("a failed term page keeps navigation back to the loaded page", async (t) =>
 });
 
 test("a failed concept read offers recovery before reporting an empty subject", async (t) => {
-  const { page, open, check, labels } = await fixture(t, { width: 1366, height: 768 });
+  const { page, open, check, capture, labels } = await fixture(t, { width: 1366, height: 768 });
   let failed = true;
-  await page.route("**/v1/subjects/quality/concepts?**", (r) =>
-    r.fulfill({ status: failed ? 503 : 200, json: failed ? {} : paged() }),
-  );
+  await page.route("**/v1/subjects/quality/concepts?**", (r) => {
+    const count = new URL(r.request().url()).searchParams.get("size") === "1";
+    return failed && !count ? r.fulfill({ status: 503, json: {} }) : r.fulfill({ json: paged() });
+  });
   for (const resource of ["relations", "concept-relations"]) {
     await page.route("**/v1/subjects/quality/" + resource + "?**", (r) =>
       r.fulfill({ json: paged() }),
     );
   }
   await open("/subjects/quality/concepts");
-  await page.getByText(labels.ontology.loadFailed, { exact: true }).waitFor();
+  await page.getByRole("heading", { name: labels.ontology.loadFailed, exact: true }).waitFor();
   assert.equal(await page.getByText(labels.ontology.empty, { exact: true }).count(), 0);
+  assert.equal(await page.locator(".ontology-body [aria-busy=true]").count(), 0);
+  assert.equal(await page.locator(".ep-message").count(), 0);
+  await capture("concepts-load-failed");
   failed = false;
-  await page
-    .locator(".ontology-workbench")
-    .getByRole("button", { name: labels.common.refresh, exact: true })
-    .click();
+  await page.getByRole("button", { name: labels.ontology.retry, exact: true }).click();
   await page.getByText(labels.ontology.empty, { exact: true }).waitFor();
+  check();
+});
+
+const sameNamedTables = [
+  { id: "sales-orders", name: "orders", schema: "sales", datasource_id: "factory" },
+  { id: "archive-orders", name: "orders", schema: "archive", datasource_id: "factory" },
+  { id: "plants", name: "plants", schema: "sales", datasource_id: "factory" },
+];
+
+test("concept mappings name the schema, link to the table and field, and keep unregistered values", async (t) => {
+  const { page, open, check, capture } = await fixture(t, { width: 1366, height: 768 });
+  const concept = (id, name, table_id, extra = {}) => ({
+    id,
+    name,
+    code: id,
+    table_id,
+    definition: name + " records.",
+    synonyms: [],
+    primary_key_column: "id",
+    ...extra,
+  });
+  const concepts = [
+    concept("order", "Order", "archive-orders", {
+      primary_key_column: "order_id",
+      display_column: "legacy_label",
+    }),
+    concept("ghost", "Ghost", "dropped-table"),
+    concept("plant", "Plant", "plants"),
+  ];
+  await page.route("**/v1/subjects/quality/concepts?**", (r) =>
+    r.fulfill({ json: paged(concepts) }),
+  );
+  await page.route("**/v1/subjects/quality/tables?**", (r) =>
+    r.fulfill({ json: paged(sameNamedTables) }),
+  );
+  for (const resource of ["relations", "concept-relations"])
+    await page.route("**/v1/subjects/quality/" + resource + "?**", (r) =>
+      r.fulfill({ json: paged() }),
+    );
+  await page.route("**/tables/archive-orders/relation-columns", (r) =>
+    r.fulfill({ json: [{ name: "order_id", primary_key: true }] }),
+  );
+  let plantColumnsFail = true;
+  await page.route("**/tables/plants/relation-columns", (r) =>
+    plantColumnsFail
+      ? r.fulfill({ status: 503, json: {} })
+      : r.fulfill({ json: [{ name: "plant_id", primary_key: true }] }),
+  );
+  await page.route("**/tables/dropped-table/relation-columns", (r) =>
+    r.fulfill({ json: [{ name: "id", primary_key: true }] }),
+  );
+  await open("/subjects/quality/concepts");
+  const detail = page.locator('[data-master-detail-body="detail"]');
+  const catalog = page.locator('[data-master-detail-body="list"]');
+  const tableLink = detail.getByRole("link", { name: "archive.orders", exact: true });
+  await tableLink.waitFor();
+  assert.equal(
+    await tableLink.getAttribute("href"),
+    "/datasources/factory/tables?table=archive-orders",
+  );
+  assert.equal(
+    await detail.getByRole("link", { name: "order_id", exact: true }).getAttribute("href"),
+    "/datasources/factory/tables?table=archive-orders&column=order_id",
+  );
+  await detail.getByText(en.ontology.missingColumn, { exact: true }).waitFor();
+  assert.equal(await detail.getByRole("link", { name: "legacy_label" }).count(), 0);
+  await capture("concept-mapping-links");
+
+  await detail.getByRole("button", { name: en.common.edit, exact: true }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByText(en.ontology.unlisted.replace("{name}", "legacy_label"), { exact: true })
+    .first()
+    .waitFor();
+  await dialog.getByText("archive.orders", { exact: true }).first().waitFor();
+  await capture("concept-mapping-unregistered");
+  await dialog.getByLabel(en.ontology.mappedTable, { exact: true }).click();
+  await page.getByRole("option", { name: "sales.orders", exact: true }).waitFor();
+  await page.getByRole("option", { name: "archive.orders", exact: true }).click();
+  await dialog.getByRole("button", { name: en.common.cancel, exact: true }).last().click();
+  await dialog.waitFor({ state: "hidden" });
+
+  await catalog.getByRole("button", { name: /Ghost/ }).click();
+  await detail.getByRole("heading", { level: 3, name: "Ghost", exact: true }).waitFor();
+  await detail.getByText(en.ontology.unlistedTable, { exact: true }).waitFor();
+  assert.equal(await detail.getByText("dropped-table").count(), 0);
+  assert.equal(await detail.getByRole("link", { name: en.ontology.unlistedTable }).count(), 0);
+  await detail.getByRole("button", { name: en.common.edit, exact: true }).first().click();
+  await dialog.getByText(en.ontology.unlistedTable, { exact: true }).first().waitFor();
+  assert.equal(await dialog.getByText("dropped-table").count(), 0);
+  await dialog.getByRole("button", { name: en.common.cancel, exact: true }).last().click();
+  await dialog.waitFor({ state: "hidden" });
+
+  await catalog.getByRole("button", { name: /Plant/ }).click();
+  await detail.getByRole("heading", { level: 3, name: "Plant", exact: true }).waitFor();
+  await detail.getByRole("button", { name: en.common.edit, exact: true }).first().click();
+  const failure = dialog.getByRole("alert").filter({ hasText: en.ontology.columnsLoadFailed });
+  await failure.waitFor();
+  assert.ok(await dialog.getByRole("button", { name: en.common.save, exact: true }).isDisabled());
+  await capture("concept-columns-failed");
+  plantColumnsFail = false;
+  await failure.getByRole("button", { name: en.ontology.retry, exact: true }).click();
+  await failure.waitFor({ state: "detached" });
+  await dialog.getByLabel(en.ontology.primaryKey, { exact: true }).click();
+  await page.getByRole("option", { name: "plant_id", exact: true }).waitFor();
+  check();
+});
+
+test("term relations name the schema and link to the table and field; failed fields can be reloaded", async (t) => {
+  const { page, open, check, capture } = await fixture(t, { width: 1366, height: 768 });
+  const term = {
+    ...terms[0],
+    relations: [
+      {
+        id: "rel-field",
+        term_id: terms[0].id,
+        entity_type: "FIELD",
+        table_id: "sales-orders",
+        table_name: "orders",
+        schema: "sales",
+        field_name: "order_id",
+      },
+      {
+        id: "rel-table",
+        term_id: terms[0].id,
+        entity_type: "TABLE",
+        table_id: "archive-orders",
+        table_name: "orders",
+        schema: "archive",
+      },
+    ],
+  };
+  await page.route("**/v1/subjects/quality/terms?**", (r) => r.fulfill({ json: paged([term]) }));
+  await page.route("**/v1/subjects/quality/tables?**", (r) =>
+    r.fulfill({ json: paged(sameNamedTables.slice(0, 2)) }),
+  );
+  let columnsFail = true;
+  await page.route("**/v1/data-sources/factory/tables/*/columns?**", (r) => {
+    const sales = r.request().url().includes("/sales-orders/");
+    if (sales && columnsFail) return r.fulfill({ status: 503, json: {} });
+    return r.fulfill({ json: paged(sales ? [{ id: "c1", name: "order_id" }] : []) });
+  });
+  await open(subjectRoute);
+  const row = page.getByRole("row").filter({ hasText: term.name });
+  const fieldLink = row.getByRole("link", { name: "sales.orders.order_id", exact: true });
+  await fieldLink.waitFor();
+  assert.equal(
+    await fieldLink.getAttribute("href"),
+    "/datasources/factory/tables?table=sales-orders&column=order_id",
+  );
+  await row.getByRole("button", { name: "+1", exact: true }).click();
+  const tableLink = page.getByRole("link", { name: "archive.orders", exact: true });
+  await tableLink.waitFor();
+  assert.equal(
+    await tableLink.getAttribute("href"),
+    "/datasources/factory/tables?table=archive-orders",
+  );
+  await page
+    .locator(".chip-detail-card")
+    .getByRole("button", { name: en.subject.addRelation, exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: en.subject.addRelation });
+  for (const schema of ["sales", "archive"])
+    await dialog.getByRole("row").filter({ hasText: schema }).click();
+  for (const name of ["sales.orders", "archive.orders"])
+    await dialog.getByRole("radio", { name: new RegExp("^" + name.replace(".", "\\.")) }).waitFor();
+  const failure = dialog.getByRole("alert").filter({ hasText: en.subject.fieldsLoadFailed });
+  await failure.waitFor();
+  assert.equal(await dialog.getByText(en.subject.noFieldsInTable, { exact: true }).count(), 0);
+  await capture("term-fields-failed");
+  columnsFail = false;
+  await failure.getByRole("button", { name: en.subject.retryFields, exact: true }).click();
+  await dialog.locator(".ep-checkbox").filter({ hasText: "order_id" }).waitFor();
   check();
 });
 

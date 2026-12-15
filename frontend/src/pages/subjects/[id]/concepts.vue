@@ -25,6 +25,7 @@ import OntologyEditorDrawer from "~/components/subject/OntologyEditorDrawer.vue"
 import OntologyTemplateDrawer from "~/components/subject/OntologyTemplateDrawer.vue";
 import { tableRelationLabel } from "~/components/subject/conceptGraphLogic";
 import { relationCandidates } from "~/components/subject/ontologyCandidates";
+import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import type { TableInfoVO } from "~/api/subject";
 import { useConcepts } from "~/components/subject/useConcepts";
 import { Button } from "~/components/ui/button";
@@ -33,6 +34,7 @@ import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 import { Skeleton } from "~/components/ui/skeleton";
 import { confirm } from "~/composables/confirm";
+import { qualifiedTableName } from "~/utils/table-name";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
@@ -41,24 +43,31 @@ const { t } = useI18n();
 const route = useRoute();
 const desktop = useMediaQuery("(min-width: 1024px)");
 const client = useQueryClient();
-const conceptsQuery = useConcepts(() => props.subjectId);
+const conceptsQuery = useConcepts(
+  () => props.subjectId,
+  () => true,
+  true,
+);
 const relationsQuery = useQuery({
   queryKey: () => ontologyKeys.relations(props.subjectId),
   queryFn: ({ queryKey: [, subject], signal }) =>
     allPages((page) => listConceptRelations(subject, page, 100, signal)),
   staleTime: 0,
+  meta: { inlineError: true },
 });
 const tablesQuery = useQuery({
   queryKey: () => ontologyKeys.tables(props.subjectId),
   queryFn: ({ queryKey: [, subject], signal }) =>
     allPages((page) => getSubjectTables(subject, page, 100, undefined, signal)),
   staleTime: 0,
+  meta: { inlineError: true },
 });
 const joinsQuery = useQuery({
   queryKey: () => ontologyKeys.joins(props.subjectId),
   queryFn: ({ queryKey: [, subject], signal }) =>
     allPages((page) => listTableRelations(subject, page, 100, signal)),
   staleTime: 0,
+  meta: { inlineError: true },
 });
 const queries = [conceptsQuery, relationsQuery, tablesQuery, joinsQuery];
 const concepts = computed(() => conceptsQuery.data.value ?? []);
@@ -108,6 +117,18 @@ function missingColumn(column: string) {
   const current = columnsQuery.data.value;
   return current !== undefined && !current.some(({ name }) => name === column);
 }
+const activeTable = computed(() =>
+  tables.value.find((table) => table.id === active.value?.table_id),
+);
+/** Opens the mapped table, and `column` in it, on its data source page. */
+function tableLink(column?: string) {
+  const table = activeTable.value;
+  if (!table || (column && missingColumn(column))) return undefined;
+  return {
+    path: `/datasources/${encodeURIComponent(table.datasource_id)}/tables`,
+    query: { table: table.id, column },
+  };
+}
 const conceptFacts = computed<InfoListItem[]>(() => {
   const item = active.value;
   if (!item) return [];
@@ -116,7 +137,9 @@ const conceptFacts = computed<InfoListItem[]>(() => {
     {
       key: "mapped-table",
       label: t("ontology.mappedTable"),
-      value: tableName(item.table_id),
+      value: activeTable.value
+        ? qualifiedTableName(activeTable.value)
+        : tablesQuery.data.value && t("ontology.unlistedTable"),
       mono: true,
     },
     { key: "primary-key", label: t("ontology.primaryKey"), value: item.primary_key_column },
@@ -218,10 +241,6 @@ function graphFocus(id: string) {
   selected.value = id;
   focus.value = id;
 }
-function tableName(id: string) {
-  const item = tables.value.find((table) => table.id === id);
-  return item ? [item.schema, item.name].filter(Boolean).join(".") : id;
-}
 function physicalRelationName(id: string) {
   const item = relationById.value.get(id);
   return item ? tableRelationLabel(item, tables.value) : id;
@@ -298,7 +317,7 @@ async function remove(kind: "concept" | "relation", id: string) {
               v-for="table in candidateTables"
               :key="table.id"
               :value="'table:' + table.id"
-              :label="[table.schema, table.name].filter(Boolean).join('.')"
+              :label="qualifiedTableName(table)"
             />
           </el-option-group>
           <el-option-group v-if="candidateJoins.length" :label="t('ontology.physicalRelation')">
@@ -317,19 +336,27 @@ async function remove(kind: "concept" | "relation", id: string) {
     </PageSection>
 
     <div class="ontology-body">
-      <div v-if="failed" role="status" class="text-[var(--ink-secondary)]">
-        {{ t("ontology.loadFailed") }}
-      </div>
-      <div v-if="loading && !concepts.length" class="flex flex-col gap-3" aria-busy="true">
+      <CollectionFeedback
+        v-if="failed"
+        kind="error"
+        announce
+        :title="t('ontology.loadFailed')"
+        :description="t('ontology.loadFailedHint')"
+      >
+        <Button type="button" variant="outline" :disabled="loading" @click="refresh()">
+          {{ t("ontology.retry") }}
+        </Button>
+      </CollectionFeedback>
+      <div v-else-if="loading && !concepts.length" class="flex flex-col gap-3" aria-busy="true">
         <Skeleton v-for="row in 4" :key="row" class="h-4 w-full" />
       </div>
-      <Empty v-else-if="!failed && !concepts.length" class="py-6">
+      <Empty v-else-if="!concepts.length" class="py-6">
         <EmptyHeader>
           <EmptyDescription>{{ t("ontology.empty") }}</EmptyDescription>
         </EmptyHeader>
       </Empty>
 
-      <template v-else-if="concepts.length">
+      <template v-else>
         <div class="concept-view-bar flex shrink-0 flex-wrap items-center justify-between gap-2">
           <SegmentedTabs
             v-model="view"
@@ -375,9 +402,30 @@ async function remove(kind: "concept" | "relation", id: string) {
                 {{ active.definition }}
               </p>
               <InfoList :items="conceptFacts">
+                <template #mapped-table="{ item }">
+                  <RouterLink
+                    v-if="tableLink()"
+                    class="concept-link inline-flex min-w-0 items-center gap-1"
+                    :to="tableLink()!"
+                  >
+                    <ArrowUpRight
+                      :size="16"
+                      :stroke-width="1.75"
+                      aria-hidden="true"
+                      class="shrink-0"
+                    /><code class="break-all text-xs">{{ item.value }}</code>
+                  </RouterLink>
+                  <span v-else class="break-all text-xs">{{ item.value || "—" }}</span>
+                </template>
                 <template #primary-key="{ item }">
                   <span class="concept-column">
-                    <code class="break-all text-xs">{{ item.value }}</code>
+                    <RouterLink
+                      v-if="tableLink(active.primary_key_column)"
+                      class="concept-link break-all"
+                      :to="tableLink(active.primary_key_column)!"
+                      ><code class="text-xs">{{ item.value }}</code></RouterLink
+                    >
+                    <code v-else class="break-all text-xs">{{ item.value }}</code>
                     <span
                       v-if="missingColumn(active.primary_key_column)"
                       class="text-xs text-[var(--ep-color-warning)]"
@@ -388,7 +436,13 @@ async function remove(kind: "concept" | "relation", id: string) {
                 </template>
                 <template #display-column="{ item }">
                   <span class="concept-column">
-                    <code class="break-all text-xs">{{ item.value }}</code>
+                    <RouterLink
+                      v-if="active.display_column && tableLink(active.display_column)"
+                      class="concept-link break-all"
+                      :to="tableLink(active.display_column)!"
+                      ><code class="text-xs">{{ item.value }}</code></RouterLink
+                    >
+                    <code v-else class="break-all text-xs">{{ item.value }}</code>
                     <span
                       v-if="active.display_column && missingColumn(active.display_column)"
                       class="text-xs text-[var(--ep-color-warning)]"

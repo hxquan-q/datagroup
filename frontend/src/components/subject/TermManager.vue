@@ -30,12 +30,15 @@ import {
 import { normalizeError, resolveErrorMessage } from "~/api/error";
 import { allPages, notifyError } from "~/api/http";
 import { listTableColumns, type TableColumnVO } from "~/api/column";
+import { qualifiedTableName } from "~/utils/table-name";
 
 const { t } = useI18n();
 const { compactActions } = useTableDensity();
 
 interface Props {
   subjectId: string;
+  /** The subject's data source, which holds every table a term relation names. */
+  datasourceId?: string;
 }
 
 const props = defineProps<Props>();
@@ -107,6 +110,7 @@ const fieldSearchByTable = ref<Map<string, string>>(new Map());
 const activeFieldConfigTableId = ref("");
 const tableColumnsData = ref<Map<string, TableColumnVO[]>>(new Map());
 const loadingTableColumns = ref<Set<string>>(new Set());
+const failedTableColumns = ref<Set<string>>(new Set());
 const tableSearchKeyword = ref("");
 const selectedTableObjects = ref<Map<string, TableInfoVO>>(new Map());
 const tableRef = ref();
@@ -170,13 +174,26 @@ const getTermDisplayRelations = (term: TermVO) => {
 };
 
 const getRelationDisplayText = (relation: TermRelationVO) => {
-  const tableName = relation.schema
-    ? `${relation.schema}.${relation.table_name}`
-    : relation.table_name;
+  const tableName = qualifiedTableName({
+    schema: relation.schema,
+    name: relation.table_name ?? "",
+  });
   if (relation.entity_type === "TABLE") {
     return tableName;
   }
   return `${tableName}.${relation.field_name}`;
+};
+
+/** Opens the related table, and its field for a field relation, on the data source page. */
+const getRelationLink = (relation: TermRelationVO) => {
+  if (!props.datasourceId || !relation.table_name) return undefined;
+  return {
+    path: `/datasources/${encodeURIComponent(props.datasourceId)}/tables`,
+    query: {
+      table: relation.table_id,
+      column: relation.entity_type === "FIELD" ? relation.field_name : undefined,
+    },
+  };
 };
 
 const buildRelationKey = (entityType: "TABLE" | "FIELD", tableId: string, fieldName?: string) => {
@@ -240,6 +257,7 @@ const getFilteredColumnsByTable = (tableId: string) => {
 };
 
 const getFieldEmptyTextByTable = (tableId: string) => {
+  if (failedTableColumns.value.has(tableId)) return t("subject.fieldsLoadFailed");
   const allColumns = tableColumnsData.value.get(tableId) || [];
   const filteredColumns = getFilteredColumnsByTable(tableId);
   if (getFieldSearch(tableId) && filteredColumns.length === 0) return t("subject.noSearchResults");
@@ -494,12 +512,12 @@ const loadColumnsForTable = async (tableId: string) => {
 
   try {
     loadingTableColumns.value.add(tableId);
+    failedTableColumns.value.delete(tableId);
     const datasourceId = table.datasource_id;
     const columns = await allPages((page) => listTableColumns(datasourceId, tableId, page, 100));
     tableColumnsData.value.set(tableId, columns);
-  } catch (error) {
-    console.error("Failed to load columns:", error);
-    notifyError(error, t("common.loadFailed"));
+  } catch {
+    failedTableColumns.value.add(tableId);
   } finally {
     loadingTableColumns.value.delete(tableId);
   }
@@ -673,7 +691,14 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                   class="semantic-entity-tag"
                 >
                   <Link2 class="semantic-entity-link-icon" :size="11" />
-                  <span class="truncate" :title="getRelationDisplayText(rel)">{{
+                  <RouterLink
+                    v-if="getRelationLink(rel)"
+                    class="relation-link truncate"
+                    :to="getRelationLink(rel)!"
+                    :title="getRelationDisplayText(rel)"
+                    >{{ getRelationDisplayText(rel) }}</RouterLink
+                  >
+                  <span v-else class="truncate" :title="getRelationDisplayText(rel)">{{
                     getRelationDisplayText(rel)
                   }}</span>
                 </el-tag>
@@ -722,9 +747,19 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                                   : t("subject.fieldLevel")
                               }}
                             </StatusBadge>
-                            <span class="text-xs truncate" :title="getRelationDisplayText(rel)">{{
-                              getRelationDisplayText(rel)
-                            }}</span>
+                            <RouterLink
+                              v-if="getRelationLink(rel)"
+                              class="relation-link truncate text-xs"
+                              :to="getRelationLink(rel)!"
+                              :title="getRelationDisplayText(rel)"
+                              >{{ getRelationDisplayText(rel) }}</RouterLink
+                            >
+                            <span
+                              v-else
+                              class="text-xs truncate"
+                              :title="getRelationDisplayText(rel)"
+                              >{{ getRelationDisplayText(rel) }}</span
+                            >
                           </div>
                           <el-button
                             link
@@ -934,9 +969,9 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                   >
                     <span
                       class="inline-flex items-center gap-1.5"
-                      :title="table.schema ? `${table.schema}.${table.name}` : table.name"
+                      :title="qualifiedTableName(table)"
                     >
-                      <span class="max-w-36 truncate">{{ table.name }}</span>
+                      <span class="max-w-48 truncate">{{ qualifiedTableName(table) }}</span>
                       <span class="tabular-nums">{{ getSelectedFieldList(table.id).length }}</span>
                     </span>
                   </el-radio-button>
@@ -983,8 +1018,18 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                       <div
                         v-if="getFilteredColumnsByTable(table.id).length === 0"
                         class="py-6 text-center text-xs text-[var(--ep-text-color-placeholder)]"
+                        :role="failedTableColumns.has(table.id) ? 'alert' : undefined"
                       >
                         {{ getFieldEmptyTextByTable(table.id) }}
+                        <el-button
+                          v-if="
+                            failedTableColumns.has(table.id) && !isTableColumnsLoading(table.id)
+                          "
+                          link
+                          type="primary"
+                          @click="loadColumnsForTable(table.id)"
+                          >{{ t("subject.retryFields") }}</el-button
+                        >
                       </div>
                     </div>
                   </div>
@@ -1021,6 +1066,13 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
   overflow: hidden;
   border: 1px solid var(--ep-border-color-lighter);
   border-radius: var(--radius-panel);
+}
+
+.relation-link {
+  color: var(--brand-link);
+}
+.relation-link:hover {
+  text-decoration: underline;
 }
 
 .relation-panel-header {

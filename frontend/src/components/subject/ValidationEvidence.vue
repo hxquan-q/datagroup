@@ -11,6 +11,7 @@ import { subjectKeys } from "~/api/query-keys";
 import { listTableInfos } from "~/api/tableinfo";
 import type { ValidationCaseVO } from "~/api/validation-case";
 import PageSection from "~/components/common/PageSection.vue";
+import { qualifiedTableName } from "~/utils/table-name";
 import { Button } from "~/components/ui/button";
 import {
   findSourceTable,
@@ -67,7 +68,7 @@ const tables = computed(() =>
         : undefined;
     return {
       ...group,
-      label: group.schema ? group.schema + "." + group.name : group.name,
+      label: qualifiedTableName(group),
       target: target
         ? {
             path: `/datasources/${encodeURIComponent(sourceId.value)}/tables`,
