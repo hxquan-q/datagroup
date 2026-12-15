@@ -29,6 +29,16 @@ Docker Compose 由三个容器服务组成，默认硬件预算适配 2C4G 规�
 
 独立运行应用时，`xiaoai.search.engine` 默认为 `embedded`（环境变量 `XIAOAI_SEARCH_ENGINE=embedded`），无需 Elasticsearch 服务或凭据。进程内索引在启动时从元数据库重建，适用于单实例部署。仓库提供的 Compose 部署显式选用 `elasticsearch`，保留持久化检索索引。
 
+## Windows Server 一键部署包
+
+面向具备公网 IP 的 Windows Server（2016 / 2019 / 2022 / 2025，64 位桌面体验版）提供可视化一键部署包，内置 Java 21、PostgreSQL 17、NSSM 与 standalone 应用包，使用内置检索引擎 `embedded`：
+
+1. 解压部署包，双击 `deploy.cmd` 并在权限提示中允许管理员运行。
+2. 在窗口中确认公网 IP / 域名与访问端口（默认 80），点击“一键部署”。程序会自动生成 JWT 密钥与数据库密码，完成 PostgreSQL 初始化、Windows 服务注册、防火墙规则和健康检查。
+3. 完成后在窗口查看访问地址、管理员账号与密码；安装目录中的 `manage.cmd` 提供服务启停、重启、打开日志与卸载入口。
+
+部署包构建方式与内部结构见 [deploy/windows/README.md](../deploy/windows/README.md)。再次运行部署包会识别已有部署，保留数据库与登录凭据，用于更新版本或修改公网地址与端口。
+
 ## 快速部署
 
 进入项目根目录：

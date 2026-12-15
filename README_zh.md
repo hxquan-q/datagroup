@@ -109,6 +109,7 @@ pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
 |---|---|
 | [本地开发指南](docs/development_zh.md) | 环境准备、Dev 默认配置、前后端启动与测试规范 |
 | [服务器部署手册](docs/deployment_zh.md) | 生产架构组成、Docker Compose 部署与运维排障 |
+| [Windows Server 一键部署包](deploy/windows/README.md) | 内置 Java 21 与 PostgreSQL 17 的可视化部署包构建与说明 |
 | [架构总览](docs/architecture/overview_zh.md) | 系统分层架构、核心模块索引与接口约定 |
 | [AI 助手架构说明](docs/architecture/assistant.md) | 双模式 AI 架构、供应商→多模型目录与受控提案机制 |
 | [用户帮助中心](docs/user-guide/index.md) | VitePress 中英双语使用手册（快速上手、助手对话、模板语法、FAQ） |
