@@ -176,6 +176,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 ### 6.4 Tables and list pages
 
 - List pages use a flat page heading, not an elevated or gradient header card.
+- Top-level directories fill the height below the header on desktop (`height >= 30rem`) and dock pagination at the bottom of the table card. Long tables scroll only the table body; short windows and phones keep natural height with the footer after the last row.
 - Toolbar controls belong in `DataTableShell`'s `toolbar` slot so search/filter, table, and pagination read as one workbench surface.
 - Table surfaces are flat neutral panels with a 1px border and `12px` radius. Do not box a table inside another card.
 - Tables use quiet light-gray headers, horizontal row separators, compact action links, and no zebra striping.
