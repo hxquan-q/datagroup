@@ -1282,6 +1282,7 @@ export default {
     batchConfirmSuccess: "已批量入库 {count} 条关系",
     batchConfirmPartial: "{count} 条未入库，请检查是否重复或字段无效",
     emptyRecommendations: "暂无可推荐关系，请先完善字段别名、描述或字典值",
+    recommendationsFailed: "无法加载推荐关系",
     evidenceLabels: {
       COLUMN_NAME_MATCH: "字段名匹配",
       COLUMN_ALIAS_MATCH: "字段别名匹配",

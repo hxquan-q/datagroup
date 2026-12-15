@@ -83,6 +83,8 @@ async function fixture(
     failList = false,
     failColumns = false,
     failSave = false,
+    failRecommendations = false,
+    extraTables = [],
     extraRelations = [],
     recommendations = [],
   } = {},
@@ -102,6 +104,7 @@ async function fixture(
   const recommendationReads = [];
   let canEdit = !viewer;
   const rows = [{ ...existing }, ...extraRelations];
+  const subjectTables = [...tables, ...extraTables];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(
     (lang) => {
@@ -128,6 +131,10 @@ async function fixture(
       const authorized = canEdit;
       recommendationReads.push({ authorized });
       if (waitForRecommendations) await waitForRecommendations;
+      if (failRecommendations) {
+        failRecommendations = false;
+        return route.fulfill({ status: 503, json: {} });
+      }
       return authorized ? json(recommendations) : route.fulfill({ status: 403, json: {} });
     }
     if (pathname === "/v1/subjects/quality/relations" && method === "GET") {
@@ -139,7 +146,7 @@ async function fixture(
       return json(responsePage(rows, size));
     }
     if (pathname === "/v1/subjects/quality/tables") {
-      return json(responsePage(tables, Number(url.searchParams.get("size")) || 100));
+      return json(responsePage(subjectTables, Number(url.searchParams.get("size")) || 100));
     }
     if (pathname.endsWith("/relation-columns")) {
       const id = pathname.split("/").at(-2);
@@ -423,12 +430,14 @@ test("graph legend hides one edge kind and a column search keeps only edges on t
   await stats(4).waitFor();
 
   await node("customers").locator(".table-node-header").click();
-  await canvas.getByRole("button", { name: /^customers ×$/ }).waitFor();
+  await canvas.getByRole("button", { name: /^reference\.customers ×$/ }).waitFor();
   const confirmed = kind("confirmed", 2);
   await confirmed.press("Enter");
   assert.equal(await confirmed.getAttribute("aria-pressed"), "false");
   assert.equal(await kind("physical", 1).getAttribute("aria-pressed"), "true");
-  await canvas.getByRole("button", { name: /^customers ×$/ }).waitFor({ state: "detached" });
+  await canvas
+    .getByRole("button", { name: /^reference\.customers ×$/ })
+    .waitFor({ state: "detached" });
   await page.waitForFunction(
     () => document.querySelectorAll(".relation-canvas .vue-flow__edge").length === 1,
   );
@@ -479,7 +488,7 @@ for (const mobile of [false, true]) {
     await search.fill("");
     await stats(4).waitFor();
     await order.waitFor();
-    const focus = canvas.getByRole("button", { name: /^orders ×$/ });
+    const focus = canvas.getByRole("button", { name: /^production\.orders ×$/ });
     const column = order.locator(".table-column-row", { hasText: "customer_id" });
     await order.locator(".table-node-header").click();
     await focus.waitFor();
@@ -564,6 +573,99 @@ if (!graphBaseline) {
     await page.getByRole("dialog", { name: locale.relation.recommendTitle }).waitFor();
     assert.deepEqual(recommendationReads, [{ authorized: true }]);
     assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("same-named tables in different schemas stay distinct and link to their exact column", async (t) => {
+  const { page, locale, errors } = await fixture(t, {
+    extraTables: [
+      { id: "orders-staging", name: "orders", schema: "staging", datasource_id: "lake" },
+    ],
+    extraRelations: [
+      {
+        ...existing,
+        id: "staging-customer",
+        fact_table_id: "orders-staging",
+        fact_column: "buyer_id",
+      },
+    ],
+  });
+  await page.goto(new URL("/subjects/quality/relations?relation_view=table", origin).href);
+  const staging = page.getByRole("link", { name: "staging.orders", exact: true });
+  await staging.waitFor();
+  assert.equal(
+    await staging.getAttribute("href"),
+    "/datasources/lake/tables?table=orders-staging&column=buyer_id",
+  );
+  const production = page.getByRole("link", { name: "production.orders", exact: true });
+  assert.equal(
+    await production.getAttribute("href"),
+    "/datasources/factory/tables?table=orders&column=customer_id",
+  );
+  assert.equal(await page.getByRole("link", { name: "orders", exact: true }).count(), 0);
+
+  await page.getByRole("tab", { name: locale.relation.graphView, exact: true }).click();
+  const canvas = page.locator(".relation-canvas");
+  const stats = (n) => canvas.getByText(`${n}/5 ${locale.relation.graphTables}`, { exact: true });
+  await stats(5).waitFor();
+  const header = (id) =>
+    canvas.locator(`.vue-flow__node-table[data-id="${id}"] .table-name`).textContent();
+  assert.equal((await header("orders-staging")).trim(), "staging.orders");
+  assert.equal((await header("orders")).trim(), "production.orders");
+
+  await page.getByPlaceholder(locale.relation.searchTables, { exact: true }).fill("staging.");
+  await stats(2).waitFor();
+  await page.waitForFunction(
+    () => document.querySelectorAll(".relation-canvas .vue-flow__edge").length === 1,
+  );
+  await canvas.locator(".vue-flow__edge").first().dispatchEvent("click");
+  const fact = page.getByRole("link", { name: "staging.orders", exact: true });
+  await fact.waitFor();
+  assert.equal(
+    await fact.getAttribute("href"),
+    "/datasources/lake/tables?table=orders-staging&column=buyer_id",
+  );
+  assert.equal(
+    await page.getByRole("link", { name: "reference.customers", exact: true }).getAttribute("href"),
+    "/datasources/factory/tables?table=customers&column=id",
+  );
+  await capture(page, "graph-inspector-links-1440");
+  assert.deepEqual(errors, []);
+});
+
+if (!graphBaseline) {
+  test("a failed recommendation load shows an error with retry instead of an empty list", async (t) => {
+    const { page, locale, open, recommendationReads, errors } = await fixture(t, {
+      failRecommendations: true,
+      recommendations: [
+        {
+          fact_table_id: "orders",
+          fact_table_name: "orders",
+          fact_column: "alternate_id",
+          dimension_table_id: "customers",
+          dimension_table_name: "customers",
+          dimension_column: "alternate_key",
+          cardinality: "MANY_TO_ONE",
+          source: "FOREIGN_KEY",
+        },
+      ],
+    });
+    await open();
+    await page.getByRole("button", { name: locale.relation.recommendButton, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: locale.relation.recommendTitle });
+    await dialog.getByRole("heading", { name: locale.relation.recommendationsFailed }).waitFor();
+    assert.equal(await dialog.getByText(locale.relation.emptyRecommendations).count(), 0);
+    await capture(page, "recommendations-failed-1440");
+    await dialog.getByRole("button", { name: locale.relation.editor.retry, exact: true }).click();
+    await dialog.getByText("alternate_id", { exact: true }).waitFor();
+    await dialog.getByText("production.orders", { exact: true }).waitFor();
+    await dialog.getByText("reference.customers", { exact: true }).waitFor();
+    assert.equal(
+      await dialog.getByRole("heading", { name: locale.relation.recommendationsFailed }).count(),
+      0,
+    );
+    assert.equal(recommendationReads.length, 2);
     assert.deepEqual(errors, []);
   });
 }

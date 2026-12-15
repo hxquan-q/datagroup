@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Plus, RefreshCw, WandSparkles } from "@lucide/vue";
+import { LoaderCircle, Plus, RefreshCw, WandSparkles } from "@lucide/vue";
 import { getSubjectTables } from "~/api/subject";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
 import { canManageSubject } from "~/api/permission";
@@ -27,6 +27,8 @@ import { maxCatalogPage, readCatalogPagination } from "~/utils/catalog-query";
 import TableRelationEditor from "./TableRelationEditor.vue";
 import { REL_CARDINALITIES } from "./relation-editor-state";
 import { tableRelationLabel } from "./conceptGraphLogic";
+import { relationColumnRoute } from "./relationTableRoute";
+import { qualifiedTableNameById } from "~/utils/table-name";
 
 const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
@@ -117,6 +119,7 @@ const recommendVisible = ref(false);
 const recommending = ref(false);
 const confirmingKey = ref("");
 const recommendations = ref<TableRelationRecommendationVO[]>([]);
+const recommendationsFailed = ref(false);
 const selectedRecommendations = ref<TableRelationRecommendationVO[]>([]);
 let recommendationRead: AbortController | undefined;
 let recommendationScopeActive = true;
@@ -169,11 +172,12 @@ function openEdit(row: TableRelationVO) {
   dialogVisible.value = true;
 }
 
-function openTable(id: string) {
-  return {
-    path: "/datasources/" + encodeURIComponent(props.datasourceId) + "/tables",
-    query: { table: id },
-  };
+function tableLabel(id: string, name?: string) {
+  return qualifiedTableNameById(id, tables.value, name);
+}
+
+function openColumn(tableId: string, column: string) {
+  return relationColumnRoute(tables.value, props.datasourceId, tableId, column);
 }
 
 function recommendationKey(item: TableRelationRecommendationVO) {
@@ -205,10 +209,13 @@ async function loadRecommendations() {
     const rows = await listTableRelationRecommendations(props.subjectId, 50, read.signal);
     if (recommendationRead === read && shouldLoadRecommendations.value) {
       recommendations.value = rows;
+      recommendationsFailed.value = false;
     }
   } catch (error) {
     if (recommendationRead === read && shouldLoadRecommendations.value) {
-      notifyError(error, t("common.loadFailed"));
+      recommendationsFailed.value = true;
+      // The open dialog shows the failure in place of its list.
+      if (!recommendVisible.value) notifyError(error, t("common.loadFailed"));
     }
   } finally {
     if (recommendationRead === read) {
@@ -239,6 +246,7 @@ watch(editable, (allowed) => {
   recommendVisible.value = false;
   selectedRecommendations.value = [];
   recommendations.value = [];
+  recommendationsFailed.value = false;
 });
 onScopeDispose(() => {
   recommendationScopeActive = false;
@@ -334,7 +342,7 @@ async function remove(row: TableRelationVO) {
       <div v-if="linkedRelation" class="relation-deep-link" role="status">
         <strong>{{ t("ontology.physicalRelation") }}</strong>
         <p class="mt-1 break-all font-mono text-xs text-muted-foreground">
-          {{ tableRelationLabel(linkedRelation) }}
+          {{ tableRelationLabel(linkedRelation, tables) }}
         </p>
       </div>
 
@@ -375,6 +383,7 @@ async function remove(row: TableRelationVO) {
         <TableRelationGraph
           v-else
           :subject-id="subjectId"
+          :datasource-id="datasourceId"
           :tables="tables"
           :relations="graphRelations"
           :recommendations="recommendations"
@@ -425,17 +434,17 @@ async function remove(row: TableRelationVO) {
               <div class="min-w-0">
                 <span>{{ t("relation.factTable") }}</span>
                 <ListIdentityCell
-                  :label="row.fact_table_name || row.fact_table_id"
+                  :label="tableLabel(row.fact_table_id, row.fact_table_name)"
                   :identifier="row.fact_column"
-                  :to="openTable(row.fact_table_id)"
+                  :to="openColumn(row.fact_table_id, row.fact_column)"
                 />
               </div>
               <div class="min-w-0">
                 <span>{{ t("relation.dimensionTable") }}</span>
                 <ListIdentityCell
-                  :label="row.dimension_table_name || row.dimension_table_id"
+                  :label="tableLabel(row.dimension_table_id, row.dimension_table_name)"
                   :identifier="row.dimension_column"
-                  :to="openTable(row.dimension_table_id)"
+                  :to="openColumn(row.dimension_table_id, row.dimension_column)"
                 />
               </div>
             </div>
@@ -462,18 +471,18 @@ async function remove(row: TableRelationVO) {
           <el-table-column :label="t('relation.factTable')" min-width="200">
             <template #default="{ row }">
               <ListIdentityCell
-                :label="row.fact_table_name || row.fact_table_id"
+                :label="tableLabel(row.fact_table_id, row.fact_table_name)"
                 :identifier="row.fact_column"
-                :to="openTable(row.fact_table_id)"
+                :to="openColumn(row.fact_table_id, row.fact_column)"
               />
             </template>
           </el-table-column>
           <el-table-column :label="t('relation.dimensionTable')" min-width="180">
             <template #default="{ row }">
               <ListIdentityCell
-                :label="row.dimension_table_name || row.dimension_table_id"
+                :label="tableLabel(row.dimension_table_id, row.dimension_table_name)"
                 :identifier="row.dimension_column"
-                :to="openTable(row.dimension_table_id)"
+                :to="openColumn(row.dimension_table_id, row.dimension_column)"
               />
             </template>
           </el-table-column>
@@ -540,7 +549,30 @@ async function remove(row: TableRelationVO) {
             {{ t("relation.batchConfirm", { count: selectedRecommendations.length }) }}
           </el-button>
         </div>
+        <CollectionFeedback
+          v-if="recommendationsFailed"
+          kind="error"
+          :title="t('relation.recommendationsFailed')"
+          :description="t('relation.editor.listRetry')"
+        >
+          <Button
+            type="button"
+            variant="outline"
+            :disabled="recommending"
+            @click="loadRecommendations()"
+          >
+            <LoaderCircle
+              v-if="recommending"
+              :size="16"
+              :stroke-width="1.75"
+              class="motion-safe:animate-spin"
+              aria-hidden="true"
+            />
+            {{ t("relation.editor.retry") }}
+          </Button>
+        </CollectionFeedback>
         <el-table
+          v-else
           v-loading="recommending"
           :data="recommendations"
           max-height="520"
@@ -550,7 +582,9 @@ async function remove(row: TableRelationVO) {
           <el-table-column v-if="editable" type="selection" width="42" />
           <el-table-column :label="t('relation.factTable')" min-width="190">
             <template #default="{ row }">
-              <div class="font-medium">{{ row.fact_table_name || row.fact_table_id }}</div>
+              <div class="font-medium">
+                {{ tableLabel(row.fact_table_id, row.fact_table_name) }}
+              </div>
               <div class="font-mono text-xs text-[var(--ep-text-color-secondary)]">
                 {{ row.fact_column }}
               </div>
@@ -559,7 +593,7 @@ async function remove(row: TableRelationVO) {
           <el-table-column :label="t('relation.dimensionTable')" min-width="170">
             <template #default="{ row }">
               <div class="font-medium">
-                {{ row.dimension_table_name || row.dimension_table_id }}
+                {{ tableLabel(row.dimension_table_id, row.dimension_table_name) }}
               </div>
               <div class="font-mono text-xs text-[var(--ep-text-color-secondary)]">
                 {{ row.dimension_column }}

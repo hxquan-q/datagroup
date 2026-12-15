@@ -1338,6 +1338,7 @@ export default {
       "{count} relations were not confirmed; check duplicates or invalid columns",
     emptyRecommendations:
       "No recommendations yet; enrich column aliases, descriptions, or dictionary values first",
+    recommendationsFailed: "Couldn’t load recommendations",
     evidenceLabels: {
       COLUMN_NAME_MATCH: "Column names match",
       COLUMN_ALIAS_MATCH: "Column aliases match",

@@ -6,6 +6,7 @@ import { Background, BaseEdge, Controls, MiniMap, VueFlow } from "@xyflow/vue";
 import "@xyflow/vue/dist/style.css";
 import type { TableRelationRecommendationVO, TableRelationVO } from "~/api/table-relation";
 import RelationTableNode from "./RelationTableNode.vue";
+import { relationColumnRoute } from "./relationTableRoute";
 import { routedEdgePath } from "./relationGraphLayout";
 import {
   EDGE_KIND_COLORS,
@@ -15,7 +16,7 @@ import {
   type TableNodeData,
 } from "./useRelationGraph";
 
-const props = defineProps<RelationGraphProps & { editable: boolean }>();
+const props = defineProps<RelationGraphProps & { editable: boolean; datasourceId: string }>();
 const emit = defineEmits<{
   confirm: [item: TableRelationRecommendationVO];
   edit: [relation: TableRelationVO];
@@ -67,6 +68,9 @@ const {
 
 function nodeData(data: unknown) {
   return data as TableNodeData;
+}
+function openColumn(tableId: string, column: string) {
+  return relationColumnRoute(props.tables, props.datasourceId, tableId, column);
 }
 function evidenceLabel(code: string) {
   return t(`relation.evidenceLabels.${code}`);
@@ -247,15 +251,23 @@ function confirmBatch() {
               <div class="text-xs text-[var(--ep-text-color-secondary)]">
                 {{ t("relation.factTable") }}
               </div>
-              <div class="mt-1 font-medium">{{ selectedEdge.factTableName }}</div>
-              <code class="text-xs">{{ selectedEdge.factColumn }}</code>
+              <ListIdentityCell
+                class="mt-1"
+                :label="selectedEdge.factTableName"
+                :identifier="selectedEdge.factColumn"
+                :to="openColumn(selectedEdge.factTableId, selectedEdge.factColumn)"
+              />
             </div>
             <div class="rounded-lg bg-[var(--ep-fill-color-light)] p-3">
               <div class="text-xs text-[var(--ep-text-color-secondary)]">
                 {{ t("relation.dimensionTable") }}
               </div>
-              <div class="mt-1 font-medium">{{ selectedEdge.dimensionTableName }}</div>
-              <code class="text-xs">{{ selectedEdge.dimensionColumn }}</code>
+              <ListIdentityCell
+                class="mt-1"
+                :label="selectedEdge.dimensionTableName"
+                :identifier="selectedEdge.dimensionColumn"
+                :to="openColumn(selectedEdge.dimensionTableId, selectedEdge.dimensionColumn)"
+              />
             </div>
             <div>
               <div class="text-xs text-[var(--ep-text-color-secondary)]">

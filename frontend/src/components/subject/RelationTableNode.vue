@@ -2,6 +2,7 @@
 import { Handle, Position } from "@xyflow/vue";
 import { useI18n } from "vue-i18n";
 import type { RelationColumnVO } from "~/api/table-relation";
+import { qualifiedTableName } from "~/utils/table-name";
 import type { TableNodeData } from "./useRelationGraph";
 import { portId, tablePortId } from "./relationGraphLayout";
 
@@ -29,7 +30,9 @@ const { t } = useI18n();
         :position="data.expanded ? Position.Right : Position.Bottom"
         class="table-handle"
       />
-      <span class="table-name" :title="data.table.name">{{ data.table.name }}</span>
+      <span class="table-name" :title="qualifiedTableName(data.table)">{{
+        qualifiedTableName(data.table)
+      }}</span>
       <span
         class="field-count"
         :aria-label="t('relation.joinColumnCount', { count: data.columns.length })"

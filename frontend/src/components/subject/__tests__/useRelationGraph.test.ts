@@ -112,3 +112,39 @@ it("retains VueFlow model positions when highlighting replaces the nodes", async
   expect(orders?.position).toBe(moved);
   expect(orders?.class).toBe("relation-node relation-node-focused");
 });
+
+it("names same-named tables by schema and lets the search match the schema", async () => {
+  const scope = effectScope();
+  scopes.push(scope);
+  const graph = scope.run(() =>
+    useRelationGraph({
+      subjectId: "subject",
+      tables: [
+        { id: "live", name: "orders", schema: "sales", datasource_id: "source" },
+        { id: "staged", name: "orders", schema: "staging", datasource_id: "source" },
+        { id: "customers", name: "customers", schema: "sales", datasource_id: "source" },
+      ],
+      relations: ["live", "staged"].map((id) => ({
+        id,
+        name: id,
+        subject_id: "subject",
+        fact_table_id: id,
+        fact_table_name: "orders",
+        fact_column: "customer_id",
+        dimension_table_id: "customers",
+        dimension_column: "id",
+        cardinality: "MANY_TO_ONE",
+      })),
+      recommendations: [],
+    }),
+  )!;
+  await nextTick();
+
+  graph.searchQuery.value = "staging.";
+  await nextTick();
+  expect(graph.visibleTables.value.map((table) => table.id)).toEqual(["staged", "customers"]);
+  graph.onEdgeClick({ edge: graph.flowEdges.value[0] });
+  expect(graph.selectedEdge.value?.factTableName).toBe("staging.orders");
+  expect(graph.selectedEdge.value?.dimensionTableName).toBe("sales.customers");
+  expect(graph.tableName("live")).toBe("sales.orders");
+});

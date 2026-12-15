@@ -3,6 +3,7 @@ import { useI18n } from "vue-i18n";
 import type { Node, Edge } from "@xyflow/vue";
 import type { TableInfoVO } from "~/api/subject";
 import type { TableRelationRecommendationVO, TableRelationVO } from "~/api/table-relation";
+import { qualifiedTableName, qualifiedTableNameById } from "~/utils/table-name";
 import { oneHopFocus } from "./relationGraphFocus";
 import { nodeWidth, portId, useRelationGraphLayout, type RoutePass } from "./relationGraphLayout";
 import { useRelationColumnMetadata } from "./useRelationColumnMetadata";
@@ -90,8 +91,9 @@ export function useRelationGraph(props: RelationGraphProps) {
   }) {
     return `${x.factTableId}|${x.factColumn}|${x.dimensionTableId}|${x.dimensionColumn}`;
   }
-  function tableName(id: string) {
-    return props.tables.find((table) => table.id === id)?.name || id.slice(0, 8);
+  /** Schema-qualified name of a table; `fallback`, then the id, when the table is not loaded. */
+  function tableName(id: string, fallback?: string) {
+    return qualifiedTableNameById(id, props.tables, fallback);
   }
   const relationEdges = computed<GraphEdge[]>(() => {
     const rows: GraphEdge[] = props.relations.map((item) => ({
@@ -103,10 +105,10 @@ export function useRelationGraph(props: RelationGraphProps) {
       }),
       kind: "confirmed",
       factTableId: item.fact_table_id,
-      factTableName: item.fact_table_name || tableName(item.fact_table_id),
+      factTableName: tableName(item.fact_table_id, item.fact_table_name),
       factColumn: item.fact_column,
       dimensionTableId: item.dimension_table_id,
-      dimensionTableName: item.dimension_table_name || tableName(item.dimension_table_id),
+      dimensionTableName: tableName(item.dimension_table_id, item.dimension_table_name),
       dimensionColumn: item.dimension_column,
       cardinality: item.cardinality || "MANY_TO_ONE",
     }));
@@ -123,10 +125,10 @@ export function useRelationGraph(props: RelationGraphProps) {
         key,
         kind: item.source === "FOREIGN_KEY" ? "physical" : "inferred",
         factTableId: item.fact_table_id,
-        factTableName: item.fact_table_name || tableName(item.fact_table_id),
+        factTableName: tableName(item.fact_table_id, item.fact_table_name),
         factColumn: item.fact_column,
         dimensionTableId: item.dimension_table_id,
-        dimensionTableName: item.dimension_table_name || tableName(item.dimension_table_id),
+        dimensionTableName: tableName(item.dimension_table_id, item.dimension_table_name),
         dimensionColumn: item.dimension_column,
         cardinality: item.cardinality || "MANY_TO_ONE",
         confidence: item.confidence,
@@ -264,7 +266,7 @@ export function useRelationGraph(props: RelationGraphProps) {
     const table = props.tables.find((item) => item.id === tableId);
     return Boolean(
       table &&
-      (table.name.toLowerCase().includes(query) ||
+      (qualifiedTableName(table).toLowerCase().includes(query) ||
         (table.description || "").toLowerCase().includes(query)),
     );
   }
@@ -281,7 +283,7 @@ export function useRelationGraph(props: RelationGraphProps) {
     if (!table) return false;
     const columns = relationColumns.value.get(tableId) || [];
     return (
-      table.name.toLowerCase().includes(query) ||
+      qualifiedTableName(table).toLowerCase().includes(query) ||
       (table.description || "").toLowerCase().includes(query) ||
       columns.some((column) => column.toLowerCase().includes(query))
     );
