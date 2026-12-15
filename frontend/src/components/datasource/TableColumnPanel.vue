@@ -79,7 +79,7 @@ function toggleDescription(column: TableColumnVO, open: boolean) {
   if (open) {
     if (descriptionField.value === key) return;
     void router.push({
-      query: { ...route.query, fieldDescription: key },
+      query: { ...route.query, column: undefined, fieldDescription: key },
       hash: route.hash,
       state: { [descriptionReturnKey]: route.fullPath },
     });
@@ -237,6 +237,7 @@ let revealedLink = "";
 watch(
   linkedColumn,
   async (column) => {
+    if (!linkField.value) revealedLink = "";
     const link = column ? JSON.stringify([props.table.id, column.name]) : "";
     if (!column || link === revealedLink) return;
     revealedLink = link;

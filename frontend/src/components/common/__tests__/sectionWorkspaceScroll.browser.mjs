@@ -1159,9 +1159,14 @@ test("concept mappings name the schema, link to the table and field, and keep un
       ? r.fulfill({ status: 503, json: {} })
       : r.fulfill({ json: [{ name: "plant_id", primary_key: true }] }),
   );
-  await page.route("**/tables/dropped-table/relation-columns", (r) =>
-    r.fulfill({ json: [{ name: "id", primary_key: true }] }),
-  );
+  let droppedColumnReads = 0;
+  await page.route("**/tables/dropped-table/relation-columns", (r) => {
+    droppedColumnReads += 1;
+    return r.fulfill({
+      status: 400,
+      json: { code: "SM003", message: "Table dropped-table does not belong to subject quality" },
+    });
+  });
   await open("/subjects/quality/concepts");
   const detail = page.locator('[data-master-detail-body="detail"]');
   const catalog = page.locator('[data-master-detail-body="list"]');
@@ -1201,7 +1206,17 @@ test("concept mappings name the schema, link to the table and field, and keep un
   await detail.getByRole("button", { name: en.common.edit, exact: true }).first().click();
   await dialog.getByText(en.ontology.unlistedTable, { exact: true }).first().waitFor();
   assert.equal(await dialog.getByText("dropped-table").count(), 0);
+  await dialog.getByLabel(en.common.name, { exact: true }).fill("Ghost record");
+  await dialog.getByRole("button", { name: en.common.save, exact: true }).click();
+  await dialog.getByText(en.ontology.tableUnavailable, { exact: true }).waitFor();
+  assert.equal(await dialog.getByText(en.ontology.columnsLoadFailed).count(), 0);
+  assert.equal(await page.locator("[data-sonner-toast]").count(), 0);
+  assert.equal(droppedColumnReads, 0);
   await dialog.getByRole("button", { name: en.common.cancel, exact: true }).last().click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: en.common.discard, exact: true })
+    .click();
   await dialog.waitFor({ state: "hidden" });
 
   await catalog.getByRole("button", { name: /Plant/ }).click();
@@ -1210,12 +1225,57 @@ test("concept mappings name the schema, link to the table and field, and keep un
   const failure = dialog.getByRole("alert").filter({ hasText: en.ontology.columnsLoadFailed });
   await failure.waitFor();
   assert.ok(await dialog.getByRole("button", { name: en.common.save, exact: true }).isDisabled());
+  assert.equal(await page.locator("[data-sonner-toast], .ep-message").count(), 0);
   await capture("concept-columns-failed");
   plantColumnsFail = false;
   await failure.getByRole("button", { name: en.ontology.retry, exact: true }).click();
   await failure.waitFor({ state: "detached" });
   await dialog.getByLabel(en.ontology.primaryKey, { exact: true }).click();
   await page.getByRole("option", { name: "plant_id", exact: true }).waitFor();
+  check();
+});
+
+test("a failed concept relation read keeps the loaded concepts and retries in place", async (t) => {
+  const { page, open, check, capture } = await fixture(t, { width: 1366, height: 768 });
+  const plant = {
+    id: "plant",
+    name: "Plant",
+    code: "plant",
+    table_id: "plants",
+    definition: "Plant records.",
+    synonyms: [],
+    primary_key_column: "plant_id",
+  };
+  await page.route("**/v1/subjects/quality/concepts?**", (r) =>
+    r.fulfill({ json: paged([plant]) }),
+  );
+  await page.route("**/v1/subjects/quality/tables?**", (r) =>
+    r.fulfill({ json: paged(sameNamedTables) }),
+  );
+  await page.route("**/v1/subjects/quality/relations?**", (r) => r.fulfill({ json: paged() }));
+  let relationsFail = true;
+  await page.route("**/v1/subjects/quality/concept-relations?**", (r) =>
+    relationsFail ? r.fulfill({ status: 503, json: {} }) : r.fulfill({ json: paged() }),
+  );
+  await page.route("**/tables/plants/relation-columns", (r) =>
+    r.fulfill({ json: [{ name: "plant_id", primary_key: true }] }),
+  );
+  await open("/subjects/quality/concepts");
+  const detail = page.locator('[data-master-detail-body="detail"]');
+  const notice = page.getByRole("alert").filter({ hasText: en.ontology.loadFailedHint });
+  await notice.waitFor();
+  await detail.getByRole("heading", { level: 3, name: "Plant", exact: true }).waitFor();
+  await detail.getByRole("link", { name: "sales.plants", exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("heading", { name: en.ontology.loadFailed, exact: true }).count(),
+    0,
+  );
+  assert.equal(await page.locator("[data-sonner-toast], .ep-message").count(), 0);
+  await capture("concepts-partial-load-failed");
+  relationsFail = false;
+  await notice.getByRole("button", { name: en.ontology.retry, exact: true }).click();
+  await notice.waitFor({ state: "detached" });
+  await detail.getByRole("heading", { level: 3, name: "Plant", exact: true }).waitFor();
   check();
 });
 
@@ -1244,9 +1304,11 @@ test("term relations name the schema and link to the table and field; failed fie
     ],
   };
   await page.route("**/v1/subjects/quality/terms?**", (r) => r.fulfill({ json: paged([term]) }));
-  await page.route("**/v1/subjects/quality/tables?**", (r) =>
-    r.fulfill({ json: paged(sameNamedTables.slice(0, 2)) }),
-  );
+  await page.route("**/v1/subjects/quality/tables?**", (r) => {
+    const keyword = new URL(r.request().url()).searchParams.get("keyword") ?? "";
+    const tables = sameNamedTables.slice(0, 2).filter(({ schema }) => schema.includes(keyword));
+    return r.fulfill({ json: paged(tables) });
+  });
   let columnsFail = true;
   await page.route("**/v1/data-sources/factory/tables/*/columns?**", (r) => {
     const sales = r.request().url().includes("/sales-orders/");
@@ -1281,6 +1343,10 @@ test("term relations name the schema and link to the table and field; failed fie
   await failure.waitFor();
   assert.equal(await dialog.getByText(en.subject.noFieldsInTable, { exact: true }).count(), 0);
   await capture("term-fields-failed");
+  const search = dialog.getByPlaceholder(en.subject.searchTable, { exact: true });
+  await search.fill("archive");
+  await search.press("Enter");
+  await dialog.getByRole("row").filter({ hasText: "sales" }).waitFor({ state: "detached" });
   columnsFail = false;
   await failure.getByRole("button", { name: en.subject.retryFields, exact: true }).click();
   await dialog.locator(".ep-checkbox").filter({ hasText: "order_id" }).waitFor();

@@ -143,6 +143,29 @@ test("a column link reveals its field through a search that hides it", async (t)
     .getByRole("button", { name: target, exact: true })
     .waitFor();
   assert.equal(await search.inputValue(), "");
+  assert.equal(await search.evaluate((input) => document.activeElement === input), true);
+});
+
+test("opening a field description from a column link drops the link and survives a reload", async (t) => {
+  const { page, panel, errors } = await open(t, false, `table=${tableId}&column=${target}`);
+  await panel.locator("tr.column-link-target").waitFor();
+  await panel
+    .getByRole("textbox", { name: en.column.searchPlaceholder, exact: true })
+    .fill("stock_1");
+  await panel
+    .getByRole("button", {
+      name: en.column.viewDescriptionFor.replace("{name}", "stock_1"),
+      exact: true,
+    })
+    .press("Enter");
+  const reader = page.getByRole("dialog", { name: en.column.viewDescription, exact: true });
+  await reader.getByText(`${tableName} / stock_1`, { exact: true }).waitFor();
+  const address = new URL(page.url());
+  assert.equal(address.searchParams.has("column"), false);
+  assert.equal(address.searchParams.get("fieldDescription"), "stock-1");
+  await page.reload();
+  await reader.getByText(`${tableName} / stock_1`, { exact: true }).waitFor();
+  assert.deepEqual(errors, []);
 });
 
 test("a missing column shows a notice that clears the link and keeps the table", async (t) => {

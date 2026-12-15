@@ -107,19 +107,24 @@ const drawer = ref<{
   candidateJoin?: ConceptRelationInput;
 }>();
 const active = computed(() => concepts.value.find(({ id }) => id === selected.value));
+const activeTable = computed(() =>
+  tables.value.find((table) => table.id === active.value?.table_id),
+);
+/**
+ * Flags mapped columns missing from the active table. Unloaded or failed, it flags none;
+ * the editor drawer reports the failure.
+ */
 const columnsQuery = useQuery({
-  queryKey: () => relationColumnKeys.table(props.subjectId, active.value?.table_id ?? ""),
+  queryKey: () => relationColumnKeys.table(props.subjectId, activeTable.value?.id ?? ""),
   queryFn: ({ queryKey: [, subjectId, tableId], signal }) =>
     listRelationColumns(subjectId, tableId, signal),
-  enabled: () => view.value === "detail" && Boolean(active.value?.table_id),
+  enabled: () => view.value === "detail" && Boolean(activeTable.value),
+  meta: { inlineError: true },
 });
 function missingColumn(column: string) {
   const current = columnsQuery.data.value;
   return current !== undefined && !current.some(({ name }) => name === column);
 }
-const activeTable = computed(() =>
-  tables.value.find((table) => table.id === active.value?.table_id),
-);
 /** Opens the mapped table, and `column` in it, on its data source page. */
 function tableLink(column?: string) {
   const table = activeTable.value;
@@ -337,7 +342,7 @@ async function remove(kind: "concept" | "relation", id: string) {
 
     <div class="ontology-body">
       <CollectionFeedback
-        v-if="failed"
+        v-if="failed && !concepts.length"
         kind="error"
         announce
         :title="t('ontology.loadFailed')"
@@ -357,6 +362,12 @@ async function remove(kind: "concept" | "relation", id: string) {
       </Empty>
 
       <template v-else>
+        <div v-if="failed" role="alert" class="flex shrink-0 flex-wrap items-center gap-2 text-sm">
+          {{ t("ontology.loadFailedHint") }}
+          <Button type="button" size="sm" variant="outline" :disabled="loading" @click="refresh()">
+            {{ t("ontology.retry") }}
+          </Button>
+        </div>
         <div class="concept-view-bar flex shrink-0 flex-wrap items-center justify-between gap-2">
           <SegmentedTabs
             v-model="view"

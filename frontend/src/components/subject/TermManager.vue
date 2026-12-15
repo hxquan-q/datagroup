@@ -505,15 +505,12 @@ const handleOpenAddRelationDialog = async (term: TermVO) => {
 };
 
 const loadColumnsForTable = async (tableId: string) => {
-  if (tableColumnsData.value.has(tableId)) return;
-
-  const table = availableTables.value.find((t) => t.id === tableId);
-  if (!table || !table.datasource_id) return;
+  const datasourceId = props.datasourceId;
+  if (tableColumnsData.value.has(tableId) || !datasourceId) return;
 
   try {
     loadingTableColumns.value.add(tableId);
     failedTableColumns.value.delete(tableId);
-    const datasourceId = table.datasource_id;
     const columns = await allPages((page) => listTableColumns(datasourceId, tableId, page, 100));
     tableColumnsData.value.set(tableId, columns);
   } catch {

@@ -89,7 +89,8 @@ const columnsQuery = useQuery({
   queryKey: () => relationColumnKeys.table(props.subjectId, concept.value.table_id),
   queryFn: ({ queryKey: [, subjectId, tableId], signal }) =>
     listRelationColumns(subjectId, tableId, signal),
-  enabled: () => props.mode === "concept" && Boolean(concept.value.table_id),
+  enabled: () =>
+    props.mode === "concept" && props.tables.some(({ id }) => id === concept.value.table_id),
   meta: { inlineError: true },
 });
 const columns = computed(() => columnsQuery.data.value ?? []);
