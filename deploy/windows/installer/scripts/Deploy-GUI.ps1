@@ -298,8 +298,15 @@ function Update-FormMode {
     }
 
     if ($script:IsUpdateMode) {
+        $completed = [bool](Get-PropertyValue $state 'completed' $true)
+        if ($completed) {
+            $UpdateNote.Text = '检测到已有部署：保留数据库与登录凭据，仅更新程序和配置。'
+            $DeployButton.Text = '更新部署'
+        } else {
+            $UpdateNote.Text = '检测到未完成的部署：将沿用已生成的凭据继续完成。'
+            $DeployButton.Text = '继续部署'
+        }
         $UpdateNote.Visible = $true
-        $DeployButton.Text = '更新部署'
     } else {
         $UpdateNote.Visible = $false
         $DeployButton.Text = '一键部署'
@@ -312,7 +319,6 @@ function Update-FormMode {
         $PasswordBox.Enabled = $false
         $ShowPasswordCheck.Enabled = $false
         $RegenerateButton.Enabled = $false
-        $InstallDirBox.Enabled = $false
         $DbPortBox.Enabled = $false
     }
     if ($script:Deploying) {
@@ -324,7 +330,7 @@ function Update-FormMode {
 function Read-DeployOptionsFromForm {
     $installDir = $InstallDirBox.Text.Trim()
     if (-not (Test-ValidInstallPath $installDir)) {
-        throw '安装目录需要是英文路径（例如 C:\XIAOAI），长度在 90 个字符以内'
+        throw '安装目录需要是英文路径（例如 C:\XIAOAI），不含空格，长度在 90 个字符以内'
     }
     $publicHost = $PublicHostBox.Text.Trim().ToLowerInvariant()
     if (-not (Test-ValidPublicHost $publicHost)) {
@@ -438,15 +444,25 @@ function Show-ResultDialog {
     $passLabel.Location = New-Object System.Drawing.Point(28, 176)
     $passLabel.Size = New-Object System.Drawing.Size(100, 24)
     $dlg.Controls.Add($passLabel)
+    $preserved = [bool](Get-PropertyValue $Result 'PreservedCredentials' $false)
+    $displayPassword = [string]$Result.AdminPassword
+    if ($preserved) {
+        $displayPassword = '沿用已有密码（若曾在控制台修改，请使用新密码）'
+    }
+
     $passText = New-Object System.Windows.Forms.TextBox
-    $passText.Text = [string]$Result.AdminPassword
+    $passText.Text = $displayPassword
     $passText.ReadOnly = $true
     $passText.Location = New-Object System.Drawing.Point(140, 172)
     $passText.Size = New-Object System.Drawing.Size(320, 26)
     $dlg.Controls.Add($passText)
 
     $note = New-Object System.Windows.Forms.Label
-    $note.Text = "登录信息保存在 $($Result.InstallDir)\config\deployment.json（仅管理员可读）。再次运行部署包可更新版本或公网地址。"
+    if ($preserved) {
+        $note.Text = "更新保留了原有数据库和管理员账号；如已在控制台改过密码，请使用新密码。登录记录保存在 $($Result.InstallDir)\config\deployment.json（仅管理员可读）。"
+    } else {
+        $note.Text = "登录信息保存在 $($Result.InstallDir)\config\deployment.json（仅管理员可读）。再次运行部署包可更新版本或公网地址。"
+    }
     $note.ForeColor = $colorWarn
     $note.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 8.5)
     $note.AutoSize = $false
@@ -488,7 +504,7 @@ function Show-ResultDialog {
     $dlg.Controls.Add($closeButton)
 
     $script:ResultDialogUrl = [string]$Result.Url
-    $script:ResultDialogLoginText = "XIAOAI 访问地址：$($Result.Url)`r`n管理员账号：$($Result.AdminUser)`r`n管理员密码：$($Result.AdminPassword)"
+    $script:ResultDialogLoginText = "XIAOAI 访问地址：$($Result.Url)`r`n管理员账号：$($Result.AdminUser)`r`n管理员密码：$displayPassword"
 
     $openHandler = {
         try { Start-Process $script:ResultDialogUrl } catch {

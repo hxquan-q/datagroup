@@ -138,7 +138,7 @@ function Test-ValidInstallPath {
     if ($v -notmatch '^[A-Za-z]:\\') { return $false }
     if ($v -match '^[A-Za-z]:\\?$') { return $false }
     if ($v -match '(^|\\)\.\.(\\|$)') { return $false }
-    if ($v -notmatch '^[A-Za-z]:\\[A-Za-z0-9_.\-\\ ]+$') { return $false }
+    if ($v -notmatch '^[A-Za-z]:\\[A-Za-z0-9_.\-\\]+$') { return $false }
     try {
         $full = [System.IO.Path]::GetFullPath($v).TrimEnd('\')
     } catch {

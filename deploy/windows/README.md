@@ -32,7 +32,7 @@ xiaoai-windows-server-<version>/
 
 ## 安装后的目录
 
-默认安装到 `C:\XIAOAI`（可在视觉界面的“高级选项”修改安装目录、PostgreSQL 端口和 Java 内存）：
+默认安装到 `C:\XIAOAI`（可在视觉界面的“高级选项”修改安装目录、PostgreSQL 端口和 Java 内存；安装目录使用英文路径且不含空格）：
 
 ```
 C:\XIAOAI\
@@ -61,9 +61,9 @@ C:\XIAOAI\
 5. 以 `NetworkService` 身份注册并启动 PostgreSQL 服务 `XIAOAIPostgresql`，仅监听 `127.0.0.1`，初始化 `dati` 数据库。
 6. 写入 `config\application-prod.yaml`，由 Spring Boot 工作目录外部配置覆盖打包默认值；NSSM 注册 `XIAOAI` 应用服务，指定 `--spring.profiles.active=prod --server.port=<端口>`，运行身份为 `NetworkService`。
 7. 添加或刷新 Windows 防火墙入站规则 `XIAOAI HTTP (<端口>)`。
-8. 等待 `/actuator/health` 返回 `UP`，再调用 `/v1/auth/login` 验证管理员凭据，最后在完成窗口展示访问地址、账号与密码。
+8. 等待 `/actuator/health` 返回 `UP`，首次部署调用 `/v1/auth/login` 验证管理员凭据；已完成部署的更新保留原账号并跳过登录验证。最后在完成窗口展示访问地址、账号与密码。
 
-部署流程按组件幂等：中途失败后重试会沿用已生成的凭据与已初始化数据；更新版本或修改公网地址/端口时停止应用、更新配置并重启，数据库数据保持不变。
+部署流程按组件幂等：中途失败后重试会沿用已生成的凭据与已初始化数据；更新版本或修改公网地址/端口时停止应用、更新配置并重启，数据库数据保持不变。更新完成后才写入新的部署状态，失败时保留原有状态记录；已完成部署的更新跳过初始管理员登录验证，已在控制台修改过的管理员密码继续生效。首次部署中途失败时状态标记为未完成，界面提示继续部署并允许更换安装目录。
 
 ## 构建部署包
 

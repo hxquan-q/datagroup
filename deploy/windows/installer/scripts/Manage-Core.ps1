@@ -52,7 +52,7 @@ function Get-XiaoaiStatus {
 }
 
 function Start-XiaoaiServices {
-    param([Parameter(Mandatory = $true)][string]$InstallDir)
+    param([Parameter(Mandatory = $true)][string]$InstallDir, [scriptblock]$OnPulse = $null)
     if (-not (Test-IsAdministrator)) { throw '请以管理员身份运行服务管理' }
     $root = Get-ManagedInstallRoot -InstallDir $InstallDir
     $state = Read-DeployState -InstallDir $root
@@ -63,25 +63,25 @@ function Start-XiaoaiServices {
     }
     if ($pgSvc.Status.ToString() -ne 'Running') {
         Start-Service -Name $script:ManagePgService -ErrorAction Stop
-        if (-not (Wait-ServiceStatus -Name $script:ManagePgService -Target 'Running' -TimeoutSeconds 90)) {
+        if (-not (Wait-ServiceStatus -Name $script:ManagePgService -Target 'Running' -TimeoutSeconds 90 -OnPulse $OnPulse)) {
             throw 'PostgreSQL 服务启动超时'
         }
     }
     if ($appSvc.Status.ToString() -ne 'Running') {
         Start-Service -Name $script:ManageAppService -ErrorAction Stop
     }
-    if (-not (Wait-ServiceStatus -Name $script:ManageAppService -Target 'Running' -TimeoutSeconds 30)) {
+    if (-not (Wait-ServiceStatus -Name $script:ManageAppService -Target 'Running' -TimeoutSeconds 30 -OnPulse $OnPulse)) {
         throw 'XIAOAI 服务启动超时'
     }
     $healthUrl = "http://127.0.0.1:$($state.httpPort)/actuator/health"
-    if (-not (Wait-HealthEndpoint -Url $healthUrl -TimeoutSeconds 120)) {
+    if (-not (Wait-HealthEndpoint -Url $healthUrl -TimeoutSeconds 120 -OnPulse $OnPulse)) {
         throw ("XIAOAI 健康检查超时，请查看日志：" + (Get-AppLogTail -InstallDir $root))
     }
     return (Get-XiaoaiStatus -InstallDir $root)
 }
 
 function Stop-XiaoaiServices {
-    param([Parameter(Mandatory = $true)][string]$InstallDir)
+    param([Parameter(Mandatory = $true)][string]$InstallDir, [scriptblock]$OnPulse = $null)
     if (-not (Test-IsAdministrator)) { throw '请以管理员身份运行服务管理' }
     $root = Get-ManagedInstallRoot -InstallDir $InstallDir
     foreach ($item in @(
@@ -98,16 +98,16 @@ function Stop-XiaoaiServices {
         } finally {
             $ErrorActionPreference = $oldPref
         }
-        if (-not (Wait-ServiceStatus -Name $item[0] -Target 'Stopped' -TimeoutSeconds 90)) {
+        if (-not (Wait-ServiceStatus -Name $item[0] -Target 'Stopped' -TimeoutSeconds 90 -OnPulse $OnPulse)) {
             throw ("{0}服务停止超时" -f $item[1])
         }
     }
 }
 
 function Restart-XiaoaiServices {
-    param([Parameter(Mandatory = $true)][string]$InstallDir)
-    Stop-XiaoaiServices -InstallDir $InstallDir
-    return (Start-XiaoaiServices -InstallDir $InstallDir)
+    param([Parameter(Mandatory = $true)][string]$InstallDir, [scriptblock]$OnPulse = $null)
+    Stop-XiaoaiServices -InstallDir $InstallDir -OnPulse $OnPulse
+    return (Start-XiaoaiServices -InstallDir $InstallDir -OnPulse $OnPulse)
 }
 
 function Remove-XiaoaiFirewallRules {

@@ -421,7 +421,7 @@ function Invoke-XiaoaiDeploy {
     $packageRoot = [System.IO.Path]::GetFullPath([string]$Options.PackageRoot).TrimEnd('\')
     $installInput = ([string]$Options.InstallDir).Trim()
     if (-not (Test-ValidInstallPath $installInput)) {
-        throw '安装目录需要使用英文路径，例如 C:\XIAOAI'
+        throw '安装目录需要使用英文路径且不含空格，例如 C:\XIAOAI'
     }
     $installDir = [System.IO.Path]::GetFullPath($installInput).TrimEnd('\')
     $windowsDir = [System.IO.Path]::GetFullPath($env:WINDIR).TrimEnd('\')
@@ -502,6 +502,7 @@ function Invoke-XiaoaiDeploy {
 
     $now = (Get-Date).ToUniversalTime().ToString('o')
     $oldFirewallRule = ''
+    $existingCompleted = $false
     if ($null -ne $existingState) {
         $oldFirewallRule = [string](Get-PropertyValue $existingState 'firewallRule' '')
         $adminUser = [string]$existingState.adminUser
@@ -510,6 +511,7 @@ function Invoke-XiaoaiDeploy {
         $dbPassword = [string]$existingState.dbPassword
         $dbPort = [int]$existingState.dbPort
         $createdAt = [string](Get-PropertyValue $existingState 'createdAt' $now)
+        $existingCompleted = [bool](Get-PropertyValue $existingState 'completed' $true)
         Write-DeployLog -Message "检测到已有部署（版本 $(Get-PropertyValue $existingState 'version' '未知')），保留数据库与登录凭据。" -OnLog $OnLog
     } else {
         $adminUser = ([string]$Options.AdminUser).Trim().ToLowerInvariant()
@@ -552,10 +554,13 @@ function Invoke-XiaoaiDeploy {
         firewallRule = "XIAOAI HTTP ($httpPort)"
         jreVersion = [string]$manifest.jre.version
         postgresVersion = [string]$manifest.postgresql.version
+        completed = $false
         createdAt = $createdAt
         updatedAt = $now
     }
-    Write-JsonFile -Path $statePath -Object $state
+    if ($null -eq $existingState) {
+        Write-JsonFile -Path $statePath -Object $state
+    }
 
     Send-Progress $OnProgress 8 '停止已有服务'
     Stop-DeployService -Name $script:AppServiceName -Description 'XIAOAI 应用' -OnLog $OnLog -OnPulse $OnPulse
@@ -637,12 +642,25 @@ function Invoke-XiaoaiDeploy {
         throw ("XIAOAI 在 240 秒内未通过健康检查，请查看 $installDir\logs\app.log 与 app-error.log。$tailText")
     }
 
-    Send-Progress $OnProgress 97 '验证管理员登录'
-    if (-not (Test-AdminLogin -BaseUrl "http://127.0.0.1:$httpPort" -AdminUser $adminUser -AdminPassword $adminPassword)) {
-        $tailText = Get-AppLogTail -InstallDir $installDir
-        throw ("管理员登录验证未通过，请查看 $installDir\logs\app.log。$tailText")
+    Send-Progress $OnProgress 97 '验证应用状态'
+    if ($existingCompleted) {
+        Write-DeployLog -Message '检测到已完成部署：保留原数据库与账号，跳过初始管理员登录验证。' -OnLog $OnLog
+    } else {
+        $loginOk = $false
+        for ($attempt = 0; $attempt -lt 10; $attempt++) {
+            if (Test-AdminLogin -BaseUrl "http://127.0.0.1:$httpPort" -AdminUser $adminUser -AdminPassword $adminPassword) {
+                $loginOk = $true
+                break
+            }
+            Start-Sleep -Milliseconds 1000
+        }
+        if (-not $loginOk) {
+            $tailText = Get-AppLogTail -InstallDir $installDir
+            throw ("管理员登录验证未通过，请查看 $installDir\logs\app.log。$tailText")
+        }
     }
 
+    $state.completed = $true
     $state.updatedAt = (Get-Date).ToUniversalTime().ToString('o')
     Write-JsonFile -Path $statePath -Object $state
     Send-Progress $OnProgress 100 '部署完成'
@@ -655,5 +673,6 @@ function Invoke-XiaoaiDeploy {
         AdminUser = $adminUser
         AdminPassword = $adminPassword
         Version = $version
+        PreservedCredentials = $existingCompleted
     }
 }

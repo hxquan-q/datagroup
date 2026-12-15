@@ -176,6 +176,15 @@ $UninstallButton = New-ManageButton -Text '卸载服务...' -X 398 -Y 372 -Width
 $CloseButton = New-ManageButton -Text '关闭' -X 526 -Y 372 -Width 66
 
 $script:Status = $null
+$script:Busy = $false
+
+function Set-ManageBusy {
+    param([bool]$Busy)
+    $script:Busy = $Busy
+    foreach ($ctrl in @($StartButton, $StopButton, $RestartButton, $RefreshButton, $UninstallButton, $CloseButton)) {
+        $ctrl.Enabled = -not $Busy
+    }
+}
 
 function Set-StatusText {
     param($Label, [string]$Text, [string]$ColorHex)
@@ -227,6 +236,8 @@ function Refresh-XiaoaiStatusView {
 
 function Invoke-ManageAction {
     param([scriptblock]$Action, [string]$SuccessMessage = '')
+    if ($script:Busy) { return }
+    Set-ManageBusy -Busy $true
     $failed = $false
     try {
         [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::WaitCursor
@@ -236,6 +247,7 @@ function Invoke-ManageAction {
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, '操作未完成', 'OK', 'Error') | Out-Null
     } finally {
         [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::Default
+        Set-ManageBusy -Busy $false
         Refresh-XiaoaiStatusView
     }
     if (-not $failed -and $SuccessMessage) {
@@ -250,14 +262,15 @@ $UrlLink.Add_LinkClicked({
         }
     }
 })
+$script:UiPulse = { [System.Windows.Forms.Application]::DoEvents() }
 $StartButton.Add_Click({
-    Invoke-ManageAction -Action { Start-XiaoaiServices -InstallDir $script:InstallDir | Out-Null } -SuccessMessage '服务已启动。'
+    Invoke-ManageAction -Action { Start-XiaoaiServices -InstallDir $script:InstallDir -OnPulse $script:UiPulse | Out-Null } -SuccessMessage '服务已启动。'
 })
 $StopButton.Add_Click({
-    Invoke-ManageAction -Action { Stop-XiaoaiServices -InstallDir $script:InstallDir } -SuccessMessage '服务已停止。'
+    Invoke-ManageAction -Action { Stop-XiaoaiServices -InstallDir $script:InstallDir -OnPulse $script:UiPulse } -SuccessMessage '服务已停止。'
 })
 $RestartButton.Add_Click({
-    Invoke-ManageAction -Action { Restart-XiaoaiServices -InstallDir $script:InstallDir | Out-Null } -SuccessMessage '服务已重启。'
+    Invoke-ManageAction -Action { Restart-XiaoaiServices -InstallDir $script:InstallDir -OnPulse $script:UiPulse | Out-Null } -SuccessMessage '服务已重启。'
 })
 $OpenButton.Add_Click({
     if ($null -ne $script:Status) {
@@ -266,7 +279,7 @@ $OpenButton.Add_Click({
         }
     }
 })
-$RefreshButton.Add_Click({ Refresh-XiaoaiStatusView })
+$RefreshButton.Add_Click({ if (-not $script:Busy) { Refresh-XiaoaiStatusView } })
 $LogsButton.Add_Click({
     try {
         if ($null -ne $script:Status -and (Test-Path -LiteralPath $script:Status.LogsDir)) {
@@ -277,26 +290,39 @@ $LogsButton.Add_Click({
     }
 })
 $UninstallButton.Add_Click({
-    $answer = [System.Windows.Forms.MessageBox]::Show(
-        "移除 XIAOAI 服务并选择数据处理方式：`r`n`r`n是：移除服务并删除整个安装目录（含数据库数据）`r`n否：移除服务，保留安装目录与数据库数据`r`n取消：返回",
-        '卸载 XIAOAI', 'YesNoCancel', 'Warning')
-    if ($answer -eq 'Cancel') { return }
-    $deleteData = ($answer -eq 'Yes')
+    if ($script:Busy) { return }
+    Set-ManageBusy -Busy $true
+    $closed = $false
     try {
-        $result = Remove-XiaoaiDeployment -InstallDir $script:InstallDir -DeleteData:$deleteData
-        if ($deleteData) {
-            [System.Windows.Forms.MessageBox]::Show('服务与安装目录已移除。', '卸载完成', 'OK', 'Information') | Out-Null
-            $form.Close()
-        } else {
-            [System.Windows.Forms.MessageBox]::Show("服务已移除，安装目录与数据保留在：$($result.InstallDir)`r`n再次运行部署包可继续使用现有数据。", '卸载完成', 'OK', 'Information') | Out-Null
+        $answer = [System.Windows.Forms.MessageBox]::Show(
+            "移除 XIAOAI 服务并选择数据处理方式：`r`n`r`n是：移除服务并删除整个安装目录（含数据库数据）`r`n否：移除服务，保留安装目录与数据库数据`r`n取消：返回",
+            '卸载 XIAOAI', 'YesNoCancel', 'Warning')
+        if ($answer -eq 'Cancel') { return }
+        $deleteData = ($answer -eq 'Yes')
+        try {
+            $result = Remove-XiaoaiDeployment -InstallDir $script:InstallDir -DeleteData:$deleteData
+            if ($deleteData) {
+                [System.Windows.Forms.MessageBox]::Show('服务与安装目录已移除。', '卸载完成', 'OK', 'Information') | Out-Null
+                $closed = $true
+                Set-ManageBusy -Busy $false
+                $form.Close()
+            } else {
+                [System.Windows.Forms.MessageBox]::Show("服务已移除，安装目录与数据保留在：$($result.InstallDir)`r`n再次运行部署包可继续使用现有数据。", '卸载完成', 'OK', 'Information') | Out-Null
+                Refresh-XiaoaiStatusView
+            }
+        } catch {
+            [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, '卸载未完成', 'OK', 'Error') | Out-Null
             Refresh-XiaoaiStatusView
         }
-    } catch {
-        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, '卸载未完成', 'OK', 'Error') | Out-Null
-        Refresh-XiaoaiStatusView
+    } finally {
+        if (-not $closed) { Set-ManageBusy -Busy $false }
     }
 })
-$CloseButton.Add_Click({ $form.Close() })
+$CloseButton.Add_Click({ if (-not $script:Busy) { $form.Close() } })
+$form.Add_FormClosing({
+    param($sender, $e)
+    if ($script:Busy) { $e.Cancel = $true }
+})
 
 $form.Add_Shown({ Refresh-XiaoaiStatusView })
 [void]$form.ShowDialog()
