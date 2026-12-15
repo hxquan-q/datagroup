@@ -175,7 +175,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 
 ### 6.4 Tables and list pages
 
-- List pages use a flat page heading, not an elevated or gradient header card.
+- Directory pages render the flat `DetailPageShell` heading on the canvas: a breadcrumb in the top bar, then page title, one-line description and primary actions above the directory surface, never an elevated or gradient header card.
 - Directory tables keep pagination directly under the last row. When rows exceed the available desktop height the shell caps to its workspace and only the table body scrolls; short windows and phones keep natural height.
 - Toolbar controls belong in `DataTableShell`'s `toolbar` slot so search/filter, table, and pagination read as one workbench surface.
 - Table surfaces are flat neutral panels with a 1px border and `12px` radius. Do not box a table inside another card.
@@ -202,7 +202,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 |---|---|---|
 | Login | `AuthShell` | Authentication form |
 | Workbench | `ListPageShell` with `DetailPageShell` heading | `WorkspaceColumns` and `WorkSurface` |
-| Data sources, subjects, MCP directories | `ListPageShell` | `DataTableShell` with toolbar and pagination or a resource grid |
+| Data sources, subjects, MCP directories | `ListPageShell` with `DetailPageShell` heading | `DataTableShell` with toolbar and pagination or a resource grid |
 | Data dictionary | `ObjectWorkbenchShell` | Schema tree and field panel |
 | Subject, MCP service and settings sections | Parent `WorkspaceShell` with `SectionNav` | Sections inherit the parent header and scroll region. Lists use `DataTableShell`, forms use `PageSection` and `FormActionBar`, overviews use `WorkspaceColumns` and `WorkSurface`. |
 | Subject metrics and concepts | `MasterDetailWorkspace` inside the subject section | Independent list and detail bodies; narrow screens select a record and return to the list. |

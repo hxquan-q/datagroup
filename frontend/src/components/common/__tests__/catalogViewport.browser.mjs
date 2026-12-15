@@ -12,14 +12,26 @@ assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname));
 const shots = process.env.CATALOG_VIEWPORT_SHOTS;
 const beforeLayout = process.env.CATALOG_VIEWPORT_BEFORE === "1";
 const catalogs = {
-  subjects: { api: "/v1/subjects", labels: (m) => [m.subject.title, m.subject.noSubject] },
+  subjects: {
+    api: "/v1/subjects",
+    labels: (m) => [m.subject.title, m.subject.noSubject],
+    group: (m) => m.layout.side.groups.data,
+    description: (m) => m.subject.subtitle,
+    create: (m) => m.subject.createButton,
+  },
   datasources: {
     api: "/v1/data-sources",
     labels: (m) => [m.datasource.title, m.datasource.emptyList],
+    group: (m) => m.layout.side.groups.data,
+    description: (m) => m.datasource.subtitle,
+    create: (m) => m.datasource.createButton,
   },
   "mcp-services": {
     api: "/v1/mcp-services",
     labels: (m) => [m.mcpService.title, m.mcpService.emptyList],
+    group: (m) => m.layout.side.groups.delivery,
+    description: (m) => m.mcpService.listSubtitle,
+    create: (m) => m.mcpService.createButton,
   },
 };
 const name = (n) => "Synthetic catalog row " + String(n).padStart(2, "0");
@@ -179,13 +191,35 @@ for (const { width, height } of [
     const f = await fixture(t, width, height);
     const { page } = f;
     const states = {};
-    for (const [key, { labels }] of Object.entries(catalogs)) {
+    for (const [key, { labels, group, description, create }] of Object.entries(catalogs)) {
       if (width === 1864 && key !== "subjects") continue;
       states[key] = {};
       for (const count of [0, 5, 25]) {
         await f.open(key, count);
         const [title, empty] = labels(f.locale);
+        const crumbText = group(f.locale);
         await page.getByRole("heading", { name: title, exact: true }).waitFor();
+        const header = page.locator(".list-page > .detail-shell");
+        assert.equal(await header.locator("h1").textContent(), title);
+        assert.equal(
+          (await header.locator(".detail-shell-description-text").textContent()).trim(),
+          description(f.locale),
+        );
+        assert.equal(
+          await header
+            .locator(".detail-shell-actions")
+            .getByRole("button", { name: create(f.locale), exact: true })
+            .isVisible(),
+          true,
+        );
+        const crumbs =
+          width >= 960
+            ? page.locator("#workspace-title nav")
+            : page.locator(".list-page > .detail-shell nav.detail-shell-breadcrumb");
+        const crumbLabel = await crumbs.textContent();
+        assert.ok(crumbLabel.includes(crumbText), "directory breadcrumb names the group");
+        assert.ok(crumbLabel.includes(title), "directory breadcrumb names the page");
+        assert.equal(await crumbs.locator('[aria-current="page"]').count(), 1);
         if (count === 0) {
           await page.getByRole("heading", { name: empty, exact: true }).waitFor();
           assert.equal(await page.locator(".data-table-footer").count(), 0);

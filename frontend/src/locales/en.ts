@@ -423,6 +423,7 @@ export default {
     },
     // Page Titles
     title: "Data Sources",
+    subtitle: "Connect business databases and import table metadata for subjects and metrics",
     createTitle: "Create Data Source",
     editTitle: "Edit Data Source",
 

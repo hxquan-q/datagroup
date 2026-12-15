@@ -181,12 +181,23 @@ function handleDialogSuccess(id: string) {
 </script>
 
 <template>
-  <ListPageShell fill-available dock-heading :title="t('mcpService.title')">
-    <template #actions>
-      <Button type="button" @click="dialogVisible = true">
-        <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
-        {{ t("mcpService.createButton") }}
-      </Button>
+  <ListPageShell fill-available>
+    <template #heading>
+      <DetailPageShell
+        :breadcrumbs="[
+          { label: t('layout.side.groups.delivery') },
+          { label: t('mcpService.title') },
+        ]"
+        :title="t('mcpService.title')"
+        :description="t('mcpService.listSubtitle')"
+      >
+        <template #actions>
+          <Button type="button" @click="dialogVisible = true">
+            <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
+            {{ t("mcpService.createButton") }}
+          </Button>
+        </template>
+      </DetailPageShell>
     </template>
     <DataTableShell
       catalog

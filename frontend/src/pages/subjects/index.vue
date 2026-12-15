@@ -157,12 +157,20 @@ function saved() {
 </script>
 
 <template>
-  <ListPageShell fill-available dock-heading :title="t('subject.title')">
-    <template #actions>
-      <Button type="button" @click="openEditor()">
-        <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
-        {{ t("subject.createButton") }}
-      </Button>
+  <ListPageShell fill-available>
+    <template #heading>
+      <DetailPageShell
+        :breadcrumbs="[{ label: t('layout.side.groups.data') }, { label: t('subject.title') }]"
+        :title="t('subject.title')"
+        :description="t('subject.subtitle')"
+      >
+        <template #actions>
+          <Button type="button" @click="openEditor()">
+            <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
+            {{ t("subject.createButton") }}
+          </Button>
+        </template>
+      </DetailPageShell>
     </template>
     <DataTableShell
       catalog

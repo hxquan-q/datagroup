@@ -418,6 +418,7 @@ export default {
     },
     // 页面标题
     title: "数据源管理",
+    subtitle: "接入业务数据库并导入表结构，作为业务主题与指标的数据来源",
     createTitle: "创建数据源",
     editTitle: "编辑数据源",
 

@@ -90,9 +90,14 @@ const segments = computed(() => {
               segment.item.label
             }}</RouterLink>
           </BreadcrumbLink>
-          <BreadcrumbPage v-else :title="segment.item.label">{{
+          <BreadcrumbPage
+            v-else-if="position === segments.length - 1"
+            :title="segment.item.label"
+            >{{ segment.item.label }}</BreadcrumbPage
+          >
+          <span v-else class="crumb-label" :title="segment.item.label">{{
             segment.item.label
-          }}</BreadcrumbPage>
+          }}</span>
         </BreadcrumbItem>
       </template>
     </BreadcrumbList>
@@ -137,6 +142,12 @@ const segments = computed(() => {
 .crumb-segment :deep(a:focus-visible) {
   outline: 2px solid var(--focus-ring);
   outline-offset: -1px;
+}
+.crumb-label {
+  overflow: hidden;
+  color: var(--ink-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .crumb-menu {
   max-width: min(18rem, calc(100vw - 24px));

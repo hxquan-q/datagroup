@@ -161,18 +161,26 @@ const handleDelete = async (datasource: DatasourceVO) => {
 </script>
 
 <template>
-  <ListPageShell fill-available dock-heading :title="t('datasource.title')">
-    <template #actions>
-      <Button variant="outline" as-child>
-        <RouterLink to="/datasources/import">
-          <FileUp :size="16" :stroke-width="1.75" aria-hidden="true" />
-          {{ t("semanticPackage.import.action") }}
-        </RouterLink>
-      </Button>
-      <Button type="button" @click="handleCreate">
-        <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
-        {{ t("datasource.createButton") }}
-      </Button>
+  <ListPageShell fill-available>
+    <template #heading>
+      <DetailPageShell
+        :breadcrumbs="[{ label: t('layout.side.groups.data') }, { label: t('datasource.title') }]"
+        :title="t('datasource.title')"
+        :description="t('datasource.subtitle')"
+      >
+        <template #actions>
+          <Button variant="outline" as-child>
+            <RouterLink to="/datasources/import">
+              <FileUp :size="16" :stroke-width="1.75" aria-hidden="true" />
+              {{ t("semanticPackage.import.action") }}
+            </RouterLink>
+          </Button>
+          <Button type="button" @click="handleCreate">
+            <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
+            {{ t("datasource.createButton") }}
+          </Button>
+        </template>
+      </DetailPageShell>
     </template>
 
     <DataTableShell
