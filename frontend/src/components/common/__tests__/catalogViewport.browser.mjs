@@ -209,6 +209,7 @@ for (const { width, height } of [
           if (count === 5) {
             assert.equal(box.innerRange, 0);
             assert.deepEqual(box.verticalOwners, []);
+            assert.ok(box.footer.top - box.body.bottom <= 1, "short pagination hugs the last row");
           } else {
             assert.deepEqual(box.rowHeights.slice(0, 5), states[key][5].rowHeights);
             assert.ok(box.innerRange > 1);

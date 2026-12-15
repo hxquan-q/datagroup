@@ -79,6 +79,35 @@ async function openValues(page, panel, index, mobile, copy = en) {
   return dialog;
 }
 
+test("1440px desktop caps a long column list and only scrolls the table body", async (t) => {
+  const { panel } = await fixture(t, false);
+  await panel.getByText("field_20", { exact: true }).waitFor();
+  const body = panel.locator(".data-table-body");
+  const footer = panel.locator(".data-table-footer");
+  const start = await footer.boundingBox();
+  const workbench = await panel.boundingBox();
+  assert.ok(start && workbench);
+  assert.ok(Math.abs(start.y + start.height - (workbench.y + workbench.height)) <= 2);
+  assert.ok(await body.evaluate((el) => el.scrollHeight > el.clientHeight));
+  await body.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  assert.ok(await body.evaluate((el) => el.scrollTop > 0));
+  assert.equal((await footer.boundingBox()).y, start.y);
+});
+
+test("1440px desktop keeps pagination under the last row for a short column list", async (t) => {
+  const { panel } = await fixture(t, false, rows.slice(0, 2));
+  await panel.getByText("field_2", { exact: true }).waitFor();
+  const footer = await panel.locator(".data-table-footer").boundingBox();
+  const lastRow = await panel.locator(".ep-table__body tbody tr").last().boundingBox();
+  const workbench = await panel.boundingBox();
+  assert.ok(footer && lastRow && workbench);
+  assert.ok(footer.y >= lastRow.y + lastRow.height - 1, "pagination starts below the last row");
+  assert.ok(footer.y - (lastRow.y + lastRow.height) <= 2, "pagination hugs the last row");
+  assert.ok(workbench.y + workbench.height - (footer.y + footer.height) > 40);
+});
+
 test("390px touch can open the only column's values, with the footer below the row", async (t) => {
   const { page, panel, lookedUp } = await fixture(t, true, rows.slice(0, 1));
   await openValues(page, panel, 1, true);

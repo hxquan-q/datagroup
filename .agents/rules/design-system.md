@@ -176,6 +176,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 ### 6.4 Tables and list pages
 
 - List pages use a flat page heading, not an elevated or gradient header card.
+- Directory tables keep pagination directly under the last row. When rows exceed the available desktop height the shell caps to its workspace and only the table body scrolls; short windows and phones keep natural height.
 - Toolbar controls belong in `DataTableShell`'s `toolbar` slot so search/filter, table, and pagination read as one workbench surface.
 - Table surfaces are flat neutral panels with a 1px border and `12px` radius. Do not box a table inside another card.
 - Tables use quiet light-gray headers, horizontal row separators, compact action links, and no zebra striping.
@@ -239,7 +240,7 @@ Compose page content from the shared blocks in `components/common` instead of ha
 
 The component writes one static `@container` query per width, because a query condition cannot read a custom property. Below `640px` every workspace is one column and `data-span` falls back to normal flow.
 
-**Content height.** Collection cards follow their content. On desktop, subject settings fill the content lane, validation pagination sits at the bottom of the lane, the concept view switch sits below its expanding canvas or detail area, and side-by-side impact panels stretch to the same bottom edge. Stacked panels retain natural height. Use the shared section workspace scroll region or `.app-main` on ordinary pages. Chat, the metric/subject/tool editors and the datasource tables workbench are app-style screens with their own viewport height; they keep their internal scrolling.
+**Content height.** Collection cards follow their content. On desktop, subject settings fill the content lane, validation results keep pagination directly under the last row, the concept view switch sits below its expanding canvas or detail area, and side-by-side impact panels stretch to the same bottom edge. Stacked panels retain natural height. Use the shared section workspace scroll region or `.app-main` on ordinary pages. Chat, the metric/subject/tool editors and the datasource tables workbench are app-style screens with their own viewport height; they keep their internal scrolling.
 
 For a **bounded master/detail workbench** (subject metrics and concepts), use `MasterDetailWorkspace` instead of the natural-height grid. Its list and detail headers, filters, tabs, and action footers do not scroll. Only its two named body regions do; the shared `SectionWorkspace` delegates vertical ownership and does not become a third scrollbar. At narrow content widths show either the list or the selected detail, and retain the data flow, return route, and focus. Do not use this pattern for ordinary single-content pages.
 

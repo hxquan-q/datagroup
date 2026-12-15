@@ -669,17 +669,17 @@ function openValues(column: TableColumnVO) {
   }
 
   .column-panel > .data-table-shell {
-    flex: 1 1 0;
+    flex: 0 1 auto;
+    max-block-size: 100%;
+    min-block-size: 0;
   }
 
   .column-panel > .data-table-shell :deep(.data-table-body) {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .column-panel > .data-table-shell :deep(.ep-table) {
-    height: 100%;
+    display: block;
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow: auto;
+    overscroll-behavior-block: contain;
   }
 }
 

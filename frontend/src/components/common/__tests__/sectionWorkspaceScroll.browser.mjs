@@ -379,6 +379,35 @@ if (!baseline) {
     f.check();
   });
 
+  test("short section directories keep pagination under the last row", async (t) => {
+    const f = await fixture(t, { width: 1366, height: 768 });
+    const few = terms.slice(0, 2);
+    await f.page.route(/\/v1\/subjects\/quality\/terms(\?.*)?$/, (route) =>
+      route.fulfill({ json: paged(few) }),
+    );
+    await f.open(subjectRoute);
+    await f.page.getByText(few[0].name, { exact: true }).waitFor();
+    const box = await f.page.evaluate(() => {
+      const rect = (el) => el.getBoundingClientRect();
+      const table = rect(document.querySelector(".data-table-shell"));
+      const footer = rect(document.querySelector(".data-table-footer"));
+      const lastRow = rect([...document.querySelectorAll(".ep-table__body tbody tr")].at(-1));
+      const section = rect(document.querySelector(".section-workspace-content"));
+      return {
+        footerTop: footer.top,
+        footerBottom: footer.bottom,
+        tableBottom: table.bottom,
+        lastRowBottom: lastRow.bottom,
+        sectionBottom: section.bottom,
+      };
+    });
+    assert.ok(box.footerTop >= box.lastRowBottom - 1, "pagination starts below the last row");
+    assert.ok(box.footerTop - box.lastRowBottom <= 2, "pagination hugs the last row");
+    assert.ok(Math.abs(box.footerBottom - box.tableBottom) <= 1);
+    assert.ok(box.sectionBottom - box.tableBottom > 40, "short table stays at content height");
+    f.check();
+  });
+
   test("390px remains one primary scroll area with functional section menu and Escape", async (t) => {
     const f = await fixture(t, { width: 390, height: 820, locale: "zh" });
     await f.open(release + query);

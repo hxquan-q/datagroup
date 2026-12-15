@@ -964,7 +964,7 @@ test("never-run checks count as needing work and a disabled service keeps its ve
   assert.deepEqual(f.errors, []);
 });
 
-test("subject work surfaces fill a large desktop lane with a short data set", async (t) => {
+test("impact panels and settings fill the lane while a short validation table hugs its row", async (t) => {
   const { page, open, openImpact, row } = await fixture(t);
   await page.setViewportSize({ width: 1864, height: 983 });
   const lane = page.locator(".section-workspace-content");
@@ -976,7 +976,13 @@ test("subject work surfaces fill a large desktop lane with a short data set", as
   }
   await open();
   await row().waitFor();
-  await expectAtBottom(".data-table-footer");
+  const footer = await page.locator(".data-table-footer").boundingBox();
+  const lastRow = await page.locator(".quality-results tbody tr").last().boundingBox();
+  assert.ok(footer.y - (lastRow.y + lastRow.height) <= 2, "pagination hugs the last row");
+  assert.ok(
+    (await lane.boundingBox()).y + (await lane.boundingBox()).height - (footer.y + footer.height) >
+      40,
+  );
   await openImpact();
   const panels = page.locator(".impact-workspace .workspace-columns-grid > *");
   await panels.nth(1).waitFor();
@@ -988,7 +994,7 @@ test("subject work surfaces fill a large desktop lane with a short data set", as
   assert.ok((await lane.boundingBox()).width - form.width <= 16);
 });
 
-test("a long validation page scrolls independently above its pagination", async (t) => {
+test("a long validation page scrolls independently and a short page hugs its row", async (t) => {
   const { page, open } = await fixture(t);
   const dense = Array.from({ length: 51 }, (_, index) => ({
     ...baseCase,
@@ -1011,5 +1017,9 @@ test("a long validation page scrolls independently above its pagination", async 
   await footer.locator(".btn-next").click();
   await body.getByText("Inspection 50", { exact: true }).waitFor();
   assert.equal(await body.evaluate((el) => el.scrollTop), 0);
-  assert.equal((await footer.boundingBox()).y, start.y);
+  const nextFooter = await footer.boundingBox();
+  const lastRow = await page.locator(".quality-results tbody tr").last().boundingBox();
+  assert.ok(nextFooter.y >= lastRow.y + lastRow.height - 1, "pagination starts below the last row");
+  assert.ok(nextFooter.y - (lastRow.y + lastRow.height) <= 2, "pagination hugs the last row");
+  assert.ok(start.y - nextFooter.y > 40, "short page is not pinned to the lane bottom");
 });

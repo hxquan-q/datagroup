@@ -201,7 +201,7 @@ async function workArea(page) {
       tree: measure(".tree-scroll"),
       panel: measure(".workbench"),
       fieldHead: measure(".panel-toolbar"),
-      fieldTable: measure(".column-panel .ep-table__body-wrapper .ep-scrollbar__wrap"),
+      fieldTable: measure(".column-panel .data-table-body"),
       footer: measure(".column-panel .data-table-footer"),
       pageScroll: window.scrollY,
     };
@@ -264,7 +264,7 @@ test("crowded short workbench scrolls the table catalogue and field rows separat
     await meta.getByText(`${i18n.common.type}: ${datasource.type}`, { exact: true }).count(),
     1,
   );
-  const body = page.locator(".column-panel .ep-table__body-wrapper .ep-scrollbar__wrap");
+  const body = page.locator(".column-panel .data-table-body");
   const tree = page.getByRole("tree");
   const before = await workArea(page);
   assert.ok(before.tree.range > 100 && before.fieldTable.range > 100);
@@ -274,9 +274,7 @@ test("crowded short workbench scrolls the table catalogue and field rows separat
   assert.equal(leftMoved.fieldTable.offset, 0);
   await scrollTarget(page, body, 320);
   await page.waitForFunction(
-    () =>
-      document.querySelector(".column-panel .ep-table__body-wrapper .ep-scrollbar__wrap")
-        .scrollTop > 100,
+    () => document.querySelector(".column-panel .data-table-body").scrollTop > 100,
   );
   const rightMoved = await workArea(page);
   assert.equal(rightMoved.tree.offset, leftMoved.tree.offset);
