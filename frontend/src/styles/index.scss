@@ -1032,8 +1032,8 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     height: var(--list-row-height);
   }
 
-  /* Frameless workspace tables align their first and last cells with the toolbar edge. */
-  :where([data-workspace-shell]) .data-table-shell .console-list-table {
+  /* Page tables align their first and last cells with the toolbar edge. */
+  :where([data-workspace-shell], .app-main > .table-page) .data-table-shell .console-list-table {
     :is(th, td):first-child > .cell {
       padding-inline-start: 0;
     }

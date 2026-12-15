@@ -141,6 +141,9 @@ async function geometry(page) {
     const pageRoot = find(".list-page");
     const body = find(".data-table-body");
     const footer = find(".data-table-footer");
+    const shell = find(".data-table-shell");
+    const toolbar = find(".data-table-toolbar");
+    const firstCell = find(".data-table-body th .cell");
     const actualRows = [...body.querySelectorAll(".ep-table__body tbody tr")];
     const rect = (el) => {
       if (!el) return null;
@@ -163,6 +166,15 @@ async function geometry(page) {
       innerRange: amount(body),
       verticalOwners,
       footerPosition: footer ? getComputedStyle(footer).position : null,
+      flatSurface:
+        shell && toolbar && firstCell
+          ? {
+              border: parseFloat(getComputedStyle(shell).borderTopWidth),
+              background: getComputedStyle(shell).backgroundColor,
+              toolbarInset: parseFloat(getComputedStyle(toolbar).paddingLeft),
+              firstCellInset: parseFloat(getComputedStyle(firstCell).paddingLeft),
+            }
+          : null,
       scrollTop: body.scrollTop,
     };
   });
@@ -177,6 +189,11 @@ function checkDocked(box) {
   );
   assert.ok(box.body.bottom <= box.footer.top + 1, "pagination does not cover any row area");
   assert.equal(box.footerPosition, "static");
+  assert.ok(box.flatSurface, "positive result sets render the table surface");
+  assert.equal(box.flatSurface.border, 0, "directory table sits flat on the canvas");
+  assert.equal(box.flatSurface.background, "rgba(0, 0, 0, 0)");
+  assert.equal(box.flatSurface.toolbarInset, 0, "toolbar aligns with the content lane");
+  assert.equal(box.flatSurface.firstCellInset, 0, "first column aligns with the toolbar");
   assert.equal(box.mainRange, 0, "the app main has no additional desktop vertical scrolling");
   assert.equal(box.containerOverflow, 0);
 }

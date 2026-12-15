@@ -253,6 +253,7 @@ const emit = defineEmits<{
 
 @media (width >= 768px) {
   :where(.table-page) > .data-table-shell--frameless,
+  :where(.app-main > .table-page) > .data-table-shell--catalog,
   :where([data-workspace-shell] .table-page) > .data-table-shell,
   :where(.detail-page-content .scope-panel)
     .data-table-shell--compact:not(.ep-dialog *, .ep-drawer *),
@@ -298,19 +299,6 @@ const emit = defineEmits<{
 
     &:not(.data-table-shell--frameless, :has(> .data-table-toolbar)) .data-table-body {
       border-block-start: 1px solid var(--stroke-default);
-    }
-  }
-
-  /* The toolbar and footer share the cell inset on top-level catalogs. */
-  :where(.app-main > .table-page) > .data-table-shell--catalog:not(.data-table-shell--frameless) {
-    > .data-table-toolbar,
-    > .data-table-footer {
-      padding-inline: 12px;
-    }
-
-    > .data-table-footer {
-      min-height: var(--toolbar-height);
-      padding-block: 4px;
     }
   }
 }
@@ -359,7 +347,9 @@ const emit = defineEmits<{
     overscroll-behavior-block: contain;
   }
 
-  :where([data-workspace-shell]) .data-table-shell--viewport > .data-table-body {
+  :where([data-workspace-shell], .app-main > .table-page)
+    .data-table-shell--viewport
+    > .data-table-body {
     scrollbar-gutter: stable;
   }
 
