@@ -15,19 +15,16 @@ import java.time.Duration;
 public class McpClientRegistry {
 
     private static final int MAX_APP_LENGTH = 128;
+    private static final long MAX_ENTRIES = 2_000;
+    private static final Duration ENTRY_TTL = Duration.ofHours(12);
 
     private record Key(String serviceId, String clientIp, String userAgent) {
     }
 
-    private final Cache<Key, String> apps;
-
-    public McpClientRegistry() {
-        this(2_000, Duration.ofHours(12));
-    }
-
-    McpClientRegistry(long maximumSize, Duration ttl) {
-        this.apps = Caffeine.newBuilder().maximumSize(maximumSize).expireAfterAccess(ttl).build();
-    }
+    private final Cache<Key, String> apps = Caffeine.newBuilder()
+        .maximumSize(MAX_ENTRIES)
+        .expireAfterAccess(ENTRY_TTL)
+        .build();
 
     /**
      * Stores the application an endpoint call came from, keyed by service, caller address, and user agent. A

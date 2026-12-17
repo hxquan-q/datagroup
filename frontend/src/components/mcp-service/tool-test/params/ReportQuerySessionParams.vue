@@ -15,13 +15,16 @@ const form = reactive({
   outcome: "" as "" | McpQaOutcome,
   knowledge_gaps: "",
 });
-const errors = reactive({ question: "" });
+const errors = reactive({ question: "", answer_summary: "" });
 
 function validate() {
   errors.question = form.question.trim()
     ? ""
     : t("mcpService.toolTest.requiredHint", { name: t("mcpService.toolTest.sessionQuestion") });
-  return !errors.question;
+  errors.answer_summary = form.answer_summary.trim()
+    ? ""
+    : t("mcpService.toolTest.requiredHint", { name: t("mcpService.toolTest.sessionAnswer") });
+  return !errors.question && !errors.answer_summary;
 }
 
 defineExpose({
@@ -46,8 +49,17 @@ defineExpose({
     >
       <el-input v-model="form.question" type="textarea" :rows="2" @input="errors.question = ''" />
     </el-form-item>
-    <el-form-item :label="t('mcpService.toolTest.sessionAnswer')">
-      <el-input v-model="form.answer_summary" type="textarea" :rows="3" />
+    <el-form-item
+      :label="t('mcpService.toolTest.sessionAnswer')"
+      required
+      :error="errors.answer_summary"
+    >
+      <el-input
+        v-model="form.answer_summary"
+        type="textarea"
+        :rows="3"
+        @input="errors.answer_summary = ''"
+      />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.sessionClientApp')">
       <el-input

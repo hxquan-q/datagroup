@@ -111,7 +111,7 @@ XIAOAI MCP 每次工具响应都会在 `_meta["datagroup/publishedService"]` 中
 
 ### 衔接 `dati-ops` 自动回写（仅运维/有授权场景）
 若当前 Agent **同时具备 `dati-ops` 技能**且用户已配置平台管理凭据（`XIAOAI_BASE_URL`、`XIAOAI_API_KEY`），在征得用户明确确认后，可交接给 `dati-ops` 执行回写：
-- 列描述/别名 → `PUT /v1/data-sources/{dsId}/tables/{tableId}/columns/{id}`
-- 枚举字典值 → `PUT /v1/data-sources/{dsId}/tables/{tableId}/columns/{columnId}/values`
+- 列描述/别名 → `PUT /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{id}`
+- 枚举字典值 → `PUT /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values`
 - 业务术语 → `POST /v1/subjects/{subjectId}/terms` 或 `PUT /v1/terms/{id}`
 - 变更完成后提醒管理员在平台审核并**重新发布 MCP 服务快照**，使所有外部客户端生效。

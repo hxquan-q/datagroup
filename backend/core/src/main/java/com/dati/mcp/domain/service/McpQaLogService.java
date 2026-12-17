@@ -36,6 +36,7 @@ public class McpQaLogService {
     private static final int CLIENT_APP_LIMIT = 128;
     private static final int USER_AGENT_LIMIT = 512;
     private static final int GAPS_LIMIT = 8000;
+    private static final char LIKE_ESCAPE = '!';
 
     private final McpQaLogDAO qaLogDAO;
     private final PermissionService permissionService;
@@ -101,9 +102,9 @@ public class McpQaLogService {
         conditions.add((root, query, cb) -> cb.equal(root.get(McpQaLogPO.Fields.serviceId), serviceId));
         if (pattern != null) {
             conditions.add((root, query, cb) -> cb.or(
-                cb.like(cb.lower(root.get(McpQaLogPO.Fields.question)), pattern),
-                cb.like(cb.lower(root.get(McpQaLogPO.Fields.answerSummary)), pattern),
-                cb.like(cb.lower(root.get(McpQaLogPO.Fields.knowledgeGaps)), pattern)));
+                cb.like(cb.lower(root.get(McpQaLogPO.Fields.question)), pattern, LIKE_ESCAPE),
+                cb.like(cb.lower(root.get(McpQaLogPO.Fields.answerSummary)), pattern, LIKE_ESCAPE),
+                cb.like(cb.lower(root.get(McpQaLogPO.Fields.knowledgeGaps)), pattern, LIKE_ESCAPE)));
         }
         String app = blankToNull(clientApp);
         if (app != null) {
@@ -127,10 +128,17 @@ public class McpQaLogService {
         return Specification.allOf(conditions);
     }
 
-    /** Case-insensitive substring pattern; null when the keyword is blank, which matches everything. */
+    /** Case-insensitive substring pattern with {@value #LIKE_ESCAPE} escaping literal wildcards; null when blank. */
     private static String like(String keyword) {
         String trimmed = blankToNull(keyword);
-        return trimmed == null ? null : "%" + trimmed.toLowerCase(Locale.ROOT) + "%";
+        if (trimmed == null) {
+            return null;
+        }
+        String escaped = trimmed.toLowerCase(Locale.ROOT)
+            .replace("!", "!!")
+            .replace("%", "!%")
+            .replace("_", "!_");
+        return "%" + escaped + "%";
     }
 
     private static String blankToNull(String value) {
