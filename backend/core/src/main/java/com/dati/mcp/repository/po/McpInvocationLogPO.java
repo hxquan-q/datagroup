@@ -63,6 +63,10 @@ public class McpInvocationLogPO implements Serializable {
     @Column(name = "client_ip", length = 45)
     private String clientIp;
 
+    /** Application the caller identified itself as, when the endpoint could tell. */
+    @Column(name = "client_app", length = 128)
+    private String clientApp;
+
     @Column(name = "success", nullable = false)
     private Boolean success;
 

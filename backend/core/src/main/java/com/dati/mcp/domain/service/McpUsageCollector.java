@@ -109,12 +109,18 @@ public class McpUsageCollector {
     public void record(String serviceId, String method, String toolName,
                        String callerId, String callerName, String clientIp,
                        boolean success, long durationMs, String errorMessage) {
-        record(serviceId, method, toolName, callerId, callerName, clientIp,
+        record(serviceId, method, toolName, callerId, callerName, clientIp, null,
             success, durationMs, errorMessage, null, null, null, null);
     }
 
+    /**
+     * Buffers one invocation and adds it to the day's counters.
+     *
+     * @param clientIp  the caller's address, checked against the allowlist and shown as the service's last caller
+     * @param clientApp the calling application's name, resolved from the endpoint handshake or its user agent
+     */
     public void record(String serviceId, String method, String toolName,
-                       String callerId, String callerName, String clientIp,
+                       String callerId, String callerName, String clientIp, String clientApp,
                        boolean success, long durationMs, String errorMessage,
                        String requestParams, String executedSql, String metricCode, Integer rowCount) {
         if (!enabled || serviceId == null) {
@@ -139,6 +145,7 @@ public class McpUsageCollector {
                 po.setCallerId(callerId);
                 po.setCallerName(callerName);
                 po.setClientIp(clientIp);
+                po.setClientApp(clientApp);
                 po.setSuccess(success);
                 po.setDurationMs(durationMs);
                 po.setStatDate(statDate);

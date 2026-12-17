@@ -229,7 +229,7 @@ class AssistantMcpProposalsTest {
 
         JsonNode listed = JsonUtils.parseJson(tools.listMcpServices(code)).path("services");
         assertThat(listed).hasSize(1);
-        assertThat(listed.get(0).path("enabled_tools").asInt()).isEqualTo(4);
+        assertThat(listed.get(0).path("enabled_tools").asInt()).isEqualTo(5);
         assertThat(listed.get(0).path("editable").asBoolean()).isTrue();
 
         JsonNode inspected = JsonUtils.parseJson(tools.inspectMcpService(serviceId));

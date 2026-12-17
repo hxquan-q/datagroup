@@ -105,7 +105,8 @@ class McpServiceServiceTest {
                 if (config.getEnabled()) enabled.add(config.getToolType());
                 if (testServicePO.getId().equals(config.getServiceId())) configured.add(config.getToolType());
             });
-            return enabled.equals(Set.of(McpToolType.SEARCH_SEMANTICS, McpToolType.INSPECT_METRIC, McpToolType.QUERY_METRIC))
+            return enabled.equals(Set.of(McpToolType.SEARCH_SEMANTICS, McpToolType.INSPECT_METRIC,
+                    McpToolType.QUERY_METRIC, McpToolType.REPORT_QUERY_SESSION))
                 && configured.size() == java.util.Arrays.stream(McpToolType.values()).filter(McpToolType::isPrebuilt).count();
         }));
         verify(customToolDAO, never()).saveAll(anyList());

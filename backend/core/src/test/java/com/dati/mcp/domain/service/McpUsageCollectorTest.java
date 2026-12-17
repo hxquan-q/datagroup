@@ -71,6 +71,35 @@ class McpUsageCollectorTest {
     }
 
     @Test
+    @DisplayName("Should record the caller address and the calling application together")
+    void shouldRecordClientIpAndClientApp() {
+        collector.record("svc-1", "tools/call", "execute_sql", null, null, "10.1.2.3", "WorkBuddy",
+            true, 45L, null, null, null, null, null);
+
+        collector.flush();
+
+        verify(logDAO).saveAll(logsCaptor.capture());
+        assertThat(logsCaptor.getValue()).singleElement().satisfies(log -> {
+            assertThat(log.getClientIp()).isEqualTo("10.1.2.3");
+            assertThat(log.getClientApp()).isEqualTo("WorkBuddy");
+        });
+    }
+
+    @Test
+    @DisplayName("Should record no calling application when the shorter overload is used")
+    void shouldRecordNoClientAppWithoutOne() {
+        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", true, 45L, null);
+
+        collector.flush();
+
+        verify(logDAO).saveAll(logsCaptor.capture());
+        assertThat(logsCaptor.getValue()).singleElement().satisfies(log -> {
+            assertThat(log.getClientIp()).isEqualTo("127.0.0.1");
+            assertThat(log.getClientApp()).isNull();
+        });
+    }
+
+    @Test
     @DisplayName("Should flush buffered logs and increment daily stat when row exists")
     void shouldFlushAndIncrementDailyStatWhenRowExists() {
         Instant before = Instant.now();

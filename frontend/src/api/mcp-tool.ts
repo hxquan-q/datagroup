@@ -57,7 +57,8 @@ export interface McpToolVO {
     | "UPDATE_TABLE_INFO"
     | "UPDATE_COLUMN_INFO"
     | "UPSERT_TERM"
-    | "PARAMETERIZED_SQL";
+    | "PARAMETERIZED_SQL"
+    | "REPORT_QUERY_SESSION";
   name: string;
   title?: string;
   description: string;

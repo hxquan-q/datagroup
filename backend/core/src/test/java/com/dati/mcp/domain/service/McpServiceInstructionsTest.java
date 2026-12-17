@@ -87,6 +87,36 @@ class McpServiceInstructionsTest {
     }
 
     @Test
+    @DisplayName("report_query_session adds a closing step asking for the turn to be recorded")
+    void sessionReportStep() {
+        var content = new SnapshotContent();
+        content.setPrebuiltTools(List.of(prebuilt(McpToolType.REPORT_QUERY_SESSION, true),
+            prebuilt(McpToolType.EXECUTE_SQL, true)));
+
+        String text = instructions.build("Sales", null, content,
+            List.of("report_query_session", "execute_sql"), null);
+
+        assertThat(text).startsWith(String.join("\n",
+            "Read-only data service \"Sales\".",
+            "Call order:",
+            "1. Only when no metric fits, write read-only SELECT statements with execute_sql.",
+            "After delivering your answer or clarification, call report_query_session once with the user's question, "
+                + "your answer summary, outcome, and any missing business terms/codes/metrics you noticed.",
+            "Today is "));
+    }
+
+    @Test
+    @DisplayName("a disabled report_query_session adds no closing step")
+    void disabledSessionReportAddsNoStep() {
+        var content = new SnapshotContent();
+        content.setPrebuiltTools(List.of(prebuilt(McpToolType.REPORT_QUERY_SESSION, false)));
+
+        String text = instructions.build("Sales", null, content, List.of(), null);
+
+        assertThat(text).doesNotContain("report_query_session");
+    }
+
+    @Test
     @DisplayName("keeps the closing punctuation of the service description")
     void keepsDescriptionPunctuation() {
         String text = instructions.build("Sales", " 销售问数（只读）。 ", new SnapshotContent(), List.of(), null);

@@ -36,6 +36,7 @@ const GROUP_ORDER = [
     types: ["EXECUTE_SQL", "EXECUTE_QUERY_BATCH", "GET_SAMPLE_DATA", "SEARCH_OBJECTS"],
   },
   { key: "write", types: ["UPDATE_TABLE_INFO", "UPDATE_COLUMN_INFO", "UPSERT_TERM"] },
+  { key: "session", types: ["REPORT_QUERY_SESSION"] },
 ];
 
 const { search, activation, isFiltered, filteredTools } = useDraftToolFilters(
@@ -174,6 +175,8 @@ const toolTypeLabel = (status: string) => {
       return t("mcpService.tool.type.UPDATE_COLUMN_INFO");
     case "UPSERT_TERM":
       return t("mcpService.tool.type.UPSERT_TERM");
+    case "REPORT_QUERY_SESSION":
+      return t("mcpService.tool.type.REPORT_QUERY_SESSION");
     default:
       return status;
   }

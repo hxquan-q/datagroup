@@ -37,6 +37,8 @@ export interface McpInvocationLogVO {
   caller_id?: string;
   caller_name?: string;
   client_ip?: string;
+  /** Client application name reported by the caller, e.g. an assistant integration. */
+  client_app?: string;
   success: boolean;
   duration_ms: number;
   error_message?: string;

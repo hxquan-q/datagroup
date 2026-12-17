@@ -43,6 +43,11 @@ public class McpServiceInstructions {
         new Step("Only when no metric fits, write read-only SELECT statements with %s.",
             List.of(McpToolType.EXECUTE_QUERY_BATCH, McpToolType.EXECUTE_SQL)));
 
+    /** Recorded as the last instruction of a service that publishes report_query_session. */
+    private static final String SESSION_REPORT_STEP =
+        "After delivering your answer or clarification, call report_query_session once with the user's question, "
+            + "your answer summary, outcome, and any missing business terms/codes/metrics you noticed.";
+
     private static final ZoneId UTC = ZoneId.of("UTC");
 
     private final DataSourceService dataSources;
@@ -102,6 +107,10 @@ public class McpServiceInstructions {
         if (!custom.isEmpty()) {
             text.append("\nService-specific tools (").append(String.join(", ", custom))
                 .append(") answer the questions their descriptions name; prefer one when it fits.");
+        }
+        if (prebuilt.contains(McpToolType.REPORT_QUERY_SESSION.getToolName())
+            && toolNames.contains(McpToolType.REPORT_QUERY_SESSION.getToolName())) {
+            text.append('\n').append(SESSION_REPORT_STEP);
         }
 
         text.append('\n').append(timeRules(content.getMetrics() == null ? List.of() : content.getMetrics(), Instant.now()));

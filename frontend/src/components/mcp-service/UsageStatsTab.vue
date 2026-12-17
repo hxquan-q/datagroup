@@ -4,7 +4,7 @@ import type { EChartsCoreOption } from "echarts/core";
 import { useI18n } from "vue-i18n";
 import { useMediaQuery } from "@vueuse/core";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
-import { RefreshCw as Refresh, TriangleAlert as Warning, X as Close } from "@lucide/vue";
+import { RefreshCw, TriangleAlert, X } from "@lucide/vue";
 import type { McpInvocationLogVO } from "~/api/mcp-usage";
 import { listMcpInvocationLogs, queryMcpUsageStats } from "~/api/mcp-usage";
 import { replayInvocationLog, type McpReplayResultVO } from "~/api/mcp-service";
@@ -136,6 +136,7 @@ const executionItems = computed<InfoListItem[]>(() => {
       value: log.caller_name || log.caller_id || t("mcpService.stats.unknownCaller"),
     },
     { key: "clientIp", label: t("mcpService.stats.clientIp"), value: log.client_ip, mono: true },
+    { key: "clientApp", label: t("mcpService.stats.clientApp"), value: log.client_app, wrap: true },
     { key: "statDate", label: t("mcpService.stats.statDate"), value: log.stat_date },
     { key: "logId", label: t("mcpService.stats.logId"), value: log.id, mono: true, copyable: true },
   ];
@@ -547,7 +548,7 @@ watch(
         </template>
         <template #toolbarActions>
           <Button variant="outline" class="max-md:min-h-10" @click="handleRefresh">
-            <Refresh :size="15" :stroke-width="1.75" aria-hidden="true" />
+            <RefreshCw :size="15" :stroke-width="1.75" aria-hidden="true" />
             {{ t("mcpService.stats.refresh") }}
           </Button>
         </template>
@@ -625,6 +626,14 @@ watch(
               </template>
             </el-table-column>
 
+            <el-table-column :label="t('mcpService.stats.clientApp')" min-width="130">
+              <template #default="{ row }">
+                <span class="text-xs text-[var(--ep-text-color-secondary)]">
+                  {{ row.client_app || "-" }}
+                </span>
+              </template>
+            </el-table-column>
+
             <el-table-column :label="t('mcpService.stats.duration')" min-width="110">
               <template #default="{ row }">
                 <span class="font-mono text-xs text-[var(--ep-text-color-regular)]">
@@ -660,7 +669,7 @@ watch(
                   >
                     <template #reference>
                       <el-icon class="text-[var(--ep-color-danger)] cursor-pointer"
-                        ><Warning
+                        ><TriangleAlert
                       /></el-icon>
                     </template>
                   </el-popover>
@@ -727,7 +736,7 @@ watch(
             </el-button>
             <el-button
               link
-              :icon="Close"
+              :icon="X"
               :aria-label="t('common.close')"
               class="!p-1 text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-text-color-primary)]"
               @click="logDetailVisible = false"
@@ -805,7 +814,7 @@ watch(
 
 .chart-data-details summary {
   cursor: pointer;
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
   outline-offset: 2px;
 }
 
@@ -833,7 +842,7 @@ watch(
 }
 
 .metric-value {
-  font-size: 24px;
+  font-size: var(--font-size-page);
   color: var(--ep-text-color-primary);
   display: flex;
   align-items: baseline;

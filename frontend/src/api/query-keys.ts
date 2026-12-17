@@ -1,5 +1,6 @@
 import type { SimpleCatalogQuery } from "~/utils/catalog-query";
 import type { McpDirectoryQuery } from "~/utils/mcp-directory";
+import type { McpQaLogQuery } from "./mcp-qa-log";
 
 export const datasourceKeys = {
   all: ["datasources"] as const,
@@ -39,6 +40,13 @@ export const mcpUsageKeys = {
     toolName: string,
     success: boolean | null,
   ) => [...mcpUsageKeys.all, "logs", serviceId, { page, size, toolName, success }] as const,
+};
+
+/** Question/answer sessions reported by clients; reads are keyed per service so one refresh reloads them together. */
+export const mcpQaLogKeys = {
+  all: ["mcp-qa-logs"] as const,
+  list: (serviceId: string, query: McpQaLogQuery) =>
+    [...mcpQaLogKeys.all, serviceId, query] as const,
 };
 
 /** Service key and access policy of one service; key rotation and policy saves replace the entry. */

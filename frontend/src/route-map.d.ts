@@ -99,6 +99,7 @@ declare module 'vue-router/auto-routes' {
       | '/mcp-services/[id]/key'
       | '/mcp-services/[id]/playground'
       | '/mcp-services/[id]/prompts'
+      | '/mcp-services/[id]/qa-logs'
       | '/mcp-services/[id]/scope'
       | '/mcp-services/[id]/stats'
       | '/mcp-services/[id]/tools'
@@ -114,6 +115,13 @@ declare module 'vue-router/auto-routes' {
     '/mcp-services/[id]/audit': RouteRecordInfo<
       '/mcp-services/[id]/audit',
       '/mcp-services/:id/audit',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/mcp-services/[id]/qa-logs': RouteRecordInfo<
+      '/mcp-services/[id]/qa-logs',
+      '/mcp-services/:id/qa-logs',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
       | never
@@ -445,6 +453,7 @@ declare module 'vue-router/auto-routes' {
         | '/mcp-services/[id]/key'
         | '/mcp-services/[id]/playground'
         | '/mcp-services/[id]/prompts'
+        | '/mcp-services/[id]/qa-logs'
         | '/mcp-services/[id]/scope'
         | '/mcp-services/[id]/stats'
         | '/mcp-services/[id]/tools'
@@ -465,6 +474,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/mcp-services/[id]/audit.vue': {
       routes:
         | '/mcp-services/[id]/audit'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/mcp-services/[id]/qa-logs.vue': {
+      routes:
+        | '/mcp-services/[id]/qa-logs'
       views:
         | never
       pathParamNames:

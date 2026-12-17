@@ -156,6 +156,10 @@ const handleTestClick = async () => {
       <QueryMetricParams v-else-if="tool.tool_type === 'QUERY_METRIC'" ref="paramRef" />
       <InspectMetricParams v-else-if="tool.tool_type === 'INSPECT_METRIC'" ref="paramRef" />
       <ListTablesParams v-else-if="tool.tool_type === 'LIST_TABLES'" ref="paramRef" />
+      <ReportQuerySessionParams
+        v-else-if="tool.tool_type === 'REPORT_QUERY_SESSION'"
+        ref="paramRef"
+      />
 
       <div class="execute-area">
         <el-button
@@ -225,7 +229,7 @@ const handleTestClick = async () => {
   border-top: 1px solid var(--stroke-default);
 }
 
-@media (max-width: 768px) {
+@media (width < 768px) {
   .test-layout {
     height: auto;
     max-height: calc(100dvh - 150px);

@@ -126,6 +126,7 @@ const sections = computed<SectionNavGroup[]>(() => [
       section("playground", t("mcpService.tab.playground")),
       section("version", t("mcpService.tab.version")),
       section("stats", t("mcpService.tab.usageStats")),
+      section("qa-logs", t("mcpService.tab.qaLogs")),
       ...(canReadAudit.value ? [section("audit", t("mcpService.tab.audit"))] : []),
     ],
   },

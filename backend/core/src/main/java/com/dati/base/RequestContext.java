@@ -10,6 +10,7 @@ public class RequestContext {
     private static final ThreadLocal<Map<String, Object>> context = new ThreadLocal<>();
 
     private static final String SERVICE_KEY_CALL = "serviceKeyCall";
+    private static final String CLIENT_CALL = "clientCall";
 
     public static Map<String, Object> getContext() {
         if (context.get() == null) {
@@ -44,6 +45,23 @@ public class RequestContext {
     /** Whether the current thread serves an MCP call authenticated by a service key. */
     public static boolean isServiceKeyCall() {
         return Boolean.TRUE.equals(getContext().get(SERVICE_KEY_CALL));
+    }
+
+    /**
+     * Identity of the caller of one MCP endpoint call: its address, its {@code User-Agent} header, the application
+     * name recognized for it, and the published snapshot version serving the call. Tools that record the turn read it
+     * from here; each value is optional.
+     */
+    public record ClientCall(String clientIp, String userAgent, String clientApp, Integer snapshotVersion) {
+    }
+
+    public static void setClientCall(ClientCall clientCall) {
+        getContext().put(CLIENT_CALL, clientCall);
+    }
+
+    /** The caller identity of the current MCP call, or null when none was recorded. */
+    public static ClientCall clientCall() {
+        return (ClientCall) getContext().get(CLIENT_CALL);
     }
 
     /** Copy of the current thread's context, for running work on another thread as the same caller. */

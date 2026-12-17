@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { CircleX as CircleCloseFilled } from "@lucide/vue";
+import { CircleX } from "@lucide/vue";
 import type {
   ToolTestResponse,
   SqlExecution,
@@ -15,6 +15,7 @@ import type {
   SampleData,
   BatchExecution,
   DbObjectSearch,
+  SessionReportData,
 } from "~/api/mcp-tool-test";
 
 const props = defineProps<{
@@ -72,7 +73,7 @@ const errorAdvice = computed(() => {
       <!-- Top-level error -->
       <div v-if="!response.success && response.error" class="error-card">
         <div class="error-header">
-          <el-icon><CircleCloseFilled /></el-icon>
+          <el-icon><CircleX /></el-icon>
           <span class="error-category">{{ response.error.error_category }}</span>
         </div>
         <pre class="error-message">{{ response.error.message }}</pre>
@@ -123,6 +124,10 @@ const errorAdvice = computed(() => {
         v-else-if="response.data?.type === 'DB_OBJECT_SEARCH'"
         :data="response.data as DbObjectSearch"
       />
+      <SessionReportResult
+        v-else-if="response.data?.type === 'SESSION_REPORT'"
+        :data="response.data as SessionReportData"
+      />
     </template>
   </div>
 </template>
@@ -146,11 +151,11 @@ const errorAdvice = computed(() => {
 }
 .error-category {
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--font-size-support);
 }
 .error-message {
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--font-size-support);
   color: var(--ep-color-danger);
   background: var(--ep-bg-color);
   padding: 8px 12px;

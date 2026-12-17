@@ -5,6 +5,7 @@ import com.dati.mcp.domain.model.param.ExecuteSqlArgs;
 import com.dati.mcp.domain.model.param.GetTableInfoArgs;
 import com.dati.mcp.domain.model.param.ListTablesArgs;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
+import com.dati.mcp.domain.model.param.ReportQuerySessionArgs;
 import com.dati.mcp.domain.model.param.SearchMetadataArgs;
 import com.dati.mcp.domain.model.param.SearchObjectsArgs;
 import com.dati.mcp.domain.model.param.SearchSemanticsArgs;
@@ -238,6 +239,26 @@ class McpParameterSchemaGeneratorTest {
         assertThat(offset.get("type")).isEqualTo("integer");
         assertThat(offset.get("minimum")).isEqualTo(0);
         assertThat(offset.get("maximum")).isEqualTo(500);
+    }
+
+    @Test
+    @DisplayName("REPORT_QUERY_SESSION schema requires question and answer_summary and lists the outcome choices")
+    void reportQuerySessionSchema() {
+        Map<String, Object> schema = generator.generate(ReportQuerySessionArgs.class);
+        Map<String, Object> props = map(schema.get("properties"));
+
+        assertThat(schema.get("type")).isEqualTo("object");
+        assertThat(schema.get("additionalProperties")).isEqualTo(false);
+        List<String> required = (List<String>) schema.get("required");
+        assertThat(required).containsExactlyInAnyOrder("question", "answer_summary");
+        assertThat(props.keySet()).containsExactlyInAnyOrder(
+            "question", "answer_summary", "client_app", "outcome", "knowledge_gaps");
+        assertThat(map(props.get("question")).get("maxLength")).isEqualTo(4000);
+        assertThat(map(props.get("answer_summary")).get("maxLength")).isEqualTo(16000);
+        assertThat(map(props.get("client_app")).get("maxLength")).isEqualTo(128);
+        assertThat(map(props.get("knowledge_gaps")).get("maxLength")).isEqualTo(8000);
+        assertThat(map(props.get("outcome")).get("enum"))
+            .isEqualTo(List.of("answered", "partial", "clarification", "failed"));
     }
 
     @Test

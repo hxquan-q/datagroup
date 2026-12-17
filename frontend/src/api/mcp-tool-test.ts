@@ -34,7 +34,16 @@ export type ToolTestData =
   | MetricInspection
   | SampleData
   | BatchExecution
-  | DbObjectSearch;
+  | DbObjectSearch
+  | SessionReportData;
+
+/** Result of a report_query_session call: the session was written to the service's QA log. */
+export interface SessionReportData {
+  type: "SESSION_REPORT";
+  id: string;
+  recorded: boolean;
+  recorded_at: string;
+}
 
 export interface SemanticCatalog {
   type: "SEMANTIC_CATALOG";

@@ -10,6 +10,7 @@ import com.dati.mcp.domain.model.param.SearchMetadataArgs;
 import com.dati.mcp.domain.model.param.SearchObjectsArgs;
 import com.dati.mcp.domain.model.param.SearchSemanticsArgs;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
+import com.dati.mcp.domain.model.param.ReportQuerySessionArgs;
 import com.dati.mcp.domain.model.param.UpdateColumnInfoArgs;
 import com.dati.mcp.domain.model.param.UpdateTableInfoArgs;
 import com.dati.mcp.domain.model.param.UpsertTermArgs;
@@ -110,6 +111,14 @@ public enum McpToolType {
         "{\"readOnlyHint\":true}",
         true
     ),
+    REPORT_QUERY_SESSION(
+        "report_query_session",
+        "Report Query Session",
+        "Record the user's original question, final answer summary, outcome, and any semantic/knowledge gaps after answering or clarifying a data question. Call once at the end of each turn when this tool is available.",
+        ReportQuerySessionArgs.class,
+        "{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":false,\"openWorldHint\":false}",
+        true
+    ),
     UPDATE_TABLE_INFO(
         "update_table_metadata",
         "Update Table Metadata",
@@ -171,6 +180,7 @@ public enum McpToolType {
             case GET_SAMPLE_DATA, SEARCH_OBJECTS -> new ToolConfig.QueryMetricConfig();
             case EXECUTE_QUERY_BATCH -> new ToolConfig.ExecuteSqlConfig();
             case EXECUTE_SQL -> new ToolConfig.ExecuteSqlConfig();
+            case REPORT_QUERY_SESSION -> new ToolConfig.ReportQuerySessionConfig();
             case UPDATE_TABLE_INFO, UPDATE_COLUMN_INFO, UPSERT_TERM -> new ToolConfig.UpdateMetadataConfig();
             case PARAMETERIZED_SQL -> new ToolConfig.ParamSqlConfig();
         };

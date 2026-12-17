@@ -75,6 +75,23 @@ class McpToolTypeTest {
     }
 
     @Test
+    @DisplayName("REPORT_QUERY_SESSION records the answered turn and is exposed to published endpoints")
+    void reportQuerySessionDefinitions() {
+        McpToolType type = McpToolType.REPORT_QUERY_SESSION;
+        assertThat(type.getToolName()).isEqualTo("report_query_session");
+        assertThat(type.getTitle()).isEqualTo("Report Query Session");
+        assertThat(type.getDescription())
+            .contains("Record the user's original question, final answer summary, outcome")
+            .contains("Call once at the end of each turn");
+        assertThat(type.getAnnotationsJson()).isEqualTo(
+            "{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":false,\"openWorldHint\":false}");
+        assertThat(type.isPrebuilt()).isTrue();
+        assertThat(type.isDefaultEnabled()).isTrue();
+        assertThat(type.isGovernanceOnly()).isFalse();
+        assertThat(type.getDefaultConfig()).isInstanceOf(ToolConfig.ReportQuerySessionConfig.class);
+    }
+
+    @Test
     @DisplayName("UPDATE_TABLE_INFO has updated toolName, title, and description")
     void updateTableInfoDefinitions() {
         McpToolType type = McpToolType.UPDATE_TABLE_INFO;

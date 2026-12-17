@@ -32,6 +32,7 @@ import com.dati.mcp.repository.po.McpServiceSnapshotPO;
 import com.dati.mcp.server.converter.PromptDefinitionConverter;
 import com.dati.mcp.server.converter.ToolDefinitionConverter;
 import com.dati.mcp.server.converter.ToolResultConverter;
+import com.dati.mcp.server.endpoint.McpClientRegistry;
 import com.dati.mcp.server.endpoint.McpEndpointService;
 import com.dati.mcp.server.endpoint.McpProtocolHandler;
 import com.dati.mcp.server.pojo.McpServiceDiffVO;
@@ -238,7 +239,8 @@ class McpServicePublishServiceTest {
             new PromptDefinitionConverter(new HandlebarsStyleParser(), new TextRenderer(), new SystemVariableResolver()),
             new ToolResultCache(), permissionService,
             mock(UserDataGrantDAO.class), audit, instructions);
-        var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, null, "");
+        var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, null,
+            new McpClientRegistry(), "");
         var llm = mock(LlmChatClient.class);
         when(llm.configured()).thenReturn(true);
         var factory = mock(PlaygroundLlmClientFactory.class);
@@ -328,7 +330,7 @@ class McpServicePublishServiceTest {
     /** A published-endpoint call authenticated with the fixture service's access key. */
     private McpEndpointService.McpHttpRequest endpointCall(String body) {
         return new McpEndpointService.McpHttpRequest(testServicePO.getCode(), body,
-            "Bearer " + TestFixtures.TEST_MCP_SERVICE_KEY, null, "2025-11-25", "127.0.0.1", "127.0.0.1");
+            "Bearer " + TestFixtures.TEST_MCP_SERVICE_KEY, null, "2025-11-25", "127.0.0.1", "127.0.0.1", null);
     }
 
     private void assertMetricRevision(AssistantGovernedQuery assistant, McpEndpointService endpoint, int expected) {

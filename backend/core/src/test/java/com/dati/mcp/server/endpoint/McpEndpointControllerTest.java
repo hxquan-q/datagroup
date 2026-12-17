@@ -50,7 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(McpEndpointController.class)
-@Import({McpEndpointService.class, McpActiveSnapshotCache.class})
+@Import({McpEndpointService.class, McpActiveSnapshotCache.class, McpClientRegistry.class})
 @ActiveProfiles("test")
 @AutoConfigureMockMvc(addFilters = false)
 @TestPropertySource(properties = "dati.mcp.allowed-origins=https://trusted.example.com")
@@ -400,8 +400,41 @@ class McpEndpointControllerTest {
     }
 
     @Test
-    @DisplayName("tools/call request should record usage with toolName and client IP")
+    @DisplayName("tools/call request should record usage with toolName, the client IP and the calling application")
     void toolsCallRecordsUsage() throws Exception {
+        when(protocolHandler.handle(any(), any(), any())).thenReturn(
+            McpSchema.JSONRPCResponse.result(1, java.util.Map.of("content", java.util.List.of())));
+
+        mockMvc.perform(post("/test-mcp-service/mcp")
+                .header("MCP-Protocol-Version", "2025-11-25")
+                .header("Authorization", SERVICE_AUTH)
+                .header("X-Forwarded-For", "192.168.1.100")
+                .header("User-Agent", "claude-cli/1.4.2")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_sql\",\"arguments\":{}}}"))
+            .andExpect(status().isOk());
+
+        verify(usageCollector).record(
+            eq(service.getId()),
+            eq("tools/call"),
+            eq("execute_sql"),
+            isNull(),
+            isNull(),
+            eq("192.168.1.100"),
+            eq("claude-cli/1.4.2"),
+            eq(true),
+            anyLong(),
+            isNull(),
+            isNull(),
+            isNull(),
+            isNull(),
+            isNull()
+        );
+    }
+
+    @Test
+    @DisplayName("a tools/call without a User-Agent header records the client IP and no calling application")
+    void toolsCallWithoutUserAgentRecordsNoApp() throws Exception {
         when(protocolHandler.handle(any(), any(), any())).thenReturn(
             McpSchema.JSONRPCResponse.result(1, java.util.Map.of("content", java.util.List.of())));
 
@@ -420,6 +453,50 @@ class McpEndpointControllerTest {
             isNull(),
             isNull(),
             eq("192.168.1.100"),
+            isNull(),
+            eq(true),
+            anyLong(),
+            isNull(),
+            isNull(),
+            isNull(),
+            isNull(),
+            isNull()
+        );
+    }
+
+    @Test
+    @DisplayName("the application an initialize handshake names identifies the service's later calls")
+    void initializeClientInfoIdentifiesLaterCalls() throws Exception {
+        when(protocolHandler.handle(any(), any(), any())).thenReturn(
+            McpSchema.JSONRPCResponse.result(1, java.util.Map.of("content", java.util.List.of())));
+
+        mockMvc.perform(post("/test-mcp-service/mcp")
+                .header("Authorization", SERVICE_AUTH)
+                .header("X-Forwarded-For", "192.168.1.100")
+                .header("User-Agent", "curl/8.5.0")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"WorkBuddy","version":"2.0"}}}
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(post("/test-mcp-service/mcp")
+                .header("MCP-Protocol-Version", "2025-11-25")
+                .header("Authorization", SERVICE_AUTH)
+                .header("X-Forwarded-For", "192.168.1.100")
+                .header("User-Agent", "curl/8.5.0")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_sql\",\"arguments\":{}}}"))
+            .andExpect(status().isOk());
+
+        verify(usageCollector).record(
+            eq(service.getId()),
+            eq("tools/call"),
+            eq("execute_sql"),
+            isNull(),
+            isNull(),
+            eq("192.168.1.100"),
+            eq("WorkBuddy"),
             eq(true),
             anyLong(),
             isNull(),

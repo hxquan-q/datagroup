@@ -39,7 +39,8 @@ public class McpServiceService {
 
     private static final Pattern CODE_PATTERN = Pattern.compile("^[a-z0-9]([a-z0-9_-]{0,62}[a-z0-9])?$");
     private static final Set<McpToolType> AGENT_TOOLS = Set.of(
-        McpToolType.SEARCH_SEMANTICS, McpToolType.INSPECT_METRIC, McpToolType.QUERY_METRIC);
+        McpToolType.SEARCH_SEMANTICS, McpToolType.INSPECT_METRIC, McpToolType.QUERY_METRIC,
+        McpToolType.REPORT_QUERY_SESSION);
 
     private final McpServiceDAO mcpServiceDAO;
     private final McpServiceDataScopeDAO dataScopeDAO;

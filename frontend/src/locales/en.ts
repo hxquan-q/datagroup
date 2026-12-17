@@ -2293,6 +2293,7 @@ export default {
       prompts: "Prompts",
       version: "Releases",
       usageStats: "Observability",
+      qaLogs: "QA records",
       audit: "Call audit",
       playground: "Debug",
     },
@@ -2345,6 +2346,45 @@ export default {
       scopeNote:
         "Audit entries cover tool runs from every source (external MCP clients, playground chat, tool tests, platform assistant). Usage stats count external MCP client calls only, so the totals differ.",
     },
+    qaLogs: {
+      keyword: "Keyword",
+      keywordPlaceholder: "Search questions, answers or semantic gaps",
+      clientApp: "App",
+      clientAppPlaceholder: "Filter by calling app",
+      clientIp: "Client IP",
+      time: "Time",
+      question: "Question",
+      answer: "Answer",
+      outcome: "Outcome",
+      outcomeAll: "All outcomes",
+      outcomes: {
+        answered: "Answered",
+        partial: "Partly answered",
+        clarification: "Needs clarification",
+        failed: "Unresolved",
+      },
+      knowledgeGaps: "Semantic gaps",
+      gapsOnly: "Only with semantic gaps",
+      snapshotVersion: "Snapshot version",
+      userAgent: "User-Agent",
+      dateRange: "Time range",
+      from: "From",
+      to: "To",
+      filtersLabel: "QA record filters",
+      recordsLabel: "QA records",
+      clearFilters: "Clear filters",
+      detailTitle: "QA detail",
+      loading: "Loading QA records…",
+      loadError: "Unable to load QA records.",
+      loadHint: "The QA record list is unavailable. Retry to use the current filters again.",
+      retry: "Retry loading QA records",
+      empty: "No QA records match these filters.",
+      emptyHint: "Change or clear your filters to see other records.",
+      noRecords: "No QA records yet",
+      noRecordsHint: "A question and answer appears here once a client reports it.",
+      scopeNote:
+        "QA records are complete questions and answers reported by clients through report_query_session, showing what was answered and which semantic gaps surfaced. For the per-call technical detail, see the call audit.",
+    },
     stats: {
       title: "Usage Stats",
       scopeNote:
@@ -2368,6 +2408,7 @@ export default {
       toolName: "Tool Name",
       caller: "Caller",
       clientIp: "Client IP",
+      clientApp: "App",
       status: "Status",
       duration: "Duration",
       errorMessage: "Error Message",
@@ -2589,6 +2630,7 @@ export default {
         metric: "Metric query",
         sql: "SQL execution",
         write: "Metadata write",
+        session: "QA session reports",
       },
       type: {
         SEARCH_METADATA: "Metadata Search",
@@ -2605,6 +2647,7 @@ export default {
         SEARCH_OBJECTS: "Search Database Objects",
         EXECUTE_QUERY_BATCH: "Execute Query Batch",
         PARAMETERIZED_SQL: "Parameterized SQL",
+        REPORT_QUERY_SESSION: "Report QA Session",
       },
       summary: {
         SEARCH_METADATA:
@@ -2633,6 +2676,8 @@ export default {
           "Add column business meanings, enum mappings or aliases after analysis.",
         UPSERT_TERM:
           "Create or update a business term's definition, calculation rules and aliases in a subject.",
+        REPORT_QUERY_SESSION:
+          "Write one complete question and answer to this service's QA records, so the result and the semantic gaps it surfaced can be reviewed later.",
       },
     },
     prompt: {
@@ -2846,6 +2891,15 @@ export default {
       fieldModified: "Modified",
       noDescription: "(No description)",
       noAliases: "(No aliases)",
+      sessionQuestion: "Question",
+      sessionAnswer: "Answer",
+      sessionClientApp: "App",
+      sessionOutcome: "Outcome",
+      sessionKnowledgeGaps: "Semantic gaps",
+      sessionRecorded: "Written to this service's QA records",
+      sessionNotRecorded: "Not written to the QA records",
+      sessionRecordedAt: "Recorded at",
+      sessionId: "Record ID",
     },
   },
 

@@ -21,6 +21,8 @@ public class McpInvocationLogVO {
 
     private String clientIp;
 
+    private String clientApp;
+
     private Boolean success;
 
     private Long durationMs;

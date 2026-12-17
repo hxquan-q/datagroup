@@ -37,7 +37,8 @@ public class McpEndpointController {
                                          @RequestBody(required = false) String body) {
         McpEndpointService.McpEndpointResult result = endpointService.handle(new McpEndpointService.McpHttpRequest(
             code, body, request.getHeader(HttpHeaders.AUTHORIZATION), request.getHeader("Origin"),
-            request.getHeader("MCP-Protocol-Version"), request.getRemoteAddr(), extractClientIp(request)));
+            request.getHeader("MCP-Protocol-Version"), request.getRemoteAddr(), extractClientIp(request),
+            request.getHeader(HttpHeaders.USER_AGENT)));
         ResponseEntity.BodyBuilder response = ResponseEntity.status(result.status())
             .contentType(MediaType.APPLICATION_JSON);
         if (result.status() == HttpStatus.UNAUTHORIZED) {

@@ -1,11 +1,32 @@
 package com.dati.mcp.server.assembler;
 
 import com.dati.mcp.repository.po.McpInvocationLogPO;
+import com.dati.mcp.repository.po.McpQaLogPO;
 import com.dati.mcp.server.pojo.McpInvocationLogVO;
+import com.dati.mcp.server.pojo.McpQaLogVO;
 import org.springframework.stereotype.Component;
 
 @Component
 public class McpUsageAssembler {
+
+    public McpQaLogVO toQaLogVO(McpQaLogPO po) {
+        if (po == null) {
+            return null;
+        }
+        McpQaLogVO vo = new McpQaLogVO();
+        vo.setId(po.getId());
+        vo.setServiceId(po.getServiceId());
+        vo.setSnapshotVersion(po.getSnapshotVersion());
+        vo.setClientIp(po.getClientIp());
+        vo.setClientApp(po.getClientApp());
+        vo.setUserAgent(po.getUserAgent());
+        vo.setQuestion(po.getQuestion());
+        vo.setAnswerSummary(po.getAnswerSummary());
+        vo.setOutcome(po.getOutcome());
+        vo.setKnowledgeGaps(po.getKnowledgeGaps());
+        vo.setCreatedAt(po.getCreatedAt());
+        return vo;
+    }
 
     public McpInvocationLogVO toVO(McpInvocationLogPO po) {
         if (po == null) {
@@ -19,6 +40,7 @@ public class McpUsageAssembler {
         vo.setCallerId(po.getCallerId());
         vo.setCallerName(po.getCallerName());
         vo.setClientIp(po.getClientIp());
+        vo.setClientApp(po.getClientApp());
         vo.setSuccess(po.getSuccess());
         vo.setDurationMs(po.getDurationMs());
         vo.setErrorMessage(po.getErrorMessage());

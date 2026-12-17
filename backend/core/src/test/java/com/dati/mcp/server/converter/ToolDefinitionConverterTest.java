@@ -66,6 +66,24 @@ class ToolDefinitionConverterTest {
     }
 
     @Test
+    @DisplayName("an enabled report_query_session is published last among prebuilt tools, writing state")
+    void sessionReportPosition() {
+        var content = new McpServiceSnapshot.SnapshotContent();
+        content.setPrebuiltTools(List.of(
+            TestFixtures.createTestPrebuiltToolDraft(McpToolType.REPORT_QUERY_SESSION, true,
+                new ToolConfig.ReportQuerySessionConfig()),
+            TestFixtures.createTestPrebuiltToolDraft(McpToolType.EXECUTE_SQL, true, new ToolConfig.ExecuteSqlConfig())));
+        List<McpSchema.Tool> tools = converter.convert(content);
+
+        assertEquals(List.of("execute_sql", "report_query_session"),
+            tools.stream().map(McpSchema.Tool::name).toList());
+        assertEquals("Report Query Session", tools.get(1).title());
+        assertFalse(tools.get(1).annotations().readOnlyHint());
+        assertEquals(java.util.Set.of("question", "answer_summary"),
+            java.util.Set.copyOf((java.util.Collection<?>) tools.get(1).inputSchema().get("required")));
+    }
+
+    @Test
     @DisplayName("an enabled search_objects is published read-only between get_sample_data and execute_query_batch")
     void searchObjectsPosition() {
         var content = new McpServiceSnapshot.SnapshotContent();

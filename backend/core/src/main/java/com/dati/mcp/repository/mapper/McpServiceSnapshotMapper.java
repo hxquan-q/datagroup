@@ -171,6 +171,7 @@ public class McpServiceSnapshotMapper {
             case QUERY_METRIC, INSPECT_METRIC, GET_SAMPLE_DATA, SEARCH_OBJECTS ->
                 JsonUtils.fromJson(configJson, ToolConfig.QueryMetricConfig.class);
             case EXECUTE_SQL, EXECUTE_QUERY_BATCH -> JsonUtils.fromJson(configJson, ToolConfig.ExecuteSqlConfig.class);
+            case REPORT_QUERY_SESSION -> JsonUtils.fromJson(configJson, ToolConfig.ReportQuerySessionConfig.class);
             case UPDATE_TABLE_INFO, UPDATE_COLUMN_INFO, UPSERT_TERM -> JsonUtils.fromJson(configJson, ToolConfig.UpdateMetadataConfig.class);
             case PARAMETERIZED_SQL -> JsonUtils.fromJson(configJson, ToolConfig.ParamSqlConfig.class);
         };
