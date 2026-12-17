@@ -20,6 +20,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -204,6 +206,80 @@ class QueryExecutionPipelineTest {
             UNION ALL SELECT * FROM observations
             """, List.of(), 1))
             .hasMessageContaining("observed_at");
+    }
+
+    @Test
+    void executeSampleSkipsTimeWindowAndExplainWhileKeepingTimeoutAndRowCap() throws Exception {
+        source.setType(DbType.POSTGRESQL);
+        var rule = new TableInfoPO();
+        rule.setName("observations");
+        rule.setTimeWindowRequired(true);
+        rule.setTimeColumn("observed_at");
+        rule.setMaxRangeDays(7);
+        when(tables.findQueryGuardrailTables(source.getId(), false)).thenReturn(List.of(rule));
+
+        var connection = mock(Connection.class);
+        var settings = mock(Statement.class);
+        var query = mock(PreparedStatement.class);
+        var result = mock(ResultSet.class);
+        var sql = "SELECT id FROM observations LIMIT 5";
+        when(connection.createStatement()).thenReturn(settings);
+        when(connection.prepareStatement(sql)).thenReturn(query);
+        when(query.executeQuery()).thenReturn(result);
+        when(result.getMetaData()).thenReturn(mock(ResultSetMetaData.class));
+
+        try (var pools = mockStatic(HikariPoolManager.class)) {
+            pools.when(() -> HikariPoolManager.getQueryConnection(source.getId(), new JdbcConnector(source)))
+                .thenReturn(connection);
+            assertThat(pipeline.executeSample(source, sql, 5, 10, ignored -> {}).truncated()).isFalse();
+        }
+        var order = inOrder(connection, settings, query);
+        order.verify(connection).setAutoCommit(false);
+        order.verify(settings).execute("SET LOCAL statement_timeout = 10000");
+        order.verify(connection).prepareStatement(sql);
+        order.verify(query).setQueryTimeout(10);
+        order.verify(query).setMaxRows(6);
+        order.verify(query).executeQuery();
+        order.verify(connection).close();
+        order.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void executeSampleStillRejectsSystemSchemasAndWrites() {
+        assertThatThrownBy(() -> pipeline.executeSample(source, "SELECT * FROM information_schema.tables LIMIT 5",
+            5, 10, ignored -> {}))
+            .isInstanceOfSatisfying(ToolExecuteException.class,
+                e -> assertThat(e.getToolError()).isEqualTo(ToolError.SQL_POLICY_VIOLATION));
+        assertThatThrownBy(() -> pipeline.executeSample(source, "DELETE FROM observations",
+            5, 10, ignored -> {}))
+            .isInstanceOfSatisfying(ToolExecuteException.class,
+                e -> assertThat(e.getToolError()).isEqualTo(ToolError.SQL_POLICY_VIOLATION));
+    }
+
+    @Test
+    void evictsPooledConnectionWhenMysqlStreamingQueryTimesOut() throws Exception {
+        source.setType(DbType.MYSQL);
+        var connection = mock(Connection.class);
+        var explain = mock(PreparedStatement.class);
+        var plan = mock(ResultSet.class);
+        var query = mock(PreparedStatement.class);
+        when(connection.prepareStatement("EXPLAIN FORMAT=JSON SELECT id FROM observations")).thenReturn(explain);
+        when(explain.executeQuery()).thenReturn(plan);
+        when(plan.next()).thenReturn(true);
+        when(plan.getString(1)).thenReturn("{\"query_block\":{\"table\":{\"table_name\":\"observations\",\"access_type\":\"ref\",\"rows_examined_per_scan\":1}}}");
+        when(connection.prepareStatement("SELECT /*+ MAX_EXECUTION_TIME(10000) */ id FROM observations LIMIT 2"))
+            .thenReturn(query);
+        when(query.executeQuery()).thenThrow(new SQLTimeoutException("Statement cancelled due to timeout"));
+
+        var connector = new JdbcConnector(source);
+        try (var pools = mockStatic(HikariPoolManager.class)) {
+            pools.when(() -> HikariPoolManager.getQueryConnection(source.getId(), connector))
+                .thenReturn(connection);
+            assertThatThrownBy(() -> execute("SELECT id FROM observations", List.of(), 1))
+                .isInstanceOfSatisfying(ToolExecuteException.class,
+                    e -> assertThat(e.getMessage()).contains("timeout"));
+            pools.verify(() -> HikariPoolManager.evictQueryConnection(source.getId(), connector, connection));
+        }
     }
 
     private StatementResult.SelectResult execute(String sql, List<?> parameters, int rows) {

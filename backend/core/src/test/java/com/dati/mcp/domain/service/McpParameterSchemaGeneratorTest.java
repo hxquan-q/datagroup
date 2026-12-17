@@ -3,6 +3,7 @@ package com.dati.mcp.domain.service;
 import com.dati.mcp.domain.model.param.ExecuteQueryBatchArgs;
 import com.dati.mcp.domain.model.param.ExecuteSqlArgs;
 import com.dati.mcp.domain.model.param.GetTableInfoArgs;
+import com.dati.mcp.domain.model.param.ListTablesArgs;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.domain.model.param.SearchMetadataArgs;
 import com.dati.mcp.domain.model.param.SearchObjectsArgs;
@@ -192,6 +193,23 @@ class McpParameterSchemaGeneratorTest {
         assertThat(params.get("type")).isEqualTo("array");
         assertThat(map(params.get("items")).get("type")).isEqualTo("array");
         assertThat((String) params.get("description")).contains("statements[i]");
+    }
+
+    @Test
+    @DisplayName("LIST_TABLES schema exposes optional keyword and limit with no required fields")
+    void listTablesSchema() {
+        Map<String, Object> schema = generator.generate(ListTablesArgs.class);
+        Map<String, Object> props = map(schema.get("properties"));
+
+        assertThat(schema.get("type")).isEqualTo("object");
+        assertThat(schema.get("additionalProperties")).isEqualTo(false);
+        assertThat(schema).doesNotContainKey("required");
+        assertThat(props.keySet()).containsExactlyInAnyOrder("keyword", "limit");
+        assertThat(map(props.get("keyword")).get("type")).isEqualTo("string");
+        assertThat(map(props.get("keyword")).get("maxLength")).isEqualTo(128);
+        assertThat(map(props.get("limit")).get("type")).isEqualTo("integer");
+        assertThat(map(props.get("limit")).get("minimum")).isEqualTo(1);
+        assertThat(map(props.get("limit")).get("maximum")).isEqualTo(500);
     }
 
     @Test

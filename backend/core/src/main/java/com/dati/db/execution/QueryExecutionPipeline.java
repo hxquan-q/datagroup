@@ -71,11 +71,29 @@ public class QueryExecutionPipeline {
             ignored -> {}, (dataSource, analysis) -> scope.accept(analysis), false);
     }
 
+    /**
+     * Executes a bounded single-table sample preview without time-window or EXPLAIN scan-row checks,
+     * while enforcing read-only AST validation, scope checks, row policies, query timeouts, and row/byte caps.
+     */
+    public StatementResult.SelectResult executeSample(DataSource source, String sql, int rowLimit, int timeout,
+                                                      Consumer<SqlAnalysisResult> scope) {
+        return run(() -> source, sql, List.of(), rowLimit, timeout, 0,
+            ignored -> {}, (dataSource, analysis) -> scope.accept(analysis), false, false).getFirst();
+    }
+
     public List<StatementResult.SelectResult> execute(Supplier<DataSource> sourceLookup, String sql, List<?> params,
                                                      int rowLimit, int timeout, long scanLimit,
                                                      Consumer<SqlAnalysisResult> policy,
                                                      BiConsumer<DataSource, SqlAnalysisResult> scope,
                                                      boolean freeSql) {
+        return run(sourceLookup, sql, params, rowLimit, timeout, scanLimit, policy, scope, freeSql, true);
+    }
+
+    private List<StatementResult.SelectResult> run(Supplier<DataSource> sourceLookup, String sql, List<?> params,
+                                                   int rowLimit, int timeout, long scanLimit,
+                                                   Consumer<SqlAnalysisResult> policy,
+                                                   BiConsumer<DataSource, SqlAnalysisResult> scope,
+                                                   boolean freeSql, boolean enforceScanGuardrails) {
         var parsed = QueryAst.parse(sql);
         policy.accept(parsed.analysis());
         var source = sourceLookup.get();
@@ -84,12 +102,14 @@ public class QueryExecutionPipeline {
         if (parsed.statements().size() > 1 && !params.isEmpty()) {
             throw new ToolExecuteException(ToolError.SQL_POLICY_VIOLATION, "bind parameters require one statement");
         }
-        try {
-            tableRules.validate(source, parsed, params, freeSql);
-        } catch (ToolExecuteException e) {
-            McpAuditTrail.sql(sql);
-            McpAuditTrail.blocked("BLOCKED_TIME_WINDOW", e.getMessage());
-            throw e;
+        if (enforceScanGuardrails) {
+            try {
+                tableRules.validate(source, parsed, params, freeSql);
+            } catch (ToolExecuteException e) {
+                McpAuditTrail.sql(sql);
+                McpAuditTrail.blocked("BLOCKED_TIME_WINDOW", e.getMessage());
+                throw e;
+            }
         }
         String filteredSql = rowPolicies.enforce(sql, parsed.analysis(), source.getId(),
             source.getDefaultSchema(), source.getType(), SqlPlaceholderCounter.count(sql));
@@ -102,38 +122,48 @@ public class QueryExecutionPipeline {
         long scans = scanLimit <= 0 ? maxScanRows : Math.min(scanLimit, maxScanRows);
         var budget = new QueryResultBudget(maxBytes);
         var selects = parsed.statements().stream().map(Select.class::cast).toList();
-        try (var connection = openReadOnlyConnection(source.getId(), new JdbcConnector(source))) {
-            boolean postgres = source.getType() == DbType.POSTGRESQL;
-            if (postgres) connection.setAutoCommit(false);
-            for (Select select : selects) {
-                explain(connection, source.getType(), select.toString(), params, seconds, scans);
-            }
-            McpAuditTrail.passed();
-            if (postgres) {
-                try (var settings = connection.createStatement()) {
-                    settings.setQueryTimeout(seconds);
-                    settings.execute("SET LOCAL statement_timeout = " + seconds * 1000L);
-                }
-            }
-            List<StatementResult.SelectResult> results = new ArrayList<>();
-            for (Select select : selects) {
-                if (source.getType() == DbType.MYSQL) QueryAst.applyMysqlTimeout(select, seconds);
-                QueryAst.capRows(select, rows + 1);
-                String executionSql = select.toString();
-                if (source.getType() == DbType.CLICKHOUSE) executionSql += " SETTINGS max_execution_time = " + seconds;
-                McpAuditTrail.sql(executionSql);
-                try (var statement = prepare(connection, executionSql, params, seconds)) {
-                    statement.setMaxRows(rows + 1);
-                    if (source.getType() == DbType.MYSQL) statement.setFetchSize(Integer.MIN_VALUE);
-                    if (source.getType() == DbType.POSTGRESQL || source.getType() == DbType.MARIADB) {
-                        statement.setFetchSize(1);
-                    }
-                    try (var result = statement.executeQuery()) {
-                        results.add(budget.collect(result, rows).withRowFiltered(rowFiltered));
+        var connector = new JdbcConnector(source);
+        try (var connection = openReadOnlyConnection(source.getId(), connector)) {
+            try {
+                boolean postgres = source.getType() == DbType.POSTGRESQL;
+                if (postgres) connection.setAutoCommit(false);
+                if (enforceScanGuardrails) {
+                    for (Select select : selects) {
+                        explain(connection, source.getType(), select.toString(), params, seconds, scans);
                     }
                 }
+                McpAuditTrail.passed();
+                if (postgres) {
+                    try (var settings = connection.createStatement()) {
+                        settings.setQueryTimeout(seconds);
+                        settings.execute("SET LOCAL statement_timeout = " + seconds * 1000L);
+                    }
+                }
+                List<StatementResult.SelectResult> results = new ArrayList<>();
+                for (Select select : selects) {
+                    if (source.getType() == DbType.MYSQL) QueryAst.applyMysqlTimeout(select, seconds);
+                    QueryAst.capRows(select, rows + 1);
+                    String executionSql = select.toString();
+                    if (source.getType() == DbType.CLICKHOUSE) executionSql += " SETTINGS max_execution_time = " + seconds;
+                    McpAuditTrail.sql(executionSql);
+                    try (var statement = prepare(connection, executionSql, params, seconds)) {
+                        statement.setMaxRows(rows + 1);
+                        if (source.getType() == DbType.MYSQL) statement.setFetchSize(Integer.MIN_VALUE);
+                        if (source.getType() == DbType.POSTGRESQL || source.getType() == DbType.MARIADB) {
+                            statement.setFetchSize(1);
+                        }
+                        try (var result = statement.executeQuery()) {
+                            results.add(budget.collect(result, rows).withRowFiltered(rowFiltered));
+                        }
+                    }
+                }
+                return results;
+            } catch (SQLException e) {
+                if (JdbcFailures.isQuerySessionPoisoned(e)) {
+                    HikariPoolManager.evictQueryConnection(source.getId(), connector, connection);
+                }
+                throw e;
             }
-            return results;
         } catch (SQLException e) {
             if (e instanceof SQLTimeoutException || "57014".equals(e.getSQLState()) || e.getErrorCode() == 3024) {
                 McpAuditTrail.blocked("TIMEOUT", "Query exceeded its execution timeout");

@@ -76,10 +76,10 @@ public class GetSampleDataExecutor implements ToolExecutor {
         String tableSql = schema != null ? q.apply(schema) + "." + q.apply(table) : q.apply(table);
         String sql = "SELECT " + columnSql + " FROM " + tableSql + " LIMIT " + args.limit();
 
-        var result = pipeline.execute(dataSource, sql, List.of(), args.limit(),
-            ParameterizedSqlExecutor.queryTimeout(15, ctx.deadlineNanos()), -1,
+        var result = pipeline.executeSample(dataSource, sql, args.limit(),
+            ParameterizedSqlExecutor.queryTimeout(15, ctx.deadlineNanos()),
             analysis -> scopeValidator.validate(ctx.scopeItems(), args.dataSourceId(),
-                analysis.referencedTables(), analysis.createdTables(), dataSource.getDefaultSchema())).getFirst();
+                analysis.referencedTables(), analysis.createdTables(), dataSource.getDefaultSchema()));
         var resultColumns = result.columns();
         var maskedColumns = resultColumns.stream().filter(DataMasker::isSensitive).toList();
         var rows = result.rows().stream().map(row -> {

@@ -11,7 +11,7 @@ import java.util.List;
 /** GET_TABLE_INFO tool parameters (decision 12: data_source_id inside each tables[] item). */
 public record GetTableInfoArgs(
     @NotNull(message = "is required") @Size(min = 1, max = 20, message = "must contain between 1 and 20 items")
-    @JsonPropertyDescription("Tables to describe (1-20)")
+    @JsonPropertyDescription("Tables to describe (1-20), each item as {\"data_source_id\": \"...\", \"table\": \"...\"}")
     List<TableRef> tables
 ) {
     public record TableRef(

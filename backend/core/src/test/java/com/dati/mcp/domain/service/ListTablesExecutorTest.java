@@ -366,4 +366,73 @@ class ListTablesExecutorTest {
 
         assertThat(data.relations()).containsExactly(relation);
     }
+
+    @Test
+    @DisplayName("filters tables, terms, and relations by optional keyword")
+    void filtersByOptionalKeyword() {
+        McpServiceDataScope dsScope = new McpServiceDataScope();
+        dsScope.setScopeType(McpDataScopeType.DATA_SOURCE);
+        dsScope.setReferenceId("ds-1");
+        dsScope.setResolvedTables(List.of(
+            new McpResolvedTable("ds-1", "public", "t_sys_user"),
+            new McpResolvedTable("ds-1", "public", "t_mes_station"),
+            new McpResolvedTable("ds-1", "public", "t_barcode")));
+        McpServiceDataScope subScope = new McpServiceDataScope();
+        subScope.setScopeType(McpDataScopeType.SUBJECT);
+        subScope.setReferenceId("sub-1");
+
+        TableInfoPO user = importedTable("public", "t_sys_user", "Employee account table", List.of("员工账号"));
+        TableInfoPO station = importedTable("public", "t_mes_station", "MES station master", List.of("站点"));
+        TableInfoPO barcode = importedTable("public", "t_barcode", "Barcode archive", List.of("条码"));
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(user, station, barcode));
+        when(dataSourceService.getDataSourceBriefs(Set.of("ds-1")))
+            .thenReturn(Map.of("ds-1", new DataSourceService.DsBrief("mes", DbType.MYSQL, "public", null)));
+        when(termService.getTermsBySubjectIds(List.of("sub-1"))).thenReturn(List.of(
+            new com.dati.semantic.domain.service.TermService.TermInfo("员工", "系统用户账号", "生产"),
+            new com.dati.semantic.domain.service.TermService.TermInfo("良率", "合格比例", "质量")));
+
+        McpServiceSnapshot.TableRelationDraft userRel = new McpServiceSnapshot.TableRelationDraft(
+            "sub-1", "f-1", "ds-1", "public", "t_barcode", "create_user_id",
+            "d-1", "ds-1", "public", "t_sys_user", "id", "MANY_TO_ONE", "creator", 1);
+        McpServiceSnapshot.TableRelationDraft stationRel = new McpServiceSnapshot.TableRelationDraft(
+            "sub-1", "f-1", "ds-1", "public", "t_barcode", "station_id",
+            "d-2", "ds-1", "public", "t_mes_station", "id", "MANY_TO_ONE", "station", 1);
+
+        ToolExecutionContext context = new ToolExecutionContext("svc-1", McpToolType.LIST_TABLES,
+            new ToolConfig.ListTablesConfig(), new ListTablesArgs("员工", null),
+            List.of(dsScope, subScope), List.of(), List.of(userRel, stationRel));
+
+        TableListData data = (TableListData) executor.execute(context);
+
+        assertThat(data.dataSources()).singleElement().satisfies(ds ->
+            assertThat(ds.tables()).extracting(TableDef::table).containsExactly("t_sys_user"));
+        assertThat(data.terms()).extracting(com.dati.semantic.domain.model.TermDef::name).containsExactly("员工");
+        assertThat(data.relations()).containsExactly(userRel);
+    }
+
+    @Test
+    @DisplayName("caps returned tables per data source when optional limit is provided")
+    void limitsTablesPerDataSource() {
+        McpServiceDataScope scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.DATA_SOURCE);
+        scope.setReferenceId("ds-1");
+        scope.setResolvedTables(List.of(
+            new McpResolvedTable("ds-1", "public", "t_1"),
+            new McpResolvedTable("ds-1", "public", "t_2"),
+            new McpResolvedTable("ds-1", "public", "t_3")));
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(
+            importedTable("public", "t_1", null, List.of()),
+            importedTable("public", "t_2", null, List.of()),
+            importedTable("public", "t_3", null, List.of())));
+        when(dataSourceService.getDataSourceBriefs(Set.of("ds-1")))
+            .thenReturn(Map.of("ds-1", new DataSourceService.DsBrief("mes", DbType.MYSQL, "public", null)));
+
+        ToolExecutionContext context = new ToolExecutionContext("svc-1", McpToolType.LIST_TABLES,
+            new ToolConfig.ListTablesConfig(), new ListTablesArgs(null, 2), List.of(scope));
+
+        TableListData data = (TableListData) executor.execute(context);
+
+        assertThat(data.dataSources()).singleElement().satisfies(ds ->
+            assertThat(ds.tables()).extracting(TableDef::table).containsExactly("t_1", "t_2"));
+    }
 }

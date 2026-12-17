@@ -91,6 +91,28 @@ public final class JdbcFailures {
         return false;
     }
 
+    /**
+     * Recognizes query timeouts and unclosed streaming-result-set errors that leave a pooled JDBC session
+     * unsafe to reuse for subsequent statements.
+     */
+    public static boolean isQuerySessionPoisoned(SQLException failure) {
+        for (Throwable cause : failure) {
+            if (cause instanceof SQLTimeoutException) {
+                return true;
+            }
+            if (cause instanceof SQLException sql) {
+                if ("57014".equals(sql.getSQLState()) || sql.getErrorCode() == 3024) {
+                    return true;
+                }
+                String msg = sql.getMessage();
+                if (msg != null && msg.toLowerCase(Locale.ROOT).contains("streaming result set")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static boolean isDriverMissing(String text) {
         return text.contains("no suitable driver") || text.contains("failed to get driver instance");
     }

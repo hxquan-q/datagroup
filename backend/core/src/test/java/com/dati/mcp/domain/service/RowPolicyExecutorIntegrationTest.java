@@ -215,6 +215,17 @@ class RowPolicyExecutorIntegrationTest {
     }
 
     @Test
+    @DisplayName("get_sample_data refuses user-scoped row-policy tables under a service-key call")
+    void sampleDataRefusesIdentityRestrictedPolicyUnderServiceKey() {
+        RequestContext.markServiceKeyCall();
+
+        assertThatThrownBy(() -> getSampleDataExecutor.execute(new ToolExecutionContext("svc-1",
+                McpToolType.GET_SAMPLE_DATA, null, new GetSampleDataArgs(DS_ID, "orders", List.of(), 10), scope())))
+            .isInstanceOfSatisfying(ToolExecuteException.class,
+                error -> assertThat(error.getToolError()).isEqualTo(ToolError.USER_IDENTITY_REQUIRED));
+    }
+
+    @Test
     @DisplayName("writes to a protected table are rejected and leave data unchanged")
     void writeToProtectedTableIsRejected() throws Exception {
         ToolConfig.ExecuteSqlConfig config = new ToolConfig.ExecuteSqlConfig();

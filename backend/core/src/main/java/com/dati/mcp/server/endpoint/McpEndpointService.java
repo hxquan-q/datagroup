@@ -104,12 +104,15 @@ public class McpEndpointService {
         //    Accept is intentionally not validated: we always respond with JSON.
         String origin = request.origin();
         if (origin != null && !origin.isBlank() && !isTrustedOrigin(origin)) {
-            return new McpEndpointResult(HttpStatus.FORBIDDEN, null);
+            return new McpEndpointResult(HttpStatus.FORBIDDEN,
+                errorEnvelope(body, McpSchema.ErrorCodes.INVALID_REQUEST, "Origin is not allowed"));
         }
         String method = parseMethod(body);
         if (!McpSchema.METHOD_INITIALIZE.equals(method)
             && !McpProtocolHandler.PROTOCOL_VERSION.equals(request.protocolVersion())) {
-            return new McpEndpointResult(HttpStatus.BAD_REQUEST, null);
+            return new McpEndpointResult(HttpStatus.BAD_REQUEST,
+                errorEnvelope(body, McpSchema.ErrorCodes.INVALID_REQUEST,
+                    "Missing or unsupported MCP-Protocol-Version header; expected " + McpProtocolHandler.PROTOCOL_VERSION));
         }
         // 5. Active snapshot only (version isolation: drafts are never exposed)
         McpServiceSnapshot.SnapshotContent content = activeSnapshotCache.get(service.getId(), service.getActiveVersionId());

@@ -2,6 +2,7 @@ package com.dati.mcp.domain.service;
 
 import com.dati.mcp.domain.model.param.ExecuteSqlArgs;
 import com.dati.mcp.domain.model.param.GetTableInfoArgs;
+import com.dati.mcp.domain.model.param.ListTablesArgs;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.domain.model.param.SearchMetadataArgs;
 import com.dati.mcp.domain.model.param.UpdateTableInfoArgs;
@@ -215,5 +216,25 @@ class ToolParameterBinderTest {
             .isInstanceOf(ToolExecuteException.class)
             .satisfies(e -> assertThat(((ToolExecuteException) e).getErrorCategory())
                 .isEqualTo("PARAM_ERROR"));
+    }
+
+    @Test
+    @DisplayName("LIST_TABLES binds empty map and optional keyword/limit, rejecting invalid bounds")
+    void bindsListTablesOptionalFilters() {
+        ListTablesArgs empty = (ListTablesArgs) binder.bind(ListTablesArgs.class, Map.of());
+        assertThat(empty.keyword()).isNull();
+        assertThat(empty.limit()).isNull();
+
+        ListTablesArgs filtered = (ListTablesArgs) binder.bind(ListTablesArgs.class,
+            Map.of("keyword", "user", "limit", 10));
+        assertThat(filtered.keyword()).isEqualTo("user");
+        assertThat(filtered.limit()).isEqualTo(10);
+
+        assertThatThrownBy(() -> binder.bind(ListTablesArgs.class, Map.of("limit", 0)))
+            .isInstanceOf(ToolExecuteException.class)
+            .satisfies(e -> assertThat(((ToolExecuteException) e).getErrorCategory()).isEqualTo("PARAM_ERROR"));
+        assertThatThrownBy(() -> binder.bind(ListTablesArgs.class, Map.of("keyword", "x".repeat(129))))
+            .isInstanceOf(ToolExecuteException.class)
+            .satisfies(e -> assertThat(((ToolExecuteException) e).getErrorCategory()).isEqualTo("PARAM_ERROR"));
     }
 }

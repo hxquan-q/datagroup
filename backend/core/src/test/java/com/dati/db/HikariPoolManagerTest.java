@@ -1,10 +1,12 @@
 package com.dati.db;
 
+import com.zaxxer.hikari.SQLExceptionOverride;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -63,5 +65,27 @@ class HikariPoolManagerTest {
     @DisplayName("getDataSource - converts driver/URL validation failure to SQLException")
     void getDataSource_shouldWrapDriverLoadFailureAsSQLException() {
         assertThrows(SQLException.class, () -> HikariPoolManager.getDataSource(INVALID_URL_CONNECTOR));
+    }
+
+    @Test
+    @DisplayName("query pool failure policy evicts timed-out and streaming-poisoned connections")
+    void queryPoolEvictsTimedOutAndStreamingPoisonedConnections() throws SQLException {
+        var connector = new JdbcConnector("jdbc:h2:mem:query_evict_policy_test", "sa", "");
+        try {
+            var pool = HikariPoolManager.getQueryDataSource("evict-test", connector);
+            SQLExceptionOverride policy = pool.getExceptionOverride();
+            assertEquals(SQLExceptionOverride.Override.MUST_EVICT,
+                policy.adjudicate(new SQLTimeoutException("Query timed out")));
+            assertEquals(SQLExceptionOverride.Override.MUST_EVICT,
+                policy.adjudicate(new SQLException("Query execution was interrupted, maximum statement execution time exceeded", "70100", 3024)));
+            assertEquals(SQLExceptionOverride.Override.MUST_EVICT,
+                policy.adjudicate(new SQLException("canceling statement due to statement timeout", "57014")));
+            assertEquals(SQLExceptionOverride.Override.MUST_EVICT,
+                policy.adjudicate(new SQLException("Streaming result set com.mysql.cj.protocol.a.result.ResultsetRowsStreaming@1 is still active")));
+            assertEquals(SQLExceptionOverride.Override.CONTINUE_EVICT,
+                policy.adjudicate(new SQLException("Unknown column 'foo' in 'field list'", "42S22", 1054)));
+        } finally {
+            HikariPoolManager.close(connector);
+        }
     }
 }

@@ -311,23 +311,44 @@ class McpEndpointControllerTest {
     }
 
     @Test
-    @DisplayName("non-initialize request without MCP-Protocol-Version returns 400")
+    @DisplayName("non-initialize request without MCP-Protocol-Version returns 400 with descriptive JSON-RPC error")
     void missingProtocolVersion() throws Exception {
         mockMvc.perform(post("/test-mcp-service/mcp")
                 .header("Accept", "application/json, text/event-stream")
                 .header("Authorization", SERVICE_AUTH)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(TOOLS_LIST))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.id").value(1))
+            .andExpect(jsonPath("$.error.code").value(-32600))
+            .andExpect(jsonPath("$.error.message").value(
+                "Missing or unsupported MCP-Protocol-Version header; expected 2025-11-25"));
     }
 
     @Test
-    @DisplayName("non-localhost Origin returns 403 (not whitelisted)")
+    @DisplayName("non-initialize request with wrong MCP-Protocol-Version returns 400 with descriptive JSON-RPC error")
+    void wrongProtocolVersion() throws Exception {
+        mockMvc.perform(post("/test-mcp-service/mcp")
+                .header("MCP-Protocol-Version", "2024-11-05")
+                .header("Authorization", SERVICE_AUTH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(TOOLS_LIST))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error.code").value(-32600))
+            .andExpect(jsonPath("$.error.message").value(
+                "Missing or unsupported MCP-Protocol-Version header; expected 2025-11-25"));
+    }
+
+    @Test
+    @DisplayName("non-localhost Origin returns 403 with JSON-RPC error (not whitelisted)")
     void evilOriginRejected() throws Exception {
         mockMvc.perform(toolsList("test-mcp-service")
                 .header("Authorization", SERVICE_AUTH)
                 .header("Origin", "http://evil.example.com"))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error.code").value(-32600))
+            .andExpect(jsonPath("$.error.message").value("Origin is not allowed"));
     }
 
     @Test

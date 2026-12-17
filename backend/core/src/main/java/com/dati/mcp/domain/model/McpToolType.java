@@ -36,7 +36,7 @@ public enum McpToolType {
     LIST_TABLES(
         "list_tables_and_terms",
         "List Tables and Terms",
-        "List all available tables (with schema, name, and description; overview only, no columns), governed table relations, and business terms under the service scope. Use this tool when exploring the catalog, planning joins, or when keyword search returns no matches.",
+        "List available tables (with schema, name, and description; overview only, no columns), governed table relations, and business terms under the service scope. Use optional keyword and limit parameters to narrow large catalogs instead of fetching every table at once.",
         ListTablesArgs.class,
         "{\"readOnlyHint\":true}",
         true

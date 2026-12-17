@@ -24,7 +24,8 @@ public class HikariPoolManager {
     private static final SQLExceptionOverride QUERY_FAILURE_POLICY = new SQLExceptionOverride() {
         @java.lang.Override
         public SQLExceptionOverride.Override adjudicate(SQLException failure) {
-            return JdbcFailures.isConnectionFailure(failure) ? SQLExceptionOverride.Override.MUST_EVICT
+            return JdbcFailures.isConnectionFailure(failure) || JdbcFailures.isQuerySessionPoisoned(failure)
+                ? SQLExceptionOverride.Override.MUST_EVICT
                 : SQLExceptionOverride.Override.CONTINUE_EVICT;
         }
     };
@@ -95,6 +96,17 @@ public class HikariPoolManager {
 
     public static Connection getQueryConnection(String dataSourceId, JdbcConnector connector) throws SQLException {
         return getQueryDataSource(dataSourceId, connector).getConnection();
+    }
+
+    /** Evicts a query connection from its pool when a timeout or driver streaming error leaves its session dirty. */
+    public static void evictQueryConnection(String dataSourceId, JdbcConnector connector, Connection connection) {
+        if (connection == null) {
+            return;
+        }
+        HikariDataSource pool = QUERY_POOLS.getIfPresent(new QueryPoolKey(dataSourceId, connector));
+        if (pool != null) {
+            pool.evictConnection(connection);
+        }
     }
 
     static HikariDataSource getQueryDataSource(String dataSourceId, JdbcConnector connector) throws SQLException {
