@@ -68,4 +68,9 @@ public interface ToolConfig {
     @Data
     class UpdateMetadataConfig implements ToolConfig {
     }
+
+    /** REPORT_QUERY_SESSION has no per-service config — it always writes the service's QA log. */
+    @Data
+    class ReportQuerySessionConfig implements ToolConfig {
+    }
 }

@@ -82,10 +82,11 @@ public class SearchMetadataExecutor implements ToolExecutor {
                 .map(t -> new TermDef(t.name(), t.description(), t.subjectName()))
                 .toList();
 
-        List<McpServiceSnapshot.TableRelationDraft> relations = ctx.relations().stream()
+        List<McpServiceSnapshot.TableRelationDraft> allowedRelations = ctx.relations().stream()
                 .filter(relation -> McpScopeResolution.relationAllowed(ctx.scopeItems(), relation))
-                .filter(relation -> TableRelationSearch.relevant(relation, keywords, dataSources))
                 .toList();
+        List<McpServiceSnapshot.TableRelationDraft> relations = TableRelationSearch.selectRelevant(
+                allowedRelations, keywords, dataSources, SearchSemanticsExecutor.MAX_RELATIONS).relations();
 
         List<SemanticCatalog.SemanticMetric> metrics = SemanticMetricSearch.search(
             ctx.metrics(), ctx.ontology(), keywords, 10, ctx.metricQueryAvailable());

@@ -11,7 +11,17 @@ import java.util.Map;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record SemanticCatalog(List<SemanticMetric> metrics,
                               List<McpServiceSnapshot.TableRelationDraft> relations,
-                              OntologyGraph ontology) implements ToolTestData {
+                              OntologyGraph ontology,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) Integer totalMetrics,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) Integer offset,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) Boolean hasMore,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) Integer totalRelations) implements ToolTestData {
+    public SemanticCatalog(List<SemanticMetric> metrics,
+                           List<McpServiceSnapshot.TableRelationDraft> relations,
+                           OntologyGraph ontology) {
+        this(metrics, relations, ontology, null, null, null, null);
+    }
+
     public SemanticCatalog(List<SemanticMetric> metrics, List<McpServiceSnapshot.TableRelationDraft> relations) {
         this(metrics, relations, OntologyGraph.EMPTY);
     }

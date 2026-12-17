@@ -44,7 +44,7 @@ public enum McpToolType {
     SEARCH_SEMANTICS(
         "search_semantics",
         "Search Semantic Metrics",
-        "Search published business metrics and governed table relations by keywords, aliases, or question fragments. Use this before query_metric or SQL planning to discover exact governed metric codes, required parameters, and confirmed join keys.",
+        "Search published business metrics and governed table relations by keywords, aliases, or question fragments. Use this before query_metric or SQL planning to discover exact governed metric codes, required parameters, and confirmed join keys. Results are paged with optional limit (default 10, max 50) and offset (default 0); when has_more is true, advance offset to fetch the next page.",
         SearchSemanticsArgs.class,
         "{\"readOnlyHint\":true}",
         true

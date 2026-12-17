@@ -11,8 +11,8 @@ import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.param.SearchSemanticsArgs;
 import com.dati.mcp.server.pojo.SemanticCatalog;
 import com.dati.mcp.server.pojo.ToolTestData;
-import com.dati.semantic.domain.service.SemanticSearchService;
 import com.dati.semantic.domain.model.OntologyGraph;
+import com.dati.semantic.domain.service.SemanticSearchService;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -27,7 +27,9 @@ import java.util.stream.Collectors;
 @Component
 public class SearchSemanticsExecutor implements ToolExecutor {
 
-    private static final int MAX_RESULTS = 20;
+    public static final int DEFAULT_LIMIT = 10;
+    public static final int MAX_RELATIONS = 15;
+    public static final int MAX_ONTOLOGY_CONCEPTS = 15;
 
     private final SemanticSearchService semanticSearchService;
     private final TableInfoDAO tableInfoDAO;
@@ -48,17 +50,25 @@ public class SearchSemanticsExecutor implements ToolExecutor {
     @Override
     public ToolTestData execute(ToolExecutionContext ctx) {
         SearchSemanticsArgs args = ctx.args(SearchSemanticsArgs.class);
-        List<SemanticCatalog.SemanticMetric> metrics = SemanticMetricSearch.search(
-            ctx.metrics(), ctx.ontology(), args.keywords(), MAX_RESULTS, ctx.metricQueryAvailable());
+        int limit = args.effectiveLimit(DEFAULT_LIMIT);
+        int offset = args.effectiveOffset();
+        var page = SemanticMetricSearch.searchPage(
+            ctx.metrics(), ctx.ontology(), args.keywords(), offset, limit, ctx.metricQueryAvailable());
         List<String> keywords = args.keywords().stream().map(word -> word.toLowerCase(Locale.ROOT).trim())
             .filter(word -> !word.isEmpty()).toList();
         List<DataSourceDef> matchedTables = searchMatchedTables(ctx, args.keywords(), keywords);
-        List<McpServiceSnapshot.TableRelationDraft> relations = ctx.relations().stream()
-            .filter(relation -> TableRelationSearch.relevant(relation, args.keywords(), matchedTables))
-            .toList();
-        var matchedSubjects = metrics.stream().map(SemanticCatalog.SemanticMetric::subjectId).collect(Collectors.toSet());
-        return new SemanticCatalog(metrics, relations,
-            ctx.ontology().search(keywords, id -> matchedSubjects.isEmpty() || matchedSubjects.contains(id), OntologyGraph.TOOL_LIMIT));
+        var relationSelection = TableRelationSearch.selectRelevant(
+            ctx.relations(), args.keywords(), matchedTables, MAX_RELATIONS);
+        Set<OntologyGraph.MetricKey> visibleMetrics = page.metrics().stream()
+            .map(metric -> new OntologyGraph.MetricKey(metric.subjectId(), metric.metricId()))
+            .collect(Collectors.toSet());
+        var matchedSubjects = page.metrics().stream()
+            .map(SemanticCatalog.SemanticMetric::subjectId).collect(Collectors.toSet());
+        var ontology = ctx.ontology().searchForMetrics(
+            keywords, visibleMetrics, id -> matchedSubjects.isEmpty() || matchedSubjects.contains(id), MAX_ONTOLOGY_CONCEPTS);
+        return new SemanticCatalog(
+            page.metrics(), relationSelection.relations(), ontology,
+            page.total(), offset, page.hasMore(), relationSelection.totalMatches());
     }
 
     private List<DataSourceDef> searchMatchedTables(ToolExecutionContext ctx, List<String> rawKeywords, List<String> keywords) {

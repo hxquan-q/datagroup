@@ -110,7 +110,7 @@ class McpProtocolHandlerTest {
                 long warm = System.nanoTime();
                 var second = (McpSchema.CallToolResult) handler.handle(service, content, request).result();
                 long end = System.nanoTime();
-                assertEquals(20, direct.metrics().size());
+                assertEquals(SearchSemanticsExecutor.DEFAULT_LIMIT, direct.metrics().size());
                 assertFalse(first.isError());
                 assertEquals(first.structuredContent(), second.structuredContent());
                 if (i >= 0) {

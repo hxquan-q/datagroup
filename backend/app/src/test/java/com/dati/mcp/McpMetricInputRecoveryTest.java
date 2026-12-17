@@ -639,17 +639,35 @@ class McpMetricInputRecoveryTest {
             var broad = client.callTool(new McpSchema.CallToolRequest("search_semantics",
                 Map.of("keywords", List.of("packing throughput"))));
             assertThat(broad.isError()).isFalse();
-            var partial = JsonUtils.parseJson(JsonUtils.toJson(broad.structuredContent())).path("metrics");
-            assertThat(partial.size()).isEqualTo(20);
+            var broadBody = JsonUtils.parseJson(JsonUtils.toJson(broad.structuredContent()));
+            var partial = broadBody.path("metrics");
+            assertThat(partial.size()).isEqualTo(10);
+            assertThat(broadBody.path("total_metrics").asInt()).isEqualTo(20);
+            assertThat(broadBody.path("offset").asInt()).isEqualTo(0);
+            assertThat(broadBody.path("has_more").asBoolean()).isTrue();
             assertThat(partial.path(0).path("code").asText()).isEqualTo("rank_a_partial_01");
-            assertThat(partial.path(19).path("code").asText()).isEqualTo("rank_a_partial_20");
+            assertThat(partial.path(9).path("code").asText()).isEqualTo("rank_a_partial_10");
+
+            var page2 = client.callTool(new McpSchema.CallToolRequest("search_semantics",
+                Map.of("keywords", List.of("packing throughput"), "limit", 10, "offset", 10)));
+            assertThat(page2.isError()).isFalse();
+            var page2Body = JsonUtils.parseJson(JsonUtils.toJson(page2.structuredContent()));
+            assertThat(page2Body.path("metrics").size()).isEqualTo(10);
+            assertThat(page2Body.path("total_metrics").asInt()).isEqualTo(20);
+            assertThat(page2Body.path("offset").asInt()).isEqualTo(10);
+            assertThat(page2Body.path("has_more").asBoolean()).isFalse();
+            assertThat(page2Body.path("metrics").path(0).path("code").asText()).isEqualTo("rank_a_partial_11");
+            assertThat(page2Body.path("metrics").path(9).path("code").asText()).isEqualTo("rank_a_partial_20");
 
             var narrowed = client.callTool(new McpSchema.CallToolRequest("search_semantics",
                 Map.of("keywords", List.of("packing throughput", "  APPROVED PACKING TOTAL  ",
                     "RANK_ZZ_FINISHED_LOAD", "not a published phrase"))));
             assertThat(narrowed.isError()).isFalse();
-            var ranked = JsonUtils.parseJson(JsonUtils.toJson(narrowed.structuredContent())).path("metrics");
-            assertThat(ranked.size()).isEqualTo(20);
+            var narrowedBody = JsonUtils.parseJson(JsonUtils.toJson(narrowed.structuredContent()));
+            var ranked = narrowedBody.path("metrics");
+            assertThat(ranked.size()).isEqualTo(10);
+            assertThat(narrowedBody.path("total_metrics").asInt()).isEqualTo(22);
+            assertThat(narrowedBody.path("has_more").asBoolean()).isTrue();
             var target = ranked.path(0);
             assertThat(target.path("code").asText()).as("an exact alias must survive the discovery limit").isEqualTo(EXACT_ALIAS_METRIC);
             assertThat(ranked.path(1).path("code").asText()).isEqualTo(EXACT_CODE_METRIC);

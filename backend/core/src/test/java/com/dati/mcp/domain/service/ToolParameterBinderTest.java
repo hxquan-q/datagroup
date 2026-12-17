@@ -5,6 +5,7 @@ import com.dati.mcp.domain.model.param.GetTableInfoArgs;
 import com.dati.mcp.domain.model.param.ListTablesArgs;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.domain.model.param.SearchMetadataArgs;
+import com.dati.mcp.domain.model.param.SearchSemanticsArgs;
 import com.dati.mcp.domain.model.param.UpdateTableInfoArgs;
 import com.dati.mcp.domain.model.param.UpsertTermArgs;
 import org.junit.jupiter.api.DisplayName;
@@ -236,5 +237,42 @@ class ToolParameterBinderTest {
         assertThatThrownBy(() -> binder.bind(ListTablesArgs.class, Map.of("keyword", "x".repeat(129))))
             .isInstanceOf(ToolExecuteException.class)
             .satisfies(e -> assertThat(((ToolExecuteException) e).getErrorCategory()).isEqualTo("PARAM_ERROR"));
+    }
+
+    @Test
+    @DisplayName("SEARCH_SEMANTICS binds empty map, keywords-only, and pagination args, rejecting invalid bounds")
+    void bindsSearchSemanticsOptionalArgs() {
+        SearchSemanticsArgs empty = (SearchSemanticsArgs) binder.bind(SearchSemanticsArgs.class, Map.of());
+        assertThat(empty.keywords()).isEmpty();
+        assertThat(empty.limit()).isNull();
+        assertThat(empty.offset()).isNull();
+        assertThat(empty.effectiveLimit(10)).isEqualTo(10);
+        assertThat(empty.effectiveOffset()).isZero();
+
+        SearchSemanticsArgs keywordsOnly = (SearchSemanticsArgs) binder.bind(SearchSemanticsArgs.class,
+            Map.of("keywords", List.of("fpy")));
+        assertThat(keywordsOnly.keywords()).containsExactly("fpy");
+        assertThat(keywordsOnly.limit()).isNull();
+        assertThat(keywordsOnly.offset()).isNull();
+
+        SearchSemanticsArgs paged = (SearchSemanticsArgs) binder.bind(SearchSemanticsArgs.class,
+            Map.of("keywords", List.of("fpy", "yield"), "limit", 25, "offset", 10));
+        assertThat(paged.keywords()).containsExactly("fpy", "yield");
+        assertThat(paged.limit()).isEqualTo(25);
+        assertThat(paged.offset()).isEqualTo(10);
+        assertThat(paged.effectiveLimit(10)).isEqualTo(25);
+        assertThat(paged.effectiveOffset()).isEqualTo(10);
+
+        for (Map<String, Object> invalid : List.of(
+            Map.<String, Object>of("limit", 0),
+            Map.<String, Object>of("limit", 51),
+            Map.<String, Object>of("offset", -1),
+            Map.<String, Object>of("offset", 501),
+            Map.<String, Object>of("keywords", IntStream.range(0, 11).mapToObj(i -> "k" + i).toList())
+        )) {
+            assertThatThrownBy(() -> binder.bind(SearchSemanticsArgs.class, invalid))
+                .isInstanceOf(ToolExecuteException.class)
+                .satisfies(e -> assertThat(((ToolExecuteException) e).getErrorCategory()).isEqualTo("PARAM_ERROR"));
+        }
     }
 }

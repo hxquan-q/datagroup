@@ -3,6 +3,7 @@ package com.dati.semantic.domain.model;
 import java.util.List;
 import java.util.Comparator;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -17,6 +18,7 @@ public record OntologyGraph(List<Node> concepts, List<Edge> relations, List<Metr
     public record Edge(String subjectId, String id, String fromConceptId, String toConceptId,
                        String name, ConceptRelation.Cardinality cardinality, String definition, String tableRelationId) {}
     public record MetricTag(String subjectId, String metricId, String conceptId) {}
+    public record MetricKey(String subjectId, String metricId) {}
 
     public OntologyGraph {
         concepts = List.copyOf(concepts);
@@ -47,6 +49,33 @@ public record OntologyGraph(List<Node> concepts, List<Edge> relations, List<Metr
             .filter(hit -> hit.match() != Match.CONTEXT || includeContext.test(hit.node().subjectId()))
             .sorted(Comparator.comparing(Hit::match)).map(Hit::node);
         return select(nodes, metricTags.stream(), limit);
+    }
+
+    public OntologyGraph searchForMetrics(List<String> keywords, Set<MetricKey> visibleMetrics,
+                                          Predicate<String> includeContext, int limit) {
+        List<MetricTag> visibleTags = visibleMetrics == null || visibleMetrics.isEmpty()
+            ? List.of()
+            : metricTags.stream()
+                .filter(tag -> visibleMetrics.contains(new MetricKey(tag.subjectId(), tag.metricId())))
+                .toList();
+        record ConceptKey(String subjectId, String conceptId) {}
+        Set<ConceptKey> taggedConcepts = visibleTags.stream()
+            .map(tag -> new ConceptKey(tag.subjectId(), tag.conceptId()))
+            .collect(Collectors.toSet());
+        if (keywords == null || keywords.isEmpty()) {
+            var nodes = concepts.stream()
+                .filter(node -> includeContext.test(node.subjectId()))
+                .sorted(Comparator.comparing(node -> !taggedConcepts.contains(new ConceptKey(node.subjectId(), node.id()))));
+            return select(nodes, visibleTags.stream(), limit);
+        }
+        record Hit(Node node, Match match) {}
+        var nodes = concepts.stream()
+            .map(node -> new Hit(node, match(node, keywords).level()))
+            .filter(hit -> hit.match() != Match.CONTEXT
+                || taggedConcepts.contains(new ConceptKey(hit.node().subjectId(), hit.node().id())))
+            .sorted(Comparator.comparing(Hit::match))
+            .map(Hit::node);
+        return select(nodes, visibleTags.stream(), limit);
     }
 
     public enum Match { EXACT, PHRASE, PARTIAL, FRAGMENT, DEFINITION, CONTEXT }

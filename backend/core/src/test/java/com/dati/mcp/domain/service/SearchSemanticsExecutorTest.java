@@ -79,7 +79,7 @@ class SearchSemanticsExecutorTest {
 
         var result = (SemanticCatalog) executor.execute(ctx);
         assertThat(result.metrics()).hasSize(1);
-        assertThat(result.ontology().concepts()).hasSize(OntologyGraph.TOOL_LIMIT);
+        assertThat(result.ontology().concepts()).hasSize(SearchSemanticsExecutor.MAX_ONTOLOGY_CONCEPTS);
         assertThat(result.ontology().concepts().getFirst()).isEqualTo(target);
     }
 
@@ -411,6 +411,182 @@ class SearchSemanticsExecutorTest {
             eq(List.of("buyer")), eq(List.of("subject-1")),
             eq(List.of("fact-id", "dim-id")));
         org.mockito.Mockito.verifyNoMoreInteractions(semanticSearchService);
+    }
+
+    @Test
+    @DisplayName("paginates metrics with default limit 10 and reports pagination totals")
+    void paginatesMetricsAndReportsMetadata() {
+        var metrics = java.util.stream.IntStream.range(0, 15)
+            .mapToObj(i -> searchMetric("m%02d".formatted(i), "Daily output %02d".formatted(i), null))
+            .toList();
+
+        var firstPageCtx = new ToolExecutionContext(
+            "svc-1", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(), List.of(), metrics);
+        var firstPage = (SemanticCatalog) executor.execute(firstPageCtx);
+        assertThat(firstPage.metrics()).extracting(SemanticCatalog.SemanticMetric::code)
+            .containsExactly("m00", "m01", "m02", "m03", "m04", "m05", "m06", "m07", "m08", "m09");
+        assertThat(firstPage.totalMetrics()).isEqualTo(15);
+        assertThat(firstPage.offset()).isEqualTo(0);
+        assertThat(firstPage.hasMore()).isTrue();
+        assertThat(firstPage.totalRelations()).isEqualTo(0);
+
+        String json = com.dati.common.JsonUtils.toJson(firstPage);
+        assertThat(json).contains("\"total_metrics\":15", "\"offset\":0", "\"has_more\":true", "\"total_relations\":0");
+        assertThat(com.dati.common.JsonUtils.toJson(new SemanticCatalog(List.of())))
+            .doesNotContain("total_metrics", "offset", "has_more", "total_relations");
+
+        var secondPageCtx = new ToolExecutionContext(
+            "svc-1", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(List.of(), 10, 10), List.of(), metrics);
+        var secondPage = (SemanticCatalog) executor.execute(secondPageCtx);
+        assertThat(secondPage.metrics()).extracting(SemanticCatalog.SemanticMetric::code)
+            .containsExactly("m10", "m11", "m12", "m13", "m14");
+        assertThat(secondPage.totalMetrics()).isEqualTo(15);
+        assertThat(secondPage.offset()).isEqualTo(10);
+        assertThat(secondPage.hasMore()).isFalse();
+
+        var pastEndCtx = new ToolExecutionContext(
+            "svc-1", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(List.of(), 10, 25), List.of(), metrics);
+        var pastEnd = (SemanticCatalog) executor.execute(pastEndCtx);
+        assertThat(pastEnd.metrics()).isEmpty();
+        assertThat(pastEnd.totalMetrics()).isEqualTo(15);
+        assertThat(pastEnd.offset()).isEqualTo(25);
+        assertThat(pastEnd.hasMore()).isFalse();
+
+        var keywordPageCtx = new ToolExecutionContext(
+            "svc-1", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(List.of("output"), 4, 4), List.of(), metrics);
+        var keywordPage = (SemanticCatalog) executor.execute(keywordPageCtx);
+        assertThat(keywordPage.metrics()).extracting(SemanticCatalog.SemanticMetric::code)
+            .containsExactly("m04", "m05", "m06", "m07");
+        assertThat(keywordPage.totalMetrics()).isEqualTo(15);
+        assertThat(keywordPage.offset()).isEqualTo(4);
+        assertThat(keywordPage.hasMore()).isTrue();
+    }
+
+    @Test
+    @DisplayName("ranks relations by keyword match, both endpoints, fact-only, then dim-only and caps at 15")
+    void ranksAndCapsRelations() {
+        var unrelated = relation("audit_log", "actor_id", "users", "id");
+        var dimOnly = relation("shipments", "org_id", "orgs", "id");
+        var factOnly = relation("work_orders", "station_id", "stations", "id");
+        var bothEndpoints = relation("work_orders", "org_id", "orgs", "id");
+        var keywordMatch = relation("quality_logs", "line_id", "lines", "id");
+
+        var allRelations = new ArrayList<TableRelationDraft>();
+        allRelations.add(unrelated);
+        allRelations.add(dimOnly);
+        allRelations.add(factOnly);
+        allRelations.add(bothEndpoints);
+        allRelations.add(keywordMatch);
+        for (int i = 0; i < 16; i++) {
+            allRelations.add(relation("extra_" + i, "org_id", "orgs", "id"));
+        }
+
+        TableInfoPO workOrders = new TableInfoPO();
+        workOrders.setId("t-work_orders");
+        workOrders.setDataSourceId("ds-1");
+        workOrders.setSchema("public");
+        workOrders.setName("work_orders");
+        workOrders.setAliases(List.of("quality"));
+
+        TableInfoPO orgs = new TableInfoPO();
+        orgs.setId("t-orgs");
+        orgs.setDataSourceId("ds-1");
+        orgs.setSchema("public");
+        orgs.setName("orgs");
+        orgs.setDescription("quality hub dimension");
+
+        when(tableInfoDAO.findAllById(anyCollection())).thenReturn(List.of(workOrders, orgs));
+        when(columnInfoDAO.findByTableIdIn(anyCollection())).thenReturn(List.of());
+
+        var ctx = new ToolExecutionContext(
+            "svc-1", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(List.of("quality")), List.of(), List.of(metric()), allRelations);
+        var result = (SemanticCatalog) executor.execute(ctx);
+
+        assertThat(result.totalRelations()).isEqualTo(20);
+        assertThat(result.relations()).hasSize(SearchSemanticsExecutor.MAX_RELATIONS);
+        assertThat(result.relations().subList(0, 4))
+            .containsExactly(keywordMatch, bothEndpoints, factOnly, dimOnly);
+        assertThat(result.relations().get(4).factTableName()).isEqualTo("extra_0");
+        assertThat(result.relations().get(14).factTableName()).isEqualTo("extra_10");
+
+        var emptyCtx = new ToolExecutionContext(
+            "svc-1", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(), List.of(), List.of(metric()), allRelations);
+        var emptyResult = (SemanticCatalog) executor.execute(emptyCtx);
+        assertThat(emptyResult.totalRelations()).isEqualTo(21);
+        assertThat(emptyResult.relations()).hasSize(SearchSemanticsExecutor.MAX_RELATIONS);
+        assertThat(emptyResult.relations().getFirst()).isEqualTo(unrelated);
+    }
+
+    @Test
+    @DisplayName("filters ontology tags to returned metrics, omits unrelated context concepts, and ranks tagged concepts")
+    void filtersOntologyToVisibleMetricsAndExcludesUnrelatedContext() {
+        var m1 = searchMetric("m1", "Yield alpha", null);
+        var m2 = searchMetric("m2", "Yield beta", null);
+        var m3 = searchMetric("m3", "Other gamma", null);
+
+        var exact = new OntologyGraph.Node("subject-1", "c-exact", "yield", "Yield", null, List.of(), null, null, null);
+        var taggedVisible = new OntologyGraph.Node("subject-1", "c-vis", "line", "Production Line", null, List.of(), null, null, null);
+        var taggedHidden = new OntologyGraph.Node("subject-1", "c-hid", "shift", "Shift Calendar", null, List.of(), null, null, null);
+        var unrelated = new OntologyGraph.Node("subject-1", "c-unrel", "bin", "Warehouse Bin", null, List.of(), null, null, null);
+        var foreignSameMetricId = new OntologyGraph.Node("subject-2", "c-foreign", "plant", "Foreign Plant", null, List.of(), null, null, null);
+
+        var edgeKept = new OntologyGraph.Edge("subject-1", "e1", "c-exact", "c-vis", "measured_on", null, null, null);
+        var edgeDropped = new OntologyGraph.Edge("subject-1", "e2", "c-exact", "c-unrel", "stored_in", null, null, null);
+
+        var graph = new OntologyGraph(
+            List.of(unrelated, taggedHidden, taggedVisible, exact, foreignSameMetricId),
+            List.of(edgeKept, edgeDropped),
+            List.of(
+                new OntologyGraph.MetricTag("subject-1", "id-m1", "c-vis"),
+                new OntologyGraph.MetricTag("subject-2", "id-m1", "c-foreign"),
+                new OntologyGraph.MetricTag("subject-1", "id-m2", "c-hid"),
+                new OntologyGraph.MetricTag("subject-1", "id-m3", "c-unrel")));
+
+        var pagedCtx = new ToolExecutionContext(
+            "svc-1", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(List.of("yield"), 1, 0), List.of(), List.of(m1, m2, m3), List.of(), null, graph);
+        var pagedResult = (SemanticCatalog) executor.execute(pagedCtx);
+
+        assertThat(pagedResult.metrics()).extracting(SemanticCatalog.SemanticMetric::code).containsExactly("m1");
+        assertThat(pagedResult.ontology().concepts()).extracting(OntologyGraph.Node::id)
+            .containsExactly("c-exact", "c-vis");
+        assertThat(pagedResult.ontology().metricTags())
+            .containsExactly(new OntologyGraph.MetricTag("subject-1", "id-m1", "c-vis"));
+        assertThat(pagedResult.ontology().relations()).containsExactly(edgeKept);
+
+        var manyNodes = new ArrayList<OntologyGraph.Node>();
+        for (int i = 0; i < 18; i++) {
+            manyNodes.add(new OntologyGraph.Node("subject-1", "n-" + i, "code_" + i, "Concept " + i, null, List.of(), null, null, null));
+        }
+        manyNodes.add(taggedVisible);
+        manyNodes.add(exact);
+        manyNodes.add(foreignSameMetricId);
+        var emptyGraph = new OntologyGraph(manyNodes, List.of(),
+            List.of(
+                new OntologyGraph.MetricTag("subject-1", "id-m1", "c-vis"),
+                new OntologyGraph.MetricTag("subject-2", "id-m1", "c-foreign")));
+        var emptyCtx = new ToolExecutionContext(
+            "svc-1", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new SearchSemanticsArgs(List.of(), 1, 0), List.of(), List.of(m1, m2), List.of(), null, emptyGraph);
+        var emptyResult = (SemanticCatalog) executor.execute(emptyCtx);
+
+        assertThat(emptyResult.ontology().concepts()).hasSize(SearchSemanticsExecutor.MAX_ONTOLOGY_CONCEPTS);
+        assertThat(emptyResult.ontology().concepts().getFirst().id()).isEqualTo("c-vis");
+        assertThat(emptyResult.ontology().concepts()).extracting(OntologyGraph.Node::id).doesNotContain("c-foreign");
+        assertThat(emptyResult.ontology().metricTags())
+            .containsExactly(new OntologyGraph.MetricTag("subject-1", "id-m1", "c-vis"));
+    }
+
+    private static TableRelationDraft relation(String factTable, String factCol, String dimTable, String dimCol) {
+        return new TableRelationDraft(
+            "subject-1", "t-" + factTable, "ds-1", "public", factTable, factCol,
+            "t-" + dimTable, "ds-1", "public", dimTable, dimCol, "MANY_TO_ONE", "owner", 1);
     }
 
 }

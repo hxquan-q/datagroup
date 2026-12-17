@@ -34,21 +34,39 @@ public final class SemanticMetricSearch {
     private static final Comparator<MetricDraft> IDENTITY = Comparator.comparing(MetricDraft::code)
         .thenComparing(MetricDraft::subjectId).thenComparing(MetricDraft::metricId);
 
+    public record MetricPage(List<SemanticCatalog.SemanticMetric> metrics, int total, boolean hasMore) {
+    }
+
     public static List<SemanticCatalog.SemanticMetric> search(List<MetricDraft> metrics, List<String> keywords, int limit) {
         return search(metrics, OntologyGraph.EMPTY, keywords, limit, true);
     }
 
     public static List<SemanticCatalog.SemanticMetric> search(List<MetricDraft> metrics, OntologyGraph graph,
                                                               List<String> rawKeywords, int limit, boolean queryAvailable) {
+        return searchPage(metrics, graph, rawKeywords, 0, limit, queryAvailable).metrics();
+    }
+
+    public static MetricPage searchPage(List<MetricDraft> metrics, OntologyGraph graph,
+                                        List<String> rawKeywords, int offset, int limit, boolean queryAvailable) {
         List<String> keywords = rawKeywords == null ? List.of() : rawKeywords.stream()
             .map(keyword -> keyword == null ? "" : keyword.toLowerCase(Locale.ROOT).strip())
             .filter(keyword -> !keyword.isEmpty()).distinct().toList();
         if (keywords.isEmpty()) {
-            return metrics.stream().sorted(Comparator.comparing(MetricDraft::code)).limit(limit)
+            List<MetricDraft> ordered = metrics.stream().sorted(Comparator.comparing(MetricDraft::code)).toList();
+            int total = ordered.size();
+            int from = Math.min(Math.max(offset, 0), total);
+            int to = from + Math.min(Math.max(limit, 0), total - from);
+            List<SemanticCatalog.SemanticMetric> page = ordered.subList(from, to).stream()
                 .map(metric -> toSemanticMetric(metric, queryAvailable, null)).toList();
+            return new MetricPage(page, total, to < total);
         }
-        return rank(metrics, graph, keywords).stream().limit(limit)
+        List<RankedMetric> ordered = rank(metrics, graph, keywords);
+        int total = ordered.size();
+        int from = Math.min(Math.max(offset, 0), total);
+        int to = from + Math.min(Math.max(limit, 0), total - from);
+        List<SemanticCatalog.SemanticMetric> page = ordered.subList(from, to).stream()
             .map(hit -> toSemanticMetric(hit.metric(), queryAvailable, hit.reasons())).toList();
+        return new MetricPage(page, total, to < total);
     }
 
     private record Key(String subjectId, String id) {}

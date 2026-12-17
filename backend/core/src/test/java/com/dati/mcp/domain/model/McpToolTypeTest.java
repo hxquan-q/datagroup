@@ -48,6 +48,20 @@ class McpToolTypeTest {
     }
 
     @Test
+    @DisplayName("SEARCH_SEMANTICS documents optional limit and offset pagination")
+    void searchSemanticsDefinitions() {
+        McpToolType type = McpToolType.SEARCH_SEMANTICS;
+        assertThat(type.getToolName()).isEqualTo("search_semantics");
+        assertThat(type.getTitle()).isEqualTo("Search Semantic Metrics");
+        assertThat(type.getDescription())
+            .contains("limit (default 10, max 50)")
+            .contains("offset (default 0)")
+            .contains("has_more");
+        assertThat(type.isPrebuilt()).isTrue();
+        assertThat(type.isDefaultEnabled()).isTrue();
+    }
+
+    @Test
     @DisplayName("EXECUTE_SQL retains toolName and title with fallback guidance description")
     void executeSqlDefinitions() {
         McpToolType type = McpToolType.EXECUTE_SQL;

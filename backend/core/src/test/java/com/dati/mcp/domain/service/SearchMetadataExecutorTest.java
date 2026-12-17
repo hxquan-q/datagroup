@@ -204,13 +204,79 @@ class SearchMetadataExecutorTest {
             metrics.stream().map(m -> new OntologyGraph.MetricTag("sub", m.metricId(), "c")).toList());
         var metadata = new ToolExecutionContext("svc", McpToolType.SEARCH_METADATA, new ToolConfig.SearchMetadataConfig(),
             new SearchMetadataArgs(words), List.of(scope), metrics, List.of(), null, graph);
-        var semantics = new ToolExecutionContext("svc", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+        var semanticsDefault = new ToolExecutionContext("svc", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
             new com.dati.mcp.domain.model.param.SearchSemanticsArgs(words), List.of(scope), metrics, List.of(), null, graph);
+        var semanticsTwenty = new ToolExecutionContext("svc", McpToolType.SEARCH_SEMANTICS, new ToolConfig.SearchSemanticsConfig(),
+            new com.dati.mcp.domain.model.param.SearchSemanticsArgs(words, 20, null), List.of(scope), metrics, List.of(), null, graph);
         var ten = ((SearchHit) executor.execute(metadata)).metrics();
+        var defaultTen = ((com.dati.mcp.server.pojo.SemanticCatalog)
+            new SearchSemanticsExecutor(semanticSearchService, tableInfoDAO, null).execute(semanticsDefault)).metrics();
         var twenty = ((com.dati.mcp.server.pojo.SemanticCatalog)
-            new SearchSemanticsExecutor(semanticSearchService, tableInfoDAO, null).execute(semantics)).metrics();
+            new SearchSemanticsExecutor(semanticSearchService, tableInfoDAO, null).execute(semanticsTwenty)).metrics();
+        assertThat(defaultTen).containsExactlyElementsOf(ten);
         assertThat(twenty).hasSize(20);
         assertThat(ten).containsExactlyElementsOf(twenty.subList(0, 10));
+    }
+
+    @Test
+    @DisplayName("ranks relevant relations and caps them at the shared relation limit")
+    void ranksAndCapsRelevantRelations() {
+        McpServiceDataScope scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.DATA_SOURCE);
+        scope.setReferenceId("ds-1");
+        var resolved = new ArrayList<McpResolvedTable>();
+        for (String table : List.of("shipments", "orgs", "work_orders", "stations", "quality_checks", "lines")) {
+            resolved.add(new McpResolvedTable("ds-1", "public", table));
+        }
+        for (int i = 0; i < 15; i++) {
+            resolved.add(new McpResolvedTable("ds-1", "public", "extra_" + i));
+        }
+        scope.setResolvedTables(resolved);
+
+        TableMeta workOrders = new TableMeta("t-1", "public", "work_orders", null, List.of(), "ds-1", List.of());
+        TableMeta orgs = new TableMeta("t-2", "public", "orgs", null, List.of(), "ds-1", List.of());
+        when(semanticSearchService.search(List.of("quality"), List.of(), List.of(), List.of()))
+            .thenReturn(new SearchResult(List.of(new SemanticSearchService.DataSourceGroup(
+                "ds-1", "ds", "POSTGRESQL", "public", null, List.of(workOrders, orgs))), List.of()));
+
+        TableRelationDraft hidden = new TableRelationDraft(
+            "sub-1", "f-sec", "ds-1", "public", "quality_secrets", "org_id",
+            "d-org", "ds-1", "public", "orgs", "id", "MANY_TO_ONE", "owner", 1);
+        TableRelationDraft dimOnly = new TableRelationDraft(
+            "sub-1", "f-ship", "ds-1", "public", "shipments", "org_id",
+            "d-org", "ds-1", "public", "orgs", "id", "MANY_TO_ONE", "owner", 1);
+        TableRelationDraft factOnly = new TableRelationDraft(
+            "sub-1", "f-wo", "ds-1", "public", "work_orders", "station_id",
+            "d-st", "ds-1", "public", "stations", "id", "MANY_TO_ONE", "owner", 1);
+        TableRelationDraft both = new TableRelationDraft(
+            "sub-1", "f-wo", "ds-1", "public", "work_orders", "org_id",
+            "d-org", "ds-1", "public", "orgs", "id", "MANY_TO_ONE", "owner", 1);
+        TableRelationDraft keywordHit = new TableRelationDraft(
+            "sub-1", "f-q", "ds-1", "public", "quality_checks", "line_id",
+            "d-l", "ds-1", "public", "lines", "id", "MANY_TO_ONE", "owner", 1);
+
+        var relations = new ArrayList<TableRelationDraft>();
+        relations.add(hidden);
+        relations.add(dimOnly);
+        relations.add(factOnly);
+        relations.add(both);
+        relations.add(keywordHit);
+        for (int i = 0; i < 15; i++) {
+            relations.add(new TableRelationDraft(
+                "sub-1", "f-e-" + i, "ds-1", "public", "extra_" + i, "org_id",
+                "d-org", "ds-1", "public", "orgs", "id", "MANY_TO_ONE", "owner", 1));
+        }
+
+        ToolExecutionContext context = new ToolExecutionContext("svc-1", McpToolType.SEARCH_METADATA,
+            new ToolConfig.SearchMetadataConfig(), new SearchMetadataArgs(List.of("quality")),
+            List.of(scope), List.of(), relations);
+
+        SearchHit hit = (SearchHit) executor.execute(context);
+
+        assertThat(hit.relations()).hasSize(SearchSemanticsExecutor.MAX_RELATIONS);
+        assertThat(hit.relations()).doesNotContain(hidden);
+        assertThat(hit.relations().subList(0, 4)).containsExactly(keywordHit, both, factOnly, dimOnly);
+        assertThat(hit.relations().get(4).factTableName()).isEqualTo("extra_0");
     }
 
     @Test

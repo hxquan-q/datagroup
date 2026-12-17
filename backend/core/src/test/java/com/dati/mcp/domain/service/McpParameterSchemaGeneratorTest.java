@@ -7,6 +7,7 @@ import com.dati.mcp.domain.model.param.ListTablesArgs;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.domain.model.param.SearchMetadataArgs;
 import com.dati.mcp.domain.model.param.SearchObjectsArgs;
+import com.dati.mcp.domain.model.param.SearchSemanticsArgs;
 import com.dati.mcp.domain.model.param.UpdateColumnInfoArgs;
 import com.dati.mcp.domain.model.param.UpdateTableInfoArgs;
 import com.dati.mcp.domain.model.param.UpsertTermArgs;
@@ -210,6 +211,33 @@ class McpParameterSchemaGeneratorTest {
         assertThat(map(props.get("limit")).get("type")).isEqualTo("integer");
         assertThat(map(props.get("limit")).get("minimum")).isEqualTo(1);
         assertThat(map(props.get("limit")).get("maximum")).isEqualTo(500);
+    }
+
+    @Test
+    @DisplayName("SEARCH_SEMANTICS schema exposes optional keywords, limit, and offset with no required fields")
+    void searchSemanticsSchema() {
+        Map<String, Object> schema = generator.generate(SearchSemanticsArgs.class);
+        Map<String, Object> props = map(schema.get("properties"));
+
+        assertThat(schema.get("type")).isEqualTo("object");
+        assertThat(schema.get("additionalProperties")).isEqualTo(false);
+        assertThat(schema).doesNotContainKey("required");
+        assertThat(props.keySet()).containsExactlyInAnyOrder("keywords", "limit", "offset");
+
+        Map<String, Object> keywords = map(props.get("keywords"));
+        assertThat(keywords.get("type")).isEqualTo("array");
+        assertThat(keywords.get("maxItems")).isEqualTo(10);
+        assertThat(map(keywords.get("items")).get("type")).isEqualTo("string");
+
+        Map<String, Object> limit = map(props.get("limit"));
+        assertThat(limit.get("type")).isEqualTo("integer");
+        assertThat(limit.get("minimum")).isEqualTo(1);
+        assertThat(limit.get("maximum")).isEqualTo(50);
+
+        Map<String, Object> offset = map(props.get("offset"));
+        assertThat(offset.get("type")).isEqualTo("integer");
+        assertThat(offset.get("minimum")).isEqualTo(0);
+        assertThat(offset.get("maximum")).isEqualTo(500);
     }
 
     @Test
