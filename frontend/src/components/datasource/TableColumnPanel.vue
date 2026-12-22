@@ -440,6 +440,7 @@ function openValues(column: TableColumnVO) {
       :page="page"
       :page-size="PAGE_SIZE"
       :page-sizes="[PAGE_SIZE]"
+      :viewport-label="sections.find((item) => item.key === section)?.label"
       @page-change="page = $event"
     >
       <TableColumnGrid

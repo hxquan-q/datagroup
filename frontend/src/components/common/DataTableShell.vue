@@ -17,6 +17,8 @@ interface Props {
   compact?: boolean;
   frameless?: boolean;
   catalog?: boolean;
+  /** Scroll rows inside the shell's own height with a sticky header, without claiming workspace height. */
+  fixedBody?: boolean;
   paginationDisabled?: boolean;
   showRange?: boolean;
   /** Accessible name for the directory body in a fill-available ListPageShell. */
@@ -34,6 +36,7 @@ const props = withDefaults(defineProps<Props>(), {
   compact: false,
   frameless: false,
   catalog: false,
+  fixedBody: false,
   paginationDisabled: false,
   showRange: true,
 });
@@ -81,6 +84,7 @@ const emit = defineEmits<{
       'data-table-shell--frameless': props.frameless,
       'data-table-shell--catalog': props.catalog,
       'data-table-shell--viewport': props.viewportLabel,
+      'data-table-shell--fixed-body': props.fixedBody,
     }"
   >
     <div v-if="$slots.toolbar || $slots.toolbarActions" class="data-table-toolbar">
@@ -377,17 +381,25 @@ const emit = defineEmits<{
     min-block-size: 0;
   }
 
-  .data-table-shell--viewport > .data-table-body {
+  .data-table-shell--fixed-body {
+    flex: none;
+    min-block-size: 0;
+  }
+
+  .data-table-shell--viewport > .data-table-body,
+  .data-table-shell--fixed-body > .data-table-body {
     display: block;
     flex: 1 1 0%;
     min-block-size: 0;
     /* The footer is a separate flex item, never a sticky overlay over the rows. */
     overflow: auto;
     overscroll-behavior-block: contain;
+    /* Keep keyboard focus targets clear of the sticky header on nearest-scroll. */
+    scroll-padding-block-start: 48px;
   }
 
   :where([data-workspace-shell], .app-main > .table-page)
-    .data-table-shell--viewport
+    :is(.data-table-shell--viewport, .data-table-shell--fixed-body)
     > .data-table-body {
     scrollbar-gutter: stable;
   }
@@ -395,6 +407,22 @@ const emit = defineEmits<{
   .data-table-shell--viewport > .data-table-body:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
+  }
+
+  /* Keep the header pinned to the scrolling body; overflow: clip lets sticky escape .ep-table. */
+  :is(.data-table-shell--viewport, .data-table-shell--fixed-body)
+    > .data-table-body
+    :deep(:is(.el-table, .ep-table)) {
+    overflow: clip;
+  }
+
+  :is(.data-table-shell--viewport, .data-table-shell--fixed-body)
+    > .data-table-body
+    :deep(:is(.el-table__header-wrapper, .ep-table__header-wrapper)) {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--surface-subtle);
   }
 }
 </style>

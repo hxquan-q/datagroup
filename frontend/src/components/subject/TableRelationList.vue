@@ -338,7 +338,7 @@ async function remove(row: TableRelationVO) {
       </Button>
     </template>
 
-    <div ref="container" class="flex min-w-0 flex-col gap-3">
+    <div ref="container" class="relation-body flex min-w-0 flex-col gap-3">
       <div v-if="linkedRelation" class="relation-deep-link" role="status">
         <strong>{{ t("ontology.physicalRelation") }}</strong>
         <p class="mt-1 break-all font-mono text-xs text-muted-foreground">
@@ -398,6 +398,7 @@ async function remove(row: TableRelationVO) {
       <DataTableShell
         v-else
         catalog
+        :viewport-label="t('relation.tableView')"
         :total="invalidPage ? 0 : total"
         :page="page"
         :page-size="size"
@@ -686,6 +687,29 @@ async function remove(row: TableRelationVO) {
 </template>
 
 <style scoped>
+@media (width >= 768px) and (height >= 30rem) {
+  /* Table view claims the remaining section height; graph view keeps normal document flow. */
+  .relation-workspace:has(.data-table-shell--viewport) {
+    display: flex;
+    flex: 1 1 0;
+    min-block-size: 0;
+    flex-direction: column;
+  }
+
+  .relation-workspace:has(.data-table-shell--viewport) > :deep(.page-section-header) {
+    flex-shrink: 0;
+  }
+
+  .relation-body:has(> .data-table-shell--viewport) {
+    flex: 1 1 0;
+    min-block-size: 0;
+  }
+
+  .relation-body:has(> .data-table-shell--viewport) > .relation-views {
+    flex-shrink: 0;
+  }
+}
+
 .relation-workspace :deep(.page-section-header) {
   flex-wrap: wrap;
 }

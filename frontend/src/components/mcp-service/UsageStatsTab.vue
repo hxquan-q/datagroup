@@ -512,6 +512,9 @@ watch(
       :description="t('mcpService.stats.logsSubtitle')"
     >
       <DataTableShell
+        catalog
+        fixed-body
+        class="logs-table-shell"
         :loading="logsLoading && !logsPending && !logsError"
         :total="logsError ? 0 : totalLogs"
         :page="page"
@@ -873,6 +876,12 @@ watch(
 
 .log-table :deep(tbody tr) {
   cursor: pointer;
+}
+
+@media (width >= 768px) and (height >= 30rem) {
+  .logs-table-shell {
+    block-size: clamp(320px, 52dvh, 540px);
+  }
 }
 
 .detail-pre {

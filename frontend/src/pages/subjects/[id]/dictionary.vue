@@ -34,6 +34,7 @@ export function invalidateWorkbookQueries(
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useMediaQuery } from "@vueuse/core";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import type { UploadFile } from "element-plus";
@@ -56,6 +57,7 @@ const props = defineProps<{ subjectId: string; datasourceId?: string }>();
 const activeTab = defineModel<DictionaryTab>("tab", { default: "workbook" });
 const { t } = useI18n();
 const queryClient = useQueryClient();
+const canFitViewport = useMediaQuery("(min-width: 768px) and (min-height: 30rem)");
 const tabs = computed<SegmentedTabItem[]>(() => [
   { key: "workbook", label: t("semanticWorkbook.dictionary.workbook") },
   { key: "ai-dictionary", label: t("semanticWorkbook.dictionary.aiDictionary") },
@@ -191,7 +193,11 @@ async function apply(item: AssistantDraftItem) {
         </EmptyHeader>
       </Empty>
       <DataTableShell v-if="items.length" compact>
-        <el-table :data="items" class="console-responsive-table console-list-table">
+        <el-table
+          :data="items"
+          :max-height="canFitViewport ? 480 : undefined"
+          class="console-responsive-table console-list-table"
+        >
           <el-table-column prop="target_key" :label="t('common.name')" min-width="160">
             <template #default="{ row }"><ListCellText :value="row.target_key" /></template>
           </el-table-column>

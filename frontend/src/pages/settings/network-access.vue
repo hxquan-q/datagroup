@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
 import { computed, onMounted, ref } from "vue";
+import { useMediaQuery } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from "element-plus";
 import { listMcpServices, type McpServiceVO } from "~/api/mcp-service";
@@ -23,6 +24,7 @@ import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 import EmptyTitle from "~/components/ui/empty/EmptyTitle.vue";
 
 const { t } = useI18n();
+const canFitViewport = useMediaQuery("(min-width: 768px) and (min-height: 30rem)");
 const scopes: AccessScope[] = ["LOCAL", "LAN", "PUBLIC"];
 const settings = ref<NetworkAccessSettings>();
 const services = ref<McpServiceVO[]>([]);
@@ -280,6 +282,7 @@ async function check() {
           v-if="interfaceRows.length"
           :data="interfaceRows"
           :span-method="interfaceSpan"
+          :max-height="canFitViewport ? 360 : undefined"
           class="console-list-table interfaces-table max-md:hidden"
           aria-labelledby="interfaces-title"
         >

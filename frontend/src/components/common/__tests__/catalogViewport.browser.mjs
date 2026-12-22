@@ -159,6 +159,7 @@ async function geometry(page) {
       page: rect(pageRoot),
       table: rect(find(".data-table-shell")),
       body: rect(body),
+      headerTop: firstCell ? rect(find(".data-table-body thead tr")).top : null,
       footer: rect(footer),
       rowHeights: actualRows.map((row) => row.getBoundingClientRect().height),
       containerOverflow: main.scrollWidth - main.clientWidth,
@@ -286,6 +287,10 @@ for (const { width, height } of [
             const end = await geometry(page);
             assert.ok(end.scrollTop > 0);
             assert.equal(end.footer.top, box.footer.top, "footer does not follow scrolled rows");
+            assert.ok(
+              Math.abs(end.headerTop - box.headerTop) <= 1,
+              "table header stays pinned while rows scroll",
+            );
             const last = await page
               .getByRole("link", { name: name(20), exact: true })
               .boundingBox();
