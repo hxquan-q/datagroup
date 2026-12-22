@@ -73,6 +73,21 @@ export interface SubjectCheck {
 
 const TONE_ORDER: Record<AttentionTone, number> = { danger: 0, warning: 1, neutral: 2 };
 
+/** Severity order of attention kinds, following the AttentionKind declaration order. */
+const KIND_ORDER: Record<AttentionKind, number> = {
+  setupDatasource: 0,
+  setupSubject: 1,
+  setupService: 2,
+  syncFailed: 3,
+  syncPartial: 4,
+  validationFailed: 5,
+  validationNotRun: 6,
+  validationStale: 7,
+  publishBlocked: 8,
+  serviceUnpublished: 9,
+  serviceDraft: 10,
+};
+
 const subjectPath = (id: string, tab = "") =>
   `/subjects/${encodeURIComponent(id)}${tab ? `/${tab}` : ""}`;
 const servicePath = (id: string, tab = "") =>
@@ -175,7 +190,12 @@ export function buildAttentionItems(input: {
     }
   }
 
-  return items.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
+  return items.sort(
+    (a, b) =>
+      TONE_ORDER[a.tone] - TONE_ORDER[b.tone] ||
+      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+      (b.count ?? 0) - (a.count ?? 0),
+  );
 }
 
 /**

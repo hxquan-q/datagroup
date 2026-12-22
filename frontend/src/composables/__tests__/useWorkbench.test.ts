@@ -36,6 +36,38 @@ describe("workbench attention items", () => {
     ]);
   });
 
+  it("orders failing validations before stale ones and stale ones by count descending", () => {
+    const check = (codes: string[]) => ({ blockers: codes.map(issue), warnings: [] });
+    const subjectCheck = (id: string, codes: string[]) => ({
+      subject: { id, name: id } as SubjectVO,
+      check: check(codes),
+    });
+    const items = buildAttentionItems({
+      counts: null,
+      syncStates: [],
+      serviceStates: [],
+      subjectChecks: [
+        subjectCheck("stale-low", ["VALIDATION_STALE"]),
+        subjectCheck("failing", ["VALIDATION_STALE", "VALIDATION_FAILED", "VALIDATION_STALE"]),
+        subjectCheck(
+          "stale-high",
+          Array.from({ length: 5 }, () => "VALIDATION_STALE"),
+        ),
+        subjectCheck(
+          "stale-mid",
+          Array.from({ length: 3 }, () => "VALIDATION_STALE"),
+        ),
+      ],
+    });
+    expect(items.map(({ kind, name, count }) => ({ kind, name, count }))).toEqual([
+      { kind: "validationFailed", name: "failing", count: 1 },
+      { kind: "validationStale", name: "stale-high", count: 5 },
+      { kind: "validationStale", name: "stale-mid", count: 3 },
+      { kind: "validationStale", name: "failing", count: 2 },
+      { kind: "validationStale", name: "stale-low", count: 1 },
+    ]);
+  });
+
   it("does not report a disabled service's draft as waiting behind a live version", () => {
     const diff = { has_changes: true, basic_info_changed: true } as McpServiceDiffVO;
     const service = (status: string) =>
