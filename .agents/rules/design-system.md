@@ -2,9 +2,9 @@
 
 > **Project**: XIAOAI — Intelligent Data Q&A Platform
 > **Stack**: Vue 3 + TypeScript + Element Plus + TailwindCSS 4
-> **Visual direction**: refined enterprise studio — cool gray-blue canvas (`#f5f7fb`) lifting crisp white chrome and working surfaces (`#ffffff`) with 1px hairlines, subtle `--shadow-card` elevation, and refined cobalt (`#1d5fe6`)
+> **Visual direction**: refined enterprise studio — soft neutral-lilac canvas (`#f7f8fc`) lifting crisp white chrome and working surfaces (`#ffffff`) with 1px hairlines, layered `--shadow-card` elevation, deep navy headings (`#0a2540`) and blurple brand color (`#635bff`)
 
-XIAOAI is a professional data product, not a marketing site. Use a cool gray-blue canvas, crisp white working surfaces with subtle elevation, clear typographic hierarchy, and one cobalt brand color. Light mode has no black blocks.
+XIAOAI is a professional data product, not a marketing site. Use a soft neutral-lilac canvas, crisp white working surfaces with gentle layered elevation, deep navy headings, clear typographic hierarchy, and one blurple brand color. Light mode has no black blocks.
 
 ## 1. Design Principles
 
@@ -14,7 +14,7 @@ Group each action with the object it affects. Use a semantic heading for the obj
 2. **One solid primary action per viewport**: use outlined, text, or icon actions for supporting actions.
 3. **Use real product state**: dashboards and Hero cards should show live counts, service names, endpoints, and statuses whenever available.
 4. **Density is contextual**: overview surfaces are spacious; operational tables remain compact but breathable.
-5. **Use the same palette in both themes**: use dark-specific neutral surfaces and accessible blue contrast rather than simple inversion.
+5. **Use the same palette in both themes**: use dark-specific neutral surfaces and accessible blurple contrast rather than simple inversion.
 
 Tailwind owns layout, spacing and type; do not build page skeletons with `el-row`, `el-col` or `el-card`, and show read-only facts with `InfoList` instead of `el-descriptions`. ESLint (`vue/no-restricted-html-elements`) rejects all four in `src/pages` and `src/components`. Build controls and overlays from `components/ui` (shadcn-vue on Reka UI): buttons, inputs, selects, checkboxes, radios, switches, tag and number inputs, forms, dialogs, confirmations, sheets (drawers), popovers, menus, tooltips, empty states and skeletons. Element Plus stays for heavy data controls (tables, date pickers, trees, pagination and cascaders). Detail and settings pages list their sections in a horizontal `SectionNav` tab strip above the content; in-panel switches use `SegmentedTabs` (§6.5). Pages still on Element Plus controls move over when they are redesigned. CodeMirror, Vue Flow and ECharts should consume shared visual tokens rather than independently introducing a product palette.
 
@@ -52,7 +52,7 @@ Use `frontend/src/styles/tokens.css` as the source of truth for Tailwind, Reka U
 | Token | Purpose |
 |---|---|
 | `--xiaoai-canvas` | Main application canvas |
-| `--brand-primary` / `--brand-hover` / `--brand-soft` | Blue action, hover and subtle selection colors |
+| `--brand-primary` / `--brand-hover` / `--brand-soft` | Blurple action, hover and subtle selection colors |
 | `--surface-canvas` / `--surface-default` / `--surface-subtle` | Neutral page, panel and secondary surfaces |
 | `--ink-primary` / `--ink-secondary` / `--ink-muted` | Text and metadata hierarchy |
 | `--brand-link` | Text links and link-style actions |
@@ -65,14 +65,14 @@ Light-mode values:
 
 | Role | Value |
 |---|---|
-| Navigation chrome / surface / canvas | `#ffffff` / `#ffffff` / `#f5f7fb` |
-| Subtle surface | `#f1f4f9` |
-| Text heading / primary / secondary / muted | `#111827` / `#1f2937` / `#526077` / `#76849b` |
-| Hairline / strong / selection stroke | `#e2e7f0` / `#b6c2d6` / `#bfd6ff` |
-| Cobalt fill / hover / link / soft | `#1d5fe6` / `#154ec4` / `#1a56db` / `#ebf2ff` |
+| Navigation chrome / surface / canvas | `#ffffff` / `#ffffff` / `#f7f8fc` |
+| Subtle surface | `#f3f4f8` |
+| Text heading / primary / secondary / muted | `#0a2540` / `#3c4257` / `#525f7f` / `#636c7f` |
+| Hairline / strong / selection stroke | `#e5e8f0` / `#c7cde0` / `#d4d1ff` |
+| Blurple fill / hover / link / soft | `#635bff` / `#5851df` / `#5046e5` / `#efefff` |
 | Status text (success / warning / danger) | `#166534` / `#92400e` / `#b91c1c` |
 | Status dots | `#16a34a` / `#f59e0b` / `#dc2626` |
-| Card elevation (`--shadow-card` / `--shadow-card-hover`) | `0 1px 2px rgb(16 24 40 / 4%), 0 0 0 1px rgb(16 24 40 / 2%)` / `0 4px 12px rgb(16 24 40 / 7%), 0 1px 2px rgb(16 24 40 / 4%)` |
+| Card elevation (`--shadow-card` / `--shadow-card-hover`) | `0 1px 1px rgb(10 37 64 / 3%), 0 6px 18px -8px rgb(10 37 64 / 8%)` / `0 2px 4px rgb(10 37 64 / 4%), 0 12px 24px -10px rgb(10 37 64 / 12%)` |
 
 ### 3.2 Element Plus tokens
 
@@ -89,7 +89,7 @@ Light-mode values:
 Rules:
 
 - Primary actions use `--ep-color-primary`; never introduce page-specific primary colors. One filled primary button per screen.
-- Links, focus indicators and selected tabs use the theme-specific interaction blue.
+- Links, focus indicators and selected tabs use the theme-specific interaction blurple (`--brand-link`).
 - Use `--ink-muted` for non-essential text such as placeholders and timestamps. Required secondary text uses `--ink-secondary`.
 - Vivid status colors appear only as small dots; status text uses the AA `--status-*` / `--ep-color-*` tokens.
 - Destructive actions use `--ep-color-danger` and require confirmation.
@@ -98,25 +98,25 @@ Rules:
 
 ## 4. Typography
 
-Use system fonts only; do not bundle fonts or load from a CDN. SF Pro is reached through `-apple-system` on macOS and is never shipped:
+Fonts are bundled locally through npm `@fontsource-variable` packages (`inter` and `noto-sans-sc`, imported in `src/main.ts`); never load fonts from a CDN. Variable weights (100–900) support true 500/650 emphasis, and CJK woff2 files are sliced by `unicode-range` so browsers only download slices in use:
 
 ```css
--apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif
-'SFMono-Regular', 'Cascadia Mono', 'Cascadia Code', Consolas, 'Liberation Mono', Menlo, monospace
+'Inter Variable', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif
+'Cascadia Code', 'Cascadia Mono', Consolas, 'Liberation Mono', Menlo, monospace
 ```
 
 Scale (`--font-size-page` / `section` / `body` / `support`):
 
 | Level | Size | Weight | Usage |
 |---|---:|---:|---|
-| Page title | 24px | 600 | Page headings |
+| Page title | 24px | 650 | Page headings (`letter-spacing: -0.02em`) |
 | Section and panel title | 17px | 600 | Section, card and panel headings |
 | Body | 14px | 400 | Form controls, navigation and table content |
 | Supporting text | 12px | 400 | Captions, labels and endpoints |
 
 Rules:
 
-- Headings use 600, body text 400. Microsoft YaHei has no 500 weight: on Windows 500 renders as regular and 600 as bold. 500 may stay as a secondary emphasis for labels, but never as the only signal; pair it with color or size so the hierarchy survives on Windows.
+- Page titles use 650, section titles 600, body text 400, and short labels/field captions may use 500. All weights resolve natively through the bundled variable fonts on every OS.
 
 - Use sentence hierarchy through weight and color, not excessive uppercase text. Uppercase is reserved for small eyebrows/labels.
 - Technical endpoints, IDs, and SQL fragments use monospace.
@@ -190,14 +190,14 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 
 - Start with a flat breadcrumb/title/action header directly on the canvas. Do not wrap it in a card.
 - MCP service, subject and settings routes mount `WorkspaceShell`: `#header` or `catalogTitle` reuses the existing heading, `#navigation` supplies authorized links, and the default slot gives the active section its one body. When the resource is unavailable, set `ready=false` and render `#state` without a navigation or phantom scrollbar.
-- Sections are links in `SectionNav` rendered as a horizontal tab strip at the top of `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. On desktop the groups flatten into one row above the body taking the full content lane, and overflowing links scroll horizontally inside the strip only. Below 768px opening navigation displays the same grouped plain links in a full-height sheet. The workspace header and navigation do not move with `[data-section-scroll]`. On short viewports (height below 40rem) the tab strip compresses to 32px and the layout gap to 8px; below 30rem the workspace detail header drops its secondary fact row and further compresses spacing so a list keeps its first full row visible.
+- Sections are links in `SectionNav` rendered as a tab strip at the top of `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. On desktop, non-grouped pages flatten the groups into one row above the body taking the full content lane, and overflowing links scroll horizontally inside the strip only. Grouped navigation, used by the MCP service and subject detail pages, puts group links first on a single non-wrapping 40px row: a single-page group shows its page name, and a multi-page group shows the group name, links to its first page (or to the current page while active), and marks `aria-current="true"` while one of its pages is active. Group links render as rounded pill buttons (`--brand-soft` fill when active, no underline); when the active group has several pages, underline page tabs with their badges sit flush on the strip's bottom hairline to the right of the group pills, scrolling horizontally inside their own list when the lane is too narrow instead of wrapping, so the nav height stays constant across sections. Below 768px opening navigation displays the same grouped plain links in a full-height sheet. The workspace header and navigation do not move with `[data-section-scroll]`. On short viewports (height below 40rem) the tab strip compresses to 32px and the layout gap to 8px; below 30rem the workspace detail header drops its secondary fact row and further compresses spacing so a list keeps its first full row visible.
 - `SegmentedTabs` is for in-panel switches: use the shared blue underline and Reka UI roving focus for arrow-key navigation.
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
 - MCP service detail sections: 概览; 服务配置 (基本信息, 数据范围, Tools, Prompts); 发布与运行 (验证调试, 发布与版本, 运行观测, 调用审计). `/mcp-services/:id` opens 概览. Publishing, release check and rollback live only on 发布与版本, which also owns the page's single primary button; enable/disable (`Power`/`PowerOff`) live in 基本信息 under service availability. Tool tests use `Play`.
 - Semantic subject workspace sections: 概览; 语义资产 (表, 指标, 术语, 概念, 字典导入); 建模与校验 (关系建模, 质量校验); 发布与设置 (发布影响, 主题设置). `/subjects/:id` opens 概览: asset counts, the validation summary and the services using the subject. Metrics use three columns (object list | definition | release check and services using the metric) with the selection in `?metric=`; edits open the nested metric route. 发布影响 lists each referencing service's live version and draft changes and links to its 发布与版本 tab; publishing itself stays on the service. The header's 运行校验 is the page's single primary button.
 - Release-check lists (MCP 发布与版本, subject 发布影响, metric evidence) share the global `.check-list` / `.check-row` / `.check-lines` / `.check-fix` classes; placeholder and empty states use `.surface-placeholder` / `.surface-empty`.
-- Page-level section navigation (settings, detail pages) is one `SectionNav`. Do not add a second section nav or a page-level tab rail inside a section.
+- Page-level section navigation (settings, detail pages) is one `SectionNav`. Do not add a second section nav or a page-level tab rail inside a section. The MCP service and subject detail headers show only the title, status, facts and actions; their descriptions render as the first block of the overview section so every section has the same header height.
 
 ### Route layout ownership
 

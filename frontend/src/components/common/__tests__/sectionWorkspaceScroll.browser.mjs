@@ -137,7 +137,7 @@ async function fixture(t, { width, height, locale = "en", status = service.statu
       case "/v1/assistant/sessions":
         return json(conversations);
       case "/v1/assistant/capabilities":
-        return json({ mcp_enabled: false });
+        return json({ mcp_enabled: false, models: [] });
       case "/v1/assistant/sessions/fixture-conversation-31":
         return json({ conversation: conversations.at(-1), turns: assistantTurns });
       case "/v1/auth/api-keys":
@@ -147,6 +147,7 @@ async function fixture(t, { width, height, locale = "en", status = service.statu
       case "/v1" + source + "/diff":
         return json({ has_changes: false, modified_components: [] });
       case "/v1" + source + "/prompts":
+      case "/v1" + source + "/playground/sessions":
         return json([]);
       case "/v1" + source + "/data-scope":
         return json({ items: [], resolved_data_sources: [] });
@@ -246,7 +247,7 @@ if (!baseline) {
       const previous = await nav.boundingBox();
       assert.equal(await f.page.locator("[data-section-navigation-tabs]").count(), 1);
       assert.equal(await nav.getByRole("button").count(), 0);
-      assert.equal(await nav.getByRole("link").count(), 10);
+      assert.equal(await nav.getByRole("link").count(), 9);
       assert.equal(await primary.getByRole("link").count(), 6);
       await f.capture(`short-${height}-top`);
 
@@ -339,11 +340,16 @@ if (!baseline) {
         await nav.getByRole("button").press("Enter");
         await f.page.getByRole("dialog").getByRole("link", version).press("Enter");
       } else {
+        await nav
+          .getByRole("link", { name: f.labels.mcpService.groups.release, exact: true })
+          .press("Enter");
+        await f.page.waitForURL((url) => url.pathname === source + "/playground");
         await nav.getByRole("link", version).press("Enter");
       }
       await f.page.waitForURL((url) => url.pathname === release);
       await f.page.getByText("Synthetic quality release 32", { exact: true }).waitFor();
       await f.page.goBack();
+      if (width !== 390) await f.page.goBack();
       await f.page.waitForURL(new URL(initial, origin).href);
       await f.page.waitForFunction(
         (el) => document.activeElement === el,
@@ -418,7 +424,7 @@ if (!baseline) {
     await menuTrigger.tap();
     const sheet = f.page.locator("[data-section-navigation-sheet]");
     await sheet.getByRole("link", { name: f.labels.mcpService.tab.basic, exact: true }).waitFor();
-    assert.equal(await sheet.getByRole("link").count(), 10);
+    assert.equal(await sheet.getByRole("link").count(), 11);
     const sheetBounds = await sheet.boundingBox();
     assert.ok(sheetBounds.width >= 388 && sheetBounds.height >= 818, JSON.stringify(sheetBounds));
     await f.capture("mobile-fullheight-navigation");
@@ -933,6 +939,9 @@ test("dictionary suggestions belong to the selected file and current instruction
     });
   });
   await open("/subjects/quality/dictionary");
+  await page
+    .getByRole("tab", { name: en.semanticWorkbook.dictionary.aiDictionary, exact: true })
+    .click();
   const input = page.getByRole("textbox").last();
   const generate = page.getByRole("button", { name: en.assistant.generate });
   await input.fill("Original wording");

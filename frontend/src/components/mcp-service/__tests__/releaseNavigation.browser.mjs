@@ -71,9 +71,11 @@ async function fixture(t, mobile) {
     const routes = {
       "/v1/auth/me": { id: "viewer", name: "Fixture viewer", admin: false },
       "/v1/assistant/access": { admin: false },
+      "/v1/assistant/capabilities": { mcp_enabled: false, models: [] },
       "/v1/system/config": {},
       [api]: model,
       [api + "/prompts"]: [],
+      [api + "/playground/sessions"]: [],
       [api + "/snapshots"]: [],
       [api + "/diff"]: { has_changes: true, modified_components: ["BASIC_INFO"] },
       [api + "/data-scope"]: { items: [], resolved_data_sources: [] },
@@ -148,6 +150,10 @@ for (const mobile of [false, true]) {
         .getByRole("link", { name: mcp.tab.version, exact: true })
         .press("Enter");
     } else {
+      if (!beforeChanges) {
+        await sections.getByRole("link", { name: mcp.groups.release, exact: true }).press("Enter");
+        await page.waitForURL((url) => url.pathname === overviewPath + "/playground");
+      }
       await sections.getByRole("link", { name: mcp.tab.version, exact: true }).press("Enter");
     }
     await page.waitForURL((url) => url.pathname === overviewPath + "/version");

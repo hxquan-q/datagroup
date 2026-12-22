@@ -98,6 +98,7 @@ async function open(
       "/v1/auth/me": { id: "tester", name: "Tester" },
       "/v1/system/config": {},
       "/v1/assistant/access": { admin: true, authenticated: true },
+      "/v1/assistant/capabilities": { mcp_enabled: false, models: [] },
       "/v1/acls/MCP_SERVICE/fixture-audit": [],
       [api]: {
         id: "fixture-audit",
@@ -110,6 +111,7 @@ async function open(
       },
       [api + "/diff"]: { has_changes: false },
       [api + "/prompts"]: [],
+      [api + "/playground/sessions"]: [],
       [api + "/stats"]: { total_calls: 4, daily_trend: [], tool_distribution: [] },
     };
     return interception.fulfill({ json: fixtures[url.pathname] ?? {} });
@@ -734,6 +736,7 @@ test("audit pagination forgets the previous count when filters or read access ch
   );
   const overview = page.locator(`a[href="${base}"]`).first();
   await overview.click();
+  await page.getByRole("link", { name: labels.groups.release, exact: true }).click();
   await page.getByRole("link", { name: labels.tab.audit, exact: true }).click();
   await failure.waitFor();
   assert.equal(await footer.count(), 0);

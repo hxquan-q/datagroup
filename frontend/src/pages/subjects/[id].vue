@@ -201,7 +201,6 @@ async function runValidations() {
       <DetailPageShell
         :breadcrumbs="breadcrumbs"
         :title="subject?.name ?? t('subjectWorkspace.detail.title')"
-        :description="subject?.description || undefined"
         focusable-title
       >
         <template v-if="subject" #meta>
@@ -276,6 +275,7 @@ async function runValidations() {
         :groups="sections"
         :active="segment"
         :label="t('subjectWorkspace.sectionsLabel')"
+        grouped
       />
     </template>
     <!-- List sections sit in a panel on phones; the others bring their own surfaces. -->

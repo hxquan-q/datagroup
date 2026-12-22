@@ -320,8 +320,6 @@ export default {
     viewTable: "表格视图",
     viewCards: "卡片视图",
     lastModifiedAt: "最后修改于：{time}",
-    showMore: "展开",
-    showLess: "收起",
 
     // 通用字段
     name: "名称",

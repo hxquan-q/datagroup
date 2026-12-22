@@ -99,16 +99,16 @@ src/
 
 ## Design System
 
-The project follows an **enterprise data-console** style with SAP-style application chrome: a neutral navigation bar, white working surfaces, slate text and one blue for actions and selection. Light mode has no black blocks.
+The project follows an **enterprise data-console** style: a clean white chrome, soft neutral-lilac canvas, deep navy headings (`--ink-heading`) and one indigo-violet (blurple) brand color for primary actions and selection. Light mode has no black blocks.
 
 **Key rules (always apply):**
 
 | Rule | Standard |
 |------|----------|
-| **Colors** | Use the light/dark semantic tokens in `frontend/src/styles/tokens.css`. Gray neutrals, one blue (`--brand-primary` fill, `--brand-link` text links), and red/amber/green only for semantic states, vivid only as small dots. `--ink-muted` is for non-essential text only. No raw hex in component styles or templates. |
-| **Typography** | Page title `24px`, section title `17px`, body `14px`, supporting text `12px` (`--font-size-*`). Headings 600, body 400; Microsoft YaHei has no 500, so 500 never carries emphasis alone. System font stacks only; no CDN or bundled fonts. |
+| **Colors** | Use the light/dark semantic tokens in `frontend/src/styles/tokens.css`. Neutral surfaces (`--surface-*`), deep navy headings (`--ink-heading`), one blurple (`--brand-primary` fill, `--brand-link` text links), and red/amber/green only for semantic states, vivid only as small dots. `--ink-muted` is for non-essential text only and stays AA (≥4.5:1) on white. No raw hex in component styles or templates. |
+| **Typography** | Page title `24px`, section title `17px`, body `14px`, supporting text `12px` (`--font-size-*`). Headings 600/650, body 400. Inter Variable + Noto Sans SC Variable bundled locally via `@fontsource-variable` npm packages (never load from CDN). |
 | **Spacing** | Tailwind 4px base unit: `gap-1`=`4px`, `gap-2`=`8px`, `gap-4`=`16px`. |
-| **Page layout** | Fixed header + light collapsible sidebar (问数 first, 设置 at the bottom); only main content scrolls. List/detail pages use flat headings. Toolbar controls belong in `DataTableShell`'s toolbar slot; detail and settings pages list their sections in a horizontal `SectionNav` tab strip above the content, in-panel switches use `SegmentedTabs`; complex child-object edits open as nested routes with a breadcrumb, not dialogs; avoid nested page frames. |
+| **Page layout** | Fixed header + light collapsible sidebar (问数 first, 设置 at the bottom); only main content scrolls. List/detail pages use flat headings. Toolbar controls belong in `DataTableShell`'s toolbar slot; detail and settings pages list their sections in a `SectionNav` above the content (MCP service and subject details use grouped mode: pill group links and underline page tabs on one row), in-panel switches use `SegmentedTabs`; complex child-object edits open as nested routes with a breadcrumb, not dialogs; avoid nested page frames. |
 | **Buttons** | At most one filled primary action per visible viewport; use outlines, text, or icon buttons for supporting actions. Use compact links for table actions. |
 | **Icons** | Lucide Vue, even-pixel sizes 12 / 14 / 16 / 20px (default 16px) and 1.75 stroke for new or restyled icons. No colored backplates on ordinary icons or non-status labels; no structural emoji. |
 | **Loading** | Tables: `v-loading="loading"`. Cards and panels: `Skeleton` from `components/ui`. Buttons: `el-button` takes `:loading`; a `components/ui` Button is disabled and shows a spinning `LoaderCircle` before its label. |

@@ -7,6 +7,7 @@ import type { InfoListItem } from "~/components/common/InfoList.vue";
 import {
   summarizeValidations,
   useSubjectCounts,
+  useSubjectDetail,
   useSubjectServices,
   useSubjectValidations,
 } from "~/composables/useSubjectWorkbench";
@@ -17,6 +18,8 @@ const props = defineProps<{ subjectId: string }>();
 const { t } = useI18n();
 const route = useRoute();
 // The workspace page already loads these; the overview reads the same cached queries.
+const detail = useSubjectDetail(() => props.subjectId);
+const subject = computed(() => detail.data.value);
 const counts = useSubjectCounts(() => props.subjectId);
 const validations = useSubjectValidations(() => props.subjectId);
 const services = useSubjectServices(() => props.subjectId);
@@ -76,6 +79,13 @@ const validationFacts = computed<InfoListItem[]>(() => [
 
 <template>
   <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(0, 1fr)']" :collapse="640" gap="16">
+    <p
+      v-if="subject?.description"
+      data-span="full"
+      class="m-0 max-w-[72em] text-body leading-[1.55] text-[var(--ink-secondary)] [overflow-wrap:anywhere]"
+    >
+      {{ subject.description }}
+    </p>
     <WorkSurface :title="t('subjectWorkspace.tabs.assets')" class="asset-surface self-stretch">
       <div class="asset-stats">
         <RouterLink

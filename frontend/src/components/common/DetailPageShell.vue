@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { inject, nextTick, onBeforeUnmount, ref, useId, watch, watchEffect } from "vue";
-import { useI18n } from "vue-i18n";
-import { useResizeObserver } from "@vueuse/core";
+import { inject, onBeforeUnmount, watchEffect } from "vue";
 import { workspaceBreadcrumbs, type WorkspaceBreadcrumb } from "~/composables/workspaceBreadcrumbs";
 
 export type DetailBreadcrumbItem = WorkspaceBreadcrumb;
@@ -20,27 +18,6 @@ watchEffect(() => {
 onBeforeUnmount(() => {
   if (headerBreadcrumbs?.value === props.breadcrumbs) headerBreadcrumbs.value = [];
 });
-
-/** The description starts collapsed; a show more/less toggle appears when the collapsed text overflows. */
-const { t } = useI18n();
-const descriptionId = useId();
-const descriptionText = ref<HTMLElement>();
-const descriptionExpanded = ref(false);
-const descriptionClipped = ref(false);
-function measureDescription() {
-  const el = descriptionText.value;
-  if (el && !descriptionExpanded.value)
-    descriptionClipped.value = el.scrollHeight > el.clientHeight + 1;
-}
-useResizeObserver(descriptionText, measureDescription);
-watch(
-  () => props.description,
-  () => {
-    descriptionExpanded.value = false;
-    void nextTick(measureDescription);
-  },
-  { flush: "post" },
-);
 </script>
 
 <template>
@@ -59,24 +36,7 @@ watch(
       </div>
 
       <div v-if="description" class="detail-shell-description">
-        <p
-          :id="descriptionId"
-          ref="descriptionText"
-          class="detail-shell-description-text"
-          :class="{ 'is-clamped': !descriptionExpanded }"
-        >
-          {{ description }}
-        </p>
-        <button
-          v-if="descriptionClipped || descriptionExpanded"
-          type="button"
-          class="detail-shell-toggle"
-          :aria-expanded="descriptionExpanded"
-          :aria-controls="descriptionId"
-          @click="descriptionExpanded = !descriptionExpanded"
-        >
-          {{ t(descriptionExpanded ? "common.showLess" : "common.showMore") }}
-        </button>
+        <p class="detail-shell-description-text">{{ description }}</p>
       </div>
       <div v-if="$slots.meta" class="detail-shell-meta">
         <slot name="meta" />
@@ -119,32 +79,19 @@ watch(
   }
 }
 
-@media (width >= 1100px) {
-  .sectioned-workspace > .detail-shell .detail-shell-main:has(.header-facts) {
-    flex-flow: row wrap;
-    align-items: center;
-    gap: 8px 24px;
-
-    .detail-shell-description {
-      flex-basis: 100%;
-      order: 1;
-    }
-  }
-}
-
 .detail-shell-title-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 10px;
 }
 
 .detail-shell-title-row h1 {
   margin: 0;
   color: var(--ink-heading);
   font-size: var(--font-size-page);
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-weight: 650;
+  letter-spacing: -0.02em;
   line-height: 1.25;
   overflow-wrap: anywhere;
   text-wrap: balance;
@@ -167,34 +114,6 @@ watch(
   line-height: 1.55;
   overflow-wrap: anywhere;
   text-wrap: pretty;
-}
-
-.detail-shell-description-text.is-clamped {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.detail-shell-toggle {
-  flex: none;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--brand-link);
-  cursor: pointer;
-  font-size: var(--font-size-support);
-  line-height: 18px;
-}
-
-.detail-shell-toggle:hover {
-  text-decoration: underline;
-}
-
-.detail-shell-toggle:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 .detail-shell-meta {
@@ -239,11 +158,6 @@ watch(
   .detail-shell-actions {
     width: 100%;
     justify-content: flex-start;
-  }
-
-  .detail-shell-toggle {
-    min-height: 40px;
-    padding: 0 8px;
   }
 }
 </style>

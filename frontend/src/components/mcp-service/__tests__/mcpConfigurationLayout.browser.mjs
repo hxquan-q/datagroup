@@ -174,7 +174,7 @@ async function fixture(
         .getByRole("link", { name: ui.mcpService.tab.basic, exact: true })
         .tap();
     } else {
-      await nav.getByRole("link", { name: ui.mcpService.tab.basic, exact: true }).press("Enter");
+      await nav.getByRole("link", { name: ui.mcpService.tab.config, exact: true }).press("Enter");
     }
     await page.waitForURL((url) => url.pathname === servicePath + "/basic");
   };

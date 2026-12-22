@@ -1,6 +1,8 @@
 import { routes } from "vue-router/auto-routes";
 import App from "./App.vue";
 
+import "@fontsource-variable/inter";
+import "@fontsource-variable/noto-sans-sc";
 import "~/styles/index.scss";
 import "~/utils/codemirror/editor-theme.css";
 

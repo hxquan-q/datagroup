@@ -1,16 +1,12 @@
 @theme static {
   /*
-   * System fonts only. SF Pro is resolved through -apple-system on macOS and
-   * is never bundled; Windows falls through Segoe UI Variable Text -> Segoe UI
-   * and Microsoft YaHei UI for CJK.
+   * Inter Variable (Latin, digits) paired with Noto Sans SC Variable (CJK), bundled locally
+   * via @fontsource-variable packages (no CDN; CJK woff2 is unicode-range sliced).
    */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", system-ui,
-    sans-serif;
-  --font-mono:
-    "SFMono-Regular", "Cascadia Mono", "Cascadia Code", Consolas, "Liberation Mono", Menlo,
-    monospace;
+    "Inter Variable", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei UI",
+    "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace;
 
   /* Controls use 8px corners; panels and collection cards share the 12px surface radius. */
   --radius-control: 8px;
@@ -38,33 +34,33 @@
 }
 
 html:root {
-  /* Cool gray-blue canvas lifts crisp white chrome and working surfaces. */
-  --surface-canvas: #f5f7fb;
+  /* Soft neutral-lilac canvas lifts crisp white chrome and working surfaces. */
+  --surface-canvas: #f7f8fc;
   --surface-chrome: #ffffff;
   --surface-default: #ffffff;
-  --surface-subtle: #f1f4f9;
-  --stroke-default: #e2e7f0;
-  --stroke-strong: #b6c2d6;
-  --selection-border: #bfd6ff;
+  --surface-subtle: #f3f4f8;
+  --stroke-default: #e5e8f0;
+  --stroke-strong: #c7cde0;
+  --selection-border: #d4d1ff;
   --nav-hover: color-mix(in srgb, var(--brand-link) 6%, transparent);
 
-  /* Slate body and secondary text distinguish content from navigation. */
-  --ink-heading: #111827;
-  --ink-primary: #1f2937;
-  --ink-secondary: #526077;
-  --ink-muted: #76849b;
+  /* Deep navy headings and AA-slate body text distinguish hierarchy. */
+  --ink-heading: #0a2540;
+  --ink-primary: #3c4257;
+  --ink-secondary: #525f7f;
+  --ink-muted: #636c7f;
 
-  /* Cobalt identifies actions, selections and keyboard focus. */
-  --brand-primary: #1d5fe6;
-  --brand-hover: #154ec4;
-  --brand-link: #1a56db;
-  --brand-soft: #ebf2ff;
+  /* Blurple identifies primary actions, selections, links and keyboard focus. */
+  --brand-primary: #635bff;
+  --brand-hover: #5851df;
+  --brand-link: #5046e5;
+  --brand-soft: #efefff;
   --brand-on-primary: #ffffff;
   --brand-light-3: color-mix(in srgb, var(--brand-primary) 60%, var(--surface-default));
   --brand-light-5: color-mix(in srgb, var(--brand-primary) 42%, var(--surface-default));
   --brand-light-7: color-mix(in srgb, var(--brand-primary) 26%, var(--surface-default));
   --brand-light-8: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-default));
-  --focus-ring: var(--brand-link);
+  --focus-ring: var(--brand-primary);
 
   /* Semantic text colors stay AA on white; dots carry the vivid system colors. */
   --status-success: #166534;
@@ -78,7 +74,7 @@ html:root {
   --code-keyword: #6945a0;
   --code-operator: #166374;
   --code-variable: #9a4355;
-  --chart-blue: #4c70aa;
+  --chart-blue: #635bff;
   --chart-teal: #477b84;
   --chart-violet: #73649d;
   --chart-green: #538067;
@@ -102,12 +98,12 @@ html:root {
   --workbench-row-height: 40px;
   --workbench-inset: 24px;
 
-  --shadow-card: 0 1px 2px rgb(16 24 40 / 4%), 0 0 0 1px rgb(16 24 40 / 2%);
+  --shadow-card: 0 1px 1px rgb(10 37 64 / 3%), 0 6px 18px -8px rgb(10 37 64 / 8%);
   --tooltip-bg: #303133;
-  --shadow-composer: 0 6px 20px rgb(27 39 69 / 6%);
-  --shadow-segment: 0 1px 3px rgb(0 0 0 / 8%);
-  --shadow-card-hover: 0 4px 12px rgb(16 24 40 / 7%), 0 1px 2px rgb(16 24 40 / 4%);
-  --shadow-overlay: 0 20px 40px rgb(15 23 42 / 12%);
+  --shadow-composer: 0 6px 20px rgb(10 37 64 / 8%);
+  --shadow-segment: 0 1px 3px rgb(10 37 64 / 10%);
+  --shadow-card-hover: 0 2px 4px rgb(10 37 64 / 4%), 0 12px 24px -10px rgb(10 37 64 / 12%);
+  --shadow-overlay: 0 20px 40px -12px rgb(10 37 64 / 18%);
 
   --ep-font-family: var(--font-sans);
   --ep-font-size-base: var(--font-size-body);
@@ -184,22 +180,22 @@ html:root {
 }
 
 html:root.dark {
-  --surface-canvas: #0f131b;
-  --surface-chrome: #151a24;
-  --surface-default: #181e2a;
-  --surface-subtle: #222938;
-  --stroke-default: #2a3344;
-  --stroke-strong: #4a5873;
-  --selection-border: #35548a;
+  --surface-canvas: #0b1524;
+  --surface-chrome: #0e1a2e;
+  --surface-default: #132238;
+  --surface-subtle: #1b2e4b;
+  --stroke-default: #263d5e;
+  --stroke-strong: #3c5a85;
+  --selection-border: #4a4699;
   --nav-hover: color-mix(in srgb, var(--brand-link) 10%, transparent);
-  --ink-heading: #f3f6fc;
-  --ink-primary: #dce3f0;
-  --ink-secondary: #9ba8bf;
-  --ink-muted: #7a8aa5;
-  --brand-primary: #2563eb;
-  --brand-hover: #3b7ff5;
-  --brand-link: #8bb8ff;
-  --brand-soft: rgb(76 141 255 / 16%);
+  --ink-heading: #f0f6ff;
+  --ink-primary: #d5deeb;
+  --ink-secondary: #a9b8d0;
+  --ink-muted: #94a3b8;
+  --brand-primary: #635bff;
+  --brand-hover: #5851df;
+  --brand-link: #a5a0ff;
+  --brand-soft: rgb(99 91 255 / 20%);
   --brand-on-primary: #ffffff;
   --status-success: #86efac;
   --status-warning: #fcd34d;
@@ -208,17 +204,17 @@ html:root.dark {
   --code-keyword: #c9adf0;
   --code-operator: #8dcbd3;
   --code-variable: #f0a8b9;
-  --chart-blue: #86a8d9;
+  --chart-blue: #a5a0ff;
   --chart-teal: #7eb5bd;
-  --chart-violet: #a99bce;
+  --chart-violet: #b3a4e0;
   --chart-green: #86b59b;
   --chart-amber: #c7a570;
   --chart-slate: #a0aec0;
   --chart-red: #d998a0;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 26%);
+  --shadow-card: 0 8px 20px -10px rgb(0 0 0 / 40%);
   --shadow-composer: 0 6px 20px rgb(0 0 0 / 20%);
   --shadow-segment: 0 1px 2px rgb(0 0 0 / 40%);
-  --shadow-card-hover: 0 6px 16px rgb(0 0 0 / 36%);
+  --shadow-card-hover: 0 10px 24px -10px rgb(0 0 0 / 50%);
   --shadow-overlay: 0 20px 40px rgb(0 0 0 / 55%);
 }
 

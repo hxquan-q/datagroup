@@ -324,8 +324,6 @@ export default {
     viewTable: "Table view",
     viewCards: "Card view",
     lastModifiedAt: "Last modified: {time}",
-    showMore: "Show more",
-    showLess: "Show less",
 
     // Common Fields
     name: "Name",

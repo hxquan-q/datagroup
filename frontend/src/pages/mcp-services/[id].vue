@@ -294,11 +294,7 @@ onBeforeUnmount(() => serviceReadController?.abort());
 <template>
   <WorkspaceShell content-class="detail-page-content pb-2">
     <template #header>
-      <DetailPageShell
-        :breadcrumbs="breadcrumbs"
-        :title="service?.name || serviceId"
-        :description="service?.description || undefined"
-      >
+      <DetailPageShell :breadcrumbs="breadcrumbs" :title="service?.name || serviceId">
         <template #badges>
           <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
             {{ statusLabel(service.status) }}
@@ -311,9 +307,20 @@ onBeforeUnmount(() => serviceReadController?.abort());
       </DetailPageShell>
     </template>
     <template #navigation>
-      <SectionNav :groups="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
+      <SectionNav
+        :groups="sections"
+        :active="segment"
+        :label="t('mcpService.sectionsLabel')"
+        grouped
+      />
     </template>
     <div v-if="segment === 'overview'" class="mcp-overview">
+      <p
+        v-if="service?.description"
+        class="m-0 max-w-[72em] text-body leading-[1.55] text-[var(--ink-secondary)] [overflow-wrap:anywhere]"
+      >
+        {{ service.description }}
+      </p>
       <McpRuntimeOverview
         v-if="showRuntime"
         :service-id="serviceId"

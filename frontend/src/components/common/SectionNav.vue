@@ -30,11 +30,16 @@ export interface SectionNavGroup {
   items: SectionNavItem[];
 }
 
-const props = defineProps<{
-  groups: SectionNavGroup[];
-  active: string;
-  label: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    groups: SectionNavGroup[];
+    active: string;
+    label: string;
+    /** Desktop navigation shows group links beside the active group's page links on one row. */
+    grouped?: boolean;
+  }>(),
+  { grouped: false },
+);
 
 const phone = useMediaQuery("(width < 768px)");
 const open = ref(false);
@@ -42,24 +47,67 @@ const route = useRoute();
 const { t } = useI18n();
 const items = computed(() => props.groups.flatMap((group) => group.items));
 const activeItem = computed(() => items.value.find((item) => item.key === props.active));
+const activeGroup = computed(() =>
+  props.groups.find((group) => group.items.some((item) => item.key === props.active)),
+);
+const groupTabs = computed(() =>
+  props.groups.map((group) => {
+    const current = group.items.some((item) => item.key === props.active);
+    if (group.items.length === 1) {
+      const [item] = group.items;
+      return {
+        key: group.key,
+        label: item.label,
+        to: item.to,
+        badge: item.badge,
+        ariaCurrent: current ? ("page" as const) : undefined,
+      };
+    }
+    return {
+      key: group.key,
+      label: group.label ?? group.items[0].label,
+      // The active group points to the current page so selecting it never discards page context.
+      to: current ? (activeItem.value?.to ?? group.items[0].to) : group.items[0].to,
+      badge: undefined,
+      ariaCurrent: current ? ("true" as const) : undefined,
+    };
+  }),
+);
 const tabs = ref<HTMLElement>();
 watch([phone, () => route.path], () => (open.value = false));
 
-// Reveal the active tab when a deep link or Back lands on a section scrolled out of view.
+/** Scroll a link into view inside its sub-tab list and the nav strip itself. */
+function revealLink(link: HTMLElement) {
+  const wrap = tabs.value;
+  if (!wrap) return;
+  for (const scroller of [link.closest<HTMLElement>(".section-sub-tabs"), wrap]) {
+    if (!scroller || scroller.scrollWidth <= scroller.clientWidth + 1) continue;
+    const visible = scroller.getBoundingClientRect();
+    const box = link.getBoundingClientRect();
+    if (box.left < visible.left + 4) scroller.scrollLeft -= visible.left - box.left + 12;
+    else if (box.right > visible.right - 4) scroller.scrollLeft += box.right - visible.right + 12;
+  }
+}
+
+// Reveal the active page link when a deep link or Back lands on a section scrolled out of view.
 watch(
   [() => props.active, items, tabs],
   async () => {
     await nextTick();
     const wrap = tabs.value;
-    const selected = wrap?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!wrap || !selected) return;
-    const visible = wrap.getBoundingClientRect();
-    const box = selected.getBoundingClientRect();
-    if (box.left < visible.left) wrap.scrollLeft -= visible.left - box.left + 16;
-    else if (box.right > visible.right) wrap.scrollLeft += box.right - visible.right + 16;
+    const selected =
+      wrap?.querySelector<HTMLElement>('.section-sub-tabs [aria-current="page"]') ??
+      wrap?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (selected) revealLink(selected);
   },
   { immediate: true, flush: "post" },
 );
+
+function onTabsFocusIn(event: FocusEvent) {
+  const target = event.target as HTMLElement | null;
+  const link = target?.closest?.("a");
+  if (link) revealLink(link);
+}
 </script>
 
 <template>
@@ -67,10 +115,38 @@ watch(
     v-if="!phone"
     ref="tabs"
     class="section-nav section-tabs"
+    :class="{ 'section-tabs-grouped': grouped }"
     :aria-label="label"
     data-section-navigation-tabs
+    @focusin="onTabsFocusIn"
   >
-    <ul class="section-tabs-list">
+    <template v-if="grouped">
+      <ul class="section-tabs-list">
+        <li v-for="tab in groupTabs" :key="tab.key">
+          <RouterLink :to="tab.to" class="section-tab" :aria-current="tab.ariaCurrent">
+            <span class="section-tab-label">{{ tab.label }}</span>
+            <span v-if="tab.badge !== undefined" class="section-tab-badge">{{ tab.badge }}</span>
+          </RouterLink>
+        </li>
+      </ul>
+      <ul
+        v-if="activeGroup && activeGroup.items.length > 1"
+        class="section-sub-tabs"
+        :aria-label="activeGroup.label"
+      >
+        <li v-for="item in activeGroup.items" :key="item.key">
+          <RouterLink
+            :to="item.to"
+            class="section-sub-tab"
+            :aria-current="item.key === active ? 'page' : undefined"
+          >
+            <span class="section-sub-tab-label">{{ item.label }}</span>
+            <span v-if="item.badge !== undefined" class="section-tab-badge">{{ item.badge }}</span>
+          </RouterLink>
+        </li>
+      </ul>
+    </template>
+    <ul v-else class="section-tabs-list">
       <li v-for="item in items" :key="item.key">
         <RouterLink
           :to="item.to"
@@ -123,6 +199,20 @@ watch(
   display: none;
 }
 
+.section-tabs-grouped {
+  display: flex;
+  block-size: 40px;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 24px;
+}
+
+.section-tabs-grouped > .section-tabs-list {
+  flex: none;
+  gap: 4px;
+}
+
 .section-tabs-list {
   display: flex;
   min-inline-size: max-content;
@@ -159,25 +249,27 @@ watch(
   color: var(--ink-heading);
 }
 
-.section-tab[aria-current="page"] {
-  border-block-end-color: var(--brand-link);
-  color: var(--brand-link);
-  font-weight: 600;
-}
-
 .section-tab:focus-visible {
   border-radius: var(--radius-control);
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
+.section-tab[aria-current="page"],
+.section-tab[aria-current="true"] {
+  border-block-end-color: var(--brand-link);
+  color: var(--brand-link);
+  font-weight: 600;
+}
+
 .section-tab-badge {
+  flex: none;
   min-width: 18px;
   padding: 1px 7px;
   border-radius: var(--radius-pill);
   background: var(--surface-subtle);
   color: var(--ink-secondary);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--font-size-support);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -188,14 +280,117 @@ watch(
     color var(--xiaoai-motion);
 }
 
-.section-tab[aria-current="page"] .section-tab-badge {
+.section-tab[aria-current="page"] .section-tab-badge,
+.section-tab[aria-current="true"] .section-tab-badge {
   background: var(--brand-soft);
   color: var(--brand-link);
+}
+
+.section-tabs-grouped > .section-tabs-list .section-tab {
+  block-size: 32px;
+  min-block-size: 32px;
+  margin-block-end: 0;
+  padding: 0 12px;
+  border-block-end: 0;
+  border-radius: var(--radius-control);
+  transition:
+    background-color var(--xiaoai-motion),
+    color var(--xiaoai-motion);
+}
+
+.section-tabs-grouped > .section-tabs-list .section-tab:hover {
+  background: var(--surface-subtle);
+  color: var(--ink-heading);
+}
+
+.section-tabs-grouped > .section-tabs-list .section-tab[aria-current="page"],
+.section-tabs-grouped > .section-tabs-list .section-tab[aria-current="true"] {
+  border-block-end: 0;
+  background: var(--brand-soft);
+  color: var(--brand-link);
+  font-weight: 600;
+}
+
+.section-sub-tabs {
+  display: flex;
+  min-inline-size: 0;
+  block-size: 40px;
+  flex: 0 1 auto;
+  align-items: stretch;
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 0;
+  background: transparent;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.section-sub-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.section-sub-tabs li {
+  display: flex;
+  flex: none;
+}
+
+.section-sub-tab {
+  display: inline-flex;
+  block-size: 40px;
+  align-items: center;
+  gap: 6px;
+  margin-block-end: -1px;
+  padding: 0 2px;
+  border-block-end: 2px solid transparent;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-body);
+  font-weight: 400;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--xiaoai-motion),
+    border-color var(--xiaoai-motion);
+}
+
+.section-sub-tab:hover {
+  color: var(--ink-heading);
+}
+
+.section-sub-tab[aria-current="page"] {
+  border-block-end-color: var(--brand-link);
+  color: var(--brand-link);
+  font-weight: 600;
+}
+
+.section-sub-tab[aria-current="page"] .section-tab-badge {
+  background: var(--brand-soft);
+  color: var(--brand-link);
+}
+
+.section-sub-tab:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 @media (height < 40rem) {
   .section-tab {
     min-block-size: 32px;
+  }
+
+  .section-tabs-grouped,
+  .section-sub-tabs,
+  .section-sub-tab {
+    block-size: 32px;
+  }
+
+  .section-tabs-grouped > .section-tabs-list .section-tab {
+    block-size: 26px;
+    min-block-size: 26px;
+    padding: 0 10px;
   }
 }
 
