@@ -16,7 +16,6 @@ import ListCellText from "~/components/common/ListCellText.vue";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import { Button } from "~/components/ui/button";
-import { Skeleton } from "~/components/ui/skeleton";
 import { confirm } from "~/composables/confirm";
 import { maxCatalogPage } from "~/utils/catalog-query";
 import { useSectionCatalog } from "~/composables/useSectionCatalog";
@@ -153,6 +152,8 @@ async function remove(table: TableInfoVO) {
       :page="filters.page"
       :page-size="filters.size"
       :total="invalidPage ? 0 : total"
+      :skeleton="tables.isPending.value || (invalidPage && !tables.isError.value)"
+      :skeleton-label="t('subject.linkedTables.loading')"
       :pagination-disabled="tables.isFetching.value"
       @page-change="changePage"
       @page-size-change="changeSize"
@@ -187,18 +188,8 @@ async function remove(table: TableInfoVO) {
           </template>
         </ListToolbar>
       </template>
-      <div
-        v-if="tables.isPending.value || (invalidPage && !tables.isError.value)"
-        role="status"
-        aria-busy="true"
-        :aria-label="t('subject.linkedTables.loading')"
-      >
-        <div v-for="step in 4" :key="step" class="linked-skeleton">
-          <Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-full" />
-        </div>
-      </div>
       <CollectionFeedback
-        v-else-if="tables.isError.value && !stale"
+        v-if="tables.isError.value && !stale"
         kind="error"
         :title="t('subject.linkedTables.loadFailed')"
         :description="t('subject.linkedTables.loadFailedHint')"
@@ -323,17 +314,12 @@ async function remove(table: TableInfoVO) {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
 }
-.linked-skeleton,
 .linked-row {
   display: grid;
   min-width: 0;
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-}
-.linked-skeleton {
-  min-height: 48px;
-  grid-template-columns: minmax(60px, 2fr) minmax(40px, 1fr);
 }
 .linked-row {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -345,8 +331,7 @@ async function remove(table: TableInfoVO) {
     background: var(--surface-subtle);
   }
 }
-.linked-row + .linked-row,
-.linked-skeleton + .linked-skeleton {
+.linked-row + .linked-row {
   border-block-start: 1px solid var(--stroke-default);
 }
 .linked-row-meta,
@@ -396,8 +381,7 @@ async function remove(table: TableInfoVO) {
   }
   .linked-tables :deep(.data-table-toolbar),
   .linked-tables :deep(.data-table-footer),
-  .linked-row,
-  .linked-skeleton {
+  .linked-row {
     padding-inline: 0;
   }
   .linked-toolbar--editor :deep(.console-toolbar-controls) {

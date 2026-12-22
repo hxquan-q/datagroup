@@ -1,0 +1,125 @@
+import { onScopeDispose, watch } from "vue";
+import { useRouter } from "vue-router";
+import { useAuthStore } from "~/stores/auth";
+
+export const DEFAULT_PREFETCH_PATHS = ["/datasources", "/subjects", "/mcp-services"] as const;
+
+interface RouteRecordLike {
+  components?: Record<string, unknown> | null;
+}
+
+export interface RouterLike {
+  resolve(location: { path: string }): { matched: readonly RouteRecordLike[] };
+}
+
+export interface IdlePrefetchDeps {
+  isLoggedIn: () => boolean;
+  router: RouterLike;
+  schedule: (callback: () => void) => unknown;
+  cancel: (handle: unknown) => void;
+  paths?: readonly string[];
+}
+
+export interface IdlePrefetchController {
+  setLoggedIn(loggedIn: boolean): void;
+  dispose(): void;
+}
+
+/** Starts loading the lazy default-view route component for a path; loader failures stay silent. */
+export function prefetchRouteComponent(router: RouterLike, path: string): void {
+  const matched = router.resolve({ path }).matched;
+  for (let index = matched.length - 1; index >= 0; index -= 1) {
+    const component = matched[index]?.components?.default;
+    if (component === undefined || component === null) continue;
+    if (typeof component === "function") {
+      try {
+        const loaded = (component as () => unknown)();
+        if (loaded && typeof (loaded as Promise<unknown>).catch === "function") {
+          void (loaded as Promise<unknown>).catch(() => {});
+        }
+      } catch {
+        // Route loaders are best-effort; navigation reports a broken route itself.
+      }
+    }
+    return;
+  }
+}
+
+/** Schedules one idle route-code prefetch per login session and cancels it if the session ends first. */
+export function createIdlePrefetch(deps: IdlePrefetchDeps): IdlePrefetchController {
+  const paths = deps.paths ?? DEFAULT_PREFETCH_PATHS;
+  let handle: unknown;
+  let scheduled = false;
+  let completed = false;
+
+  const cancelScheduled = () => {
+    if (!scheduled) return;
+    scheduled = false;
+    const pendingHandle = handle;
+    handle = undefined;
+    deps.cancel(pendingHandle);
+  };
+
+  const run = () => {
+    scheduled = false;
+    handle = undefined;
+    if (completed || !deps.isLoggedIn()) return;
+    completed = true;
+    for (const path of paths) prefetchRouteComponent(deps.router, path);
+  };
+
+  return {
+    setLoggedIn(loggedIn) {
+      if (!loggedIn) {
+        cancelScheduled();
+        completed = false;
+        return;
+      }
+      if (scheduled || completed) return;
+      scheduled = true;
+      handle = deps.schedule(run);
+    },
+    dispose() {
+      cancelScheduled();
+    },
+  };
+}
+
+const IDLE_TIMEOUT_MS = 3000;
+const IDLE_FALLBACK_DELAY_MS = 1500;
+
+function scheduleIdleTask(callback: () => void): unknown {
+  if (typeof window === "undefined") return undefined;
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(() => callback(), { timeout: IDLE_TIMEOUT_MS });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(callback, IDLE_FALLBACK_DELAY_MS);
+  return () => window.clearTimeout(id);
+}
+
+function cancelIdleTask(handle: unknown): void {
+  if (typeof handle === "function") (handle as () => void)();
+}
+
+/** Warms the main directory route bundles while the browser is idle after login. */
+export function useIdlePrefetch(): void {
+  const authStore = useAuthStore();
+  const router = useRouter();
+
+  const controller = createIdlePrefetch({
+    isLoggedIn: () => authStore.isLoggedIn,
+    router: {
+      resolve: (location) => router.resolve({ path: location.path }),
+    },
+    schedule: scheduleIdleTask,
+    cancel: cancelIdleTask,
+  });
+
+  watch(
+    () => authStore.isLoggedIn,
+    (loggedIn) => controller.setLoggedIn(loggedIn),
+    { immediate: true },
+  );
+  onScopeDispose(() => controller.dispose());
+}

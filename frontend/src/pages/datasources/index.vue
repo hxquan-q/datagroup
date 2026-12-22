@@ -4,14 +4,13 @@ import { useLocalStorage } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { DatasourceVO } from "~/api/datasource";
-import { deleteDataSource, listDataSources } from "~/api/datasource";
+import { deleteDataSource, getDataSource, listDataSources } from "~/api/datasource";
 import { datasourceKeys, workbenchKeys } from "~/api/query-keys";
 import { CircleAlert, FileUp, LoaderCircle, Plus, RefreshCw } from "@lucide/vue";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import { Button } from "~/components/ui/button";
-import { Skeleton } from "~/components/ui/skeleton";
 import AuthDialog from "~/components/common/AuthDialog.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import ViewModeToggle from "~/components/common/ViewModeToggle.vue";
@@ -56,14 +55,12 @@ const datasourceQueryKey = computed(() =>
   datasourceKeys.list(filters.value.page, filters.value.size, filters.value.q),
 );
 
-const { data, isFetching, isPending, isError, isPlaceholderData, refetch } = useQuery({
+const { data, isFetching, isPending, isError, refetch } = useQuery({
   queryKey: datasourceQueryKey,
   queryFn: ({ queryKey: [, , { page, size, keyword }], signal }) =>
     listDataSources(page, size, keyword || undefined, signal),
-  placeholderData: keepPreviousData,
 });
-const pending = computed(() => isPending.value || isPlaceholderData.value);
-const datasourcePage = computed(() => (pending.value ? undefined : data.value));
+const datasourcePage = computed(() => data.value);
 const datasourceList = computed(() => datasourcePage.value?.data ?? []);
 const total = computed(() => datasourcePage.value?.total ?? 0);
 const stale = computed(() => isError.value && datasourceList.value.length > 0);
@@ -109,13 +106,13 @@ const handleClearSearch = () => {
 };
 
 const handlePageChange = (page: number) => {
-  if (page !== filters.value.page && !pending.value && !invalidPage.value) {
+  if (page !== filters.value.page && !isPending.value && !invalidPage.value) {
     void openQuery({ ...filters.value, page });
   }
 };
 
 const handlePageSizeChange = (size: number) => {
-  if (size !== filters.value.size && !pending.value) {
+  if (size !== filters.value.size && !isPending.value) {
     void openQuery({ ...filters.value, size, page: 1 });
   }
 };
@@ -134,6 +131,19 @@ const datasourcePath = (datasource: DatasourceVO) => ({
   path: `/datasources/${encodeURIComponent(datasource.id)}/tables`,
   query: sourceCatalogQuery(filters.value),
 });
+
+function prefetchFromLink(event: Event) {
+  const target = event.target as HTMLElement | null;
+  const link = target?.closest?.("a[href]") as HTMLAnchorElement | null;
+  const match = link?.pathname.match(/^\/datasources\/([^/]+)\/tables/);
+  if (!match) return;
+  const id = decodeURIComponent(match[1]);
+  void queryClient.prefetchQuery({
+    queryKey: datasourceKeys.detail(id),
+    queryFn: ({ signal }) => getDataSource(id, signal),
+    meta: { inlineError: true },
+  });
+}
 
 const handleDelete = async (datasource: DatasourceVO) => {
   try {
@@ -192,8 +202,12 @@ const handleDelete = async (datasource: DatasourceVO) => {
       :page-size="filters.size"
       :pagination-disabled="isFetching"
       :frameless="viewMode === 'cards'"
+      :skeleton="isPending || invalidPage"
+      :skeleton-label="t('datasource.catalog.loading')"
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
+      @mouseover="prefetchFromLink"
+      @focusin="prefetchFromLink"
     >
       <template #toolbar>
         <ListToolbar
@@ -222,21 +236,8 @@ const handleDelete = async (datasource: DatasourceVO) => {
         </ListToolbar>
       </template>
 
-      <div
-        v-if="pending || invalidPage"
-        class="catalog-skeleton"
-        aria-busy="true"
-        role="status"
-        :aria-label="t('datasource.catalog.loading')"
-      >
-        <div v-for="index in 4" :key="index" class="catalog-skeleton-row">
-          <Skeleton class="h-4 w-full" />
-          <Skeleton class="h-4 w-full" />
-          <Skeleton class="h-4 w-full" />
-        </div>
-      </div>
       <CollectionFeedback
-        v-else-if="isError && !stale"
+        v-if="isError && !stale"
         kind="error"
         :title="t('datasource.catalog.loadFailed')"
         :description="t('datasource.catalog.loadFailedHint')"
@@ -307,20 +308,6 @@ const handleDelete = async (datasource: DatasourceVO) => {
 </template>
 
 <style scoped>
-.catalog-skeleton {
-  display: grid;
-}
-.catalog-skeleton-row {
-  display: grid;
-  min-height: 46px;
-  grid-template-columns: minmax(80px, 2fr) repeat(2, minmax(30px, 1fr));
-  align-items: center;
-  gap: 16px;
-  padding: 8px 16px;
-}
-.catalog-skeleton-row + .catalog-skeleton-row {
-  border-block-start: 1px solid var(--stroke-default);
-}
 .catalog-stale {
   display: flex;
   align-items: center;

@@ -1,0 +1,128 @@
+import { describe, expect, it, vi } from "vitest";
+import { createIdlePrefetch, type IdlePrefetchDeps } from "../useIdlePrefetch";
+
+const ROUTE_PATHS = ["/datasources", "/subjects", "/mcp-services"] as const;
+
+function createHarness(initialLoggedIn = true) {
+  const state = { loggedIn: initialLoggedIn };
+  const loaders = new Map<string, ReturnType<typeof vi.fn>>(
+    ROUTE_PATHS.map((path) => [path, vi.fn(async () => ({ default: {} }))]),
+  );
+  const pendingTasks = new Set<() => void>();
+  const schedule = vi.fn((callback: () => void) => {
+    pendingTasks.add(callback);
+    return callback;
+  });
+  const cancel = vi.fn((handle: unknown) => {
+    pendingTasks.delete(handle as () => void);
+  });
+  const router = {
+    resolve: vi.fn(({ path }: { path: string }) => {
+      const loader = loaders.get(path);
+      return { matched: [{ components: loader ? { default: loader } : {} }] };
+    }),
+  };
+  const deps: IdlePrefetchDeps = {
+    isLoggedIn: () => state.loggedIn,
+    router,
+    schedule,
+    cancel,
+  };
+  const controller = createIdlePrefetch(deps);
+
+  return {
+    controller,
+    state,
+    loaders,
+    schedule,
+    cancel,
+    runIdleTask() {
+      const tasks = [...pendingTasks];
+      pendingTasks.clear();
+      for (const task of tasks) task();
+    },
+  };
+}
+
+describe("createIdlePrefetch", () => {
+  it("does not run a scheduled prefetch after the session is logged out", () => {
+    const harness = createHarness(false);
+
+    harness.controller.setLoggedIn(true);
+    harness.runIdleTask();
+
+    for (const loader of harness.loaders.values()) {
+      expect(loader).not.toHaveBeenCalled();
+    }
+  });
+
+  it("loads the main directory route bundles from an idle task", () => {
+    const harness = createHarness(true);
+
+    harness.controller.setLoggedIn(true);
+    harness.runIdleTask();
+
+    for (const path of ROUTE_PATHS) {
+      expect(harness.loaders.get(path)).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("ignores route loader failures and continues with the remaining routes", async () => {
+    const harness = createHarness(true);
+    harness.loaders
+      .get("/datasources")!
+      .mockImplementation(() => Promise.reject(new Error("chunk load failed")));
+    harness.loaders.get("/subjects")!.mockImplementation(() => {
+      throw new Error("sync loader failure");
+    });
+
+    harness.controller.setLoggedIn(true);
+    expect(() => harness.runIdleTask()).not.toThrow();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    for (const path of ROUTE_PATHS) {
+      expect(harness.loaders.get(path)).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("cancels a pending idle task on logout and schedules again after a later login", () => {
+    const harness = createHarness(true);
+
+    harness.controller.setLoggedIn(true);
+    expect(harness.schedule).toHaveBeenCalledTimes(1);
+
+    harness.controller.setLoggedIn(false);
+    harness.state.loggedIn = false;
+    expect(harness.cancel).toHaveBeenCalledTimes(1);
+
+    harness.runIdleTask();
+    for (const loader of harness.loaders.values()) {
+      expect(loader).not.toHaveBeenCalled();
+    }
+
+    harness.state.loggedIn = true;
+    harness.controller.setLoggedIn(true);
+    expect(harness.schedule).toHaveBeenCalledTimes(2);
+    harness.runIdleTask();
+    for (const path of ROUTE_PATHS) {
+      expect(harness.loaders.get(path)).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("schedules at most one idle task per login session", () => {
+    const harness = createHarness(true);
+
+    harness.controller.setLoggedIn(true);
+    harness.controller.setLoggedIn(true);
+    expect(harness.schedule).toHaveBeenCalledTimes(1);
+
+    harness.runIdleTask();
+    for (const path of ROUTE_PATHS) {
+      expect(harness.loaders.get(path)).toHaveBeenCalledTimes(1);
+    }
+
+    harness.controller.setLoggedIn(true);
+    expect(harness.schedule).toHaveBeenCalledTimes(1);
+  });
+});

@@ -12,7 +12,7 @@ import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { SubjectVO } from "~/api/subject";
-import { deleteSubject, listSubjects } from "~/api/subject";
+import { deleteSubject, getSubject, listSubjects } from "~/api/subject";
 import { notifyError } from "~/api/http";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
 import AuthDialog from "~/components/common/AuthDialog.vue";
@@ -22,7 +22,6 @@ import ViewModeToggle from "~/components/common/ViewModeToggle.vue";
 import SubjectCardGrid from "~/components/subject/SubjectCardGrid.vue";
 import SubjectTable from "~/components/subject/SubjectTable.vue";
 import { Button } from "~/components/ui/button";
-import { Skeleton } from "~/components/ui/skeleton";
 import { confirm } from "~/composables/confirm";
 import {
   maxCatalogPage,
@@ -109,6 +108,20 @@ function subjectPath(subject: SubjectVO) {
   };
 }
 
+/** Warms the subject detail cache from a link inside the list before it is opened. */
+function prefetchSubjectFromLink(event: Event) {
+  const link = (event.target as Element | null)?.closest<HTMLAnchorElement>("a[href]");
+  const match = link?.pathname.match(/^\/subjects\/([^/]+)$/);
+  if (!match) return;
+  const id = decodeURIComponent(match[1]);
+  if (id === "import") return;
+  void queryClient.prefetchQuery({
+    queryKey: subjectKeys.detail(id),
+    queryFn: ({ signal }) => getSubject(id, signal),
+    meta: { inlineError: true },
+  });
+}
+
 function authorize(subject: SubjectVO) {
   authResourceId.value = subject.id;
   authDialogVisible.value = true;
@@ -181,8 +194,12 @@ function saved() {
       :page-size="filters.size"
       :frameless="viewMode === 'cards'"
       :pagination-disabled="isFetching"
+      :skeleton="isPending || (invalidPage && !isError)"
+      :skeleton-label="t('subject.directory.loading')"
       @page-change="changePage"
       @page-size-change="changeSize"
+      @mouseover="prefetchSubjectFromLink"
+      @focusin="prefetchSubjectFromLink"
     >
       <template #toolbar>
         <ListToolbar
@@ -211,20 +228,8 @@ function saved() {
         </ListToolbar>
       </template>
 
-      <div
-        v-if="isPending || (invalidPage && !isError)"
-        role="status"
-        aria-busy="true"
-        :aria-label="t('subject.directory.loading')"
-      >
-        <div v-for="index in 4" :key="index" class="subject-skeleton">
-          <Skeleton class="h-4 w-full" />
-          <Skeleton class="h-4 w-full" />
-          <Skeleton class="h-4 w-full" />
-        </div>
-      </div>
       <CollectionFeedback
-        v-else-if="isError && !stale"
+        v-if="isError && !stale"
         kind="error"
         :title="t('subject.directory.loadFailed')"
         :description="t('subject.directory.loadFailedHint')"
@@ -290,17 +295,6 @@ function saved() {
 </template>
 
 <style scoped>
-.subject-skeleton {
-  display: grid;
-  min-height: 48px;
-  grid-template-columns: minmax(80px, 2fr) repeat(2, minmax(30px, 1fr));
-  align-items: center;
-  gap: 16px;
-  padding: 8px 16px;
-}
-.subject-skeleton + .subject-skeleton {
-  border-block-start: 1px solid var(--stroke-default);
-}
 .subject-stale {
   display: flex;
   align-items: center;

@@ -456,8 +456,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { Skeleton } from "~/components/ui/skeleton";
 import { Textarea } from "~/components/ui/textarea";
+import DataTableSkeleton from "~/components/common/DataTableSkeleton.vue";
 
 // The detail page passes service props to every tab; this tab reads the route instead.
 defineOptions({ inheritAttrs: false });
@@ -1218,14 +1218,10 @@ function openDetail(row: McpQaLogVO) {
       </template>
 
       <div ref="panel" tabindex="-1" class="outline-offset-[-2px]">
-        <div
+        <DataTableSkeleton
           v-if="isPending || (!data && isFetching && !isError)"
-          role="status"
-          class="grid gap-2 p-3"
-        >
-          <p class="text-xs text-[var(--ink-secondary)]">{{ t("mcpService.qaLogs.loading") }}</p>
-          <Skeleton class="h-16 w-full" aria-hidden="true" />
-        </div>
+          :label="t('mcpService.qaLogs.loading')"
+        />
         <CollectionFeedback
           v-else-if="isError"
           kind="error"

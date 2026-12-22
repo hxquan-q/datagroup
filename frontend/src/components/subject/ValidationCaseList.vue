@@ -19,6 +19,7 @@ import { subjectKeys } from "~/api/query-keys";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
+import DataTableSkeleton from "~/components/common/DataTableSkeleton.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import ListRowActions from "~/components/common/ListRowActions.vue";
 import ValidationEvidence from "./ValidationEvidence.vue";
@@ -475,9 +476,7 @@ const detailFacts = computed<InfoListItem[]>(() => {
         <p v-if="accessLabel" role="status" class="px-3 py-2 text-xs text-muted-foreground">
           {{ t(accessLabel) }}
         </p>
-        <p v-if="list.isPending.value" role="status" class="p-4 text-sm text-muted-foreground">
-          {{ t("common.loading") }}
-        </p>
+        <DataTableSkeleton v-if="list.isPending.value" />
         <CollectionFeedback
           v-else-if="list.isError.value && !stale"
           kind="error"

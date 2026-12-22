@@ -3,6 +3,7 @@ import { useMediaQuery, useWindowSize } from "@vueuse/core";
 import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
+import DataTableSkeleton from "./DataTableSkeleton.vue";
 import { claimSectionWorkspaceBodies } from "./sectionWorkspaceBodies";
 
 const { t } = useI18n();
@@ -25,6 +26,10 @@ interface Props {
   viewportLabel?: string;
   /** The route's applied list query, never unsubmitted text typed in a filter. */
   viewportKey?: string;
+  /** Render the built-in skeleton body instead of the default slot while the list has no rows to show. */
+  skeleton?: boolean;
+  /** Accessible name for the skeleton status region. */
+  skeletonLabel?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -39,6 +44,8 @@ const props = withDefaults(defineProps<Props>(), {
   fixedBody: false,
   paginationDisabled: false,
   showRange: true,
+  skeleton: false,
+  skeletonLabel: "",
 });
 
 const viewport = ref<HTMLElement>();
@@ -77,7 +84,7 @@ const emit = defineEmits<{
 
 <template>
   <div
-    v-loading="props.loading"
+    v-loading="props.loading && !props.skeleton"
     class="data-table-shell"
     :class="{
       'data-table-shell--compact': props.compact,
@@ -105,7 +112,11 @@ const emit = defineEmits<{
       :aria-label="scrollsInPlace ? props.viewportLabel : undefined"
       :tabindex="scrollsInPlace ? 0 : undefined"
     >
-      <slot />
+      <DataTableSkeleton
+        v-if="props.skeleton"
+        :label="props.skeletonLabel || t('common.loading')"
+      />
+      <slot v-else />
     </div>
 
     <div v-if="total > 0" class="data-table-footer">

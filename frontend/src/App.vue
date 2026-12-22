@@ -25,6 +25,7 @@ import { isDark } from "~/composables/dark";
 import { useSystemStore } from "~/stores/system";
 import { useAuthStore } from "~/stores/auth";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
+import { useIdlePrefetch } from "~/composables/useIdlePrefetch";
 import {
   assistantDockLaunch,
   type AssistantDockLaunchPayload,
@@ -33,6 +34,7 @@ import {
 
 const systemStore = useSystemStore();
 const authStore = useAuthStore();
+useIdlePrefetch();
 const route = useRoute();
 const { t, locale } = useI18n();
 const elementLocale = computed(() => (locale.value === "zh" ? elementZhCn : elementEn));

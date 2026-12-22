@@ -13,6 +13,7 @@ import { notifyError } from "~/api/http";
 import { mcpUsageKeys } from "~/api/query-keys";
 import BaseChart from "~/components/common/BaseChart.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
+import DataTableSkeleton from "~/components/common/DataTableSkeleton.vue";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
@@ -556,12 +557,7 @@ watch(
           </Button>
         </template>
         <div ref="logsPanel" tabindex="-1" class="min-w-0 outline-offset-[-2px]">
-          <div v-if="logsPending" role="status" class="grid gap-2 p-3">
-            <p class="text-xs text-[var(--ink-secondary)]">
-              {{ t("mcpService.stats.logsLoading") }}
-            </p>
-            <Skeleton class="h-16 w-full" aria-hidden="true" />
-          </div>
+          <DataTableSkeleton v-if="logsPending" :label="t('mcpService.stats.logsLoading')" />
           <CollectionFeedback
             v-else-if="logsError"
             kind="error"

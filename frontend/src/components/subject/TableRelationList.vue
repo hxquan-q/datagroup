@@ -404,17 +404,11 @@ async function remove(row: TableRelationVO) {
         :page-size="size"
         :page-sizes="[size]"
         :pagination-disabled="list.isFetching.value"
+        :skeleton="list.isPending.value || (invalidPage && !list.isError.value)"
         @page-change="goToPage($event)"
       >
-        <p
-          v-if="list.isPending.value || (invalidPage && !list.isError.value)"
-          class="p-4 text-sm text-muted-foreground"
-          role="status"
-        >
-          {{ t("common.loading") }}
-        </p>
         <CollectionFeedback
-          v-else-if="list.isError.value"
+          v-if="list.isError.value"
           kind="error"
           :title="t('relation.editor.listFailed')"
           :description="t('relation.editor.listRetry')"

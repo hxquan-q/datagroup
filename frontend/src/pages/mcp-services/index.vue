@@ -30,7 +30,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
-import { Skeleton } from "~/components/ui/skeleton";
 import { confirm } from "~/composables/confirm";
 import { maxCatalogPage } from "~/utils/catalog-query";
 
@@ -208,6 +207,8 @@ function handleDialogSuccess(id: string) {
       :page-size="filters.size"
       :pagination-disabled="isFetching"
       :frameless="viewMode === 'cards'"
+      :skeleton="isPending || (invalidPage && !isError)"
+      :skeleton-label="t('mcpService.directory.loading')"
       @page-change="changePage"
       @page-size-change="changeSize"
     >
@@ -289,20 +290,8 @@ function handleDialogSuccess(id: string) {
         </ListToolbar>
       </template>
 
-      <div
-        v-if="isPending || (invalidPage && !isError)"
-        role="status"
-        aria-busy="true"
-        :aria-label="t('mcpService.directory.loading')"
-      >
-        <div v-for="index in 4" :key="index" class="directory-skeleton">
-          <Skeleton class="h-4 w-full" />
-          <Skeleton class="h-4 w-full" />
-          <Skeleton class="h-4 w-full" />
-        </div>
-      </div>
       <CollectionFeedback
-        v-else-if="isError && !stale"
+        v-if="isError && !stale"
         kind="error"
         :title="t('mcpService.directory.loadFailed')"
         :description="t('mcpService.directory.loadFailedHint')"
@@ -378,17 +367,6 @@ function handleDialogSuccess(id: string) {
 .directory-filter[aria-pressed="true"] {
   border-color: var(--focus-ring);
   color: var(--brand-link);
-}
-.directory-skeleton {
-  display: grid;
-  min-height: 48px;
-  grid-template-columns: minmax(80px, 2fr) repeat(2, minmax(30px, 1fr));
-  align-items: center;
-  gap: 16px;
-  padding: 8px 16px;
-}
-.directory-skeleton + .directory-skeleton {
-  border-block-start: 1px solid var(--stroke-default);
 }
 .directory-stale {
   display: flex;
