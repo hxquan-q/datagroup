@@ -32,7 +32,7 @@ const mobile = useMediaQuery("(width < 768px)");
       <div class="min-w-0">
         <ListIdentityCell :label="item.name" :identifier="item.id" :to="to(item)" />
         <p class="source-meta">
-          <StatusBadge>{{ item.type }}</StatusBadge>
+          <StatusBadge variant="tag">{{ item.type }}</StatusBadge>
           <span v-if="item.table_count !== undefined">{{
             t("datasource.catalog.tableCount", { count: item.table_count })
           }}</span>
@@ -62,7 +62,7 @@ const mobile = useMediaQuery("(width < 768px)");
     </el-table-column>
     <el-table-column :label="t('common.type')" min-width="110">
       <template #default="{ row }"
-        ><StatusBadge>{{ row.type }}</StatusBadge></template
+        ><StatusBadge variant="tag">{{ row.type }}</StatusBadge></template
       >
     </el-table-column>
     <el-table-column :label="t('datasource.catalog.importedTables')" min-width="116" align="right">

@@ -178,7 +178,7 @@ function close() {
               >
                 <div class="flex items-center justify-between gap-3">
                   <span class="min-w-0 font-medium">{{ item.name }}</span>
-                  <StatusBadge :tone="selectedKey === item.key ? 'primary' : 'neutral'">
+                  <StatusBadge variant="tag">
                     <span class="font-mono">{{ item.key }}</span>
                   </StatusBadge>
                 </div>

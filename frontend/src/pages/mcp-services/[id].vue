@@ -296,7 +296,7 @@ onBeforeUnmount(() => serviceReadController?.abort());
     <template #header>
       <DetailPageShell :breadcrumbs="breadcrumbs" :title="service?.name || serviceId">
         <template #badges>
-          <StatusBadge v-if="service" :tone="statusTone(service.status)" dot>
+          <StatusBadge v-if="service" :tone="statusTone(service.status)">
             {{ statusLabel(service.status) }}
           </StatusBadge>
         </template>
@@ -391,7 +391,7 @@ onBeforeUnmount(() => serviceReadController?.abort());
                   {{ t("mcpService.enable") }}
                 </el-button>
               </template>
-              <StatusBadge :tone="statusTone(service.status)" dot>
+              <StatusBadge :tone="statusTone(service.status)">
                 {{ statusLabel(service.status) }}
               </StatusBadge>
             </PageSection>

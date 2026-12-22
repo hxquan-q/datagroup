@@ -133,8 +133,8 @@ onBeforeUnmount(() => controller?.abort());
 <template>
   <PageSection :title="t('mcpService.tool.catalog.title')" class="tool-catalog">
     <template #actions>
-      <StatusBadge>{{ t("mcpService.tool.catalog.draft") }}</StatusBadge>
-      <StatusBadge>{{ liveStatus }}</StatusBadge>
+      <StatusBadge variant="tag">{{ t("mcpService.tool.catalog.draft") }}</StatusBadge>
+      <StatusBadge variant="tag">{{ liveStatus }}</StatusBadge>
     </template>
     <div class="tool-catalog-context">
       <div class="tool-catalog-help">

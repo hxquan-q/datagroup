@@ -35,7 +35,6 @@ defineExpose({ focusHeading });
     :is="catalogTitle === undefined ? 'div' : ListPageShell"
     ref="root"
     :title="catalogTitle"
-    :dock-heading="catalogTitle !== undefined"
     class="sectioned-workspace"
     :class="{ 'workspace-page flex-1': catalogTitle === undefined }"
     data-workspace-shell

@@ -193,7 +193,7 @@ onMounted(() => {
               >
                 {{ item.reference_name }}
               </router-link>
-              <StatusBadge>{{ scopeTypeLabel(item.scope_type) }}</StatusBadge>
+              <StatusBadge variant="tag">{{ scopeTypeLabel(item.scope_type) }}</StatusBadge>
             </div>
             <div class="flex min-w-0 items-center gap-1 text-[var(--ep-text-color-placeholder)]">
               <ListCellText :value="item.reference_id" mono />
@@ -228,7 +228,9 @@ onMounted(() => {
                   <el-icon class="pill-icon"><Pencil /></el-icon>
                 </button>
               </template>
-              <StatusBadge v-else>{{ t("mcpService.dataScope.subjectScope") }}</StatusBadge>
+              <StatusBadge v-else variant="tag">{{
+                t("mcpService.dataScope.subjectScope")
+              }}</StatusBadge>
             </div>
           </div>
         </div>

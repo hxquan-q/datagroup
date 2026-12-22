@@ -449,7 +449,7 @@ async function remove(row: TableRelationVO) {
               </div>
             </div>
             <div class="relation-mobile-meta">
-              <StatusBadge>{{ cardinalityLabel(row.cardinality) }}</StatusBadge>
+              <StatusBadge variant="tag">{{ cardinalityLabel(row.cardinality) }}</StatusBadge>
               <div v-if="editable" class="relation-row-actions">
                 <Button type="button" variant="ghost" size="sm" @click="openEdit(row)">{{
                   t("common.edit")
@@ -488,7 +488,9 @@ async function remove(row: TableRelationVO) {
           </el-table-column>
           <el-table-column :label="t('relation.cardinality')" width="116" align="center">
             <template #default="{ row }"
-              ><StatusBadge>{{ cardinalityLabel(row.cardinality) }}</StatusBadge></template
+              ><StatusBadge variant="tag">{{
+                cardinalityLabel(row.cardinality)
+              }}</StatusBadge></template
             >
           </el-table-column>
           <el-table-column v-if="width >= 1100" :label="t('relation.owner')" width="72">
@@ -600,7 +602,7 @@ async function remove(row: TableRelationVO) {
           </el-table-column>
           <el-table-column :label="t('relation.source')" width="95" align="center">
             <template #default="{ row }">
-              <StatusBadge :tone="row.source === 'FOREIGN_KEY' ? 'success' : 'neutral'">{{
+              <StatusBadge variant="tag">{{
                 row.source === "FOREIGN_KEY"
                   ? t("relation.sourcePhysical")
                   : t("relation.sourceInferred")
@@ -620,7 +622,7 @@ async function remove(row: TableRelationVO) {
           <el-table-column :label="t('relation.evidence')" min-width="150">
             <template #default="{ row }">
               <div class="flex flex-wrap gap-1">
-                <StatusBadge v-for="code in row.evidence || []" :key="code">{{
+                <StatusBadge v-for="code in row.evidence || []" :key="code" variant="tag">{{
                   evidenceLabel(code)
                 }}</StatusBadge>
               </div>

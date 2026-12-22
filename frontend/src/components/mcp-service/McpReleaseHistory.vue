@@ -222,7 +222,7 @@ async function restore() {
               <span class="font-mono text-sm font-semibold tabular-nums text-(--ink-heading)">
                 v{{ snapshot.version_number }}
               </span>
-              <StatusBadge v-if="isActive(snapshot)" dot tone="success">
+              <StatusBadge v-if="isActive(snapshot)" tone="success">
                 {{ t("mcpService.release.historyActive") }}
               </StatusBadge>
               <time

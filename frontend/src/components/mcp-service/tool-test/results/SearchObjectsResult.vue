@@ -46,7 +46,7 @@ function details(object: DbObject): string[] {
       class="object-item flex flex-col gap-1"
     >
       <div class="flex items-center gap-2 min-w-0">
-        <StatusBadge>{{ object.type }}</StatusBadge>
+        <StatusBadge variant="tag">{{ object.type }}</StatusBadge>
         <span class="font-mono text-sm truncate">{{ object.name }}</span>
       </div>
       <p v-if="object.comment" class="m-0 text-xs text-[var(--ink-secondary)]">

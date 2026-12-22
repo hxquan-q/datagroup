@@ -345,7 +345,7 @@ const draftText = (entry: SubjectService) => {
           <li v-for="entry in services.data.value" :key="entry.service.id">
             <div class="impact-service-name">
               <RouterLink :to="servicePath(entry)">{{ entry.service.name }}</RouterLink>
-              <StatusBadge :tone="statusOf(entry).tone" dot>{{ statusOf(entry).text }}</StatusBadge>
+              <StatusBadge :tone="statusOf(entry).tone">{{ statusOf(entry).text }}</StatusBadge>
             </div>
             <dl class="impact-service-facts">
               <div>

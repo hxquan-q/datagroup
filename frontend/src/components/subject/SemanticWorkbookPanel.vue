@@ -869,7 +869,7 @@ function rowKey(row: SemanticWorkbookPreviewRow, index: number) {
 
     <PageSection v-if="result" :level="3" :title="t('semanticWorkbook.result.title')">
       <template #actions>
-        <StatusBadge :tone="resultIndexWarning ? 'warning' : 'success'" dot>
+        <StatusBadge :tone="resultIndexWarning ? 'warning' : 'success'">
           {{
             resultIndexWarning
               ? t("semanticWorkbook.result.indexPending")

@@ -34,8 +34,8 @@ const repeatedIdentifier = computed(() => props.title === props.technicalName);
         technicalName
       }}</code>
       <div class="tool-card-status">
-        <StatusBadge>{{ t(`mcpService.tool.card.${kind}`) }}</StatusBadge>
-        <StatusBadge dot :tone="enabled ? 'success' : 'warning'">
+        <StatusBadge variant="tag">{{ t(`mcpService.tool.card.${kind}`) }}</StatusBadge>
+        <StatusBadge :tone="enabled ? 'success' : 'warning'">
           {{
             t(enabled ? "mcpService.tool.card.draftEnabled" : "mcpService.tool.card.draftDisabled")
           }}

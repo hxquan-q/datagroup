@@ -218,7 +218,7 @@ const toolTypeLabel = (status: string) => {
         kind="prebuilt"
       >
         <template v-if="isWriteTool(tool)" #classification>
-          <StatusBadge tone="danger">{{ t("mcpService.tool.writeBadge") }}</StatusBadge>
+          <StatusBadge variant="tag">{{ t("mcpService.tool.writeBadge") }}</StatusBadge>
         </template>
         <template v-if="tool.tool_type === 'EXECUTE_SQL' && tool.config" #details>
           <div
@@ -228,7 +228,9 @@ const toolTypeLabel = (status: string) => {
           >
             <span class="flex items-center gap-1">
               {{ t("mcpService.tool.allowedOps") }}:
-              <StatusBadge v-for="op in allowedSqlOps(tool)" :key="op">{{ op }}</StatusBadge>
+              <StatusBadge v-for="op in allowedSqlOps(tool)" :key="op" variant="tag">{{
+                op
+              }}</StatusBadge>
             </span>
             <span class="text-[var(--ep-border-color)]">|</span>
             <span>{{ t("mcpService.tool.maxRows") }}: {{ tool.config.max_rows ?? 1000 }}</span>

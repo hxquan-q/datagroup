@@ -98,7 +98,7 @@ const statusText = computed(() => {
         <code class="rounded bg-[var(--ep-fill-color)] px-1.5 py-0.5 text-xs">{{
           data.metric.code
         }}</code>
-        <StatusBadge>{{
+        <StatusBadge variant="tag">{{
           t("mcpService.toolTest.metricRevision", { revision: data.metric.revision || 1 })
         }}</StatusBadge>
         <StatusBadge v-if="truncated" tone="warning">{{

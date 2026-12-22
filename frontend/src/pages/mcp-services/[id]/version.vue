@@ -403,7 +403,7 @@ const statusTone = computed<StatusTone>(() =>
           <div>
             <dt>{{ t("mcpService.release.status") }}</dt>
             <dd>
-              <StatusBadge dot :tone="statusTone">{{ statusLabel }}</StatusBadge>
+              <StatusBadge :tone="statusTone">{{ statusLabel }}</StatusBadge>
             </dd>
           </div>
           <div>

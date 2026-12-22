@@ -127,7 +127,7 @@ const handleDelete = async (tool: McpToolVO) => {
         kind="custom"
       >
         <template #classification>
-          <StatusBadge>{{ t("mcpService.tool.type.PARAMETERIZED_SQL") }}</StatusBadge>
+          <StatusBadge variant="tag">{{ t("mcpService.tool.type.PARAMETERIZED_SQL") }}</StatusBadge>
         </template>
         <template v-if="tool.config" #details>
           <div

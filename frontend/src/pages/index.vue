@@ -153,14 +153,21 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 </script>
 
 <template>
-  <ListPageShell class="workbench-page" dock-heading :title="t('workbench.title')">
-    <template #actions>
-      <span v-if="updatedTime" class="workbench-updated">
-        {{ t("workbench.updatedAt", { time: updatedTime }) }}
-      </span>
-      <el-button :icon="RotateCw" :loading="refreshing" @click="refresh">
-        {{ t("common.refresh") }}
-      </el-button>
+  <ListPageShell class="workbench-page">
+    <template #heading>
+      <DetailPageShell
+        :breadcrumbs="[{ label: t('layout.side.groups.start') }, { label: t('workbench.title') }]"
+        :title="t('workbench.title')"
+      >
+        <template #actions>
+          <span v-if="updatedTime" class="workbench-updated">
+            {{ t("workbench.updatedAt", { time: updatedTime }) }}
+          </span>
+          <el-button :icon="RotateCw" :loading="refreshing" @click="refresh">
+            {{ t("common.refresh") }}
+          </el-button>
+        </template>
+      </DetailPageShell>
     </template>
 
     <p v-if="failed" class="workbench-alert" role="alert">{{ t("workbench.loadFailed") }}</p>
@@ -277,10 +284,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
                   </RouterLink>
                 </td>
                 <td>
-                  <StatusBadge
-                    dot
-                    :tone="row.service.status === 'PUBLISHED' ? 'success' : 'neutral'"
-                  >
+                  <StatusBadge :tone="row.service.status === 'PUBLISHED' ? 'success' : 'neutral'">
                     {{
                       row.service.status === "PUBLISHED"
                         ? t("workbench.runtime.running")

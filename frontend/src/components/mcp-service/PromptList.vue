@@ -152,7 +152,7 @@ async function handleDelete(prompt: McpPromptVO) {
           <span class="text-xs text-[var(--ink-secondary)]">
             {{ t("mcpService.prompt.paramCount", { count: prompt.parameters?.length ?? 0 }) }}
           </span>
-          <StatusBadge :tone="prompt.enabled ? 'success' : 'neutral'" dot>
+          <StatusBadge :tone="prompt.enabled ? 'success' : 'neutral'">
             {{ t(prompt.enabled ? "mcpService.prompt.enabled" : "mcpService.prompt.disabled") }}
           </StatusBadge>
         </div>

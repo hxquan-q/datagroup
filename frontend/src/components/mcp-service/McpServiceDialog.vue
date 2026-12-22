@@ -127,7 +127,7 @@ const handleCancel = () => {
             <span class="truncate text-sm text-[var(--ep-text-color-primary)]">
               {{ item.reference_name || item.reference_id }}
             </span>
-            <StatusBadge>
+            <StatusBadge variant="tag">
               {{ item.scope_type === "DATA_SOURCE" ? t("common.dataSource") : t("common.subject") }}
             </StatusBadge>
           </div>

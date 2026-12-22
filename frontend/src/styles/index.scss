@@ -193,6 +193,8 @@ body {
   --ep-messagebox-border-radius: var(--radius-panel);
   --ep-messagebox-font-size: var(--font-size-section);
   --ep-messagebox-padding-primary: 16px;
+  border: 1px solid var(--stroke-default);
+  background-color: var(--surface-default);
 }
 
 .ep-dialog__title,
@@ -281,27 +283,60 @@ code {
   display: none;
 }
 
-.ep-tag,
-.el-tag {
+/* Tags are read-only labels: neutral grey for categories and codes, soft status tint only for state. */
+:root .ep-tag,
+:root .el-tag {
   border-color: transparent;
-  border-radius: var(--radius-control);
-  background: var(--ep-fill-color-light);
-  color: var(--ep-text-color-regular);
-  font-weight: 500;
+  border-radius: 6px;
+  background-color: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-weight: 400;
+}
+
+:root .ep-tag--primary,
+:root .el-tag--primary,
+:root .ep-tag--info,
+:root .el-tag--info {
+  border-color: transparent;
+  background-color: var(--surface-subtle);
+  color: var(--ink-secondary);
+}
+
+:root .ep-tag--success,
+:root .el-tag--success {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--status-success) 7%, var(--surface-default));
+  color: var(--status-success);
+}
+
+:root .ep-tag--warning,
+:root .el-tag--warning {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--status-warning) 7%, var(--surface-default));
+  color: var(--status-warning);
+}
+
+:root .ep-tag--danger,
+:root .el-tag--danger,
+:root .ep-tag--error,
+:root .el-tag--error {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--status-danger) 7%, var(--surface-default));
+  color: var(--status-danger);
 }
 
 .ep-tag.semantic-alias-tag,
 .el-tag.semantic-alias-tag {
   border-color: var(--ep-border-color-lighter);
-  background: var(--ep-fill-color-light);
-  color: var(--ep-text-color-regular);
+  background-color: var(--surface-subtle);
+  color: var(--ink-secondary);
 }
 
 .ep-tag.semantic-entity-tag,
 .el-tag.semantic-entity-tag {
-  border-color: var(--ep-color-primary-light-8);
-  background: var(--ep-color-primary-light-9);
-  color: var(--brand-link);
+  border-color: transparent;
+  background-color: var(--surface-subtle);
+  color: var(--ink-primary);
   font-family: var(--font-mono);
   font-size: var(--font-size-support);
 }
@@ -547,8 +582,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   padding: var(--workspace-block-space) var(--workspace-gutter);
 }
 
-/* The topbar title and breadcrumbs start on the same line as the centered page lane. */
-.app-header .header-context:has(> .page-heading),
+/* The topbar breadcrumb starts on the same line as the centered page lane. */
 .app-header .header-context:has(> nav) {
   padding-inline-start: max(
     var(--workspace-gutter),
@@ -1348,8 +1382,8 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     border-color: ButtonText;
   }
 
-  html .status-badge:not(.has-dot) {
-    border-color: CanvasText;
+  html .status-badge[data-variant="tag"] {
+    border: 1px solid CanvasText;
   }
 
   html .status-badge .status-badge-dot {

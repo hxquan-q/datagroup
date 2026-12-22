@@ -497,7 +497,7 @@ async function remove(kind: "concept" | "relation", id: string) {
                   <div class="min-w-0 space-y-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <strong class="entity-text">{{ item.name }}</strong>
-                      <StatusBadge>{{
+                      <StatusBadge variant="tag">{{
                         t(`ontology.cardinalities.${item.cardinality}`)
                       }}</StatusBadge>
                     </div>

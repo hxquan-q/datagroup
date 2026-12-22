@@ -736,9 +736,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                           class="flex items-center justify-between gap-2 py-1"
                         >
                           <div class="flex items-center gap-1.5 min-w-0">
-                            <StatusBadge
-                              :tone="rel.entity_type === 'TABLE' ? 'neutral' : 'primary'"
-                            >
+                            <StatusBadge variant="tag">
                               {{
                                 rel.entity_type === "TABLE"
                                   ? t("subject.tableLevel")
@@ -943,9 +941,9 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                 <span class="text-sm font-semibold text-[var(--ep-text-color-primary)]">{{
                   t("subject.fieldConfig")
                 }}</span>
-                <StatusBadge>
+                <span class="text-xs text-[var(--ink-secondary)]">
                   {{ selectedTables.length }} {{ t("common.selectedItems") }}
-                </StatusBadge>
+                </span>
               </div>
               <div
                 v-if="selectedTables.length === 0"

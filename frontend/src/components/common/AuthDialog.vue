@@ -246,7 +246,7 @@ function getAvatarChar(name?: string): string {
               {{ entry.principal_name || entry.principal_id }}
             </span>
 
-            <StatusBadge :tone="entry.permission === 'EDIT' ? 'primary' : 'neutral'">
+            <StatusBadge variant="tag">
               <el-icon><Pencil v-if="entry.permission === 'EDIT'" /><Eye v-else /></el-icon>
               {{
                 entry.permission === "EDIT"

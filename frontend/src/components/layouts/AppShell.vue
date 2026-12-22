@@ -77,23 +77,6 @@ defineExpose({ resetContent });
   --console-sidebar-size: 272px;
 }
 
-.app-shell:has(#workspace-title > .page-heading) {
-  --console-topbar-size: 64px;
-}
-
-#workspace-title > .page-heading {
-  flex: 1 1 auto;
-  min-width: 0;
-  align-items: center;
-  padding-inline-end: 16px;
-  border-inline-end: 1px solid var(--stroke-default);
-}
-
-#workspace-title > .page-heading h1 {
-  font-size: var(--font-size-page);
-  line-height: 1.25;
-}
-
 .app-main.ep-main {
   padding: 0;
   flex: 1;

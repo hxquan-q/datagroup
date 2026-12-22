@@ -100,7 +100,9 @@ function column(schema: string | undefined, table: string, key: string) {
                 <code v-if="step.table_relation_id" class="text-xs text-[var(--ink-secondary)]">{{
                   step.table_relation_id
                 }}</code>
-                <StatusBadge v-if="step.cardinality">{{ step.cardinality }}</StatusBadge>
+                <StatusBadge v-if="step.cardinality" variant="tag">{{
+                  step.cardinality
+                }}</StatusBadge>
               </div>
               <code
                 class="rounded border border-[var(--stroke-default)] bg-[var(--surface-subtle)] px-2 py-1 font-mono text-xs text-[var(--ink-primary)]"

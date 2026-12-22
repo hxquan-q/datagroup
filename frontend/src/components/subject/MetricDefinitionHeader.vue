@@ -101,7 +101,7 @@ async function removeMetric() {
     <div class="definition-summary">
       <div class="definition-title">
         <h2 id="metric-definition-title" :title="metric.name">{{ metric.name }}</h2>
-        <StatusBadge>{{ t(`subjectWorkspace.metrics.kinds.${kind}`) }}</StatusBadge>
+        <StatusBadge variant="tag">{{ t(`subjectWorkspace.metrics.kinds.${kind}`) }}</StatusBadge>
       </div>
       <p class="definition-meta">
         <span class="inline-flex min-w-0 items-center gap-1">

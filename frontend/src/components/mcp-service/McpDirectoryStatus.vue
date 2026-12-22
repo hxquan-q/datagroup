@@ -31,7 +31,7 @@ const validVersion = computed(
 
 <template>
   <span class="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-    <StatusBadge :tone="current.tone" dot>{{ label }}</StatusBadge>
+    <StatusBadge :tone="current.tone">{{ label }}</StatusBadge>
     <span
       v-if="validVersion"
       class="font-mono text-xs text-[var(--ink-secondary)]"

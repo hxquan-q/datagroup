@@ -360,13 +360,13 @@ const metricLink = computed(() =>
   overflow-wrap: anywhere;
 }
 .quality-source-fact {
-  padding: 1px 8px;
-  border: 1px solid var(--selection-border);
-  border-radius: var(--radius-pill);
-  background: var(--brand-soft);
-  color: var(--brand-link);
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
   font-size: var(--font-size-support);
-  font-weight: 600;
+  font-weight: 400;
 }
 .quality-source-fields li {
   padding-block: 2px;

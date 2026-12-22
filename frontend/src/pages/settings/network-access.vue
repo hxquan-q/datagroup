@@ -11,14 +11,12 @@ import {
   saveNetworkAccess,
   type AccessScope,
   type ConnectivityResult,
-  type InterfaceKind,
   type NetworkAccessSettings,
 } from "~/api/network-access";
 import { normalizeError, resolveErrorMessage, type ApiError } from "~/api/error";
 import { allPages, notifyError } from "~/api/http";
 import { groupNetworkInterfaces } from "~/utils/network-interfaces";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
-import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
@@ -58,13 +56,6 @@ const interfaceRows = computed(() =>
     })),
   ),
 );
-const interfaceTones: Record<InterfaceKind, StatusTone> = {
-  LOOPBACK: "neutral",
-  LAN: "success",
-  PUBLIC: "warning",
-  CONTAINER: "primary",
-  LINK_LOCAL: "neutral",
-};
 const listenerFacts = computed<InfoListItem[]>(() => [
   {
     key: "address",
@@ -260,7 +251,7 @@ async function check() {
         </el-form>
         <div role="status">
           <div v-if="result" class="probe-result">
-            <StatusBadge :tone="result.reachable ? 'success' : 'danger'" dot>
+            <StatusBadge :tone="result.reachable ? 'success' : 'danger'">
               {{ t(result.reachable ? "networkAccess.reachable" : "networkAccess.unreachable") }}
             </StatusBadge>
             <span v-if="result.status != null" class="font-mono">HTTP {{ result.status }}</span>
@@ -300,7 +291,7 @@ async function check() {
           </el-table-column>
           <el-table-column :label="t('networkAccess.interfaceType')" width="112">
             <template #default="{ row }">
-              <StatusBadge :tone="interfaceTones[row.kind as InterfaceKind]">
+              <StatusBadge variant="tag">
                 {{ t(`networkAccess.interfaceKind.${row.kind}`) }}
               </StatusBadge>
             </template>
@@ -325,7 +316,7 @@ async function check() {
                 <span class="min-w-0 font-mono text-xs [overflow-wrap:anywhere]">{{
                   entry.address
                 }}</span>
-                <StatusBadge :tone="interfaceTones[entry.kind]">
+                <StatusBadge variant="tag">
                   {{ t(`networkAccess.interfaceKind.${entry.kind}`) }}
                 </StatusBadge>
               </li>

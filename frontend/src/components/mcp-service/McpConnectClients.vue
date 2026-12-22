@@ -311,7 +311,7 @@ watch(
             </div>
             <template v-if="connection.state === 'ready'">
               <div class="connect-endpoint">
-                <StatusBadge>Streamable HTTP</StatusBadge>
+                <StatusBadge variant="tag">Streamable HTTP</StatusBadge>
                 <code class="min-w-0 break-all">{{ connection.url }}</code>
                 <CopyButton
                   :text="connection.url"

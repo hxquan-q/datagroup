@@ -38,12 +38,11 @@ const settingsT = useAssistantSettingsMessages();
           <span class="break-all font-mono text-body font-semibold text-[var(--ink-heading)]">
             {{ model.model_name }}
           </span>
-          <StatusBadge v-if="model.is_default" tone="primary">
+          <StatusBadge v-if="model.is_default" variant="tag">
             {{ t("assistantSettings.defaultModel") }}
           </StatusBadge>
           <StatusBadge
             :tone="model.enabled ? (model.chat_capable ? 'success' : 'warning') : 'neutral'"
-            dot
           >
             {{
               !model.enabled
@@ -53,11 +52,7 @@ const settingsT = useAssistantSettingsMessages();
                   : settingsT("notAvailableInChat")
             }}
           </StatusBadge>
-          <StatusBadge
-            v-for="effort in model.reasoning_efforts"
-            :key="effort"
-            :tone="model.default_reasoning_effort === effort ? 'primary' : 'neutral'"
-          >
+          <StatusBadge v-for="effort in model.reasoning_efforts" :key="effort" variant="tag">
             {{ settingsT(effort) }}
           </StatusBadge>
         </div>

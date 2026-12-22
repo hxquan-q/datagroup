@@ -981,7 +981,7 @@ function openDetail(row: McpQaLogVO) {
           <span class="qa-feedback-detail-label">{{
             t("mcpService.qaLogs.feedbackCategory")
           }}</span>
-          <StatusBadge :tone="feedbackCategoryTone(row)">{{
+          <StatusBadge :tone="feedbackCategoryTone(row)" variant="tag">{{
             feedbackCategoryLabel(row)
           }}</StatusBadge>
         </div>
@@ -1379,7 +1379,7 @@ function openDetail(row: McpQaLogVO) {
                 </span>
                 <StatusBadge
                   v-if="row.triage_status === 'RESOLVED' && row.resolution_mode === 'LIVE_METADATA'"
-                  tone="neutral"
+                  variant="tag"
                   :data-resolution-mode="row.resolution_mode"
                 >
                   {{ resolutionModeLabel(row.resolution_mode) }}
@@ -1560,7 +1560,7 @@ function openDetail(row: McpQaLogVO) {
   justify-content: center;
   padding: 2px 10px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface-default);
   color: var(--ink-secondary);
   cursor: pointer;
@@ -1584,7 +1584,7 @@ function openDetail(row: McpQaLogVO) {
   border-color: var(--selection-border);
   background: var(--brand-soft);
   color: var(--brand-link);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .qa-triage-pill:focus-visible {
@@ -1747,13 +1747,13 @@ function openDetail(row: McpQaLogVO) {
 
 .qa-feedback-inline .qa-feedback-category {
   flex: none;
-  padding: 1px 8px;
-  border: 1px solid var(--selection-border);
-  border-radius: var(--radius-pill);
-  background: var(--brand-soft);
-  color: var(--brand-link);
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
   font-size: var(--font-size-support);
-  font-weight: 600;
+  font-weight: 400;
   line-height: 18px;
 }
 
@@ -2039,12 +2039,12 @@ function openDetail(row: McpQaLogVO) {
 }
 
 .qa-mobile-feedback-category {
-  padding: 1px 8px;
-  border: 1px solid var(--selection-border);
-  border-radius: var(--radius-pill);
-  background: var(--brand-soft);
-  color: var(--brand-link);
-  font-weight: 600;
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-weight: 400;
 }
 
 .qa-mobile-meta {

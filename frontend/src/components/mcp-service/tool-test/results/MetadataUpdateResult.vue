@@ -70,7 +70,7 @@ const isItemUnchanged = (r: ResultItem) => {
             <CircleX />
           </el-icon>
 
-          <StatusBadge>
+          <StatusBadge variant="tag">
             {{ t(`mcpService.toolTest.entityType.${r.entity_type}`) }}
           </StatusBadge>
 

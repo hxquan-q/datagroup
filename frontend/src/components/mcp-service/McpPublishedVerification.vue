@@ -46,7 +46,7 @@ const prerequisiteHints = computed(() => ({
     </p>
     <template v-else>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <StatusBadge>
+        <StatusBadge variant="tag">
           {{ t("mcpService.accessConfig.snapshot", { version: verification.version }) }}
         </StatusBadge>
         <SegmentedTabs

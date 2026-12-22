@@ -76,11 +76,13 @@ const getDbTypeLabel = (type?: string) => {
         >
           <div class="flex items-center gap-2 flex-wrap">
             <span class="font-semibold text-sm">{{ ds.name }}</span>
-            <StatusBadge v-if="ds.db_type" tone="primary">
-              {{ getDbTypeLabel(ds.db_type) }}
-            </StatusBadge>
+            <StatusBadge v-if="ds.db_type" variant="tag">{{
+              getDbTypeLabel(ds.db_type)
+            }}</StatusBadge>
           </div>
-          <StatusBadge>{{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}</StatusBadge>
+          <span class="text-xs text-(--ink-secondary)">
+            {{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}
+          </span>
         </div>
         <div
           v-if="ds.description"

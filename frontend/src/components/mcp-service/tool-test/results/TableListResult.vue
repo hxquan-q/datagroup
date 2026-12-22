@@ -29,9 +29,9 @@ const getDbTypeLabel = (type?: string) => {
       <div class="result-section-header mb-3">
         <el-icon class="text-[var(--brand-link)]"><Menu /></el-icon>
         <span>{{ t("mcpService.toolTest.listTermsTitle") }}</span>
-        <StatusBadge class="ml-1"
-          >{{ totalTerms }} {{ t("mcpService.toolTest.terms") }}</StatusBadge
-        >
+        <span class="text-xs text-(--ink-secondary)">
+          {{ totalTerms }} {{ t("mcpService.toolTest.terms") }}
+        </span>
       </div>
       <div
         v-for="term in data.terms"
@@ -55,9 +55,9 @@ const getDbTypeLabel = (type?: string) => {
       <div class="result-section-header mb-3">
         <el-icon class="text-[var(--brand-link)]"><Coins /></el-icon>
         <span>{{ t("mcpService.toolTest.listTablesTitle") }}</span>
-        <StatusBadge class="ml-1"
-          >{{ totalTables }} {{ t("mcpService.toolTest.tables") }}</StatusBadge
-        >
+        <span class="ml-1 text-xs text-(--ink-secondary)">
+          {{ totalTables }} {{ t("mcpService.toolTest.tables") }}
+        </span>
       </div>
 
       <template v-for="ds in data.data_sources" :key="ds.id">
@@ -69,11 +69,13 @@ const getDbTypeLabel = (type?: string) => {
           >
             <div class="flex items-center gap-2 flex-wrap">
               <span class="font-semibold text-sm">{{ ds.name }}</span>
-              <StatusBadge v-if="ds.db_type" tone="primary">
+              <StatusBadge v-if="ds.db_type" variant="tag">
                 {{ getDbTypeLabel(ds.db_type) }}
               </StatusBadge>
             </div>
-            <StatusBadge>{{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}</StatusBadge>
+            <span class="text-xs text-(--ink-secondary)">
+              {{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}
+            </span>
           </div>
           <div
             v-if="ds.description"
