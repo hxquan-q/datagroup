@@ -462,7 +462,7 @@ import { Textarea } from "~/components/ui/textarea";
 // The detail page passes service props to every tab; this tab reads the route instead.
 defineOptions({ inheritAttrs: false });
 const route = useRoute("/mcp-services/[id]/qa-logs");
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
 const queryClient = useQueryClient();
 const assistantBus = useEventBus<AssistantDockLaunchPayload>(assistantDockLaunch);
 
@@ -515,6 +515,11 @@ const panel = ref<HTMLElement>();
 const compact = useMediaQuery("(width < 768px)");
 const bounded = useMediaQuery("(min-width: 768px) and (min-height: 30rem)");
 const wide = useMediaQuery("(min-width: 1600px)");
+/** Row action column width: Detail alone when read-only, Detail and the fix link when editable. */
+const actionsColumnWidth = computed(() => {
+  if (!editable.value) return 80;
+  return locale.value === "zh" ? 120 : 200;
+});
 
 const from = computed(() => time.value?.[0]?.toISOString());
 const to = computed(() => time.value?.[1]?.toISOString());
@@ -1336,13 +1341,13 @@ function openDetail(row: McpQaLogVO) {
           <el-table-column v-if="wide" :label="t('mcpService.qaLogs.clientIp')" width="130">
             <template #default="{ row }"><ListCellText :value="row.client_ip" mono /></template>
           </el-table-column>
-          <el-table-column :label="t('mcpService.qaLogs.clientApp')" width="78">
+          <el-table-column v-if="wide" :label="t('mcpService.qaLogs.clientApp')" width="104">
             <template #default="{ row }"><ListCellText :value="row.client_app" /></template>
           </el-table-column>
-          <el-table-column :label="t('mcpService.qaLogs.question')" min-width="136">
+          <el-table-column :label="t('mcpService.qaLogs.question')" min-width="210">
             <template #default="{ row }"><ListCellText :value="row.question" /></template>
           </el-table-column>
-          <el-table-column :label="t('mcpService.qaLogs.answer')" min-width="134">
+          <el-table-column :label="t('mcpService.qaLogs.answer')" min-width="120">
             <template #default="{ row }">
               <div
                 v-if="isInternalFeedback(asLog(row))"
@@ -1385,7 +1390,7 @@ function openDetail(row: McpQaLogVO) {
               </div>
             </template>
           </el-table-column>
-          <el-table-column :label="t('mcpService.qaLogs.knowledgeGaps')" min-width="104">
+          <el-table-column :label="t('mcpService.qaLogs.knowledgeGaps')" min-width="110">
             <template #default="{ row }">
               <div v-if="gapsText(asLog(row))" class="flex min-w-0 items-center gap-1.5">
                 <TriangleAlert
@@ -1403,7 +1408,7 @@ function openDetail(row: McpQaLogVO) {
             class-name="console-action-column qa-actions-cell"
             fixed="right"
             :label="t('common.actions')"
-            width="200"
+            :width="actionsColumnWidth"
           >
             <template #default="{ row }">
               <div class="qa-row-actions">
