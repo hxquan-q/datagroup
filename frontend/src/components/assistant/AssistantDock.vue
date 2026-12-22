@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { toast } from "vue-sonner";
@@ -359,7 +359,7 @@ function closePanel() {
   open.value = false;
 }
 
-watch(open, async (value) => {
+async function handleOpenChange(value: boolean) {
   if (!value) {
     resizeDrag.value = undefined;
     if (!props.mobile && document.activeElement?.closest("#platform-assistant")) returnFocus();
@@ -376,6 +376,11 @@ watch(open, async (value) => {
     await nextTick();
     document.querySelector<HTMLElement>("#platform-assistant textarea")?.focus();
   }
+}
+watch(open, handleOpenChange);
+onMounted(() => {
+  // A lazily mounted dock can render with open already true, before the open watcher runs.
+  if (open.value) void handleOpenChange(true);
 });
 
 const dictDialog = ref(false);

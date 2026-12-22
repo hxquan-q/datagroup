@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { useEventBus, useLocalStorage, useMediaQuery } from "@vueuse/core";
-import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, provide, ref, shallowRef, watch } from "vue";
 import { Menu } from "@lucide/vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import elementEn from "element-plus/es/locale/lang/en";
 import elementZhCn from "element-plus/es/locale/lang/zh-cn";
-import AssistantDock from "~/components/assistant/AssistantDock.vue";
 import AppShell from "~/components/layouts/AppShell.vue";
 import BaseHeader from "~/components/layouts/BaseHeader.vue";
 import BaseSide from "~/components/layouts/BaseSide.vue";
@@ -46,12 +45,37 @@ const assistantAvailable = computed(
   () => authStore.isLoggedIn && !isAuthPage.value && !isAskDataPage.value,
 );
 const dock = useAssistantDock(assistantAvailable);
+const AssistantDock = defineAsyncComponent(
+  () => import("~/components/assistant/AssistantDock.vue"),
+);
+const dockMounted = ref(dock.open.value);
+const dockInstance = shallowRef<object | null>(null);
+let bufferedLaunch: AssistantDockLaunchPayload | undefined;
+watch(
+  () => dock.open.value,
+  (opened) => {
+    if (opened) dockMounted.value = true;
+  },
+);
 const dockLaunchBus = useEventBus<AssistantDockLaunchPayload>(assistantDockLaunch);
-dockLaunchBus.on(() => {
-  if (assistantAvailable.value) {
-    dock.open.value = true;
-  }
+dockLaunchBus.on((payload) => {
+  if (!assistantAvailable.value) return;
+  // Buffer the latest launch until the lazy dock instance has registered its own listener.
+  if (!dockInstance.value) bufferedLaunch = payload;
+  dock.open.value = true;
 });
+watch(
+  dockInstance,
+  (instance) => {
+    if (!instance || !bufferedLaunch) return;
+    const payload = bufferedLaunch;
+    bufferedLaunch = undefined;
+    // Only deliver if the dock is still open and available when mounting finishes.
+    if (!assistantAvailable.value || !dock.open.value) return;
+    dockLaunchBus.emit(payload);
+  },
+  { flush: "post" },
+);
 const assistantReading = ref(false);
 const assistantOwnsContent = computed(
   () => dock.open.value && (dock.mobile.value || assistantReading.value),
@@ -152,7 +176,8 @@ watch(
         <RouterView :key="'id' in route.params ? route.params.id : ''" />
         <template #auxiliary>
           <AssistantDock
-            v-if="assistantAvailable"
+            v-if="assistantAvailable && dockMounted"
+            ref="dockInstance"
             v-model:open="dock.open.value"
             v-model:reading="assistantReading"
             :mobile="dock.mobile.value"

@@ -1,6 +1,6 @@
 import { createI18n } from "vue-i18n";
-import zh from "../locales/zh";
-import en from "../locales/en";
+import type zh from "../locales/zh";
+import type en from "../locales/en";
 
 export type AppLang = "en" | "zh";
 

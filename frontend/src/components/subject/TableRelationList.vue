@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onScopeDispose, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
@@ -29,6 +29,8 @@ import { REL_CARDINALITIES } from "./relation-editor-state";
 import { tableRelationLabel } from "./conceptGraphLogic";
 import { relationColumnRoute } from "./relationTableRoute";
 import { qualifiedTableNameById } from "~/utils/table-name";
+
+const TableRelationGraph = defineAsyncComponent(() => import("./TableRelationGraph.vue"));
 
 const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const emit = defineEmits<{ refresh: [] }>();

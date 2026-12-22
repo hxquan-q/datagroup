@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import type { EChartsCoreOption } from "echarts/core";
 import { useI18n } from "vue-i18n";
 import { useMediaQuery } from "@vueuse/core";
@@ -26,11 +26,12 @@ import {
 import { Skeleton } from "~/components/ui/skeleton";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
-import SqlViewer from "~/components/common/editors/SqlViewer.vue";
 import { formatDateTime } from "~/composables/datetime";
 import { useChartSeriesColors } from "~/components/chart/xiaoaiEchartsTheme";
 import { escapeHtml } from "~/utils/html";
 import { fillDailyTrendGaps } from "~/utils/usage-stats";
+
+const SqlViewer = defineAsyncComponent(() => import("~/components/common/editors/SqlViewer.vue"));
 
 const { t } = useI18n();
 const props = defineProps<{ serviceId: string }>();

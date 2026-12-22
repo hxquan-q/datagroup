@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from "vue";
+import { computed, defineAsyncComponent, ref, useId, watch } from "vue";
 import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import { useQuery } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
@@ -9,7 +9,6 @@ import { maxCatalogPage } from "~/utils/catalog-query";
 import type { components } from "~/api/openapi.types";
 import { formatDateTime } from "~/composables/datetime";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
-import SqlViewer from "~/components/common/editors/SqlViewer.vue";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
@@ -21,6 +20,8 @@ import {
 } from "~/components/ui/select";
 import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
 import DataTableSkeleton from "~/components/common/DataTableSkeleton.vue";
+
+const SqlViewer = defineAsyncComponent(() => import("~/components/common/editors/SqlViewer.vue"));
 
 // The detail page passes service props to every tab; this tab reads the route instead.
 defineOptions({ inheritAttrs: false });

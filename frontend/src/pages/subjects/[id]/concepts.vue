@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, ref, useTemplateRef, watch } from "vue";
 import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
@@ -20,7 +20,6 @@ import { listRelationColumns, listTableRelations } from "~/api/table-relation";
 import { ontologyKeys, relationColumnKeys } from "~/api/query-keys";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import MasterDetailWorkspace from "~/components/common/MasterDetailWorkspace.vue";
-import ConceptGraph from "~/components/subject/ConceptGraph.vue";
 import OntologyEditorDrawer from "~/components/subject/OntologyEditorDrawer.vue";
 import OntologyTemplateDrawer from "~/components/subject/OntologyTemplateDrawer.vue";
 import { tableRelationLabel } from "~/components/subject/conceptGraphLogic";
@@ -35,6 +34,8 @@ import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 import { Skeleton } from "~/components/ui/skeleton";
 import { confirm } from "~/composables/confirm";
 import { qualifiedTableName } from "~/utils/table-name";
+
+const ConceptGraph = defineAsyncComponent(() => import("~/components/subject/ConceptGraph.vue"));
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
