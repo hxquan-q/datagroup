@@ -13,7 +13,7 @@ export interface HeaderFact {
   to?: RouteLocationRaw;
 }
 
-/** `large` is the workbench statistics band: separate metric cards with an icon, label and number. */
+/** `large` is the workbench statistics band: one divided strip of icon, label and value metrics. */
 withDefaults(defineProps<{ items: HeaderFact[]; size?: "default" | "large" }>(), {
   size: "default",
 });
@@ -132,7 +132,11 @@ withDefaults(defineProps<{ items: HeaderFact[]; size?: "default" | "large" }>(),
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
-  gap: 12px;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-panel);
+  background: var(--surface-default);
 }
 
 .header-fact-card {
@@ -140,51 +144,46 @@ withDefaults(defineProps<{ items: HeaderFact[]; size?: "default" | "large" }>(),
   min-width: 0;
   flex-direction: column;
   gap: 8px;
-  padding: 16px 20px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-panel);
-  background: var(--surface-default);
-  box-shadow: var(--shadow-card);
+  padding: 16px 24px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: inherit;
   text-decoration: none;
-  transition:
-    border-color var(--xiaoai-motion),
-    box-shadow var(--xiaoai-motion);
+  transition: background-color var(--xiaoai-motion);
+}
+
+.header-fact-card + .header-fact-card {
+  border-inline-start: 1px solid var(--stroke-default);
 }
 
 .header-fact-card:hover {
-  border-color: var(--selection-border);
-  box-shadow: var(--shadow-card-hover);
+  background: var(--surface-subtle);
 }
 
 .header-fact-card:focus-visible {
-  border-color: var(--selection-border);
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .header-fact-card-head {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .header-fact-card-icon {
   flex: none;
-  color: var(--brand-link);
+  color: var(--ink-muted);
 }
 
 .header-fact-card-label {
   min-width: 0;
-  color: var(--ink-primary);
-  font-size: var(--font-size-body);
-  line-height: 20px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 18px;
   overflow-wrap: anywhere;
-}
-
-.header-fact-card:hover .header-fact-card-label {
-  text-decoration: underline;
 }
 
 .header-fact-card-value {
@@ -207,6 +206,11 @@ withDefaults(defineProps<{ items: HeaderFact[]; size?: "default" | "large" }>(),
 @media (width < 640px) {
   .header-facts[data-size="large"] {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .header-fact-card + .header-fact-card {
+    border-block-start: 1px solid var(--stroke-default);
+    border-inline-start: 0;
   }
 }
 </style>

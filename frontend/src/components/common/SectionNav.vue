@@ -204,13 +204,18 @@ function onTabsFocusIn(event: FocusEvent) {
   block-size: 40px;
   flex-wrap: nowrap;
   align-items: center;
-  justify-content: space-between;
-  column-gap: 24px;
+  justify-content: flex-start;
+  column-gap: 20px;
 }
 
 .section-tabs-grouped > .section-tabs-list {
   flex: none;
-  gap: 4px;
+  gap: 20px;
+}
+
+.section-tabs-grouped > .section-tabs-list:has(+ .section-sub-tabs) {
+  padding-inline-end: 20px;
+  border-inline-end: 1px solid var(--stroke-default);
 }
 
 .section-tabs-list {
@@ -280,34 +285,27 @@ function onTabsFocusIn(event: FocusEvent) {
     color var(--xiaoai-motion);
 }
 
-.section-tab[aria-current="page"] .section-tab-badge,
-.section-tab[aria-current="true"] .section-tab-badge {
-  background: var(--brand-soft);
-  color: var(--brand-link);
-}
-
 .section-tabs-grouped > .section-tabs-list .section-tab {
-  block-size: 32px;
-  min-block-size: 32px;
-  margin-block-end: 0;
-  padding: 0 12px;
-  border-block-end: 0;
-  border-radius: var(--radius-control);
-  transition:
-    background-color var(--xiaoai-motion),
-    color var(--xiaoai-motion);
+  block-size: 40px;
+  min-block-size: 40px;
+  margin-block-end: -1px;
+  padding: 0 2px;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  font-weight: 500;
+  transition: color var(--xiaoai-motion);
 }
 
 .section-tabs-grouped > .section-tabs-list .section-tab:hover {
-  background: var(--surface-subtle);
+  background: transparent;
   color: var(--ink-heading);
 }
 
 .section-tabs-grouped > .section-tabs-list .section-tab[aria-current="page"],
 .section-tabs-grouped > .section-tabs-list .section-tab[aria-current="true"] {
-  border-block-end: 0;
-  background: var(--brand-soft);
-  color: var(--brand-link);
+  border-block-end-color: transparent;
+  background: transparent;
+  color: var(--ink-heading);
   font-weight: 600;
 }
 
@@ -365,11 +363,6 @@ function onTabsFocusIn(event: FocusEvent) {
   font-weight: 600;
 }
 
-.section-sub-tab[aria-current="page"] .section-tab-badge {
-  background: var(--brand-soft);
-  color: var(--brand-link);
-}
-
 .section-sub-tab:focus-visible {
   border-radius: 4px;
   outline: 2px solid var(--focus-ring);
@@ -388,9 +381,9 @@ function onTabsFocusIn(event: FocusEvent) {
   }
 
   .section-tabs-grouped > .section-tabs-list .section-tab {
-    block-size: 26px;
-    min-block-size: 26px;
-    padding: 0 10px;
+    block-size: 32px;
+    min-block-size: 32px;
+    padding: 0 2px;
   }
 }
 

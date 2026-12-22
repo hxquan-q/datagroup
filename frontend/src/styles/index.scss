@@ -607,13 +607,10 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   color: inherit;
   cursor: pointer;
   text-decoration: none;
-  transition:
-    border-color var(--xiaoai-motion),
-    box-shadow var(--xiaoai-motion);
+  transition: border-color var(--xiaoai-motion);
 
   &:hover {
-    border-color: var(--brand-link);
-    box-shadow: var(--shadow-card-hover);
+    border-color: var(--stroke-strong);
   }
 
   &:focus-visible {
@@ -836,21 +833,18 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   }
 }
 
-/* Gate results: one row per check with a status badge, issue lines indented under it. */
+/* Gate results: one row per check with its status, issue lines indented underneath. */
 .check-list {
   display: flex;
   flex-direction: column;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .check-row {
-  padding: 10px 0;
-
-  & + & {
-    border-top: 1px solid var(--stroke-default);
-  }
+  padding: 8px 0;
 }
 
 .check-row-head {

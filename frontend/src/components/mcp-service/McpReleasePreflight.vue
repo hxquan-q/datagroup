@@ -198,7 +198,9 @@ const serviceAction = (line: ReleaseIssueLine) =>
     />
     <div v-else class="release-preflight">
       <div class="release-preflight-status" role="status">
-        <StatusBadge :tone="status.tone">{{ status.text }}</StatusBadge>
+        <span class="release-summary-status" :data-tone="status.tone">
+          <span class="release-status-dot" aria-hidden="true" />{{ status.text }}
+        </span>
         <span v-if="failed" class="release-status-copy">{{
           txt(report ? "refreshFailed" : "checkFailed")
         }}</span>
@@ -256,9 +258,9 @@ const serviceAction = (line: ReleaseIssueLine) =>
                 >
                   <ChevronDown class="release-group-chevron size-4" aria-hidden="true" />
                   <span class="release-group-name">{{ subject.name }}</span>
-                  <StatusBadge :tone="subjectStatus(subject).tone">{{
+                  <span class="release-subject-status" :data-tone="subjectStatus(subject).tone">{{
                     subjectStatus(subject).text
-                  }}</StatusBadge>
+                  }}</span>
                 </CollapsibleTrigger>
                 <CollapsibleContent class="release-group-content">
                   <p v-if="!subject.check" class="release-preflight-note">
@@ -270,9 +272,12 @@ const serviceAction = (line: ReleaseIssueLine) =>
                         <template v-if="row.key !== 'validation'">
                           <li v-for="(line, i) in row.lines" :key="i">
                             <span>{{ lineText(line) }}</span>
-                            <StatusBadge :tone="line.blocking ? 'danger' : 'warning'">
+                            <span
+                              class="release-line-count"
+                              :class="{ 'is-blocking': line.blocking }"
+                            >
                               {{ quantity(line.count, line.blocking ? "blockers" : "warnings") }}
-                            </StatusBadge>
+                            </span>
                           </li>
                         </template>
                       </template>
@@ -336,11 +341,40 @@ const serviceAction = (line: ReleaseIssueLine) =>
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
+  gap: 6px 12px;
+}
+.release-summary-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+.release-status-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+.release-summary-status[data-tone="danger"] {
+  color: var(--status-danger);
+}
+.release-summary-status[data-tone="danger"] .release-status-dot {
+  background: var(--status-danger-dot);
+}
+.release-summary-status[data-tone="warning"] {
+  color: var(--status-warning);
+}
+.release-summary-status[data-tone="warning"] .release-status-dot {
+  background: var(--status-warning-dot);
+}
+.release-summary-status[data-tone="success"] {
+  color: var(--ink-heading);
+}
+.release-summary-status[data-tone="success"] .release-status-dot {
+  background: var(--status-success-dot);
 }
 .release-preflight-note,
 .release-status-copy {
@@ -348,14 +382,12 @@ const serviceAction = (line: ReleaseIssueLine) =>
   font-size: var(--font-size-support);
 }
 .release-preflight :deep(.page-section + .page-section) {
-  margin-top: 0;
-  padding-top: 12px;
+  margin-top: 4px;
+  padding-top: 16px;
 }
 .release-groups {
-  border-block-start: 1px solid var(--stroke-default);
-}
-.release-groups > li {
-  border-block-end: 1px solid var(--stroke-default);
+  display: grid;
+  gap: 2px;
 }
 .release-group-trigger {
   display: grid;
@@ -363,10 +395,10 @@ const serviceAction = (line: ReleaseIssueLine) =>
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 44px;
+  min-height: 42px;
   padding: 6px 8px;
   border-radius: var(--radius-control);
-  font-weight: 600;
+  font-weight: 500;
   text-align: start;
   transition: background-color var(--xiaoai-motion);
 }
@@ -374,7 +406,24 @@ const serviceAction = (line: ReleaseIssueLine) =>
   background: var(--surface-subtle);
 }
 .release-group-trigger[data-release-selected="true"] {
-  background: var(--brand-soft);
+  background: var(--surface-subtle);
+  font-weight: 600;
+}
+.release-subject-status {
+  font-size: var(--font-size-support);
+  font-weight: 400;
+  color: var(--ink-secondary);
+}
+.release-subject-status[data-tone="danger"] {
+  color: var(--status-danger);
+  font-weight: 600;
+}
+.release-subject-status[data-tone="warning"] {
+  color: var(--status-warning);
+  font-weight: 500;
+}
+.release-subject-status[data-tone="success"] {
+  color: var(--ink-muted);
 }
 .release-group-trigger:focus-visible {
   outline: 2px solid var(--brand-link);
@@ -401,12 +450,21 @@ const serviceAction = (line: ReleaseIssueLine) =>
 .release-group-issues > li {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 4px 12px;
   padding-block: 4px;
   font-size: var(--font-size-support);
   overflow-wrap: anywhere;
+}
+.release-line-count {
+  flex: none;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.release-line-count.is-blocking {
+  color: var(--ink-primary);
+  font-weight: 500;
 }
 .release-group-links {
   margin-top: 6px;

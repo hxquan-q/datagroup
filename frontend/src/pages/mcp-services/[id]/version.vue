@@ -374,7 +374,6 @@ const statusTone = computed<StatusTone>(() =>
           </span>
           <el-button
             v-if="editable"
-            round
             :type="blocked ? 'default' : 'primary'"
             :loading="publishing"
             :disabled="!canPublish"

@@ -495,14 +495,6 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   list-style: none;
 }
 
-.attention-list li + li {
-  border-top: 1px solid var(--stroke-default);
-}
-
-.attention-group-header + li {
-  border-top: 0;
-}
-
 .attention-group-header {
   display: flex;
   align-items: center;

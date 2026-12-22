@@ -90,8 +90,8 @@ onBeforeUnmount(() => {
   margin: 0;
   color: var(--ink-heading);
   font-size: var(--font-size-page);
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: -0.025em;
   line-height: 1.25;
   overflow-wrap: anywhere;
   text-wrap: balance;

@@ -88,7 +88,7 @@ const collapseText = computed(() =>
               >
                 <component
                   :is="icons[item.key]"
-                  :size="17"
+                  :size="16"
                   :stroke-width="1.75"
                   aria-hidden="true"
                 />
@@ -112,7 +112,7 @@ const collapseText = computed(() =>
           :aria-label="t('layout.side.settings')"
           @click="emit('navigate')"
         >
-          <Settings :size="17" :stroke-width="1.75" aria-hidden="true" />
+          <Settings :size="16" :stroke-width="1.75" aria-hidden="true" />
           <span class="sidebar-label">{{ t("layout.side.settings") }}</span>
         </RouterLink>
         <Button
@@ -177,9 +177,7 @@ const collapseText = computed(() =>
   padding: 4px 10px 6px;
   color: var(--ink-muted);
   font-size: var(--font-size-support);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 500;
 }
 .sidebar-links {
   display: grid;

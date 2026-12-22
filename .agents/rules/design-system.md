@@ -2,9 +2,9 @@
 
 > **Project**: XIAOAI — Intelligent Data Q&A Platform
 > **Stack**: Vue 3 + TypeScript + Element Plus + TailwindCSS 4
-> **Visual direction**: refined enterprise studio — soft neutral-lilac canvas (`#f7f8fc`) lifting crisp white chrome and working surfaces (`#ffffff`) with 1px hairlines, layered `--shadow-card` elevation, deep navy headings (`#0a2540`) and blurple brand color (`#635bff`)
+> **Visual direction**: refined enterprise data console — crisp white chrome and working surfaces (`#ffffff`) on a cool slate-tinted canvas (`#f2f5fa`) separated by 1px hairlines without card shadows, deep slate headings (`#0f172a`) and one brand blue (`#2563eb`) for primary actions, selection and links
 
-XIAOAI is a professional data product, not a marketing site. Use a soft neutral-lilac canvas, crisp white working surfaces with gentle layered elevation, deep navy headings, clear typographic hierarchy, and one blurple brand color. Light mode has no black blocks.
+XIAOAI is a professional data product, not a marketing site. Use a cool slate-tinted canvas, flat white working surfaces separated by hairlines, deep slate headings, clear typographic hierarchy, and one brand blue color. Light mode has no black blocks.
 
 ## 1. Design Principles
 
@@ -14,7 +14,7 @@ Group each action with the object it affects. Use a semantic heading for the obj
 2. **One solid primary action per viewport**: use outlined, text, or icon actions for supporting actions.
 3. **Use real product state**: dashboards and Hero cards should show live counts, service names, endpoints, and statuses whenever available.
 4. **Density is contextual**: overview surfaces are spacious; operational tables remain compact but breathable.
-5. **Use the same palette in both themes**: use dark-specific neutral surfaces and accessible blurple contrast rather than simple inversion.
+5. **Use the same palette in both themes**: use dark-specific low-chroma slate surfaces and accessible brand blue contrast rather than simple inversion.
 
 Tailwind owns layout, spacing and type; do not build page skeletons with `el-row`, `el-col` or `el-card`, and show read-only facts with `InfoList` instead of `el-descriptions`. ESLint (`vue/no-restricted-html-elements`) rejects all four in `src/pages` and `src/components`. Build controls and overlays from `components/ui` (shadcn-vue on Reka UI): buttons, inputs, selects, checkboxes, radios, switches, tag and number inputs, forms, dialogs, confirmations, sheets (drawers), popovers, menus, tooltips, empty states and skeletons. Element Plus stays for heavy data controls (tables, date pickers, trees, pagination and cascaders). Detail and settings pages list their sections in a horizontal `SectionNav` tab strip above the content; in-panel switches use `SegmentedTabs` (§6.5). Pages still on Element Plus controls move over when they are redesigned. CodeMirror, Vue Flow and ECharts should consume shared visual tokens rather than independently introducing a product palette.
 
@@ -52,27 +52,27 @@ Use `frontend/src/styles/tokens.css` as the source of truth for Tailwind, Reka U
 | Token | Purpose |
 |---|---|
 | `--xiaoai-canvas` | Main application canvas |
-| `--brand-primary` / `--brand-hover` / `--brand-soft` | Blurple action, hover and subtle selection colors |
+| `--brand-primary` / `--brand-hover` / `--brand-soft` | Brand blue action, hover and subtle selection colors |
 | `--surface-canvas` / `--surface-default` / `--surface-subtle` | Neutral page, panel and secondary surfaces |
 | `--ink-primary` / `--ink-secondary` / `--ink-muted` | Text and metadata hierarchy |
 | `--brand-link` | Text links and link-style actions |
 | `--status-success-dot` / `warning-dot` / `danger-dot` | Small status dots only |
 | `--focus-ring` | Keyboard focus outlines |
-| `--shadow-card` / `--shadow-card-hover` / `--shadow-segment` / `--shadow-overlay` | Object cards, card hover, segmented active thumb, overlays |
+| `--shadow-card` / `--shadow-card-hover` / `--shadow-segment` / `--shadow-overlay` | Static surfaces (`none`), card hover (`none`), segmented active thumb, floating overlays |
 | `--xiaoai-header-bg` / `--xiaoai-header-border` | Header surface and border |
 
 Light-mode values:
 
 | Role | Value |
 |---|---|
-| Navigation chrome / surface / canvas | `#ffffff` / `#ffffff` / `#f7f8fc` |
-| Subtle surface | `#f3f4f8` |
-| Text heading / primary / secondary / muted | `#0a2540` / `#3c4257` / `#525f7f` / `#636c7f` |
-| Hairline / strong / selection stroke | `#e5e8f0` / `#c7cde0` / `#d4d1ff` |
-| Blurple fill / hover / link / soft | `#635bff` / `#5851df` / `#5046e5` / `#efefff` |
+| Navigation chrome / surface / canvas | `#ffffff` / `#ffffff` / `#f2f5fa` |
+| Subtle surface | `#f4f6fa` |
+| Text heading / primary / secondary / muted | `#0f172a` / `#1e293b` / `#475569` / `#5b6678` |
+| Hairline / strong / selection stroke | `#e4e9f2` / `#d3dce9` / `#bfdbfe` |
+| Brand blue fill / hover / link / soft | `#2563eb` / `#1d4ed8` / `#2563eb` / `#eff6ff` |
 | Status text (success / warning / danger) | `#166534` / `#92400e` / `#b91c1c` |
-| Status dots | `#16a34a` / `#f59e0b` / `#dc2626` |
-| Card elevation (`--shadow-card` / `--shadow-card-hover`) | `0 1px 1px rgb(10 37 64 / 3%), 0 6px 18px -8px rgb(10 37 64 / 8%)` / `0 2px 4px rgb(10 37 64 / 4%), 0 12px 24px -10px rgb(10 37 64 / 12%)` |
+| Status dots | `#16a34a` / `#d97706` / `#dc2626` |
+| Static surface elevation (`--shadow-card` / `--shadow-card-hover`) | `none` / `none` (shadows are reserved for overlays via `--shadow-overlay`) |
 
 ### 3.2 Element Plus tokens
 
@@ -89,7 +89,7 @@ Light-mode values:
 Rules:
 
 - Primary actions use `--ep-color-primary`; never introduce page-specific primary colors. One filled primary button per screen.
-- Links, focus indicators and selected tabs use the theme-specific interaction blurple (`--brand-link`).
+- Links, focus indicators and selected tabs use the theme-specific interaction blue (`--brand-link`).
 - Use `--ink-muted` for non-essential text such as placeholders and timestamps. Required secondary text uses `--ink-secondary`.
 - Vivid status colors appear only as small dots; status text uses the AA `--status-*` / `--ep-color-*` tokens.
 - Destructive actions use `--ep-color-danger` and require confirmation.
@@ -98,7 +98,7 @@ Rules:
 
 ## 4. Typography
 
-Fonts are bundled locally through npm `@fontsource-variable` packages (`inter` and `noto-sans-sc`, imported in `src/main.ts`); never load fonts from a CDN. Variable weights (100–900) support true 500/650 emphasis, and CJK woff2 files are sliced by `unicode-range` so browsers only download slices in use:
+Fonts are bundled locally through npm `@fontsource-variable` packages (`inter` and `noto-sans-sc`, imported in `src/main.ts`); never load fonts from a CDN. Variable weights (100–900) support true 500/600 emphasis, and CJK woff2 files are sliced by `unicode-range` so browsers only download slices in use:
 
 ```css
 'Inter Variable', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif
@@ -109,14 +109,14 @@ Scale (`--font-size-page` / `section` / `body` / `support`):
 
 | Level | Size | Weight | Usage |
 |---|---:|---:|---|
-| Page title | 24px | 650 | Page headings (`letter-spacing: -0.02em`) |
+| Page title | 24px | 600 | Page headings (`letter-spacing: -0.025em`) |
 | Section and panel title | 17px | 600 | Section, card and panel headings |
 | Body | 14px | 400 | Form controls, navigation and table content |
 | Supporting text | 12px | 400 | Captions, labels and endpoints |
 
 Rules:
 
-- Page titles use 650, section titles 600, body text 400, and short labels/field captions may use 500. All weights resolve natively through the bundled variable fonts on every OS.
+- Page titles and section titles use 600, body text 400, and short labels/field captions may use 500. All weights resolve natively through the bundled variable fonts on every OS.
 
 - Use sentence hierarchy through weight and color, not excessive uppercase text. Uppercase is reserved for small eyebrows/labels.
 - Technical endpoints, IDs, and SQL fragments use monospace.
@@ -139,9 +139,9 @@ Spacing uses the Tailwind 4px scale. Typical values:
 
 Shape and elevation:
 
-- Use 8px for controls, 12px for object cards, work surfaces and dialogs, and fully round ends for status dots and compact badges. In Tailwind `rounded-sm` maps to `--radius-control`, `rounded-md` / `rounded-lg` to `--radius-panel` and `rounded-xl` to `--radius-card`; ESLint rejects `rounded-2xl` and larger, which fall outside the scale.
-- Collection pages (home, service cards, subject and data source cards) use object cards: white, 12px radius and a single outline. Interactive cards highlight the border on hover.
-- Work pages (detail, editor, tree-and-table) use one work surface: 12px radius, 1px hairline, no shadow. Do not nest cards inside it.
+- Use 8px for controls, 12px for object cards, work surfaces and dialogs, 6px for read-only status badges, and fully round ends for status dots. In Tailwind `rounded-sm` maps to `--radius-control`, `rounded-md` / `rounded-lg` to `--radius-panel` and `rounded-xl` to `--radius-card`; ESLint rejects `rounded-2xl` and larger, which fall outside the scale.
+- Collection pages (home, service cards, subject and data source cards) use object cards: white, 12px radius and a single outline. Interactive cards highlight the border on hover without adding a shadow.
+- Work pages (detail, editor, tree-and-table) use one work surface: 12px radius, 1px hairline, no shadow. Do not nest cards inside it. The workbench KPI band (`HeaderFacts size="large"`) is one continuous framed strip with 1px vertical dividers between metrics.
 - Overlays use `--shadow-overlay`. Do not use Tailwind `shadow-*` utilities or literal shadows.
 - `components/ui` overlays take their z-index from Element Plus's counter when they open (`useOverlayZIndex` in `lib/overlay.ts`), so mixed Reka and Element Plus stacks layer in opening order. Do not give them `z-*` classes. Inside a Reka dialog, sheet or popover, Element Plus popper controls (date picker, cascader, tree select) need `:teleported="false"`: a teleported panel lands outside the Reka focus trap and, under a modal, cannot take clicks. Keep such controls out of scrolling containers there, which would clip the panel.
 - Motion uses `--xiaoai-motion` and respects `prefers-reduced-motion`.
@@ -160,7 +160,7 @@ Shape and elevation:
 
 ### 6.2 Sidebar
 
-- The sidebar is a light neutral navigation rail in light mode and a deep navy rail in dark mode.
+- The sidebar is a white navigation rail in light mode and a dark slate rail in dark mode; the active item uses a `--brand-soft` rounded fill with `--brand-link` label and icon.
 - Hide the workspace caption when the sidebar is an icon rail.
 - 设置 and the collapse control sit at the bottom; the control has an accessible label.
 - Icons should remain legible in both expanded and collapsed states.
@@ -169,9 +169,9 @@ Shape and elevation:
 
 The home page is a governance workbench that answers "what needs me now" from live APIs. It is not a landing page and shows no product pitch or capability cards.
 
-1. Heading: `工作台` title, `HeaderFacts size="large"` rendering three whole-card links for data source, subject and published service counts, and the last update time with a round refresh button on the right. No primary button.
-2. Four object cards on a `2fr / 1fr` `WorkspaceColumns` (one column below 1024px): **Needs attention** (metadata sync failures, failing or stale validations, other publish blockers, unpublished services and draft changes; a tab switch in the card's actions filters to objects the user created), **Recent releases**, **Service runtime · today** and **Recent visits** (per user, in `localStorage`; list rows with type icon, name, type and relative time, not a table).
-3. Attention items are grouped by kind in the order their kinds first appear after sorting. Each group header has a status dot and a localized label carrying the full count for that kind (`workbench.attention.groups.<kind>`); rows are links with a status dot, the object name (capped and ellipsized), a one-line detail, and a blue action with a chevron that opens the tab where the problem is fixed. Items sort by tone (danger, then warning, then neutral setup hints), then by kind in the `AttentionKind` declaration order, then by count descending with a missing count treated as zero.
+1. Heading: `工作台` title, `HeaderFacts size="large"` rendering one continuous framed band of three metrics with 1px vertical dividers for data source, subject and published service counts, and the last update time with a refresh button on the right. No primary button.
+2. Four flat surfaces on a `2fr / 1fr` `WorkspaceColumns` (one column below 1024px): **Needs attention** (metadata sync failures, failing or stale validations, other publish blockers, unpublished services and draft changes; a tab switch in the card's actions filters to objects the user created), **Recent releases**, **Service runtime · today** and **Recent visits** (per user, in `localStorage`; list rows with type icon, name, type and relative time, not a table).
+3. Attention items are grouped by kind in the order their kinds first appear after sorting. Each group header has a status dot and a localized label carrying the full count for that kind (`workbench.attention.groups.<kind>`); rows are separated by whitespace and hover tint rather than per-row rules, and carry a status dot, the object name (capped and ellipsized), a one-line detail, and a blue action with a chevron that opens the tab where the problem is fixed. Items sort by tone (danger, then warning, then neutral setup hints), then by kind in the `AttentionKind` declaration order, then by count descending with a missing count treated as zero.
 4. Card tables use `.summary-table`: `12px` headers on a hairline, `44px` rows, numbers right-aligned in tabular figures. Clickable attention rows use `--list-row-height` (44px) on desktop; recent visit rows are 56px two-line links.
 
 Only show what the API can back. Stats are per natural day, so the runtime card says "today", not "24h". Each card loads its list and per-object details in one query and shows its own loading and failure state; a failed check never reads as an empty "all clear". When a collection has more objects than the workbench reads, the attention card says which objects were checked.
@@ -190,7 +190,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 
 - Start with a flat breadcrumb/title/action header directly on the canvas. Do not wrap it in a card.
 - MCP service, subject and settings routes mount `WorkspaceShell`: `#header` or `catalogTitle` reuses the existing heading, `#navigation` supplies authorized links, and the default slot gives the active section its one body. When the resource is unavailable, set `ready=false` and render `#state` without a navigation or phantom scrollbar.
-- Sections are links in `SectionNav` rendered as a tab strip at the top of `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. On desktop, non-grouped pages flatten the groups into one row above the body taking the full content lane, and overflowing links scroll horizontally inside the strip only. Grouped navigation, used by the MCP service and subject detail pages, puts group links first on a single non-wrapping 40px row: a single-page group shows its page name, and a multi-page group shows the group name, links to its first page (or to the current page while active), and marks `aria-current="true"` while one of its pages is active. Group links render as rounded pill buttons (`--brand-soft` fill when active, no underline); when the active group has several pages, underline page tabs with their badges sit flush on the strip's bottom hairline to the right of the group pills, scrolling horizontally inside their own list when the lane is too narrow instead of wrapping, so the nav height stays constant across sections. Below 768px opening navigation displays the same grouped plain links in a full-height sheet. The workspace header and navigation do not move with `[data-section-scroll]`. On short viewports (height below 40rem) the tab strip compresses to 32px and the layout gap to 8px; below 30rem the workspace detail header drops its secondary fact row and further compresses spacing so a list keeps its first full row visible.
+- Sections are links in `SectionNav` rendered as a tab strip at the top of `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. On desktop, non-grouped pages flatten the groups into one row above the body taking the full content lane, and overflowing links scroll horizontally inside the strip only. Grouped navigation, used by the MCP service and subject detail pages, puts group links first on a single non-wrapping 40px row: a single-page group shows its page name, and a multi-page group shows the group name, links to its first page (or to the current page while active), and marks `aria-current="true"` while one of its pages is active. Group links render as plain text links (active group in `--ink-heading` at weight 600, no pill fill and no underline) followed by a 1px vertical divider; when the active group has several pages, underline page tabs with their badges sit on the strip's bottom hairline to the right of the divider (active underline and label in `--brand-link`), scrolling horizontally inside their own list when the lane is too narrow instead of wrapping, so the nav height stays constant across sections. Below 768px opening navigation displays the same grouped plain links in a full-height sheet. The workspace header and navigation do not move with `[data-section-scroll]`. On short viewports (height below 40rem) the tab strip compresses to 32px and the layout gap to 8px; below 30rem the workspace detail header drops its secondary fact row and further compresses spacing so a list keeps its first full row visible.
 - `SegmentedTabs` is for in-panel switches: use the shared blue underline and Reka UI roving focus for arrow-key navigation.
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
@@ -278,7 +278,7 @@ Use this layout where users pick one object from a large hierarchy and work on i
 ## 8. Dark Mode
 
 - Test every page in light and dark mode.
-- Dark mode uses a deep navy-neutral canvas (`#0f131b`), `#181e2a` working surfaces (`#151a24` chrome, `#222938` subtle), a `#3b7ff5` fill, `#5390f7` hover, `#8bb8ff` link color, and `rgb(76 141 255 / 16%)` soft selection; text runs `#f3f6fc` / `#dce3f0` / `#9ba8bf` / `#7a8aa5` over `#2a3344` / `#4a5873` / `#35548a` strokes, status text uses `#86efac` / `#fcd34d` / `#fca5a5`, and card elevation uses `0 1px 2px rgb(0 0 0 / 26%)` (`0 6px 16px rgb(0 0 0 / 36%)` on hover).
+- Dark mode uses a low-chroma slate canvas (`#0b1120`), `#131e33` working surfaces (`#0f172a` chrome, `#1a2942` subtle), a `#2563eb` primary fill (white label ≥ 4.5:1), `#1d4ed8` hover, `#60a5fa` link color, and `rgb(37 99 235 / 22%)` soft selection; text runs `#f1f5f9` / `#e2e8f0` / `#cbd5e1` / `#94a3b8` over `#243554` / `#3a517d` strokes, status text uses `#86efac` / `#fcd34d` / `#fca5a5`, and static card elevation is `none` (only overlays use `--shadow-overlay`).
 - Avoid pure black cards and overly bright saturated backgrounds.
 - Verify foreground contrast on primary actions and focus rings in both themes.
 

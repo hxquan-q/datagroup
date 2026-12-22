@@ -192,16 +192,22 @@ const draftText = (entry: SubjectService) => {
         </div>
         <div v-else class="impact-check-content">
           <div class="impact-outcome" role="status">
-            <StatusBadge v-if="check.isFetching.value || check.isError.value" tone="neutral">
+            <span
+              v-if="check.isFetching.value || check.isError.value"
+              class="impact-outcome-status"
+              data-tone="neutral"
+            >
               {{ t("subjectWorkspace.impact.preflight.previous") }}
-            </StatusBadge>
-            <StatusBadge v-else-if="detectedBlockers" tone="danger">
+            </span>
+            <span v-else-if="detectedBlockers" class="impact-outcome-status" data-tone="danger">
               {{ blockerText(detectedBlockers) }}
-            </StatusBadge>
-            <StatusBadge v-else-if="hasWarnings" tone="warning">
+            </span>
+            <span v-else-if="hasWarnings" class="impact-outcome-status" data-tone="warning">
               {{ t("subjectWorkspace.impact.preflight.withWarnings") }}
-            </StatusBadge>
-            <StatusBadge v-else tone="success">{{ t("mcpService.release.pass") }}</StatusBadge>
+            </span>
+            <span v-else class="impact-outcome-status" data-tone="success">
+              {{ t("mcpService.release.pass") }}
+            </span>
             <span v-if="check.isFetching.value">{{
               t("subjectWorkspace.impact.preflight.checking")
             }}</span>
@@ -230,11 +236,14 @@ const draftText = (entry: SubjectService) => {
                     <span>{{
                       t(`subjectWorkspace.impact.preflight.reasons.${group.reason}.title`)
                     }}</span>
-                    <StatusBadge :tone="group.blockers ? 'danger' : 'warning'">
+                    <span
+                      class="impact-row-status"
+                      :data-tone="group.blockers ? 'danger' : 'warning'"
+                    >
                       {{
                         group.blockers ? blockerText(group.blockers) : warningText(group.warnings)
                       }}
-                    </StatusBadge>
+                    </span>
                   </CollapsibleTrigger>
                   <CollapsibleContent class="impact-reason-description">
                     <p>
@@ -304,7 +313,9 @@ const draftText = (entry: SubjectService) => {
             <li v-for="row in rows" :key="row.key" class="check-row">
               <div class="check-row-head">
                 <span>{{ t(`mcpService.release.rows.${row.key}`) }}</span>
-                <StatusBadge :tone="rowBadge(row).tone">{{ rowBadge(row).text }}</StatusBadge>
+                <span class="impact-row-status" :data-tone="rowBadge(row).tone">{{
+                  rowBadge(row).text
+                }}</span>
               </div>
               <ul v-if="row.lines.length" class="check-lines">
                 <li v-for="(line, i) in row.lines" :key="i">
@@ -396,18 +407,70 @@ const draftText = (entry: SubjectService) => {
   font-size: var(--font-size-support);
 }
 .impact-outcome {
-  padding: 10px 12px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
+  padding-block: 2px;
+}
+.impact-outcome-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+.impact-outcome-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+.impact-outcome-status[data-tone="danger"] {
+  color: var(--status-danger);
+}
+.impact-outcome-status[data-tone="danger"]::before {
+  background: var(--status-danger-dot);
+}
+.impact-outcome-status[data-tone="warning"] {
+  color: var(--status-warning);
+}
+.impact-outcome-status[data-tone="warning"]::before {
+  background: var(--status-warning-dot);
+}
+.impact-outcome-status[data-tone="success"] {
+  color: var(--ink-heading);
+}
+.impact-outcome-status[data-tone="success"]::before {
+  background: var(--status-success-dot);
+}
+.impact-row-status {
+  flex: none;
+  font-size: var(--font-size-support);
+  font-weight: 400;
+  color: var(--ink-secondary);
+}
+.impact-row-status[data-tone="danger"] {
+  color: var(--status-danger);
+  font-weight: 600;
+}
+.impact-row-status[data-tone="warning"] {
+  color: var(--status-warning);
+  font-weight: 500;
+}
+.impact-row-status[data-tone="success"] {
+  color: var(--ink-muted);
 }
 .impact-reasons,
 .impact-services {
   min-width: 0;
 }
-.impact-reasons > li,
-.impact-services > li {
-  border-block-end: 1px solid var(--stroke-default);
+.impact-reasons {
+  display: grid;
+  gap: 2px;
+}
+.impact-services {
+  display: grid;
+  gap: 4px;
 }
 .impact-reason-trigger {
   display: grid;
@@ -419,7 +482,7 @@ const draftText = (entry: SubjectService) => {
   padding: 6px 8px;
   border-radius: var(--radius-control);
   color: var(--ink-primary);
-  font-weight: 600;
+  font-weight: 500;
   text-align: start;
   transition: background-color var(--xiaoai-motion);
 }
@@ -427,7 +490,8 @@ const draftText = (entry: SubjectService) => {
   background: var(--surface-subtle);
 }
 .impact-reason-trigger[data-preflight-selected="true"] {
-  background: var(--brand-soft);
+  background: var(--surface-subtle);
+  font-weight: 600;
 }
 .impact-reason-trigger:focus-visible {
   outline: 2px solid var(--brand-link);

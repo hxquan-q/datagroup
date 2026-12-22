@@ -45,13 +45,13 @@ function quantity(count: number, kind: "blockers" | "warnings") {
     <li v-for="group in groups" :key="group.reason">
       <div class="release-quality-row">
         <span>{{ t(`subjectWorkspace.impact.preflight.reasons.${group.reason}.title`) }}</span>
-        <StatusBadge :tone="group.blockers ? 'danger' : 'warning'">
+        <span class="release-quality-count" :class="{ 'is-blocking': Boolean(group.blockers) }">
           {{
             group.blockers
               ? quantity(group.blockers, "blockers")
               : quantity(group.warnings, "warnings")
           }}
-        </StatusBadge>
+        </span>
       </div>
       <ul v-if="group.targets.length" class="release-quality-links">
         <li v-for="target in group.targets" :key="target.id">
@@ -98,11 +98,20 @@ function quantity(count: number, kind: "blockers" | "warnings") {
 .release-quality-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 4px 12px;
   padding-block: 4px;
   font-size: var(--font-size-support);
+}
+.release-quality-count {
+  flex: none;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.release-quality-count.is-blocking {
+  color: var(--status-danger);
+  font-weight: 500;
 }
 .release-quality-links {
   min-width: 0;

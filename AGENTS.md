@@ -99,16 +99,16 @@ src/
 
 ## Design System
 
-The project follows an **enterprise data-console** style: a clean white chrome, soft neutral-lilac canvas, deep navy headings (`--ink-heading`) and one indigo-violet (blurple) brand color for primary actions and selection. Light mode has no black blocks.
+The project follows an **enterprise data-console** style: white chrome and working surfaces on a cool slate-tinted canvas (`#f2f5fa`), deep slate headings (`--ink-heading`) and one brand blue (`#2563eb`) for primary actions, selection and links. Static surfaces separate by tone and 1px hairlines rather than shadows.
 
 **Key rules (always apply):**
 
 | Rule | Standard |
 |------|----------|
-| **Colors** | Use the light/dark semantic tokens in `frontend/src/styles/tokens.css`. Neutral surfaces (`--surface-*`), deep navy headings (`--ink-heading`), one blurple (`--brand-primary` fill, `--brand-link` text links), and red/amber/green only for semantic states, vivid only as small dots. `--ink-muted` is for non-essential text only and stays AA (≥4.5:1) on white. No raw hex in component styles or templates. |
-| **Typography** | Page title `24px`, section title `17px`, body `14px`, supporting text `12px` (`--font-size-*`). Headings 600/650, body 400. Inter Variable + Noto Sans SC Variable bundled locally via `@fontsource-variable` npm packages (never load from CDN). |
+| **Colors** | Use the light/dark semantic tokens in `frontend/src/styles/tokens.css`. Neutral surfaces (`--surface-*`), deep slate headings (`--ink-heading`), one brand blue (`--brand-primary` fill, `--brand-link` text links), and red/amber/green only for semantic states, vivid only as small dots. Prefer quiet status text or a dot over colored pills; badges stay read-only and counts stay neutral. `--ink-muted` is for non-essential text only and stays AA (≥4.5:1) on white. No raw hex in component styles or templates. |
+| **Typography** | Page title `24px`, section title `17px`, body `14px`, supporting text `12px` (`--font-size-*`). Headings 600, emphasis 500, body 400. Inter Variable + Noto Sans SC Variable bundled locally via `@fontsource-variable` npm packages (never load from CDN). |
 | **Spacing** | Tailwind 4px base unit: `gap-1`=`4px`, `gap-2`=`8px`, `gap-4`=`16px`. |
-| **Page layout** | Fixed header + light collapsible sidebar (问数 first, 设置 at the bottom); only main content scrolls. List/detail pages use flat headings. Toolbar controls belong in `DataTableShell`'s toolbar slot; detail and settings pages list their sections in a `SectionNav` above the content (MCP service and subject details use grouped mode: pill group links and underline page tabs on one row), in-panel switches use `SegmentedTabs`; complex child-object edits open as nested routes with a breadcrumb, not dialogs; avoid nested page frames. |
+| **Page layout** | Fixed header + light collapsible sidebar (问数 first, 设置 at the bottom); only main content scrolls. List/detail pages use flat headings. Toolbar controls belong in `DataTableShell`'s toolbar slot; detail and settings pages list their sections in a `SectionNav` above the content (MCP service and subject details use grouped mode: plain-text group links with a hairline divider and underline page tabs on one row), in-panel switches use `SegmentedTabs`; complex child-object edits open as nested routes with a breadcrumb, not dialogs; avoid nested page frames. |
 | **Buttons** | At most one filled primary action per visible viewport; use outlines, text, or icon buttons for supporting actions. Use compact links for table actions. |
 | **Icons** | Lucide Vue, even-pixel sizes 12 / 14 / 16 / 20px (default 16px) and 1.75 stroke for new or restyled icons. No colored backplates on ordinary icons or non-status labels; no structural emoji. |
 | **Loading** | Tables: `v-loading="loading"`. Cards and panels: `Skeleton` from `components/ui`. Buttons: `el-button` takes `:loading`; a `components/ui` Button is disabled and shows a spinning `LoaderCircle` before its label. |
@@ -119,7 +119,7 @@ The project follows an **enterprise data-console** style: a clean white chrome, 
 | **Accessibility** | Give icon-only buttons an accessible name. Destructive actions require confirmation. Do not introduce purely explanatory overlays. |
 | **Responsive** | Desktop: 30/26px controls, 40px data rows (28px for the desktop schema tree and field grid), 44px clickable list rows and single-row filter toolbar where controls fit. Check 1366×768. Preserve mobile touch targets, wrapping toolbars, and stacked rows below 768px. |
 
-- SAP-style controls use 8px corners. Object cards and work surfaces use 12px corners and a single flat outline. Keep status dots circular. No cards inside cards, decorative gradients or `bg-gradient-*`. Use shadow tokens, never Tailwind `shadow-*` utilities or literal shadows.
+- SAP-style controls use 8px corners. Object cards and work surfaces use 12px corners and a single flat outline with no drop shadow; shadows belong to overlays and floating layers only. Keep status dots circular. No cards inside cards, decorative gradients or `bg-gradient-*`. Use shadow tokens, never Tailwind `shadow-*` utilities or literal shadows.
 - Tailwind 4 owns layout, spacing and typography; do not use `el-row`, `el-col` or `el-card` as the page skeleton. Reka UI owns new or rebuilt dialogs, drawers, popovers, dropdowns, tabs, tooltips and command palettes. Retain Element Plus for heavy data controls (tables, date pickers, tree, pagination, cascader); align its `--ep-*` theme with the shared tokens.
 - CodeMirror, Vue Flow and ECharts must consume the shared palette and type system when themed, not introduce independent product skins.
 

@@ -22,14 +22,14 @@ withDefaults(defineProps<{ tone?: StatusTone; dot?: boolean }>(), { tone: "neutr
   flex: none;
   align-items: center;
   gap: 6px;
-  padding: 0 9px;
+  padding: 0 8px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--badge-tone) 20%, transparent);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--badge-tone) 10%, var(--surface-default));
+  border: 1px solid color-mix(in srgb, var(--badge-tone) 14%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--badge-tone) 7%, var(--surface-default));
   color: var(--badge-tone);
   font-size: var(--font-size-support);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
 }
@@ -66,6 +66,7 @@ withDefaults(defineProps<{ tone?: StatusTone; dot?: boolean }>(), { tone: "neutr
   border: 0;
   background: transparent;
   color: var(--ink-primary);
+  font-weight: 400;
 }
 
 .status-badge-dot {
