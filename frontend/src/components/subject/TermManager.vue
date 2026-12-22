@@ -782,7 +782,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
           class-name="console-action-column"
           fixed="right"
           :label="t('common.actions')"
-          :width="compactActions ? 76 : 152"
+          :width="compactActions ? 76 : 200"
           align="right"
         >
           <template #default="{ row }">
